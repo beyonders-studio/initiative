@@ -65,6 +65,16 @@ Writing in a wiki needs edit access to it.
 
 On a computer you can also hover the page in the list, open **Page actions** and choose **Edit this page**.
 
+## Suggest changes to a page
+
+Your edits can wait for somebody else's say-so instead of landing straight away.
+
+1. Open the page and select **Edit this page**.
+2. Select **Editing** at the start of the toolbar, then **Suggesting**.
+3. Edit.
+
+Each change waits, in your color, for someone who can edit the wiki to accept or reject it. Readers of the wiki, and anyone reading the page rather than editing it, see it without suggestions. [Suggest changes instead of making them](editor.md#suggest-changes-instead-of-making-them) has the rest.
+
 ## File a page under another page
 
 Pages nest, so "Concession stand" can have "Cash box", "Stock" and "The register that hates everyone" filed under it. Two levels is usually plenty; three is fine.
@@ -104,6 +114,20 @@ When it's ready, select **Publish** above the page, or choose **Publish** in **P
 3. Choose **Duplicate**.
 
 A copy called "(Copy)" appears beside it, with its tags, links and metadata. The pages filed under it stay where they are, so copying "Concession stand" gives you one page to rewrite rather than a second concession stand.
+
+## Go back to an earlier version of a page
+
+Every save of a page is kept, so when somebody rewrites "The register that hates everyone" into something polite, the original is still there. Anyone who can edit the wiki can look back through a page's history.
+
+1. Open the page.
+2. Select **More actions** (the three dots above the page), then **Version history**.
+3. Pick a version.
+
+The page shows that version, read-only, and **Show changes** marks the words added and taken out since the version before it, each in the color of whoever made it. To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed. Pick the version again, or close the list, to get back to the page as it is. A draft's history counts too, from its first save, and publishing it shows up as a change of its own.
+
+Each version's menu holds **Restore this version**, which puts the page back as it was (what it holds now stays in the history), **Make a copy**, which starts a new page from that version, and **Name this version**, so **Only show named versions** finds it again.
+
+When somebody else changed a page since you last opened it on this device, it says who, above the text. Select **See changes** to see what they did since then.
 
 ## Choose the home page
 

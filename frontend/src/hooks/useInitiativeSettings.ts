@@ -25,6 +25,9 @@ export interface InitiativeSettingsContext {
   isCommunityAdmin: boolean;
   /** Manage the roster, roles, details — the standing every section requires. */
   canManageMembers: boolean;
+  /** Answer its join requests: a manager, or a role given the permission,
+   *  who sees the requests and nothing else of its settings. */
+  answersJoinRequests: boolean;
   /** Deleting is the community admin's alone, even among managers. */
   canDeleteInitiative: boolean;
 }
@@ -53,6 +56,7 @@ export function useInitiativeSettings(): InitiativeSettingsContext {
     isLoading: initiativeQuery.isLoading,
     isCommunityAdmin,
     canManageMembers: Boolean(initiative?.can.manage),
+    answersJoinRequests: Boolean(initiative?.can.answer_join_requests),
     canDeleteInitiative: Boolean(isCommunityAdmin),
   };
 }

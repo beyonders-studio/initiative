@@ -196,6 +196,7 @@ export const ProjectTaskStatusesManager = ({
               disabled={!canManage || createStatus.isPending}
             />
             <ColorPickerPopover
+              required
               className="w-40"
               value={newColor}
               onChangeComplete={(hex) => setNewColor(hex)}

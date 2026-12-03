@@ -21,20 +21,29 @@ import { SendButton } from "@/components/access/SendTo";
 import { useFullBleed } from "@/components/banners/PageBanner";
 import { useListedInitiative } from "@/hooks/useInitiatives";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { hexToRgba, resolveInitiativeColor } from "@/lib/initiativeColors";
+import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { useFieldDraft } from "@/ui/layouts/editing";
+import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import { BookmarkButton } from "./BookmarkButton";
+import { PinButton } from "./PinButton";
 import { SubscribeButton } from "./SubscribeButton";
 import { ToolBreadcrumb, type ToolBreadcrumbSegment } from "./ToolBreadcrumb";
 
 const TITLE_CLASS = "font-semibold text-3xl tracking-tight";
 
+/** A tool plug-in's page: its kind, and its name and list for the crumb. */
+export interface ToolPluginHeading extends ToolBreadcrumbSegment {
+  kind: string;
+}
+
 export interface ToolPageHeaderProps {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's, which is bookmarked and subscribed
+   *  to as any tool is and sent and asked about by its link alone. */
+  tool: Tool | ToolPluginHeading;
   /** The initiative the page belongs to; null for a community-level calendar. */
   initiativeId?: number | null;
   /** Ancestors after the tool-list crumb: a task's project, a setting's entity. */
@@ -82,7 +91,13 @@ export const ToolPageHeader = ({
   const { t } = useTranslation("common");
   const gp = useCommunityPath();
   const box = useFullBleed<HTMLElement>();
-  const color = resolveInitiativeColor(useListedInitiative(initiativeId)?.color);
+  const initiative = useListedInitiative(initiativeId);
+  // An initiative's tool wears its color; a community's tool, a neutral one.
+  const color = initiativeId
+    ? resolveInitiativeColor(initiative?.color)
+    : "var(--muted-foreground)";
+  const builtIn = typeof tool === "string" ? tool : null;
+  const kind = typeof tool === "string" ? tool : tool.kind;
 
   return (
     <header
@@ -92,7 +107,7 @@ export const ToolPageHeader = ({
         // Up behind the sticky bar, and back down by as much inside, so the
         // colour runs to the top of the page and the words stay put.
         ...(box.header ? { marginTop: -box.header, paddingTop: box.header } : null),
-        backgroundImage: `linear-gradient(to bottom, ${hexToRgba(color, 0.28)} 0%, ${hexToRgba(color, 0.12)} 55%, transparent 100%)`,
+        backgroundImage: `linear-gradient(to bottom, ${colorTint(color, 28)} 0%, ${colorTint(color, 12)} 55%, transparent 100%)`,
       }}
       className="-mx-4 -mt-4 md:-mx-8 md:-mt-8"
     >
@@ -114,8 +129,8 @@ export const ToolPageHeader = ({
                 {t("toolSettings.title")}
               </Link>
             </Button>
-          ) : starId ? (
-            <AskToEdit kind={tool} entityId={starId} />
+          ) : starId && builtIn ? (
+            <AskToEdit kind={builtIn} entityId={starId} />
           ) : null}
         </div>
         <div className="space-y-2">
@@ -129,13 +144,14 @@ export const ToolPageHeader = ({
             {starId ? (
               <div className="flex items-center">
                 <BookmarkButton
-                  tool={tool}
+                  tool={kind}
                   entityId={starId}
                   name={typeof title === "string" ? title : undefined}
                   initiativeId={initiativeId}
                 />
-                <SubscribeButton kind={tool} entityId={starId} />
-                <SendButton kind={tool} entityId={starId} />
+                <PinButton tool={kind} entityId={starId} initiativeId={initiativeId} />
+                <SubscribeButton kind={kind} entityId={starId} />
+                {builtIn ? <SendButton kind={builtIn} entityId={starId} /> : null}
               </div>
             ) : null}
             {titleExtras}

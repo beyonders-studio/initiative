@@ -36,8 +36,10 @@ import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-exte
 import { ListMaxIndentLevelExtension } from "@/ui/editor/extensions/list-max-indent-level-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
+import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
 import { TweetNode } from "@/ui/editor/nodes/embeds/tweet-node";
 import { YouTubeNode } from "@/ui/editor/nodes/embeds/youtube-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { editorTheme } from "@/ui/editor/themes/editor-theme";
 import { validateUrl } from "@/ui/editor/utils/url";
 
@@ -117,9 +119,11 @@ export function documentExtension({
       CalloutExtension,
       ExcalidrawExtension,
       StatusExtension,
+      TableCellFormatExtension,
       HeadingAnchorExtension,
       ListMaxIndentLevelExtension,
       MarkdownShortcutsExtension,
+      SuggestionsExtension,
       ...(extension ? [extension] : []),
     ],
   });

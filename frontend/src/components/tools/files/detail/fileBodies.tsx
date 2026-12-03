@@ -6,15 +6,18 @@ import { useTranslation } from "react-i18next";
 
 import { importSpreadsheetFile } from "@/api/generated/files/files";
 import type { FileRead, FileType } from "@/api/generated/initiativeAPI.schemas";
-import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import type { SmartLinkContent } from "@/components/tools/files/SmartLinkFileViewer";
 import type { SpreadsheetContent } from "@/components/tools/files/SpreadsheetFileEditor";
 import type { WhiteboardScene } from "@/components/tools/files/WhiteboardFileEditor";
 import {
   loadWhiteboardScene,
+  loadWhiteboardSceneFromContent,
   stampWhiteboardSceneCache,
   type WhiteboardSceneLoad,
 } from "@/components/tools/files/whiteboardSceneCache";
+import type { BodyKind, CellTints } from "@/components/tools/history/bodies";
+import { CellHistoryDialog, type CellRef } from "@/components/tools/history/CellHistory";
 import type { UseCollaborationResult } from "@/hooks/useCollaboration";
 import { useCommunities, useSelfInCommunity } from "@/hooks/useCommunities";
 import { useCommunityPath } from "@/lib/communityUrl";
@@ -70,6 +73,12 @@ export interface FileBodyProps {
   compact?: boolean;
   /** Reports what the body now holds — the edit the page saves. */
   onChange: (content: unknown) => void;
+  /** An uploaded file's version to show, an older one chosen in its
+   *  history; its current one when left out. */
+  version?: number | null;
+  /** A spreadsheet's cells tinted where they changed, in the colour of
+   *  whoever changed them: a version of it, as its history shows it. */
+  marks?: CellTints | null;
 }
 
 /** One file type's body, and what the page around it does for that type.
@@ -92,6 +101,9 @@ export interface FileTypeBody {
   roomSyncMs?: number;
   /** Prose: headings to navigate and an AI summary. */
   prose?: boolean;
+  /** How its history compares two versions of it: a type whose body keeps
+   *  a history has one. */
+  history?: BodyKind;
 }
 
 /** The signed-in user as presence shows them. Memoized so awareness effects
@@ -157,6 +169,7 @@ const NativeBody = ({
       subject={referenceRef(SearchEntityType.file, file.id)}
       supportsEntityMentions={supportsEntityMentions(file.file_type)}
       onWikilinkNavigate={handleWikilinkNavigate}
+      suggestable={{ subjectType: SearchEntityType.file, subjectId: file.id }}
       compact={compact}
     />
   );
@@ -182,15 +195,19 @@ const WhiteboardBody = ({
   const [load, setLoad] = useState<WhiteboardSceneLoad | null>(null);
   useEffect(() => {
     if (load || !settled) return;
-    const next = loadWhiteboardScene(
-      file.id,
-      file.updated_at,
-      file.content as Partial<WhiteboardScene> | null
-    );
+    // Read-only, it shows what the file holds: unsaved work on this device
+    // is the editor's to bring back.
+    const next = canEdit
+      ? loadWhiteboardScene(
+          file.id,
+          file.updated_at,
+          file.content as Partial<WhiteboardScene> | null
+        )
+      : { scene: loadWhiteboardSceneFromContent(file.content), fromCache: false };
     setLoad(next);
     // A cached scene is edits the server has not seen: unsaved work.
     if (next.fromCache) onChange(next.scene);
-  }, [load, settled, file, onChange]);
+  }, [load, settled, file, canEdit, onChange]);
 
   // Only genuine local edits stamp the write-ahead cache: remote-applied
   // updates flow through here too (the periodic REST sync needs them), and
@@ -240,6 +257,7 @@ const SpreadsheetBody = ({
   title,
   className,
   onChange,
+  marks,
 }: FileBodyProps) => {
   const room = useRoomProvider(collaboration, live);
   const currentUser = usePresenceUser();
@@ -256,20 +274,35 @@ const SpreadsheetBody = ({
     [activeCommunityId, file.id]
   );
 
+  // A cell's history is its file's, read by whoever can change the file.
+  const [cell, setCell] = useState<CellRef | null>(null);
+
   return (
-    <SpreadsheetFileEditor
-      initialContent={saved as SpreadsheetContent}
-      onContentChange={onChange}
-      fileTitle={title || file.name}
-      readOnly={!canEdit}
-      yDoc={room?.doc ?? null}
-      isSynced={collaboration.isSynced}
-      hasSynced={collaboration.hasSynced}
-      awareness={room?.awareness ?? null}
-      currentUser={currentUser}
-      onImportFile={canEdit ? importSheets : undefined}
-      className={cn("max-h-[70vh]", className)}
-    />
+    <>
+      <SpreadsheetFileEditor
+        initialContent={saved as SpreadsheetContent}
+        onContentChange={onChange}
+        fileTitle={title || file.name}
+        readOnly={!canEdit}
+        yDoc={room?.doc ?? null}
+        isSynced={collaboration.isSynced}
+        hasSynced={collaboration.hasSynced}
+        awareness={room?.awareness ?? null}
+        currentUser={currentUser}
+        onImportFile={canEdit ? importSheets : undefined}
+        onCellHistory={canEdit ? setCell : undefined}
+        marks={marks}
+        className={cn("max-h-[70vh]", className)}
+      />
+      {canEdit ? (
+        <CellHistoryDialog
+          kind={ContentKind.file}
+          itemId={file.id}
+          cell={cell}
+          onClose={() => setCell(null)}
+        />
+      ) : null}
+    </>
   );
 };
 
@@ -294,7 +327,7 @@ const SmartLinkActions = ({ file }: { file: FileRead }) => {
   );
 };
 
-const FileBody = ({ file, canEdit }: FileBodyProps) =>
+const FileBody = ({ file, canEdit, version }: FileBodyProps) =>
   file.file_url ? (
     <UploadedFileViewer
       fileId={file.id}
@@ -304,7 +337,7 @@ const FileBody = ({ file, canEdit }: FileBodyProps) =>
       originalFilename={file.original_filename}
       fileSize={file.file_size}
       canEdit={canEdit}
-      canDeleteVersions={file.can.delete}
+      versionId={version}
       thumbnailUrl={file.thumbnail_url}
       fileType={file.file_type}
       convertsTo={file.converts_to}
@@ -327,6 +360,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     editable: true,
     roomSyncMs: 10_000,
     prose: true,
+    history: "document",
   },
   excalidraw: {
     Body: WhiteboardBody,
@@ -334,6 +368,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     framed: true,
     editable: true,
     roomSyncMs: 2000,
+    history: "whiteboard",
   },
   sheet: {
     Body: SpreadsheetBody,
@@ -341,6 +376,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     framed: true,
     editable: true,
     roomSyncMs: 2000,
+    history: "sheet",
   },
   // Nothing on this page edits the link: a save echoes the content back so a
   // rename or a featured-image change does not rewrite the URL.

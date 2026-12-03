@@ -554,7 +554,7 @@ const MobileSidebar = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/80"
+        className="fixed inset-x-0 top-app bottom-0 z-40 bg-black/80"
         style={{
           opacity: progress,
           transition: dragging ? "none" : `opacity ${SIDEBAR_TRANSITION_MS}ms ease-out`,
@@ -572,8 +572,10 @@ const MobileSidebar = ({
           style={{
             width: sidebarWidthMobile,
             maxWidth: sidebarWidthMobile,
-            height: "100dvh",
-            maxHeight: "100dvh",
+            // Below the desktop app's title bar, as `top-app` and `h-app` are.
+            top: "var(--title-bar-height, 0px)",
+            height: "calc(100dvh - var(--title-bar-height, 0px))",
+            maxHeight: "calc(100dvh - var(--title-bar-height, 0px))",
             transform,
             transition: dragging ? "none" : `transform ${SIDEBAR_TRANSITION_MS}ms ease-out`,
             animation: "none",

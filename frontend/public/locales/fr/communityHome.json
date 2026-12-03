@@ -34,7 +34,9 @@
       "scheduled_other": "reprogrammé",
       "published_one": "publié",
       "published_other": "publié"
-    }
+    },
+    "edited": "Modifié : {{fields}}",
+    "seeChanges": "Voir les modifications"
   },
   "activityDrawer": {
     "title": "Activité",
@@ -93,7 +95,8 @@
       "calendars": "Description",
       "dashboards": "Origine",
       "posts": "Aperçu",
-      "contacts": "Téléphone ou e-mail"
+      "contacts": "Téléphone ou e-mail",
+      "forms": "Réponses"
     }
   },
   "detail": {
@@ -121,7 +124,10 @@
       "cad": "CAO",
       "link": "Lien",
       "other": "Autre"
-    }
+    },
+    "formResponses_one": "{{count}} réponse",
+    "formResponses_other": "{{count}} réponses",
+    "formUnpublished": "Non publié"
   },
   "recentComments": {
     "noComments": "Aucun commentaire pour l'instant",

@@ -32,14 +32,12 @@ from sqlalchemy import (
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import (
-    GuildContext,
     GuildContextDep,
     RLSSessionDep,
     get_current_active_user,
-    require_surface,
 )
 from app.core.audit_events import AuditEventType
-from app.core.messages import TrashMessages
+from app.core.messages import GuildMessages, TrashMessages
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.user_display import display_name
 from app.db.base import MODELS_BY_TABLE
@@ -243,17 +241,21 @@ async def trash_page(
 @router.get("/", response_model=TrashListResponse)
 async def list_community_trash(
     session: RLSSessionDep,
-    guild_context: Annotated[
-        GuildContext, Depends(require_surface(AdminSurface.trash))
-    ],
+    guild_context: GuildContextDep,
     page: TrashPage = 1,
     page_size: TrashPageSize = 50,
 ) -> TrashListResponse:
-    """The active guild's trash, newest first, for whoever holds the trash.
+    """The active guild's trash, newest first, for whoever holds the trash or
+    reads the community on a content grant.
 
     This is the guild settings trash view. Members use the user-scoped
     ``GET /me/trash`` for their own deletions; they never reach this endpoint.
     """
+    if not (guild_context.holds_surface(AdminSurface.trash) or guild_context.pam_read):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+        )
     items, total_count = await trash_page(
         session,
         guild_context.guild_id,

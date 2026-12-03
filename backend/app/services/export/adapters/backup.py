@@ -25,6 +25,8 @@ with one ``initiatives/`` entry, so ONE import path serves both)::
     initiatives/{id}-{slug}/structure.json          (backup mode)
     initiatives/{id}-{slug}/properties.json         (backup mode)
     initiatives/{id}-{slug}/collections.json        (backup mode)
+    plugins/{listing_uid}/install.json              (community backup mode)
+    plugins/{listing_uid}/values/{part:04}.json     (backup mode)
     assets/{storage_key}                            (include_uploads only)
 
 Authorization: the initiative source requires the creator to manage the
@@ -71,7 +73,7 @@ from app.core.tools import (
 from app.core.user_display import handle_of
 from app.core.user_input_validators import resolve_zone
 from app.db.session import routed_tools
-from app.models.platform.guild import CommunityJoinPolicy
+from app.models.platform.guild import CommunityJoinPolicy, Guild
 from app.models.platform.user import User
 from app.services.export import delivery
 from app.services.export import limits as export_limits
@@ -88,6 +90,7 @@ from app.services.export.adapters.installed import (
 from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.platform.csv_export import safe_filename_component
+from app.services.tenant import brand as brand_service
 from app.services.tenant.initiative_tools import own_switch
 
 # The rung an aggregate export reads each entity at: the initiative or
@@ -98,6 +101,17 @@ _AGGREGATE_ACCESS = "read"
 # initiative rather than anything made inside it, which is also why the import
 # side applies them ahead of every real tool.
 _STRUCTURAL_TOOL = "initiative"
+
+#: The ``tool`` the community's own files carry, beside its rows that belong
+#: to no initiative, under ``guild/``.
+_COMMUNITY_TOOL = "community"
+_GUILD_FOLDER = "guild"
+
+#: The tools whose rows may belong to the whole community rather than one
+#: initiative (``ToolSpec.community_rows``).
+_COMMUNITY_ROW_TOOLS = frozenset(
+    tool for tool in Tool if tool.spec.community_rows is not None
+)
 
 _MIB = 1_048_576
 # Refresh the routed session's authorization context this often during a long
@@ -138,6 +152,29 @@ class InitiativeExportAdapter:
 class GuildExportAdapter(InitiativeExportAdapter):
     source = "community"
     scope_kind = "guild"
+
+
+class _Community:
+    """Where the community's own rows are filed: no initiative."""
+
+    id = None
+
+
+async def _community_row_ids(
+    session: AsyncSession, section: BackupSection
+) -> list[int]:
+    """The ids of a tool's live rows that belong to no initiative, in id
+    order, as the session may read them."""
+    from sqlmodel import select
+
+    table = section.adapter.record(session).table
+    return list(
+        await session.exec(
+            select(table.c.id)
+            .where(table.c.initiative_id.is_(None), table.c.deleted_at.is_(None))
+            .order_by(table.c.id.asc())
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +443,6 @@ async def _build_scope(
     scope_kind: str,
 ) -> RenderRequest:
     from app.core.version import get_version
-    from app.models.platform.guild import Guild
     from app.schemas.tenant.backup_export import (
         BACKUP_SCHEMA_VERSION,
         BackupManifest,
@@ -426,8 +462,12 @@ async def _build_scope(
     )
     for initiative in initiatives:
         await builder.add_initiative(initiative)
-    # The community itself, after its initiatives: what it owns directly.
+    # The community itself, after its initiatives: what it owns directly — the
+    # rows of its tools that belong to no initiative, then its own files.
+    if scope_kind == "guild":
+        await builder.add_guild_rows()
     await builder.add_guild_sections(scope_kind)
+    await builder.add_plugins(scope_kind)
     if scope_kind == "guild":
         await builder.add_remaining_uploads()
 
@@ -456,14 +496,20 @@ async def _build_scope(
                     color=i.color,
                     tools=_initiative_tool_states(params, i, _sections(session)),
                     join_policy=i.join_policy,
+                    join_form_id=i.join_form_id,
+                    archived_at=i.archived_at,
                 )
                 for i in initiatives
             ],
             guild_sections=builder.guild_sections,
+            plugins=builder.plugins,
             entries=builder.entries,
             assets=builder.assets,
             skipped=builder.skipped,
             people=await builder.people(),
+            # Always: an initiative whose items hold no sharing writes no
+            # ``sharing.json``, and must still not read as an old archive.
+            carries_sharing=True,
         )
         items = [
             RenderItem(
@@ -543,6 +589,15 @@ class _ScopeBuilder:
         # The community's member profiles, read once for every initiative's
         # roster.
         self._profiles: dict[int, Any] | None = None
+        # The items written for the scope being built (an initiative, or the
+        # community's own rows), by kind, and the comments among them: what
+        # its sharing and activity files are about (``backup_extras``).
+        self._refs: dict[str, set[int]] = {}
+        self._comment_ids: set[int] = set()
+        #: Every item written for the scopes before the one being built.
+        self._written: dict[str, set[int]] = {}
+        #: The manifest's record of each plug-in the archive holds of.
+        self.plugins: list = []
 
     async def _refresh_access(self, force: bool = False) -> None:
         """Re-validate the creator's guild access mid-build — keeps a long
@@ -562,15 +617,74 @@ class _ScopeBuilder:
         )
         self._since_refresh = 0
 
+    def _next_scope(self) -> None:
+        """Start on another scope's items, keeping what was written."""
+        for kind, ids in self._refs.items():
+            self._written.setdefault(kind, set()).update(ids)
+        self._refs, self._comment_ids = {}, set()
+
     async def add_initiative(self, initiative) -> None:
         await self._refresh_access(force=True)
         folder = f"initiatives/{_slug(initiative.id, initiative.name)}"
+        self._next_scope()
         for section in _sections(self.session):
             await self._add_section(section, initiative, folder)
         await self._add_initiative_structure(initiative, folder)
         await self._add_initiative_properties(initiative, folder)
         await self._add_initiative_collections(initiative, folder)
+        await self._add_shared_layouts(initiative, folder)
         await self._link_wiki_files(initiative)
+        await self._add_item_extras(
+            initiative.id, folder, _STRUCTURAL_TOOL, initiative.name
+        )
+
+    async def add_guild_rows(self) -> None:
+        """The rows of the community's tools that belong to no initiative —
+        the community's contacts, its calendars — each as its envelope under
+        ``guild/``, with their sharing and activity beside them. Read as any
+        row of an initiative is: those the creator may read, each through its
+        tool's own seam."""
+        if self.mode != "backup":
+            return
+        await self._refresh_access(force=True)
+        self._next_scope()
+        community = _Community()
+        for section in _sections(self.session):
+            if section.tool not in _COMMUNITY_ROW_TOOLS:
+                continue
+            if not _included(self.params, section.key):
+                continue
+            ids = await _community_row_ids(self.session, section)
+            if not ids:
+                continue
+            entities = []
+            for entity_id in ids:
+                await self._refresh_access()
+                try:
+                    entities.append(await self._fetch(section, entity_id))
+                except Exception:
+                    # A row the creator may not export is not in the archive,
+                    # as one they cannot see is not.
+                    continue
+            ctx = BuildContext(
+                format="json",
+                user=self.user,
+                guild_id=self.guild_id,
+                now=self.now,
+                brand_fonts=await brand_service.font_names(self.session),
+            )
+            ctx = replace(
+                ctx,
+                prepared=await section.adapter.prepare(self.session, entities, ctx),
+            )
+            for entity in entities:
+                await self._add_entity(
+                    section, community, _GUILD_FOLDER, entity.id, entity, ctx
+                )
+        guild = await self.session.get(Guild, self.guild_id)
+        await self._add_item_extras(
+            None, _GUILD_FOLDER, _COMMUNITY_TOOL, guild.name if guild else ""
+        )
 
     # -- per-tool sections ---------------------------------------------------
 
@@ -608,6 +722,7 @@ class _ScopeBuilder:
                     guild_id=self.guild_id,
                     now=self.now,
                     filters=_filters(self.params, section),
+                    brand_fonts=await brand_service.font_names(self.session),
                 )
                 ctx = replace(
                     ctx, prepared=await adapter.prepare(self.session, entities, ctx)
@@ -715,6 +830,14 @@ class _ScopeBuilder:
         """Note who the project's envelope names, for the manifest's people."""
         self._record_people(envelope)
 
+    # -- section hooks: forms ----------------------------------------------
+
+    async def _note_respondents(self, form, path: str) -> None:
+        """Note who answered the form, for the manifest's people: a restore
+        places each response through the people step's answer."""
+        for handle, name in form.respondents.values():
+            self._note_person(handle, name)
+
     # -- section hooks: files ----------------------------------------------
 
     def _file_format(self, file) -> str:
@@ -747,6 +870,7 @@ class _ScopeBuilder:
     def _add_uploaded_file(self, file, initiative, path_stem: str, metadata) -> None:
         from app.schemas.tenant.backup_export import ManifestEntry
 
+        self._refs.setdefault(Tool.file.value, set()).add(file.id)
         version = file.current_version
         storage_key = storage_key_of(version.file_url)
         asset_path = self._register_asset(
@@ -894,6 +1018,30 @@ class _ScopeBuilder:
             if handle not in self._people:
                 self._people[handle] = (None, 0)
 
+    def _note_person(self, handle: Any, name: Any = None, quoted: int = 0) -> None:
+        """Note somebody an archive names, by handle, and how many comments
+        they wrote in it."""
+        handle = (handle or "").strip() if isinstance(handle, str) else ""
+        if not handle:
+            return
+        known, count = self._people.get(handle, (None, 0))
+        self._people[handle] = (known or name, count + quoted)
+
+    def _record_attendees(self, data: Any) -> None:
+        """Note everyone an envelope names as an event's attendee: placed
+        through the people step's answer, so the step has to ask about
+        them."""
+        if isinstance(data, dict):
+            for attendee in data.get("attendees") or []:
+                if isinstance(attendee, dict):
+                    self._note_person(attendee.get("handle"), attendee.get("name"))
+            for value in data.values():
+                if isinstance(value, (dict, list)):
+                    self._record_attendees(value)
+        elif isinstance(data, list):
+            for value in data:
+                self._record_attendees(value)
+
     async def people(self) -> list:
         """The archive's people, most-quoted first — which is the order the
         wizard should ask about them in. Each named as the community names
@@ -947,10 +1095,12 @@ class _ScopeBuilder:
             and entry.type == tool_envelope_type(Tool.wiki)
             and entry.initiative_id == initiative.id
         }
+        # Every file written for the initiative, uploaded or native: a text
+        # document filed in a wiki has a place there as an upload does.
         file_entries = {
             entry.entity_id: entry
             for entry in self.entries
-            if entry.type == "file" and entry.initiative_id == initiative.id
+            if entry.tool == Tool.file.value and entry.initiative_id == initiative.id
         }
         if not wiki_paths or not file_entries:
             return
@@ -1115,12 +1265,21 @@ class _ScopeBuilder:
                     "override_share_restrictions": role.override_share_restrictions,
                     "position": role.position,
                     # Permission keys by name, enabled-only: a role is what it
-                    # CAN do, and a disabled row is the default restated.
+                    # CAN do.
                     "permissions": sorted(
                         _permission_key(p)
                         for p in permissions.get(role.id, [])
                         if p.enabled
                     ),
+                    # Every rule the role keeps, off ones too: a built-in
+                    # role's edits include what was taken away from it, which
+                    # the list above cannot say.
+                    "rules": {
+                        _permission_key(p): bool(p.enabled)
+                        for p in sorted(
+                            permissions.get(role.id, []), key=_permission_key
+                        )
+                    },
                 }
                 for role in roles
             ],
@@ -1141,6 +1300,10 @@ class _ScopeBuilder:
                 for member in members
             ],
         }
+        # Everyone in it is somebody the restore places, so the people step
+        # asks about them whether or not the content names them.
+        for member in payload["members"]:
+            self._note_person(member["handle"], member["name"])
         path = f"{folder}/structure.json"
         await self._append_backup(
             RenderItem(key=path, data=payload, filename=path, format="json"),
@@ -1214,6 +1377,7 @@ class _ScopeBuilder:
         from app.services.tenant import metadata as metadata_service
         from app.services.tenant import tags as tags_service
         from app.services.tenant import tool_layouts as tool_layouts_service
+        from app.services.tenant.layout_community import carry_community
 
         rows = list(
             await self.session.exec(
@@ -1224,6 +1388,9 @@ class _ScopeBuilder:
         )
         if not rows:
             return
+        self._refs.setdefault("collection", set()).update(
+            row.id for row in rows if row.id is not None
+        )
         held: dict[int, list[int]] = {}
         for collection_id, file_id in await self.session.exec(
             select(CollectionFile.collection_id, CollectionFile.file_id)
@@ -1280,21 +1447,20 @@ class _ScopeBuilder:
                     if defn.type == MetadataType.user_reference
                 ),
             )
-            stored = [
-                {
-                    "kind": layout.kind,
-                    "definition": tool_layouts_service.remapped_definition(
-                        layout.definition, remap
-                    ),
-                }
-                for layout in await tool_layouts_service.list_rows(
-                    self.session,
-                    tool_layouts_service.Target("collection", row.id, initiative.id),
-                )
-            ]
+            rows = await tool_layouts_service.list_rows(
+                self.session,
+                tool_layouts_service.Target("collection", row.id, initiative.id),
+            )
+            definitions, community = await carry_community(
+                self.session, [layout.definition for layout in rows], remap
+            )
             return {
-                "layouts": stored,
+                "layouts": [
+                    {"kind": layout.kind, "definition": definition}
+                    for layout, definition in zip(rows, definitions)
+                ],
                 "layout_properties": [_definition_record(defn) for defn in named],
+                **community.as_fields(),
             }
 
         payload = {
@@ -1336,6 +1502,201 @@ class _ScopeBuilder:
             initiative_id=initiative.id,
         )
 
+    async def _add_shared_layouts(self, initiative, folder: str) -> None:
+        """How the initiative lists what its tools hold where they are laid
+        out once for the whole initiative rather than per item — its calendar,
+        its notices, a tool plug-in's own lists — naming its properties by
+        place after their definitions, and the community's tags, people and
+        plug-ins by place in lists of their names (``layout_community``)."""
+        if self.mode != "backup":
+            return
+        from sqlmodel import col, select
+
+        from app.models.tenant.metadata import MetadataType
+        from app.models.tenant.tool_layout import ToolLayout
+        from app.services.import_engine.common import load_initiative_properties
+        from app.services.tenant import tool_layouts as tool_layouts_service
+        from app.services.tenant.layout_community import carry_community
+
+        rows = list(
+            await self.session.exec(
+                select(ToolLayout)
+                .where(
+                    ToolLayout.initiative_id == initiative.id,
+                    col(ToolLayout.tool_id).is_(None),
+                )
+                .order_by(col(ToolLayout.tool), col(ToolLayout.kind))
+            )
+        )
+        if not rows:
+            return
+        properties = {
+            definition.id: definition
+            for definition in (
+                await load_initiative_properties(
+                    self.session, initiative_id=initiative.id
+                )
+            ).values()
+        }
+        places: dict[int, int] = {}
+
+        def place(property_id: int) -> int | None:
+            if property_id not in properties:
+                return None
+            return places.setdefault(property_id, len(places) + 1)
+
+        definitions, community = await carry_community(
+            self.session,
+            [row.definition for row in rows],
+            tool_layouts_service.Remap(
+                statuses=lambda _: None,
+                properties=place,
+                community=False,
+                people=frozenset(
+                    defn.id
+                    for defn in properties.values()
+                    if defn.type == MetadataType.user_reference
+                ),
+            ),
+        )
+        payload = {
+            "type": "initiative-layouts",
+            "schema_version": 1,
+            "initiative_id": initiative.id,
+            "layouts": [
+                {"tool": row.tool, "kind": row.kind, "definition": definition}
+                for row, definition in zip(rows, definitions)
+            ],
+            "layout_properties": [
+                _definition_record(properties[property_id]) for property_id in places
+            ],
+            **community.as_fields(),
+        }
+        path = f"{folder}/layouts.json"
+        await self._append_backup(
+            RenderItem(key=path, data=payload, filename=path, format="json"),
+            path=path,
+            tool=_STRUCTURAL_TOOL,
+            type="initiative-layouts",
+            schema_version=1,
+            entity_id=initiative.id,
+            title=initiative.name,
+            initiative_id=initiative.id,
+        )
+
+    async def _add_item_extras(
+        self, initiative_id: int | None, folder: str, tool: str, title: str
+    ) -> None:
+        """What the scope's items carry beyond their envelopes: who they were
+        shared with (``sharing.json``), and their history, what was said and
+        reacted on them and the edges between them (``activity.json``) —
+        see ``backup_extras``. Each names its people by handle, and they join
+        the people the import asks about."""
+        if self.mode != "backup" or not self._refs:
+            return
+        from app.services.export import backup_extras
+
+        await self._refresh_access(force=True)
+        profiles = await self._guild_profiles()
+        handles = {user_id: handle_of(profile) for user_id, profile in profiles.items()}
+        sharing = await backup_extras.sharing_record(
+            self.session, self._refs, handles=handles
+        )
+        history = await backup_extras.history_record(
+            self.session, self._refs, profiles=profiles
+        )
+        # A task's comments ride in its project's envelope already.
+        comments, written = await backup_extras.comments_record(
+            self.session, self._refs, skip=("task",)
+        )
+        reactions = await backup_extras.reactions_record(
+            self.session, self._refs, self._comment_ids | written, handles=handles
+        )
+        relationships = await backup_extras.relationships_record(
+            self.session, self._refs
+        )
+
+        for grants in sharing.values():
+            for grant in grants:
+                self._note_person(grant.get("handle"))
+        for entry in history.values():
+            self._note_person(entry.get("author_handle"), entry.get("author_name"))
+        for thread in comments.values():
+            for comment in thread:
+                self._note_person(
+                    comment.get("author_handle"), comment.get("author_name"), 1
+                )
+        for given in reactions.values():
+            for reaction in given:
+                self._note_person(reaction.get("handle"))
+
+        if sharing:
+            # In parts an import reads whole (``backup_extras.bounded_parts``);
+            # one item's grants are never split.
+            for part, (grants, _) in enumerate(
+                backup_extras.bounded_parts(sharing, splittable=()), start=1
+            ):
+                await self._append_extras(
+                    folder,
+                    "sharing",
+                    {"grants": grants},
+                    tool=tool,
+                    initiative_id=initiative_id,
+                    title=title,
+                    part=part,
+                )
+        items: dict[str, dict] = {ref: dict(entry) for ref, entry in history.items()}
+        for ref, thread in comments.items():
+            items.setdefault(ref, {})["comments"] = thread
+        for ref, given in reactions.items():
+            items.setdefault(ref, {})["reactions"] = given
+        if items or relationships:
+            for part, (held, edges) in enumerate(
+                backup_extras.bounded_parts(items, relationships), start=1
+            ):
+                await self._append_extras(
+                    folder,
+                    "activity",
+                    {"items": held, "relationships": edges},
+                    tool=tool,
+                    initiative_id=initiative_id,
+                    title=title,
+                    part=part,
+                )
+
+    async def _append_extras(
+        self,
+        folder: str,
+        name: str,
+        body: dict,
+        *,
+        tool: str,
+        initiative_id: int | None,
+        title: str,
+        part: int = 1,
+    ) -> None:
+        """Write one of a scope's extras files as ``<folder>/<name>.json``,
+        or ``<name>-<part>.json`` after its first part, typed
+        ``initiative-<name>`` whichever part it is."""
+        kind = f"initiative-{name}"
+        path = f"{folder}/{name}.json" if part == 1 else f"{folder}/{name}-{part}.json"
+        payload = {
+            "type": kind,
+            "schema_version": 1,
+            "initiative_id": initiative_id,
+            **body,
+        }
+        await self._append_backup(
+            RenderItem(key=path, data=payload, filename=path, format="json"),
+            path=path,
+            tool=tool,
+            type=kind,
+            schema_version=1,
+            entity_id=initiative_id or self.guild_id,
+            title=title,
+            initiative_id=initiative_id,
+        )
+
     async def add_guild_sections(self, scope_kind: str) -> None:
         """What the community owns outside any initiative.
 
@@ -1347,13 +1708,8 @@ class _ScopeBuilder:
         from app.schemas.tenant.backup_export import ManifestCommunitySection
         from app.services.export.guild_sections import SectionContext, sections_for
 
-        # The manifest's own list, so anything a section leaves out is
-        # reported beside everything else that was.
         ctx = SectionContext(
-            session=self.session,
-            user=self.user,
-            guild_id=self.guild_id,
-            skipped=self.skipped,
+            session=self.session, user=self.user, guild_id=self.guild_id
         )
         for section in sections_for(scope_kind):
             await self._refresh_access()
@@ -1373,6 +1729,43 @@ class _ScopeBuilder:
                 ManifestCommunitySection(
                     key=section.key, path=section.path, count=count
                 )
+            )
+
+    async def add_plugins(self, scope_kind: str) -> None:
+        """Each plug-in's folder (``export.plugins``): every install's
+        record in a community backup, and in either the values each keeps on
+        the items written. Everyone a value names joins the people the
+        import asks about, since it is placed through their answer."""
+        if self.mode != "backup":
+            return
+        from app.services.export.plugins import plugin_folders
+
+        await self._refresh_access(force=True)
+        self._next_scope()
+        profiles = await self._guild_profiles()
+
+        def handle(user_id: int) -> str | None:
+            profile = profiles.get(user_id)
+            if profile is None:
+                return None
+            named = handle_of(profile)
+            self._note_person(named, profile.display_name)
+            return named
+
+        files, self.plugins = await plugin_folders(
+            self.session,
+            whole_community=scope_kind == "guild",
+            written=self._written,
+            tool_listings={
+                tool.listing_uid
+                for tool in routed_tools(self.session).installed
+                if any(entry.type == envelope_type(tool) for entry in self.entries)
+            },
+            handle=handle,
+        )
+        for path, payload in files:
+            self.items.append(
+                RenderItem(key=path, data=payload, filename=path, format="json")
             )
 
     async def add_remaining_uploads(self) -> None:
@@ -1424,6 +1817,15 @@ class _ScopeBuilder:
         detach_envelope_references(item.data, guild_id=self.guild_id)
         self._record_property_people(item.data, entry_kwargs.get("properties"))
         self._record_mentioned_people(item.data)
+        if entry_kwargs.get("tool") not in (_STRUCTURAL_TOOL, _COMMUNITY_TOOL):
+            from app.services.export.backup_extras import collect_refs
+
+            # The item itself, and everything its envelope names by ref.
+            self._refs.setdefault(str(entry_kwargs["tool"]), set()).add(
+                int(entry_kwargs["entity_id"])
+            )
+            collect_refs(item.data, self._refs, self._comment_ids)
+            self._record_attendees(item.data)
         self.items.append(replace(item, filename=path, format="json"))
         if self.mode == "backup":
             from app.schemas.tenant.backup_export import ManifestEntry
@@ -1639,6 +2041,7 @@ _SECTIONS: tuple[BackupSection, ...] = (
     BackupSection(Tool.post, in_reports=False),
     BackupSection(Tool.wiki, in_reports=False, fetch=_fetch_wiki_pages),
     BackupSection(Tool.contact, one_report=True),
+    BackupSection(Tool.form, before_envelope=_ScopeBuilder._note_respondents),
     # A dashboard is a live canvas, not a document, so a report carries its
     # envelope too.
     BackupSection(Tool.dashboard, finish=_ScopeBuilder._record_foreign_dashboards),

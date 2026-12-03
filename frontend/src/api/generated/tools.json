@@ -3,6 +3,7 @@
     "project": {
       "code": 10,
       "on_by_default": true,
+      "pinned_by_default": true,
       "export_formats": ["json", "pdf", "csv", "xlsx"],
       "report_formats": ["pdf", "csv", "xlsx"],
       "type_report_formats": {},
@@ -19,6 +20,7 @@
     "file": {
       "code": 6,
       "on_by_default": true,
+      "pinned_by_default": false,
       "export_formats": null,
       "report_formats": [],
       "type_report_formats": {
@@ -33,12 +35,14 @@
     "calendar": {
       "code": 1,
       "on_by_default": false,
+      "pinned_by_default": false,
       "export_formats": ["ics", "json"],
       "report_formats": ["ics", "json"],
       "type_report_formats": {},
       "feed": true,
       "community_rows": {
-        "granted_writes_row": false
+        "granted_writes_row": false,
+        "made_on_install": true
       },
       "layouts": {
         "per_instance": false,
@@ -56,17 +60,22 @@
     "dashboard": {
       "code": 5,
       "on_by_default": false,
+      "pinned_by_default": false,
       "export_formats": ["json"],
       "report_formats": [],
       "type_report_formats": {},
       "feed": false,
-      "community_rows": null,
+      "community_rows": {
+        "granted_writes_row": true,
+        "made_on_install": false
+      },
       "layouts": null,
       "item_tables": []
     },
     "post": {
       "code": 9,
       "on_by_default": false,
+      "pinned_by_default": false,
       "export_formats": ["json"],
       "report_formats": [],
       "type_report_formats": {},
@@ -83,6 +92,7 @@
     "wiki": {
       "code": 15,
       "on_by_default": false,
+      "pinned_by_default": false,
       "export_formats": ["pdf", "md", "docx", "json"],
       "report_formats": [],
       "type_report_formats": {},
@@ -94,15 +104,32 @@
     "contact": {
       "code": 19,
       "on_by_default": false,
+      "pinned_by_default": false,
       "export_formats": ["json", "csv"],
       "report_formats": ["csv"],
       "type_report_formats": {},
       "feed": false,
       "community_rows": {
-        "granted_writes_row": true
+        "granted_writes_row": true,
+        "made_on_install": false
       },
       "layouts": null,
       "item_tables": []
+    },
+    "form": {
+      "code": 20,
+      "on_by_default": false,
+      "pinned_by_default": false,
+      "export_formats": ["json", "csv", "xlsx"],
+      "report_formats": ["csv", "xlsx"],
+      "type_report_formats": {},
+      "feed": false,
+      "community_rows": {
+        "granted_writes_row": true,
+        "made_on_install": false
+      },
+      "layouts": null,
+      "item_tables": ["form_versions", "form_responses"]
     }
   },
   "child_kinds": {
@@ -133,6 +160,13 @@
       "standalone": true,
       "commentable": true,
       "archivable": true
+    },
+    "form_response": {
+      "code": 21,
+      "parent": "form",
+      "standalone": false,
+      "commentable": false,
+      "archivable": true
     }
   },
   "permission_keys": [
@@ -150,7 +184,10 @@
     "create_wikis",
     "contacts_enabled",
     "create_contacts",
-    "dashboards_run_as_initiative"
+    "forms_enabled",
+    "create_forms",
+    "dashboards_run_as_initiative",
+    "join_requests_resolve"
   ],
   "file_types": {
     "lexical": {
@@ -480,6 +517,183 @@
     "#9E8F7E",
     "#7E8579"
   ],
+  "preset_colors": [
+    {
+      "name": "contrast",
+      "light": "#000000",
+      "dark": "#ffffff",
+      "token": "foreground"
+    },
+    {
+      "name": "red",
+      "light": "#e7000b",
+      "dark": "#ff6467",
+      "token": "destructive"
+    },
+    {
+      "name": "orange",
+      "light": "#f54900",
+      "dark": "#ff8904",
+      "token": null
+    },
+    {
+      "name": "yellow",
+      "light": "#c57c00",
+      "dark": "#f4bd3b",
+      "token": "warning"
+    },
+    {
+      "name": "green",
+      "light": "#009966",
+      "dark": "#3bcf98",
+      "token": "success"
+    },
+    {
+      "name": "blue",
+      "light": "#155dfc",
+      "dark": "#51a2ff",
+      "token": null
+    },
+    {
+      "name": "purple",
+      "light": "#9810fa",
+      "dark": "#c27aff",
+      "token": null
+    },
+    {
+      "name": "pink",
+      "light": "#e60076",
+      "dark": "#fb64b6",
+      "token": null
+    },
+    {
+      "name": "gray",
+      "light": "#62748e",
+      "dark": "#90a1b9",
+      "token": null
+    },
+    {
+      "name": "teal",
+      "light": "#009689",
+      "dark": "#00d5be",
+      "token": null
+    },
+    {
+      "name": "indigo",
+      "light": "#4f39f6",
+      "dark": "#7c86ff",
+      "token": null
+    },
+    {
+      "name": "brown",
+      "light": "#973c00",
+      "dark": "#ca8043",
+      "token": null
+    },
+    {
+      "name": "amber",
+      "light": "#e17100",
+      "dark": "#ffb900",
+      "token": null
+    },
+    {
+      "name": "lime",
+      "light": "#5ea500",
+      "dark": "#9ae600",
+      "token": null
+    },
+    {
+      "name": "cyan",
+      "light": "#0092b8",
+      "dark": "#00d3f2",
+      "token": null
+    },
+    {
+      "name": "rose",
+      "light": "#ec003f",
+      "dark": "#ff637e",
+      "token": null
+    }
+  ],
+  "preset_rainbow": [
+    "contrast",
+    "gray",
+    "brown",
+    "red",
+    "rose",
+    "orange",
+    "amber",
+    "yellow",
+    "lime",
+    "green",
+    "teal",
+    "cyan",
+    "blue",
+    "indigo",
+    "purple",
+    "pink"
+  ],
   "trigger_word": "[\\w-]+(?:\\.[a-z0-9]+)?",
-  "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"]
+  "moved_kinds": ["counter_group.tsjvtcm0s7gv2x", "counter.tsjvtcm0s7gv2x"],
+  "community_surfaces": {
+    "calendar": "community_calendars",
+    "dashboard": "community_dashboards",
+    "contact": "community_contacts",
+    "form": "community_forms"
+  },
+  "member_role_surfaces": [
+    "profile",
+    "invites",
+    "members",
+    "community_calendars",
+    "community_contacts",
+    "community_dashboards",
+    "community_forms",
+    "usage"
+  ],
+  "detail_parts": {
+    "task": [
+      "actions",
+      "byline",
+      "case",
+      "comments",
+      "dates",
+      "field",
+      "form",
+      "notice",
+      "plugin",
+      "properties",
+      "relations",
+      "section",
+      "stack",
+      "status"
+    ],
+    "calendar_event": [
+      "actions",
+      "dates",
+      "field",
+      "plugin",
+      "properties",
+      "relations",
+      "rsvp",
+      "section",
+      "stack"
+    ],
+    "post": [
+      "body",
+      "byline",
+      "comments",
+      "field",
+      "form",
+      "plugin",
+      "poll",
+      "properties",
+      "reactions",
+      "relations",
+      "schedule",
+      "section",
+      "stack"
+    ],
+    "file": ["field", "form", "properties", "section", "stack"]
+  }
 }

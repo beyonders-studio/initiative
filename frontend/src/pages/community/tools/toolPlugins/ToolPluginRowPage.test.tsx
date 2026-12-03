@@ -1,9 +1,11 @@
 /**
- * A tool plug-in's row on its own page: its table's declared detail, the rows
- * of each item table under it and the dialog that adds one, and what every
- * tool's items have (access settings, archiving, deleting, tags and its
- * declared actions), each offered only where the row's `can` allows it and
- * sent to the universal route with the row's own kind.
+ * A tool plug-in's row on its own page: the tool's own drawn as every tool's
+ * page (its header, its chest with its declared actions as buttons, its tags),
+ * the rows of each item table under it, each with its menu, and the dialog
+ * that adds one; an item drawn from its table's declared detail, with what
+ * every tool's items have (archiving, deleting and its declared actions),
+ * each offered only where the row's `can` allows it and sent to the universal
+ * route with the row's own kind.
  */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,10 +36,11 @@ const book = `book.${uid}`;
 
 const field = (key: string) => ({ type: "field", props: { field: key } });
 
-/** The shelf, its page placing its tags, and a book's card its tags. */
+/** The shelf, its page's header placing what it is about under its name, and
+ *  a book's card its tags. */
 const definition = () => {
   const made = shelfDefinition();
-  made.tool.layouts.detail.main.push(field("tags"));
+  made.tool.layouts.detail.header.push(field("about") as never);
   made.tool.items[0].layouts.lists[0].card.children.push(field("tags"));
   return made;
 };
@@ -104,7 +107,7 @@ const middlemarch = (overrides: Partial<PluginToolRowRead> = {}) =>
   });
 
 describe("ToolPluginRowPage", () => {
-  it("draws the row from its declared layout and lists the items under it", async () => {
+  it("draws the row as every tool's page, and lists the items under it", async () => {
     show(shelf, { fields: { about: "Long ones" } });
     server.use(
       communityHttp.get(`/plugin-tools/${book}/`, ({ request }) =>
@@ -118,8 +121,9 @@ describe("ToolPluginRowPage", () => {
       )
     );
 
-    expect(await screen.findByDisplayValue("Novels")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Long ones")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Novels" })).toBeInTheDocument();
+    // What it is about, under its name, as words to read.
+    expect(await screen.findByText("Long ones")).toBeInTheDocument();
     // Its breadcrumb leads back to the tool's list.
     expect(screen.getByRole("link", { name: "Reading" })).toHaveAttribute(
       "href",
@@ -130,7 +134,8 @@ describe("ToolPluginRowPage", () => {
       "href",
       `/c/1/i/3/t/${book}/8`
     );
-    expect(screen.getByRole("img", { name: "200 / 800" })).toBeInTheDocument();
+    // Its count large, in the bar its list draws.
+    expect(screen.getByText("/ 800")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Classics" })).toHaveAttribute("href", "/c/1/tags/99");
   });
 
@@ -174,12 +179,10 @@ describe("ToolPluginRowPage", () => {
       })
     );
 
-    expect(await screen.findByDisplayValue("Novels")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByDisplayValue("Long ones")).not.toBeInTheDocument());
+    expect(await screen.findByRole("heading", { name: "Novels" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Long ones")).not.toBeInTheDocument());
     expect(await screen.findByRole("link", { name: "Middlemarch" })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.queryByRole("img", { name: "200 / 800" })).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText("/ 800")).not.toBeInTheDocument());
   });
 
   it("offers a retry when the installs can't be read", async () => {
@@ -204,7 +207,7 @@ describe("ToolPluginRowPage", () => {
     expect(screen.queryByText("This isn't here")).not.toBeInTheDocument();
     fail = false;
     await userEvent.setup().click(screen.getByRole("button", { name: /try again|retry/i }));
-    expect(await screen.findByDisplayValue("Novels")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Novels" })).toBeInTheDocument();
   });
 
   it("says so where no installed tool has the kind", async () => {
@@ -224,9 +227,10 @@ describe("ToolPluginRowPage", () => {
     show(shelf, { can: ownerCan() });
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "New Book" }));
+    // From the chest, as from the empty list.
+    await user.click((await screen.findAllByRole("button", { name: "Add Book" }))[0]);
     const dialog = await screen.findByRole("dialog");
-    const add = within(dialog).getByRole("button", { name: "New Book" });
+    const add = within(dialog).getByRole("button", { name: "Add Book" });
     expect(add).toBeDisabled();
     // Each field starts as the server would start it: a counter at its least.
     const read = within(dialog).getByRole("group", { name: "Read" });
@@ -239,6 +243,62 @@ describe("ToolPluginRowPage", () => {
     await waitFor(() =>
       expect(sent).toEqual({ name: "Persuasion", parent_id: 5, fields: { pages: 474 }, people: {} })
     );
+  });
+
+  it("offers each item's menu: full screen, editing, duplicating and removing it", async () => {
+    const sent: string[] = [];
+    show(shelf, { can: ownerCan() });
+    server.use(
+      communityHttp.get(`/plugin-tools/${book}/`, () =>
+        HttpResponse.json(page([middlemarch({ can: ownerCan() })]))
+      ),
+      communityHttp.get(`/plugin-tools/${book}/8`, () =>
+        HttpResponse.json(middlemarch({ can: ownerCan() }))
+      ),
+      communityHttp.post(`/plugin-tools/${book}/8/duplicate`, () => {
+        sent.push("duplicate");
+        return HttpResponse.json(middlemarch({ id: 9 }));
+      }),
+      communityHttp.delete(`/plugin-tools/${book}/8`, () => {
+        sent.push("delete");
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const user = userEvent.setup();
+    // The card's menu, after the one beside the shelf's name.
+    const menu = async () =>
+      user.click(
+        (await screen.findAllByRole("button", { name: "More actions" })).at(-1) as HTMLElement
+      );
+
+    await screen.findByRole("link", { name: "Middlemarch" });
+    await menu();
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Open full screen",
+      "Edit Book",
+      "Duplicate",
+      "Remove Book",
+    ]);
+    // Edited in a dialog, drawn as its page is.
+    await user.click(screen.getByRole("menuitem", { name: "Edit Book" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(within(dialog).getByRole("group", { name: "Pages" })).getByRole("spinbutton")
+    ).toHaveValue(800);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await menu();
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(sent).toEqual(["duplicate"]));
+
+    await menu();
+    await user.click(await screen.findByRole("menuitem", { name: "Remove Book" }));
+    // Nothing goes until it is confirmed.
+    const confirm = await screen.findByRole("alertdialog");
+    expect(sent).toEqual(["duplicate"]);
+    await user.click(within(confirm).getByRole("button", { name: "Remove Book" }));
+    await waitFor(() => expect(sent).toEqual(["duplicate", "delete"]));
   });
 });
 
@@ -278,8 +338,7 @@ describe("a tool plug-in's actions", () => {
     );
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Rate" }));
+    await user.click(await screen.findByRole("button", { name: "Rate" }));
     const dialog = await screen.findByRole("alertdialog");
     // Each param is named by its declared name.
     expect(within(dialog).getByRole("checkbox", { name: "Owned" })).not.toBeChecked();
@@ -299,7 +358,7 @@ describe("a tool plug-in's actions", () => {
     });
   });
 
-  it("can't run an action again from the menu while it runs", async () => {
+  it("can't run an action again while it runs", async () => {
     let runs = 0;
     server.use(
       communityHttp.post(`/plugin-tools/${shelf}/5/actions/bump`, async () => {
@@ -315,12 +374,10 @@ describe("a tool plug-in's actions", () => {
     );
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Bump" }));
-    await user.click(screen.getByRole("button", { name: "Actions" }));
-    const again = await screen.findByRole("menuitem", { name: "Bump" });
-    expect(again).toHaveAttribute("data-disabled");
-    await user.click(again);
+    const bump = await screen.findByRole("button", { name: "Bump" });
+    await user.click(bump);
+    await waitFor(() => expect(bump).toBeDisabled());
+    await user.click(bump);
     await waitFor(() => expect(runs).toBe(1));
   });
 });
@@ -329,41 +386,16 @@ describe("a tool plug-in's row and its items", () => {
   const ARCHIVED = "2026-11-03T00:00:00Z";
 
   // A book is shared as its tool is, so it has no access settings of its own;
-  // its page's layout places no actions, so they head the page.
+  // its page's layout places no actions, so they head the page. Whoever can
+  // change a row reads its history. The tool's own row is archived from its
+  // chest, and shared and deleted from its settings.
   it.each<[string, string, ToolCan, string | null, string[], string, string]>([
     [
-      "the shelf's owner everything",
-      shelf,
-      ownerCan(),
-      null,
-      ["Access settings", "Archive", "Delete"],
-      "Delete",
-      `DELETE plugin-tools/${shelf}/5`,
-    ],
-    [
-      "a writer of the shelf archiving alone",
-      shelf,
-      ownerCan({ share: false, delete: false }),
-      null,
-      ["Archive"],
-      "Archive",
-      `POST archive/${shelf}/5`,
-    ],
-    [
-      "the owner of an archived shelf taking it back out",
-      shelf,
-      readerCan({ unarchive: true }),
-      ARCHIVED,
-      ["Unarchive"],
-      "Unarchive",
-      `POST unarchive/${shelf}/5`,
-    ],
-    [
-      "a book's owner all but access settings",
+      "a book's owner everything",
       book,
       ownerCan(),
       null,
-      ["Archive", "Delete"],
+      ["Version history", "Archive", "Delete"],
       "Archive",
       `POST archive/${book}/8`,
     ],
@@ -413,7 +445,8 @@ describe("a tool plug-in's row and its items", () => {
     show(shelf, { can: readerCan(), tags: [CLASSICS] });
 
     expect(await screen.findByText("Classics")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Book" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
@@ -439,35 +472,18 @@ describe("a tool plug-in's row and its items", () => {
     expect(screen.getByRole("group", { name: "Status" })).toBeInTheDocument();
   });
 
-  it("shares the row through the bulk route by its kind, with the note", async () => {
-    let sent: unknown = null;
-    server.use(
-      communityHttp.put("/resource-grants/bulk", async ({ request }) => {
-        sent = await request.json();
-        return HttpResponse.json({
-          results: [{ resource_type: shelf, resource_id: 5, status: "ok" }],
-        });
-      })
+  it("gives a writer the fields its page places past the header, under the header", async () => {
+    // As shipped, the shelf's page places what it is about in its main column.
+    show(
+      shelf,
+      { can: ownerCan(), fields: { about: "Long ones" } },
+      {
+        layouts: shelfDefinition().tool.layouts,
+      }
     );
-    show(shelf, {
-      can: ownerCan(),
-      grants: [{ all_initiative_members: true, level: "read" }],
-    });
-    const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Access settings" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox"), "For the club");
-    await user.click(within(dialog).getByRole("button", { name: /All initiative members/i }));
-    await user.click(await screen.findByRole("button", { name: /Restricted/i }));
-
-    await waitFor(() =>
-      expect(sent).toEqual({
-        items: [{ resource_type: shelf, resource_id: 5, grants: [] }],
-        note: "For the club",
-      })
-    );
+    const about = await screen.findByRole("group", { name: "About" });
+    expect(within(about).getByRole("textbox")).toHaveValue("Long ones");
   });
 
   it("tags the row, saved on its own change", async () => {
@@ -487,7 +503,11 @@ describe("a tool plug-in's row and its items", () => {
     );
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("combobox"));
+    // The chest's tags, beside its status.
+    const picker = (await screen.findAllByRole("combobox")).find(
+      (box) => box.getAttribute("aria-label") !== "Status"
+    ) as HTMLElement;
+    await user.click(picker);
     await user.click(await screen.findByRole("option", { name: "Classics" }));
 
     await waitFor(() => expect(sent).toEqual({ tag_ids: [99] }));

@@ -37,6 +37,28 @@ describe("matchSmartLinkProvider", () => {
   });
 
   it.each([
+    "https://thesageclinic.janeapp.com/",
+    "https://thesageclinic.janeapp.com/admin#schedule",
+    "https://a-clinic.janeapp.co.uk/locations/main/book",
+  ])("knows %s for a clinic's Jane site, which opens in a new tab", (url) => {
+    expect(matchSmartLinkProvider(url)).toMatchObject({
+      id: "jane",
+      label: "Jane",
+      canEmbed: false,
+      embedSrc: null,
+    });
+  });
+
+  it.each([
+    "https://jane.app/guide",
+    "https://www.janeapp.com/",
+    "https://janeapp.com/",
+    "https://clinic.janeapp.com.example.com/",
+  ])("keeps %s, which is no clinic's Jane site, a plain link", (url) => {
+    expect(matchSmartLinkProvider(url).id).toBe("generic");
+  });
+
+  it.each([
     "https://www.youtube.com/watch?v=too-short",
     "https://x.com/home",
     "https://x.com/jack/status/not-a-number",

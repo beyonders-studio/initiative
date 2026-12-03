@@ -1,19 +1,24 @@
-"""AI settings & connections service (mode-based, schema-per-guild).
+"""AI settings & connections service.
 
-AI config ownership is a single global **mode** (``platform`` or ``guild``,
-never both). The mode's owner defines *connections* — the destination
-(provider, base_url, model) plus its key. Members configure nothing: they use
-the connection the owner chose.
+The operator switches AI on or off for the deployment (the rule
+``ai_enabled``). The operator and each community's seat define *connections*
+— the destination (provider, base_url, model) plus its key — side by side.
+Members configure nothing: they use the connection their community resolves to.
 
 Resolution (member M generating in guild G):
-1. mode (cached, loaded on the system engine — the request path never queries
-   ``platform_ai_connections`` under a guild role).
-2. connection: the owner's default, else the first enabled.
-3. key: the connection's own. A guild connection's key is in
+1. the switch, and the community's ``allow_ai``.
+2. connections: the community's own while its seat may have them
+   (``surface.ai_connections``); while it has none that can answer, the
+   operator's, while they are offered to it (``surface.platform_ai``) and it
+   uses them (``use_platform_ai``). The operator's are cached, loaded on the
+   system engine — the request path never queries ``platform_ai_connections``
+   under a guild role.
+3. connection: the default among them, else the first enabled.
+4. key: the connection's own. A guild connection's key is in
    ``guild_ai_connection_keys``, which the seat and the system engine read, so
    generation reads it on the system engine (:func:`_load_guild_key`);
    everything else reads ``has_api_key``.
-4. destination always comes from the connection (owner-set). ``allow_private``
+5. destination always comes from the connection (owner-set). ``allow_private``
    is server-computed as (provider == ollama and the connection is a platform
    connection) — never from request input.
 """
@@ -33,7 +38,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.encryption import SALT_AI_API_KEY, decrypt_field, encrypt_field
 from app.core.messages import AIMessages, GuildMessages
-from app.core.rules import SURFACE_AI_CONNECTIONS
+from app.core.rules import SURFACE_AI_CONNECTIONS, SURFACE_PLATFORM_AI
 from app.db import cohorts, post_commit
 from app.db import session as db_session
 from app.db.request_context import SystemGuild
@@ -42,7 +47,6 @@ from app.models.platform.ai_connection import PlatformAIConnection
 from app.models.platform.guild import CommunityStatus, Guild
 from app.models.tenant.ai_connection import GuildAIConnection, GuildAIConnectionKey
 from app.schemas.ai_settings import (
-    AIConfigMode,
     AIConnectionCommunity,
     AIConnectionCreate,
     AIConnectionResponse,
@@ -51,7 +55,7 @@ from app.schemas.ai_settings import (
     AIModelsResponse,
     AIProvider,
     ConnectionScope,
-    PlatformAIModeResponse,
+    PlatformAISettings,
     ResolvedAISettings,
     ResolvedAISettingsResponse,
 )
@@ -98,12 +102,12 @@ def _connection_base_url(provider: AIProvider, value: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Platform config cache (mode + operator connections)
+# Platform config cache (the switch + operator connections)
 # ---------------------------------------------------------------------------
-# The global mode and the operator's connections change rarely and are shared by
-# every guild, so they are loaded once on the system engine and cached in-process
-# (short TTL + explicit invalidation on operator write). The request path reads
-# the cache, never ``platform_ai_connections`` under a guild role — so the
+# The switch and the operator's connections change rarely and are shared by
+# every guild, so the connections are loaded once on the system engine and
+# cached in-process (explicit invalidation on operator write). The request path
+# reads the cache, never ``platform_ai_connections`` under a guild role — so the
 # operator key ciphertext is never exposed to a guild/member session.
 
 
@@ -127,16 +131,17 @@ class _ConnRow:
 
 @dataclass(frozen=True)
 class _PlatformConfig:
-    mode: str
+    enabled: bool
     version: int
     connections: tuple[_ConnRow, ...]
 
 
 # Only the owner-only platform CONNECTIONS are cached (the expensive read). The
-# mode (the rule ai_config_mode) and a monotonic version (on app_settings) are
-# read by every role, so each request reads them fresh on its own (guild) session and reloads the cached
-# connections only when the version moves. An operator change therefore reaches
-# every worker/replica at once — there is no per-process staleness window.
+# switch (the rule ai_enabled) and a monotonic version (on app_settings) are
+# read by every role, so each request reads them fresh on its own (guild)
+# session and reloads the cached connections only when the version moves. An
+# operator change therefore reaches every worker/replica at once — there is no
+# per-process staleness window.
 _cache: _PlatformConfig | None = None
 
 
@@ -171,22 +176,22 @@ async def _load_platform_connections() -> tuple[_ConnRow, ...]:
 
 
 async def get_platform_ai_config(session: AsyncSession) -> _PlatformConfig:
-    """Resolve the global mode + (in platform mode) operator connections.
+    """Resolve the switch + (while it is on) the operator's connections.
 
-    ``mode`` (the rule ``ai_config_mode``) and ``version`` (on ``app_settings``)
-    come from the caller's own session
-    (cheap, always fresh, seen by every worker). Only platform mode needs the
-    operator connections, cached and reloaded whenever ``version`` changes.
+    ``enabled`` (the rule ``ai_enabled``) and ``version`` (on ``app_settings``)
+    come from the caller's own session (cheap, always fresh, seen by every
+    worker). The operator's connections are cached and reloaded whenever
+    ``version`` changes.
     """
     global _cache
-    mode = (await rules.platform_values(session))["ai_config_mode"].value
+    enabled = (await rules.platform_values(session))["ai_enabled"]
     version = (await get_app_settings(session)).ai_config_version
-    if mode != AIConfigMode.platform.value:
-        return _PlatformConfig(mode=mode, version=version, connections=())
+    if not enabled:
+        return _PlatformConfig(enabled=False, version=version, connections=())
     if _cache is not None and _cache.version == version:
         return _cache
     _cache = _PlatformConfig(
-        mode=mode,
+        enabled=True,
         version=version,
         connections=await _load_platform_connections(),
     )
@@ -203,8 +208,8 @@ def invalidate_platform_ai_cache() -> None:
 
 async def bump_ai_config_version(session: AsyncSession) -> None:
     """Advance the version so every worker's cache reloads on its next read.
-    Called on every operator write that changes the mode (as the rule's
-    follow-up) or a platform connection. The caller owns the commit."""
+    Called on every operator write that flips the switch (as the rule's
+    follow-up) or changes a platform connection. The caller owns the commit."""
     settings = await get_app_settings(session)
     settings.ai_config_version += 1
     session.add(settings)
@@ -359,6 +364,12 @@ def turn_off_guild_connections_once_committed(
 # ---------------------------------------------------------------------------
 # Resolution
 # ---------------------------------------------------------------------------
+def _usable(conns: Iterable[_ConnRow]) -> list[_ConnRow]:
+    """The connections a request can use: a connection that names no model
+    yet, or a provider this build does not know, is not one."""
+    return [c for c in conns if c.model and _provider_or_none(c.provider) is not None]
+
+
 async def resolve_ai_settings(
     session: AsyncSession,
     guild_id: int | None = None,
@@ -371,42 +382,43 @@ async def resolve_ai_settings(
     goes to the provider; otherwise ``has_api_key`` says whether there is one.
     """
     if guild_id is None:
-        return ResolvedAISettings(enabled=False, source="disabled")
+        return ResolvedAISettings(enabled=False)
 
     cfg = await get_platform_ai_config(session)
-    if cfg.mode not in ("platform", "community"):
-        return ResolvedAISettings(enabled=False, source="disabled")
+    if not cfg.enabled:
+        return ResolvedAISettings(enabled=False)
 
+    community = (await rules.community_values(session, [guild_id]))[guild_id]
     # The community's own answer, while it holds the option that sets it.
-    if not await rules.community_value(session, guild_id, "allow_ai"):
-        return ResolvedAISettings(enabled=False, source=cfg.mode)
+    if not community["allow_ai"]:
+        return ResolvedAISettings(enabled=False)
 
-    # Connections available in the active mode.
-    if cfg.mode == "platform":
+    # Its own connections first, while the deployment lets it have them; a
+    # closed surface keeps them, unused.
+    conns = (
+        _usable(
+            _conn_from_guild(r)
+            for r in (
+                await session.exec(
+                    select(GuildAIConnection).where(GuildAIConnection.enabled.is_(True))
+                )
+            ).all()
+        )
+        if community[SURFACE_AI_CONNECTIONS]
+        else []
+    )
+    if not conns and community[SURFACE_PLATFORM_AI] and community["use_platform_ai"]:
         # A connection given to this community is its own, and the only one
-        # it uses, even while it cannot answer: its spend is its own account's.
-        # The rest share the connections given to nobody.
+        # of the operator's it uses, even while it cannot answer: its spend is
+        # its own account's. The rest share the connections given to nobody.
         given = [c for c in cfg.connections if guild_id in c.community_ids]
-        conns = [
+        conns = _usable(
             c
             for c in given or [c for c in cfg.connections if not c.community_ids]
             if c.enabled
-        ]
-    elif await rules.community_value(session, guild_id, SURFACE_AI_CONNECTIONS):
-        rows = (
-            await session.exec(
-                select(GuildAIConnection).where(GuildAIConnection.enabled.is_(True))
-            )
-        ).all()
-        conns = [_conn_from_guild(r) for r in rows]
-    else:
-        # The deployment has taken the community's own connections away: they
-        # are kept, and not used.
-        conns = []
-    # A connection that names no model yet is not one a request can use.
-    conns = [c for c in conns if c.model and _provider_or_none(c.provider) is not None]
+        )
     if not conns:
-        return ResolvedAISettings(enabled=False, source=cfg.mode)
+        return ResolvedAISettings(enabled=False)
 
     chosen = next((c for c in conns if c.is_default), None) or conns[0]
     provider = _provider_or_none(chosen.provider)
@@ -429,7 +441,7 @@ async def resolve_ai_settings(
         allow_private=ai_provider.allow_private(provider, chosen.scope),
         scope=ConnectionScope(chosen.scope),
         connection_id=chosen.id,
-        source=cfg.mode,
+        source=chosen.scope,
     )
 
 
@@ -450,11 +462,12 @@ async def get_resolved_ai_settings_response(
 
 
 # ---------------------------------------------------------------------------
-# Platform mode + connection CRUD (config.manage — owner only)
+# Platform switch + connection CRUD (config.manage — owner only)
 # ---------------------------------------------------------------------------
-async def get_platform_ai_mode(session: AsyncSession) -> PlatformAIModeResponse:
-    mode = (await rules.platform_values(session))["ai_config_mode"]
-    return PlatformAIModeResponse(mode=mode)
+async def get_platform_ai_settings(session: AsyncSession) -> PlatformAISettings:
+    return PlatformAISettings(
+        enabled=(await rules.platform_values(session))["ai_enabled"]
+    )
 
 
 def _platform_conn_response(
@@ -698,7 +711,7 @@ async def delete_platform_connection(
 
 
 # ---------------------------------------------------------------------------
-# Guild connection CRUD (guild admin — guild config mode)
+# Guild connection CRUD (the seat, while the surface is open)
 # ---------------------------------------------------------------------------
 def _guild_conn_response(row: GuildAIConnection) -> AIConnectionResponse:
     return AIConnectionResponse(

@@ -177,12 +177,17 @@ describe("formulas that read other formula cells", () => {
 
   it("evaluates identically whatever order the cells are asked for", () => {
     const cells = { "0:0": "=IF(B2<0,0,B2)", "1:1": "=1+1" };
-    // Cold: the dependency is resolved mid-parse of the outer formula.
+    // Cold: the dependency is worked out when the outer formula reads it.
     expect(sheet(cells).evaluate(0, 0).value).toBe(2);
     // Warm: the dependency was evaluated (and cached) first.
     const warm = sheet(cells);
     warm.evaluate(1, 1);
     expect(warm.evaluate(0, 0).value).toBe(2);
+    // A branch IF doesn't take is never read, so it closes no cycle.
+    const branch = { "0:0": "=IF(TRUE,1,B1)", "0:1": "=A1+1" };
+    expect([sheet(branch).evaluate(0, 0).value, sheet(branch).evaluate(0, 1).value]).toEqual([
+      1, 2,
+    ]);
   });
 
   it("passes a formula cell from another sheet as a function argument", () => {
@@ -199,6 +204,93 @@ describe("formulas that read other formula cells", () => {
 
   it("still reports a cycle that closes two formulas away", () => {
     expect(evalA1("=IF(B1>0,1,2)", { "0:1": "=A1+1" }).error).toBe("#CYCLE!");
+  });
+});
+
+describe("large sheets", () => {
+  const column = (rows: number, extra: Record<string, CellValue> = {}) => {
+    const cells: Record<string, CellValue> = {};
+    for (let r = 1; r <= rows; r++) cells[`${r}:0`] = r;
+    return sheet({ ...cells, ...extra });
+  };
+
+  it("reads a whole column or row up to the last value on any sheet", () => {
+    // A2..A20001 hold 1..20000.
+    const e = column(20_000, {
+      "0:1": "=SUM(A:A)",
+      "0:2": "=COUNTBLANK(B:B)",
+      "0:3": "=MAX(A:A)",
+      "0:4": "=SUM(2:2)",
+      "1:5": "=7",
+    });
+    expect(e.evaluate(0, 1).value).toBe(200_010_000);
+    // Column B is empty apart from B1, to the last filled row (20,001).
+    expect(e.evaluate(0, 2).value).toBe(20_000);
+    expect(e.evaluate(0, 3).value).toBe(20_000);
+    // Row 2 holds A2 = 1 and F2 = 7.
+    expect(e.evaluate(0, 4).value).toBe(8);
+    const cross = workbook([
+      { id: "s1", name: "Summary", cells: { "0:0": "=SUM(Data!B:B)" } },
+      { id: "s2", name: "Data", cells: { "0:1": 2, "4:1": 3 } },
+    ]);
+    expect(cross.evaluate(0, 0).value).toBe(5);
+  });
+
+  it("works out a long chain of formulas without running out of stack", () => {
+    // B2 = A2, then B(n) = B(n-1) + A(n): a running total down 10,000 rows.
+    const cells: Record<string, CellValue> = { "1:1": "=A2" };
+    for (let r = 2; r <= 10_000; r++) cells[`${r}:1`] = `=B${r}+A${r + 1}`;
+    const e = column(10_000, cells);
+    expect(e.evaluate(10_000, 1)).toEqual({ value: 50_005_000, error: null });
+  });
+
+  it("shows #ERROR! once an evaluator has done its share of work", () => {
+    // 1,000 columns of 100,000 rows: more than the budget allows.
+    const e = column(10, { "0:1": "=SUM(A1:ALL100000)", "0:2": "=A2+1", "1:3": 5 });
+    expect(e.evaluate(0, 1).error).toBe("#ERROR!");
+    expect(e.evaluate(0, 2).error).toBe("#ERROR!");
+    expect(e.evaluate(1, 3)).toEqual({ value: 5, error: null });
+    // A fresh snapshot starts with a fresh budget.
+    expect(column(10, { "0:2": "=A2+1" }).evaluate(0, 2).value).toBe(2);
+  });
+});
+
+describe("text marked with an apostrophe", () => {
+  it("is read as the text after the mark, and is never a formula", () => {
+    const e = sheet({ "0:0": "'=1+1", "0:1": '=A1&"!"', "0:2": "'12", "0:3": "=C1+1" });
+    expect(e.evaluate(0, 0)).toEqual({ value: "=1+1", error: null });
+    expect(e.evaluate(0, 1).value).toBe("=1+1!");
+    // Text, so arithmetic on it is Excel's text-to-number coercion.
+    expect(e.evaluate(0, 3).value).toBe(13);
+  });
+});
+
+describe("a value another app computed", () => {
+  it("stands in for a function we can't evaluate, for the formulas reading it too", () => {
+    const e = createEvaluator({
+      sheets: [
+        {
+          id: "s1",
+          name: "Sheet1",
+          cells: new Map<string, CellValue>([
+            ["0:0", "=NOSUCHFUNCTION(1)"],
+            ["0:1", "=A1+1"],
+            ["1:0", "=NOSUCHFUNCTION(2)"],
+            ["1:1", "=IFERROR(A2,0)"],
+          ]),
+          cached: new Map<string, CellValue>([
+            ["0:0", 10],
+            ["1:0", "#N/A"],
+          ]),
+        },
+      ],
+      activeSheetId: "s1",
+    });
+    expect(e.evaluate(0, 0)).toEqual({ value: 10, error: null });
+    expect(e.evaluate(0, 1)).toEqual({ value: 11, error: null });
+    // An error it saved is an error here too.
+    expect(e.evaluate(1, 0)).toEqual({ value: null, error: "#N/A" });
+    expect(e.evaluate(1, 1)).toEqual({ value: 0, error: null });
   });
 });
 

@@ -1093,18 +1093,16 @@ def _require_permission(
     *,
     initiative_id: int | None,
 ) -> None:
-    """Refuse a reader who does not hold the permission an endpoint names, in
-    the initiative it is read in. An endpoint naming none answers to whatever
-    it is read through; one that names one, read in no initiative, is
-    refused."""
+    """Refuse a reader who does not hold the permission an endpoint names
+    where it is read: in an initiative, or with none (a dashboard of the whole
+    community) at the community level, as the community's own permissions are
+    held. An endpoint naming none answers to whatever it is read through."""
     named = endpoint.get("permission")
     if named is None:
         return
     context = guild_context(session)
-    if (
-        context is None
-        or initiative_id is None
-        or not holds_permission(context, plugin, named, initiative_id=initiative_id)
+    if context is None or not holds_permission(
+        context, plugin, named, initiative_id=initiative_id
     ):
         raise PluginDataError(PluginDataMessages.PERMISSION_REQUIRED, 403)
 

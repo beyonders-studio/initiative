@@ -759,6 +759,9 @@ async def issue_token(
         assertion=client_assertion,
         client_id=client_id,
     )
+    # Counted before a code is spent, so one refused for the plug-in's
+    # allowance can still be spent once it has room.
+    await plugin_oauth.take_grant(client, sign_in=True)
     if grant_type == GRANT_REFRESH_TOKEN:
         grant = _Grant.from_sealed(
             _unseal(refresh_token, REFRESH_PREFIX, SALT_PLUGIN_SIGN_IN_REFRESH, None)

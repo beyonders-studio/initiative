@@ -1,5 +1,8 @@
 {
   "title": "Plug-ins",
+  "help": {
+    "open": "Help with {{name}}"
+  },
   "add": "Add a plug-in",
   "none": "No plug-ins yet.",
   "error": "Something went wrong with that plug-in.",
@@ -107,7 +110,7 @@
     "memberSet": "A community admin has set this up.",
     "memberNotSet": "A community admin still has to set this up.",
     "platformExplainer": "This server's operator connected this for every community, so it's ready to use here. Only they can change or disconnect it.",
-    "communityFlowExplainer": "This one is granted at the vendor rather than typed. Connecting opens their install page, where you choose the account and what this plug-in may see.",
+    "communityFlowExplainer": "This one is granted at the vendor rather than typed. Connecting signs you in there to connect an account you control. If none has the app yet, their install page opens to set one up.",
     "personalExplainer": "This one signs you in as yourself, so each member connects their own account. Nobody else sees yours.",
     "connect": "Connect",
     "reconnect": "Reconnect",
@@ -116,6 +119,9 @@
     "connectOpened": "Finish connecting in the tab that just opened.",
     "connectUnavailable": "This plug-in isn't set up on this server yet, so there's nowhere to sign in.",
     "connectedAs": "Connected as {{account}}",
+    "accessHint": "Permissions to grant",
+    "copyScopes": "Copy all",
+    "scopesCopied": "Permissions copied.",
     "blocked": "A community admin has stopped you connecting this.",
     "status": {
       "pending": "Waiting to finish",
@@ -252,6 +258,14 @@
       "title": "Finish in the app",
       "body": "This connection was started in the Initiative app, so only the app can finish it. Connect again from the app."
     },
+    "choose": {
+      "title": "Choose an account",
+      "body": "You can connect more than one account here. Pick the one this connection should use."
+    },
+    "install": {
+      "title": "Install it first",
+      "body": "None of your accounts has the app yet. Install it on the other service's page to finish connecting."
+    },
     "closeTab": "You can close this tab."
   },
   "scopes": {
@@ -301,6 +315,10 @@
       "contacts": {
         "read": "Read contacts",
         "write": "Read and change contacts"
+      },
+      "forms": {
+        "read": "Read forms and their responses",
+        "write": "Read and change forms and their responses"
       },
       "comments": {
         "read": "Read comments",
@@ -358,12 +376,12 @@
       "createdBy": "Added by",
       "updatedAt": "Last changed"
     },
-    "create": "New {{name}}",
+    "create": "Create {{name}}",
     "loadError": "These couldn't be loaded.",
     "installsLoadError": "This community's tools couldn't be loaded.",
     "empty": "Nothing here yet.",
     "emptyBody": "Add the first one to get started.",
-    "createFirst": "Add the first one",
+    "createFirst": "Create Your First {{name}}",
     "noMatches": "Nothing here matches your filters.",
     "notFound": "This isn't here",
     "notFoundBody": "It may have been removed, or the tool it belongs to isn't installed in this community.",
@@ -393,10 +411,27 @@
       "lists": {
         "grid": "Each one as a card, in even rows.",
         "masonry": "Each one as a card, each as tall as it is.",
-        "table": "Each one as a row, its fields in columns."
+        "table": "Each one as a row, its fields in columns.",
+        "rows": "Each one as a card, one under another."
       }
     },
-    "accessSettings": "Access settings"
+    "accessSettings": "Access settings",
+    "item": {
+      "add": "Add {{name}}",
+      "edit": "Edit {{name}}",
+      "remove": "Remove {{name}}",
+      "removeConfirm": "{{name}} goes to the trash, with everything under it.",
+      "more": "More actions",
+      "dragToReorder": "Drag to reorder",
+      "fullScreen": "Open full screen"
+    },
+    "page": {
+      "sort": "Sort",
+      "dragOrder": "Drag order",
+      "showAs": "Show as {{view}}",
+      "emptyTitle": "Nothing in {{name}} yet",
+      "emptyBody": "Add one to get started."
+    }
   },
   "filters": {
     "searchLabel": "Name or text",

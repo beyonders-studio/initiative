@@ -11,7 +11,6 @@ hold them to one another.
 
 from __future__ import annotations
 
-import pytest
 from sqlalchemy import delete, func
 from sqlalchemy.orm import undefer
 from sqlmodel import select
@@ -21,7 +20,6 @@ from app.db.authorization import (
     GRANT_REACHES_READER,
     RESOURCE_ACCESS,
     RESOURCE_LEVEL,
-    _highest_rung_case,
     standing_arg,
 )
 from app.models.platform.guild import CommunityRole
@@ -52,14 +50,6 @@ def test_the_two_bodies_share_every_leg():
     assert FULL_ACCESS in RESOURCE_ACCESS
     assert GRANT_REACHES_READER in RESOURCE_LEVEL
     assert GRANT_REACHES_READER in RESOURCE_ACCESS
-
-
-def test_the_highest_rung_is_spelled_from_the_ladder():
-    assert _highest_rung_case() == (
-        "WHEN bool_or(g.level = 'owner') THEN 'owner'\n"
-        "             WHEN bool_or(g.level = 'write') THEN 'write'\n"
-        "             WHEN count(*) > 0 THEN 'read'"
-    )
 
 
 # --- the standings, and what each grant shape gives them ----------------------
@@ -169,59 +159,56 @@ async def _apply_grant(session, a, shape, subject):
     await session.commit()
 
 
-@pytest.mark.parametrize("shape", GRANTS)
-@pytest.mark.parametrize("standing", STANDINGS)
 async def test_the_level_the_gate_and_the_column_agree(
-    session, acting_user, role_session, standing, shape
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    if standing == "system":
-        s = await role_session("app_admin")
-        await route_system(s, guild_id=a.guild.id)
-        reader_id = None
-        await _apply_grant(session, a, shape, a.user)
-    else:
-        subject = await _subject(session, acting_user, a, standing)
-        await _apply_grant(session, a, shape, subject)
-        s = await role_session("app_user")
-        await route_as(s, user_id=subject.id, guild_id=a.guild.id)
-        reader_id = subject.id
-
-    expected = EXPECTED[standing][shape]
-    args = ("project", a.project.id, reader_id, a.initiative.id)
-    st = standing_arg()
-    level = (await s.exec(select(func.resource_level(*args, st)))).one()
-    reads = (await s.exec(select(func.resource_access(*args, False, st)))).one()
-    writes = (await s.exec(select(func.resource_access(*args, True, st)))).one()
-    assert level == expected, f"{standing} under {shape}"
-    assert reads is (level is not None)
-    assert writes is (level in {lvl.value for lvl in WRITE_LEVELS})
-
-    row = (
-        await s.exec(
-            select(Project)
-            .where(Project.id == a.project.id)
-            .options(undefer(Project.actions))
-        )
-    ).one_or_none()
-    assert (row is not None) is reads
-    if row is not None:
-        assert ("edit" in (row.actions or ())) is writes
-
-
-async def test_a_reader_outside_the_initiative_is_answered_by_the_policy(
     session, acting_user, role_session
 ):
-    """The level is asked of a row the policy already admitted; a row the
-    reader cannot reach never arrives to be asked about."""
+    """Each standing under each grant shape, on one project. A reader outside
+    the initiative is answered by the policy: the level is asked of a row the
+    policy already admitted, and a row the reader cannot reach never arrives
+    to be asked about."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
+    wrong = []
+    for standing in STANDINGS:
+        if standing == "system":
+            s = await role_session("app_admin")
+            await route_system(s, guild_id=a.guild.id)
+            subject, reader_id = a.user, None
+        else:
+            subject = await _subject(session, acting_user, a, standing)
+            s = await role_session("app_user")
+            await route_as(s, user_id=subject.id, guild_id=a.guild.id)
+            reader_id = subject.id
+        for shape in GRANTS:
+            await _apply_grant(session, a, shape, subject)
+            args = ("project", a.project.id, reader_id, a.initiative.id)
+            st = standing_arg()
+            level = (await s.exec(select(func.resource_level(*args, st)))).one()
+            reads = (await s.exec(select(func.resource_access(*args, False, st)))).one()
+            writes = (await s.exec(select(func.resource_access(*args, True, st)))).one()
+            row = (
+                await s.exec(
+                    select(Project)
+                    .where(Project.id == a.project.id)
+                    .options(undefer(Project.actions))
+                )
+            ).one_or_none()
+            found = row is not None
+            edits = found and "edit" in (row.actions or ())
+            await s.rollback()
+            if (
+                level != EXPECTED[standing][shape]
+                or reads is not (level is not None)
+                or writes is not (level in {lvl.value for lvl in WRITE_LEVELS})
+                or found is not reads
+                or (found and edits is not writes)
+            ):
+                wrong.append((standing, shape, level, reads, writes, found))
+    assert not wrong, wrong
+
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     await _apply_grant(session, a, "user_owner", outsider.user)
-
     s = await role_session("app_user")
     await route_as(s, user_id=outsider.user.id, guild_id=a.guild.id)
     rows = (await s.exec(select(Project.id).where(Project.id == a.project.id))).all()

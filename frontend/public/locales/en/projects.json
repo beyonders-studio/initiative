@@ -87,12 +87,6 @@
     "closeError": "Couldn't close the tab.",
     "closeSomeError": "Some tabs couldn't be closed."
   },
-  "pin": {
-    "pinned": "Pinned project",
-    "unpin": "Unpin project",
-    "pin": "Pin project",
-    "error": "Couldn't pin or unpin the project."
-  },
   "taskComposer": {
     "createTask": "Create task"
   },

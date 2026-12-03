@@ -138,9 +138,46 @@
     "previous": "Previous slide",
     "next": "Next slide"
   },
+  "brandRole": {
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "accent": "Accent",
+    "heading": "Heading",
+    "body": "Body"
+  },
   "colorPicker": {
     "pick": "Pick a color",
-    "mode": "Mode"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Swatches",
+    "custom": "Custom",
+    "colors": "Colors",
+    "recent": "Recent",
+    "none": "No color",
+    "field": "Saturation and brightness",
+    "fieldValue": "Saturation {{saturation}}%, brightness {{brightness}}%",
+    "hue": "Hue",
+    "alpha": "Opacity",
+    "value": "Color value",
+    "format": "Value format",
+    "eyedropper": "Pick a color from the screen",
+    "presets": {
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink",
+      "gray": "Gray",
+      "teal": "Teal",
+      "indigo": "Indigo",
+      "brown": "Brown",
+      "amber": "Amber",
+      "lime": "Lime",
+      "cyan": "Cyan",
+      "contrast": "Black and white",
+      "rose": "Rose"
+    }
   },
   "iconPicker": {
     "search": "Search for an icon…",
@@ -291,5 +328,66 @@
         "12": "December"
       }
     }
+  },
+  "scene": {
+    "table": {
+      "empty": "Nothing to tabulate",
+      "series": "Series",
+      "category": "Category",
+      "value": "Value",
+      "lane": "Row",
+      "start": "Starts",
+      "end": "Ends",
+      "progress": "Progress",
+      "stage": "Stage",
+      "label": "Label",
+      "column": "Column",
+      "card": "Card"
+    },
+    "matrix": {
+      "label": "Activity heatmap"
+    },
+    "timeline": {
+      "collapse": "Collapse {{name}}",
+      "expand": "Expand {{name}}",
+      "label": "Timeline",
+      "quarter": "Q{{quarter}}"
+    },
+    "due": "Due",
+    "today": "Today",
+    "list": {
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more"
+    }
+  },
+  "cellFormat": {
+    "colors": "Colors",
+    "textColor": "Text color",
+    "fill": "Fill color",
+    "alignment": "Text alignment",
+    "alignLeft": "Align left",
+    "alignCenter": "Align center",
+    "alignRight": "Align right",
+    "valignment": "Vertical alignment",
+    "alignTop": "Align top",
+    "alignMiddle": "Align middle",
+    "alignBottom": "Align bottom",
+    "fontSize": "Font size",
+    "borders": "Borders",
+    "borderStyle": "Border style",
+    "borderColor": "Border color",
+    "borderAll": "All borders",
+    "borderOuter": "Outer border",
+    "borderTop": "Top border",
+    "borderRight": "Right border",
+    "borderBottom": "Bottom border",
+    "borderLeft": "Left border",
+    "borderNone": "No border",
+    "borderThin": "Thin",
+    "borderMedium": "Medium",
+    "borderThick": "Thick",
+    "borderDashed": "Dashed",
+    "borderDotted": "Dotted",
+    "borderDouble": "Double"
   }
 }

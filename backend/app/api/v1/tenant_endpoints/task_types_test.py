@@ -84,60 +84,74 @@ async def test_a_new_project_starts_with_four_types_in_its_makers_language(
     ]
 
 
-async def test_create_adds_a_type_at_the_end(
+async def test_a_projects_types_are_added_changed_ordered_and_deleted(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
-    """A name is taken whatever its case."""
+    """Adding a type puts it at the end, refuses a name taken in any case, a
+    reader and a full project; one started from another takes its look and
+    its page. Its colour may be a preset's name. Making a type the default unmarks the old one, a reorder takes
+    the order given, and a delete moves every task of the type (trashed ones
+    too) to its fallback, takes its page, hands on the default, and keeps the
+    last type. A fallback must differ from the type deleted, and another
+    project's type is not found."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    await _types(session, a.project)
-    await session.commit()
 
+    async def new_project():
+        project = await create_project(session, a.initiative, a.user)
+        types = await _types(session, project)
+        await session.commit()
+        return project, types
+
+    async def listed(project) -> list[dict]:
+        return (await client.get(_types_url(a, project.id), headers=a.headers)).json()
+
+    async def delete(project, task_type, body: dict):
+        return await client.request(
+            "DELETE",
+            a.g(f"/projects/{project.id}/task-types/{task_type.id}"),
+            json=body,
+            headers=a.headers,
+        )
+
+    types = await _types(session, a.project)
+    await session.commit()
     response = await client.post(
         _types_url(a, a.project.id),
         json={"name": "Chore", "icon": "repeat", "layout_preset": "repeat"},
         headers=a.headers,
     )
-
     assert response.status_code == 201, response.text
     body = response.json()
     assert (body["name"], body["position"], body["is_default"]) == ("Chore", 4, False)
     assert (body["icon"], body["layout_preset"]) == ("repeat", "repeat")
-
+    chore = a.g(f"/projects/{a.project.id}/task-types/{body['id']}")
+    recolored = await client.patch(chore, json={"color": "lime"}, headers=a.headers)
+    assert recolored.json()["color"] == "lime"
     taken = await client.post(
         _types_url(a, a.project.id), json={"name": " bug "}, headers=a.headers
     )
     assert taken.status_code == 409
     assert taken.json()["detail"] == "TASK_TYPE_NAME_TAKEN"
 
-
-async def test_a_type_started_from_another_takes_its_look_and_its_page(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    bug = next(t for t in await _types(session, a.project) if t.name == "Bug")
-    await session.commit()
+    own_bug = next(t for t in types if t.name == "Bug")
     saved = await client.put(
         a.g(f"/layouts/?tool=project&tool_id={a.project.id}"),
-        json={"kind": "task", "task_type_id": bug.id, "definition": _PAGE},
+        json={"kind": "task", "task_type_id": own_bug.id, "definition": _PAGE},
         headers=a.headers,
     )
     assert saved.status_code == 200, saved.text
-
     response = await client.post(
         _types_url(a, a.project.id),
-        json={"name": "Crash", "start_from_type_id": bug.id},
+        json={"name": "Crash", "start_from_type_id": own_bug.id},
         headers=a.headers,
     )
-
     assert response.status_code == 201, response.text
     body = response.json()
     assert (body["icon"], body["color"], body["layout_preset"]) == (
-        bug.icon,
-        bug.color,
+        own_bug.icon,
+        own_bug.color,
         "fix",
     )
     page = (
@@ -147,87 +161,47 @@ async def test_a_type_started_from_another_takes_its_look_and_its_page(
     ).one()
     assert page.definition == _PAGE
 
-
-async def test_a_project_holds_a_limited_number_of_types(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
     )
-    types = await _types(session, a.project)
-    for index in range(MAX_TASK_TYPES - len(types)):
-        session.add(TaskType(project_id=a.project.id, name=f"Kind {index}"))
-    await session.commit()
-
     response = await client.post(
-        _types_url(a, a.project.id), json={"name": "One more"}, headers=a.headers
+        _types_url(reader, a.project.id),
+        json={"name": "Errand"},
+        headers=reader.headers,
     )
+    assert response.status_code in (403, 404)
 
+    full, types = await new_project()
+    for index in range(MAX_TASK_TYPES - len(types)):
+        session.add(TaskType(project_id=full.id, name=f"Kind {index}"))
+    await session.commit()
+    response = await client.post(
+        _types_url(a, full.id), json={"name": "One more"}, headers=a.headers
+    )
     assert response.status_code == 400
     assert response.json()["detail"] == "TASK_TYPE_LIMIT_REACHED"
 
-
-async def test_a_reader_cannot_add_a_type(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    owner = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    reader = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=owner.guild,
-        initiative=owner.initiative,
-        initiative_role="member",
-    )
-    await _types(session, owner.project)
-    await session.commit()
-
-    response = await client.post(
-        _types_url(reader, owner.project.id),
-        json={"name": "Chore"},
-        headers=reader.headers,
-    )
-
-    assert response.status_code in (403, 404)
-
-
-async def test_making_a_type_the_default_unmarks_the_old_one(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    idea = next(t for t in await _types(session, a.project) if t.name == "Idea")
-    await session.commit()
-
+    project, types = await new_project()
+    idea = next(t for t in types if t.name == "Idea")
     response = await client.patch(
-        a.g(f"/projects/{a.project.id}/task-types/{idea.id}"),
+        a.g(f"/projects/{project.id}/task-types/{idea.id}"),
         json={"is_default": True, "name": "Thought"},
         headers=a.headers,
     )
-
     assert response.status_code == 200, response.text
-    listed = (await client.get(_types_url(a, a.project.id), headers=a.headers)).json()
-    assert [(t["name"], t["is_default"]) for t in listed] == [
+    assert [(t["name"], t["is_default"]) for t in await listed(project)] == [
         ("Task", False),
         ("Bug", False),
         ("Thought", True),
         ("Milestone", False),
     ]
 
-
-async def test_reorder_puts_the_types_in_the_order_given(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    types = await _types(session, a.project)
-    await session.commit()
-    task, _bug, _idea, milestone = types
-
+    project, (task, _bug, _idea, milestone) = await new_project()
     response = await client.post(
-        a.g(f"/projects/{a.project.id}/task-types/reorder"),
+        a.g(f"/projects/{project.id}/task-types/reorder"),
         json={
             "items": [
                 {"id": milestone.id, "position": 0},
@@ -236,7 +210,6 @@ async def test_reorder_puts_the_types_in_the_order_given(
         },
         headers=a.headers,
     )
-
     assert response.status_code == 200, response.text
     assert [t["name"] for t in response.json()] == [
         "Milestone",
@@ -245,16 +218,9 @@ async def test_reorder_puts_the_types_in_the_order_given(
         "Idea",
     ]
 
-
-async def test_delete_moves_every_task_of_the_type_and_takes_its_page(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    _task_type, bug, idea, _ = await _types(session, a.project)
-    live = await create_task(session, a.project, task_type_id=bug.id)
-    trashed = await create_task(session, a.project, task_type_id=bug.id)
+    project, (_task_type, bug, idea, _) = await new_project()
+    live = await create_task(session, project, task_type_id=bug.id)
+    trashed = await create_task(session, project, task_type_id=bug.id)
     await soft_delete_entity(
         session, trashed, deleted_by_user_id=a.user.id, retention_days=None
     )
@@ -262,23 +228,16 @@ async def test_delete_moves_every_task_of_the_type_and_takes_its_page(
         ToolLayout(
             initiative_id=a.initiative.id,
             tool="project",
-            tool_id=a.project.id,
+            tool_id=project.id,
             kind="task",
             task_type_id=bug.id,
             definition=_PAGE,
         )
     )
     await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-types/{bug.id}"),
-        json={"fallback_type_id": idea.id},
-        headers=a.headers,
-    )
-
+    response = await delete(project, bug, {"fallback_type_id": idea.id})
     assert response.status_code == 204, response.text
-    await route_session_to_guild(session, guild_of(a.project))
+    await route_session_to_guild(session, guild_of(project))
     moved = (
         await session.exec(
             select_including_deleted(Task.id, Task.task_type_id).where(
@@ -291,85 +250,40 @@ async def test_delete_moves_every_task_of_the_type_and_takes_its_page(
         await session.exec(select(ToolLayout).where(ToolLayout.task_type_id == bug.id))
     ).first() is None
     remaining = [
-        t.name for t in await task_types_service.list_types(session, a.project.id)
+        t.name for t in await task_types_service.list_types(session, project.id)
     ]
     assert remaining == ["Task", "Idea", "Milestone"]
 
-
-async def test_deleting_the_default_hands_it_to_where_its_tasks_went(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    task_type, bug, _, _ = await _types(session, a.project)
-    await create_task(session, a.project, task_type_id=task_type.id)
+    project, (task_type, bug, _, _) = await new_project()
+    await create_task(session, project, task_type_id=task_type.id)
     await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-types/{task_type.id}"),
-        json={"fallback_type_id": bug.id},
-        headers=a.headers,
-    )
-
+    response = await delete(project, task_type, {"fallback_type_id": bug.id})
     assert response.status_code == 204, response.text
-    listed = (await client.get(_types_url(a, a.project.id), headers=a.headers)).json()
-    assert [(t["name"], t["is_default"], t["position"]) for t in listed] == [
+    assert [
+        (t["name"], t["is_default"], t["position"]) for t in await listed(project)
+    ] == [
         ("Bug", True, 0),
         ("Idea", False, 1),
         ("Milestone", False, 2),
     ]
 
-
-async def test_the_last_type_stays(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    types = await _types(session, a.project)
+    project, types = await new_project()
     for extra in types[1:]:
         await session.delete(extra)
     await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-types/{types[0].id}"),
-        json={},
-        headers=a.headers,
-    )
-
+    response = await delete(project, types[0], {})
     assert response.status_code == 400
     assert response.json()["detail"] == "TASK_TYPE_CANNOT_REMOVE_LAST"
 
-
-async def test_another_projects_type_is_not_found(
-    client: AsyncClient, session: AsyncSession, acting_user
-):
-    """Nor can a type being deleted take its own tasks."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    elsewhere = await create_project(session, a.initiative, a.user, name="Elsewhere")
-    bug = (await _types(session, a.project))[1]
-    other = (await _types(session, elsewhere))[1]
-    await session.commit()
-
-    response = await client.request(
-        "DELETE",
-        a.g(f"/projects/{a.project.id}/task-types/{bug.id}"),
-        json={"fallback_type_id": bug.id},
-        headers=a.headers,
-    )
+    # A type being deleted cannot take its own tasks, and a type of the project
+    # just used is not one of a.project's.
+    response = await delete(a.project, own_bug, {"fallback_type_id": own_bug.id})
     assert response.status_code == 400
     assert response.json()["detail"] == "TASK_TYPE_FALLBACK_MUST_DIFFER"
-
     response = await client.patch(
-        a.g(f"/projects/{a.project.id}/task-types/{other.id}"),
+        a.g(f"/projects/{a.project.id}/task-types/{types[0].id}"),
         json={"name": "Stolen"},
         headers=a.headers,
     )
-
     assert response.status_code == 404
     assert response.json()["detail"] == "TASK_TYPE_NOT_FOUND"

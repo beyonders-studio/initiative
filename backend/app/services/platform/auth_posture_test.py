@@ -19,7 +19,6 @@ from app.core.login_methods import LoginMethod, SecondFactorRequirement
 from app.core.security import AUTH_POLICY_UNMET_HEADER
 from app.models.platform.user import UserRole
 from app.models.platform.user_dm_settings import DmPolicy
-from app.schemas.ai_settings import AIConfigMode
 from app.services.platform import auth_posture, rules
 from app.services.platform.auth_posture import (
     COMMUNITY_RULES,
@@ -83,9 +82,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("platform", "default_dm_policy"): Case(
         DmPolicy.private, DmPolicy.public, PLATFORM_SETTINGS
     ),
-    ("platform", "ai_config_mode"): Case(
-        AIConfigMode.disabled, AIConfigMode.platform, PLATFORM_SETTINGS
-    ),
+    ("platform", "ai_enabled"): Case(False, True, PLATFORM_SETTINGS),
     ("platform", "community_directory_enabled"): Case(False, True, PLATFORM_SETTINGS),
     ("platform", "community_age_gate_enabled"): Case(True, False, PLATFORM_SETTINGS),
     ("platform", "direct_messages_enabled"): Case(True, False, PLATFORM_SETTINGS),
@@ -97,6 +94,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("platform", "deleted_community_retention_days"): Case(90, 7, PLATFORM_SETTINGS),
     ("platform", "delete_held_communities"): Case(True, False, PLATFORM_SETTINGS),
     ("platform", "on_hold_community_deletion_days"): Case(30, 7, PLATFORM_SETTINGS),
+    ("platform", "history_days"): Case(90, 30, PLATFORM_SETTINGS),
     ("platform", "marketplace_members_publish_directly"): Case(
         False, True, PLATFORM_SETTINGS
     ),
@@ -129,6 +127,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("community", "redact_notification_content"): Case(False, True, GUILD_SETTINGS),
     ("community", "allow_engagement_ranking"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_ai"): Case(True, False, GUILD_SETTINGS),
+    ("community", "use_platform_ai"): Case(True, False, GUILD_SETTINGS),
     # Its writer is not a guest, so is not asked to meet it.
     ("community", "guest_auth_policy"): Case(
         SignInRequirement(),
@@ -138,22 +137,16 @@ CASES: dict[tuple[str, str], Case] = {
     ("community", "guest_max_days"): Case(None, 30, GUILD_SETTINGS),
 }
 
-RULES = pytest.mark.parametrize(
-    ("scope", "key"),
-    [("platform", key) for key in PLATFORM_RULES]
-    + [("community", key) for key in COMMUNITY_RULES],
-    ids=lambda value: value,
-)
+RULES = [("platform", key) for key in PLATFORM_RULES] + [
+    ("community", key) for key in COMMUNITY_RULES
+]
 
 
 async def _context(session: AsyncSession, scope: str, *, entitled: bool = True):
     """A writer with no second factor, in a community holding its options or
     none of them, on a deployment permitting every way in."""
     owner = await create_user(session, role=UserRole.owner)
-    await _put(session, None, "login_methods", ALL_METHODS)
-    await _put(
-        session, None, "second_factor_requirement", SecondFactorRequirement.nobody
-    )
+    await _permit_every_way_in(session)
     if scope == "platform":
         return RuleContext.platform(session, owner)
     options = {} if entitled else {"auth_options": []}
@@ -161,71 +154,93 @@ async def _context(session: AsyncSession, scope: str, *, entitled: bool = True):
     return RuleContext.community(session, session, owner, guild.id)
 
 
+async def _permit_every_way_in(session: AsyncSession) -> None:
+    await _put(session, None, "login_methods", ALL_METHODS)
+    await _put(
+        session, None, "second_factor_requirement", SecondFactorRequirement.nobody
+    )
+
+
 async def _refused(ctx: RuleContext, key: str, value: Any) -> HTTPException:
     with pytest.raises(HTTPException) as refused:
         await auth_posture.change(ctx, {key: value})
     await ctx.session.rollback()
+    await ctx.session.refresh(ctx.actor)
     return refused.value
 
 
-@RULES
 async def test_loosening_is_never_refused_and_records_once(
-    session: AsyncSession, capfd, scope: str, key: str
+    session: AsyncSession, capfd
 ):
-    """From the tight value, with no entitlement, nothing to answer it and a
-    writer who does not: the rule loosens and is recorded once. Saving the
-    same value again records nothing."""
-    case = CASES[scope, key]
-    ctx = await _context(session, scope, entitled=False)
-    await _put(session, ctx.guild_id, key, case.tight)
-    if case.unoffer:
-        await case.unoffer(session)
-    emitted(capfd)
+    """For every rule, from the tight value, with no entitlement, nothing to
+    answer it and a writer who does not: the rule loosens and is recorded
+    once. Saving the same value again records nothing."""
+    contexts = {
+        "platform": await _context(session, "platform"),
+        "community": await _context(session, "community", entitled=False),
+    }
+    for scope, key in RULES:
+        case, ctx = CASES[scope, key], contexts[scope]
+        await _permit_every_way_in(session)
+        await _put(session, ctx.guild_id, key, case.tight)
+        if case.unoffer:
+            await case.unoffer(session)
+        emitted(capfd)
 
-    await auth_posture.change(ctx, {key: case.loose})
-    assert len(emitted(capfd, case.event)) == 1
+        await auth_posture.change(ctx, {key: case.loose})
+        assert len(emitted(capfd, case.event)) == 1, (scope, key)
 
-    await auth_posture.change(ctx, {key: case.loose})
-    assert emitted(capfd, case.event) == []
+        await auth_posture.change(ctx, {key: case.loose})
+        assert emitted(capfd, case.event) == [], (scope, key)
 
 
-@RULES
 async def test_tightening_asks_for_entitlement_offer_and_writer(
-    session: AsyncSession, scope: str, key: str
+    session: AsyncSession,
 ):
-    """In order: a community rule needs its entitlement; a rule something must
+    """For every rule, in order: a community rule with an entitlement needs
+    it, and one without tightens in any community; a rule something must
     answer needs the deployment to permit it; and its writer must answer it."""
-    case = CASES[scope, key]
-    if scope == "community":
-        refused = await _refused(
-            await _context(session, scope, entitled=False), key, case.tight
-        )
+    unentitled = await _context(session, "community", entitled=False)
+    entitled = {
+        "platform": await _context(session, "platform"),
+        "community": await _context(session, "community"),
+    }
+    for scope, key in RULES:
+        case = CASES[scope, key]
+        if scope == "community":
+            if COMMUNITY_RULES[key].entitlement is None:
+                await auth_posture.change(unentitled, {key: case.tight})
+                continue
+            refused = await _refused(unentitled, key, case.tight)
+            assert (refused.status_code, refused.detail) == (
+                404,
+                "COMMUNITY_AUTH_NOT_ENABLED",
+            ), key
+        if case.unoffer is None:
+            continue
+        ctx = entitled[scope]
+        await case.unoffer(session)
+        refused = await _refused(ctx, key, case.tight)
         assert (refused.status_code, refused.detail) == (
-            404,
-            "COMMUNITY_AUTH_NOT_ENABLED",
-        )
-    if case.unoffer is None:
-        return
-    ctx = await _context(session, scope)
-    await case.unoffer(session)
-    refused = await _refused(ctx, key, case.tight)
-    assert (refused.status_code, refused.detail) == (409, "AUTH_RULE_NOT_OFFERED")
+            409,
+            "AUTH_RULE_NOT_OFFERED",
+        ), key
 
-    ctx = await _context(session, scope)
-    refused = await _refused(ctx, key, case.tight)
-    assert (refused.status_code, refused.detail) == (400, "AUTH_RULE_SELF_UNSATISFIED")
-    assert refused.headers == {AUTH_POLICY_UNMET_HEADER: case.unmet}
+        await _permit_every_way_in(session)
+        refused = await _refused(ctx, key, case.tight)
+        assert (refused.status_code, refused.detail) == (
+            400,
+            "AUTH_RULE_SELF_UNSATISFIED",
+        ), key
+        assert refused.headers == {AUTH_POLICY_UNMET_HEADER: case.unmet}, key
 
-
-async def test_one_change_loosens_before_it_tightens(session: AsyncSession):
-    """Lowering the deployment's factor requirement and withdrawing the last
-    method that answers it is one change: the withdrawal is checked against
-    the lowered requirement."""
+    # One change lowering the deployment's factor requirement and withdrawing
+    # the last method that answers it checks the withdrawal against the
+    # lowered requirement.
     ctx = await _context(session, "platform")
     await _put(
         session, None, "second_factor_requirement", SecondFactorRequirement.everyone
     )
-
     await auth_posture.change(
         ctx,
         {

@@ -6,6 +6,7 @@ import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { getItem, setItem } from "@/lib/storage";
 import { buildTagTree, countFilesForNode, type TagTreeNode } from "@/lib/tagTree";
 import { Button } from "@/ui/button";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { ScrollArea } from "@/ui/scroll-area";
 
@@ -185,7 +186,10 @@ const TagTreeFilterNode = ({
           isSelected && "bg-accent"
         )}
       >
-        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: nodeColor }} />
+        <span
+          className="h-3 w-3 shrink-0 rounded-full"
+          style={{ backgroundColor: colorCss(nodeColor) ?? "var(--muted-foreground)" }}
+        />
         <span className="min-w-0 flex-1 truncate text-left">{node.segment}</span>
         <span className="shrink-0 text-muted-foreground text-xs">{docCount}</span>
       </button>
@@ -208,7 +212,7 @@ const TagTreeFilterNode = ({
         >
           <ChevronRight
             className={cn("h-4 w-4 transition-transform", isExpanded && "rotate-90")}
-            style={{ color: nodeColor || undefined }}
+            style={{ color: colorCss(nodeColor) }}
           />
         </Button>
         <button
@@ -227,7 +231,7 @@ const TagTreeFilterNode = ({
       {isExpanded && (
         <div
           className={cn("space-y-0.5 border-l pl-2", depth < MAX_INDENT && "ml-3")}
-          style={{ borderColor: nodeColor || undefined }}
+          style={{ borderColor: colorCss(nodeColor) }}
         >
           {node.children.map((child) => (
             <TagTreeFilterNode

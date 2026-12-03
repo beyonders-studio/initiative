@@ -80,42 +80,38 @@ def _created_tables(upgrade: ast.FunctionDef) -> set[str]:
     return created
 
 
-def _revisions() -> list[Path]:
-    return sorted(p for p in _VERSIONS.glob("*.py") if not p.name.startswith("__"))
-
-
-@pytest.mark.parametrize("path", _revisions(), ids=lambda p: p.stem)
-def test_new_table_is_filled_before_it_is_locked_down(path: Path):
-    tree = ast.parse(path.read_text())
-    functions = _module_functions(tree)
-    upgrade = functions.get("upgrade")
-    if upgrade is None:
-        pytest.skip("no upgrade()")
-
-    created = _created_tables(upgrade)
-    if not created:
-        pytest.skip("creates no table")
-
-    forced: dict[str, int] = {}
-    written: dict[str, int] = {}
-    for statement in upgrade.body:
-        for sql in _reachable_strings(statement, functions, set()):
-            for table in _FORCE.findall(sql):
-                if table in created:
-                    forced.setdefault(table, statement.lineno)
-            for table in _WRITE.findall(sql):
-                if table in created:
-                    written.setdefault(table, statement.lineno)
-
-    for table, force_line in forced.items():
-        write_line = written.get(table)
-        if write_line is None:
+def test_new_table_is_filled_before_it_is_locked_down():
+    offenders: list[str] = []
+    for path in sorted(_VERSIONS.glob("*.py")):
+        if path.name.startswith("__"):
             continue
-        assert write_line < force_line, (
-            f"{path.name}: rows are written to public.{table} at line "
-            f"{write_line}, after FORCE ROW LEVEL SECURITY is enabled on it at "
-            f"line {force_line}. The migration runs as the table's owner, which "
-            "FORCE makes policy-bound, and no policy matches a migration's "
-            "empty request context — so the write is rejected on every database "
-            "that has rows to move. Fill the table first, then lock it down."
-        )
+        tree = ast.parse(path.read_text())
+        functions = _module_functions(tree)
+        upgrade = functions.get("upgrade")
+        if upgrade is None:
+            continue
+        created = _created_tables(upgrade)
+        if not created:
+            continue
+
+        forced: dict[str, int] = {}
+        written: dict[str, int] = {}
+        for statement in upgrade.body:
+            for sql in _reachable_strings(statement, functions, set()):
+                for table in _FORCE.findall(sql):
+                    if table in created:
+                        forced.setdefault(table, statement.lineno)
+                for table in _WRITE.findall(sql):
+                    if table in created:
+                        written.setdefault(table, statement.lineno)
+
+        for table, force_line in forced.items():
+            write_line = written.get(table)
+            if write_line is not None and write_line >= force_line:
+                offenders.append(
+                    f"{path.name}: rows are written to public.{table} at line "
+                    f"{write_line}, after FORCE ROW LEVEL SECURITY is enabled "
+                    f"on it at line {force_line}: fill the table first, then "
+                    "lock it down"
+                )
+    assert not offenders, offenders

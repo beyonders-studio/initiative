@@ -1,0 +1,202 @@
+{
+  "title": "Version history",
+  "open": "Version history",
+  "description": "See what changed and who changed it. Edits made close together show as one version.",
+  "namedOnly": "Only show named versions",
+  "current": "Current version",
+  "versionMenu": "Options for the version at {{time}}",
+  "loadError": "Couldn't load this item's history.",
+  "empty": "No versions yet",
+  "emptyHelp": "Every edit made from now on is kept here.",
+  "namedEmpty": "No named versions",
+  "namedEmptyHelp": "Name a version from its menu to find it again.",
+  "expand_one": "Expand {{count}} edit",
+  "expand_other": "Expand {{count}} edits",
+  "collapse_one": "Collapse",
+  "collapse_other": "Collapse",
+  "who": {
+    "community": "The community"
+  },
+  "name": {
+    "action": "Name this version",
+    "rename": "Rename this version",
+    "help": "Name a version to find it again. Leave the name empty to take it off.",
+    "label": "Name",
+    "saved": "Version named",
+    "cleared": "Name taken off",
+    "error": "Couldn't name this version."
+  },
+  "restore": {
+    "action": "Restore this version",
+    "title": "Restore this version?",
+    "description": "Puts the item back as it was at {{time}}. What it holds now stays in its history as a version of its own.",
+    "upload": "Version {{number}} becomes the file's current version again. The versions after it stay.",
+    "confirm": "Restore",
+    "restoring": "Restoring…",
+    "done": "Version restored",
+    "nothing": "The item already holds what this version held.",
+    "partly": "Restored, but its {{parts}} didn't go back.",
+    "failed": "Its {{parts}} didn't go back.",
+    "refused": "The change was refused.",
+    "parts": {
+      "fields": "fields",
+      "people": "people",
+      "properties": "properties",
+      "tags": "tags",
+      "body": "contents"
+    }
+  },
+  "change": {
+    "created": "Created it",
+    "edited": "Edited it",
+    "other": "Made other changes",
+    "none": "Nothing here you can see changed.",
+    "archived": "Archived it",
+    "unarchived": "Unarchived it",
+    "trashed": "Moved it to the trash",
+    "restored": "Restored it from the trash",
+    "published": "Published it",
+    "unpublished": "Made it a draft again"
+  },
+  "filed": {
+    "tag": {
+      "added": "Added the tag <thing></thing>",
+      "removed": "Removed the tag <thing></thing>"
+    },
+    "link": {
+      "added": "Linked <thing></thing>",
+      "removed": "Unlinked <thing></thing>"
+    },
+    "task_assignees": {
+      "added": "Assigned <thing></thing>",
+      "removed": "Unassigned <thing></thing>"
+    },
+    "calendar_event_attendees": {
+      "added": "Added <thing></thing> to the attendees",
+      "removed": "Removed <thing></thing> from the attendees"
+    },
+    "collectionFile": {
+      "added": "Added <thing></thing>",
+      "removed": "Took out <thing></thing>"
+    },
+    "inCollection": {
+      "added": "Added to <thing></thing>",
+      "removed": "Taken out of <thing></thing>"
+    }
+  },
+  "upload": {
+    "added": "Uploaded version {{number}}",
+    "removed": "Deleted version {{number}}",
+    "new": "Upload new version",
+    "list": "Uploaded versions",
+    "menu": "Options for version {{number}}",
+    "uploaded": "New version uploaded",
+    "uploadFailed": "Failed to upload new version",
+    "delete": "Delete version {{number}}",
+    "deleteTitle": "Delete version {{number}}?",
+    "deleteHelp": "This permanently removes this version's file and can't be undone.",
+    "deleteConfirm": "Delete version",
+    "deleted": "Version deleted",
+    "deleteFailed": "Failed to delete version"
+  },
+  "body": {
+    "showing": "You're looking at the version from {{version}}.",
+    "showChanges": "Show changes",
+    "unchanged": "Nothing in it changed since the version before.",
+    "unkept": "What it held then was saved before its history began, so it wasn't kept.",
+    "loadError": "Couldn't load this version.",
+    "since": "Since",
+    "lastOpen": "When you last opened it, {{time}}",
+    "summary": {
+      "button": "Summarize changes",
+      "title": "Summary of changes",
+      "intro": "A short summary of the changes shown, and who made them.",
+      "action": "Summarize changes",
+      "writing": "Summarizing the changes…",
+      "cut": "Written from the first {{percent}}% of the changes. The rest did not fit."
+    }
+  },
+  "copy": {
+    "action": "Make a copy",
+    "done": "Copy made",
+    "failed": "Couldn't make a copy."
+  },
+  "cell": {
+    "action": "Cell history",
+    "title": "History of {{cell}}",
+    "description": "Each change to this cell, newest first, and what it held after it.",
+    "empty": "No change to this cell is kept.",
+    "loadError": "Couldn't load this cell's history.",
+    "blank": "Empty"
+  },
+  "value": {
+    "none": "None",
+    "changed": "Changed",
+    "unknown": "No longer here",
+    "picture": "Picture",
+    "fileVersion": "Version {{number}}",
+    "aProperty": "A property",
+    "before": "Before",
+    "after": "After",
+    "became": "became"
+  },
+  "fields": {
+    "name": "Name",
+    "icon": "Icon",
+    "color": "Color",
+    "location": "Location",
+    "start_at": "Start",
+    "end_at": "End",
+    "all_day": "All day",
+    "rsvp_open": "RSVP",
+    "recurrence": "Repeat",
+    "recurrence_strategy": "Repeats from",
+    "recurrence_limit": "Repeats up to",
+    "checklist": "Checklist",
+    "calendar_id": "Calendar",
+    "end_date": "End date",
+    "body": "Text",
+    "reactions_enabled": "Reactions",
+    "comments_enabled": "Comments",
+    "comments_locked_at": "Comments locked",
+    "scheduled_for": "Schedule",
+    "pinned_at": "Pinned",
+    "pin_expires_at": "Pinned until",
+    "featured_image_url": "Picture",
+    "is_template": "Template",
+    "current_version_id": "Current version",
+    "slug": "Address",
+    "parent_page_id": "Parent page",
+    "is_organization": "Organization",
+    "emails": "Email",
+    "phones": "Phone",
+    "addresses": "Address",
+    "websites": "Website",
+    "definition": "Widgets",
+    "config": "Settings",
+    "view_mode": "View",
+    "cover_file_id": "Cover",
+    "deleted_at": "Trashed",
+    "assignees": "Assignees",
+    "attendees": "Attendees",
+    "properties": "Properties",
+    "tags": "Tags",
+    "attachments": "Attachments",
+    "dependencies": "Dependencies",
+    "parts": "Parts",
+    "references": "Mentions",
+    "relationships": "Links",
+    "files": "Files",
+    "added_to_collection": "Collections",
+    "members": "Members",
+    "pins": "Pins",
+    "roles": "Roles",
+    "types": "Types",
+    "versions": "Versions"
+  },
+  "new": "New",
+  "news": {
+    "changed": "<who></who> changed it since you last opened it on {{time}}.",
+    "see": "See changes"
+  }
+}

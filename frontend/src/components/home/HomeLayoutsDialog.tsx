@@ -14,8 +14,9 @@ import { LayoutTemplate, type LucideIcon, Store, Timer } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { HOME_WIDGETS } from "@/components/home/widgets";
-import { HOME_GRID_COLUMNS, type HomeLayout, type HomeWidget } from "@/lib/home/layout";
+import type { HomeLayout, HomeWidget } from "@/lib/home/layout";
 import { HOME_PRESET_IDS, type HomePresetId, presetLayout } from "@/lib/home/presets";
+import { GRID_COLUMNS } from "@/lib/widgets/definition";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { WizardOption } from "@/ui/wizard-dialog";
@@ -53,8 +54,8 @@ export function LayoutMap({ layout }: { layout: HomeLayout }) {
               key={widget.id}
               className="absolute p-px"
               style={{
-                left: `${(widget.grid.x / HOME_GRID_COLUMNS) * 100}%`,
-                width: `${(widget.grid.w / HOME_GRID_COLUMNS) * 100}%`,
+                left: `${(widget.grid.x / GRID_COLUMNS) * 100}%`,
+                width: `${(widget.grid.w / GRID_COLUMNS) * 100}%`,
                 top: `${(widget.grid.y / rows) * 100}%`,
                 height: `${(widget.grid.h / rows) * 100}%`,
               }}

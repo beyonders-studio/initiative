@@ -45,7 +45,7 @@ from app.schemas.ai_generation import (
 )
 from app.schemas.platform.access_grant import AccessGrantRead
 from app.schemas.platform.user import UserPublic
-from app.schemas.query import DateBucket, GroupRead, GroupsResponse
+from app.schemas.query import DateBucket, GroupsResponse
 from app.schemas.recurrence import OccurrenceScope, validate_task_recurrence
 from app.schemas.tenant.task import (
     CaseEvidenceRead,
@@ -477,14 +477,7 @@ async def list_task_groups(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=QueryMessages.INVALID_GROUPING,
         )
-    return GroupsResponse(
-        groups=[GroupRead(key=g.key, label=g.label) for g in grouping.listed()],
-        rows={
-            row_id: [group.key for group in held]
-            for row_id, held in grouping.groups.items()
-            if held
-        },
-    )
+    return GroupsResponse.of(grouping)
 
 
 @router.get("/column-limits", response_model=list[ColumnFillRead])

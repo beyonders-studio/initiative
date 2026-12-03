@@ -1,8 +1,8 @@
-"""AI settings & connections schemas (mode-based, schema-per-guild).
+"""AI settings & connections schemas.
 
-AI config ownership is a single global mode (``platform`` or ``guild``, never
-both — like the auth posture). The mode's owner defines *connections* (the
-destination: provider, base_url, model, and its key). Members configure nothing.
+The operator switches AI on or off for the deployment. The operator and each
+community's seat define *connections* (the destination: provider, base_url,
+model, and its key), side by side. Members configure nothing.
 """
 
 from datetime import datetime
@@ -28,16 +28,6 @@ class AIProvider(str, Enum):
     openrouter = "openrouter"
     ollama = "ollama"
     custom = "custom"
-
-
-class AIConfigMode(str, Enum):
-    """Who owns AI config, app-wide. ``platform`` = the operator's connections
-    apply to every guild; ``community`` = each community admin configures its own;
-    ``disabled`` = AI off."""
-
-    disabled = "disabled"
-    platform = "platform"
-    community = "community"
 
 
 class ConnectionScope(str, Enum):
@@ -107,15 +97,11 @@ class AIConnectionUpdate(SanitizedBaseModel):
     community_ids: list[int] | None = None
 
 
-# --- Platform mode (operator-set, on app_settings) ---------------------------
-class PlatformAIModeResponse(SanitizedBaseModel):
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+# --- The deployment's switch (the rule ``ai_enabled``) ------------------------
+class PlatformAISettings(SanitizedBaseModel):
+    """Whether AI features run on this deployment at all."""
 
-    mode: AIConfigMode = AIConfigMode.disabled
-
-
-class PlatformAIModeUpdate(SanitizedBaseModel):
-    mode: AIConfigMode
+    enabled: bool
 
 
 # --- Resolved (final computed, used internally) ------------------------------
@@ -131,7 +117,9 @@ class ResolvedAISettings(SanitizedBaseModel):
     allow_private: bool = False
     scope: ConnectionScope | None = None
     connection_id: int | None = None
-    source: str = "disabled"  # "platform" | "community" | "disabled"
+    #: Which connection serves: ``platform``, ``community``, or ``disabled``
+    #: while none does.
+    source: str = "disabled"
 
 
 class ResolvedAISettingsResponse(SanitizedBaseModel):

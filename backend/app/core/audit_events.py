@@ -38,7 +38,8 @@ class AuditCategory(str, Enum):
     #: Accounts and communities arriving and leaving, and data moved in
     #: bulk — exported, or destroyed.
     LIFECYCLE = "lifecycle"
-    #: What members attest to in a community's content: a signature.
+    #: What members attest to in a community's content, and what happened to
+    #: it: a signature, an archive, the trash.
     CONTENT = "content"
 
 
@@ -481,6 +482,14 @@ class AuditEventType(str, Enum):
     #: A member signed a signature field on an item: ``target_type`` and
     #: ``target_id`` name the item, ``detail.property_id`` the field.
     SIGNATURE_SIGNED = "signature.signed", AuditCategory.CONTENT
+    #: An item archived or taken back out, put in the trash or brought back:
+    #: ``target_type`` and ``target_id`` name the row asked for. What went with
+    #: it, and comes back with it, is not listed: archiving a project takes its
+    #: tasks, and unarchiving it brings back the same ones.
+    CONTENT_ARCHIVED = "content.archived", AuditCategory.CONTENT
+    CONTENT_UNARCHIVED = "content.unarchived", AuditCategory.CONTENT
+    CONTENT_TRASHED = "content.trashed", AuditCategory.CONTENT
+    CONTENT_RESTORED = "content.restored", AuditCategory.CONTENT
     #: A personal API key is a credential, so it sits with the rest of them
     #: under authentication.
     API_KEY_CREATED = "api_key.created", AuditCategory.AUTHENTICATION

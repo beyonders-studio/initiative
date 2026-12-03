@@ -11,6 +11,7 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { AxiosError, type AxiosResponse } from "axios";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,11 +27,13 @@ import { PluginConnectionsPanel } from "./PluginConnectionsPanel";
 const connect = vi.fn();
 const save = vi.fn();
 const disconnect = vi.fn();
+/** How the last save went. */
+let saved: { isError: boolean; error: unknown } = { isError: false, error: null };
 
 vi.mock("@/hooks/useCommunityPluginDetail", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useCommunityPluginDetail")>()),
   useConnectPlugin: () => ({ mutate: connect, isPending: false }),
-  useUpdatePluginConfig: () => ({ mutate: save, isPending: false }),
+  useUpdatePluginConfig: () => ({ mutate: save, isPending: false, ...saved }),
   useDisconnectPlugin: () => ({ mutate: disconnect, isPending: false }),
 }));
 
@@ -77,6 +80,7 @@ const render = (connection: CommunityPluginConnectionRead, canManage = true) =>
 beforeEach(() => {
   connect.mockReset();
   save.mockReset();
+  saved = { isError: false, error: null };
   disconnect.mockReset();
   opened.mockReset();
   vi.stubGlobal("open", opened);
@@ -155,6 +159,45 @@ describe("a community credential that is typed", () => {
     render({ ...typed, satisfied: true, account_label: "Acme shop" });
 
     expect(await screen.findByText("Connected as Acme shop")).toBeInTheDocument();
+  });
+
+  it("says what to grant the credential and what each field is", async () => {
+    render({
+      ...typed,
+      access_hint: { api: "Shopify Admin API", scopes: ["read_orders", "write_inventory"] },
+      fields: [
+        {
+          ...typed.fields[0],
+          description: { en: "The address ending in .myshopify.com." },
+        },
+      ],
+    });
+
+    expect(await screen.findByText("Shopify Admin API")).toBeInTheDocument();
+    expect(screen.getByText("read_orders")).toBeInTheDocument();
+    expect(screen.getByText("write_inventory")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy all" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Shop domain/)).toHaveAccessibleDescription(
+      "The address ending in .myshopify.com."
+    );
+  });
+
+  it("keeps what the plug-in said to fix in view when it turns the values down", async () => {
+    saved = {
+      isError: true,
+      error: new AxiosError("refused", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 422,
+        data: {
+          detail: "COMMUNITY_PLUGIN_CONNECTION_REFUSED",
+          params: { message: JSON.stringify({ en: "Your app hasn't been granted read_orders." }) },
+        },
+      } as AxiosResponse),
+    };
+    render(typed);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your app hasn't been granted read_orders."
+    );
   });
 });
 

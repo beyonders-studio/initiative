@@ -79,6 +79,10 @@
       "skipped_one": "El exportador dejó {{count}} elemento fuera de esta copia de seguridad",
       "skipped_other": "El exportador dejó {{count}} elementos fuera de esta copia de seguridad",
       "unknownTypes": "Se omitirán tipos de contenido desconocidos: {{types}}",
+      "pluginsTitle": "Complementos que usaba",
+      "pluginsHint": "Los complementos marcados se instalan aquí primero, como desde el mercado. Lo que contenía uno sin marcar se omite.",
+      "pluginInstalled": "Ya instalado",
+      "pluginUnavailable": "No se puede instalar aquí",
       "note": "Cada iniciativa de la copia se crea de nuevo; nada existente se modifica. La importación se ejecuta en segundo plano."
     },
     "people": {
@@ -107,7 +111,18 @@
       "nothing": "No se importó nada.",
       "failedRows_one": "Se dejó fuera {{count}} fila:",
       "failedRows_other": "Se dejaron fuera {{count}} filas:",
-      "failedRow": "Fila {{row}} · {{field}}"
+      "failedRow": "Fila {{row}} · {{field}}",
+      "pluginParts": "Lo que cada plug-in guarda por su cuenta:",
+      "pluginPart": {
+        "pending": "esperando al plug-in",
+        "done": "restaurado por el plug-in",
+        "failed": "falló",
+        "not_taken": "omitido por el plug-in",
+        "included": "en la copia de seguridad",
+        "empty": "no tenía nada que guardar",
+        "too_large": "demasiado grande para la copia de seguridad",
+        "kept_by_publisher": "lo guarda su editor"
+      }
     },
     "atlassian": {
       "connect": {
@@ -305,7 +320,9 @@
       "initiative-wiki": "Wiki",
       "initiative-contact": "Contacto",
       "initiative-dashboard": "Panel",
-      "contacts-csv": "Contactos de una hoja de cálculo"
+      "initiative-plugin": "Complemento",
+      "contacts-csv": "Contactos de una hoja de cálculo",
+      "initiative-form": "Formulario"
     },
     "cancel": "Cancelar",
     "viewReport": "Ver informe",

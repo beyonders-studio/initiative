@@ -28,17 +28,6 @@
   "checklist": "Checkliste",
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
-  "colorBlack": "Schwarz",
-  "colorBlue": "Blau",
-  "colorDefault": "Standard",
-  "colorGray": "Grau",
-  "colorGreen": "Grün",
-  "colorNone": "Keine",
-  "colorOrange": "Orange",
-  "colorPink": "Rosa",
-  "colorPurple": "Lila",
-  "colorRed": "Rot",
-  "colorYellow": "Gelb",
   "columnsLayout": "Spaltenlayout",
   "deleteColumn": "Spalte löschen",
   "deleteRow": "Zeile löschen",
@@ -52,8 +41,11 @@
   "embed": "Einbetten",
   "embedContent": "{{contentName}} einbetten",
   "expandCallout": "Hinweisbox aufklappen",
+  "font": "Schriftart",
+  "fontDefault": "Standard",
   "fontSize": "Schriftgröße",
   "format": "Format",
+  "formatCells": "Zellen formatieren",
   "horizontalRule": "Horizontale Linie",
   "image": "Bild",
   "indent": "Einzug vergrößern",
@@ -311,5 +303,32 @@
     "clearEditor": "Editor leeren",
     "clearEditorConfirm": "Möchtest du den Editor wirklich leeren?",
     "treeView": "Baumansicht"
+  },
+  "suggestions": {
+    "mode": "Modus: {{mode}}",
+    "modes": {
+      "editing": "Bearbeiten",
+      "suggesting": "Vorschlagen",
+      "viewing": "Ansehen"
+    },
+    "hints": {
+      "editing": "Das Dokument direkt bearbeiten",
+      "suggesting": "Deine Änderungen werden zu Vorschlägen",
+      "viewing": "Lesen, ohne zu tippen"
+    },
+    "needsLive": "Schalte die Live-Bearbeitung ein, um vorzuschlagen",
+    "show": "Vorschläge anzeigen",
+    "acceptAll": "Alle annehmen",
+    "rejectAll": "Alle ablehnen",
+    "accept": "Annehmen",
+    "reject": "Ablehnen",
+    "add": "„{{words}}“ hinzufügen",
+    "delete": "„{{words}}“ löschen",
+    "replace": "„{{deleted}}“ durch „{{inserted}}“ ersetzen",
+    "formatOn": "Format: {{formats}}",
+    "formatOff": "Format entfernen: {{formats}}",
+    "newParagraph": "Neuer Absatz",
+    "joinParagraphs": "Absätze verbinden",
+    "margin": "Vorschläge"
   }
 }

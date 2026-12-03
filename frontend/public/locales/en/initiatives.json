@@ -19,7 +19,9 @@
     "queueDescription": "People who asked to join this initiative. Approving adds them as a member.",
     "approved": "{{name}} joined the initiative.",
     "denied": "{{name}}'s request was denied.",
-    "resolveError": "Unable to answer this request right now."
+    "resolveError": "Unable to answer this request right now.",
+    "answers": "Their answers",
+    "empty": "Nobody is waiting to join."
   },
   "manage": {
     "description": "Every initiative in this community and who runs it. Make someone a project manager to put them in charge of one; make yourself one to work in it from your own sidebar.",
@@ -74,7 +76,8 @@
     "dashboards": "Dashboards",
     "posts": "Posts",
     "wikis": "Wikis",
-    "contacts": "Contacts"
+    "contacts": "Contacts",
+    "forms": "Forms"
   },
   "settings": {
     "title": "Initiative settings",
@@ -116,7 +119,8 @@
       "notRetroactive": "People already in the community are not added — they can join this initiative themselves from the community directory.",
       "requiresOpen": "Auto-join needs the “Anyone can join” policy above. An initiative nobody can enter on their own should not enrol people automatically — anyone who left could never get back in.",
       "lockedNote": "A community admin turned on auto-join for this initiative, so it has to stay open to everyone. Ask an admin to turn auto-join off before changing this.",
-      "turnedOff": "Auto-join is off — it is only available while anyone can join."
+      "turnedOff": "Auto-join is off — it is only available while anyone can join.",
+      "withForm": "Joining asks a form, and auto-join asks nothing. Set the join form to None to turn it on."
     },
     "keepContentIn": {
       "title": "Keep content in this initiative",
@@ -202,7 +206,8 @@
       "dashboards": "Dashboards",
       "posts": "Posts",
       "wikis": "Wikis",
-      "contacts": "Contacts"
+      "contacts": "Contacts",
+      "forms": "Forms"
     },
     "permissions": {
       "viewFiles": "View Files",
@@ -221,9 +226,12 @@
       "createWikis": "Create Wikis",
       "viewContacts": "View Contacts",
       "createContacts": "Create Contacts",
+      "viewForms": "View Forms",
+      "createForms": "Create Forms",
       "viewTool": "View {{tool}}",
       "createTool": "Create in {{tool}}",
-      "dashboards_run_as_initiative": "Run dashboards as Initiative"
+      "dashboards_run_as_initiative": "Run dashboards as Initiative",
+      "join_requests_resolve": "Answer join requests"
     },
     "handleColumn": "Handle",
     "toolAudience": {
@@ -253,9 +261,27 @@
       "noProjects": "This initiative has no projects yet."
     },
     "fixedOn": "On",
-    "fixedOff": "Off"
+    "fixedOff": "Off",
+    "joinForm": {
+      "label": "Join form",
+      "help": "People answer it before they join or ask to join.",
+      "withAutoJoin": "Auto-join asks no form. Turn it off to choose one."
+    }
   },
   "advancedTools": "Tools",
+  "pins": {
+    "title": "Pinned",
+    "description": "What this initiative lists in everyone's sidebar, beneath each tool. Each person sees only what they can open, in the order they keep that tool's list in.",
+    "empty": "Nothing is pinned yet.",
+    "addPlaceholder": "Pin a tool from this initiative",
+    "unpin": "Unpin {{name}}",
+    "opensInNewTab": "{{name}} (opens in a new tab)",
+    "pinError": "Couldn't pin that tool.",
+    "unpinError": "Couldn't unpin that tool.",
+    "saveError": "Couldn't save the pinned tools.",
+    "autoPinOn": "New ones are pinned to the sidebar. Click to stop.",
+    "autoPinOff": "Pin new ones to the sidebar"
+  },
   "advancedToolsDescription": "Choose what this initiative is made of. Projects and files are on to begin with; the rest are yours to add.",
   "calendarsFeature": "Calendar",
   "calendarsFeatureDescription": "Things that happen at a time. RSVPs, reminders, and one place to look before anyone asks whether it's this Thursday.",
@@ -299,6 +325,8 @@
   "wikisFeatureDescription": "Pages that link to each other. Handbooks, references, the thing everyone keeps asking about.",
   "contactsFeature": "Contacts",
   "contactsFeatureDescription": "The people and businesses the work is for or with: the client, the venue, the supplier, one tap from a call.",
+  "formsFeature": "Forms",
+  "formsFeatureDescription": "Questions people answer: a request from someone outside the team, a sign-up, a sign-off, kept with the form.",
   "communityDefaults": {
     "title": "Rules for every initiative",
     "description": "Each initiative decides its own tools and what its members can do. A rule here decides it for all of them, and their managers see it set. Managers and moderators can always do everything.",
@@ -309,6 +337,7 @@
     "items": {
       "calendars": "events",
       "contacts": "contacts",
+      "forms": "forms",
       "dashboards": "dashboards",
       "files": "files",
       "posts": "posts",

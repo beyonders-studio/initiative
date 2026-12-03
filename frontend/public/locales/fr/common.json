@@ -107,12 +107,16 @@
     "duplicate": {
       "title": "Dupliquer",
       "description": "Faites une copie avec tout ce qu’elle contient, dans cette initiative ou dans une autre où vous pouvez la créer.",
+      "communityDescription": "Faites une copie avec tout son contenu, dans la communauté ou dans une initiative où vous pouvez la créer.",
       "action": "Dupliquer",
       "dialogTitle": "Dupliquer « {{name}} »",
       "initiative": "Initiative",
+      "destination": "Copier vers",
+      "wholeCommunity": "Toute la communauté",
       "defaultName": "{{name}} (Copie)",
       "duplicating": "Duplication…",
       "duplicated": "Copié dans {{initiative}}",
+      "duplicatedCommunity": "Copié dans la communauté",
       "error": "La copie n’a pas pu être créée."
     },
     "template": {
@@ -291,6 +295,14 @@
     "add": "Ajouter aux signets",
     "remove": "Retirer des signets"
   },
+  "pin": {
+    "add": "Épingler dans la barre latérale",
+    "remove": "Retirer de la barre latérale"
+  },
+  "reorder": {
+    "label": "Réorganiser",
+    "error": "Impossible de le déplacer."
+  },
   "subscribe": {
     "add": "S'abonner",
     "remove": "Se désabonner"
@@ -359,6 +371,11 @@
       "this": "ce contact",
       "plural": "contacts"
     },
+    "form": {
+      "name": "Formulaire",
+      "this": "ce formulaire",
+      "plural": "formulaires"
+    },
     "task": {
       "name": "Tâche",
       "this": "cette tâche",
@@ -383,6 +400,11 @@
       "name": "Collection",
       "this": "cette collection",
       "plural": "collections"
+    },
+    "form_response": {
+      "name": "Réponse",
+      "this": "cette réponse",
+      "plural": "réponses"
     }
   },
   "joinRequests": {

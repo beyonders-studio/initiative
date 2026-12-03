@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildCommunity,
+  buildForm,
+  buildFormQuestion,
+  buildFormResponse,
+  buildFormSection,
+  buildFormVersion,
   buildInitiative,
   buildInitiativeDirectoryEntry,
   buildInitiativeJoinRequest,
@@ -15,8 +20,10 @@ import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import {
+  type FormResponseWrite,
   type InitiativeDirectoryEntry,
   InitiativeJoinPolicy,
+  MetadataType,
   Tool,
   type UserRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -341,6 +348,81 @@ describe("InitiativeDirectory", () => {
 
     await waitFor(() => expect(joined).toEqual([String(OPEN_ID)]));
     expect(toast.success).toHaveBeenCalledWith("You joined Nebula.");
+  });
+
+  it("opens the initiative's form before joining, and joins once it is submitted", async () => {
+    const user = userEvent.setup();
+    const answered: FormResponseWrite[] = [];
+    const joined: string[] = [];
+    const question = buildFormQuestion({
+      required: true,
+      definition: { id: 401, name: "Why join?", type: MetadataType.text },
+    });
+    server.use(
+      communityHttp.get("/forms/:formId", () =>
+        HttpResponse.json(
+          buildForm({
+            id: 3,
+            name: "Crew application",
+            initiative_id: null,
+            current_version_id: 30,
+          })
+        )
+      ),
+      communityHttp.get("/forms/:formId/versions/:versionId", () =>
+        HttpResponse.json(
+          buildFormVersion({
+            id: 30,
+            form_id: 3,
+            sections: [buildFormSection({ questions: [question] })],
+          })
+        )
+      ),
+      communityHttp.post("/forms/:formId/responses", async ({ request }) => {
+        answered.push((await request.json()) as FormResponseWrite);
+        return HttpResponse.json(buildFormResponse({ form_id: 3, form_version_id: 30 }), {
+          status: 201,
+        });
+      }),
+      // Held back until the form is answered; then the join goes through.
+      communityHttp.post("/initiatives/:id/join", ({ params }) => {
+        joined.push(String(params.id));
+        return answered.length === 0
+          ? HttpResponse.json(
+              {
+                detail: "FORM_JOIN_FORM_UNANSWERED",
+                params: { form_id: "3", subject_id: String(OPEN_ID) },
+              },
+              { status: 409 }
+            )
+          : HttpResponse.json(buildInitiative({ id: OPEN_ID, name: "Nebula" }));
+      })
+    );
+
+    renderDirectory([
+      buildInitiativeDirectoryEntry({
+        id: OPEN_ID,
+        name: "Nebula",
+        join_policy: "open",
+      }),
+    ]);
+
+    await user.click(await screen.findByRole("button", { name: "Join" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Crew application" });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    await user.type(await within(dialog).findByRole("textbox", { name: "Why join?" }), "To fly");
+    await user.click(within(dialog).getByRole("button", { name: "Submit" }));
+
+    // Answered about the initiative, then joined.
+    await waitFor(() => expect(joined).toEqual([String(OPEN_ID), String(OPEN_ID)]));
+    expect(answered[0]).toMatchObject({
+      submit: true,
+      subject: { kind: "initiative", id: OPEN_ID },
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You joined Nebula."));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("explains a refused join in the reader's own words", async () => {

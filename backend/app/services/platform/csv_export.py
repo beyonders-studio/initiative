@@ -2,6 +2,7 @@ import csv
 import io
 import re
 from collections.abc import Iterable, Sequence
+from numbers import Number
 
 from app.models.platform.user import User
 
@@ -17,9 +18,12 @@ _FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
 
 def neutralize_cell(value: object) -> object:
     """Prefix a leading formula trigger with a single quote so spreadsheets treat
-    the cell as text. Non-string and benign values are returned unchanged."""
+    the cell as text. A number is a number however it starts (``-5``), and it
+    and benign values are returned unchanged."""
     if value is None:
         return ""
+    if isinstance(value, Number):
+        return value
     text = value if isinstance(value, str) else str(value)
     if text.startswith(_FORMULA_TRIGGERS):
         return "'" + text

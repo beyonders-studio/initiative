@@ -6,12 +6,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.core.messages import GuildMessages
 from app.core.tools import Tool
 from app.db.request_context import SystemGuild
-from app.db.session import set_rls_context
+from app.db.session import clear_rls_context, set_rls_context
 from app.models.platform.guild import CommunityRole, GuildInvite, GuildMembership
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user_profile_view import MemberProfile
@@ -55,66 +55,62 @@ async def _platform(session, *, guests_enabled: bool = True, demo_mode: bool = F
     await session.commit()
 
 
-@pytest.mark.parametrize(
-    ("guests_enabled", "demo_mode", "ends_in", "admitted"),
-    [
+async def test_a_guest_is_admitted_until_its_end_and_as_the_platform_allows(
+    client, acting_user, session
+):
+    for guests_enabled, demo_mode, ends_in, admitted in (
         (True, True, HOUR, True),
         (True, True, -HOUR, False),
         # Guests are off on the platform.
         (False, True, HOUR, False),
         # A rung above guest, away from the demo deployment.
         (True, False, HOUR, False),
-    ],
-)
-async def test_a_guest_is_admitted_until_its_end_and_as_the_platform_allows(
-    client, acting_user, session, guests_enabled, demo_mode, ends_in, admitted
+    ):
+        case = (guests_enabled, demo_mode, ends_in)
+        a = await acting_user(guild_role=CommunityRole.admin)
+        await _platform(session, guests_enabled=guests_enabled, demo_mode=demo_mode)
+        guest = await create_guest(
+            session, a.guild, role=CommunityRole.superadmin, ends_in=ends_in
+        )
+        guild_id, guest_id = a.guild.id, guest.id
+
+        response = await client.get(
+            f"/api/v1/c/{guild_id}/initiatives/", headers=get_auth_headers(guest)
+        )
+        holds_seat = (
+            await session.exec(select(func.guild_superadmin(guild_id, guest_id)))
+        ).one()
+
+        assert response.status_code == (200 if admitted else 403), (
+            case,
+            response.text,
+        )
+        assert holds_seat is admitted, case
+
+
+async def test_a_guest_takes_no_seat_and_is_named_only_where_content_is_shared(
+    client, acting_user, session
 ):
-    a = await acting_user(guild_role=CommunityRole.admin)
-    await _platform(session, guests_enabled=guests_enabled, demo_mode=demo_mode)
-    guest = await create_guest(
-        session, a.guild, role=CommunityRole.superadmin, ends_in=ends_in
-    )
-    guild_id, guest_id = a.guild.id, guest.id
-
-    response = await client.get(
-        f"/api/v1/c/{guild_id}/initiatives/", headers=get_auth_headers(guest)
-    )
-    holds_seat = (
-        await session.exec(select(func.guild_superadmin(guild_id, guest_id)))
-    ).one()
-
-    assert response.status_code == (200 if admitted else 403), response.text
-    assert holds_seat is admitted
-
-
-async def test_guests_take_no_seat_and_are_not_on_the_roster(acting_user, session):
-    a = await acting_user(guild_role=CommunityRole.admin)
+    """Guests are not counted or on the roster; a picker scoped to content
+    names one, they hold no community-wide reach, and a roster marks them."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
     await _platform(session, demo_mode=True)
     await create_guest(session, a.guild, role=CommunityRole.admin)
-    await create_guest(session, a.guild)
-    guild_id = a.guild.id
+    guest = await create_guest(session, a.guild)
+    guild_id, guest_id = a.guild.id, guest.id
 
     listed = (
         await session.exec(
             users_service.guild_members(select(MemberProfile.id), guild_id=guild_id)
         )
     ).all()
-
     assert await guilds_service.count_members(session, guild_id=guild_id) == 1
     assert await guilds_service.count_members_by_guild(
         session, guild_ids=[guild_id]
     ) == {guild_id: 1}
     assert listed == [a.user.id]
 
-
-async def test_a_picker_scoped_to_content_names_a_guest_and_the_roster_does_not(
-    client, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _platform(session)
-    guest = await create_guest(session, a.guild)
     await create_initiative_member(session, a.initiative, guest)
-    guest_id = guest.id
 
     async def found(**params) -> set[int]:
         response = await client.get(
@@ -126,6 +122,18 @@ async def test_a_picker_scoped_to_content_names_a_guest_and_the_roster_does_not(
     assert guest_id in await found(initiative_id=a.initiative.id)
     assert guest_id in await found(user_id=guest_id)
     assert guest_id not in await found()
+
+    async def community_wide(headers) -> bool:
+        response = await client.get("/api/v1/communities/", headers=headers)
+        return response.json()[0]["can"]["community_wide"]
+
+    roster = await client.get(
+        a.g(f"/initiatives/{a.initiative.id}/members"), headers=a.headers
+    )
+    assert await community_wide(a.headers) is True
+    assert await community_wide(get_auth_headers(guest)) is False
+    marked = {m["user"]["id"]: m["guest_until"] for m in roster.json()["items"]}
+    assert marked[guest_id] is not None and marked[a.user.id] is None
 
 
 async def test_an_ended_guest_is_swept_away(acting_user, session, monkeypatch):
@@ -171,23 +179,6 @@ async def test_an_ended_guest_is_swept_away(acting_user, session, monkeypatch):
     assert {staying_id, rejoined_id} <= remaining
 
 
-async def test_a_guest_rung_is_not_changed_as_a_member_role(
-    client, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.superadmin)
-    await _platform(session)
-    guest = await create_guest(session, a.guild)
-
-    response = await client.patch(
-        f"/api/v1/communities/{a.guild.id}/members/{guest.id}",
-        json={"role": "member"},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
-
-
 async def test_boot_records_whether_this_is_the_demo(session):
     for demo_mode in (True, False):
         await app_settings_service.record_running_version(
@@ -198,67 +189,35 @@ async def test_boot_records_whether_this_is_the_demo(session):
         assert row.demo_mode is demo_mode
 
 
-async def test_a_guest_opens_a_shared_task_and_finds_it_across_communities(
+async def test_a_guest_given_items_opens_them_but_not_their_initiatives_roster(
     client, acting_user, session
 ):
+    """A shared task opens and its project is found across communities; its
+    initiative opens without its roster, and the case stays closed."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     await _platform(session)
     task = await create_task(session, a.project)
     guest = await create_guest(session, a.guild)
     await create_resource_grant(session, a.project, user=guest)
     headers, project_id = get_auth_headers(guest), a.project.id
+    initiative_id = a.initiative.id
 
     opened = await client.get(a.g(f"/tasks/{task.id}"), headers=headers)
     case = await client.get(a.g(f"/tasks/{task.id}/case"), headers=headers)
     mine = await client.get("/api/v1/me/projects", headers=headers)
-
-    assert opened.status_code == 200, opened.text
-    assert case.status_code == 404, case.text
-    assert [p["id"] for p in mine.json()["items"]] == [project_id]
-
-
-async def test_a_guest_holds_no_community_wide_reach_and_is_marked_on_a_roster(
-    client, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _platform(session)
-    guest = await create_guest(session, a.guild)
-    await create_initiative_member(session, a.initiative, guest)
-    guest_id = guest.id
-
-    async def community_wide(headers) -> bool:
-        response = await client.get("/api/v1/communities/", headers=headers)
-        return response.json()[0]["can"]["community_wide"]
-
-    roster = await client.get(
-        a.g(f"/initiatives/{a.initiative.id}/members"), headers=a.headers
-    )
-
-    assert await community_wide(a.headers) is True
-    assert await community_wide(get_auth_headers(guest)) is False
-    marked = {m["user"]["id"]: m["guest_until"] for m in roster.json()["items"]}
-    assert marked[guest_id] is not None and marked[a.user.id] is None
-
-
-async def test_a_guest_given_items_opens_their_initiative_but_not_its_roster(
-    client, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await _platform(session)
-    guest = await create_guest(session, a.guild)
-    await create_resource_grant(session, a.project, user=guest)
-    headers, initiative_id = get_auth_headers(guest), a.initiative.id
-
     listed = await client.get(a.g("/initiatives/"), headers=headers)
-    opened = await client.get(a.g(f"/initiatives/{initiative_id}"), headers=headers)
+    initiative = await client.get(a.g(f"/initiatives/{initiative_id}"), headers=headers)
     roster = await client.get(
         a.g(f"/initiatives/{initiative_id}/members"), headers=headers
     )
 
-    assert [i["id"] for i in listed.json()] == [initiative_id]
     assert opened.status_code == 200, opened.text
-    assert opened.json()["can"]["roster"] is False
-    assert opened.json()["can"]["create"] == []
+    assert case.status_code == 404, case.text
+    assert [p["id"] for p in mine.json()["items"]] == [project_id]
+    assert [i["id"] for i in listed.json()] == [initiative_id]
+    assert initiative.status_code == 200, initiative.text
+    assert initiative.json()["can"]["roster"] is False
+    assert initiative.json()["can"]["create"] == []
     assert roster.status_code == 403
 
 
@@ -281,9 +240,8 @@ async def test_a_guests_community_is_left_out_where_members_are_offered_more(
     assert [row[0] for row in people] == [elsewhere_id]
 
 
-@pytest.mark.parametrize(
-    ("max_guests", "ended", "admitted"),
-    [
+async def test_a_new_guest_waits_on_the_guest_cap_and_not_on_a_seat(session):
+    for max_guests, ended, admitted in (
         (None, False, True),
         (2, False, True),
         (1, False, False),
@@ -291,33 +249,37 @@ async def test_a_guests_community_is_left_out_where_members_are_offered_more(
         (1, True, True),
         # The community takes no new guests.
         (0, False, False),
-    ],
-)
-async def test_a_new_guest_waits_on_the_guest_cap_and_not_on_a_seat(
-    session, max_guests, ended, admitted
-):
-    guild = await create_guild(session, max_users=1, max_guests=max_guests)
-    await create_guild_membership(session, user=await create_user(session), guild=guild)
-    await create_guest(session, guild, ends_in=-HOUR if ended else HOUR)
-    newcomer = await create_user(session)
-    guild_id, newcomer_id = guild.id, newcomer.id
+    ):
+        case = (max_guests, ended)
+        guild = await create_guild(session, max_users=1, max_guests=max_guests)
+        await create_guild_membership(
+            session, user=await create_user(session), guild=guild
+        )
+        await create_guest(session, guild, ends_in=-HOUR if ended else HOUR)
+        newcomer = await create_user(session)
+        guild_id, newcomer_id = guild.id, newcomer.id
 
-    join = guilds_service.ensure_membership(
-        session,
-        guild_id=guild_id,
-        user_id=newcomer_id,
-        role=CommunityRole.guest,
-        guest_until=datetime.now(UTC) + HOUR,
-    )
+        join = guilds_service.ensure_membership(
+            session,
+            guild_id=guild_id,
+            user_id=newcomer_id,
+            role=CommunityRole.guest,
+            guest_until=datetime.now(UTC) + HOUR,
+        )
 
-    if admitted:
-        membership = await join
-        assert membership.guest_until is not None
-        assert await guilds_service.count_members(session, guild_id=guild_id) == 1
-    else:
-        with pytest.raises(guilds_service.GuildCapacityError) as refused:
-            await join
-        assert refused.value.code == GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED
+        if admitted:
+            membership = await join
+            assert membership.guest_until is not None, case
+            assert (
+                await guilds_service.count_members(session, guild_id=guild_id) == 1
+            ), case
+        else:
+            with pytest.raises(guilds_service.GuildCapacityError) as refused:
+                await join
+            assert refused.value.code == GuildMessages.COMMUNITY_GUEST_LIMIT_REACHED, (
+                case
+            )
+            await session.rollback()
 
 
 async def _heard(user_id: int) -> set[str]:
@@ -369,44 +331,49 @@ async def test_a_guest_given_an_item_hears_of_it_and_is_heard_there(
     assert NotificationType.mention.value in await _heard(member_id)
 
 
-@pytest.mark.parametrize(
-    ("guests_enabled", "ends_in", "projects_on", "heard"),
-    [
-        (True, HOUR, True, True),
-        # Guests are off on the platform.
-        (False, HOUR, True, False),
-        # The guest's time ran out, and the sweep has not been by.
-        (True, -HOUR, True, False),
-        # The initiative has projects switched off.
-        (True, HOUR, False, False),
-    ],
-)
-async def test_a_guest_hears_of_an_item_only_while_it_reaches_it(
-    acting_user, session, guests_enabled, ends_in, projects_on, heard
-):
-    await _platform(session, guests_enabled=guests_enabled)
+async def test_a_guest_hears_of_an_item_only_while_it_reaches_it(acting_user, session):
+    """A guest whose time ran out is not told, nor any guest while guests are
+    off or the initiative has projects switched off; a share with the whole
+    community is its members', not its guests'."""
+    await _platform(session)
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     calendar = await create_guild_calendar(session, a.guild, a.user)
-    guest = await create_guest(session, a.guild, ends_in=ends_in)
-    await create_resource_grant(session, a.project, user=guest)
-    await switch_tools(session, a.initiative, {Tool.project: projects_on})
+    current = await create_guest(session, a.guild)
+    ended = await create_guest(session, a.guild, ends_in=-HOUR)
+    for guest in (current, ended):
+        await create_resource_grant(session, a.project, user=guest)
     project = named_people.Governing.of(Tool.project, a.project)
     everyone = named_people.Governing.of(Tool.calendar, calendar)
-    guild_id, guest_id, member_id = a.guild.id, guest.id, member.user.id
+    guild_id, member_id = a.guild.id, member.user.id
+    guest_ids = {current.id, ended.id}
 
-    await set_rls_context(session, SystemGuild(guild_id))
-    told = await permissions_service.audience(session, Tool.project, [a.project])
-    told_all = await permissions_service.audience(session, Tool.calendar, [calendar])
+    for guests_enabled, projects_on, heard in (
+        (True, True, {current.id}),
+        (False, True, set()),
+        (True, False, set()),
+    ):
+        case = (guests_enabled, projects_on)
+        await _platform(session, guests_enabled=guests_enabled)
+        await switch_tools(session, a.initiative, {Tool.project: projects_on})
+        await set_rls_context(session, SystemGuild(guild_id))
+        told = await permissions_service.audience(session, Tool.project, [a.project])
+        told_all = await permissions_service.audience(
+            session, Tool.calendar, [calendar]
+        )
 
-    reaches = {guest_id} if heard else set()
-    assert told.get(project.resource_id, set()) & {guest_id} == reaches
-    assert await named_people.readers(session, project, [guest_id]) == reaches
-    # A share with the whole community is its members', not its guests'.
-    assert told_all[everyone.resource_id] & {guest_id, member_id} == {member_id}
-    assert await named_people.readers(session, everyone, [guest_id, member_id]) == {
-        member_id
-    }
+        assert told.get(project.resource_id, set()) & guest_ids == heard, case
+        assert (
+            await named_people.readers(session, project, sorted(guest_ids)) == heard
+        ), case
+        assert told_all[everyone.resource_id] & (guest_ids | {member_id}) == {
+            member_id
+        }, case
+        assert await named_people.readers(
+            session, everyone, [*sorted(guest_ids), member_id]
+        ) == {member_id}, case
+        await session.commit()
+        clear_rls_context(session)
 
 
 def _days_from_now(until: datetime) -> float:
@@ -420,6 +387,15 @@ async def test_a_guest_invite_makes_a_guest_for_the_shortest_limit(
     seat = await acting_user(guild_role=CommunityRole.superadmin)
     joiner = await acting_user()
     guild_id = seat.guild.id
+    await _platform(session, guests_enabled=False)
+
+    off = await client.post(
+        f"/api/v1/communities/{guild_id}/invites",
+        json={"guest_days": 7},
+        headers=seat.headers,
+    )
+    assert off.status_code == 403, off.text
+    assert off.json()["detail"] == GuildMessages.COMMUNITY_GUESTS_DISABLED
 
     platform = await client.put(
         "/api/v1/settings/community",
@@ -462,29 +438,34 @@ async def test_a_guest_invite_makes_a_guest_for_the_shortest_limit(
     assert 9.9 < _days_from_now(membership.guest_until) <= 10
 
 
-async def test_no_guest_invite_while_guests_are_off(client, acting_user, session):
-    a = await acting_user(guild_role=CommunityRole.admin)
-    await _platform(session, guests_enabled=False)
-
-    response = await client.post(
-        f"/api/v1/communities/{a.guild.id}/invites",
-        json={"guest_days": 7},
-        headers=a.headers,
-    )
-
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == GuildMessages.COMMUNITY_GUESTS_DISABLED
-
-
 async def test_an_admin_lists_extends_and_makes_a_guest_a_member(
     client, acting_user, session
 ):
     a = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    await _platform(session)
+    seat = await acting_user(guild_role=CommunityRole.superadmin, guild=a.guild)
+    await _platform(session, guests_enabled=False)
     guest = await create_guest(session, a.guild)
     guild_id, guest_id = a.guild.id, guest.id
     guests_url = f"/api/v1/communities/{guild_id}/guests/{guest_id}"
+
+    # Admins see their guests while guests are off.
+    while_off = await client.get(
+        a.g("/users/"), params={"guests": True}, headers=a.headers
+    )
+    assert [row["id"] for row in while_off.json()["items"]] == [guest_id], (
+        while_off.text
+    )
+
+    await _platform(session)
+    # A guest's rung is not changed as a member role.
+    rung = await client.patch(
+        f"/api/v1/communities/{guild_id}/members/{guest_id}",
+        json={"role": "member"},
+        headers=seat.headers,
+    )
+    assert rung.status_code == 400
+    assert rung.json()["detail"] == GuildMessages.COMMUNITY_ROLE_NOT_ASSIGNABLE
 
     listed = await client.get(
         a.g("/users/"), params={"guests": True}, headers=a.headers
@@ -518,25 +499,27 @@ async def test_an_admin_lists_extends_and_makes_a_guest_a_member(
     assert again.json()["detail"] == GuildMessages.NOT_A_GUEST
 
 
-@pytest.mark.parametrize(("max_guests", "brought_back"), [(None, True), (1, False)])
-async def test_bringing_back_an_ended_guest_takes_a_place(
-    session, max_guests, brought_back
-):
-    guild = await create_guild(session, max_guests=max_guests)
+async def test_bringing_back_an_ended_guest_takes_a_place(session):
     await _platform(session)
-    ended = await create_guest(session, guild, ends_in=-HOUR)
-    await create_guest(session, guild)
-    admin_id, guild_id, ended_id = guild.created_by, guild.id, ended.id
+    for max_guests, brought_back in ((None, True), (1, False)):
+        guild = await create_guild(session, max_guests=max_guests)
+        ended = await create_guest(session, guild, ends_in=-HOUR)
+        await create_guest(session, guild)
+        admin_id, guild_id, ended_id = guild.created_by, guild.id, ended.id
 
-    extend = guilds_service.extend_guest(
-        session, guild_id=guild_id, user_id=ended_id, days=3, actor_user_id=admin_id
-    )
+        extend = guilds_service.extend_guest(
+            session,
+            guild_id=guild_id,
+            user_id=ended_id,
+            days=3,
+            actor_user_id=admin_id,
+        )
 
-    if brought_back:
-        assert (await extend).guest_until > datetime.now(UTC)
-    else:
-        with pytest.raises(guilds_service.GuildCapacityError):
-            await extend
+        if brought_back:
+            assert (await extend).guest_until > datetime.now(UTC), max_guests
+        else:
+            with pytest.raises(guilds_service.GuildCapacityError):
+                await extend
 
 
 async def test_an_ended_guest_spends_no_invite_before_the_sweep(
@@ -563,31 +546,38 @@ async def test_an_ended_guest_spends_no_invite_before_the_sweep(
     assert (await session.get(GuildInvite, invite_id)).uses == 0
 
 
-async def test_admins_see_their_guests_while_guests_are_off(
+async def test_a_guest_invite_gives_what_it_names_where_the_community_holds_it(
     client, acting_user, session
 ):
-    a = await acting_user(guild_role=CommunityRole.admin)
-    await _platform(session, guests_enabled=False)
-    guest = await create_guest(session, a.guild)
-    guest_id = guest.id
-
-    listed = await client.get(
-        a.g("/users/"), params={"guests": True}, headers=a.headers
-    )
-
-    assert [row["id"] for row in listed.json()["items"]] == [guest_id], listed.text
-
-
-async def test_a_guest_invite_gives_what_it_names(client, acting_user, session):
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     joined_whole = await create_initiative(session, a.guild, a.user)
     joiner = await acting_user()
     await _platform(session)
     ids = (a.guild.id, a.initiative.id, a.project.id, joined_whole.id)
     guild_id, initiative_id, project_id, whole_id = ids
+    invites_url = f"/api/v1/communities/{guild_id}/invites"
+
+    # A project named under an initiative that does not hold it is refused.
+    mismatched = await client.post(
+        invites_url,
+        json={
+            "guest_days": 7,
+            "grants": [
+                {
+                    "initiative_id": whole_id,
+                    "resource_type": "project",
+                    "resource_id": project_id,
+                    "level": "read",
+                }
+            ],
+        },
+        headers=a.headers,
+    )
+    assert mismatched.status_code == 404, mismatched.text
+    assert mismatched.json()["detail"] == GuildMessages.GUEST_GRANT_NOT_FOUND
 
     made = await client.post(
-        f"/api/v1/communities/{guild_id}/invites",
+        invites_url,
         json={
             "guest_days": 7,
             "grants": [
@@ -603,9 +593,7 @@ async def test_a_guest_invite_gives_what_it_names(client, acting_user, session):
         headers=a.headers,
     )
     assert made.status_code == 201, made.text
-    listed = await client.get(
-        f"/api/v1/communities/{guild_id}/invites", headers=a.headers
-    )
+    listed = await client.get(invites_url, headers=a.headers)
     assert len(listed.json()[0]["grants"]) == 2
 
     joined = await client.post(
@@ -632,33 +620,6 @@ async def test_a_guest_invite_gives_what_it_names(client, acting_user, session):
             select(ResourceGrant.level).where(ResourceGrant.user_id == joiner.user.id)
         )
     ).all() == [ResourceAccessLevel.write]
-
-
-async def test_a_guest_invite_names_only_what_the_community_holds_there(
-    client, acting_user, session
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    elsewhere = await create_initiative(session, a.guild, a.user)
-    await _platform(session)
-
-    made = await client.post(
-        f"/api/v1/communities/{a.guild.id}/invites",
-        json={
-            "guest_days": 7,
-            "grants": [
-                {
-                    "initiative_id": elsewhere.id,
-                    "resource_type": "project",
-                    "resource_id": a.project.id,
-                    "level": "read",
-                }
-            ],
-        },
-        headers=a.headers,
-    )
-
-    assert made.status_code == 404, made.text
-    assert made.json()["detail"] == GuildMessages.GUEST_GRANT_NOT_FOUND
 
 
 async def test_a_guest_invite_gives_a_tool_plugins_row(client, acting_user, session):
@@ -740,9 +701,11 @@ async def test_what_an_invite_gives_is_its_administrations_alone(
         await as_member.flush()
 
 
-async def test_an_item_archived_since_is_skipped_and_the_rest_given(
+async def test_what_was_archived_since_an_invite_was_made_is_not_given(
     client, acting_user, session
 ):
+    """An item archived since is skipped and the rest given; an invite naming
+    an archived initiative can still be withdrawn."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     joiner = await acting_user()
     await _platform(session)
@@ -762,6 +725,14 @@ async def test_an_item_archived_since_is_skipped_and_the_rest_given(
             ),
         ],
     )
+    withdrawable, _ = await guilds_service.create_guild_invite(
+        session,
+        guild_id=guild_id,
+        created_by=a.user.id,
+        guest_days=7,
+        grants=[CommunityInviteGrant(initiative_id=initiative_id)],
+    )
+    withdrawable_id = withdrawable.id
     a.project.archived_at = datetime.now(UTC)
     session.add(a.project)
     await session.commit()
@@ -771,102 +742,74 @@ async def test_an_item_archived_since_is_skipped_and_the_rest_given(
         json={"code": code},
         headers=joiner.headers,
     )
-
     assert joined.status_code == 200, joined.text
+
+    a.initiative.archived_at = datetime.now(UTC)
+    session.add(a.initiative)
+    await session.commit()
+    withdrawn = await client.delete(
+        f"/api/v1/communities/{guild_id}/invites/{withdrawable_id}", headers=a.headers
+    )
+    assert withdrawn.status_code == 204, withdrawn.text
+    joiner_id = joiner.user.id
+    session.expire_all()
+    assert await session.get(GuildInvite, withdrawable_id) is None
+
     await set_rls_context(session, SystemGuild(guild_id))
     assert (
         await session.exec(
             select(InitiativeMember.initiative_id).where(
-                InitiativeMember.user_id == joiner.user.id
+                InitiativeMember.user_id == joiner_id
             )
         )
     ).all() == [initiative_id]
     assert (
         await session.exec(
-            select(ResourceGrant.id).where(ResourceGrant.user_id == joiner.user.id)
+            select(ResourceGrant.id).where(ResourceGrant.user_id == joiner_id)
         )
     ).all() == []
 
 
-async def test_an_invite_naming_an_archived_initiative_is_withdrawn(
+async def test_a_guest_given_only_an_item_keeps_no_grant_on_leaving(
     client, acting_user, session
 ):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await _platform(session)
-    invite, _ = await guilds_service.create_guild_invite(
-        session,
-        guild_id=a.guild.id,
-        created_by=a.user.id,
-        guest_days=7,
-        grants=[CommunityInviteGrant(initiative_id=a.initiative.id)],
-    )
-    a.initiative.archived_at = datetime.now(UTC)
-    session.add(a.initiative)
-    await session.commit()
-    guild_id, invite_id = a.guild.id, invite.id
-
-    withdrawn = await client.delete(
-        f"/api/v1/communities/{guild_id}/invites/{invite_id}", headers=a.headers
-    )
-
-    assert withdrawn.status_code == 204, withdrawn.text
-    session.expire_all()
-    assert await session.get(GuildInvite, invite_id) is None
-
-
-@pytest.mark.parametrize("way", ["leaves", "removed", "expires"])
-async def test_a_guest_given_only_an_item_keeps_no_grant_on_leaving(
-    client, acting_user, session, way
-):
+    """Leaving, being removed and running out of time each take the guest's
+    shares with them, an archived item's included."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     await _platform(session)
-    guest = await create_guest(
-        session, a.guild, ends_in=-HOUR if way == "expires" else HOUR
-    )
-    await create_resource_grant(session, a.project, user=guest)
-    # An archived item's share goes as well.
     archived = await create_project(session, a.initiative, a.user)
-    await create_resource_grant(session, archived, user=guest)
+    leaves = await create_guest(session, a.guild)
+    removed = await create_guest(session, a.guild)
+    expires = await create_guest(session, a.guild, ends_in=-HOUR)
+    for guest in (leaves, removed, expires):
+        await create_resource_grant(session, a.project, user=guest)
+        await create_resource_grant(session, archived, user=guest)
     archived.archived_at = datetime.now(UTC)
     session.add(archived)
     await session.commit()
-    guild_id, guest_id = a.guild.id, guest.id
+    guild_id, leaves_id = a.guild.id, leaves.id
+    guest_ids = [leaves.id, removed.id, expires.id]
 
-    if way == "leaves":
-        response = await client.delete(
-            f"/api/v1/communities/{guild_id}/leave", headers=get_auth_headers(guest)
-        )
-        assert response.status_code == 204, response.text
-    elif way == "removed":
-        response = await client.delete(a.g(f"/users/{guest_id}"), headers=a.headers)
-        assert response.status_code == 204, response.text
-    else:
-        await guests.end_expired_guests()
+    left = await client.delete(
+        f"/api/v1/communities/{guild_id}/leave", headers=get_auth_headers(leaves)
+    )
+    assert left.status_code == 204, left.text
+    gone = await client.delete(a.g(f"/users/{removed.id}"), headers=a.headers)
+    assert gone.status_code == 204, gone.text
+    await guests.end_expired_guests()
 
     session.expire_all()
-    await set_rls_context(session, SystemGuild(guild_id))
-    assert (
-        await session.exec(
-            select(ResourceGrant.id).where(ResourceGrant.user_id == guest_id)
-        )
-    ).all() == []
-
-
-async def test_a_guest_can_leave(client, acting_user, session):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await _platform(session)
-    guest = await create_guest(session, a.guild)
-    await create_resource_grant(session, a.project, user=guest)
-    guild_id, guest_id = a.guild.id, guest.id
-
-    response = await client.delete(
-        f"/api/v1/communities/{guild_id}/leave", headers=get_auth_headers(guest)
-    )
-
-    assert response.status_code == 204, response.text
     assert (
         await guilds_service.get_membership(
-            session, guild_id=guild_id, user_id=guest_id
+            session, guild_id=guild_id, user_id=leaves_id
         )
         is None
     )
+    await set_rls_context(session, SystemGuild(guild_id))
+    assert (
+        await session.exec(
+            select(ResourceGrant.user_id).where(
+                col(ResourceGrant.user_id).in_(guest_ids)
+            )
+        )
+    ).all() == []

@@ -55,16 +55,16 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from app.core.plugin_scopes import PluginScopeResource
-from app.core.tool_set import BUILTIN_TOOLS, ToolRecord, ToolSet
-from app.core.tools import Tool
+from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.db import gucs
 from app.models.platform.access_grant import (
     AccessGrantPurpose,
     AccessGrantStatus,
     SettingsLevel,
 )
-from app.models.platform.guild import AdminSurface, CommunityRole
+from app.models.platform.guild import AdminSurface, CommunityRole, community_surface
 from app.models.platform.user import UserRole
+from app.models.tenant.initiative import JOIN_REQUESTS_KEY
 from app.models.tenant.resource_grant import (
     RESOURCE_LEVEL_LADDER,
     WRITE_LEVELS,
@@ -789,12 +789,6 @@ class Legs:
         )
 
 
-def community_surface(tool: Tool | ToolRecord) -> AdminSurface:
-    """The admin surface whose holders make and change the rows of ``tool``
-    that belong to the whole community (``ToolSpec.community_rows``)."""
-    return AdminSurface(f"community_{tool.plural}")
-
-
 def standing_arg():
     """This statement's standing, for an app query that asks a gate directly.
 
@@ -817,6 +811,39 @@ POLICY_SETTINGS_ADMIN = (
     f"({IN_POLICY.this_guild} AND {gucs.SETTINGS_RUNG.once} <> ''::text)"
 )
 POLICY_SEAT = f"({IN_POLICY.this_guild} AND {gucs.GUILD_SEAT.once})"
+
+
+def administration(surface: AdminSurface) -> str:
+    """Who administers ``surface``: its holder, a settings rung writing beside
+    a read_write grant, or the system engine."""
+    return (
+        f"({IN_POLICY.system} OR {IN_POLICY.holds(surface)}"
+        f" OR ({POLICY_SETTINGS_ADMIN} AND {IN_POLICY.pam_write}))"
+    )
+
+
+def managed_write(initiative_expr: str) -> str:
+    """Who changes what an initiative is set up with: its managers by the
+    standing, or the community's administration of its initiatives. The
+    structural initiative tables' ``managed_*`` policies, and a shared page's
+    views."""
+    return (
+        f"({administration(AdminSurface.initiatives)} OR ({IN_POLICY.this_guild}"
+        f" AND ({initiative_expr}) = ANY ({IN_POLICY.field('manager_initiatives')})))"
+    )
+
+
+def join_handler(initiative_expr: str) -> str:
+    """Who answers an initiative's join requests: whoever manages it
+    (:func:`managed_write`), and a member of it whose role is given the
+    permission (``JOIN_REQUESTS_KEY``). The queue's policies, the membership a
+    handler writes for an approved request, and, read in a gate's body, the
+    ``answer_join_requests`` action the routes ask."""
+    return (
+        f"({managed_write(initiative_expr)} OR ({IN_POLICY.this_guild} AND NOT {IN_POLICY.guest}"
+        f" AND (({initiative_expr})::text || ':{JOIN_REQUESTS_KEY}')"
+        f" = ANY ({IN_POLICY.field('role_grants')})))"
+    )
 
 
 # --- An installed plug-in's scopes ------------------------------------------
@@ -1001,16 +1028,30 @@ $function$
 #: reader sub-selects inside it: the roles they hold and the initiatives they
 #: are in are the same for every row.
 
+#: A row that belongs to the whole community, for a holder of its tool's
+#: community surface (``ToolSpec.community_rows``): the job is the whole right
+#: to the tool's community rows, as the admin rung's is to everything.
+COMMUNITY_JOB = f"""(p_initiative_id IS NULL
+            AND COALESCE((CASE p_tool {
+    " ".join(
+        f"WHEN '{tool.kind}' THEN {_B.holds(community_surface(tool))}"
+        for tool in BUILTIN_TOOLS
+        if tool.spec.community_rows is not None
+    )
+} END), false))"""
+
 #: The legs that answer the whole question before sharing is consulted. A row
 #: that carries no sharing identity (guild vocabulary) has nothing to decide;
-#: the system engine, the community's admin and a reader holding "Full access"
-#: in the row's initiative reach it whatever its grants say.
+#: the system engine, the community's admin, a reader holding "Full access"
+#: in the row's initiative and a holder of a community row's job reach it
+#: whatever its grants say.
 FULL_ACCESS = f"""\
 p_tool IS NULL
         OR {_B.system}
         OR {_B.admin}
         OR ({_B.this_guild}
-            AND p_initiative_id = ANY ({_B.field("override_initiatives")}))"""
+            AND p_initiative_id = ANY ({_B.field("override_initiatives")}))
+        OR {COMMUNITY_JOB}"""
 
 #: The grant rows on ``(p_tool, p_resource_id)`` that reach this reader: one
 #: naming them, one on an initiative role they hold, one shared with every
@@ -1415,6 +1456,9 @@ def _initiative_tool_actions(tools: ToolSet) -> str:
 #:   community admin (:data:`INITIATIVE_FULL_ACCESS`), never a guest.
 #: - ``roster``: read who is in it — a member (a guest in it included), a
 #:   community admin or a grantee; not a guest given items in it.
+#: - ``answer_join_requests``: answer its join requests and read the join
+#:   form's answers they carry — ``initiative_rls.join_handler``: whoever
+#:   manages it, or a role given the permission.
 #: - ``view:<tool>`` and ``create:<tool>`` per tool.
 def _initiative_actions(tools: ToolSet) -> str:
     return f"""\
@@ -1443,6 +1487,9 @@ BEGIN
     END IF;
     IF NOT {_B.guest} AND initiative_full_access(p_initiative_id, true, p_st) THEN
         v_actions := v_actions || 'moderate'::text;
+    END IF;
+    IF {in_body(join_handler("p_initiative_id"))} THEN
+        v_actions := v_actions || 'answer_join_requests'::text;
     END IF;
     IF {_B.system} OR {_B.admin} OR {_B.pam_any}
        OR ({_B.this_guild}
@@ -1616,12 +1663,19 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "resource_frozen_for_grant": "(text, bigint, boolean)",
     "entity_access": "(text, integer, boolean, boolean, public.standing)",
     "entity_initiative": "(text, integer)",
+    "plugin_field_shown_on": "(integer)",
+    "value_facet": "(integer)",
+    "fn_definition_values_first": "()",
+    "form_answer_open": "(integer, integer)",
     "content_item_of": "(text, integer, jsonb)",
+    "revision_readable": "(text, integer, integer, text, integer, text, jsonb, public.standing)",
     # What ``guild_ddl`` renders from the community's tools: a comment's trash
     # following what it is on, and a person leaving its content.
     "fn_comment_trash_follows": "()",
     "member_departs": "(text, integer, integer)",
     "fn_initiative_departure": "()",
+    # The membership a join request's approver writes (``guild_ddl``).
+    "join_approved": "(integer, integer, integer)",
 }
 
 #: Functions an earlier render put in a guild schema under a name or

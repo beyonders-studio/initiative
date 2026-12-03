@@ -23,8 +23,8 @@
   "initiativeActions": "Initiativen-Aktionen",
   "createFile": "Datei erstellen",
   "createProject": "Projekt erstellen",
-  "projectSettings": "Projekteinstellungen",
-  "projectActions": "Projekt-Aktionen",
+  "toolSettings": "Einstellungen",
+  "toolActions": "Aktionen",
   "files": "Dateien",
   "projects": "Projekte",
   "collapseInitiative": "Initiative einklappen",
@@ -73,7 +73,9 @@
   "wikis": "Wikis",
   "createWiki": "Neues Wiki",
   "contacts": "Kontakte",
+  "forms": "Formulare",
   "createContact": "Neuer Kontakt",
+  "createForm": "Neues Formular",
   "sidebar": {
     "resize": "Ziehen, um die Seitenleiste breiter zu machen"
   },

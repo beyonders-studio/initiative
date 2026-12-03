@@ -5,11 +5,16 @@ per sheet, and CSV — which cannot express a workbook — has to make its
 single-sheet choice explicit and predictable.
 """
 
+import csv
 import io
+from datetime import datetime
 from typing import Any
 
+import pytest
 from openpyxl import load_workbook
 
+from app.core.palette import PRESET_HEX
+from app.services import editor_engine
 from app.services.export.spreadsheet import render_csv, render_xlsx, sheets_of
 
 
@@ -136,8 +141,9 @@ def test_hidden_rows_and_columns_export_hidden() -> None:
 # ── per-cell formatting, in both shapes a file has had ───────────────────
 
 
-def _rendered(content: dict):
-    return load_workbook(io.BytesIO(render_xlsx(content, title="B"))).active
+def _rendered(content: dict, brand_fonts: dict[str, str] | None = None):
+    data = {"brand_fonts": brand_fonts or {}}
+    return load_workbook(io.BytesIO(render_xlsx(content, title="B", data=data))).active
 
 
 def test_a_cells_own_look_reaches_the_workbook() -> None:
@@ -183,3 +189,251 @@ def test_a_column_look_still_reaches_the_workbook() -> None:
     )
 
     assert sheet.cell(row=1, column=1).font.italic is True
+
+
+def test_a_look_is_the_rows_then_the_columns_then_the_cells_own() -> None:
+    """``resolveCellStyle``'s order: a column's look wins over its row's, and a
+    cell's own over both. Where a styled row crosses a styled column, an
+    empty cell shows the two together; elsewhere a line carries its look."""
+    sheet = _rendered(
+        _workbook(
+            _sheet(
+                "S",
+                {"0:0": 1, "2:2": 2},
+                rows={"0": {"style": {"bold": True, "fill": "#ff0000"}}},
+                columns={
+                    "0": {
+                        "style": {"fill": "#0000ff"},
+                        "format": {"type": "percent", "decimals": 0},
+                    }
+                },
+                cellStyles={"2:0": {"style": {"italic": True}}},
+            )
+        )
+    )
+    corner = sheet.cell(row=1, column=1)
+    assert (corner.font.bold, corner.fill.start_color.rgb) == (True, "FF0000FF")
+    assert corner.number_format == "0%"
+    assert sheet.cell(row=3, column=1).font.italic is True
+    assert sheet.cell(row=3, column=1).fill.start_color.rgb == "FF0000FF"
+    assert sheet.column_dimensions["A"].fill.start_color.rgb == "FF0000FF"
+    assert sheet.row_dimensions[1].font.bold is True
+    # Only the range in use is written, not the grid's whole canvas.
+    assert (sheet.max_row, sheet.max_column) == (3, 3)
+
+
+def test_a_number_format_shows_a_value_as_the_grid_does() -> None:
+    formats = {
+        "0:0": {"type": "fixed", "decimals": 2},
+        "0:1": {
+            "type": "fixed",
+            "decimals": 0,
+            "grouping": True,
+            "negatives": "parens",
+        },
+        "0:2": {"type": "currency", "currency": "USD", "decimals": 2},
+        "0:3": {
+            "type": "currency",
+            "currency": "EUR",
+            "decimals": 2,
+            "grouping": False,
+            "negatives": "red",
+        },
+        "0:4": {
+            "type": "currency",
+            "currency": "CHF",
+            "decimals": 0,
+            "negatives": "redParens",
+        },
+        "0:5": {"type": "date", "pattern": "eu"},
+        "0:6": {"type": "date", "pattern": "us"},
+    }
+    sheet = _rendered(
+        _workbook(
+            _sheet(
+                "S",
+                {
+                    "0:0": -1,
+                    "0:1": -1,
+                    "0:2": 1,
+                    "0:3": -1,
+                    "0:4": -1,
+                    "0:5": 46027,
+                    "0:6": "2026-01-05",
+                },
+                cellStyles={key: {"format": fmt} for key, fmt in formats.items()},
+            )
+        )
+    )
+    assert [sheet.cell(row=1, column=c).number_format for c in range(1, 8)] == [
+        "0.00",
+        "#,##0;(#,##0)",
+        "[$$]#,##0.00",
+        "[$€]0.00;[Red]-[$€]0.00",
+        "[$CHF] #,##0;[Red]([$CHF] #,##0)",
+        "dd/mm/yyyy",
+        "mm/dd/yyyy",
+    ]
+    # A date is the serial number it is, which a reader shows as a date; one
+    # an older file held as text is written as one too.
+    assert sheet["F1"].value == sheet["G1"].value == datetime(2026, 1, 5)
+
+
+def test_xlsx_keeps_each_formula_with_the_value_the_grid_shows_for_it() -> None:
+    content = _workbook(
+        _sheet(
+            "S",
+            {
+                "0:0": 2,
+                "0:1": "=A1*2",
+                "0:2": "=1/0",
+                "0:3": '=CONCAT("CONCAT(", A1)',
+                "0:4": "=A1>1",
+                "0:5": "'=A1",
+                "0:6": "'quoted",
+                "0:7": "=H1",
+                "0:8": "=XLOOKUP(A1,B:B,C:C)+SUM(FILTER(A:A,B:B))",
+            },
+            merges={"2:0": {"rows": 2, "cols": 3}},
+        )
+    )
+    rendered = render_xlsx(content, title="B")
+    formulas = load_workbook(io.BytesIO(rendered)).active
+    values = load_workbook(io.BytesIO(rendered), data_only=True).active
+    # An error xlsx has no name for is kept as the text the grid shows.
+    assert [values.cell(row=1, column=c).value for c in (2, 3, 4, 5, 8)] == [
+        4,
+        "#DIV/0!",
+        "CONCAT(2",
+        True,
+        "#CYCLE!",
+    ]
+    assert values["H1"].data_type == "s"
+    # A function newer than the file format carries Excel's prefix; the same
+    # word inside text does not.
+    assert formulas["D1"].value == '=_xlfn.CONCAT("CONCAT(", A1)'
+    # So does one the grid can't evaluate, which an import stripped it from.
+    assert formulas["I1"].value == (
+        "=_xlfn.XLOOKUP(A1,B:B,C:C)+SUM(_xlfn._xlws.FILTER(A:A,B:B))"
+    )
+    assert formulas["B1"].value == "=A1*2"
+    # Text that starts with an apostrophe is written as typed with one.
+    assert (formulas["F1"].value, formulas["F1"].data_type) == ("=A1", "s")
+    assert formulas["F1"].quotePrefix is True
+    assert formulas["G1"].value == "quoted"
+    assert [str(block) for block in formulas.merged_cells.ranges] == ["A3:C4"]
+
+
+def test_csv_holds_what_each_cell_of_the_first_sheet_on_show_shows() -> None:
+    content = _workbook(
+        _sheet("Hidden", {"0:0": "not this one"}, hidden=True),
+        _sheet(
+            "Shown",
+            {
+                "0:0": 2,
+                "0:1": "=A1*-3",
+                "0:2": "=1/0",
+                "0:3": 46027,
+                "0:4": "'=A1",
+                "0:5": "'quoted",
+                "0:6": "-text",
+                "1:0": "2026-01-05",
+                "1:1": 46143.75,
+                "1:2": 1,
+                "2:0": 0.125,
+                "2:1": -1234.5,
+                "2:2": "'2026-05-01",
+            },
+            cellStyles={
+                "0:3": {"format": {"type": "date", "pattern": "us"}},
+                "1:0": {"format": {"type": "date", "pattern": "iso"}},
+                "1:1": {"format": {"type": "date", "pattern": "iso"}},
+                "1:2": {"format": {"type": "date", "pattern": "iso"}},
+                "2:0": {"format": {"type": "percent", "decimals": 1}},
+                "2:1": {
+                    "format": {
+                        "type": "currency",
+                        "currency": "USD",
+                        "decimals": 2,
+                        "negatives": "parens",
+                    }
+                },
+                "2:2": {"format": {"type": "date", "pattern": "us"}},
+            },
+        ),
+    )
+    rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
+    # A date shows its time of day when it has one, and Excel's count of days
+    # (serial 1 is 1 January 1900).
+    assert rows == [
+        ["2", "-6", "#DIV/0!", "01/05/2026", "'=A1", "quoted", "'-text"],
+        ["2026-01-05", "2026-05-01 18:00", "1900-01-01", "", "", "", ""],
+        # Amounts as the grid shows them; text typed as text stays as typed.
+        ["12.5%", "($1,234.50)", "2026-05-01", "", "", "", ""],
+    ]
+
+
+def test_an_xlsx_date_with_a_time_of_day_shows_it() -> None:
+    iso = {"format": {"type": "date", "pattern": "iso"}}
+    sheet = _rendered(
+        _workbook(
+            _sheet(
+                "S",
+                {"0:0": 46143.75, "0:1": "=A1", "0:2": 46143},
+                cellStyles={"0:0": iso, "0:1": iso, "0:2": iso},
+            )
+        )
+    )
+    assert [sheet.cell(row=1, column=c).number_format for c in (1, 2, 3)] == [
+        "yyyy-mm-dd hh:mm",
+        "yyyy-mm-dd hh:mm",
+        "yyyy-mm-dd",
+    ]
+
+
+def test_csv_writes_a_formula_as_itself_when_its_value_cannot_be_worked_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise editor_engine.EditorError("the editor ran out of memory")
+
+    monkeypatch.setattr(editor_engine, "sheet_values", refuse)
+    content = _workbook(_sheet("S", {"0:0": 2, "0:1": "=A1*2"}))
+    rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
+    assert rows == [["2", "=A1*2"]]
+
+
+def test_a_brand_font_reaches_the_workbook_by_its_name() -> None:
+    """A cell set in a brand font names its role; Excel is given the font."""
+    styles = {
+        "0:0": {"style": {"fontFamily": "brand:heading"}},
+        "0:1": {"style": {"fontFamily": "brand:body", "bold": True}},
+    }
+    sheet = _rendered(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [_sheet("S", {"0:0": 1, "0:1": 2}, cellStyles=styles)],
+        },
+        {"heading": "Acme Grotesk"},
+    )
+
+    assert sheet.cell(row=1, column=1).font.name == "Acme Grotesk"
+    assert sheet.cell(row=1, column=2).font.name != "brand:body"
+
+
+def test_a_preset_reaches_the_workbook_as_its_hex() -> None:
+    """Excel has no themes: a preset is its light value, and a see-through
+    fill is laid over the white sheet."""
+    styles = {"0:0": {"style": {"color": "red", "fill": "#0000ff80"}}}
+    sheet = _rendered(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [_sheet("S", {"0:0": 1}, cellStyles=styles)],
+        }
+    )
+
+    cell = sheet.cell(row=1, column=1)
+    assert cell.font.color.rgb == f"FF{PRESET_HEX['red'][1:].upper()}"
+    assert cell.fill.start_color.rgb == "FF7F7FFF"

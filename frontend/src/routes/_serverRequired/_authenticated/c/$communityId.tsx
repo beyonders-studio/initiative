@@ -4,11 +4,13 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SupportTopic } from "@/api/generated/initiativeAPI.schemas";
+import { CommunityBrand } from "@/components/communities/CommunityBrand";
 import {
   CommunityStatusNotice,
   communityStatusNoticeApplies,
 } from "@/components/communities/CommunityStatusNotice";
 import { HelpLink } from "@/components/support/HelpLink";
+import { EntryFormGate } from "@/components/tools/forms/EntryFormGate";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useToolPageTitle } from "@/hooks/useToolPageTitle";
 import { prefetchViewPreferences } from "@/lib/viewPreferences";
@@ -166,6 +168,9 @@ function CommunityLayout() {
       <ToolPageTitle />
       {notice}
       <Outlet />
+      <CommunityBrand communityId={community.id} />
+      {/* A newcomer who owes the community's entry form answers it first. */}
+      <EntryFormGate community={community} />
     </>
   );
 }

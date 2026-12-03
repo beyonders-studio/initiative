@@ -56,6 +56,12 @@ Everything that lives inside an initiative is a **tool**: a project, a file, a c
 
     [:octicons-arrow-right-24: Contacts](contacts.md)
 
+-   :material-clipboard-list-outline: __Forms__
+
+    Questions people answer, and every answer kept with the form.
+
+    [:octicons-arrow-right-24: Forms](forms.md)
+
 </div>
 
 Most groups run on projects and files for a good long while, and there's nothing wrong with that. The others each have a fairly specific moment when you'll suddenly want them:
@@ -66,6 +72,7 @@ Most groups run on projects and files for a good long while, and there's nothing
 - **Posts**, the third time something important was announced in a chat and missed by four people.
 - A **wiki**, when every answer to "how does the float work?" is "ask Margaret".
 - **Contacts**, when the florist's number lives in three people's phones and all three of them are at the wedding.
+- **Forms**, when the requests for a table at game night arrive as eleven texts, two voicemails and a napkin.
 
 Every tool works the same way in the places this page covers: making one, finding it, sharing it, copying it and putting it away. Learn it once and it's true of the next one.
 
@@ -136,7 +143,7 @@ People in the file are matched by their handle. Anyone who can't be matched, or 
 
 ## Get a ready-made one from the marketplace
 
-Projects and dashboards can come ready-made. On the **Projects** or **Dashboards** tab, open **More actions** and select **Browse the marketplace**. What you add becomes an ordinary project or dashboard of yours. See [Plug-ins & the marketplace](plugins-and-marketplace.md).
+Projects, dashboards and calendars can come ready-made, down to a calendar of your country's public holidays. On the **Projects**, **Dashboards** or **Calendar** tab, open **More actions** and select **Browse the marketplace**. The dialog that makes a new one has the same button. What you add becomes an ordinary project, dashboard or calendar of yours. See [Plug-ins & the marketplace](plugins-and-marketplace.md).
 
 ## The top of a tool's page { #the-top-of-every-tool-page }
 
@@ -211,7 +218,39 @@ It goes to the trash, where it can be restored until the community's retention p
 
 ## See what changed
 
-On a big screen, a tool's page has **Activity** folded down its right-hand edge. Open it and you get a card for each item other people touched this week, saying what happened (created, edited, moved, completed, commented on, rescheduled), who did it and when. An initiative's own page has one too, for the whole initiative. It closes again when you've seen enough, which is usually about four cards in.
+On a big screen, a tool's page has **Activity** folded down its right-hand edge. Open it and you get a card for each item other people touched this week, saying what happened (created, edited, moved, completed, commented on, rescheduled), who did it and when. An edit names the fields it changed, like **Edited: Due date and Text**. An initiative's own page has one too, for the whole initiative. It closes again when you've seen enough, which is usually about four cards in.
+
+To see what an edit changed a field from and to, select **See changes** on its card. The item opens with its [version history](#version-history) beside it, so the link is only on things you can edit.
+
+## Go back to an earlier version { #version-history }
+
+Everything in a tool keeps its history: each task, event, contact, post, file, dashboard and plug-in row, and the tool itself. So when the deadline moved and nobody remembers moving it, you can see who did and put it back. Anyone who can edit the thing can look back through its history. People who can only read it don't see it.
+
+1. Open it.
+2. Select **More actions** (the three dots beside its name), then **Version history**.
+3. Pick a version.
+
+Each version says who made it, when, and what changed: a field's old value beside its new one, a tag added, somebody assigned, a trip to the trash and back. Edits made close together show as one version, and **Expand** lists the edits inside it. Versions somebody else made since you last opened it on this device are marked **New**. Each version's menu holds the rest:
+
+| Select | What happens |
+|---|---|
+| **Restore this version** | It goes back to how it was then. What it holds now stays in its history as a version of its own, so you can restore that one if you change your mind. |
+| **Name this version** | The version gets a name, and **Only show named versions** finds it again. |
+
+A restore is an ordinary edit, made as you, so it shows up for everyone the way any other change of yours would. It puts back the fields, the people on it, its properties and its tags. Links to other things and the files in a collection show in the history, but a restore leaves them as they are; change those from [Connections](mentions-and-links.md#connections) or the collection. If part of a restore isn't allowed, the message names the part that didn't go back, and the rest goes back anyway.
+
+Documents, spreadsheets, whiteboards and wiki pages keep every save of their text as well, which you can read, compare and copy: see [Files](files.md#go-back-to-an-earlier-version-of-a-document-spreadsheet-or-whiteboard) and [Wikis](wikis.md#go-back-to-an-earlier-version-of-a-page). An uploaded file keeps each version you upload; see [Keep earlier versions of an upload](files.md#keep-earlier-versions-of-an-upload).
+
+History goes back 90 days, unless your community's plan or whoever runs your server keeps it longer or shorter. Purging something from the trash deletes its history with it.
+
+??? techspec "Where history is kept and who can read it"
+    Each community keeps its history in its own database schema, in one `revisions` table, written by the same trigger that writes the change log. A revision holds the old and new value of each column a change touched, and a document's save holds the change to its text.
+
+    A revision reads only to somebody who can edit the item now, who could reach the initiative and tool the change was made in, and who can read what it names (the other end of a link, a property's definition). An item moved to another initiative takes none of its earlier history with it to the people there. A platform Moderate grant reads none of it.
+
+    An activity card names the fields an edit changed from the change log, which holds column names and no values, so anyone who can read the item sees them. When you last opened an item is kept on your device, not on the server.
+
+    Revisions are deleted once they're older than the community's window; [Configuration](../running-a-server/configuration.md#how-long-item-history-is-kept) has how it's set. An item the platform holds keeps its history until the hold ends. History isn't part of backups or exports, so a restored backup starts each item's history afresh.
 
 ## Link a tool to other things
 

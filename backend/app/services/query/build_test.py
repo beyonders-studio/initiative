@@ -1,9 +1,8 @@
 """What a builder describes, and the statement it becomes.
 
-The point of building in the parse tree rather than as text is that quoting and
-spelling stop being ours to get right. So the assertions that matter are the
-hostile ones: a literal that would close a string early, and an alias somebody
-chose, both come out as one statement the validator accepts.
+A builder writes the parse tree rather than text, so quoting and spelling are
+the deparser's. Each statement built here is checked to resolve as one
+statement the surface runs.
 """
 
 from __future__ import annotations
@@ -22,6 +21,8 @@ from app.services.query.build import (
 )
 from app.services.query.resolve import PluginCall, ResolvedQuery, SheetCall, resolve
 
+COUNT = Column(field="*", aggregate="count", alias="n")
+
 
 def build_and_resolve(spec: QuerySpec) -> tuple[str, ResolvedQuery]:
     """The statement, and proof that the surface will run it."""
@@ -29,15 +30,28 @@ def build_and_resolve(spec: QuerySpec) -> tuple[str, ResolvedQuery]:
     return sql, resolve(sql)
 
 
-def test_a_bare_column_is_not_aliased_to_itself():
-    """Postgres names an output after the column it read, so an alias there
-    would read as ``priority AS priority``."""
+def refusal(spec: QuerySpec) -> str | None:
+    """The code building *spec* is refused with, or None where it builds."""
+    try:
+        build(spec)
+    except QueryError as error:
+        return error.code
+    return None
+
+
+def where(*nodes) -> str:
+    """The WHERE clause a count of tasks narrowed by *nodes* is written with."""
+    sql = build(QuerySpec(dataset="tasks", columns=(COUNT,), where=nodes))
+    return sql.split("FROM tasks", 1)[1].strip()
+
+
+def test_columns_and_groupings_are_written_as_described():
+    # A bare column is not aliased to itself.
     assert build(QuerySpec(dataset="tasks", columns=(Column(field="priority"),))) == (
         "SELECT priority FROM tasks"
     )
 
-
-def test_a_date_is_rounded_before_it_is_grouped():
+    # A date is rounded before it is grouped.
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -52,28 +66,22 @@ def test_a_date_is_rounded_before_it_is_grouped():
     assert "date_trunc('day', completed_at) AS day" in sql
     assert "completed_at IS NOT NULL" in sql
 
-
-@pytest.mark.parametrize("bucket", ["day", "week", "month", "quarter", "year"])
-def test_a_grouped_series_comes_back_in_order(bucket):
-    """Without an order of its own, a grouped statement reads in the order of
-    what it is grouped by — a time series left to right, at every grain."""
-    sql, _ = build_and_resolve(
-        QuerySpec(
-            dataset="tasks",
-            columns=(
-                Column(field="due_date", bucket=bucket),
-                Column(field="*", aggregate="count"),
-            ),
-            group_by=("due_date",),
+    # A grouped series is ordered by what it is grouped by, at every grain.
+    for bucket in ("day", "week", "month", "quarter", "year"):
+        sql, _ = build_and_resolve(
+            QuerySpec(
+                dataset="tasks",
+                columns=(
+                    Column(field="due_date", bucket=bucket),
+                    Column(field="*", aggregate="count"),
+                ),
+                group_by=("due_date",),
+            )
         )
-    )
-    assert f"date_trunc('{bucket}', due_date) AS due_date" in sql
-    assert "GROUP BY 1 ORDER BY 1 ASC" in sql
+        assert f"date_trunc('{bucket}', due_date) AS due_date" in sql, bucket
+        assert "GROUP BY 1 ORDER BY 1 ASC" in sql, bucket
 
-
-def test_one_date_rounded_two_ways_is_grouped_both_ways():
-    """The two roundings share the date's name, and both have to be grouped
-    or the statement is refused."""
+    # Two roundings of one date share its name, and both are grouped.
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -87,8 +95,7 @@ def test_one_date_rounded_two_ways_is_grouped_both_ways():
     )
     assert "GROUP BY 1, 2 ORDER BY 1 ASC NULLS LAST, 2 ASC NULLS LAST" in sql
 
-
-def test_a_count_sharing_a_columns_name_is_not_grouped():
+    # A count sharing a column's name is not grouped.
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -101,8 +108,18 @@ def test_a_count_sharing_a_columns_name_is_not_grouped():
     )
     assert "GROUP BY 1 ORDER BY 1 ASC NULLS LAST" in sql
 
+    sql, _ = build_and_resolve(
+        QuerySpec(
+            dataset="tasks",
+            columns=(Column(field="project_id", aggregate="count_distinct"),),
+        )
+    )
+    assert sql == (
+        "SELECT count(DISTINCT project_id) AS project_id_count_distinct FROM tasks"
+    )
 
-def test_a_running_count_adds_up_along_the_grouping():
+
+def test_a_running_total_adds_up_along_the_grouping():
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -118,10 +135,8 @@ def test_a_running_count_adds_up_along_the_grouping():
         " AS running_count" in sql
     )
 
-
-def test_a_running_total_restarts_for_each_series():
-    """The first grouped column is the axis and the rest split the series, so
-    each series climbs on its own."""
+    # The first grouped column is the axis and the rest split the series, so
+    # each series adds up on its own.
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -135,13 +150,9 @@ def test_a_running_total_restarts_for_each_series():
     )
     assert "OVER (PARTITION BY priority ORDER BY date_trunc('month', due_date)" in sql
 
-
-@pytest.mark.parametrize(
-    ("columns", "code"),
-    [
-        # Nothing grouped: one row has nothing to add up along.
+    # It needs a grouping to add up along, and a total to add.
+    for columns, code in (
         ((Column(field="*", aggregate="count", running=True),), "UNSUPPORTED_SYNTAX"),
-        # A running average is not a running total.
         (
             (
                 Column(field="priority"),
@@ -149,47 +160,100 @@ def test_a_running_total_restarts_for_each_series():
             ),
             "UNSUPPORTED_FUNCTION",
         ),
-    ],
-)
-def test_a_running_total_needs_a_grouping_and_a_total(columns, code):
-    with pytest.raises(QueryError) as refused:
-        build(
+    ):
+        got = refusal(
             QuerySpec(
                 dataset="tasks",
                 columns=columns,
                 group_by=tuple(c.field for c in columns if not c.aggregate),
             )
         )
-    assert refused.value.code == getattr(QueryMessages, code)
+        assert got == getattr(QueryMessages, code), (columns, got)
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
+def test_a_condition_on_a_group_repeats_its_aggregate():
+    """A condition on a count or total is asked of each group, so it repeats
+    the aggregate rather than naming the column."""
+
+    def spec(*having) -> QuerySpec:
+        return QuerySpec(
+            dataset="tasks",
+            columns=(
+                Column(field="priority"),
+                Column(field="*", aggregate="count"),
+                Column(
+                    field="project_id", aggregate="count_distinct", alias="projects"
+                ),
+            ),
+            group_by=("priority",),
+            having=having,
+        )
+
+    sql, _ = build_and_resolve(spec(Condition(field="count", op=FilterOp.gt, value=5)))
+    assert sql.endswith("GROUP BY 1 HAVING count(*) > 5 ORDER BY 1 ASC NULLS LAST")
+
+    sql, _ = build_and_resolve(
+        spec(
+            Group(
+                logic="or",
+                conditions=(
+                    Condition(field="count", op=FilterOp.lt, value=2, negate=True),
+                    Condition(field="projects", op=FilterOp.gte, value=3),
+                ),
+            )
+        )
+    )
+    assert "HAVING NOT count(*) < 2 OR count(DISTINCT project_id) >= 3" in sql
+
+    # A count compared with no value yet asks nothing, and the statement
+    # still builds.
+    for value in ("", None):
+        sql, _ = build_and_resolve(
+            spec(Condition(field="count", op=FilterOp.gt, value=value))
+        )
+        assert "HAVING" not in sql, value
+
+    # Only a count or total is asked of a group: not a grouped column, a field
+    # outside the statement, or a running total.
+    for field in ("priority", "title"):
+        got = refusal(spec(Condition(field=field, value=1)))
+        assert got == QueryMessages.UNKNOWN_FIELD, (field, got)
+    assert (
+        refusal(
+            QuerySpec(
+                dataset="tasks",
+                columns=(
+                    Column(field="due_date", bucket="month"),
+                    Column(field="*", aggregate="count", running=True),
+                ),
+                group_by=("due_date",),
+                having=(Condition(field="running_count", value=1),),
+            )
+        )
+        == QueryMessages.UNKNOWN_FIELD
+    )
+
+
+def test_a_value_or_an_alias_stays_one_value():
+    """Each value is written into the tree and bound as one parameter of one
+    statement; an alias is quoted as one name."""
+    for value in (
         "it's",
         "'; DROP TABLE tasks; --",
         "'''",
         "line\nbreak",
         "trailing backslash \\",
-    ],
-)
-def test_a_value_stays_one_value(value):
-    """A literal is written into the tree, not into the text, so what it
-    contains is the deparser's business. Each of these comes back as one
-    statement the surface will run."""
-    sql, resolved = build_and_resolve(
-        QuerySpec(
-            dataset="tasks",
-            columns=(Column(field="title"),),
-            where=(Condition(field="title", op=FilterOp.ilike, value=value),),
+    ):
+        sql, resolved = build_and_resolve(
+            QuerySpec(
+                dataset="tasks",
+                columns=(Column(field="title"),),
+                where=(Condition(field="title", op=FilterOp.ilike, value=value),),
+            )
         )
-    )
-    assert sql.startswith("SELECT title FROM tasks WHERE")
-    # Resolution binds it, so the value reaches Postgres as a parameter.
-    assert resolved.parameters == (value,)
+        assert sql.startswith("SELECT title FROM tasks WHERE"), value
+        assert resolved.parameters == (value,), value
 
-
-def test_an_alias_somebody_chose_stays_one_name():
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -200,7 +264,191 @@ def test_an_alias_somebody_chose_stays_one_name():
     assert '"weird"" name"' in sql
 
 
-def test_several_conditions_are_all_required():
+def test_a_description_it_cannot_build_is_refused_by_name():
+    cases = [
+        (
+            QuerySpec(dataset="pg_shadow", columns=(Column(field="usename"),)),
+            QueryMessages.UNKNOWN_RELATION,
+        ),
+        (
+            QuerySpec(dataset="tasks", columns=(Column(field="nope"),)),
+            QueryMessages.UNKNOWN_FIELD,
+        ),
+        (
+            QuerySpec(
+                dataset="tasks", columns=(Column(field="title", aggregate="pg_sleep"),)
+            ),
+            QueryMessages.UNSUPPORTED_FUNCTION,
+        ),
+        (
+            QuerySpec(
+                dataset="tasks", columns=(Column(field="due_date", bucket="fortnight"),)
+            ),
+            QueryMessages.UNSUPPORTED_SYNTAX,
+        ),
+        # Grouped by something the statement does not return.
+        (
+            QuerySpec(
+                dataset="tasks",
+                columns=(Column(field="title"),),
+                group_by=("priority",),
+            ),
+            QueryMessages.UNKNOWN_FIELD,
+        ),
+        # Count unique with nothing to count.
+        (
+            QuerySpec(
+                dataset="tasks",
+                columns=(Column(field="*", aggregate="count_distinct"),),
+            ),
+            QueryMessages.UNSUPPORTED_SYNTAX,
+        ),
+        # A description reads one dataset, range or plug-in endpoint.
+        (
+            QuerySpec(columns=(Column(field="*", aggregate="count"),)),
+            QueryMessages.MISSING_RELATION,
+        ),
+        (
+            QuerySpec(
+                dataset="tasks",
+                sheet=SheetCall(42),
+                columns=(Column(field="*", aggregate="count"),),
+            ),
+            QueryMessages.MISSING_RELATION,
+        ),
+        (
+            QuerySpec(
+                sheet=SheetCall(42),
+                plugin=PluginCall("acme.shop", "orders"),
+                columns=(Column(field="*", aggregate="count"),),
+            ),
+            QueryMessages.MISSING_RELATION,
+        ),
+    ]
+    offenders = [(spec, got) for spec, code in cases if (got := refusal(spec)) != code]
+    assert not offenders, offenders
+
+    with pytest.raises(QueryError):
+        build(QuerySpec(dataset="tasks", columns=()))
+
+
+def test_a_related_field_writes_its_joins_from_the_declaration():
+    """A dataset declares what it can be read alongside; a column or a filter
+    reaching through it writes the joins, once, and the validator reads them."""
+    sql, resolved = build_and_resolve(
+        QuerySpec(
+            dataset="tasks",
+            columns=(Column(field="assignee.display_name", alias="person"), COUNT),
+            group_by=("person",),
+        )
+    )
+    assert "JOIN task_assignees" in sql
+    assert "JOIN members AS assignee" in sql
+    assert "assignee.display_name AS person" in sql
+    assert set(resolved.relations) == {"tasks", "task_assignees", "members"}
+
+    assert (
+        build(
+            QuerySpec(
+                dataset="tasks",
+                columns=(
+                    Column(field="assignee.display_name", alias="person"),
+                    Column(field="assignee.username", alias="handle"),
+                ),
+            )
+        ).count("JOIN members AS assignee")
+        == 1
+    )
+
+    filtered = build(
+        QuerySpec(
+            dataset="tasks",
+            columns=(Column(field="title"),),
+            where=(Condition(field="status.category", value="done"),),
+        )
+    )
+    assert "JOIN task_statuses AS status" in filtered
+    assert "status.category" in filtered
+
+    for field, code in (
+        ("nowhere.name", QueryMessages.UNKNOWN_RELATION),
+        ("assignee.nonsense", QueryMessages.UNKNOWN_FIELD),
+    ):
+        got = refusal(QuerySpec(dataset="tasks", columns=(Column(field=field),)))
+        assert got == code, (field, got)
+
+
+def test_a_joined_statement_says_which_side_a_column_is_on():
+    """Beside a related field, the base's columns are qualified with its name;
+    with one table in scope they are not."""
+    sql = build(
+        QuerySpec(
+            dataset="tasks",
+            columns=(COUNT,),
+            where=(
+                Condition(field="archived_at", op=FilterOp.is_null, value=True),
+                Condition(field="project.is_template", value=False),
+            ),
+        )
+    )
+    assert "tasks.archived_at IS NULL" in sql
+    assert resolve(sql).relations == ("projects", "tasks")
+
+    sql = build(
+        QuerySpec(
+            dataset="tasks",
+            columns=(
+                Column(field="created_at"),
+                Column(field="assignee.display_name", alias="person"),
+            ),
+        )
+    )
+    assert "tasks.created_at" in sql
+    resolve(sql)
+
+    sql = build(
+        QuerySpec(
+            dataset="tasks",
+            columns=(Column(field="title"),),
+            where=(Condition(field="archived_at", op=FilterOp.is_null, value=True),),
+        )
+    )
+    assert sql == "SELECT title FROM tasks WHERE archived_at IS NULL"
+
+
+def test_picking_yourself_builds_the_reader_token():
+    """Picking yourself on a person field writes ``me`` rather than a value,
+    so the tile answers for whoever reads it."""
+    for field, op, value, clause in (
+        ("created_by", FilterOp.eq, "me", "created_by = me"),
+        ("assignee.id", FilterOp.eq, "me", "assignee.id = me"),
+        ("created_by", FilterOp.in_, ["me", 7], "created_by IN (me, 7)"),
+        # On a text field "me" is compared as text.
+        ("title", FilterOp.eq, "me", "title = 'me'"),
+    ):
+        sql = build(
+            QuerySpec(
+                dataset="tasks",
+                columns=(COUNT,),
+                where=(Condition(field=field, op=op, value=value),),
+            )
+        )
+        assert sql.endswith(f"WHERE {clause}"), (field, sql)
+
+    _, resolved = build_and_resolve(
+        QuerySpec(
+            dataset="tasks",
+            columns=(COUNT,),
+            where=(Condition(field="created_by", op=FilterOp.eq, value="me"),),
+        )
+    )
+    assert "app.current_user_id" in resolved.sql
+    assert resolved.parameters == ()
+
+
+def test_conditions_bracket_as_described():
+    """Lines beside each other are all required, and a group joins its own
+    conditions with its own word."""
     sql, _ = build_and_resolve(
         QuerySpec(
             dataset="tasks",
@@ -214,363 +462,87 @@ def test_several_conditions_are_all_required():
     assert "AND" in sql
     assert "IN" in sql
 
-
-class TestWhatItRefuses:
-    def test_a_dataset_nobody_declared(self):
-        with pytest.raises(QueryError) as refused:
-            build(QuerySpec(dataset="pg_shadow", columns=(Column(field="usename"),)))
-        assert refused.value.code == QueryMessages.UNKNOWN_RELATION
-
-    def test_a_field_the_dataset_does_not_have(self):
-        with pytest.raises(QueryError) as refused:
-            build(QuerySpec(dataset="tasks", columns=(Column(field="nope"),)))
-        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
-
-    def test_a_function_that_is_not_an_aggregate(self):
-        with pytest.raises(QueryError) as refused:
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="title", aggregate="pg_sleep"),),
-                )
-            )
-        assert refused.value.code == QueryMessages.UNSUPPORTED_FUNCTION
-
-    def test_a_bucket_that_is_not_a_bucket(self):
-        with pytest.raises(QueryError) as refused:
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="due_date", bucket="fortnight"),),
-                )
-            )
-        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
-
-    def test_grouping_by_something_the_statement_does_not_return(self):
-        with pytest.raises(QueryError) as refused:
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="title"),),
-                    group_by=("priority",),
-                )
-            )
-        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
-
-    def test_a_statement_with_nothing_in_it(self):
-        with pytest.raises(QueryError):
-            build(QuerySpec(dataset="tasks", columns=()))
-
-
-class TestReachingThroughARelation:
-    """A dataset declares what it can be read alongside, and both ways of
-    asking write the same joins from the same declaration."""
-
-    def test_a_related_field_writes_its_joins(self):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(
-                    Column(field="assignee.display_name", alias="person"),
-                    Column(field="*", aggregate="count", alias="tasks"),
-                ),
-                group_by=("person",),
-            )
-        )
-        assert "JOIN task_assignees" in sql
-        assert "JOIN members AS assignee" in sql
-        assert "assignee.display_name AS person" in sql
-
-    def test_what_it_writes_is_a_statement_the_surface_runs(self):
-        """The point of building the tree rather than the text: the validator
-        reads what comes out, joins and all."""
-        _sql, resolved = build_and_resolve(
-            QuerySpec(
-                dataset="tasks",
-                columns=(
-                    Column(field="assignee.display_name", alias="person"),
-                    Column(field="*", aggregate="count", alias="n"),
-                ),
-                group_by=("person",),
-            )
-        )
-        assert set(resolved.relations) == {"tasks", "task_assignees", "members"}
-
-    def test_a_relation_nobody_declared_is_refused(self):
-        with pytest.raises(QueryError) as refused:
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="nowhere.name"),),
-                )
-            )
-        assert refused.value.code == QueryMessages.UNKNOWN_RELATION
-
-    def test_a_field_the_relation_does_not_reach_is_refused(self):
-        with pytest.raises(QueryError) as refused:
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="assignee.nonsense"),),
-                )
-            )
-        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
-
-    def test_a_relation_is_joined_once_however_often_it_is_named(self):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(
-                    Column(field="assignee.display_name", alias="person"),
-                    Column(field="assignee.username", alias="handle"),
-                ),
-            )
-        )
-        assert sql.count("JOIN members AS assignee") == 1
-
-    def test_a_filter_may_reach_through_one_too(self):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(Column(field="title"),),
-                where=(Condition(field="status.category", value="done"),),
-            )
-        )
-        assert "JOIN task_statuses AS status" in sql
-        assert "status.category" in sql
-
-
-class TestPickingYourself:
-    """A member picker offers the reader themselves, and what that builds is
-    the token rather than a value — so the tile answers per person."""
-
-    @pytest.mark.parametrize(
-        ("field", "op", "value", "where"),
-        [
-            ("created_by", FilterOp.eq, "me", "created_by = me"),
-            ("assignee.id", FilterOp.eq, "me", "assignee.id = me"),
-            ("created_by", FilterOp.in_, ["me", 7], "created_by IN (me, 7)"),
-            # A title may be the word "me", and comparing against it is a text
-            # comparison like any other.
-            ("title", FilterOp.eq, "me", "title = 'me'"),
-        ],
-    )
-    def test_a_person_field_takes_the_reader(self, field, op, value, where):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(Column(field="*", aggregate="count", alias="n"),),
-                where=(Condition(field=field, op=op, value=value),),
-            )
-        )
-        assert sql.endswith(f"WHERE {where}")
-
-    def test_what_it_builds_is_a_statement_the_validator_takes(self):
-        _, resolved = build_and_resolve(
-            QuerySpec(
-                dataset="tasks",
-                columns=(Column(field="*", aggregate="count", alias="n"),),
-                where=(Condition(field="created_by", op=FilterOp.eq, value="me"),),
-            )
-        )
-        assert "app.current_user_id" in resolved.sql
-        assert resolved.parameters == ()
-
-
-class TestBracketingWhatItAsks:
-    """A flat list of ANDs cannot say "high or urgent, and mine", which is an
-    ordinary thing to want of a tile. A description brackets, in the shape the
-    filter builder has always written."""
-
-    def where(self, *nodes):
-        return (
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="*", aggregate="count", alias="n"),),
-                    where=nodes,
-                )
-            )
-            .split("FROM tasks", 1)[1]
-            .strip()
-        )
-
-    def test_a_group_says_its_own_word(self):
-        assert (
-            self.where(
+    high = Condition(field="priority", op=FilterOp.eq, value="high")
+    for nodes, clause in (
+        (
+            (
                 Group(
                     logic="or",
                     conditions=(
-                        Condition(field="priority", op=FilterOp.eq, value="high"),
+                        high,
                         Condition(field="priority", op=FilterOp.eq, value="urgent"),
                     ),
                 ),
                 Condition(field="created_by", op=FilterOp.eq, value="me"),
-            )
-            == "WHERE (priority = 'high' OR priority = 'urgent') AND created_by = me"
-        )
+            ),
+            "WHERE (priority = 'high' OR priority = 'urgent') AND created_by = me",
+        ),
+        (
+            (high, Condition(field="archived_at", op=FilterOp.is_null, value=True)),
+            "WHERE priority = 'high' AND archived_at IS NULL",
+        ),
+        (
+            (Condition(field="priority", op=FilterOp.eq, value="high", negate=True),),
+            "WHERE NOT priority = 'high'",
+        ),
+        # An empty bracket asks nothing, so half-written work saves.
+        ((Group(logic="or", conditions=()),), ""),
+        # A bracket around one condition is written as that condition.
+        ((Group(logic="or", conditions=(high,)),), "WHERE priority = 'high'"),
+    ):
+        assert where(*nodes) == clause, nodes
 
-    def test_lines_beside_each_other_are_still_and(self):
-        assert (
-            self.where(
-                Condition(field="priority", op=FilterOp.eq, value="high"),
-                Condition(field="archived_at", op=FilterOp.is_null, value=True),
-            )
-            == "WHERE priority = 'high' AND archived_at IS NULL"
-        )
-
-    def test_a_condition_can_be_answered_the_other_way(self):
-        assert (
-            self.where(
-                Condition(field="priority", op=FilterOp.eq, value="high", negate=True)
-            )
-            == "WHERE NOT priority = 'high'"
-        )
-
-    def test_a_bracket_nobody_filled_asks_nothing(self):
-        """Saving half-written work beats refusing it."""
-        assert self.where(Group(logic="or", conditions=())) == ""
-
-    def test_a_bracket_around_one_thing_is_not_a_bracket(self):
-        assert (
-            self.where(
-                Group(
-                    logic="or",
-                    conditions=(
-                        Condition(field="priority", op=FilterOp.eq, value="high"),
-                    ),
-                )
-            )
-            == "WHERE priority = 'high'"
-        )
-
-    def test_a_field_inside_a_bracket_is_checked_like_any_other(self):
-        with pytest.raises(QueryError) as refused:
-            self.where(
-                Group(conditions=(Condition(field="nope", op=FilterOp.eq, value=1),))
-            )
-        assert refused.value.code == QueryMessages.UNKNOWN_FIELD
-
-    def test_a_relation_reached_from_inside_one_is_still_joined(self):
-        assert "INNER JOIN" in self.where(
-            Group(
-                conditions=(Condition(field="assignee.id", op=FilterOp.eq, value="me"),)
-            )
-        )
-
-    def test_bracketing_has_a_bottom(self):
-        node = Condition(field="priority", op=FilterOp.eq, value="high")
-        for _ in range(6):
-            node = Group(conditions=(node,))
-        with pytest.raises(QueryError) as refused:
-            self.where(node)
-        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
-
-    def test_the_bottom_is_reached_before_anything_reads_it(self):
-        """Depth is checked on its own, ahead of the walks that look at fields
-        and relations, so how deep a description may go does not depend on
-        which of them happens to reach it."""
-        node = Condition(field="nope", op=FilterOp.eq, value=1)
-        for _ in range(200):
-            node = Group(conditions=(node,))
-        with pytest.raises(QueryError) as refused:
-            self.where(node)
-        # The depth, not the unknown field two hundred levels down.
-        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
-        assert refused.value.subject == "group depth"
-
-
-class TestADateStaysADistance:
-    """A dashboard is a standing question. "Due in the next 30 days" has to
-    still mean that next month, so the distance is what is written."""
-
-    def where(self, value, op=FilterOp.lte):
-        return (
-            build(
-                QuerySpec(
-                    dataset="tasks",
-                    columns=(Column(field="*", aggregate="count", alias="n"),),
-                    where=(Condition(field="due_date", op=op, value=value),),
-                )
-            )
-            .split("WHERE", 1)[1]
-            .strip()
-        )
-
-    @pytest.mark.parametrize(
-        ("days", "op", "where"),
-        [
-            (30, FilterOp.lte, "due_date <= now() + CAST('30 days' AS interval)"),
-            (-30, FilterOp.gte, "due_date >= now() - CAST('30 days' AS interval)"),
-            (0, FilterOp.lte, "due_date <= now() + CAST('0 days' AS interval)"),
-        ],
+    # A relation reached from inside a bracket is joined.
+    assert "INNER JOIN" in where(
+        Group(conditions=(Condition(field="assignee.id", op=FilterOp.eq, value="me"),))
     )
-    def test_it_is_written_from_now(self, days, op, where):
-        assert self.where({"relative": days}, op) == where
 
-    @pytest.mark.parametrize("value", ["soon", None, 1.9, True, [1]])
-    def test_a_distance_that_is_not_a_whole_number_of_days(self, value):
-        """``int()`` would read 1.9 as one day and ``True`` as one day. A
-        boundary quietly one place from the one somebody asked for is worse
-        than being told the value cannot be read."""
+    # A field inside a bracket is checked like any other.
+    with pytest.raises(QueryError) as refused:
+        where(Group(conditions=(Condition(field="nope", op=FilterOp.eq, value=1),)))
+    assert refused.value.code == QueryMessages.UNKNOWN_FIELD
+
+    # Bracketing has a maximum depth, checked before fields and relations are
+    # read, so the depth is what is refused.
+    node = high
+    for _ in range(6):
+        node = Group(conditions=(node,))
+    with pytest.raises(QueryError) as refused:
+        where(node)
+    assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
+
+    node = Condition(field="nope", op=FilterOp.eq, value=1)
+    for _ in range(200):
+        node = Group(conditions=(node,))
+    with pytest.raises(QueryError) as refused:
+        where(node)
+    assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
+    assert refused.value.subject == "group depth"
+
+
+def test_a_date_is_written_as_a_distance_from_now():
+    """ "Due in the next 30 days" is written as the distance from now, so it
+    keeps meaning that; a distance that is not a whole number of days is
+    refused rather than rounded."""
+    for days, op, clause in (
+        (30, FilterOp.lte, "due_date <= now() + CAST('30 days' AS interval)"),
+        (-30, FilterOp.gte, "due_date >= now() - CAST('30 days' AS interval)"),
+        (0, FilterOp.lte, "due_date <= now() + CAST('0 days' AS interval)"),
+    ):
+        got = where(Condition(field="due_date", op=op, value={"relative": days}))
+        assert got == f"WHERE {clause}", (days, got)
+
+    for value in ("soon", None, 1.9, True, [1]):
         with pytest.raises(QueryError) as refused:
-            self.where({"relative": value})
-        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX
-
-
-class TestAJoinedStatementSaysWhichSide:
-    """A bare column name with two tables in scope.
-
-    Every tool carries ``archived_at`` and ``created_at``, so filtering one of
-    those alongside any related field named a column Postgres could not resolve
-    — the builder produced a statement the validator then refused, which is the
-    one thing a builder must never do.
-    """
-
-    def test_a_filter_on_the_base_names_the_base(self):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(Column(field="*", aggregate="count", alias="n"),),
-                where=(
-                    Condition(field="archived_at", op=FilterOp.is_null, value=True),
-                    Condition(field="project.is_template", value=False),
-                ),
+            where(
+                Condition(field="due_date", op=FilterOp.lte, value={"relative": value})
             )
-        )
-        assert "tasks.archived_at IS NULL" in sql
-        assert resolve(sql).relations == ("projects", "tasks")
-
-    def test_a_selected_column_does_too(self):
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(
-                    Column(field="created_at"),
-                    Column(field="assignee.display_name", alias="person"),
-                ),
-            )
-        )
-        assert "tasks.created_at" in sql
-        resolve(sql)
-
-    def test_a_statement_about_one_table_is_left_unqualified(self):
-        """Nothing to disambiguate, and the stored statement reads better."""
-        sql = build(
-            QuerySpec(
-                dataset="tasks",
-                columns=(Column(field="title"),),
-                where=(
-                    Condition(field="archived_at", op=FilterOp.is_null, value=True),
-                ),
-            )
-        )
-        assert sql == "SELECT title FROM tasks WHERE archived_at IS NULL"
+        assert refused.value.code == QueryMessages.UNSUPPORTED_SYNTAX, value
 
 
-def test_a_range_is_built_with_its_headers_whole():
-    """A range's columns are its headers, which may hold a dot, so none of them
-    is read as a relation; the range itself is a constant of the call."""
+def test_a_range_or_a_plugin_endpoint_is_built_as_a_call():
+    """A range's headers are column names even with a dot in them; the range,
+    and an endpoint's parameters by name, are constants of the call."""
     sql, resolved = build_and_resolve(
         QuerySpec(
             sheet=SheetCall(42, "Q3 Actuals!A1:D"),
@@ -585,8 +557,6 @@ def test_a_range_is_built_with_its_headers_whole():
     )
     assert resolved.unread == (SheetCall(42, "Q3 Actuals!A1:D"),)
 
-
-def test_a_plugin_endpoint_is_built_with_its_parameters_by_name():
     orders = PluginCall("acme.shop", "orders", (("range", "30d"), ("tags", ("a", "b"))))
     sql, resolved = build_and_resolve(
         QuerySpec(
@@ -600,22 +570,3 @@ def test_a_plugin_endpoint_is_built_with_its_parameters_by_name():
         "range => '30d', tags => ARRAY['a', 'b'])"
     )
     assert resolved.unread == (orders,)
-
-
-def test_a_description_reads_one_dataset_or_one_range():
-    for spec in (
-        QuerySpec(columns=(Column(field="*", aggregate="count"),)),
-        QuerySpec(
-            dataset="tasks",
-            sheet=SheetCall(42),
-            columns=(Column(field="*", aggregate="count"),),
-        ),
-        QuerySpec(
-            sheet=SheetCall(42),
-            plugin=PluginCall("acme.shop", "orders"),
-            columns=(Column(field="*", aggregate="count"),),
-        ),
-    ):
-        with pytest.raises(QueryError) as refused:
-            build(spec)
-        assert refused.value.code == QueryMessages.MISSING_RELATION

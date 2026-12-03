@@ -28,17 +28,6 @@
   "checklist": "Lista de verificación",
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
-  "colorBlack": "Negro",
-  "colorBlue": "Azul",
-  "colorDefault": "Predeterminado",
-  "colorGray": "Gris",
-  "colorGreen": "Verde",
-  "colorNone": "Ninguno",
-  "colorOrange": "Naranja",
-  "colorPink": "Rosa",
-  "colorPurple": "Púrpura",
-  "colorRed": "Rojo",
-  "colorYellow": "Amarillo",
   "columnsLayout": "Diseño de columnas",
   "deleteColumn": "Eliminar columna",
   "deleteRow": "Eliminar fila",
@@ -52,8 +41,11 @@
   "embed": "Insertar",
   "embedContent": "Insertar {{contentName}}",
   "expandCallout": "Expandir aviso",
+  "font": "Fuente",
+  "fontDefault": "Predeterminada",
   "fontSize": "Tamaño de fuente",
   "format": "Formato",
+  "formatCells": "Formato de celdas",
   "horizontalRule": "Línea horizontal",
   "image": "Imagen",
   "indent": "Aumentar sangría",
@@ -311,5 +303,32 @@
     "clearEditor": "Vaciar el editor",
     "clearEditorConfirm": "¿Seguro que quieres vaciar el editor?",
     "treeView": "Vista de árbol"
+  },
+  "suggestions": {
+    "mode": "Modo: {{mode}}",
+    "modes": {
+      "editing": "Edición",
+      "suggesting": "Sugerencias",
+      "viewing": "Lectura"
+    },
+    "hints": {
+      "editing": "Edita el documento directamente",
+      "suggesting": "Tus cambios se vuelven sugerencias",
+      "viewing": "Leerlo sin poder escribir"
+    },
+    "needsLive": "Activa la edición en vivo para sugerir",
+    "show": "Mostrar sugerencias",
+    "acceptAll": "Aceptar todas",
+    "rejectAll": "Rechazar todas",
+    "accept": "Aceptar",
+    "reject": "Rechazar",
+    "add": "Añadir «{{words}}»",
+    "delete": "Eliminar «{{words}}»",
+    "replace": "Cambiar «{{deleted}}» por «{{inserted}}»",
+    "formatOn": "Formato: {{formats}}",
+    "formatOff": "Quitar formato: {{formats}}",
+    "newParagraph": "Párrafo nuevo",
+    "joinParagraphs": "Unir párrafos",
+    "margin": "Sugerencias"
   }
 }

@@ -7,6 +7,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-03
+
+### Added
+
+- **Every item keeps its history.** **Version history**, in the menu of anything you can edit, shows who changed what and when, and a document as it was at any version. **Restore this version** puts one back, and AI assistants can read it too. **Server operators:** it's kept 90 days unless you set another figure under Platform settings › Community.
+- **Forms.** A new tool for asking questions and keeping the answers; switch it on under an initiative's **Details › Tools**. A task, event, initiative or community can require one first, and the **Community forms** plug-in gives the whole community forms of its own.
+
+  ![A form's builder: four questions, each a field of its own type, with a choice question's options and which questions are required](docs/images/releases/forms-builder.webp)
+  ![A member filling in a community's request form, with a choice picked and the required questions answered](docs/images/releases/forms-fill-in.webp)
+  ![A form's responses, one row per person and one column per question, each with its version and state](docs/images/releases/forms-responses.webp)
+
+- **Suggest changes.** Pick **Suggesting** in a document's or wiki page's toolbar and your edits become suggestions, each with a card in the margin where its editors **Accept** or **Reject** it.
+
+  ![A document being suggested in: a sentence added and a word taken away, each in its suggester's color, with a card for each in the margin](docs/images/releases/suggestions.webp)
+
+- **Pick a font.** Documents, wiki pages and spreadsheets have a font menu beside the size, and Word and Excel exports keep it.
+
+  ![The font menu open over a document whose first paragraph is set in Georgia, each font in the list drawn in itself](docs/images/releases/font-menu.webp)
+
+- **Give your community a brand.** Under **Community settings › Community**, admins set three colors and two fonts, picked or uploaded, which lead every color picker and font menu in the community and style its home. **Server operators:** the **Banner artwork** switch is now **Branding** and covers all of it.
+
+  ![The Brand section of a community's settings: three color swatches and a Heading font set in the community's own type](docs/images/releases/community-brand.webp)
+
+- **Home widgets on your phone and desktop.** Put a Home widget, such as **My tasks** or **Coming up**, on your phone's home screen, or **Pop out** one into a window of its own in the desktop app.
+- **Merge cells in spreadsheets.** Select cells and pick **Merge cells** in the toolbar. Merged cells survive copy and paste, and Excel import and export.
+- **Format and resize tables in documents.** A table's **Format cells** menu sets fill, borders, alignment and more, and dragging an edge resizes a column or row. PDF and Word exports keep both.
+- **Pin any tool to an initiative's sidebar.** Wikis, calendars, dashboards, files and plug-in tools pin like projects, under an initiative's **Details › Pinned**. Drag any tool's cards into your own order, and your sidebar follows it.
+- **Public holiday calendars.** The marketplace's calendar shelf has US, Canadian, UK and Australian public holidays, with the days the clocks change. Creating a project, dashboard or calendar also offers **Browse the marketplace**.
+- **Community dashboards.** A built-in plug-in whose widgets count across the community's initiatives, each person seeing only what they can open. Admins add it from the marketplace.
+
+  ![A community dashboard as a member sees it: open tasks, work by status and projects counted across their initiatives, beside the community calendar's next events](docs/images/releases/community-dashboards.webp)
+
+- **AI writes a widget's query.** With AI on, describe what a dashboard widget should show and select **Write query**; AI sees your table and column names, never your data. The **Build** tab also sorts, keeps a top few and filters groups by their count.
+- **Copy the community's own calendars, contacts and dashboards.** **Duplicate** keeps the copy in the community, or puts it in an initiative you pick.
+- **Backups bring their plug-ins.** A backup holds each installed plug-in with its settings and data, and restoring installs the ones you tick.
+- **Plug-ins say how to set them up.** The **?** beside a plug-in's name opens its help, each connection lists the permissions to grant, and a refused save says why.
+- **Archiving and the trash are in the audit log.** Archiving, unarchiving, trashing and restoring an item each record who did it and when.
+- **Jane links.** A smart link to a clinic's Jane site shows Jane's mark and opens it in a new tab.
+- **Dashboard widgets can list cards that open their items.** A widget's scene can be a list of cards, each opening the Initiative item it names (widget API version 2).
+- **Bulk changes in the API.** `POST /archive/{kind}/bulk`, `POST /unarchive/{kind}/bulk`, `PUT /properties/{kind}/bulk` and `PUT /collections/{id}/files/metadata` change up to 500 items, all or none. Plug-ins can call them, unarchive, make tags and read `GET /fields/{dataset}`.
+- **A developer site.** [Initiative Developers](https://beyonders-studio.github.io/initiative/developers/) covers the API, webhooks, MCP and writing a plug-in.
+
+### Changed
+
+- **The sidebar lists an initiative's pins.** Every project was pinned when you updated, so your sidebar looks the same, but an initiative's editors now choose what stays there, not each project's owner.
+- **A new color picker.** It opens on swatches: No color, your community's brand colors, colors that suit light and dark themes, and your recent ones. **Custom** takes HEX, RGB or HSL.
+- **Copy, cut and paste keep formatting.** A spreadsheet range pastes into a document as a formatted table, and a table from Excel, Google Sheets or a document pastes into a spreadsheet with its colors, borders and merged cells. Formulas follow the cells you cut.
+- **Spreadsheet dates, imports and exports.** Dates you type or paste sort, add and fill as dates. Excel imports and exports keep results, number formats, borders, widths and merged cells, and a CSV export writes what the cells show.
+- **Activity and Catch me up say what changed.** Both name the fields people edited, and on items you can edit, **See changes** opens the edit in its version history.
+- **Deleting a field updates the saved views that filter on it.** They drop that condition and keep the rest, and the delete says how many views it touches. A list filtered on a field that's gone, or that you can't see, shows nothing.
+- **A restored backup keeps each item's sharing.** Items come back shared with the same people and roles as before, never more, instead of all becoming the importer's. Sharing with plug-ins isn't restored, and older backups restore as they did.
+- **AI is one switch, and a community can have its own.** **Server operators:** turn AI on and set up shared connections under **Platform Settings › Integrations**; each community's **Manage** sheet says whether it uses them and may add its own. A server whose communities each had their own keeps them, and its unused server-wide connections are turned off.
+- **Update notices stay until you close them.** "Updated to version X" and the desktop app's "Restart to finish" no longer disappear on their own.
+- **Summaries are reused.** Asking again for an unchanged document's summary shows the one already written; **Regenerate summary** always writes a new one.
+- **Credits are counted to a tenth.** Plug-in runs and AI requests use exactly what they cost, to one decimal place, instead of rounding up to a whole credit.
+- **Plug-in developers: token grants are limited per plug-in.** `/plugin-platform/oauth/token` allows each plug-in 600 token grants and 600 Sign in with Initiative grants a minute, then answers 429 `temporarily_unavailable` with `Retry-After`. Requests refused before a plug-in is verified are limited by address, 100 a minute.
+- **Entitlement statements name the plug-in's community.** A statement billing signs carries `sub`, the plug-in's own reference for the community, and one without it is refused. A statement held from before isn't handed to the plug-in until billing signs it again.
+
+### Fixed
+
+- **Spreadsheets keep everyone's edits while rows and columns move.** Typing while someone inserts, deletes or sorts rows lands where you meant, and formulas follow what they point at through moves and renames.
+- **A document rewritten by an AI assistant keeps its lists.** When an assistant, plug-in or script rewrites a document or wiki page, its lists are saved as written.
+- **A backup brings back much more of a community.** Authors and dates, comments, reactions, links, archived items, event attendees and initiative members with their roles come back, and the community's own calendars, contacts, dashboards and tags are in the backup.
+- **A change to metadata is reported as `metadata`.** Webhooks and plug-ins hear metadata changes on tasks, files, projects, collections and form responses as `metadata`; `properties` is only an initiative's properties.
+- **Large spreadsheets stay quick.** Formulas over whole columns, such as `=SUM(A:A)`, and long running totals no longer freeze the page or show `#ERROR!`.
+- **More than one community can connect the same GitHub organization.** **Connect** on **GitHub organization** connects the one you own that has the app, and asks which if you own several.
+- **Community jobs on a custom role work.** A custom role with **Community calendars** or **Community contacts** adds and changes them as an admin does.
+- **An access grant reads the trash.** Staff on an access grant see **Community settings › Trash**; restoring and deleting for good stay with the community.
+- **The desktop app's title bar stays uncovered.** Full-size pictures, dialogs, side panels and full-screen views open below it, so their close buttons and the window's own stay in reach.
+- **Find and replace in a spreadsheet replaces the right letters** in text whose lowercase is a different length, such as Turkish İ.
+- **Counters look as they did before they became a plug-in.** A counter group's page, cards and settings are back. **Plug-in developers:** a tool plug-in can list rows one under another (`rows`), center a group of parts and give an action an icon.
+- **Dashboards stack cleanly on a narrow screen,** top to bottom and left to right with no gap, as Home's widgets do.
+
 ## [0.80.2] - 2026-11-28
 
 ### Fixed

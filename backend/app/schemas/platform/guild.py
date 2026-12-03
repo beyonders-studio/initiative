@@ -17,6 +17,7 @@ from app.core.email_masking import mask_email
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.login_methods import LoginMethod
 from app.core.messages import GuildMessages
+from app.core.rules import MAX_GUILD_RETENTION_DAYS, MIN_GUILD_RETENTION_DAYS
 from app.models.platform.guild import (
     DEFAULT_BANNER,
     MEMBER_DISPLAY_NAME_MAX_LENGTH,
@@ -519,6 +520,9 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     # Max number of guests at once. None means "unlimited"; 0 takes no new
     # guests.
     max_guests: int | None = None
+    # How long it keeps an item's history, in days. None leaves the
+    # deployment's figure.
+    history_days: int | None = None
     # Lifecycle status (active / read_only / suspended / deleted). Surfaced
     # only to platform operators here — never to guild members (CommunityRead omits it).
     status: CommunityStatus = CommunityStatus.active
@@ -540,18 +544,21 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     auth_options: list[CommunityAuthOption] = Field(default_factory=list)
     # Whether this guild may upload banner artwork (operator toggle). On by
     # default; a guild without it picks a banner colour instead.
-    banner_image_enabled: bool = True
+    branding_enabled: bool = True
     # Whether this guild's members may send a help request (operator toggle).
     # Off by default: the deployment that receives them is the one that decides
     # it is staffing them.
     support_enabled: bool = False
-    # Whether this guild's seat may set up its own AI connections, and install
-    # and configure plug-ins, and whether its admins may define and give custom
-    # roles (operator toggles). Open by default; closed, what it set up stays
-    # and nobody in it can change it.
-    ai_connections_open: bool = True
+    # Whether this guild's seat may set up its own AI connections (closed by
+    # default), and install and configure plug-ins, and whether its admins may
+    # define and give custom roles (both open by default) (operator toggles).
+    # Closed, what it set up stays and nobody in it can change it.
+    ai_connections_open: bool = False
     plugins_open: bool = True
     custom_roles_open: bool = True
+    # Whether the operator's AI connections serve it (operator toggle). Open by
+    # default.
+    platform_ai_open: bool = True
     # Where lifting its suspension returns it, while it is suspended. ``deleted``
     # where it was suspended out of deletion.
     lifts_to: CommunityStatus | None = None
@@ -601,6 +608,10 @@ class PlatformCommunityStorageListResponse(PageMeta):
     #: Whether the deployment has somewhere to send help requests. A
     #: community's help requests can only be switched on while it does.
     support_bound: bool = False
+    #: Whether the billing service sets each community's caps and
+    #: entitlements. The tab then shows them read-only and offers only a
+    #: suspension as a status change.
+    billing_manages_plans: bool = False
 
 
 class PlatformCommunityRestore(SanitizedBaseModel):
@@ -641,6 +652,9 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     max_storage_bytes: int | None = Field(default=None, ge=0)
     max_users: int | None = Field(default=None, ge=1)
     max_guests: int | None = Field(default=None, ge=0)
+    history_days: int | None = Field(
+        default=None, ge=MIN_GUILD_RETENTION_DAYS, le=MAX_GUILD_RETENTION_DAYS
+    )
     status: CommunityStatus | None = None
 
     @field_validator("status")
@@ -663,14 +677,15 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     # set outright, and an empty one grants nothing.
     auth_options: list[CommunityAuthOption] | None = None
     # Banner-artwork entitlement. Omit-to-skip, same as the one above.
-    banner_image_enabled: bool | None = None
+    branding_enabled: bool | None = None
     # Help-request entitlement. Omit-to-skip, same as the one above.
     support_enabled: bool | None = None
-    # The seat's own AI connections and plug-ins, and the community's custom
-    # roles. Omit-to-skip, same as above.
+    # The seat's own AI connections and plug-ins, the community's custom
+    # roles, and the operator's AI connections. Omit-to-skip, same as above.
     ai_connections_open: bool | None = None
     plugins_open: bool | None = None
     custom_roles_open: bool | None = None
+    platform_ai_open: bool | None = None
 
 
 #: What a community may require, beyond naming one provider. ``sso`` means its
@@ -777,9 +792,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     allow_engagement_ranking: bool = True
     engagement_ranking_allowed_by_platform: bool = True
     #: Whether AI features may send its content to a provider, and whether the
-    #: deployment offers AI at all.
+    #: deployment offers AI here at all: switched on, and with the community's
+    #: own connections or the operator's open to it.
     allow_ai: bool = True
     ai_offered_by_platform: bool = True
+    #: Whether its requests may use the operator's connections.
+    use_platform_ai: bool = True
     #: The longest a guest may stay, in days, and the deployment's ceiling,
     #: which applies when it is ``None`` or longer.
     guest_max_days: int | None = None
@@ -813,6 +831,7 @@ class CommunityAuthSettingsUpdate(SanitizedBaseModel):
     redact_notification_content: bool | None = None
     allow_engagement_ranking: bool | None = None
     allow_ai: bool | None = None
+    use_platform_ai: bool | None = None
     #: ``null`` leaves only the deployment's ceiling.
     guest_max_days: int | None = Field(default=None, ge=1)
 
@@ -855,7 +874,7 @@ class CommunityEntitlementsRead(SanitizedBaseModel):
     community_id: int = Field(validation_alias=AliasChoices("community_id", "guild_id"))
     # Whether this guild may upload banner artwork. Off means the settings page
     # offers the banner colour alone; a banner already uploaded keeps showing.
-    banner_image_enabled: bool = True
+    branding_enabled: bool = True
 
 
 class CommunityMembershipUpdate(SanitizedBaseModel):

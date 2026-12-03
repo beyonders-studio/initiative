@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="root" path="app_webview/" />
     <exclude domain="sharedpref" path="InitiativeCredentials.xml" />
+    <exclude domain="sharedpref" path="phone_widgets.xml" />
 </full-backup-content>

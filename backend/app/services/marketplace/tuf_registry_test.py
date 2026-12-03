@@ -139,7 +139,13 @@ class TestApplying:
         self, session, repo, trusted
     ):
         repo.add_listing("acme", PLUGIN_UID, slug="tracker", name="Tracker")
-        repo.add_listing("acme", BOARD_UID, slug="board", kind="dashboard")
+        repo.add_listing(
+            "acme",
+            BOARD_UID,
+            slug="board",
+            kind="dashboard",
+            versions=("1.0.0", "1.1.0"),
+        )
         repo.publish()
 
         result, _ = await _refresh(session, repo)
@@ -166,6 +172,9 @@ class TestApplying:
         assert len(plugin.images) == 1
         board = await _listing(session, BOARD_UID)
         assert board is not None and board.kind == "dashboard"
+        # Versions land oldest first, with the last as the latest.
+        latest = await session.get(MarketplaceListingVersion, board.latest_version_id)
+        assert latest is not None and latest.version == "1.1.0"
 
         registration = await _registration(session, "acme.tracker")
         assert registration is not None
@@ -182,45 +191,39 @@ class TestApplying:
         assert status.listing_count == 2
         assert status.root_version == 1
 
-    async def test_versions_land_oldest_first_with_the_last_as_latest(
-        self, session, repo, trusted
-    ):
-        repo.add_listing(
-            "acme",
-            BOARD_UID,
-            slug="board",
-            kind="dashboard",
-            versions=("1.0.0", "1.1.0"),
-        )
-        repo.publish()
+        # An unchanged repository is not read again.
+        result, fetcher = await _refresh(session, repo)
+        assert result.ok and result.unchanged
+        assert not any("listing.json" in url for url in fetcher.requested)
 
-        result, _ = await _refresh(session, repo)
-
-        assert result.ok, result
-        listing = await _listing(session, BOARD_UID)
-        assert listing is not None
-        latest = await session.get(MarketplaceListingVersion, listing.latest_version_id)
-        assert latest is not None and latest.version == "1.1.0"
-
-    async def test_a_container_is_not_live_until_the_operator_places_it(
-        self, session, repo, trusted
-    ):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.publish()
-        await _refresh(session, repo)
+        # A container is not live until the operator places it.
         registration = await _registration(session, "acme.tracker")
         assert registration is not None and registration.id is not None
         assert await _live(session, registration.id) is False
-
         await registrations_service.update_registration(
             session, registration.id, base_url="https://tracker.internal.test"
         )
         assert await _live(session, registration.id) is False
-
         await registrations_service.update_registration(
             session, registration.id, jwks=sample_plugin_jwks()
         )
         assert await _live(session, registration.id) is True
+
+        # The verified metadata is kept, and a root rotation followed.
+        repo.rotate_timestamp_key()
+        repo.publish()
+        result, _ = await _refresh(session, repo)
+        assert result.ok, result
+        assert result.root_version == 2
+        rows = (await session.exec(select(MarketplaceTufMetadata))).all()
+        roles = {(row.role, row.version) for row in rows}
+        assert ("root", 2) in roles
+        assert {row.role for row in rows} >= {
+            "root",
+            "timestamp",
+            "snapshot",
+            "targets",
+        }
 
     async def test_a_hosted_plugin_is_refused(self, session, repo, trusted):
         hosted = container_registration(kind="hosted", base_url=BASE_URL)
@@ -265,41 +268,6 @@ class TestApplying:
         assert result.ok, result
         assert result.skipped == []
         assert await _listing(session, OTHER_UID) is None
-
-    async def test_an_unchanged_repository_is_not_read_again(
-        self, session, repo, trusted
-    ):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.publish()
-        await _refresh(session, repo)
-
-        result, fetcher = await _refresh(session, repo)
-
-        assert result.ok and result.unchanged
-        assert not any("listing.json" in url for url in fetcher.requested)
-
-    async def test_the_verified_metadata_is_kept_and_a_root_rotation_followed(
-        self, session, repo, trusted
-    ):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.publish()
-        await _refresh(session, repo)
-
-        repo.rotate_timestamp_key()
-        repo.publish()
-        result, _ = await _refresh(session, repo)
-
-        assert result.ok, result
-        assert result.root_version == 2
-        rows = (await session.exec(select(MarketplaceTufMetadata))).all()
-        roles = {(row.role, row.version) for row in rows}
-        assert ("root", 2) in roles
-        assert {row.role for row in rows} >= {
-            "root",
-            "timestamp",
-            "snapshot",
-            "targets",
-        }
 
 
 # ---------------------------------------------------------------------------
@@ -811,19 +779,7 @@ class TestConfiguration:
 
 
 class TestFetching:
-    @pytest.mark.parametrize(
-        ("token", "url", "authorization"),
-        [
-            ("t0ken", f"{BASE_URL}metadata/timestamp.json", "Bearer t0ken"),
-            ("t0ken", "https://other.example/metadata/timestamp.json", None),
-            ("t0ken", "https://registry.test:8443/public/metadata/x.json", None),
-            (None, f"{BASE_URL}metadata/timestamp.json", None),
-        ],
-        ids=["registry origin", "another host", "another port", "unset"],
-    )
-    async def test_the_token_goes_only_to_the_registry_origin(
-        self, monkeypatch, token, url, authorization
-    ):
+    async def test_the_token_goes_only_to_the_registry_origin(self, monkeypatch):
         sent: dict[str, str] = {}
 
         async def request(method, target, *, headers, **kwargs):
@@ -832,10 +788,31 @@ class TestFetching:
 
         monkeypatch.setattr(tuf_registry, "request_public_target", request)
         monkeypatch.setattr(settings, "MARKETPLACE_REGISTRY_URL", BASE_URL)
-        monkeypatch.setattr(settings, "MARKETPLACE_REGISTRY_TOKEN", token)
-
-        assert await tuf_registry._get(url) == b"{}"
-        assert sent.get("Authorization") == authorization
+        for case, token, url, authorization in [
+            (
+                "registry origin",
+                "t0ken",
+                f"{BASE_URL}metadata/timestamp.json",
+                "Bearer t0ken",
+            ),
+            (
+                "another host",
+                "t0ken",
+                "https://other.example/metadata/timestamp.json",
+                None,
+            ),
+            (
+                "another port",
+                "t0ken",
+                "https://registry.test:8443/public/metadata/x.json",
+                None,
+            ),
+            ("unset", None, f"{BASE_URL}metadata/timestamp.json", None),
+        ]:
+            sent.clear()
+            monkeypatch.setattr(settings, "MARKETPLACE_REGISTRY_TOKEN", token)
+            assert await tuf_registry._get(url) == b"{}", case
+            assert sent.get("Authorization") == authorization, case
 
 
 # ---------------------------------------------------------------------------
@@ -884,12 +861,27 @@ def _terms(uid: str = PLUGIN_UID, **overrides):
         "listing_uid": uid,
         "access": "entitled",
         "mandatory": False,
-        "meters": [],
+        "meters": {},
         **overrides,
     }
 
 
-MANDATORY_TERMS = {"access": "open", "mandatory": True, "meters": ["runs"]}
+MANDATORY_TERMS = {
+    "access": "open",
+    "mandatory": True,
+    "meters": {"step": 1, "call": 2.5},
+}
+
+#: The platform's own meters: a rate for one model, and one for any other.
+MODEL_RATES = {"input": 3, "cached_input": 0.5, "output": 15}
+PLATFORM_TERMS = {
+    "meters": {
+        "ai": {
+            "default": {"input": 1, "cached_input": 1, "output": 4},
+            "models": {"model-a": MODEL_RATES},
+        }
+    }
+}
 
 
 class TestPackageTerms:
@@ -907,13 +899,13 @@ class TestPackageTerms:
         assert result.ok, result
         paid = await _listing(session, PLUGIN_UID)
         assert paid is not None
-        assert (paid.access, paid.mandatory, paid.meters) == ("entitled", False, [])
+        assert (paid.access, paid.mandatory, paid.meters) == ("entitled", False, {})
         metered = await _listing(session, OTHER_UID)
         assert metered is not None
         assert (metered.access, metered.mandatory, metered.meters) == (
             "open",
             True,
-            ["runs"],
+            {"step": 1, "call": 2.5},
         )
 
     async def test_terms_are_honoured_only_under_the_shipped_root(
@@ -938,7 +930,7 @@ class TestPackageTerms:
         assert result.ok, result
         listing = await _listing(session, PLUGIN_UID)
         assert listing is not None
-        assert (listing.access, listing.mandatory, listing.meters) == (None, False, [])
+        assert (listing.access, listing.mandatory, listing.meters) == (None, False, {})
 
     async def test_a_delegation_with_no_role_file_means_no_terms(
         self, session, repo, trusted
@@ -955,58 +947,60 @@ class TestPackageTerms:
         listing = await _listing(session, PLUGIN_UID)
         assert listing is not None and listing.access is None
 
-    @pytest.mark.parametrize(
-        "bad",
-        [
-            {"access": "entitled", "mandatory": True},
-            {"access": "entitled", "meters": ["runs"]},
-            {"access": "open", "mandatory": False},
-            {"access": "open", "mandatory": False, "meters": ["runs"]},
-            {"access": "paid"},
-            {"mandatory": "yes"},
-            {"meters": ["Runs"]},
-            {"meters": ["runs", "runs"], "access": "open", "mandatory": True},
-            {"listing_uid": OTHER_UID},
-            {"price": 5},
-        ],
-    )
-    async def test_terms_outside_the_two_shapes_are_refused(
-        self, session, repo, trusted, bad
-    ):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.set_terms(PLUGIN_UID, _terms(**bad))
-        repo.publish()
-
-        result, _ = await _refresh(session, repo)
-
-        assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID]
-        listing = await _listing(session, PLUGIN_UID)
-        assert listing is not None and listing.access is None
-
-    async def test_refused_terms_keep_the_ones_held(self, session, repo, trusted):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.set_terms(PLUGIN_UID, _terms())
-        repo.publish()
-        await _refresh(session, repo)
-
-        repo.set_terms(PLUGIN_UID, _terms(mandatory=True))
-        repo.publish()
-        result, _ = await _refresh(session, repo)
-
-        assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID]
-        listing = await _listing(session, PLUGIN_UID)
-        assert listing is not None and listing.access == "entitled"
-
-    async def test_a_package_role_that_does_not_verify_keeps_every_term(
+    async def test_terms_outside_the_two_shapes_are_refused_and_keep_the_ones_held(
         self, session, repo, trusted
     ):
         from securesystemslib.signer import CryptoSigner
 
         repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        for bad in [
+            {"access": "entitled", "mandatory": True},
+            {"access": "entitled", "meters": {"step": 1}},
+            {"access": "open", "mandatory": False},
+            {"access": "open", "mandatory": False, "meters": {"step": 1}},
+            {"access": "paid"},
+            {"mandatory": "yes"},
+            {**MANDATORY_TERMS, "meters": ["step"]},
+            {**MANDATORY_TERMS, "meters": {"Step": 1}},
+            {**MANDATORY_TERMS, "meters": {"step": -1}},
+            {**MANDATORY_TERMS, "meters": {"step": 1.25}},
+            {**MANDATORY_TERMS, "meters": {"step": True}},
+            {**MANDATORY_TERMS, "meters": {"step": "1"}},
+            {"listing_uid": OTHER_UID},
+            {"price": 5},
+        ]:
+            repo.set_terms(PLUGIN_UID, _terms(**bad))
+            repo.publish()
+            result, _ = await _refresh(session, repo)
+            assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID], (
+                bad
+            )
+            listing = await _listing(session, PLUGIN_UID)
+            assert listing is not None and listing.access is None, bad
+
+        # Refused terms keep the ones held.
         repo.set_terms(PLUGIN_UID, _terms())
         repo.publish()
         await _refresh(session, repo)
+        repo.set_terms(PLUGIN_UID, _terms(mandatory=True))
+        repo.publish()
+        result, _ = await _refresh(session, repo)
+        assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID]
+        listing = await _listing(session, PLUGIN_UID)
+        assert listing is not None and listing.access == "entitled"
 
+        # Terms a package drops are dropped.
+        repo.remove_terms(PLUGIN_UID)
+        repo.publish()
+        result, _ = await _refresh(session, repo)
+        assert result.ok, result
+        listing = await _listing(session, PLUGIN_UID)
+        assert listing is not None and listing.access is None
+
+        # A package role that does not verify keeps every term.
+        repo.set_terms(PLUGIN_UID, _terms())
+        repo.publish()
+        await _refresh(session, repo)
         repo.package_signed_by = CryptoSigner.generate_ed25519()
         repo.remove_terms(PLUGIN_UID)
         repo.publish()
@@ -1019,20 +1013,6 @@ class TestPackageTerms:
         ] == [("package", Codes.METADATA_REJECTED, None, None)]
         listing = await _listing(session, PLUGIN_UID)
         assert listing is not None and listing.access == "entitled"
-
-    async def test_terms_a_package_drops_are_dropped(self, session, repo, trusted):
-        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
-        repo.set_terms(PLUGIN_UID, _terms())
-        repo.publish()
-        await _refresh(session, repo)
-
-        repo.remove_terms(PLUGIN_UID)
-        repo.publish()
-        result, _ = await _refresh(session, repo)
-
-        assert result.ok, result
-        listing = await _listing(session, PLUGIN_UID)
-        assert listing is not None and listing.access is None
 
     async def test_a_publisher_cannot_sign_terms(self, session, repo, trusted):
         """Terms are read from the package role alone: a publisher's own role
@@ -1072,3 +1052,85 @@ class TestPackageTerms:
         assert snapshots["acme.tracker"].mandatory is True
         # A listing without terms follows its registration.
         assert snapshots["acme.other"].mandatory is False
+
+    async def test_the_platforms_meters_land_on_the_status_row(
+        self, session, repo, trusted, monkeypatch, tmp_path
+    ):
+        from app.services.marketplace import package_terms
+        from app.services.tenant import credits
+
+        repo.add_listing("acme", PLUGIN_UID, slug="tracker")
+        repo.set_terms(package_terms.PLATFORM_TERMS, PLATFORM_TERMS)
+        repo.publish()
+
+        result, _ = await _refresh(session, repo)
+
+        assert result.ok, result
+        status = await _status(session)
+        assert status is not None
+        assert status.platform_meters == PLATFORM_TERMS["meters"]
+        # A model is matched by its exact id; any other takes the default.
+        assert await credits.platform_rates("model-a") == package_terms.rates(
+            MODEL_RATES
+        )
+        assert await credits.platform_rates("model-a-2026") == package_terms.rates(
+            {"input": 1, "cached_input": 1, "output": 4}
+        )
+
+        # Meters out of shape keep the ones held.
+        for bad in [
+            {"meters": {"ai": {"default": None}}},
+            {"meters": {"ai": {"default": None, "models": {}}, "fire": 1}},
+            {"meters": {"ai": {"default": {"input": 1}, "models": {}}}},
+            {
+                "meters": {
+                    "ai": {"default": None, "models": {"m": {**MODEL_RATES, "x": 1}}}
+                }
+            },
+            {
+                "meters": {
+                    "ai": {
+                        "default": None,
+                        "models": {"m": {**MODEL_RATES, "output": 0.05}},
+                    }
+                }
+            },
+            {"meters": {"ai": {"default": None, "models": {}}}, "price": 1},
+        ]:
+            repo.set_terms(package_terms.PLATFORM_TERMS, bad)
+            repo.publish()
+            result, _ = await _refresh(session, repo)
+            assert [entry.code for entry in result.skipped] == [Codes.TERMS_INVALID], (
+                bad
+            )
+            status = await _status(session)
+            assert status is not None
+            assert status.platform_meters == PLATFORM_TERMS["meters"], bad
+
+        # The file rates every model by name, so it is read past the size a
+        # listing's terms are held to. With no default rate, no other model is
+        # rated.
+        models = {f"model-{n:03}": MODEL_RATES for n in range(120)}
+        terms = {"meters": {"ai": {"default": None, "models": models}}}
+        assert len(json.dumps(terms)) > package_terms.MAX_TERMS_BYTES
+        repo.set_terms(package_terms.PLATFORM_TERMS, terms)
+        repo.publish()
+        result, _ = await _refresh(session, repo)
+        assert result.ok, result
+        status = await _status(session)
+        assert status is not None and status.platform_meters is not None
+        assert len(status.platform_meters["ai"]["models"]) == 120
+        assert await credits.platform_rates("other") is None
+
+        # Under another root, the platform's meters go.
+        other = TufRepository()
+        monkeypatch.setattr(
+            tuf_registry,
+            "BUILTIN_ROOT_PATH",
+            _write_root(tmp_path / "shipped.json", other.root_bytes()),
+        )
+        monkeypatch.setattr(settings, "MARKETPLACE_REGISTRY_ROOT", str(trusted))
+        await _refresh(session, repo)
+
+        status = await _status(session)
+        assert status is not None and status.platform_meters is None

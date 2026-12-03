@@ -69,7 +69,6 @@ from app.testing.factories import (
     create_export_job,
     create_file,
     create_guild_auth_policy,
-    create_guild_plugin,
     create_initiative,
     create_post,
     create_project,
@@ -364,80 +363,128 @@ _TASK_REPORTS: dict[str, dict[str, Any]] = {
 }
 
 
-@pytest.mark.parametrize("fmt", list(_TASK_REPORTS))
-async def test_task_export_renders_the_task_table_in_every_format(
-    client: AsyncClient, acting_user, session, fmt
+async def _set_locale(session, user, locale):
+    """Persist a locale on the creator so the request (and the worker replay)
+    re-load it — the export content localizes to the creator, not the
+    request's Accept-Language."""
+    db_user = await session.get(type(user), user.id)
+    db_user.locale = locale
+    session.add(db_user)
+    await session.commit()
+
+
+def _chosen(*tasks) -> str:
+    """The list filter Export Selected sends: these tasks, by id."""
+    return json.dumps([{"field": "id", "op": "in_", "value": [t.id for t in tasks]}])
+
+
+async def test_a_task_export_renders_each_format_layout_and_language(
+    client: AsyncClient, acting_user, session, monkeypatch
 ):
     """The task list downloads as an attachment in each offered format, named
-    for the source it came from."""
-    a = await _actor_with_tasks(acting_user, session)
-    _assert_export(
-        await _export(client, a, "tasks", format=fmt), fmt, **_TASK_REPORTS[fmt]
-    )
+    for the source it came from, as a table or a checklist; the detailed
+    layout is a PDF's alone, each page named by its group. Malformed
+    conditions fail exactly like the list endpoint (same parse pipeline). A
+    Markdown file names its exporter as the community does, every PDF carries
+    the community's name (and icon) in a running header, and the report's
+    own words and page count follow the creator's locale."""
+    a = await _actor_with_tasks(acting_user, session, count=0)
+    first = await create_task(session, a.project, title="Task 0")
+    await create_task(session, a.project, title="Task 1")
 
-
-async def test_task_export_checklist_layout_lists_tasks_instead_of_tabling_them(
-    client: AsyncClient, acting_user, session
-):
-    a = await _actor_with_tasks(acting_user, session)
-    resp = await _export(client, a, "tasks", format="md", layout="checklist")
+    for fmt, row in _TASK_REPORTS.items():
+        _assert_export(await _export(client, a, "tasks", format=fmt), fmt, **row)
     _assert_export(
-        resp,
+        await _export(client, a, "tasks", format="md", layout="checklist"),
         "md",
         present=("- [ ] Task 0", "- [ ] Task 1"),
         absent=("| Task |",),  # a checklist, not a table
     )
+    # layout=detailed only applies to PDF; csv falls through to the table.
+    _assert_export(
+        await _export(client, a, "tasks", format="csv", layout="detailed"),
+        "csv",
+        present=(_TASK_COLUMNS,),
+    )
+    resp = await _export(
+        client, a, "tasks", format="pdf", layout="detailed", group_by="priority"
+    )
+    assert resp.status_code == 200, resp.text
+    assert "Priority: Medium" in _pdf_pages(resp)[0]
+    # A project's report shows the columns its view shows.
+    resp = await _export(
+        client,
+        a,
+        "project",
+        ids=[a.project.id],
+        format="csv",
+        filters=json.dumps({"tasks": {"columns": ["priority"]}}),
+    )
+    _assert_export(resp, "csv", present=("Task,Priority,Status", "Task 0,Medium,To Do"))
 
+    # docx is outside the task export's format Literal, so the HTTP layer turns
+    # it away before any render.
+    assert (await _export(client, a, "tasks", format="docx")).status_code == 422
+    for params, detail in (
+        ({"conditions": "not json"}, "QUERY_INVALID_CONDITIONS"),
+        ({"format": "md", "group_by": "title"}, "EXPORT_INVALID_PARAMS"),
+    ):
+        resp = await _export(client, a, "tasks", **params)
+        assert (resp.status_code, resp.json()["detail"]) == (400, detail), params
 
-async def test_export_stamp_names_the_exporter_as_the_community_does(
-    client: AsyncClient, acting_user, session
-):
-    a = await _actor_with_tasks(acting_user, session)
     a.membership.display_name = "Ada Lovelace"
     session.add(a.membership)
+    guild = await session.get(Guild, a.guild.id)
+    guild.name = "Ravenloft Chronicle"
+    session.add(guild)
+    icon = _png()
+    session.add(
+        GuildImage(
+            guild_id=a.guild.id,
+            variant=GuildImageVariant.icon.value,
+            sha256=hashlib.sha256(icon).hexdigest(),
+            content_type="image/png",
+            byte_size=len(icon),
+            data=icon,
+        )
+    )
     await session.commit()
     _assert_export(
         await _export(client, a, "tasks", format="md"),
         "md",
         present=("; by: Ada Lovelace -->",),
     )
-
-
-async def test_task_export_rejects_a_format_it_does_not_offer(
-    client: AsyncClient, acting_user, session
-):
-    """``docx`` is outside the task export's format Literal, so the HTTP layer
-    turns it away before any render."""
-    a = await _actor_with_tasks(acting_user, session)
-    assert (await _export(client, a, "tasks", format="docx")).status_code == 422
-
-
-async def test_inline_export_respects_task_filters(
-    client: AsyncClient, acting_user, session
-):
-    """Malformed conditions fail exactly like the list endpoint (same parse
-    pipeline), proving the export rides the list's filter engine."""
-    a = await _actor_with_tasks(acting_user, session)
-    resp = await _export(client, a, "tasks", conditions="not json")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "QUERY_INVALID_CONDITIONS"
-
-
-async def test_task_export_of_a_selection_carries_only_those_tasks(
-    client: AsyncClient, acting_user, session
-):
-    """Export Selected names its tasks by id, as the list's own filter does."""
-    a = await _actor_with_tasks(acting_user, session, count=0)
-    picked = await create_task(session, a.project, title="Picked")
-    await create_task(session, a.project, title="Left out")
-    resp = await _export(
-        client,
-        a,
-        "tasks",
-        format="md",
-        conditions=json.dumps([{"field": "id", "op": "in_", "value": [picked.id]}]),
+    # The brand header, with the icon staged alongside it.
+    _assert_export(
+        await _export(client, a, "tasks", format="pdf"),
+        "pdf",
+        present=("Ravenloft Chronicle",),
     )
-    _assert_export(resp, "md", present=("Picked",), absent=("Left out",))
+
+    # "1 von 2" for a German creator, not "1 of 2".
+    await _set_locale(session, a.user, "de")
+    resp = await _export(client, a, "tasks", format="pdf", layout="detailed")
+    _assert_export(resp, "pdf", present=("1 von 2", "2 von 2"), absent=("1 of 2",))
+    assert len(_pdf_pages(resp)) == 2
+    # Spanish column headers, title and summary line, not "Task,Assignees,...".
+    await _set_locale(session, a.user, "es")
+    _assert_export(
+        await _export(client, a, "tasks", format="csv"),
+        "csv",
+        present=("Tarea,Asignados,Vence,Prioridad,Estado",),
+    )
+    _assert_export(
+        await _export(client, a, "tasks", format="md", conditions=_chosen(first)),
+        "md",
+        present=(
+            "# Tareas",  # localized title
+            "\n1 tarea\n",  # localized, singular plural form
+        ),
+    )
+
+    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 1)
+    resp = await _export(client, a, "tasks")
+    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
 
 
 def _grouped_rows(resp: Response) -> list[tuple[str, ...]]:
@@ -450,22 +497,50 @@ def _grouped_rows(resp: Response) -> list[tuple[str, ...]]:
     ]
 
 
-async def test_task_export_grouped_by_tag_lists_a_task_under_each_tag(
+async def test_a_task_export_carries_what_its_view_shows(
     client: AsyncClient, acting_user, session, monkeypatch
 ):
-    """Grouped by tag, as the table shows it: a task under every tag it has,
-    the tags by name and the untagged last, each group in the list's order."""
+    """Export Selected names its tasks by id, as the list's own filter does,
+    and each step here selects its own tasks that way. Grouped, a task sits
+    under every group it falls in, each group in the list's order: tags by
+    name and the untagged last, an enum by its own order (priority most
+    urgent first), people through the relation that reaches them, the date
+    window by its buckets, a date by a bucket of the calendar, a property by
+    its options. The groups the view leaves out stay out of its export, and
+    the row ceiling counts the grouped rows. The table shows the layout
+    fields the view shows, in its order; a detailed page draws the task
+    page's parts in its order, one page per task carrying its description,
+    checklist and threaded comments."""
     a = await _actor_with_tasks(acting_user, session, count=0)
+    b = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    # Named so the later member sorts first.
+    a.membership.display_name = "Ada"
+    b.membership.display_name = "Aaron"
+    session.add_all([a.membership, b.membership])
+
+    picked = await create_task(session, a.project, title="Picked")
+    await create_task(session, a.project, title="Left out")
+    _assert_export(
+        await _export(client, a, "tasks", format="md", conditions=_chosen(picked)),
+        "md",
+        present=("Picked",),
+        absent=("Left out",),
+    )
+
     both = await create_task(session, a.project, title="Both")
     one = await create_task(session, a.project, title="One")
-    await create_task(session, a.project, title="Neither")
+    neither = await create_task(session, a.project, title="Neither")
     beta = await create_tag(session, a.guild, name="Beta")
     alpha = await create_tag(session, a.guild, name="alpha")
     for task, tag in ((both, beta), (both, alpha), (one, alpha)):
         await assign_tag(session, task, tag)
     await session.commit()
-
-    resp = await _export(client, a, "tasks", format="md", group_by="tag_ids")
+    tagged = _chosen(both, one, neither)
+    resp = await _export(
+        client, a, "tasks", format="md", group_by="tag_ids", conditions=tagged
+    )
     assert _grouped_rows(resp) == [
         ("Tags", "Task"),
         ("alpha", "Both"),
@@ -473,37 +548,17 @@ async def test_task_export_grouped_by_tag_lists_a_task_under_each_tag(
         ("Beta", "Both"),
         ("Untagged", "Neither"),
     ]
-    # The groups the view leaves out stay out of its export.
     resp = await _export(
         client,
         a,
         "tasks",
         format="md",
         group_by="tag_ids",
+        conditions=tagged,
         hidden_groups=[str(alpha.id), ""],
     )
     assert _grouped_rows(resp)[1:] == [("Beta", "Both")]
 
-    # Three tasks are four rows grouped, and the ceiling counts the rows.
-    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 3)
-    resp = await _export(client, a, "tasks", format="md", group_by="tag_ids")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_TOO_LARGE"
-
-
-async def test_task_export_groups_by_each_kind_of_field(
-    client: AsyncClient, acting_user, session
-):
-    """An enum by its own order (priority most urgent first), people through
-    the relation that reaches them, the date window by its buckets, and a
-    property by its options."""
-    a = await _actor_with_tasks(acting_user, session, count=0)
-    b = await acting_user(
-        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
-    )
-    a.membership.display_name = "Zed"
-    b.membership.display_name = "Amy"
-    session.add_all([a.membership, b.membership])
     region = await create_property_definition(
         session,
         a.initiative,
@@ -533,57 +588,57 @@ async def test_task_export_groups_by_each_kind_of_field(
     )
     await create_property_value(session, late, region, value_text="south")
     await create_property_value(session, soon, region, value_text="north")
-
+    dated = _chosen(late, soon)
     expected = {
         "priority": [("Urgent", "Soon"), ("Low", "Late")],
-        "assignee_ids": [("Amy", "Soon"), ("Zed", "Late"), ("Zed", "Soon")],
+        "assignee_ids": [("Aaron", "Soon"), ("Ada", "Late"), ("Ada", "Soon")],
         "date_group": [("Overdue", "Late"), ("This week", "Soon")],
         f"property:{region.id}": [("North", "Soon"), ("South", "Late")],
     }
     for field, rows in expected.items():
-        resp = await _export(client, a, "tasks", format="md", group_by=field)
+        resp = await _export(
+            client, a, "tasks", format="md", group_by=field, conditions=dated
+        )
         assert _grouped_rows(resp)[1:] == rows, field
-
-    # A date by a bucket of the calendar, named by its first day.
     resp = await _export(
-        client, a, "tasks", format="md", group_by="due_date", bucket="year"
+        client,
+        a,
+        "tasks",
+        format="md",
+        group_by="due_date",
+        bucket="year",
+        conditions=dated,
     )
     assert [group for group, _ in _grouped_rows(resp)[1:]] == [
         str((now - timedelta(days=2)).year),
         str((now + timedelta(days=3)).year),
     ]
 
-
-async def test_task_export_shows_the_columns_its_view_shows(
-    client: AsyncClient, acting_user, session
-):
-    """The layout fields the view's table shows, in its order, a property by
-    its name and value; recurrence, which only the app writes in words, and a
-    property the community no longer has are left out; the status comes last,
-    as the table draws it."""
-    a = await _actor_with_tasks(acting_user, session, count=0)
-    effort = await create_property_definition(
+    # Recurrence, which only the app writes in words, and a property the
+    # community no longer has are left out; the status comes last, as the
+    # table draws it.
+    weight = await create_property_definition(
         session,
         a.initiative,
-        name="Effort",
+        name="Weight",
         type=MetadataType.select,
         options=[{"value": "big", "label": "Big"}],
     )
-    task = await create_task(
+    mapped = await create_task(
         session, a.project, title="Map", priority=TaskPriority.high
     )
-    await create_property_value(session, task, effort, value_text="big")
-
+    await create_property_value(session, mapped, weight, value_text="big")
     resp = await _export(
         client,
         a,
         "tasks",
         format="md",
+        conditions=_chosen(mapped),
         # The longest id a layout can name: an install's field it no longer
         # declares, which is left out rather than refused.
         columns=[
             "priority",
-            f"property:{effort.id}",
+            f"property:{weight.id}",
             "recurrence",
             "property:999",
             f"plugin:9999999999:{'k' * 64}",
@@ -593,37 +648,28 @@ async def test_task_export_shows_the_columns_its_view_shows(
         resp,
         "md",
         present=(
-            "| Task | Priority | Effort | Status |",
+            "| Task | Priority | Weight | Status |",
             "| Map | High | Big | To Do |",
         ),
     )
 
-
-async def test_detailed_task_export_follows_the_task_page(
-    client: AsyncClient, acting_user, session
-):
-    """Each page draws the task page's parts in its order: a property placed
-    on the page, then the description with its mentions named."""
-    a = await _actor_with_tasks(acting_user, session, count=0)
-    a.membership.display_name = "Ada"
-    session.add(a.membership)
     effort = await create_property_definition(
         session, a.initiative, name="Effort", type=MetadataType.text
     )
-    task = await create_task(
+    paired = await create_task(
         session,
         a.project,
-        title="Map",
+        title="Pairing",
         description=f"Pair with @[]({a.user.id})",
     )
-    await create_property_value(session, task, effort, value_text="Large")
-
+    await create_property_value(session, paired, effort, value_text="Large")
     resp = await _export(
         client,
         a,
         "tasks",
         format="pdf",
         layout="detailed",
+        conditions=_chosen(paired),
         detail=[f"property:{effort.id}", "description", "status"],
     )
     assert resp.status_code == 200, resp.text
@@ -632,61 +678,106 @@ async def test_detailed_task_export_follows_the_task_page(
     assert page.index("Description") < page.index("Status:")
     assert "Pair with @Ada" in page and "](" not in page
 
-
-async def test_project_report_shows_the_columns_its_view_shows(
-    client: AsyncClient, acting_user, session
-):
-    a = await _actor_with_tasks(acting_user, session, count=1)
+    boss = await create_task(
+        session,
+        a.project,
+        title="Boss fight",
+        # Markdown, as the app treats descriptions: formatting must RENDER
+        # (no literal ** in the PDF), paragraphs stay separate.
+        description="Balance the **encounter**.\n\n- Check the second phase"
+        "\n\n* [x] Scout the arena",
+        checklist=[
+            *checklist_items("Tune the HP", done=True),
+            *checklist_items("Write the dialogue"),
+        ],
+    )
+    root = await create_comment(
+        session, a.user, task=boss, content="Started **already**."
+    )
+    # A reply must render nested under its parent, not appended chronologically
+    # — even though it was created after the later root comment below.
+    loot = await create_task(session, a.project, title="Loot table")
+    later_root = await create_comment(
+        session, a.user, task=boss, content="Separate thread here."
+    )
+    await create_comment(
+        session,
+        a.user,
+        task=boss,
+        content="Replying to the first.",
+        parent_comment_id=root.id,
+    )
+    # An empty-content comment must not abort the compile.
+    await create_comment(session, a.user, task=boss, content="")
+    assert later_root.id
     resp = await _export(
         client,
         a,
-        "project",
-        ids=[a.project.id],
-        format="csv",
-        filters=json.dumps({"tasks": {"columns": ["priority"]}}),
+        "tasks",
+        format="pdf",
+        layout="detailed",
+        conditions=_chosen(boss, loot),
     )
-    _assert_export(resp, "csv", present=("Task,Priority,Status", "Task 0,Medium,To Do"))
+    text = _assert_export(
+        resp,
+        "pdf",
+        present=(
+            "Boss fight",
+            "Loot table",
+            "Balance the encounter",  # markdown RENDERS: words in, syntax out
+            "Check the second phase",  # the list item
+            "Scout the arena",  # a checklist in the description
+            "Tune the HP",
+            "Write the dialogue",  # checklist
+            "Started already",  # comment body
+            # Localized section labels (en locale).
+            "Description",
+            "Checklist",
+            "Comments",
+        ),
+    )
+    assert "**" not in text  # bold markers consumed, not printed
+    assert "[x]" not in text  # the task box draws as a box
+    assert len(_pdf_pages(resp)) == 2  # one page per task
+    # Threaded order: a reply renders directly under its parent, before the
+    # later root comment — not in flat creation order. (Compare on the
+    # space-packed text so kerning splits don't shift indices.)
+    packed = text.replace(" ", "")
+    assert (
+        packed.index("Startedalready")
+        < packed.index("Replyingtothefirst")
+        < packed.index("Separatethreadhere")
+    )
 
-
-async def test_detailed_task_export_names_each_task_page_by_its_group(
-    client: AsyncClient, acting_user, session
-):
-    a = await _actor_with_tasks(acting_user, session, count=1)
+    # Three tasks are four rows grouped, and the ceiling counts the rows.
+    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 3)
     resp = await _export(
-        client, a, "tasks", format="pdf", layout="detailed", group_by="priority"
+        client, a, "tasks", format="md", group_by="tag_ids", conditions=tagged
     )
-    assert resp.status_code == 200, resp.text
-    assert "Priority: Medium" in _pdf_pages(resp)[0]
+    assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
 
 
-async def test_task_export_refuses_a_field_that_does_not_group(
-    client: AsyncClient, acting_user, session
+async def test_a_large_export_is_a_job_only_its_creator_downloads(
+    client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):
-    a = await _actor_with_tasks(acting_user, session)
-    resp = await _export(client, a, "tasks", format="md", group_by="title")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_PARAMS"
-
-
-async def test_export_max_rows_bound(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
-    monkeypatch.setattr(export_limits, "EXPORT_MAX_ROWS", 1)
-    a = await _actor_with_tasks(acting_user, session, count=2)
-    resp = await _export(client, a, "tasks")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_TOO_LARGE"
-
-
-async def test_large_export_becomes_job(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
+    """Over the inline threshold an export becomes a job that persists the
+    selector only and refuses a download until it renders; one active job per
+    user here, so a second waits. Another member of the SAME guild sees
+    neither the job nor its download (RLS hides the row -> 404); a guild admin
+    sees it via the admin leg. The worker renders it in the default format
+    (pdf), off the media route, and leaves the creator an inbox entry pointing
+    at it. The job records the initiatives its artifact holds, and the
+    download asks for each one: one in the trash, one purged since the
+    render, one that keeps its content in and one the member was removed from
+    are not reached, and the file is refused."""
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
     monkeypatch.setattr(export_limits, "EXPORT_MAX_ACTIVE_JOBS_PER_USER", 1)
     a = await _actor_with_tasks(acting_user, session)
+    guild_id, initiative_id, user_id = a.guild.id, a.initiative.id, a.user.id
     resp = await _export(client, a, "tasks")
     assert resp.status_code == 202
     body = resp.json()
+    job_id = body["id"]
     assert body["status"] == DataJobStatus.queued.value
     assert body["source"] == "tasks"
     assert body["created_by"] == a.user.id
@@ -696,32 +787,15 @@ async def test_large_export_becomes_job(
     assert body["params"]["include_archived"] is False
 
     # Not rendered yet: download must refuse, not serve a partial artifact.
-    dl = await client.get(
-        a.g(f"/exports/jobs/{body['id']}/download"), headers=a.headers
-    )
+    dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
     assert dl.status_code == 409
     assert dl.json()["detail"] == "EXPORT_NOT_READY"
-
-    # One active job per user here: a second waits for the first.
     second = await _export(client, a, "tasks")
     assert second.status_code == 429
     assert second.json()["detail"] == "EXPORT_JOB_LIMIT_REACHED"
 
-
-async def test_jobs_are_own_row_isolated(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
-    """Another member of the SAME guild sees neither the job nor its download
-    (RLS hides the row -> 404); a guild admin sees it via the admin leg."""
-    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
-    a = await _actor_with_tasks(acting_user, session)
-    resp = await _export(client, a, "tasks")
-    assert resp.status_code == 202
-    job_id = resp.json()["id"]
-
     other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
-
     assert (await _job(client, a, job_id))["id"] == job_id
     for path in (f"/data-jobs/{job_id}", f"/exports/jobs/{job_id}/download"):
         denied = await client.get(a.g(path), headers=other.headers)
@@ -729,7 +803,6 @@ async def test_jobs_are_own_row_isolated(
     assert (
         await client.get(a.g(f"/data-jobs/{job_id}"), headers=admin.headers)
     ).status_code == 200
-
     # List views scope the same way.
     assert (await client.get(a.g("/data-jobs/"), headers=other.headers)).json() == []
     assert [
@@ -737,24 +810,28 @@ async def test_jobs_are_own_row_isolated(
         for j in (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
     ] == [job_id]
 
-
-async def test_an_export_is_served_while_its_initiatives_are_reached(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
-    """The job records the initiatives its artifact holds, and the download
-    asks for each one: one in the trash, one purged since the render and one
-    the member was removed from are not reached, and the file is refused."""
-    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
-    a = await _actor_with_tasks(acting_user, session)
-    guild_id, initiative_id, user_id = a.guild.id, a.initiative.id, a.user.id
-    job_id = (await _export(client, a, "tasks")).json()["id"]
     await _run_worker()
+    body = await _job(client, a, job_id)
+    assert body["status"] == DataJobStatus.done.value, body.get("error")
+    assert body["expires_at"] is not None
+    _assert_export(await _download(client, a, job_id), "pdf")
+    # And the artifact never lands in the uploads table / media route.
+    media = await client.get(
+        f"/uploads/{a.guild.id}/exports/{job_id}.pdf", headers=a.headers
+    )
+    assert media.status_code == 404
+    await drain_notices()
+    rows = await session.exec(
+        select(Notification).where(Notification.user_id == a.user.id)
+    )
+    export_notes = [n for n in rows if n.type == NotificationType.export_ready]
+    assert len(export_notes) == 1
+    assert export_notes[0].data["export_job_id"] == job_id
+    assert export_notes[0].data["community_id"] == a.guild.id
 
     await route_session_to_guild(session, guild_id)
     job = await session.get(DataJob, job_id)
     assert job.initiative_ids == [initiative_id]
-    await _download(client, a, job_id)
-
     initiative = await session.get(Initiative, initiative_id)
     initiative.deleted_at = datetime.now(UTC)
     session.add(initiative)
@@ -801,52 +878,31 @@ async def test_an_export_is_served_while_its_initiatives_are_reached(
     assert dl.json()["detail"] == "EXPORT_OUT_OF_REACH"
 
 
-async def test_worker_renders_job_and_download_succeeds(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """The queued job renders in the default format (pdf), downloads once it is
-    ``done``, stays off the media route, and leaves the creator an inbox entry
-    pointing at it — the recovery path when they navigated away mid-render."""
-    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
-    a = await _actor_with_tasks(acting_user, session)
-    resp = await _export(client, a, "tasks")
-    assert resp.status_code == 202
-    job_id = resp.json()["id"]
-
-    await _run_worker()
-
-    body = await _job(client, a, job_id)
-    assert body["status"] == DataJobStatus.done.value, body.get("error")
-    assert body["expires_at"] is not None
-    _assert_export(await _download(client, a, job_id), "pdf")
-
-    # And the artifact never lands in the uploads table / media route.
-    media = await client.get(
-        f"/uploads/{a.guild.id}/exports/{job_id}.pdf", headers=a.headers
-    )
-    assert media.status_code == 404
-
-    await drain_notices()
-    rows = await session.exec(
-        select(Notification).where(Notification.user_id == a.user.id)
-    )
-    export_notes = [n for n in rows if n.type == NotificationType.export_ready]
-    assert len(export_notes) == 1
-    assert export_notes[0].data["export_job_id"] == job_id
-    assert export_notes[0].data["community_id"] == a.guild.id
-
-
 # ---------------------------------------------------------------------------
 # Project exports
 # ---------------------------------------------------------------------------
 
+# What each report format carries beyond the task titles all of them render.
+_PROJECT_REPORTS: dict[str, tuple[str, ...]] = {
+    "pdf": (),
+    "csv": ("Task,Assignees,Due,Priority,Status",),
+    "xlsx": (),
+}
 
-async def test_inline_project_export_returns_envelope(
+
+async def test_a_project_exports_as_its_backup_or_its_report(
     client: AsyncClient, acting_user, session
 ):
-    """The engine-delivered project backup: same envelope the import endpoint
-    consumes, same filename convention as the retired route. An assignee is
-    named as the community names them, beside the handle an import matches."""
+    """The engine-delivered project backup: the envelope the import endpoint
+    consumes, an assignee named as the community names them beside the handle
+    an import matches. Selecting N projects exports one envelope per project
+    in a zip, and the per-project WRITE rule holds: a read-only project
+    anywhere in the selection fails the whole export instead of leaving a
+    silent gap. pdf/csv/xlsx render the report from the same adapter: the
+    unarchived tasks, under a report filename rather than the backup one.
+    Archiving the project stamps its tasks with the project's own time; the
+    report shows those, as the project's task list does, and still leaves out
+    a task archived on its own beforehand."""
     a = await _actor_with_tasks(acting_user, session)
     a.membership.display_name = "Ada Lovelace"
     session.add(a.membership)
@@ -862,51 +918,50 @@ async def test_inline_project_export_returns_envelope(
     assert tasks["Named"]["assignee_handles"] == [handle_of(a.user)]
     assert tasks["Named"]["assignee_names"] == ["Ada Lovelace"]
 
+    second = await create_project(session, a.initiative, a.user, name="Second Arc")
+    resp = await _export(
+        client, a, "project", ids=[a.project.id, second.id], format="json"
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/zip"
+    names = _zip_names(resp)
+    assert len(names) == 2
+    assert all(n.endswith(".initiative-project.json") for n in names)
+    assert {e["project"]["name"] for e in _zip_json(resp)} == {
+        a.project.name,
+        "Second Arc",
+    }
+    # The owner grant belongs to the other member, so the whole selection is
+    # refused (403), not a partial zip.
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    theirs = await create_project(session, a.initiative, b.user, name="Not Yours")
+    denied = await _export(
+        client, a, "project", ids=[a.project.id, theirs.id], format="json"
+    )
+    assert denied.status_code == 403
 
-# What each report format carries beyond the task titles all of them render.
-_PROJECT_REPORTS: dict[str, tuple[str, ...]] = {
-    "pdf": (),
-    "csv": ("Task,Assignees,Due,Priority,Status",),
-    "xlsx": (),
-}
-
-
-@pytest.mark.parametrize("fmt", list(_PROJECT_REPORTS))
-async def test_project_report_formats_render_the_live_tasks_only(
-    client: AsyncClient, acting_user, session, fmt
-):
-    """pdf/csv/xlsx render the project report from the same adapter that
-    produces the json backup: the unarchived tasks, under a report filename
-    rather than the backup one."""
-    a = await _actor_with_tasks(acting_user, session)
     await create_task(
         session, a.project, title="Old news", archived_at=datetime.now(UTC)
     )
-    resp = await _export(client, a, "project", ids=[a.project.id], format=fmt)
-    _assert_export(
-        resp,
-        fmt,
-        disposition_absent=(".initiative-project",),
-        present=("Task 0", "Task 1", *_PROJECT_REPORTS[fmt]),
-        absent=("Old news",),  # archived stays backup-only
-    )
+    for fmt, extra in _PROJECT_REPORTS.items():
+        resp = await _export(client, a, "project", ids=[a.project.id], format=fmt)
+        _assert_export(
+            resp,
+            fmt,
+            disposition_absent=(".initiative-project",),
+            present=("Task 0", "Task 1", *extra),
+            absent=("Old news",),  # archived stays backup-only
+        )
 
-
-async def test_an_archived_projects_report_carries_the_tasks_archived_with_it(
-    client: AsyncClient, acting_user, session
-):
-    """Archiving the project stamps its tasks with the project's own time; the
-    report shows those, as the project's task list does, and still leaves out
-    a task archived on its own beforehand."""
-    a = await _actor_with_tasks(acting_user, session)
-    await create_task(
-        session, a.project, title="Old news", archived_at=datetime.now(UTC)
-    )
     archived = await client.post(
         a.g(f"/archive/project/{a.project.id}"), headers=a.headers
     )
     assert archived.status_code == 200
-
     resp = await _export(client, a, "project", ids=[a.project.id], format="csv")
     _assert_export(
         resp,
@@ -929,9 +984,10 @@ _SHEET_CONTENT = {
             "id": "s1",
             "name": "Q3",
             "dimensions": {"rows": 2, "cols": 2},
-            # "=SUM(...)" is the author's own formula and first-class content;
-            # "+not-a-formula" is a plain string that happens to open with a
-            # trigger character, and the app exports it as the text it is.
+            # "=SUM(...)" is the author's own formula: a live formula in xlsx,
+            # the value it shows in CSV. "+not-a-formula" is a plain string
+            # that happens to open with a trigger character, and the app
+            # exports it as the text it is.
             "cells": {
                 "0:0": "Item",
                 "0:1": "=SUM(B2:B9)",
@@ -1010,72 +1066,6 @@ _TYPE_EXPORTS: dict[str, dict[str, Any]] = {
 }
 
 
-@pytest.mark.parametrize("kind", list(_TYPE_EXPORTS))
-async def test_each_file_type_exports_its_own_payload(
-    client: AsyncClient, acting_user, session, kind
-):
-    """Every file type exports in the format that carries its content: the
-    generic envelope for editor state and whiteboard scenes, markdown for a
-    smart link's URL."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    doc = await _file(session, a, kind)
-    row = dict(_TYPE_EXPORTS[kind])
-    fmt = row.pop("fmt")
-    resp = await _export(client, a, "file", ids=[doc.id], format=fmt)
-    _assert_export(resp, fmt, subject=doc, **row)
-
-
-@pytest.mark.parametrize(
-    "kind,fmt",
-    [
-        ("lexical", "csv"),
-        ("excalidraw", "md"),
-        ("url", "xlsx"),
-        ("url", "pdf"),
-    ],
-)
-async def test_file_export_refuses_a_format_its_type_cannot_render(
-    client: AsyncClient, acting_user, session, kind, fmt
-):
-    """A format outside the type's own set is an immediate 400 — no job row, no
-    partial render."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    doc = await _file(session, a, kind)
-    resp = await _export(client, a, "file", ids=[doc.id], format=fmt)
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_FORMAT"
-
-
-async def test_smart_link_exports_the_importable_file_envelope(
-    client: AsyncClient, acting_user, session
-):
-    """Smart links export the generic file envelope (like spreadsheets), so
-    an initiative/guild backup can carry them importably — md stays for the
-    human-readable form."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    link = await _file(session, a, "url")
-    resp = await _export(client, a, "file", ids=[link.id], format="json")
-    assert json.loads(_assert_export(resp, "json")) == {
-        "type": "initiative-file",
-        "schema_version": 1,
-        "file_type": "url",
-        "name": "Design doc",
-        "content": {"url": "https://example.com/spec"},
-        "tags": [],
-        "properties": [],
-        # Where it was taken, so an import can tell whether an id in it still
-        # names the same thing.
-        "source_instance_url": settings.APP_URL,
-        "source_guild_id": a.guild.id,
-    }
-
-
 def _rich_content(guild_id: int) -> dict:
     """A lexical tree with a heading, bold text and a same-guild image."""
     return {
@@ -1126,56 +1116,6 @@ _LEXICAL_RENDERS: dict[str, dict[str, Any]] = {
 }
 
 
-@pytest.mark.parametrize("fmt", list(_LEXICAL_RENDERS))
-async def test_lexical_file_renders_to_every_prose_format(
-    client: AsyncClient, acting_user, session, fmt
-):
-    """One tree walk feeds md, pdf and docx, and a referenced same-guild image
-    rides along — bundled beside the markdown, embedded in the others."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    get_guild_storage(a.guild.id).write("att-1.png", _png(), content_type="image/png")
-    doc = await create_file(
-        session,
-        a.initiative,
-        a.user,
-        name="Rich Notes",
-        content=_rich_content(a.guild.id),
-    )
-    resp = await _export(client, a, "file", ids=[doc.id], format=fmt)
-    _assert_export(resp, fmt, **_LEXICAL_RENDERS[fmt])
-
-
-async def test_file_export_lexical_md_plain_without_assets(
-    client: AsyncClient, acting_user, session
-):
-    """Nothing to bundle, so the markdown downloads as itself rather than a
-    zip."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    doc = await create_file(
-        session,
-        a.initiative,
-        a.user,
-        name="Plain",
-        content={
-            "root": {
-                "type": "root",
-                "children": [
-                    {
-                        "type": "paragraph",
-                        "children": [{"type": "text", "text": "no images here"}],
-                    }
-                ],
-            }
-        },
-    )
-    resp = await _export(client, a, "file", ids=[doc.id], format="md")
-    _assert_export(resp, "md", present=("no images here",))
-
-
 def _workbook_keeps_the_grid_typed(resp: Response, subject: Any) -> None:
     """Sheet name, styling, formulas, literal strings, numbers and frozen panes
     each land as themselves."""
@@ -1204,7 +1144,7 @@ def _envelope_round_trips_the_snapshot(resp: Response, subject: Any) -> None:
 _SHEET_RENDERS: dict[str, dict[str, Any]] = {
     "csv": {
         "present": (
-            "Item,=SUM(B2:B9)",  # own formulas survive
+            "Item,42",  # a formula as the value it shows
             "'+not-a-formula",  # a plain string stays a string
         )
     },
@@ -1213,30 +1153,60 @@ _SHEET_RENDERS: dict[str, dict[str, Any]] = {
 }
 
 
-@pytest.mark.parametrize("fmt", list(_SHEET_RENDERS))
-async def test_spreadsheet_file_renders_to_every_grid_format(
-    client: AsyncClient, acting_user, session, fmt
-):
-    """A spreadsheet exports as flat text, as a live workbook, and as the
-    snapshot an import reads back."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    doc = await _file(session, a, "sheet")
-    resp = await _export(client, a, "file", ids=[doc.id], format=fmt)
-    _assert_export(resp, fmt, subject=doc, **_SHEET_RENDERS[fmt])
-
-
-async def test_file_export_spreadsheet_survives_corrupt_snapshot(
+async def test_each_file_type_exports_in_the_formats_it_offers(
     client: AsyncClient, acting_user, session
 ):
-    """One bad snapshot entry is skipped rather than failing the render:
-    malformed cell keys are dropped, and 3-char / garbage hex colors are
-    expanded / ignored."""
+    """Every file type exports in the format that carries its content: the
+    generic envelope for editor state, whiteboard scenes and smart links
+    (importable, beside markdown for a link's human-readable form), and a
+    format outside the type's own set is an immediate 400 — no job row, no
+    partial render. A spreadsheet exports as flat text, as a live workbook
+    and as the snapshot an import reads back, one bad snapshot entry skipped
+    rather than failing the render. One tree walk feeds md, pdf and docx, and
+    a referenced same-guild image rides along — bundled beside the markdown,
+    embedded in the others; with nothing to bundle the markdown downloads as
+    itself. Backups must not shed metadata: the envelope carries tags by name
+    and custom properties in the shared flat encoding."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    doc = await create_file(
+    files = {kind: await _file(session, a, kind) for kind in _FILE_KINDS}
+
+    for kind, row in _TYPE_EXPORTS.items():
+        row = dict(row)
+        fmt = row.pop("fmt")
+        resp = await _export(client, a, "file", ids=[files[kind].id], format=fmt)
+        _assert_export(resp, fmt, subject=files[kind], **row)
+    for kind, fmt in (
+        ("lexical", "csv"),
+        ("excalidraw", "md"),
+        ("url", "xlsx"),
+        ("url", "pdf"),
+    ):
+        resp = await _export(client, a, "file", ids=[files[kind].id], format=fmt)
+        assert (resp.status_code, resp.json()["detail"]) == (
+            400,
+            "EXPORT_INVALID_FORMAT",
+        ), (kind, fmt)
+    resp = await _export(client, a, "file", ids=[files["url"].id], format="json")
+    assert json.loads(_assert_export(resp, "json")) == {
+        "type": "initiative-file",
+        "schema_version": 1,
+        "file_type": "url",
+        "name": "Design doc",
+        "content": {"url": "https://example.com/spec"},
+        "tags": [],
+        "properties": [],
+        # Where it was taken, so an import can tell whether an id in it still
+        # names the same thing.
+        "source_instance_url": settings.APP_URL,
+        "source_guild_id": a.guild.id,
+    }
+
+    for fmt, row in _SHEET_RENDERS.items():
+        resp = await _export(client, a, "file", ids=[files["sheet"].id], format=fmt)
+        _assert_export(resp, fmt, subject=files["sheet"], **row)
+    odd = await create_file(
         session,
         a.initiative,
         a.user,
@@ -1258,19 +1228,67 @@ async def test_file_export_spreadsheet_survives_corrupt_snapshot(
             ],
         },
     )
-    resp = await _export(client, a, "file", ids=[doc.id], format="xlsx")
+    resp = await _export(client, a, "file", ids=[odd.id], format="xlsx")
     _assert_export(resp, "xlsx")
     sheet = _sheet(resp)
     assert sheet.cell(row=1, column=1).value == "ok"
     # #fff shorthand expanded to a valid ARGB white fill.
     assert sheet.cell(row=1, column=1).fill.start_color.rgb == "FFFFFFFF"
 
+    get_guild_storage(a.guild.id).write("att-1.png", _png(), content_type="image/png")
+    rich = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="Rich Notes",
+        content=_rich_content(a.guild.id),
+    )
+    for fmt, row in _LEXICAL_RENDERS.items():
+        resp = await _export(client, a, "file", ids=[rich.id], format=fmt)
+        _assert_export(resp, fmt, **row)
+    plain = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="Plain",
+        content={
+            "root": {
+                "type": "root",
+                "children": [
+                    {
+                        "type": "paragraph",
+                        "children": [{"type": "text", "text": "no images here"}],
+                    }
+                ],
+            }
+        },
+    )
+    resp = await _export(client, a, "file", ids=[plain.id], format="md")
+    _assert_export(resp, "md", present=("no images here",))
 
-async def test_file_export_file_passthrough(
+    tag = await create_tag(session, a.guild, name="worldbuilding")
+    await assign_tag(session, files["lexical"], tag)
+    await session.commit()
+    definition = await create_property_definition(session, a.initiative, name="Status")
+    await create_property_value(
+        session, files["lexical"], definition, value_text="Draft"
+    )
+    resp = await _export(client, a, "file", ids=[files["lexical"].id], format="json")
+    envelope = json.loads(_assert_export(resp, "json"))
+    assert envelope["tags"] == ["worldbuilding"]
+    assert envelope["properties"] == [
+        {"property_name": "Status", "property_type": "text", "value_text": "Draft"}
+    ]
+
+
+async def test_an_uploaded_file_exports_as_its_stored_bytes(
     client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):
     """Uploaded files export the stored blob unconverted under the original
-    name — inline and through the job path (job-id-prefixed artifact key)."""
+    name — inline and through the job path (job-id-prefixed artifact key).
+    Two exports of a same-named file each get their own artifact: the job id
+    is in the storage basename (the directory a nested key would add is
+    stripped by both backends), so the refs stay distinct."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -1284,7 +1302,6 @@ async def test_file_export_file_passthrough(
         payload=payload,
         content_type="application/pdf",
     )
-
     resp = await _export(client, a, "file", ids=[file_doc.id], format="file")
     assert resp.status_code == 200
     assert resp.content == payload
@@ -1292,34 +1309,26 @@ async def test_file_export_file_passthrough(
     # Spaces force the RFC 5987 form — the original name survives, escaped.
     assert "Q3%20Report%20Final.pdf" in resp.headers["content-disposition"]
 
-    # Job path: the original filename survives via the job-id-prefixed key.
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", -1)
-    queued = await _export(client, a, "file", ids=[file_doc.id], format="file")
-    assert queued.status_code == 202
-    job_id = queued.json()["id"]
 
+    async def queue_export(doc) -> int:
+        resp = await _export(client, a, "file", ids=[doc.id], format="file")
+        assert resp.status_code == 202
+        return resp.json()["id"]
+
+    job_id = await queue_export(file_doc)
     await _run_worker()
-
     dl = await _download(client, a, job_id)
     assert dl.content == payload
     assert "Q3%20Report%20Final.pdf" in dl.headers["content-disposition"]
-    # The stored object carries the job id in its basename, so it can't
-    # collide with another job exporting a same-named file (both backends
-    # flatten a key to its basename, dropping any directory).
     job = await session.get(DataJob, job_id)
     assert job.file_ref == f"exports/{job_id}-Q3 Report Final.pdf"
 
-
-async def test_passthrough_exports_do_not_collide_by_filename(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Two members exporting a same-named file each get their own artifact: the
-    job id is in the storage basename (the directory a nested key would add is
-    stripped by both backends), so the refs stay distinct."""
-    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", -1)
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    async def queue_export(blob_key, blob_bytes):
+    jobs = []
+    for blob_key, blob_bytes in (
+        ("src-a.pdf", b"AAAA-first-member"),
+        ("src-b.pdf", b"BBBB-second-member"),
+    ):
         doc = await _uploaded_file(
             session,
             a,
@@ -1329,46 +1338,77 @@ async def test_passthrough_exports_do_not_collide_by_filename(
             payload=blob_bytes,
             content_type="application/pdf",
         )
-        resp = await _export(client, a, "file", ids=[doc.id], format="file")
-        assert resp.status_code == 202
-        return resp.json()["id"]
-
-    job_a = await queue_export("src-a.pdf", b"AAAA-first-member")
-    job_b = await queue_export("src-b.pdf", b"BBBB-second-member")
-
+        jobs.append(await queue_export(doc))
     await _run_worker()
-
-    row_a = await session.get(DataJob, job_a)
-    row_b = await session.get(DataJob, job_b)
+    row_a = await session.get(DataJob, jobs[0])
+    row_b = await session.get(DataJob, jobs[1])
     assert row_a.file_ref != row_b.file_ref
-
-    dl_a = await _download(client, a, job_a)
-    dl_b = await _download(client, a, job_b)
-    assert dl_a.content == b"AAAA-first-member"  # not overwritten by job_b
-    assert dl_b.content == b"BBBB-second-member"
+    assert (await _download(client, a, jobs[0])).content == b"AAAA-first-member"
+    assert (await _download(client, a, jobs[1])).content == b"BBBB-second-member"
 
 
-async def test_file_envelope_carries_tags_and_properties(
+async def test_a_selection_of_files_exports_as_one_zip(
     client: AsyncClient, acting_user, session
 ):
-    """Backups must not shed metadata: the file envelope includes tags by
-    name and custom properties in the shared flat encoding."""
+    """Selecting N files exports one artifact per file in the requested
+    format, packaged as a single zip download — each entry under its own name
+    (colliding titles deduped, not overwritten). The requested format must be
+    valid for EVERY selected file's type (a whiteboard can't render pdf),
+    per-item authorization still holds (an out-of-initiative file 404s the
+    whole selection), and the selection's size is bounded."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    doc = await _file(session, a, "lexical")
-    tag = await create_tag(session, a.guild, name="worldbuilding")
-    await assign_tag(session, doc, tag)
-    await session.commit()
-    definition = await create_property_definition(session, a.initiative, name="Status")
-    await create_property_value(session, doc, definition, value_text="Draft")
+    native = await create_file(session, a.initiative, a.user, name="Session Notes")
+    sheet = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="Budget",
+        file_type=FileType.sheet,
+        content={
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [{"id": "s1", "name": "Sheet1", "cells": {"0:0": "x"}}],
+        },
+    )
+    twin = await create_file(session, a.initiative, a.user, name="Session Notes")
+    resp = await _export(
+        client,
+        a,
+        "file",
+        ids=[native.id, sheet.id, twin.id],
+        format="json",
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/zip"
+    assert 'filename="file-' in resp.headers["content-disposition"]
+    assert resp.headers["content-disposition"].endswith('.zip"')
+    names = _zip_names(resp)
+    assert len(names) == 3
+    assert all(n.endswith(".json") for n in names)
+    # The twin "Session Notes" title is numbered rather than overwritten.
+    assert len(set(names)) == 3
+    assert sum(" (2)." in n for n in names) == 1
+    envelopes = _zip_json(resp)
+    assert all(e["type"] == "initiative-file" for e in envelopes)
+    assert {e["file_type"] for e in envelopes} == {"lexical", "sheet"}
+    assert {e["name"] for e in envelopes} == {"Session Notes", "Budget"}
 
-    resp = await _export(client, a, "file", ids=[doc.id], format="json")
-    envelope = json.loads(_assert_export(resp, "json"))
-    assert envelope["tags"] == ["worldbuilding"]
-    assert envelope["properties"] == [
-        {"property_name": "Status", "property_type": "text", "value_text": "Draft"}
-    ]
+    board = await _file(session, a, "excalidraw")
+    ids = [native.id, board.id]
+    resp = await _export(client, a, "file", ids=ids, format="pdf")
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "EXPORT_INVALID_FORMAT"
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    denied = await _export(
+        client, a, "file", headers=outsider.headers, ids=ids, format="json"
+    )
+    assert denied.status_code == 404
+
+    resp = await _export(client, a, "file", ids=list(range(1, 103)), format="json")
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "EXPORT_INVALID_PARAMS"
 
 
 # ---------------------------------------------------------------------------
@@ -1381,56 +1421,16 @@ class _BrokenStorage:
         raise RuntimeError("storage down")
 
 
-@pytest.mark.parametrize("storage_fails", [False, True], ids=["deletes", "raises"])
-async def test_gc_expires_the_job_row_and_releases_its_artifact(
-    acting_user, session, monkeypatch, storage_fails
-):
-    """Past its expiry, GC drops the artifact and moves the row to ``expired``
-    with no file_ref, in a community that is not active as in any other.
-    A storage backend that raises on delete reaches the same row state, with
-    the failure logged, so the pass still completes."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    storage = get_guild_storage(a.guild.id)
-    key = "exports/424242.pdf"
-    storage.write(key, b"%PDF-fake", content_type="application/pdf")
-    job = await create_export_job(
-        session,
-        a.guild,
-        a.user,
-        status=DataJobStatus.done,
-        file_ref=key,
-        expires_at=datetime.now(UTC) - timedelta(hours=1),
-    )
-    guild = await session.get(Guild, a.guild.id)
-    guild.status = CommunityStatus.suspended.value
-    session.add(guild)
-    await session.commit()
-
-    if storage_fails:
-        monkeypatch.setattr(
-            storage_module, "get_guild_storage", lambda gid: _BrokenStorage()
-        )
-
-    await each_guild([(Scope.PROVISIONED, data_jobs.expire_files)], name="t")
-
-    if not storage_fails:
-        assert storage.open_readable(key) is None
-
-    session.expunge_all()
-    await route_session_to_guild(session, a.guild.id)
-    refreshed = await session.get(DataJob, job.id)
-    assert refreshed.status == DataJobStatus.expired.value
-    assert refreshed.file_ref is None
-
-
-async def test_an_artifact_past_its_expiry_is_not_served(
-    client: AsyncClient, acting_user, session
+async def test_an_export_past_its_expiry_is_refused_and_swept(
+    client: AsyncClient, acting_user, session, monkeypatch
 ):
     """Past ``expires_at`` a finished export is refused with 410 and reads as
     ``expired`` — before GC has swept it as well as after. So is one rendered
-    before the job recorded the initiatives it holds."""
+    before the job recorded the initiatives it holds. GC drops the artifact
+    and moves the row to ``expired`` with no file_ref, in a community that is
+    not active as in any other; a storage backend that raises on delete
+    reaches the same row state, with the failure logged, so the pass still
+    completes."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -1461,7 +1461,6 @@ async def test_an_artifact_past_its_expiry_is_not_served(
         file_ref=key,
         expires_at=now + timedelta(days=1),
     )
-
     for job in (due, swept, unrecorded):
         dl = await client.get(
             a.g(f"/exports/jobs/{job.id}/download"), headers=a.headers
@@ -1473,33 +1472,43 @@ async def test_an_artifact_past_its_expiry_is_not_served(
             DataJobStatus.expired.value
         )
 
-
-# ---------------------------------------------------------------------------
-# The initiative gate
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("tool", list(Tool), ids=lambda tool: tool.value)
-async def test_export_of_content_outside_the_callers_initiative_is_not_found(
-    client: AsyncClient, acting_user, session, tool
-):
-    """The initiative gate, source by source: a member of the same guild who is
-    not in the initiative gets 404 (RLS hides the row), exactly like the rest
-    of the initiative boundary. Every tool, from the registry."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    await enable_all_tools(session, a.initiative)
-    entity = await create_tool_entity(session, tool, a.initiative, a.user)
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-    resp = await _export(
-        client,
-        a,
-        tool.value,
-        headers=outsider.headers,
-        ids=[entity.id],
-        format="json",
+    guild = await session.get(Guild, a.guild.id)
+    guild.status = CommunityStatus.suspended.value
+    session.add(guild)
+    await session.commit()
+    sweep = [(Scope.PROVISIONED, data_jobs.expire_files)]
+    raised_on = await create_export_job(
+        session,
+        a.guild,
+        a.user,
+        status=DataJobStatus.done,
+        file_ref="exports/434343.pdf",
+        expires_at=now - timedelta(hours=1),
     )
-    assert resp.status_code == 404
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            storage_module, "get_guild_storage", lambda gid: _BrokenStorage()
+        )
+        await each_guild(sweep, name="t")
+    gc_key = "exports/424242.pdf"
+    storage.write(gc_key, b"%PDF-fake", content_type="application/pdf")
+    deleted = await create_export_job(
+        session,
+        a.guild,
+        a.user,
+        status=DataJobStatus.done,
+        file_ref=gc_key,
+        expires_at=now - timedelta(hours=1),
+    )
+    await each_guild(sweep, name="t")
+    assert storage.open_readable(gc_key) is None
+
+    session.expunge_all()
+    await route_session_to_guild(session, a.guild.id)
+    for job in (raised_on, deleted):
+        refreshed = await session.get(DataJob, job.id)
+        assert refreshed.status == DataJobStatus.expired.value, job.file_ref
+        assert refreshed.file_ref is None
 
 
 # ---------------------------------------------------------------------------
@@ -1507,55 +1516,71 @@ async def test_export_of_content_outside_the_callers_initiative_is_not_found(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("tool", list(Tool), ids=lambda tool: tool.value)
 async def test_exporting_a_tool_takes_the_rung_that_may_delete_it(
-    client: AsyncClient, acting_user, session, tool
+    client: AsyncClient, acting_user, session
 ):
-    """An export hands the whole thing over, so it is for whoever may delete
-    it: its owner, and anyone with full access to it — the community's admin,
-    an initiative role that overrides sharing. Somebody it is shared with to
-    edit may read and change it, and still may not take a copy away. Every
-    tool, from the registry."""
+    """Every tool, from the registry. The initiative gate first: a member of
+    the same guild who is not in the initiative gets 404 (RLS hides the row),
+    exactly like the rest of the initiative boundary. An export hands the
+    whole thing over, so it is for whoever may delete it: its owner, and
+    anyone with full access to it — the community's admin. Somebody it is
+    shared with to edit may read and change it, and still may not take a copy
+    away. An initiative that keeps its content in exports nothing on its own,
+    for anyone; its backup still takes it."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     await enable_all_tools(session, a.initiative)
-    entity = await create_tool_entity(session, tool, a.initiative, a.user)
     editor = await acting_user(
         guild_role=CommunityRole.member,
         guild=a.guild,
         initiative=a.initiative,
         initiative_role="member",
     )
-    await create_resource_grant(
-        session, entity, user=editor.user, level=ResourceAccessLevel.write
-    )
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
-    source = tool.value
-    params = {"ids": [entity.id], "format": "json"}
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    entities = {}
+    for tool in Tool:
+        entity = await create_tool_entity(session, tool, a.initiative, a.user)
+        await create_resource_grant(
+            session, entity, user=editor.user, level=ResourceAccessLevel.write
+        )
+        entities[tool] = entity
 
-    refused = await _export(client, a, source, headers=editor.headers, **params)
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "EXPORT_OWNER_REQUIRED"
-    for who in (a, admin):
-        resp = await _export(client, a, source, headers=who.headers, **params)
-        assert resp.status_code == 200, (who.user.id, resp.text)
+    offenders = []
+    for tool, entity in entities.items():
+        params = {"ids": [entity.id], "format": "json"}
+        for who, status, detail in (
+            (outsider, 404, None),
+            (editor, 403, "EXPORT_OWNER_REQUIRED"),
+            (a, 200, None),
+            (admin, 200, None),
+        ):
+            resp = await _export(client, a, tool.value, headers=who.headers, **params)
+            if resp.status_code != status or (
+                detail is not None and resp.json()["detail"] != detail
+            ):
+                offenders.append((tool.value, who.user.id, resp.status_code, resp.text))
+    assert not offenders, offenders
 
-    # An initiative that keeps its content in exports nothing on its own, for
-    # anyone; its backup still takes it.
     kept = await client.patch(
         a.g(f"/initiatives/{a.initiative.id}"),
         headers=a.headers,
         json={"keep_content_in": True},
     )
     assert kept.json()["keep_content_in"] is True, kept.text
-    read = await client.get(
-        a.g(f"/{tool.route_segment}/{entity.id}"), headers=a.headers
-    )
-    assert read.json()["can"]["export"] is False
-    for who in (a, admin):
-        resp = await _export(client, a, source, headers=who.headers, **params)
-        assert resp.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN", resp.text
+    for tool, entity in entities.items():
+        read = await client.get(
+            a.g(f"/{tool.route_segment}/{entity.id}"), headers=a.headers
+        )
+        if read.json()["can"]["export"] is not False:
+            offenders.append((tool.value, "can.export", read.text))
+        params = {"ids": [entity.id], "format": "json"}
+        for who in (a, admin):
+            resp = await _export(client, a, tool.value, headers=who.headers, **params)
+            if resp.json().get("detail") != "INITIATIVE_CONTENT_KEPT_IN":
+                offenders.append((tool.value, who.user.id, resp.text))
+    assert not offenders, offenders
     backup = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     await _run_worker()
     done = await _job(client, a, backup.json()["id"])
@@ -1663,12 +1688,19 @@ MINIMAL_PDF = (
 
 
 async def test_a_wiki_exports_as_one_document_with_its_filed_files(
-    client: AsyncClient, acting_user, session
+    client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):
     """A wiki reads as one document — each published page under a heading at
     its depth, parents before children, drafts left out — and the files
     filed in it that the exporter could export on their own ride beside it
-    under ``files/``, in the format their type allows."""
+    under ``files/``, in the format their type allows. Its importable file
+    carries them inside the wiki's envelope, each with where it is filed, and
+    an upload's bytes beside it under ``assets/``; in a backup the upload
+    crosses as ``attach_to`` naming the wiki's entry and the page it sits
+    under, so a restore files it there again. A selection of wikis is one
+    envelope each in a zip (a single contact stays a plain file), and over
+    the inline threshold the worker renders and stores the zip, the download
+    carrying the bundle name."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -1697,24 +1729,11 @@ async def test_a_wiki_exports_as_one_document_with_its_filed_files(
     with zipfile.ZipFile(io.BytesIO(docx_zip.read(wiki_docx))) as package:
         body = package.read("word/document.xml").decode()
     assert body.count('w:type="page"') == 1
-
     pdf_zip = _zip(await _export(client, a, "wiki", ids=[wiki.id], format="pdf"))
     [wiki_pdf] = [n for n in pdf_zip.namelist() if n.endswith(".pdf") and "/" not in n]
     pages = PdfReader(io.BytesIO(pdf_zip.read(wiki_pdf))).pages
     assert len(pages) >= 2
     assert "Combat" not in pages[0].extract_text()
-
-
-async def test_a_wikis_importable_file_carries_its_filed_files(
-    client: AsyncClient, acting_user, session
-):
-    """The importable file carries the filed files inside the wiki's
-    envelope, each with where it is filed, and an upload's bytes beside it
-    under ``assets/``."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    wiki = await _wiki_with_filed_files(session, a, acting_user)
 
     resp = await _export(client, a, "wiki", ids=[wiki.id], format="json")
     assert resp.status_code == 200, resp.text
@@ -1731,340 +1750,46 @@ async def test_a_wikis_importable_file_carries_its_filed_files(
     assert by_name["Handout"]["upload"]["storage_key"] == "handout-key.pdf"
     assert by_name["Session notes"]["envelope"]["type"] == "initiative-file"
 
-
-async def _set_locale(session, user, locale):
-    """Persist a locale on the creator so the request (and the worker replay)
-    re-load it — the export content localizes to the creator, not the
-    request's Accept-Language."""
-    db_user = await session.get(type(user), user.id)
-    db_user.locale = locale
-    session.add(db_user)
-    await session.commit()
-
-
-async def test_task_export_localizes_report_content(
-    client: AsyncClient, acting_user, session
-):
-    """The generated report chrome (column headers, title, summary line)
-    localizes to the creator's locale — not just the surrounding UI."""
-    a = await _actor_with_tasks(acting_user, session, count=1)
-    await _set_locale(session, a.user, "es")
-
-    # Spanish headers, not "Task,Assignees,...".
-    _assert_export(
-        await _export(client, a, "tasks", format="csv"),
-        "csv",
-        present=("Tarea,Asignados,Vence,Prioridad,Estado",),
-    )
-    _assert_export(
-        await _export(client, a, "tasks", format="md"),
-        "md",
-        present=(
-            "# Tareas",  # localized title
-            "\n1 tarea\n",  # localized, singular plural form
-        ),
-    )
-
-
-async def test_task_detailed_pdf_is_one_page_per_task_with_full_detail(
-    client: AsyncClient, acting_user, session
-):
-    """layout=detailed renders a one-task-per-page PDF carrying each task's
-    description, checklist and comments — not the tabular line-per-task list."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    t1 = await create_task(
-        session,
-        a.project,
-        title="Boss fight",
-        # Markdown, as the app treats descriptions: formatting must RENDER
-        # (no literal ** in the PDF), paragraphs stay separate.
-        description="Balance the **encounter**.\n\n- Check the second phase"
-        "\n\n* [x] Scout the arena",
-        checklist=[
-            *checklist_items("Tune the HP", done=True),
-            *checklist_items("Write the dialogue"),
-        ],
-    )
-    root = await create_comment(
-        session, a.user, task=t1, content="Started **already**."
-    )
-    # A reply must render nested under its parent, not appended chronologically
-    # — even though it was created after the later root comment below.
-    await create_task(session, a.project, title="Loot table")
-    later_root = await create_comment(
-        session, a.user, task=t1, content="Separate thread here."
-    )
-    await create_comment(
-        session,
-        a.user,
-        task=t1,
-        content="Replying to the first.",
-        parent_comment_id=root.id,
-    )
-    # An empty-content comment must not abort the compile.
-    await create_comment(session, a.user, task=t1, content="")
-    assert later_root.id
-
-    resp = await _export(client, a, "tasks", format="pdf", layout="detailed")
-    text = _assert_export(
-        resp,
-        "pdf",
-        present=(
-            "Boss fight",
-            "Loot table",
-            "Balance the encounter",  # markdown RENDERS: words in, syntax out
-            "Check the second phase",  # the list item
-            "Scout the arena",  # a checklist in the description
-            "Tune the HP",
-            "Write the dialogue",  # checklist
-            "Started already",  # comment body
-            # Localized section labels (en locale).
-            "Description",
-            "Checklist",
-            "Comments",
-        ),
-    )
-    assert "**" not in text  # bold markers consumed, not printed
-    assert "[x]" not in text  # the task box draws as a box
-    assert len(_pdf_pages(resp)) == 2  # one page per task
-    # Threaded order: a reply renders directly under its parent, before the
-    # later root comment — not in flat creation order. (Compare on the
-    # space-packed text so kerning splits don't shift indices.)
-    packed = text.replace(" ", "")
-    assert (
-        packed.index("Startedalready")
-        < packed.index("Replyingtothefirst")
-        < packed.index("Separatethreadhere")
-    )
-
-
-async def test_detailed_layout_ignored_for_non_pdf_formats(
-    client: AsyncClient, acting_user, session
-):
-    """layout=detailed only applies to PDF; csv falls through to the table."""
-    a = await _actor_with_tasks(acting_user, session, count=1)
-    resp = await _export(client, a, "tasks", format="csv", layout="detailed")
-    _assert_export(resp, "csv", present=(_TASK_COLUMNS,))
-
-
-async def test_pdf_export_carries_guild_brand_header(
-    client: AsyncClient, acting_user, session
-):
-    """Every PDF report shows the guild's name (and icon when set) in a running
-    header — read from the guild's stored icon and staged into the render."""
-    a = await _actor_with_tasks(acting_user, session, count=1)
-    guild = await session.get(Guild, a.guild.id)
-    guild.name = "Ravenloft Chronicle"
-    session.add(guild)
-    icon = _png()
-    session.add(
-        GuildImage(
-            guild_id=a.guild.id,
-            variant=GuildImageVariant.icon.value,
-            sha256=hashlib.sha256(icon).hexdigest(),
-            content_type="image/png",
-            byte_size=len(icon),
-            data=icon,
-        )
-    )
-    await session.commit()
-
-    resp = await _export(client, a, "tasks", format="pdf")
-    # The brand header, with the icon staged alongside it.
-    _assert_export(resp, "pdf", present=("Ravenloft Chronicle",))
-
-
-async def test_detailed_pdf_page_count_is_localized(
-    client: AsyncClient, acting_user, session
-):
-    """A multi-page report's footer page count follows the creator's locale —
-    "1 von 2" for a German user, not "1 of 2"."""
-    a = await _actor_with_tasks(acting_user, session, count=2)
-    await _set_locale(session, a.user, "de")
-
-    resp = await _export(client, a, "tasks", format="pdf", layout="detailed")
-    _assert_export(resp, "pdf", present=("1 von 2", "2 von 2"), absent=("1 of 2",))
-    assert len(_pdf_pages(resp)) == 2
-
-
-# ---------------------------------------------------------------------------
-# Bulk selections
-# ---------------------------------------------------------------------------
-
-
-async def test_bulk_file_selection_exports_as_zip(
-    client: AsyncClient, acting_user, session
-):
-    """Selecting N files exports one artifact per file in the requested
-    format, packaged as a single zip download — each entry under its own name
-    (colliding titles deduped, not overwritten)."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    native = await create_file(session, a.initiative, a.user, name="Session Notes")
-    sheet = await create_file(
-        session,
-        a.initiative,
-        a.user,
-        name="Budget",
-        file_type=FileType.sheet,
-        content={
-            "schema_version": 3,
-            "kind": "spreadsheet",
-            "sheets": [{"id": "s1", "name": "Sheet1", "cells": {"0:0": "x"}}],
-        },
-    )
-    twin = await create_file(session, a.initiative, a.user, name="Session Notes")
-
     resp = await _export(
-        client,
-        a,
-        "file",
-        ids=[native.id, sheet.id, twin.id],
-        format="json",
+        client, a, "initiative", initiative_id=a.initiative.id, include_uploads=True
     )
-    assert resp.status_code == 200
-    assert resp.headers["content-type"] == "application/zip"
-    assert 'filename="file-' in resp.headers["content-disposition"]
-    assert resp.headers["content-disposition"].endswith('.zip"')
+    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
+    manifest = json.loads(archive.read("manifest.json"))
+    wiki_entry = next(e for e in manifest["entries"] if e["type"] == "initiative-wiki")
+    (entry,) = [e for e in manifest["entries"] if e["type"] == "file"]
+    assert entry["attach_to"] == {
+        "kind": "wiki",
+        "ref": wiki_entry["path"],
+        "page": "rules",
+    }
 
-    names = _zip_names(resp)
-    assert len(names) == 3
-    assert all(n.endswith(".json") for n in names)
-    # The twin "Session Notes" title is numbered rather than overwritten.
-    assert len(set(names)) == 3
-    assert sum(" (2)." in n for n in names) == 1
-    envelopes = _zip_json(resp)
-    assert all(e["type"] == "initiative-file" for e in envelopes)
-    assert {e["file_type"] for e in envelopes} == {"lexical", "sheet"}
-    assert {e["name"] for e in envelopes} == {"Session Notes", "Budget"}
-
-
-async def test_bulk_file_selection_rejects_format_not_shared_by_all(
-    client: AsyncClient, acting_user, session
-):
-    """The requested format must be valid for EVERY selected file's type (a
-    whiteboard can't render pdf), and per-item authorization still holds (an
-    out-of-initiative file 404s the whole selection)."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    native = await _file(session, a, "lexical")
-    board = await _file(session, a, "excalidraw")
-    ids = [native.id, board.id]
-
-    resp = await _export(client, a, "file", ids=ids, format="pdf")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_FORMAT"
-
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    denied = await _export(
-        client, a, "file", headers=outsider.headers, ids=ids, format="json"
-    )
-    assert denied.status_code == 404
-
-
-async def test_bulk_wiki_selection_exports_envelope_zip(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     w1 = await create_wiki(session, a.initiative, a.user, name="Alpha Lore")
     w2 = await create_wiki(session, a.initiative, a.user, name="Beta Lore")
-
     resp = await _export(client, a, "wiki", ids=[w1.id, w2.id], format="json")
     assert resp.status_code == 200
     names = _zip_names(resp)
     assert len(names) == 2
     assert all(n.endswith(".initiative-wiki.json") for n in names)
     assert {e["name"] for e in _zip_json(resp)} == {"Alpha Lore", "Beta Lore"}
-
-    # A single contact's selection stays a plain (unzipped) file; a wiki's
-    # carries its pages beside it.
     contact = await create_contact(session, a.initiative, a.user, name="Ada")
     single = await _export(client, a, "contact", ids=[contact.id], format="json")
     assert single.status_code == 200
     assert single.headers["content-type"] == "application/json"
 
-
-async def test_bulk_wiki_pdf_zip_through_job_path(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """A bulk selection over the inline threshold becomes a job; the worker
-    renders and stores the ZIP, and the download carries the bundle name."""
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    w1 = await create_wiki(session, a.initiative, a.user, name="Party")
-    w2 = await create_wiki(session, a.initiative, a.user, name="Villains")
-    await create_wiki_page(session, w1, a.user, title="HP")
-    await create_wiki_page(session, w2, a.user, title="Minions")
-
-    queued = await _export(client, a, "wiki", ids=[w1.id, w2.id], format="pdf")
+    party = await create_wiki(session, a.initiative, a.user, name="Party")
+    villains = await create_wiki(session, a.initiative, a.user, name="Villains")
+    await create_wiki_page(session, party, a.user, title="HP")
+    await create_wiki_page(session, villains, a.user, title="Minions")
+    queued = await _export(client, a, "wiki", ids=[party.id, villains.id], format="pdf")
     assert queued.status_code == 202
-
     await _run_worker()
-
     dl = await _download(client, a, queued.json()["id"])
     _assert_export(dl, "zip", disposition=("wiki-",))
     archive = _zip(dl)
     assert len(archive.namelist()) == 2
     for name in archive.namelist():
         assert archive.read(name).startswith(b"%PDF")
-
-
-async def test_bulk_selection_size_is_bounded(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    resp = await _export(client, a, "file", ids=list(range(1, 103)), format="json")
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "EXPORT_INVALID_PARAMS"
-
-
-async def test_bulk_project_selection_exports_backup_zip(
-    client: AsyncClient, acting_user, session
-):
-    """Selecting N projects exports one backup envelope per project in a zip —
-    and the per-project WRITE rule holds: a read-only project anywhere in the
-    selection fails the whole export instead of leaving a silent gap."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    second = await create_project(session, a.initiative, a.user, name="Second Arc")
-
-    resp = await _export(
-        client, a, "project", ids=[a.project.id, second.id], format="json"
-    )
-    assert resp.status_code == 200
-    assert resp.headers["content-type"] == "application/zip"
-    names = _zip_names(resp)
-    assert len(names) == 2
-    assert all(n.endswith(".initiative-project.json") for n in names)
-    assert {e["project"]["name"] for e in _zip_json(resp)} == {
-        a.project.name,
-        "Second Arc",
-    }
-
-    # A write-less project in the selection: the owner grant belongs to the
-    # other member, so the whole selection is refused (403), not a partial zip.
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    theirs = await create_project(session, a.initiative, b.user, name="Not Yours")
-    denied = await _export(
-        client, a, "project", ids=[a.project.id, theirs.id], format="json"
-    )
-    assert denied.status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -2429,25 +2154,140 @@ async def _populate_initiative(session, a, initiative):
     await create_post(session, initiative, a.user, name="Session moved")
 
 
-async def test_initiative_backup_zip_layout_and_manifest(
+# Selectors the aggregate export refuses to guess at, and the code each one
+# comes back with. Truthy-but-not-boolean include values ("yes") are rejected
+# rather than read as true.
+_INVALID_SELECTORS: list[tuple[dict[str, Any], str]] = [
+    ({"include": "not json"}, "EXPORT_INVALID_PARAMS"),
+    (
+        {"mode": "report", "formats": '{"calendar": "wav"}'},
+        "EXPORT_INVALID_FORMAT",
+    ),
+    (
+        {"mode": "report", "formats": '{"file": {"lexical": "xlsx"}}'},
+        "EXPORT_INVALID_FORMAT",
+    ),
+    ({"include": '{"wands": true}'}, "EXPORT_INVALID_PARAMS"),
+    ({"include": '{"project": "yes"}'}, "EXPORT_INVALID_PARAMS"),
+    ({"filters": '{"wands": {}}'}, "EXPORT_INVALID_PARAMS"),
+    # Paging is the export's own business, not a filter.
+    ({"filters": '{"wiki": {"page": 2}}'}, "EXPORT_INVALID_PARAMS"),
+    (
+        {"filters": '{"calendar": {"events": {"start_after": "soon"}}}'},
+        "EXPORT_INVALID_PARAMS",
+    ),
+    (
+        {"filters": '{"project": {"tasks": {"conditions": "[{]"}}}'},
+        "EXPORT_INVALID_PARAMS",
+    ),
+    # More property filters than the task list compiles.
+    (
+        {
+            "filters": json.dumps(
+                {
+                    "project": {
+                        "tasks": {
+                            "conditions": json.dumps(
+                                [
+                                    {
+                                        "field": "property_values",
+                                        "op": "eq",
+                                        "value": {"property_id": i, "value": "x"},
+                                    }
+                                    for i in range(6)
+                                ]
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        "EXPORT_INVALID_PARAMS",
+    ),
+]
+
+
+async def test_an_initiative_backup_is_one_importable_zip(
     client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):
-    """A backup is one importable zip: per-tool JSON envelopes in per-tool
-    folders under the initiative's own directory, indexed by a manifest whose
-    entries match the archive exactly. Aggregate exports are always a job."""
+    """The aggregate export refuses selectors it would have to guess at, and an
+    initiative the caller can't reach is indistinguishable from absent.
+    À-la-carte report: one job, one zip, each tool in its chosen format — a
+    PDF beside a CSV beside an ICS — and no manifest/assets. A backup is one
+    importable zip: per-tool JSON envelopes in per-tool folders under the
+    initiative's own directory, indexed by a manifest whose entries match the
+    archive exactly, beside the tag vocabulary its content uses; the
+    community's roster, configuration and installed plug-ins belong to the
+    community-scoped export. Rows not shared with the exporter are simply
+    ABSENT — not listed under ``skipped`` either. The initiative's roles and
+    members travel by name, or a restored initiative is a pile of work with
+    nobody in it; property definitions travel whole, or a select arrives
+    holding only the options somebody happened to use; and assignees and
+    people a property names are among its people, whom the restore asks about
+    before it writes anything. Where the operator has turned it on and the
+    object store can sign a URL, the download redirects to it — only after
+    the RLS-gated job lookup passed."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     await _populate_initiative(session, a, a.initiative)
+    other = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    await create_file(session, a.initiative, other.user, name="Their Secret")
+    await create_file(session, a.initiative, a.user, name="My Notes")
+    await create_tag(session, a.guild, name="npc")
+
+    for params, detail in _INVALID_SELECTORS:
+        resp = await _export(
+            client, a, "initiative", initiative_id=a.initiative.id, **params
+        )
+        assert resp.status_code == 400, params
+        assert resp.json()["detail"] == detail, params
+    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    hidden = await _export(
+        client, a, "initiative", headers=outsider.headers, initiative_id=a.initiative.id
+    )
+    assert hidden.status_code == 404
+
+    resp = await _export(
+        client,
+        a,
+        "initiative",
+        initiative_id=a.initiative.id,
+        mode="report",
+        formats=json.dumps(
+            {
+                "project": "pdf",
+                "calendar": "ics",
+                "file": {"lexical": "md"},
+            }
+        ),
+    )
+    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
+    names = archive.namelist()
+    assert "manifest.json" not in names
+    assert {n.rsplit(".", 1)[-1] for n in names} == {"pdf", "ics", "md"}
+    for name in names:
+        if name.endswith(".pdf"):
+            assert archive.read(name).startswith(b"%PDF"), name
+        if name.endswith(".ics"):
+            assert archive.read(name).startswith(b"BEGIN:VCALENDAR"), name
+    assert any(
+        "Campaign Notes" in archive.read(n).decode("utf-8")
+        for n in names
+        if n.endswith(".md")
+    )
 
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
     names = set(archive.namelist())
-    assert "manifest.json" in names
-
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["type"] == "initiative-backup"
-    assert manifest["schema_version"] == 1
+    assert manifest["schema_version"] == 2
     assert manifest["guild"]["id"] == a.guild.id
     assert [i["id"] for i in manifest["initiatives"]] == [a.initiative.id]
     # Every tool is on, and one holding nothing is in the backup whether or not
@@ -2455,7 +2295,6 @@ async def test_initiative_backup_zip_layout_and_manifest(
     assert manifest["initiatives"][0]["tools"] == {
         tool.value: "included" for tool in Tool
     }
-
     # Every file in the archive is accounted for by the manifest, and vice
     # versa: tool envelopes and the initiative's own shape as entries, the
     # community's own files as guild_sections.
@@ -2463,11 +2302,15 @@ async def test_initiative_backup_zip_layout_and_manifest(
     section_paths = {s["path"] for s in manifest["guild_sections"]}
     assert entry_paths | section_paths == names - {"manifest.json"}
     assert manifest["assets"] == [] and manifest["skipped"] == []
+    assert "guild/tags.json" in names
+    assert "guild/members.json" not in names
+    assert "guild/settings.json" not in names
+    assert not [name for name in names if name.endswith("/install.json")]
 
     folder = next(n for n in names if n.startswith("initiatives/")).split("/")[1]
     assert folder.startswith(f"{a.initiative.id}-")
-    by_type = {e["type"]: e for e in manifest["entries"]}
-    assert set(by_type) == {
+    entries = {(e["type"], e["title"]): e for e in manifest["entries"]}
+    assert {kind for kind, _ in entries} == {
         "initiative-project",
         "initiative-file",
         "initiative-calendar",
@@ -2475,21 +2318,119 @@ async def test_initiative_backup_zip_layout_and_manifest(
         # The initiative's own shape rides as an entry too: it is applied by
         # the same loop, ahead of the content that refers to it.
         "initiative-structure",
+        # And what its items carry beyond their envelopes: who they are shared
+        # with, and their history, threads and edges, applied after them.
+        "initiative-sharing",
+        "initiative-activity",
     }
+    titles = {title for _, title in entries}
+    assert {"My Notes", a.project.name} <= titles
+    assert "Their Secret" not in titles
+    assert "Their Secret" not in json.dumps(manifest)
 
     # Spot-check envelopes round-trip through the archive paths.
-    project_env = json.loads(archive.read(by_type["initiative-project"]["path"]))
+    def envelope(kind: str, title: str) -> dict:
+        return json.loads(archive.read(entries[kind, title]["path"]))
+
+    project_env = envelope("initiative-project", "Main Arc")
     assert project_env["type"] == "initiative-project"
     assert project_env["project"]["name"] == "Main Arc"
     assert [t["title"] for t in project_env["tasks"]] == ["Fell the tower"]
-    doc_env = json.loads(archive.read(by_type["initiative-file"]["path"]))
+    doc_env = envelope("initiative-file", "Campaign Notes")
     assert doc_env["type"] == "initiative-file"
     assert doc_env["name"] == "Campaign Notes"
-    calendar_env = json.loads(archive.read(by_type["initiative-calendar"]["path"]))
-    assert calendar_env["name"] == "Raid Nights"
+    calendar_path = entries["initiative-calendar", "Raid Nights"]["path"]
+    assert calendar_path.endswith(".initiative-calendar.json")
+    assert "/calendars/" in calendar_path
+    calendar_env = envelope("initiative-calendar", "Raid Nights")
     assert [e["title"] for e in calendar_env["events"]] == ["Session Zero"]
-    assert by_type["initiative-calendar"]["path"].endswith(".initiative-calendar.json")
-    assert "/calendars/" in by_type["initiative-calendar"]["path"]
+
+    (structure_path,) = [
+        e["path"] for e in manifest["entries"] if e["type"] == "initiative-structure"
+    ]
+    structure = json.loads(archive.read(structure_path))
+    assert structure["type"] == "initiative-structure"
+    assert structure["initiative_id"] == a.initiative.id
+    assert a.user.id in {m["user_id"] for m in structure["members"]}
+    assert [m["name"] for m in structure["members"] if m["user_id"] == a.user.id] == [
+        None
+    ]
+    role_names = {r["name"] for r in structure["roles"]}
+    assert role_names
+    assert {m["role"] for m in structure["members"]} <= role_names | {None}
+
+    await create_property_definition(
+        session,
+        a.initiative,
+        name="Region",
+        type=MetadataType.select,
+        options=[
+            {"id": "n", "label": "North", "color": "#112233"},
+            {"id": "s", "label": "South", "color": "#445566"},
+        ],
+    )
+    task = await create_task(
+        session, a.project, title="Carry the torch", assignees=[a.user]
+    )
+    reporter = await create_property_definition(
+        session, a.initiative, name="Reporter", type=MetadataType.user_reference
+    )
+    await create_property_value(session, task, reporter, value_user_id=other.user.id)
+    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
+    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
+    manifest = json.loads(archive.read("manifest.json"))
+    path = next(
+        e["path"] for e in manifest["entries"] if e["type"] == "initiative-properties"
+    )
+    region = next(
+        p for p in json.loads(archive.read(path))["properties"] if p["name"] == "Region"
+    )
+    assert region["type"] == MetadataType.select.value
+    assert [o["label"] for o in region["options"]] == ["North", "South"]
+    people = manifest["people"]
+    assert {
+        "handle": handle_of(a.user),
+        "name": None,
+        "comment_count": 0,
+    } in people
+    assert handle_of(other.user) in [p["handle"] for p in people]
+
+    job_id = resp.json()["id"]
+    import app.api.v1.tenant_endpoints.exports as exports_module
+
+    real_storage = exports_module.get_guild_storage
+
+    class Signing:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def presign_get(self, key, *, ttl, filename=None):
+            return f"https://objects.example/{key}?sig=x"
+
+    monkeypatch.setattr(
+        exports_module, "get_guild_storage", lambda gid: Signing(real_storage(gid))
+    )
+
+    async def download() -> Response:
+        return await client.get(
+            a.g(f"/exports/jobs/{job_id}/download"),
+            headers=a.headers,
+            follow_redirects=False,
+        )
+
+    # Opt-in: a deployment that has not allowed this app's origin on its
+    # bucket keeps the proxied response.
+    monkeypatch.setattr(settings, "EXPORT_PRESIGNED_DOWNLOADS", False)
+    proxied = await download()
+    assert proxied.status_code == 200
+    assert proxied.headers["content-type"] == "application/zip"
+    monkeypatch.setattr(settings, "EXPORT_PRESIGNED_DOWNLOADS", True)
+    dl = await download()
+    assert dl.status_code == 307
+    assert dl.headers["location"].startswith("https://objects.example/")
 
 
 async def test_initiative_backup_includes_read_only_projects(
@@ -2544,136 +2485,6 @@ async def test_initiative_backup_includes_read_only_projects(
         headers=exporter.headers,
     )
     assert dl.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED", dl.text
-
-
-async def test_a_backup_lists_its_assignees_and_named_people_among_its_people(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """The restore asks who everybody is before it writes anything, and an
-    assignee or somebody a user-type property names is somebody it has to
-    place — or the step never asks, and the value lands only on an exact name
-    match."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    b = await acting_user(
-        guild=a.guild, initiative=a.initiative, initiative_role="member"
-    )
-    task = await create_task(
-        session, a.project, title="Carry the torch", assignees=[a.user]
-    )
-    reporter = await create_property_definition(
-        session, a.initiative, name="Reporter", type=MetadataType.user_reference
-    )
-    await create_property_value(session, task, reporter, value_user_id=b.user.id)
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    people = json.loads(archive.read("manifest.json"))["people"]
-
-    assert {
-        "handle": handle_of(a.user),
-        "name": None,
-        "comment_count": 0,
-    } in people
-    assert handle_of(b.user) in [p["handle"] for p in people]
-
-
-async def test_aggregate_export_hides_dac_invisible_rows(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Rows not shared with the exporter are simply ABSENT from the backup —
-    not listed under ``skipped`` either."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await _all_tools_enabled(session, a.initiative)
-    other = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    await create_file(session, a.initiative, other.user, name="Their Secret")
-    await create_file(session, a.initiative, a.user, name="My Notes")
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-    titles = {e["title"] for e in manifest["entries"]}
-    assert "My Notes" in titles and a.project.name in titles
-    assert "Their Secret" not in titles
-    assert manifest["skipped"] == []  # invisible != skipped
-    dumped = json.dumps(manifest)
-    assert "Their Secret" not in dumped
-
-
-async def test_guild_export_belongs_to_the_seat(
-    client: AsyncClient, acting_user, session, capfd
-):
-    """Running a community is an admin's job; taking every initiative it has
-    in one file, or reading when it was last taken, is the seat's. An
-    ordinary admin is refused, as a member is, and a refusal records no
-    export."""
-    seat = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
-    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
-    capfd.readouterr()
-    for caller in (admin, member):
-        for source, params in (
-            ("community", {}),
-            ("estimate", {"scope": "community"}),
-            ("community/status", {}),
-        ):
-            resp = await _export(
-                client, caller, source, headers=caller.headers, **params
-            )
-            assert resp.status_code == 403, (caller.membership.role, source)
-            assert resp.json()["detail"] == "EXPORT_SUPERADMIN_REQUIRED"
-    assert emitted(capfd, AuditEventType.GUILD_EXPORTED) == []
-
-
-async def test_guild_backup_spans_initiatives_and_refreshes_access(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """A guild backup is the initiative backup repeated per initiative, in one
-    zip — and the builder re-validates the creator's access per chunk (the
-    staleness rule for long builds)."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    await _populate_initiative(session, a, a.initiative)
-    second = await create_initiative(session, a.guild, a.user, name="Second Front")
-    await _populate_initiative(session, a, second)
-
-    real_establish = api_deps.establish_guild_access
-    calls = {"n": 0}
-
-    async def counting_establish(*args, **kwargs):
-        calls["n"] += 1
-        return await real_establish(*args, **kwargs)
-
-    monkeypatch.setattr(api_deps, "establish_guild_access", counting_establish)
-
-    resp = await _export(client, a, "community")
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["type"] == "guild-backup"
-    assert {i["name"] for i in manifest["initiatives"]} >= {
-        a.initiative.name,
-        "Second Front",
-    }
-
-    folders = {
-        n.split("/")[1] for n in archive.namelist() if n.startswith("initiatives/")
-    }
-    assert any(f.startswith(f"{a.initiative.id}-") for f in folders)
-    assert any(f.startswith(f"{second.id}-") for f in folders)
-
-    # Worker routing (1) + one forced refresh per initiative in the build.
-    assert calls["n"] >= 1 + len(manifest["initiatives"])
 
 
 async def test_backup_uploads_toggle_and_asset_bundling(
@@ -2750,15 +2561,30 @@ async def test_backup_uploads_toggle_and_asset_bundling(
     assert not any(e["type"] == "file" for e in manifest2["entries"])
 
 
-async def test_backup_upload_byte_cap(
-    client: AsyncClient, acting_user, session, monkeypatch
+async def test_the_backup_upload_byte_cap_holds_at_build_and_at_request(
+    client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):
-    """The uploads byte cap rejects an oversized backup at request time, before
-    a job row exists."""
+    """Embedded document images aren't visible to the pre-flight count (it
+    only sizes uploaded files), so the cap catches them at build time: the
+    job fails closed instead of assembling an over-cap archive. An uploaded
+    file over the cap rejects the backup at request time, before a job row
+    exists; excluding uploads lifts the cap, the file skipped, not shipped."""
     monkeypatch.setattr(export_limits, "EXPORT_MAX_BACKUP_UPLOAD_BYTES", 4)
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
+    await create_upload(
+        session, a.guild, a.user, filename="huge.png", size_bytes=1_000_000
+    )
+    await _image_file(session, a, name="Illustrated", key="huge.png")
+    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
+    assert resp.status_code == 202  # pre-flight can't see embedded bytes
+    job_id = resp.json()["id"]
+    await _run_worker()
+    body = await _job(client, a, job_id)
+    assert body["status"] == DataJobStatus.failed.value
+    assert body["error"] == "EXPORT_TOO_LARGE"
+
     await _uploaded_file(
         session,
         a,
@@ -2770,148 +2596,10 @@ async def test_backup_upload_byte_cap(
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     assert resp.status_code == 400
     assert resp.json()["detail"] == "EXPORT_TOO_LARGE"
-
-    # Excluding uploads lifts the cap: the doc is skipped, not shipped.
     ok = await _export(
         client, a, "initiative", initiative_id=a.initiative.id, include_uploads=False
     )
     assert ok.status_code == 202
-
-
-async def test_backup_embedded_image_bytes_hit_cap_at_build(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Embedded document images aren't visible to the pre-flight count (it only
-    sizes uploaded files), so the cap catches them at build time: the job fails
-    closed instead of assembling an over-cap archive."""
-    monkeypatch.setattr(export_limits, "EXPORT_MAX_BACKUP_UPLOAD_BYTES", 4)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_upload(
-        session, a.guild, a.user, filename="huge.png", size_bytes=1_000_000
-    )
-    await _image_file(session, a, name="Illustrated", key="huge.png")
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    assert resp.status_code == 202  # pre-flight can't see embedded bytes
-    job_id = resp.json()["id"]
-
-    await _run_worker()
-
-    body = await _job(client, a, job_id)
-    assert body["status"] == DataJobStatus.failed.value
-    assert body["error"] == "EXPORT_TOO_LARGE"
-
-
-async def test_report_mode_mixed_formats_zip(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """À-la-carte report: one job, one zip, each tool in its chosen format — a
-    PDF beside a CSV beside an ICS — and no manifest/assets."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await _populate_initiative(session, a, a.initiative)
-
-    resp = await _export(
-        client,
-        a,
-        "initiative",
-        initiative_id=a.initiative.id,
-        mode="report",
-        formats=json.dumps(
-            {
-                "project": "pdf",
-                "calendar": "ics",
-                "file": {"lexical": "md"},
-            }
-        ),
-    )
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    names = archive.namelist()
-    assert "manifest.json" not in names
-    assert {n.rsplit(".", 1)[-1] for n in names} == {"pdf", "ics", "md"}
-    pdf_name = next(n for n in names if n.endswith(".pdf"))
-    assert archive.read(pdf_name).startswith(b"%PDF")
-    ics_name = next(n for n in names if n.endswith(".ics"))
-    assert archive.read(ics_name).startswith(b"BEGIN:VCALENDAR")
-    md_name = next(n for n in names if n.endswith(".md"))
-    assert "Campaign Notes" in archive.read(md_name).decode("utf-8")
-
-
-# Selectors the aggregate export refuses to guess at, and the code each one
-# comes back with. Truthy-but-not-boolean include values ("yes") are rejected
-# rather than read as true.
-_INVALID_SELECTORS: list[tuple[dict[str, Any], str]] = [
-    ({"include": "not json"}, "EXPORT_INVALID_PARAMS"),
-    (
-        {"mode": "report", "formats": '{"calendar": "wav"}'},
-        "EXPORT_INVALID_FORMAT",
-    ),
-    (
-        {"mode": "report", "formats": '{"file": {"lexical": "xlsx"}}'},
-        "EXPORT_INVALID_FORMAT",
-    ),
-    ({"include": '{"wands": true}'}, "EXPORT_INVALID_PARAMS"),
-    ({"include": '{"project": "yes"}'}, "EXPORT_INVALID_PARAMS"),
-    ({"filters": '{"wands": {}}'}, "EXPORT_INVALID_PARAMS"),
-    # Paging is the export's own business, not a filter.
-    ({"filters": '{"wiki": {"page": 2}}'}, "EXPORT_INVALID_PARAMS"),
-    (
-        {"filters": '{"calendar": {"events": {"start_after": "soon"}}}'},
-        "EXPORT_INVALID_PARAMS",
-    ),
-    (
-        {"filters": '{"project": {"tasks": {"conditions": "[{]"}}}'},
-        "EXPORT_INVALID_PARAMS",
-    ),
-    # More property filters than the task list compiles.
-    (
-        {
-            "filters": json.dumps(
-                {
-                    "project": {
-                        "tasks": {
-                            "conditions": json.dumps(
-                                [
-                                    {
-                                        "field": "property_values",
-                                        "op": "eq",
-                                        "value": {"property_id": i, "value": "x"},
-                                    }
-                                    for i in range(6)
-                                ]
-                            )
-                        }
-                    }
-                }
-            )
-        },
-        "EXPORT_INVALID_PARAMS",
-    ),
-]
-
-
-async def test_aggregate_export_rejects_invalid_selectors(
-    client: AsyncClient, acting_user, session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    for params, detail in _INVALID_SELECTORS:
-        resp = await _export(
-            client, a, "initiative", initiative_id=a.initiative.id, **params
-        )
-        assert resp.status_code == 400, params
-        assert resp.json()["detail"] == detail, params
-
-    # An initiative the caller can't reach is indistinguishable from absent.
-    outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    hidden = await _export(
-        client, a, "initiative", headers=outsider.headers, initiative_id=a.initiative.id
-    )
-    assert hidden.status_code == 404
 
 
 async def test_estimate_reports_counts_uploads_and_ceilings(
@@ -3145,51 +2833,124 @@ async def test_empty_initiative_backup_is_manifest_only_zip(
     assert tools["file"] == "included"
 
 
-async def test_guild_export_seat_vacated_fails_closed(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
+# ---------------------------------------------------------------------------
+# The community's own export: the seat's, and what it carries
+# ---------------------------------------------------------------------------
+
+
+async def test_the_community_export_is_the_seats_and_waits_between_runs(
+    client: AsyncClient, acting_user, session, monkeypatch, role_session, capfd
 ):
-    """The seat left between request and render: the worker's re-check fails
-    the job instead of shipping a community dump to whoever used to hold it.
-    Stepping down to ordinary admin is enough — the archive is the seat's."""
+    """Running a community is an admin's job; taking every initiative it has
+    in one file, or reading when it was last taken, is the seat's. An ordinary
+    admin is refused, as a member is, and a refusal records no export.
+
+    The status is what the community settings page asks before anybody opens
+    the wizard, and the cooldown it counts down: a community's entire content
+    is not a thing to re-read on a loop, and nobody should learn that a
+    colleague already exported it by being refused. Only work that was really
+    done counts against the wait — and a failure is still the thing the page
+    has to report, or the next person tries the same export and it fails the
+    same way."""
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
-    resp = await _export(client, a, "community")
-    assert resp.status_code == 202
-    job_id = resp.json()["id"]
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    capfd.readouterr()
+    for caller in (admin, member):
+        for source, params in (
+            ("community", {}),
+            ("estimate", {"scope": "community"}),
+            ("community/status", {}),
+        ):
+            resp = await _export(
+                client, caller, source, headers=caller.headers, **params
+            )
+            assert resp.status_code == 403, (caller.membership.role, source)
+            assert resp.json()["detail"] == "EXPORT_SUPERADMIN_REQUIRED"
+    assert emitted(capfd, AuditEventType.GUILD_EXPORTED) == []
 
-    a.membership.role = CommunityRole.admin
-    session.add(a.membership)
-    await session.commit()
+    quiet = await client.get(a.g("/exports/community/status"), headers=a.headers)
+    assert quiet.status_code == 200, quiet.text
+    body = quiet.json()
+    assert body["latest"] is None
+    assert body["latest_started_by"] is None
+    assert body["next_available_at"] is None
+    assert (
+        body["cooldown_hours"]
+        == PLATFORM_RULES["community_export_cooldown_hours"].default
+    )
 
+    # Over the download bound with nowhere to deliver it, the code names what
+    # the operator can do about it.
+    monkeypatch.setattr(settings, "EXPORT_MAX_DOWNLOAD_BYTES", 1)
+    monkeypatch.setattr(settings, "EXPORT_DESTINATION_DIR", None)
+    failed_id = (await _export(client, a, "community")).json()["id"]
     await _run_worker()
+    assert (await _job(client, a, failed_id))["error"] == "EXPORT_DESTINATION_REQUIRED"
+    body = (
+        await client.get(a.g("/exports/community/status"), headers=a.headers)
+    ).json()
+    assert body["latest"]["id"] == failed_id
+    assert body["latest"]["status"] == DataJobStatus.failed.value
+    assert body["next_available_at"] is None
 
-    body = await _job(client, a, job_id)
-    assert body["status"] == DataJobStatus.failed.value
-    assert body["error"] == "EXPORT_SUPERADMIN_REQUIRED"
-    dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
-    assert dl.status_code == 409
+    started = await _export(client, a, "community")
+    assert started.status_code == 202, started.text
+    job_id = started.json()["id"]
+    body = (
+        await client.get(a.g("/exports/community/status"), headers=a.headers)
+    ).json()
+    assert body["latest"]["id"] == job_id
+    assert body["latest"]["status"] == DataJobStatus.queued.value
+    assert body["latest_started_by"] == f"{a.user.username}#{a.user.discriminator:04d}"
+    # The countdown the page shows and the door the create route shuts are the
+    # same number, read from the same job.
+    created_at = datetime.fromisoformat(body["latest"]["created_at"])
+    available_at = datetime.fromisoformat(body["next_available_at"])
+    assert available_at == created_at + timedelta(
+        hours=PLATFORM_RULES["community_export_cooldown_hours"].default
+    )
+    refused = await _export(client, a, "community")
+    assert refused.status_code == 429
+    assert refused.json()["detail"] == "EXPORT_COOLDOWN_ACTIVE"
+    left = (available_at - datetime.now(UTC)).total_seconds()
+    assert abs(int(refused.headers["Retry-After"]) - left) <= 5
+    # The wait is the community's: a second holder of the seat shares it.
+    b = await acting_user(guild_role=CommunityRole.superadmin, guild=a.guild)
+    assert (await _export(client, b, "community")).status_code == 429
 
 
-# ---------------------------------------------------------------------------
-# What a community owns outside its initiatives
-# ---------------------------------------------------------------------------
-
-
-async def test_guild_backup_carries_the_community_itself(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
+async def test_a_community_backup_carries_the_community_and_every_initiative(
+    client: AsyncClient, acting_user, session, monkeypatch, role_session, tmp_path
 ):
-    """A community backup covers the community, not only the work done inside
-    it: its configuration, its tag vocabulary, its roster, its roles and who
-    holds them, and the uploads nothing points at — assets otherwise ride
-    with the entity referencing them, so those are what a full backup would
-    drop without saying so."""
+    """With the cooldown switched off, exports start back to back. A guild
+    backup is the initiative backup repeated per initiative, in one zip — the
+    builder re-validating the creator's access per chunk (the staleness rule
+    for long builds) — and it covers the community, not only the work done
+    inside it: its configuration, its tag vocabulary, its roster, its roles
+    and who holds them, and the uploads nothing points at. One plug-in-derived
+    dashboard does not fail it, and the archive states that it existed rather
+    than quietly omitting it.
+
+    Past the download bound the app neither holds the archive nor serves it:
+    it goes to the operator's destination and the job says so, which the
+    estimate tells the wizard beforehand. And if the seat is left between
+    request and render, the worker's re-check fails the job instead of
+    shipping a community dump to whoever used to hold it — stepping down to
+    ordinary admin is enough."""
     from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 
+    await rules.put(session, "community_export_cooldown_hours", 0)
+    await session.commit()
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    await _populate_initiative(session, a, a.initiative)
+    second = await create_initiative(session, a.guild, a.user, name="Second Front")
+    await _populate_initiative(session, a, second)
     await create_tag(session, a.guild, name="worldbuilding", color="#ff0000")
     # The guests' requirement, which leaves the member exporting unasked.
     await create_guild_auth_policy(
@@ -3205,6 +2966,12 @@ async def test_guild_backup_carries_the_community_itself(
         size_bytes=len(b"orphan-bytes"),
         content_type="application/octet-stream",
     )
+    mine = await create_dashboard(session, a.initiative, a.user, name="Mine")
+    theirs = await create_dashboard(session, a.initiative, a.user, name="Theirs")
+    theirs.listing_uid = "notbuiltin123"
+    theirs.listing_version = "1.0.0"
+    session.add(theirs)
+    await session.commit()
     await route_session_to_guild(session, a.guild.id)
     doors = CustomRole(name="Doors", base_rung="member", surfaces=["invites"])
     session.add(doors)
@@ -3212,12 +2979,36 @@ async def test_guild_backup_carries_the_community_itself(
     session.add(CustomRoleMember(user_id=member.user.id, role_id=doors.id))
     await session.commit()
 
+    real_establish = api_deps.establish_guild_access
+    calls = {"n": 0}
+
+    async def counting_establish(*args, **kwargs):
+        calls["n"] += 1
+        return await real_establish(*args, **kwargs)
+
+    monkeypatch.setattr(api_deps, "establish_guild_access", counting_establish)
     resp = await _export(client, a, "community", include_uploads=True)
     archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
+    manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["type"] == "guild-backup"
+    assert {i["name"] for i in manifest["initiatives"]} >= {
+        a.initiative.name,
+        "Second Front",
+    }
     names = set(archive.namelist())
-    assert {"guild/settings.json", "guild/tags.json", "guild/members.json"} <= names
-    assert archive.read(f"assets/{orphan_key}") == b"orphan-bytes"
+    folders = {n.split("/")[1] for n in names if n.startswith("initiatives/")}
+    assert any(f.startswith(f"{a.initiative.id}-") for f in folders)
+    assert any(f.startswith(f"{second.id}-") for f in folders)
+    # Worker routing (1) + one forced refresh per initiative in the build.
+    assert calls["n"] >= 1 + len(manifest["initiatives"])
 
+    assert {"guild/settings.json", "guild/tags.json", "guild/members.json"} <= names
+    assert {s["key"] for s in manifest["guild_sections"]} >= {
+        "settings",
+        "tags",
+        "members",
+    }
+    assert archive.read(f"assets/{orphan_key}") == b"orphan-bytes"
     (role,) = json.loads(archive.read("guild/roles.json"))["roles"]
     assert (role["name"], role["base_rung"], role["surfaces"]) == (
         "Doors",
@@ -3225,7 +3016,6 @@ async def test_guild_backup_carries_the_community_itself(
         ["invites"],
     )
     assert len(role["holders"]) == 1
-
     settings_payload = json.loads(archive.read("guild/settings.json"))
     assert settings_payload["type"] == "guild-settings"
     assert settings_payload["name"] == a.guild.name
@@ -3235,13 +3025,10 @@ async def test_guild_backup_carries_the_community_itself(
         "require_methods": ["sso"],
     }
     assert settings_payload["auth_policy"]["policy"] == "open"
-
     tags = json.loads(archive.read("guild/tags.json"))["tags"]
     # The colour is the point: envelopes reference tags by name alone, so the
     # definition is what a round trip would otherwise lose.
-    assert {"worldbuilding"} <= {t["name"] for t in tags}
     assert next(t for t in tags if t["name"] == "worldbuilding")["color"] == "#ff0000"
-
     members = json.loads(archive.read("guild/members.json"))["members"]
     assert a.user.id in {m["user_id"] for m in members}
     # Named the way the rest of the app names people: handles and display
@@ -3252,79 +3039,67 @@ async def test_guild_backup_carries_the_community_itself(
     assert [m["name"] for m in members if m["user_id"] == a.user.id] == [None]
     # Whose personal API keys reach the community travels with each member.
     assert {m["api_keys_allowed"] for m in members} == {True}
-
-    manifest = json.loads(archive.read("manifest.json"))
-    assert {s["key"] for s in manifest["guild_sections"]} >= {
-        "settings",
-        "tags",
-        "members",
+    exported = {e["entity_id"] for e in manifest["entries"] if e["tool"] == "dashboard"}
+    assert mine.id in exported
+    assert theirs.id not in exported
+    skipped = {
+        s["entity_id"]: s["reason"]
+        for s in manifest["skipped"]
+        if s["tool"] == "dashboard"
     }
+    assert skipped.get(theirs.id) == "third_party_plugin"
+
+    destination = tmp_path / "delivered"
+    estimate = await _export(client, a, "estimate", scope="community")
+    assert estimate.status_code == 200, estimate.text
+    assert estimate.json()["max_download_bytes"] == settings.EXPORT_MAX_DOWNLOAD_BYTES
+    assert estimate.json()["delivery_available"] is False
+    monkeypatch.setattr(settings, "EXPORT_DESTINATION_DIR", str(destination))
+    estimate = await _export(client, a, "estimate", scope="community")
+    assert estimate.json()["delivery_available"] is True
+    monkeypatch.setattr(settings, "EXPORT_MAX_DOWNLOAD_BYTES", 1)
+    resp = await _export(client, a, "community")
+    assert resp.status_code == 202, resp.text
+    job_id = resp.json()["id"]
+    await _run_worker()
+    body = await _job(client, a, job_id)
+    assert body["status"] == DataJobStatus.done.value, body.get("error")
+    assert body["delivered"] is True
+    # The path stays server-side; the client is told that it was delivered.
+    assert "destination_ref" not in body
+    # It lives under the operator's retention, so it carries no GC deadline.
+    assert body["expires_at"] is None
+    delivered = list((destination / f"guild_{a.guild.id}").iterdir())
+    assert len(delivered) == 1 and delivered[0].suffix == ".zip"
+    # Nothing to download, and the job says why rather than reading as unready.
+    dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
+    assert dl.status_code == 409
+    assert dl.json()["detail"] == "EXPORT_DELIVERED"
+
+    resp = await _export(client, a, "community")
+    assert resp.status_code == 202
+    job_id = resp.json()["id"]
+    a.membership.role = CommunityRole.admin
+    session.add(a.membership)
+    await session.commit()
+    await _run_worker()
+    body = await _job(client, a, job_id)
+    assert body["status"] == DataJobStatus.failed.value
+    assert body["error"] == "EXPORT_SUPERADMIN_REQUIRED"
+    dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
+    assert dl.status_code == 409
 
 
-async def test_initiative_backup_omits_community_wide_sections(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
+async def test_a_dashboard_exports_unless_a_third_party_plugin_made_it(
+    client: AsyncClient, acting_user, session
 ):
-    """An initiative export carries the initiative. The community's roster,
-    configuration and installed plug-ins belong to the community-scoped export.
-    The tag vocabulary does ride along, because it is part of the content the
-    archive carries."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_tag(session, a.guild, name="npc")
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    names = set(archive.namelist())
-    assert "guild/tags.json" in names
-    assert "guild/members.json" not in names
-    assert "guild/settings.json" not in names
-    assert "guild/plugins.json" not in names
-
-
-async def test_backup_carries_initiative_roles_and_members(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Tool envelopes carry content; none of them carries the access structure
-    the content sat inside. Without it a restored initiative is a pile of work
-    with nobody in it."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-    path = next(
-        e["path"] for e in manifest["entries"] if e["type"] == "initiative-structure"
-    )
-    structure = json.loads(archive.read(path))
-
-    assert structure["type"] == "initiative-structure"
-    assert structure["initiative_id"] == a.initiative.id
-    assert a.user.id in {m["user_id"] for m in structure["members"]}
-    assert [m["name"] for m in structure["members"] if m["user_id"] == a.user.id] == [
-        None
-    ]
-    # Roles and memberships travel by NAME: an id means nothing in whatever
-    # instance the archive is opened in.
-    role_names = {r["name"] for r in structure["roles"]}
-    assert role_names
-    assert {m["role"] for m in structure["members"]} <= role_names | {None}
-
-
-# ---------------------------------------------------------------------------
-# Dashboards: exportable, minus what belongs to somebody else's plug-in
-# ---------------------------------------------------------------------------
-
-
-async def test_hand_built_dashboard_exports(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """A dashboard somebody built here is ordinary content."""
+    """A dashboard somebody built here is ordinary content. One from a
+    third-party plug-in is refused: its definition belongs to its publisher,
+    and the way to have it elsewhere is to install that plug-in there."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     dashboard = await create_dashboard(
         session, a.initiative, a.user, name="Campaign Health"
     )
-
     resp = await _export(client, a, "dashboard", ids=[dashboard.id])
     assert resp.status_code == 200, resp.text
     envelope = json.loads(resp.content)
@@ -3333,376 +3108,13 @@ async def test_hand_built_dashboard_exports(
     assert envelope["listing_uid"] is None
     assert "definition" in envelope
 
-
-async def test_dashboard_from_a_third_party_plugin_is_refused(
-    client: AsyncClient, acting_user, session
-):
-    """Its definition belongs to its publisher; the way to have it elsewhere
-    is to install that plug-in there."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    dashboard = await create_dashboard(
-        session, a.initiative, a.user, name="GitHub Overview"
-    )
     dashboard.listing_uid = "notbuiltin123"
     dashboard.listing_version = "1.0.0"
     session.add(dashboard)
     await session.commit()
-
     resp = await _export(client, a, "dashboard", ids=[dashboard.id])
     assert resp.status_code == 400
     assert resp.json()["detail"] == "EXPORT_THIRD_PARTY_PLUGIN"
-
-
-async def test_backup_skips_third_party_dashboards_and_says_so(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """One plugin-derived dashboard must not fail a whole community's backup —
-    and the archive states that it existed rather than quietly omitting it."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    mine = await create_dashboard(session, a.initiative, a.user, name="Mine")
-    theirs = await create_dashboard(session, a.initiative, a.user, name="Theirs")
-    theirs.listing_uid = "notbuiltin123"
-    theirs.listing_version = "1.0.0"
-    session.add(theirs)
-    await session.commit()
-
-    resp = await _export(client, a, "community")
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-
-    exported = {e["entity_id"] for e in manifest["entries"] if e["tool"] == "dashboard"}
-    assert mine.id in exported
-    assert theirs.id not in exported
-
-    skipped = {
-        s["entity_id"]: s["reason"]
-        for s in manifest["skipped"]
-        if s["tool"] == "dashboard"
-    }
-    assert skipped.get(theirs.id) == "third_party_plugin"
-
-
-async def test_guild_backup_records_plugins_it_does_not_carry(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """A plug-in published by somebody else is restored by installing it in the
-    destination, not by unpacking a copy — so the archive names it in
-    ``skipped`` rather than passing over it in silence."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    plugin = await create_guild_plugin(
-        session,
-        a.guild,
-        a.user,
-        definition={"kind": "widget", "widgets": []},
-        listing_uid="NOTBUILTIN0001",
-        name="GitHub",
-    )
-
-    resp = await _export(client, a, "community")
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-
-    assert "guild/plugins.json" not in archive.namelist()
-    skipped = {
-        s["entity_id"]: s["reason"]
-        for s in manifest["skipped"]
-        if s["tool"] == "plugin"
-    }
-    assert skipped.get(plugin.id) == "third_party_plugin"
-
-
-async def test_backup_carries_property_definitions(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Envelopes carry property VALUES by name and type. Without the
-    definitions an import rebuilds one from the first value it sees, so a
-    select arrives holding only the options somebody happened to use."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await create_property_definition(
-        session,
-        a.initiative,
-        name="Region",
-        type=MetadataType.select,
-        options=[
-            {"id": "n", "label": "North", "color": "#112233"},
-            {"id": "s", "label": "South", "color": "#445566"},
-        ],
-    )
-
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-    path = next(
-        e["path"] for e in manifest["entries"] if e["type"] == "initiative-properties"
-    )
-    payload = json.loads(archive.read(path))
-
-    region = next(p for p in payload["properties"] if p["name"] == "Region")
-    assert region["type"] == MetadataType.select.value
-    # The whole option list, not just what happens to be in use.
-    assert [o["label"] for o in region["options"]] == ["North", "South"]
-
-
-# ---------------------------------------------------------------------------
-# Large exports: delivered to the operator's destination, not downloaded
-# ---------------------------------------------------------------------------
-
-
-async def test_cooldown_can_be_switched_off(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
-    await rules.put(session, "community_export_cooldown_hours", 0)
-    await session.commit()
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    assert (await _export(client, a, "community")).status_code == 202
-    assert (await _export(client, a, "community")).status_code == 202
-
-
-async def test_guild_export_status_says_who_took_the_last_one_and_when(
-    client: AsyncClient, acting_user, session
-):
-    """What the community settings page asks before anybody opens the wizard,
-    and the cooldown it counts down: a community's entire content is not a
-    thing to re-read on a loop.
-
-    Nobody should learn that a colleague already exported the community by
-    being refused when they try it themselves.
-    """
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    quiet = await client.get(a.g("/exports/community/status"), headers=a.headers)
-    assert quiet.status_code == 200, quiet.text
-    body = quiet.json()
-    assert body["latest"] is None
-    assert body["latest_started_by"] is None
-    assert body["next_available_at"] is None
-    assert (
-        body["cooldown_hours"]
-        == PLATFORM_RULES["community_export_cooldown_hours"].default
-    )
-
-    started = await _export(client, a, "community")
-    assert started.status_code == 202, started.text
-    job_id = started.json()["id"]
-
-    body = (
-        await client.get(a.g("/exports/community/status"), headers=a.headers)
-    ).json()
-    assert body["latest"]["id"] == job_id
-    assert body["latest"]["status"] == DataJobStatus.queued.value
-    assert body["latest_started_by"] == f"{a.user.username}#{a.user.discriminator:04d}"
-
-    # The countdown the page shows and the door the create route shuts are the
-    # same number, read from the same job.
-    created_at = datetime.fromisoformat(body["latest"]["created_at"])
-    available_at = datetime.fromisoformat(body["next_available_at"])
-    assert available_at == created_at + timedelta(
-        hours=PLATFORM_RULES["community_export_cooldown_hours"].default
-    )
-
-    refused = await _export(client, a, "community")
-    assert refused.status_code == 429
-    assert refused.json()["detail"] == "EXPORT_COOLDOWN_ACTIVE"
-    left = (available_at - datetime.now(UTC)).total_seconds()
-    assert abs(int(refused.headers["Retry-After"]) - left) <= 5
-
-    # The wait is the community's: a second holder of the seat shares it.
-    b = await acting_user(guild_role=CommunityRole.superadmin, guild=a.guild)
-    assert (await _export(client, b, "community")).status_code == 429
-
-
-async def test_a_failed_export_is_reported_but_holds_no_door(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Only work that was really done counts against the wait — and a failure
-    is still the thing the page has to report, or the next person tries the
-    same export and it fails the same way."""
-    monkeypatch.setattr(settings, "EXPORT_MAX_DOWNLOAD_BYTES", 1)
-    monkeypatch.setattr(settings, "EXPORT_DESTINATION_DIR", None)
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    job_id = (await _export(client, a, "community")).json()["id"]
-    await _run_worker()
-
-    # Over the bound with nowhere to deliver it, the code names what the
-    # operator can do about it.
-    assert (await _job(client, a, job_id))["error"] == "EXPORT_DESTINATION_REQUIRED"
-    body = (
-        await client.get(a.g("/exports/community/status"), headers=a.headers)
-    ).json()
-    assert body["latest"]["id"] == job_id
-    assert body["latest"]["status"] == DataJobStatus.failed.value
-    assert body["next_available_at"] is None
-    assert (await _export(client, a, "community")).status_code == 202
-
-
-async def test_an_archive_over_the_download_bound_is_delivered(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session, tmp_path
-):
-    """Past the bound the app neither holds the archive nor serves it: it goes
-    to the operator's destination and the job says so."""
-    monkeypatch.setattr(settings, "EXPORT_MAX_DOWNLOAD_BYTES", 1)
-    monkeypatch.setattr(settings, "EXPORT_DESTINATION_DIR", str(tmp_path))
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    resp = await _export(client, a, "community")
-    assert resp.status_code == 202, resp.text
-    job_id = resp.json()["id"]
-    await _run_worker()
-
-    body = await _job(client, a, job_id)
-    assert body["status"] == DataJobStatus.done.value, body.get("error")
-    assert body["delivered"] is True
-    # The path stays server-side; the client is told that it was delivered.
-    assert "destination_ref" not in body
-    # It lives under the operator's retention, so it carries no GC deadline.
-    assert body["expires_at"] is None
-
-    delivered = list((tmp_path / f"guild_{a.guild.id}").iterdir())
-    assert len(delivered) == 1 and delivered[0].suffix == ".zip"
-
-    # Nothing to download, and the job says why rather than reading as unready.
-    dl = await client.get(a.g(f"/exports/jobs/{job_id}/download"), headers=a.headers)
-    assert dl.status_code == 409
-    assert dl.json()["detail"] == "EXPORT_DELIVERED"
-
-
-async def test_estimate_reports_the_download_bound_and_whether_delivery_exists(
-    client: AsyncClient, acting_user, session, monkeypatch, tmp_path
-):
-    """So the wizard can say which of the two is going to happen before
-    anybody submits."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    resp = await _export(client, a, "estimate", scope="community")
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["max_download_bytes"] == settings.EXPORT_MAX_DOWNLOAD_BYTES
-    assert body["delivery_available"] is False
-
-    monkeypatch.setattr(settings, "EXPORT_DESTINATION_DIR", str(tmp_path))
-    again = await _export(client, a, "estimate", scope="community")
-    assert again.json()["delivery_available"] is True
-
-
-async def test_download_redirects_when_storage_can_sign_a_url(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """Where the operator has turned it on and the object store can sign a
-    URL, the bytes travel from it to the client rather than through this
-    process for the whole download. The RLS-gated job lookup is still what
-    decided it — the URL is minted only after that passed. It is opt-in: a
-    deployment that has not allowed this app's origin on its bucket keeps the
-    proxied response rather than finding out on a redirect."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    # An aggregate export is always a job, so this needs no inline coaxing.
-    resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
-    assert resp.status_code == 202, resp.text
-    job_id = resp.json()["id"]
-    await _run_worker()
-    assert (await _job(client, a, job_id))["status"] == DataJobStatus.done.value
-
-    import app.api.v1.tenant_endpoints.exports as exports_module
-
-    real_storage = exports_module.get_guild_storage
-
-    class Signing:
-        def __init__(self, inner):
-            self._inner = inner
-
-        def __getattr__(self, name):
-            return getattr(self._inner, name)
-
-        def presign_get(self, key, *, ttl, filename=None):
-            return f"https://objects.example/{key}?sig=x"
-
-    monkeypatch.setattr(
-        exports_module, "get_guild_storage", lambda gid: Signing(real_storage(gid))
-    )
-
-    async def download() -> Response:
-        return await client.get(
-            a.g(f"/exports/jobs/{job_id}/download"),
-            headers=a.headers,
-            follow_redirects=False,
-        )
-
-    monkeypatch.setattr(settings, "EXPORT_PRESIGNED_DOWNLOADS", False)
-    proxied = await download()
-    assert proxied.status_code == 200
-    assert proxied.headers["content-type"] == "application/zip"
-
-    monkeypatch.setattr(settings, "EXPORT_PRESIGNED_DOWNLOADS", True)
-    dl = await download()
-    assert dl.status_code == 307
-    assert dl.headers["location"].startswith("https://objects.example/")
-
-
-async def test_a_backup_says_which_wiki_page_a_file_is_filed_under(
-    client: AsyncClient, acting_user, session, monkeypatch, role_session
-):
-    """An uploaded file in a wiki crosses as ``attach_to`` naming the wiki's
-    entry — and, when it sits under one of the wiki's pages, that page's slug,
-    so a restore files it there again."""
-    from app.core.search import SearchEntityType
-    from app.services.tenant import relationships as relationships_service
-    from app.services.tenant.wikis import place_file
-
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.wiki: True})
-    file_doc = await _uploaded_file(
-        session,
-        a,
-        name="Rulebook",
-        key="rulebook-abc.pdf",
-        filename="Rulebook.pdf",
-        payload=b"%PDF-rules",
-        content_type="application/pdf",
-    )
-    wiki = await create_wiki(session, a.initiative, a.user, name="Handbook")
-    page = await create_wiki_page(session, wiki, a.user, title="Rules")
-    await relationships_service.create(
-        session,
-        source=relationships_service.Endpoint(SearchEntityType.file, file_doc.id),
-        relationship_type=RelationshipType.part_of,
-        target=relationships_service.Endpoint(SearchEntityType.wiki, wiki.id),
-        created_by=a.user.id,
-    )
-    place_file(wiki, file_doc.id, parent_page_id=page.id)
-    session.add(wiki)
-    await session.commit()
-
-    resp = await _export(
-        client, a, "initiative", initiative_id=a.initiative.id, include_uploads=True
-    )
-    archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
-    manifest = json.loads(archive.read("manifest.json"))
-    wiki_entry = next(e for e in manifest["entries"] if e["type"] == "initiative-wiki")
-    (entry,) = [e for e in manifest["entries"] if e["type"] == "file"]
-    assert entry["attach_to"] == {
-        "kind": "wiki",
-        "ref": wiki_entry["path"],
-        "page": page.slug,
-    }
 
 
 async def test_a_tool_plugins_tool_exports_and_backs_up_from_its_declaration(

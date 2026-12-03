@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widget's colours, from the app's light theme (frontend/src/ui/styles.css)
+     and its scene tones (frontend/src/ui/scene/tone.ts). values-night holds the dark theme's. -->
+<resources>
+    <color name="phone_widget_background">#FFFFFF</color>
+    <color name="phone_widget_foreground">#020618</color>
+    <color name="phone_widget_muted">#62748E</color>
+    <color name="phone_widget_border">#E2E8F0</color>
+    <color name="phone_widget_accent">#0F172B</color>
+    <color name="phone_widget_positive">#00A63E</color>
+    <color name="phone_widget_negative">#E7000B</color>
+    <color name="phone_widget_warning">#D08700</color>
+    <color name="phone_widget_series_1">#F54900</color>
+    <color name="phone_widget_series_2">#009689</color>
+    <color name="phone_widget_series_3">#104E64</color>
+    <color name="phone_widget_series_4">#FFB900</color>
+    <color name="phone_widget_series_5">#FE9A00</color>
+</resources>

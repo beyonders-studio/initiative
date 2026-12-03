@@ -107,15 +107,6 @@
     "data": "Datos",
     "add": "Añadir {{widget}}"
   },
-  "timeline": {
-    "collapse": "Plegar {{name}}",
-    "expand": "Desplegar {{name}}",
-    "label": "Línea de tiempo",
-    "quarter": "T{{quarter}}"
-  },
-  "matrix": {
-    "label": "Mapa de calor de actividad"
-  },
   "provenance": {
     "title": "De dónde viene esto",
     "source": "Fuente",
@@ -200,20 +191,6 @@
     "lifecycleInclude": "Incluir",
     "lifecycleOnly": "Solo estos"
   },
-  "tableView": {
-    "empty": "Nada que tabular",
-    "series": "Serie",
-    "category": "Categoría",
-    "value": "Valor",
-    "lane": "Fila",
-    "start": "Empieza",
-    "end": "Termina",
-    "progress": "Progreso",
-    "stage": "Etapa",
-    "label": "Etiqueta",
-    "column": "Columna",
-    "card": "Tarjeta"
-  },
   "slot": {
     "label": "Etiqueta",
     "value": "Valor",
@@ -258,10 +235,27 @@
     "buildNew": "Crear una consulta nueva",
     "refused": "Esa combinación no se puede ejecutar. Prueba otra columna.",
     "field": "Columna",
-    "fn": "Mostrar como"
+    "fn": "Mostrar como",
+    "columnOf": "{{fn}} de {{field}}",
+    "having": "Solo los grupos en los que",
+    "havingHelp": "Se aplica a los recuentos y totales de cada grupo, como proyectos con más de 5 tareas.",
+    "havingEmpty": "Se muestran todos los grupos.",
+    "sortBy": "Ordenar por",
+    "defaultOrder": "Orden predeterminado",
+    "direction": "Dirección",
+    "descending": "Descendente",
+    "ascending": "Ascendente",
+    "limit": "Mostrar como máximo",
+    "everyRowShown": "Todas las filas",
+    "aiLabel": "Describe lo que debe mostrar este widget",
+    "aiPlaceholder": "Tareas abiertas por persona, por semana",
+    "aiWrite": "Escribir consulta",
+    "aiFailed": "La IA no pudo escribir una consulta. Inténtalo de nuevo.",
+    "aiOvertaken": "La consulta cambió mientras la IA escribía, así que no se usó su respuesta. Vuelve a preguntar para que parta de la nueva."
   },
   "aggregate": {
     "count": "Recuento",
+    "count_distinct": "Recuento de únicos",
     "sum": "Total",
     "avg": "Media",
     "min": "Mínimo",
@@ -305,5 +299,9 @@
     "initiativeHint": "Todos ven las mismas cifras, con acceso total de lectura a esta iniciativa — sin importar sus propios permisos. Úsalo con precaución.",
     "notAllowed": "Tu rol no puede ejecutar paneles como Iniciativa. Quien gestiona la iniciativa puede activarlo o permitirlo para tu rol.",
     "notice": "Las mismas cifras para todos"
+  },
+  "community": {
+    "title": "Paneles de la comunidad",
+    "description": "Los paneles propios de la comunidad. Cada mosaico cuenta en todas las iniciativas que puedes ver."
   }
 }

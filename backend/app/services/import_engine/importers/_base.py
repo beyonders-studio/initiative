@@ -247,6 +247,7 @@ class PropertyRestore:
         self._session = session
         self._initiative_id = initiative_id
         self._people = context.people if context is not None else None
+        self._sharing_carried = context is not None and context.sharing_carried
         self._excluded = (
             context.excluded_properties if context is not None else frozenset()
         )
@@ -461,6 +462,7 @@ class PropertyRestore:
                     self._session,
                     link.governing(tool_row, tool_row.initiative_id),
                     initiative_id=self._initiative_id,
+                    sharing_carried=self._sharing_carried,
                 )
             else:
                 gone = await named_people.sweep_collections(self._session, [tool_row])

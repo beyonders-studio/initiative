@@ -11,8 +11,9 @@
  * under test; in a browser it resolves to `WIDGET_RUNTIME_UNAVAILABLE`.
  */
 
+import { type SceneValidation, validateScene } from "@/ui/scene/validateScene";
+
 import type { WidgetErrorCode } from "../errors";
-import { type SceneValidation, validateScene } from "../validateScene";
 import { validateWidgetMeta, type WidgetMeta } from "../widgetMeta";
 import {
   DEFAULT_LIMITS,

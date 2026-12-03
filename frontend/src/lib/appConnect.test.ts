@@ -24,7 +24,12 @@ beforeEach(async () => {
   server.use(
     http.post("*/plugin-connections/finish", async ({ request }) => {
       finished.push(await request.json());
-      return HttpResponse.json({ outcome: "connected" });
+      return HttpResponse.json({
+        outcome: "connected",
+        choice: null,
+        labels: [],
+        connect_url: null,
+      });
     })
   );
 });
@@ -72,13 +77,37 @@ describe("a connection handed back", () => {
     onPlatform("electron");
     const handback = await started("code=h");
 
-    expect(await finishConnect(handback)).toBe("connected");
+    expect((await finishConnect(handback))?.outcome).toBe("connected");
     expect(finished).toEqual([
       { code: "h", code_verifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) },
     ]);
     // Taken: the same link again finishes nothing.
     expect(await finishConnect(handback)).toBeNull();
     expect(finished).toHaveLength(1);
+  });
+
+  it("keeps the verifier for a flow that goes on to the install page", async () => {
+    onPlatform("android");
+    const answers = [
+      { outcome: "install", choice: null, labels: [], connect_url: "https://github.test/install" },
+      { outcome: "connected", choice: null, labels: [], connect_url: null },
+    ];
+    server.use(
+      http.post("*/plugin-connections/finish", async ({ request }) => {
+        finished.push(await request.json());
+        return HttpResponse.json(answers.shift());
+      })
+    );
+    const handback = await started("code=first");
+
+    expect((await finishConnect(handback))?.outcome).toBe("install");
+    const back = new URL(handback);
+    back.searchParams.set("code", "second");
+    expect((await finishConnect(back))?.outcome).toBe("connected");
+
+    const [first, second] = finished as { code: string; code_verifier: string }[];
+    expect([first.code, second.code]).toEqual(["first", "second"]);
+    expect(second.code_verifier).toBe(first.code_verifier);
   });
 
   it("finds its own verifier while another connection is under way", async () => {
@@ -112,10 +141,10 @@ describe("a connection handed back", () => {
     expect(await finishConnect(stranger)).toBeNull();
 
     onPlatform("android");
-    expect(await finishConnect(await started("outcome=awaiting_approval"))).toBe(
+    expect((await finishConnect(await started("outcome=awaiting_approval")))?.outcome).toBe(
       "awaiting_approval"
     );
-    expect(await finishConnect(await started("outcome=edited"))).toBe("expired");
+    expect((await finishConnect(await started("outcome=edited")))?.outcome).toBe("expired");
     expect(finished).toEqual([]);
   });
 });

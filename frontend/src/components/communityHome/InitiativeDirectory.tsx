@@ -15,12 +15,17 @@
  *    once you've knocked. Nothing about what you can see moves until a manager
  *    answers, so the card says only that you asked.
  *
+ * Where joining asks a form you haven't answered, the server holds the join or
+ * the request back: the form opens, and what you sent goes again once you
+ * submit it.
+ *
  * A community admin reads this page the same way anyone else does — their
  * authority over the community is unchanged, it just no longer decides what is
  * listed here. They walk in rather than knock, so a card they are not in
  * offers Join whatever its policy says.
  *
- * A manager also sees how many people are waiting at their own door: the count
+ * Whoever answers an initiative's requests (a manager, or a role given the
+ * permission) also sees how many people are waiting at its door: the count
  * reads zero for everyone who couldn't act on it anyway.
  *
  * The initiative's colour is the card's identity: it tints the border and
@@ -40,6 +45,7 @@ import type {
 import { InitiativeJoinPolicy } from "@/api/generated/initiativeAPI.schemas";
 import { Markdown } from "@/components/markdown/Markdown";
 import { RequestToJoinDialog } from "@/components/members/RequestToJoinDialog";
+import { useFillInDialog } from "@/components/tools/forms/useFillInDialog";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useInitiativeAccess } from "@/hooks/useInitiativeAccess";
 import {
@@ -49,7 +55,7 @@ import {
 } from "@/hooks/useInitiatives";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { hexToRgba, InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
+import { InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
 import { getItem, setItem } from "@/lib/storage";
 import { initiativeRoute, TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
@@ -57,6 +63,8 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { brandFamily } from "@/ui/host";
+import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 export const DIRECTORY_SECTION_ID = "initiative-directory";
@@ -79,12 +87,9 @@ const POLICY_HINT_KEY: Record<InitiativeJoinPolicy, string> = {
   [InitiativeJoinPolicy.open]: "directory.policy.open",
 };
 
-const buildCardTint = (hexColor: string): CSSProperties => ({
-  borderColor: hexToRgba(hexColor, 0.35),
-  backgroundImage: `linear-gradient(150deg, ${hexToRgba(hexColor, 0.14)} 0%, ${hexToRgba(
-    hexColor,
-    0.04
-  )} 40%, transparent 75%)`,
+const buildCardTint = (color: string): CSSProperties => ({
+  borderColor: colorTint(color, 35),
+  backgroundImage: `linear-gradient(150deg, ${colorTint(color, 14)} 0%, ${colorTint(color, 4)} 40%, transparent 75%)`,
 });
 
 export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryProps) => {
@@ -133,22 +138,38 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
     setItem(collapsedStorageKey(communityId), String(!next));
   };
 
+  // A join or request refused until the initiative's form is answered opens
+  // it, and is sent again once it is submitted.
+  const { refused, dialog: fillInDialog } = useFillInDialog();
+
   const joinInitiative = useJoinInitiative({
     onSuccess: (initiative) => {
       toast.success(t("directory.joined", { name: initiative.name }));
     },
   });
   const joiningId = joinInitiative.isPending ? joinInitiative.variables?.initiativeId : undefined;
+  const join = (entry: InitiativeDirectoryEntry) =>
+    joinInitiative.mutate(
+      { initiativeId: entry.id },
+      { onError: refused(() => join(entry), "initiatives:directory.joinError") }
+    );
 
   // Which door is being knocked on, if any — the dialog is one instance for the
   // whole section rather than one per card.
-  const [requesting, setRequesting] = useState<{ id: number; name: string } | null>(null);
+  const [requesting, setRequesting] = useState<InitiativeDirectoryEntry | null>(null);
   const requestToJoin = useRequestToJoinInitiative({
     onSuccess: () => {
       toast.success(t("initiatives:joinRequests.requested", { name: requesting?.name ?? "" }));
       setRequesting(null);
     },
   });
+  const ask = (entry: InitiativeDirectoryEntry, message: string | null) =>
+    requestToJoin.mutate(
+      { initiativeId: entry.id, data: { message } },
+      {
+        onError: refused(() => ask(entry, message), "initiatives:joinRequests.requestError"),
+      }
+    );
 
   // Nothing to show and nothing to add: the community simply has no initiatives
   // this reader can reach, and the surrounding page says so where it matters.
@@ -222,7 +243,10 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
           <div className="min-w-0 space-y-0.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <InitiativeColorDot color={entry.color} className="shrink-0" />
-              <CardTitle className="wrap-break-word min-w-0 text-lg leading-tight">
+              <CardTitle
+                className="wrap-break-word min-w-0 text-lg leading-tight"
+                style={{ fontFamily: brandFamily("heading") }}
+              >
                 {/* The title is the way in for a card you can enter; one you
                     can't stays plain text rather than a dead link. */}
                 {canEnter(entry) ? (
@@ -290,7 +314,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
             size="sm"
             disabled={joinInitiative.isPending}
             pending={joiningId === entry.id}
-            onClick={() => joinInitiative.mutate({ initiativeId: entry.id })}
+            onClick={() => join(entry)}
           >
             {joiningId === entry.id ? t("directory.joining") : t("directory.join")}
           </Button>
@@ -303,11 +327,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
               {t("directory.requested")}
             </span>
           ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRequesting({ id: entry.id, name: entry.name })}
-            >
+            <Button size="sm" variant="outline" onClick={() => setRequesting(entry)}>
               {t("directory.requestToJoin")}
             </Button>
           )
@@ -332,7 +352,11 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
       <section id={DIRECTORY_SECTION_ID} className="space-y-4" aria-labelledby="directory-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 id="directory-heading" className="font-semibold text-xl tracking-tight">
+            <h2
+              id="directory-heading"
+              className="font-semibold text-xl tracking-tight"
+              style={{ fontFamily: brandFamily("heading") }}
+            >
               <CollapsibleTrigger className="flex items-center gap-2 text-left">
                 <ChevronRight
                   className={cn("h-5 w-5 shrink-0 transition-transform", open && "rotate-90")}
@@ -361,9 +385,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
           description={t("initiatives:joinRequests.dialogDescription")}
           hint={t("initiatives:joinRequests.messageHint")}
           pending={requestToJoin.isPending}
-          onSend={(message) =>
-            requesting && requestToJoin.mutate({ initiativeId: requesting.id, data: { message } })
-          }
+          onSend={(message) => requesting && ask(requesting, message)}
           open={requesting !== null}
           onOpenChange={(next) => {
             if (!next) {
@@ -371,6 +393,7 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
             }
           }}
         />
+        {fillInDialog}
       </section>
     </Collapsible>
   );

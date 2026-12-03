@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
 import { ListTree, Loader2, Maximize2, Minimize2, Save, Sparkles } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,12 +6,16 @@ import { useTranslation } from "react-i18next";
 
 import { API_BASE_URL } from "@/api/client";
 import { generateSummary, notifyMentions } from "@/api/generated/files/files";
-import { FileKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, FileKind, type FileRead, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { invalidate, q } from "@/api/query-keys";
 import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/SummarySheet";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
+import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBody";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
+import { ItemMenu } from "@/components/tools/ItemMenu";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
@@ -20,7 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useCollaboration } from "@/hooks/useCollaboration";
 import { useCommunities } from "@/hooks/useCommunities";
-import { useFile, useSetFileCache, useUpdateFile } from "@/hooks/useFiles";
+import { useCopyFile, useFile, useSetFileCache, useUpdateFile } from "@/hooks/useFiles";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
@@ -30,7 +34,7 @@ import { uploadAttachment } from "@/lib/attachmentUtils";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
 import { findNewMentions } from "@/lib/mentionUtils";
-import { toolListRoute, toolRouteSegment, toolSettingsRoute } from "@/lib/tools";
+import { toolDetailRoute, toolListRoute, toolRouteSegment, toolSettingsRoute } from "@/lib/tools";
 import { CollaborationError } from "@/lib/yjs/CollaborationProvider";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -42,6 +46,7 @@ import {
 } from "@/ui/editor/DocumentOutline";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { isStoredFileType } from "@/ui/lib/fileTypes";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 import { FileDetailSkeleton } from "@/ui/page-skeletons";
@@ -72,6 +77,9 @@ export const FilePage = () => {
   // reports — the editor reads the saved body once, at mount, and this copy is
   // never replaced by a later answer, so the two cannot come to disagree.
   const [edited, setEdited] = useState<{ fileId: number; content: unknown } | null>(null);
+  // How many times its body was put back from its history: the body is drawn
+  // afresh after each, as an editor reads its content once, when it mounts.
+  const [restored, setRestored] = useState(0);
   const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const [collaborationEnabled, setCollaborationEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -212,6 +220,54 @@ export const FilePage = () => {
   // Only the template flag, from the tool chest's status: kept apart from the
   // save above, which settles the editor's draft when it lands.
   const setTemplate = useUpdateFile(fileId ?? 0);
+  // A version put back, which the featured image is filled in from afresh;
+  // it can name another of the file's uploads as its current one.
+  const restoreFile = useUpdateFile(fileId ?? 0, {
+    onSuccess: () => invalidate(q.fileVersions(fileId ?? 0)),
+  });
+  const copyFile = useCopyFile();
+  const navigate = useNavigate();
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.file,
+    item: file ?? { id: fileId ?? 0 },
+    canEdit: canEditFile,
+    initiativeId: file?.initiative_id ?? null,
+    save: (patch) => {
+      seededFileRef.current = null;
+      return restoreFile.mutateAsync(patch);
+    },
+    body:
+      file && bodyKind?.history
+        ? {
+            kind: bodyKind.history,
+            current: file.content,
+            // Drawn as the file is drawn where it is only read.
+            draw: (content, marks) => (
+              <ReadOnlyFileBody
+                file={{ ...file, content: content as FileRead["content"] }}
+                marks={marks}
+              />
+            ),
+            // Over the body it holds now; an open room takes it as an edit.
+            save: async (content) => {
+              // Whole, the suggestions it held with it.
+              await restoreFile.mutateAsync({
+                content,
+                content_version: file.content_version,
+                replaces_suggestions: true,
+              });
+              clearWhiteboardSceneCache(file.id);
+              setEdited(null);
+              setRestored((count) => count + 1);
+            },
+            copy: async (content) => {
+              const copy = await copyFile.mutateAsync({ fileId: file.id, content });
+              void navigate({ to: gp(toolDetailRoute(Tool.file, copy.initiative_id, copy.id)) });
+            },
+          }
+        : undefined,
+    uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
+  });
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -544,11 +600,13 @@ export const FilePage = () => {
         </div>
       }
     >
-      {/* Keyed by file alone: entering collaborative mode does not remount —
-          the CollaborationPlugin syncs the existing content to Yjs. */}
+      {/* Keyed by file and by its body being put back from its history alone:
+          entering collaborative mode does not remount — the
+          CollaborationPlugin syncs the existing content to Yjs. */}
       <Body
-        key={file.id}
+        key={`${file.id}:${restored}`}
         file={file}
+        version={history.upload}
         saved={saved}
         canEdit={canEditFile}
         collaboration={collaboration}
@@ -568,6 +626,30 @@ export const FilePage = () => {
       />
     </Suspense>
   );
+  // A version chosen in its history, drawn in place of the body while it is.
+  // The body stays, hidden, so nothing typed in it and not yet saved is lost.
+  // Above it, what others changed since the reader last opened it.
+  const shownBody = (
+    <>
+      {history.notice}
+      {history.view ? (
+        <Suspense
+          fallback={
+            <div
+              className={cn("flex h-96 items-center justify-center", framed && "rounded-xl border")}
+            >
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          }
+        >
+          {history.view}
+        </Suspense>
+      ) : null}
+      <div hidden={Boolean(history.view)} className="contents">
+        {body}
+      </div>
+    </>
+  );
 
   return (
     <div className="space-y-6">
@@ -576,6 +658,10 @@ export const FilePage = () => {
         initiativeId={file.initiative_id}
         starId={file.id}
         settingsTo={canEditFile ? toolSettingsRoute(Tool.file, initiativeId, file.id) : undefined}
+        titleExtras={
+          // The file's page has no menu of its own beside its name.
+          <ItemMenu>{history.item}</ItemMenu>
+        }
         chest={
           <ToolChest
             tool={Tool.file}
@@ -647,7 +733,8 @@ export const FilePage = () => {
               <div
                 className={cn(
                   "flex flex-col gap-4",
-                  isFullscreen && "fixed inset-0 z-50 m-0! overflow-hidden bg-background p-4"
+                  isFullscreen &&
+                    "fixed inset-x-0 top-app bottom-0 z-50 m-0! overflow-hidden bg-background p-4"
                 )}
               >
                 {/* Collaboration status - shown between featured image and editor.
@@ -720,7 +807,7 @@ export const FilePage = () => {
                     />
                   )}
                   <div className={cn("flex min-w-0 flex-1 flex-col", isFullscreen && "min-h-0")}>
-                    {body}
+                    {shownBody}
                   </div>
                 </div>
                 {editable ? (
@@ -779,7 +866,7 @@ export const FilePage = () => {
               </div>
             </DocumentOutlineScope>
           ) : (
-            body
+            shownBody
           )}
 
           {/* Everything this file is connected to, in place of a read-only
@@ -803,6 +890,7 @@ export const FilePage = () => {
         </div>
       </FeaturedImageProvider>
 
+      {history.sheet}
       {/* Side panel for the AI summary */}
       {showSummaryTab && (
         <SummarySheet

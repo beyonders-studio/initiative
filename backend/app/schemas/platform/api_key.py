@@ -45,9 +45,21 @@ class ApiKeyCreateRequest(SanitizedBaseModel):
     # such a key is read-only.
     resource_type: Tool | None = None
     resource_id: int | None = None
+    # The key the phone app's home-screen widgets read with, for the install
+    # the request comes from: read-only, naming no community and no resource.
+    device: bool = False
 
     @model_validator(mode="after")
     def _one_resource(self) -> ApiKeyCreateRequest:
+        if self.device:
+            if (
+                self.community_id is not None
+                or self.resource_type is not None
+                or self.resource_id is not None
+            ):
+                raise ValueError(UserMessages.API_KEY_RESOURCE_INVALID)
+            self.read_only = True
+            return self
         if self.resource_type is None and self.resource_id is None:
             return self
         if (

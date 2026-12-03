@@ -214,9 +214,10 @@ def apply_filters(
     Unknown fields are silently skipped (defense in depth).
 
     ``allowed_ops`` maps a field name to the operators it accepts. A condition
-    using any other operator raises :class:`ValueError`, so every condition a
-    caller sends is either applied or reported back. Omitting the map keeps the
-    historical behaviour of accepting whatever operator arrives.
+    naming another field, or using another operator, raises
+    :class:`ValueError`, so every condition a caller sends is either applied or
+    reported back. Omitting the map keeps the historical behaviour of accepting
+    whatever arrives.
     """
     check_ops(conditions, allowed_ops)
     for cond in conditions:
@@ -231,7 +232,9 @@ def check_ops(
     conditions: list[FilterCondition | FilterGroup],
     allowed_ops: dict[str, frozenset[FilterOp]] | None,
 ) -> None:
-    """Refuse an operator a field does not accept, groups included.
+    """Refuse a field the map does not name, and an operator a field does not
+    accept, groups included: a condition dropped instead would widen what the
+    filter matches.
 
     Public so a caller can run it at parse time, alongside the payload checks,
     and answer with the same 400 every other malformed filter gets — reaching
@@ -241,13 +244,8 @@ def check_ops(
     if allowed_ops is None:
         return
     for cond in iter_leaf_conditions(conditions):
-        permitted = allowed_ops.get(cond.field)
-        # An unknown field is still silently skipped downstream; only a known
-        # field with an operator it does not accept is an error.
-        if permitted is not None and cond.op not in permitted:
-            raise ValueError(
-                f"field '{cond.field}' does not support operator '{cond.op.value}'"
-            )
+        if cond.op not in allowed_ops.get(cond.field, ()):
+            raise ValueError(f"field '{cond.field}' does not take '{cond.op.value}'")
 
 
 def _resolve_condition(
@@ -271,7 +269,7 @@ def _resolve_condition(
     if callable(col_or_handler):
         clause = col_or_handler(cond.op, cond.value)
     else:
-        clause = _build_filter_clause(col_or_handler, cond.op, cond.value)
+        clause = build_filter_clause(col_or_handler, cond.op, cond.value)
 
     if clause is None:
         return None
@@ -342,7 +340,7 @@ def _coerce_value(col: Any, value: Any) -> Any:
     return value
 
 
-def _build_filter_clause(col: Any, op: FilterOp, value: Any):
+def build_filter_clause(col: Any, op: FilterOp, value: Any):
     """Return a single WHERE clause for *col* with the given operator.
 
     Negation is handled by the caller via ``FilterCondition.negate``,

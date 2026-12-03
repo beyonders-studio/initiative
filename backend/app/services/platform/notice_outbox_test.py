@@ -3,6 +3,7 @@ delivered once, says no more than the community allows, and a push nobody
 answered is tried again without a second bell line."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlmodel import select
@@ -11,11 +12,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.notification_categories import category_of
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
+from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notice_outbox import NoticeOutboxItem
 from app.models.platform.notification import Notification, NotificationType
+from app.services import email as email_service
 from app.services import notifications
 from app.services.platform import (
-    email_outbox,
     notice_outbox,
     notification_policy,
     push_notifications,
@@ -94,13 +96,7 @@ async def test_a_notice_is_delivered_once_and_only_if_its_request_commits(
     session: AsyncSession, fcm, monkeypatch
 ):
     pushed, answer = fcm
-    mailed: list[tuple[int, int | None]] = []
-
-    async def _mail(_session, recipient, *, notification_id=None, **_rest):
-        mailed.append((recipient.id, notification_id))
-        return True
-
-    monkeypatch.setattr(email_outbox, "enqueue", _mail)
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
     actor = await create_user(session)
     recipient = await create_user(session)
     guild = await create_guild(session, creator=actor)
@@ -116,7 +112,8 @@ async def test_a_notice_is_delivered_once_and_only_if_its_request_commits(
         await session.refresh(user)
     await _deliver(session, datetime.now(UTC))
     assert await _lines(session, recipient.id) == []
-    assert pushed == [] and mailed == []
+    assert pushed == []
+    assert (await session.exec(select(EmailOutboxItem))).all() == []
 
     await _mention(session, guild_id, recipient, actor)
     await session.commit()
@@ -124,7 +121,9 @@ async def test_a_notice_is_delivered_once_and_only_if_its_request_commits(
     await _deliver(session, datetime.now(UTC))
 
     [line] = await _lines(session, recipient.id)
-    assert mailed == [(recipient.id, line.id)]
+    [email] = (await session.exec(select(EmailOutboxItem))).all()
+    assert (email.user_id, email.notification_id) == (recipient.id, line.id)
+    assert email.guild_id == guild_id
     assert pushed == ["You were mentioned"]
     # The badge counts the line the push announces.
     assert answer["badge"] == [1]

@@ -188,46 +188,45 @@ async def test_a_guest_reads_the_files_of_the_initiatives_it_reaches(
     assert await _ids(s, "SELECT id FROM uploads") == {shown_id}
 
 
-@pytest.mark.parametrize(
-    ("level", "held", "renamed"),
-    [
+async def test_a_guest_holds_what_was_shared_and_at_most_write(
+    session, acting_user, role_session
+):
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    guest = await create_guest(session, a.guild)
+    cases = []
+    for level, held, renamed in [
         (ResourceAccessLevel.read, "read", 0),
         (ResourceAccessLevel.write, "write", 1),
         # A guest is never more than a writer.
         (ResourceAccessLevel.owner, "write", 1),
-    ],
-)
-async def test_a_guest_holds_what_was_shared_and_at_most_write(
-    session, acting_user, role_session, level, held, renamed
-):
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    guest = await create_guest(session, a.guild)
-    if level is ResourceAccessLevel.owner:
-        project = await create_project(session, a.initiative, guest)
-    else:
-        project = await create_project(session, a.initiative, a.user)
-        await create_resource_grant(session, project, user=guest, level=level)
-    project_id, initiative_id, guest_id = project.id, a.initiative.id, guest.id
+    ]:
+        if level is ResourceAccessLevel.owner:
+            project = await create_project(session, a.initiative, guest)
+        else:
+            project = await create_project(session, a.initiative, a.user)
+            await create_resource_grant(session, project, user=guest, level=level)
+        cases.append((project.id, held, renamed))
+    initiative_id, guest_id = a.initiative.id, guest.id
 
     s, _ = await _routed(role_session, guest_id, a.guild.id)
-    level_held, actions = (
-        await s.exec(
-            text(
-                "SELECT resource_level('project', :p, :u, :i, current_standing()),"
-                " resource_actions('project', :p, :u, :i, NULL, NULL,"
-                " current_standing())"
-            ).bindparams(p=project_id, u=guest_id, i=initiative_id)
+    for project_id, held, renamed in cases:
+        level_held, actions = (
+            await s.exec(
+                text(
+                    "SELECT resource_level('project', :p, :u, :i, current_standing()),"
+                    " resource_actions('project', :p, :u, :i, NULL, NULL,"
+                    " current_standing())"
+                ).bindparams(p=project_id, u=guest_id, i=initiative_id)
+            )
+        ).one()
+        result = await s.exec(
+            text("UPDATE projects SET name = 'Renamed' WHERE id = :p").bindparams(
+                p=project_id
+            )
         )
-    ).one()
-    result = await s.exec(
-        text("UPDATE projects SET name = 'Renamed' WHERE id = :p").bindparams(
-            p=project_id
-        )
-    )
-
-    assert level_held == held
-    assert not {"share", "export", "configure", "delete"} & set(actions)
-    assert result.rowcount == renamed
+        assert level_held == held, held
+        assert not {"share", "export", "configure", "delete"} & set(actions), held
+        assert result.rowcount == renamed, held
 
 
 async def test_a_guest_in_an_initiative_reaches_it_as_its_members_do_and_no_other(
@@ -300,33 +299,33 @@ async def test_a_community_wide_share_reaches_members_and_not_guests(
     assert await _ids(as_guest, "SELECT id FROM calendars") == set()
 
 
-@pytest.mark.parametrize("reached", [True, False])
 async def test_a_guest_comments_on_what_it_reaches_only(
-    session, acting_user, role_session, reached
+    session, acting_user, role_session
 ):
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    task = await create_task(session, a.project)
+    reached = await create_task(session, a.project)
+    elsewhere = await create_project(session, a.initiative, a.user)
+    unreached = await create_task(session, elsewhere)
     guest = await create_guest(session, a.guild)
-    if reached:
-        await create_resource_grant(session, a.project, user=guest)
-    task_id, guest_id = task.id, guest.id
+    await create_resource_grant(session, a.project, user=guest)
+    guest_id = guest.id
 
     s, _ = await _routed(role_session, guest_id, a.guild.id)
-    s.add(
-        Comment(
-            content="Looks good",
-            subject_type="task",
-            subject_id=task_id,
-            created_by=guest_id,
-            created_by_kind=ActorKind.member,
+    for task_id in (reached.id, unreached.id):
+        s.add(
+            Comment(
+                content="Looks good",
+                subject_type="task",
+                subject_id=task_id,
+                created_by=guest_id,
+                created_by_kind=ActorKind.member,
+            )
         )
-    )
-
-    if reached:
-        await s.flush()
-    else:
-        with pytest.raises(DBAPIError):
+        if task_id == reached.id:
             await s.flush()
+        else:
+            with pytest.raises(DBAPIError):
+                await s.flush()
 
 
 async def test_a_guest_reads_its_own_membership_and_no_one_in_public(

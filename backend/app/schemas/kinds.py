@@ -14,9 +14,25 @@ from __future__ import annotations
 from collections.abc import Iterable
 from enum import Enum
 
+from pydantic import ConfigDict
+
 from app.core.messages import KindMessages
 from app.core.tool_set import ToolSet
 from app.core.tools import kind_refusal
+from app.schemas.base import SanitizedBaseModel
+
+#: The most things of one kind a universal route's bulk form takes in one
+#: request (``/tags/bulk``, ``/archive/{kind}/bulk``, …), all or none of them.
+BULK_IDS_MAX = 500
+
+
+class BulkResponse(SanitizedBaseModel):
+    """How many things a universal route's bulk form was about. One that was
+    already so counts, as it does for the route's single form."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    updated_count: int
 
 
 def installed_kinds(tools: ToolSet, *, items: bool = True) -> frozenset[str]:

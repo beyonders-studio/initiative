@@ -67,7 +67,8 @@
     "dashboards": "Deine Zahlen auf einem Bildschirm, und alle sehen nur, worauf sie Zugriff haben.",
     "wikis": "Schreib auf, was die Gruppe weiß, mit Links, die auch nach dem Umbenennen funktionieren.",
     "posts": "Ankündigungen, die nicht untergehen, mit Umfragen und Lesebestätigungen.",
-    "contacts": "Alle, für die oder mit denen ihr arbeitet, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist."
+    "contacts": "Alle, für die oder mit denen ihr arbeitet, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
+    "forms": "Fragen, die Leute beantworten, von der Anfrage bis zur Anmeldung, jede Antwort mit ihrer Version aufbewahrt."
   },
   "together": {
     "titleStart": "Gemacht, um es",

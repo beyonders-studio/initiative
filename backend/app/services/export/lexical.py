@@ -27,8 +27,11 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
+from app.core.palette import PRESET_HEX
+from app.schemas.color import hex_on_white
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
+from app.services.tenant.files_spreadsheet import _normalize_style
 
 # Lexical TextNode format bitmask.
 _BOLD = 1
@@ -36,8 +39,22 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+#: How a document names a brand font: its role, in the page's variable.
+BRAND_VAR = "var(--brand-"
+#: How a document names a preset color: its name, in the page's variable,
+#: with ``-soft`` after it for its pale version.
+PRESET_VAR = "var(--preset-"
+#: What a run keeps each color of its style under.
+_RUN_COLORS = {"color": "color", "background-color": "highlight"}
 
 ReadBlob = Callable[[str], bytes]
+
+# Lexical's header-state bit for a cell in a header row.
+_HEADER_ROW = 1
+
+# How a header cell looks where it sets nothing of its own: bold, on the grey
+# the editor copies a header cell with.
+_HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
 # ---------------------------------------------------------------------------
 # Parse: editor state -> blocks + referenced assets
@@ -45,14 +62,16 @@ ReadBlob = Callable[[str], bytes]
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int
+    content: dict, *, guild_id: int, brand_fonts: dict[str, str] | None = None
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
+    ``brand_fonts`` names the community's brand fonts by role, for text set
+    in one.
     """
-    parser = _Parser(guild_id)
+    parser = _Parser(guild_id, brand_fonts or {})
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -60,8 +79,9 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int) -> None:
+    def __init__(self, guild_id: int, brand_fonts: dict[str, str]) -> None:
         self.guild_id = guild_id
+        self.brand_fonts = brand_fonts
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
@@ -123,6 +143,24 @@ class _Parser:
                     run["code"] = True
                 if link:
                     run["link"] = link
+                # The font, colors and size the text is set in, which win over
+                # a table cell's defaults: the first family its style names,
+                # which Word draws where it has the font. A brand font is named
+                # by its role. Its colors are kept as hex: Word has no theme to
+                # draw a preset in.
+                for declaration in str(node.get("style") or "").split(";"):
+                    prop, _, value = declaration.partition(":")
+                    prop = prop.strip()
+                    if prop == "font-family" and value.strip():
+                        font = value.split(",")[0].strip().strip("\"'")
+                        if font.startswith(BRAND_VAR) and font.endswith(")"):
+                            font = self.brand_fonts.get(font[len(BRAND_VAR) : -1], "")
+                        if font:
+                            run["font"] = font
+                    elif prop in _RUN_COLORS and (color := _style_color(value)):
+                        run[_RUN_COLORS[prop]] = color
+                    elif prop == "font-size" and (size := _px(value.strip())):
+                        run["fontSize"] = size
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -227,7 +265,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id)
+        inner = _Parser(self.guild_id, self.brand_fonts)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
@@ -263,16 +301,23 @@ class _Parser:
 
         A table with merged cells also carries ``spans`` — each cell's
         ``[colspan, rowspan]``, row by row — and ``width``, the columns of
-        the grid those spans sit in. A table without merges carries neither,
-        and renders exactly as it always has.
+        the grid those spans sit in. A table whose cells are formatted carries
+        ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
+        by row; one with header rows at its top, ``header_rows``; one whose
+        columns were resized, ``col_widths`` in px. A table with none of these
+        carries none of them, and renders exactly as it always has.
         """
         rows: list[list[list[dict]]] = []
         spans: list[list[list[int]]] = []
+        styles: list[list[dict]] = []
+        headers: list[bool] = []
         for row in node.get("children") or []:
             if row.get("type") != "tablerow":
                 continue
             cells: list[list[dict]] = []
             row_spans: list[list[int]] = []
+            row_styles: list[dict] = []
+            header = True
             for cell in row.get("children") or []:
                 if cell.get("type") != "tablecell":
                     continue
@@ -285,13 +330,42 @@ class _Parser:
                 row_spans.append(
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
+                state = _span(cell.get("headerState"), least=0)
+                row_styles.append(_cell_style(cell, header=state != 0))
+                header = header and bool(state & _HEADER_ROW)
             if cells:
                 rows.append(cells)
                 spans.append(row_spans)
+                styles.append(row_styles)
+                headers.append(header)
         block: dict[str, Any] = {"type": "table", "rows": rows}
         if any(span != [1, 1] for row in spans for span in row):
             block["spans"] = spans
             block["width"] = _grid_width(spans)
+        if any(style for row in styles for style in row):
+            block["styles"] = styles
+        # The header rows at the top, none of whose cells reach below them.
+        header_rows = 0
+        while header_rows < len(headers) and headers[header_rows]:
+            header_rows += 1
+        while header_rows and any(
+            r + span[1] > header_rows for r in range(header_rows) for span in spans[r]
+        ):
+            header_rows -= 1
+        if header_rows:
+            block["header_rows"] = header_rows
+        widths = node.get("colWidths")
+        if (
+            isinstance(widths, list)
+            and len(widths) == _grid_width(spans)
+            and all(
+                isinstance(w, (int, float))
+                and not isinstance(w, bool)
+                and 0 < w < 10_000
+                for w in widths
+            )
+        ):
+            block["col_widths"] = widths
         return block
 
     def image_block(self, node: dict) -> None:
@@ -324,6 +398,20 @@ class _Parser:
             self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
 
 
+def _style_color(value: str) -> str | None:
+    """A text style's color as hex on white, or ``None`` for one that is not a
+    color: a preset is its light value, and its soft version a pale tint of
+    that (a fifth of it on white); the ``rgb()`` a paste brings is read too."""
+    value = value.strip()
+    if value.startswith(PRESET_VAR) and value.endswith(")"):
+        name = value[len(PRESET_VAR) : -1]
+        if name in PRESET_HEX:
+            return PRESET_HEX[name]
+        name = name.removesuffix("-soft")
+        return hex_on_white(f"{PRESET_HEX[name]}33") if name in PRESET_HEX else None
+    return hex_on_white(value) or _css_hex(value)
+
+
 def _column_widths(template: str, count: int) -> list[int]:
     """A column template (``1fr 3fr``) as whole percentages, one per
     column; a template that does not say is shared out evenly."""
@@ -340,12 +428,65 @@ def _column_widths(template: str, count: int) -> list[int]:
     return [round(part / total * 100) for part in parts]
 
 
-def _span(value: Any) -> int:
+def _span(value: Any, *, least: int = 1) -> int:
+    """A whole number of at least ``least`` from the editor state, or
+    ``least`` for anything else."""
     return (
         value
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0
-        else 1
+        if isinstance(value, int) and not isinstance(value, bool) and value >= least
+        else least
     )
+
+
+def _cell_style(cell: dict, *, header: bool) -> dict:
+    """A table cell's format, as the spreadsheet's ``CellStyle``: its fill and
+    vertical alignment are Lexical's own fields, the rest the cell's state.
+    A header cell is bold and grey unless it says otherwise. Its colors are
+    hex as they look on white: Word and the PDF have no theme to draw a preset
+    in."""
+    state = cell.get("$")
+    background = cell.get("backgroundColor")
+    style = (
+        _normalize_style(
+            {
+                **(state if isinstance(state, dict) else {}),
+                "fill": _css_hex(background) or background,
+                "valign": cell.get("verticalAlign"),
+            }
+        )
+        or {}
+    )
+    for key in ("color", "fill"):
+        if key in style:
+            style[key] = hex_on_white(style[key])
+    for edge in (style.get("border") or {}).values():
+        edge["color"] = hex_on_white(edge["color"])
+    return {**_HEADER_LOOK, **style} if header else style
+
+
+def _css_hex(value: Any) -> str | None:
+    """A CSS colour as ``#rrggbb``: hex, or the ``rgb()`` a browser reads a
+    pasted colour back as. A transparent or named colour is none."""
+    if not isinstance(value, str):
+        return None
+    color = value.strip().lower()
+    digits = "0123456789abcdef"
+    if color.startswith("#") and all(ch in digits for ch in color[1:]):
+        if len(color) == 7:
+            return color
+        if len(color) == 4:
+            return "#" + "".join(ch * 2 for ch in color[1:])
+    name, _, rest = color.partition("(")
+    if name not in ("rgb", "rgba") or not rest.endswith(")"):
+        return None
+    parts = rest[:-1].replace(",", " ").replace("/", " ").split()
+    try:
+        channels = [round(float(part)) for part in parts[:3]]
+        if len(channels) != 3 or (len(parts) > 3 and float(parts[3]) == 0):
+            return None
+    except ValueError, OverflowError:
+        return None
+    return "#" + "".join(f"{max(0, min(255, n)):02x}" for n in channels)
 
 
 def _grid_width(spans: list[list[list[int]]]) -> int:
@@ -552,6 +693,8 @@ def _md_list(block: dict, indent: str = "") -> list[str]:
 
 
 def _md_table(block: dict) -> list[str]:
+    """A table, its header the table's own header row: markdown needs one, so
+    a table without one is given an empty one rather than its first row."""
     rows = block.get("rows") or []
     if not rows:
         return []
@@ -566,9 +709,14 @@ def _md_table(block: dict) -> list[str]:
         rendered = (_md_runs(c).replace("\n", " ").replace("|", "\\|") for c in padded)
         return "| " + " | ".join(rendered) + " |"
 
-    lines = [cells(rows[0]), "|" + "|".join(" --- " for _ in range(width)) + "|"]
-    lines.extend(cells(row) for row in rows[1:])
+    head = 1 if block.get("header_rows") else 0
+    lines = [cells(rows[0] if head else []), _md_divider(width)]
+    lines.extend(cells(row) for row in rows[head:])
     return lines
+
+
+def _md_divider(width: int) -> str:
+    return "|" + "|".join(" --- " for _ in range(width)) + "|"
 
 
 def _md_merged_table(block: dict) -> list[str]:
@@ -587,7 +735,8 @@ def _md_merged_table(block: dict) -> list[str]:
     def text(r: int, c: int) -> str:
         return _md_runs(rows[r][c]).replace("\n", " ").replace("|", "\\|").strip()
 
-    lines: list[str] = []
+    head = bool(block.get("header_rows"))
+    lines = [] if head else ["|" + " |" * width, _md_divider(width)]
     for r, line in enumerate(grid):
         parts: list[str] = []
         column = 0
@@ -605,8 +754,8 @@ def _md_merged_table(block: dict) -> list[str]:
             parts.append(f"| {text(*owner)} " + "|" * (colspan - 1))
             column += colspan
         lines.append("".join(parts) + "|")
-        if r == 0:
-            lines.append("|" + "|".join(" --- " for _ in range(width)) + "|")
+        if r == 0 and head:
+            lines.append(_md_divider(width))
     return lines
 
 
@@ -644,10 +793,42 @@ def _md_runs(runs: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _px(value: str) -> float | None:
+    """A CSS font size in px, from px or pt."""
+    for unit, scale in (("px", 1.0), ("pt", 1 / 0.75)):
+        if value.endswith(unit):
+            try:
+                return float(value[: -len(unit)]) * scale
+            except ValueError:
+                return None
+    return None
+
+
+# CSS px to points, and the width of the default page's text in points.
+_PX_TO_PT = 0.75
+_PAGE_WIDTH_PT = 6.5 * 72
+
+# The cell's text defaults a run takes where it sets none of its own.
+_TEXT_DEFAULTS = ("bold", "italic", "underline", "strike", "color", "fontSize")
+
+# A border's line style as Word's line and width, in eighths of a point.
+_DOCX_BORDER = {
+    "thin": ("single", 6),
+    "medium": ("single", 12),
+    "thick": ("single", 18),
+    "dashed": ("dashed", 6),
+    "dotted": ("dotted", 6),
+    "double": ("double", 6),
+}
+
+
 def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     import docx
+    from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-    from docx.shared import Inches, Pt
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, RGBColor
 
     document = docx.Document()
     stamp_docx(document, data)
@@ -666,8 +847,21 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             r.italic = bool(run.get("italic")) or None
             r.font.strike = bool(run.get("strike")) or None
             r.underline = bool(run.get("underline")) or None
+            if run.get("font"):
+                r.font.name = run["font"]
+            if run.get("fontSize"):
+                r.font.size = Pt(run["fontSize"] * _PX_TO_PT)
             if run.get("code"):
                 r.font.name = "Consolas"
+            if run.get("color"):
+                r.font.color.rgb = RGBColor.from_string(run["color"][1:].upper())
+            if run.get("highlight"):
+                # Word's own highlight is a handful of named colors; a shade
+                # behind the run is any.
+                shade = OxmlElement("w:shd")
+                shade.set(qn("w:val"), "clear")
+                shade.set(qn("w:fill"), run["highlight"][1:].upper())
+                r._r.get_or_add_rPr().append(shade)
             if run.get("link"):
                 # python-docx has no first-class hyperlink on runs; keep the
                 # text and append the target so it survives visibly.
@@ -692,9 +886,6 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     def set_columns(section, widths: list[int] | None) -> None:
         """Lay a section out in columns at these percentage widths, or back
         in one column with ``None``."""
-        from docx.oxml import OxmlElement
-        from docx.oxml.ns import qn
-
         sect_pr = section._sectPr
         for existing in sect_pr.findall(qn("w:cols")):
             sect_pr.remove(existing)
@@ -737,22 +928,69 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 document.add_paragraph().add_run().add_break(WD_BREAK.COLUMN)
         set_columns(document.add_section(WD_SECTION.CONTINUOUS), None)
 
+    def format_cell(cell, runs: list[dict], style: dict, width: float | None) -> None:
+        """A table cell's words, set in its text defaults where they set none
+        of their own, and its fill, borders, alignment and width."""
+        defaults = {key: style[key] for key in _TEXT_DEFAULTS if key in style}
+        if "fontFamily" in style:
+            defaults["font"] = style["fontFamily"]
+        paragraph = cell.paragraphs[0]
+        add_runs(paragraph, [{**defaults, **run} for run in runs])
+        if style.get("align") in ("center", "right"):
+            paragraph.alignment = (
+                WD_ALIGN_PARAGRAPH.CENTER
+                if style["align"] == "center"
+                else WD_ALIGN_PARAGRAPH.RIGHT
+            )
+        if width:
+            cell.width = Pt(width)
+        tc_pr = cell._tc.get_or_add_tcPr()
+        border = style.get("border") or {}
+        if border:
+            borders = OxmlElement("w:tcBorders")
+            for side in ("top", "left", "bottom", "right"):
+                if side not in border:
+                    continue
+                kind, size = _DOCX_BORDER[border[side]["style"]]
+                line = OxmlElement(f"w:{side}")
+                line.set(qn("w:val"), kind)
+                line.set(qn("w:sz"), str(size))
+                line.set(qn("w:space"), "0")
+                line.set(qn("w:color"), border[side]["color"][1:])
+                borders.append(line)
+            tc_pr.append(borders)
+        if style.get("fill"):
+            shading = OxmlElement("w:shd")
+            shading.set(qn("w:val"), "clear")
+            shading.set(qn("w:color"), "auto")
+            shading.set(qn("w:fill"), style["fill"][1:])
+            tc_pr.append(shading)
+        if style.get("valign") in ("middle", "bottom"):
+            cell.vertical_alignment = (
+                WD_ALIGN_VERTICAL.CENTER
+                if style["valign"] == "middle"
+                else WD_ALIGN_VERTICAL.BOTTOM
+            )
+
     def add_table(block: dict) -> None:
         rows = block.get("rows") or []
         if not rows:
             return
-        spans = block.get("spans")
-        if not spans:
-            width = max(len(r) for r in rows)
-            table = document.add_table(rows=len(rows), cols=width)
-            table.style = "Table Grid"
-            for r_idx, row in enumerate(rows):
-                for c_idx, cell_runs in enumerate(row):
-                    add_runs(table.cell(r_idx, c_idx).paragraphs[0], cell_runs)
-            return
+        spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
+        styles = block.get("styles")
         grid = _grid(spans)
-        table = document.add_table(rows=len(grid), cols=int(block.get("width") or 1))
+        table = document.add_table(
+            rows=len(grid), cols=max((len(line) for line in grid), default=1)
+        )
         table.style = "Table Grid"
+        widths = block.get("col_widths")
+        if widths:
+            # px to points, narrowed to the page if the table is wider.
+            scale = _PX_TO_PT * min(1.0, _PAGE_WIDTH_PT / (sum(widths) * _PX_TO_PT))
+            widths = [w * scale for w in widths]
+            table.autofit = False
+            for column, width in zip(table.columns, widths, strict=False):
+                column.width = Pt(width)
         placed: set[tuple[int, int]] = set()
         for r_idx, line in enumerate(grid):
             for c_idx, owner in enumerate(line):
@@ -768,7 +1006,15 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                             min(c_idx + colspan, len(table.columns)) - 1,
                         )
                     )
-                add_runs(cell.paragraphs[0], rows[owner[0]][owner[1]])
+                format_cell(
+                    cell,
+                    rows[owner[0]][owner[1]],
+                    styles[owner[0]][owner[1]] if styles else {},
+                    sum(widths[c_idx : c_idx + colspan]) if widths else None,
+                )
+        # Header rows repeat at the top of each page the table runs onto.
+        for row in table.rows[: block.get("header_rows") or 0]:
+            row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
 
     def add_block(block: dict) -> None:
         btype = block.get("type")

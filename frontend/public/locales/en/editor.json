@@ -28,17 +28,6 @@
   "checklist": "Checklist",
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
-  "colorBlack": "Black",
-  "colorBlue": "Blue",
-  "colorDefault": "Default",
-  "colorGray": "Gray",
-  "colorGreen": "Green",
-  "colorNone": "None",
-  "colorOrange": "Orange",
-  "colorPink": "Pink",
-  "colorPurple": "Purple",
-  "colorRed": "Red",
-  "colorYellow": "Yellow",
   "columnsLayout": "Columns Layout",
   "deleteColumn": "Delete column",
   "deleteRow": "Delete row",
@@ -52,8 +41,11 @@
   "embed": "Embed",
   "embedContent": "Embed {{contentName}}",
   "expandCallout": "Expand callout",
+  "font": "Font",
+  "fontDefault": "Default",
   "fontSize": "Font size",
   "format": "Format",
+  "formatCells": "Format cells",
   "horizontalRule": "Horizontal rule",
   "image": "Image",
   "indent": "Indent",
@@ -311,5 +303,32 @@
     "clearEditor": "Clear Editor",
     "clearEditorConfirm": "Are you sure you want to clear the editor?",
     "treeView": "Tree View"
+  },
+  "suggestions": {
+    "mode": "Mode: {{mode}}",
+    "modes": {
+      "editing": "Editing",
+      "suggesting": "Suggesting",
+      "viewing": "Viewing"
+    },
+    "hints": {
+      "editing": "Edit the document directly",
+      "suggesting": "Your edits become suggestions",
+      "viewing": "Read it with typing off"
+    },
+    "needsLive": "Turn live editing on to suggest",
+    "show": "Show suggestions",
+    "acceptAll": "Accept all",
+    "rejectAll": "Reject all",
+    "accept": "Accept",
+    "reject": "Reject",
+    "add": "Add “{{words}}”",
+    "delete": "Delete “{{words}}”",
+    "replace": "Replace “{{deleted}}” with “{{inserted}}”",
+    "formatOn": "Format: {{formats}}",
+    "formatOff": "Remove format: {{formats}}",
+    "newParagraph": "New paragraph",
+    "joinParagraphs": "Join paragraphs",
+    "margin": "Suggestions"
   }
 }

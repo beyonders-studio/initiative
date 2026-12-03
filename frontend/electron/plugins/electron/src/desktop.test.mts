@@ -1,8 +1,8 @@
 /**
  * The desktop app's shell: what closing the window does, what a notification
  * click hands back, what the computer is told about opening at sign-in, when
- * the page hears that the person is at the computer, and the window a vendor
- * page opens in.
+ * the page hears that the person is at the computer, the window a vendor
+ * page opens in, and the windows Home widgets pop out into.
  */
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -16,7 +16,14 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
   const Emitter = process.getBuiltinModule("node:events").EventEmitter;
   class FakeWindow extends Emitter {
     url = "capacitor://studio.beyonders.initiative/";
-    webContents = { getURL: () => this.url };
+    openHandler: ((details: { url: string; frameName: string }) => unknown) | null = null;
+    webContents = Object.assign(new Emitter(), {
+      getURL: () => this.url,
+      setWindowOpenHandler: (handler: (details: { url: string; frameName: string }) => unknown) => {
+        this.openHandler = handler;
+      },
+    });
+    setAlwaysOnTop = vi.fn();
     getParentWindow = () => null;
     hide = vi.fn();
     show = vi.fn();
@@ -440,5 +447,34 @@ describe("a vendor page", () => {
       desktop.openVendorPage({ url: "file:///etc/passwd", returnPath: RETURN })
     ).resolves.toEqual({ returned: null });
     expect(FakeVendorWindow.made).toEqual([]);
+  });
+});
+
+describe("a Home widget popped out", () => {
+  it("opens small and frameless, stays on top when pinned, and closes rather than hiding", async () => {
+    onPlatform("win32");
+    const { desktop, window } = started();
+    await desktop.setTray({ open: "Open", quit: "Quit" });
+    expect(await desktop.allowPopOuts()).toEqual({ pin: true });
+
+    const name = "home-widget:main:comingUp-1";
+    expect(window.openHandler?.({ url: "about:blank", frameName: name })).toMatchObject({
+      action: "allow",
+      overrideBrowserWindowOptions: { frame: false, skipTaskbar: true },
+    });
+    // Every other window the page asks for is a web page, opened in the browser.
+    expect(window.openHandler?.({ url: "https://example.test/", frameName: "" })).toEqual({
+      action: "deny",
+    });
+    expect(electron.openedExternally).toEqual(["https://example.test/"]);
+
+    const popOut = new FakeWindow();
+    electron.windows = [window, popOut];
+    electron.app.emit("browser-window-created", {}, popOut);
+    window.webContents.emit("did-create-window", popOut, { frameName: name });
+    await desktop.pinPopOut({ name, pinned: true });
+    expect(popOut.setAlwaysOnTop).toHaveBeenCalledWith(true, "floating");
+    expect(close(popOut)).toBe(false);
+    expect(close(window)).toBe(true);
   });
 });

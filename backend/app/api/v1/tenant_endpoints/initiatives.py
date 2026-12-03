@@ -23,6 +23,7 @@ from app.api.deps import (
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
     AuthMessages,
+    FormMessages,
     GuildMessages,
     GuildPluginMessages,
     InitiativeMessages,
@@ -80,8 +81,10 @@ from app.services.platform import accounts as accounts_service
 from app.services.platform import guilds as guilds_service
 from app.services.platform import presence
 from app.services.platform import users as users_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import initiatives as initiatives_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant.initiative_tools import switches, write_switches
 from app.services.tenant.names import ensure_name_free
 
@@ -460,6 +463,8 @@ async def join_initiative(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=InitiativeMessages.NOT_JOINABLE,
         )
+    if not guild_context.is_admin:
+        await forms_service.join_response(session, initiative, current_user.id)
     try:
         await initiatives_service.self_join(
             session, initiative=initiative, user_id=current_user.id
@@ -478,6 +483,21 @@ async def join_initiative(
 # ============================================================================
 # Join requests (join_policy == 'request')
 # ============================================================================
+
+
+async def _require_join_handler(initiative_id: int, session: SessionDep) -> Initiative:
+    """The initiative, once the reader answers its join requests
+    (``answer_join_requests`` among its actions): its manager, a holder of the
+    community's initiatives, or a role given the permission."""
+    initiative = await _get_initiative_or_404(
+        initiative_id, session, undefer(Initiative.actions)
+    )
+    if "answer_join_requests" not in initiative.actions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=InitiativeMessages.MANAGER_REQUIRED,
+        )
+    return initiative
 
 
 def _require_no_scoped_grant(guild_context: GuildContext) -> None:
@@ -528,12 +548,9 @@ async def _resolve_join_request(
     """Shared body of approve and deny: same authority, same lifecycle, one
     boolean apart."""
     _require_no_scoped_grant(guild_context)
-    initiative = await _get_initiative_or_404(initiative_id, session)
-    # Answering a request grants access, so it takes exactly the authority that
-    # adding a member by hand takes — no separate rule to keep in step.
-    await _require_manager_access(
-        session, initiative, current_user, guild_context=guild_context
-    )
+    # Answering a request grants an ordinary membership: the authority of
+    # whoever adds a member by hand, or of a role given the permission.
+    initiative = await _require_join_handler(initiative_id, session)
     request = await _load_pending_join_request(
         session, request_id=request_id, initiative_id=initiative_id
     )
@@ -637,11 +654,15 @@ async def create_join_request(
             detail=InitiativeMessages.ALREADY_A_MEMBER,
         )
 
+    response_id = await forms_service.join_response(
+        session, initiative, current_user.id
+    )
     request, created = await initiatives_service.create_join_request(
         session,
         initiative=initiative,
         user_id=current_user.id,
         message=payload.message,
+        response_id=response_id,
     )
     if not created:
         raise HTTPException(
@@ -714,13 +735,11 @@ async def list_join_requests(
 ) -> list[InitiativeJoinRequestRead]:
     """The join-request queue for one initiative.
 
-    Manager-only, matching who may answer it; a plain member of the initiative
-    has no more business reading who asked to get in than a non-member does.
+    For whoever answers it, matching who may answer it; a plain member of the
+    initiative has no more business reading who asked to get in than a
+    non-member does.
     """
-    initiative = await _get_initiative_or_404(initiative_id, session)
-    await _require_manager_access(
-        session, initiative, current_user, guild_context=guild_context
-    )
+    await _require_join_handler(initiative_id, session)
     return await initiatives_service.list_join_requests(
         session,
         initiative_id=initiative_id,
@@ -855,6 +874,9 @@ async def create_initiative(
     await write_switches(
         session, initiative.id, switches(initiative_in.tools, guild_context.tools)
     )
+    await pins_service.write_auto_pins(
+        session, initiative.id, pins_service.default_auto_pins(guild_context.tools)
+    )
 
     # Create built-in roles for this initiative
     roles = await initiatives_service.create_builtin_roles(
@@ -906,6 +928,8 @@ async def update_initiative(
     update_data = initiative_in.model_dump(exclude_unset=True)
     tools = dict(update_data.pop("tools", None) or {})
     _require_known(tools, guild_context.tools.by_kind)
+    auto_pin = dict(update_data.pop("auto_pin", None) or {})
+    _require_known(auto_pin, guild_context.tools.by_kind)
     if tools:
         defaults = await initiatives_service.community_defaults(session)
         if any(
@@ -953,6 +977,16 @@ async def update_initiative(
             )
         if join_policy is not None:
             update_data["join_policy"] = join_policy
+    join_form_id = update_data.get("join_form_id", initiative.join_form_id)
+    auto_join = update_data.get("auto_join")
+    if join_form_id is not None and (
+        "join_form_id" in update_data or auto_join is not None
+    ):
+        if auto_join if auto_join is not None else initiative.auto_join:
+            raise forms_service.refusal(
+                FormMessages.AUTO_JOIN_WITH_FORM, status.HTTP_400_BAD_REQUEST
+            )
+        await forms_service.require_askable(session, join_form_id)
     if "name" in update_data:
         await ensure_name_free(
             session,
@@ -967,6 +1001,9 @@ async def update_initiative(
     by_kind = guild_context.tools.by_kind
     await write_switches(
         session, initiative_id, {by_kind[kind]: on for kind, on in tools.items()}
+    )
+    await pins_service.write_auto_pins(
+        session, initiative_id, {by_kind[kind]: on for kind, on in auto_pin.items()}
     )
     members = await _member_ids(session, initiative_id) if tools else []
     await session.commit()

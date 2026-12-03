@@ -12,9 +12,10 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { toast } from "@/lib/mascotToast";
+import type { LineMover } from "@/lib/spreadsheet/axis";
 import type { CellPos, SheetGrid } from "@/lib/spreadsheet/bounds";
 import { type CellValue, colIndexToLetter, keyOf } from "@/lib/spreadsheet/coords";
-import { coerceScalar } from "@/lib/spreadsheet/csv";
+import { parseCellInput } from "@/lib/spreadsheet/csv";
 import { isFormula } from "@/lib/spreadsheet/formula";
 import {
   FORMULA_REF_COLORS,
@@ -28,6 +29,7 @@ import {
   type SheetMeta,
   sheetNameKey,
 } from "@/lib/spreadsheet/sheets";
+import { formatCellValue, type NumberFormat } from "@/lib/spreadsheet/styles";
 
 import { createDraftStore } from "./draftStore";
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
@@ -58,7 +60,9 @@ interface UseSpreadsheetEditingArgs {
   grid: SheetGrid;
   focus: CellPos;
   selectCell: (row: number, col: number) => void;
-  setCellOn: SpreadsheetCellsStore["setCellOn"];
+  setInputsOn: SpreadsheetCellsStore["setInputsOn"];
+  /** The number format a cell of a sheet shows its value in. */
+  formatAt: (sheetId: SheetId, row: number, col: number) => NumberFormat | undefined;
   /** Put a sheet on screen. */
   showSheet: (id: SheetId) => void;
   scrollCellIntoView: (row: number, col: number) => void;
@@ -85,7 +89,8 @@ export const useSpreadsheetEditing = ({
   grid,
   focus,
   selectCell,
-  setCellOn,
+  setInputsOn,
+  formatAt,
   showSheet,
   scrollCellIntoView,
   focusGrid,
@@ -141,14 +146,25 @@ export const useSpreadsheetEditing = ({
       if (readOnly || !activeSheetId) return;
       onBegin();
       const existing = cells.get(keyOf(row, col));
-      draft.set(initialDraft ?? (existing == null ? "" : String(existing)));
+      // A date is a number underneath; it is edited as the date it shows,
+      // which reads back as the same day.
+      const date =
+        typeof existing === "number" && formatAt(activeSheetId, row, col)?.type === "date";
+      draft.set(
+        initialDraft ??
+          (existing == null
+            ? ""
+            : date
+              ? formatCellValue(existing, { type: "date", pattern: "iso" })
+              : String(existing))
+      );
       // The cell may be selected but scrolled out of view, in which case it
       // isn't mounted and there is no input to type into. Bring it back
       // first; the input focuses itself when it attaches.
       scrollCellIntoView(row, col);
       setEditing({ sheetId: activeSheetId, row, col });
     },
-    [cells, readOnly, activeSheetId, scrollCellIntoView, onBegin, draft]
+    [cells, readOnly, activeSheetId, scrollCellIntoView, onBegin, draft, formatAt]
   );
 
   const endEdit = useCallback(() => {
@@ -157,18 +173,38 @@ export const useSpreadsheetEditing = ({
     pointRefRef.current = null;
   }, [draft]);
 
+  // The cell being edited is a record, not a position: when lines around it
+  // are added or moved, the edit goes with it. When its own row or column is
+  // deleted there is nowhere for it to go, and committing it would write over
+  // whichever cell took its place, so it ends.
+  const follow = useCallback(
+    (moverFor: (sheetId: SheetId) => LineMover | null) => {
+      const move = editing ? moverFor(editing.sheetId) : null;
+      if (!editing || !move) return;
+      const at = move.exactly(editing);
+      if (!at) {
+        endEdit();
+        toast.info(t("spreadsheet.editLineRemoved"));
+      } else if (at.row !== editing.row || at.col !== editing.col) {
+        setEditing({ ...editing, ...at });
+      }
+    },
+    [editing, endEdit, t]
+  );
+
   const commitEdit = useCallback(
     (next?: CellPos) => {
       if (!editing) return;
-      const value = coerceScalar(draft.get());
-      setCellOn(editing.sheetId, editing.row, editing.col, value === "" ? null : value);
+      setInputsOn(editing.sheetId, [
+        [keyOf(editing.row, editing.col), parseCellInput(draft.get())],
+      ]);
       endEdit();
       // Building a cross-sheet formula leaves the grid on the sheet that was
       // being pointed at; committing belongs back where the formula lives.
       if (editing.sheetId !== activeSheetId) showSheet(editing.sheetId);
       if (next) selectCell(next.row, next.col);
     },
-    [editing, draft, setCellOn, endEdit, selectCell, activeSheetId, showSheet]
+    [editing, draft, setInputsOn, endEdit, selectCell, activeSheetId, showSheet]
   );
 
   // Hiding a sheet from the menu commits the draft on it first. Undo, redo
@@ -430,6 +466,7 @@ export const useSpreadsheetEditing = ({
     beginEdit,
     commitEdit,
     cancelEdit: endEdit,
+    follow,
     leaveSheet,
     pointMouseDown,
     pointMouseEnter,

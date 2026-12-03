@@ -113,7 +113,7 @@ export function resolveHorizons(raw: unknown): FocusHorizons {
  * than spread, so a legacy key is translated once and then dropped instead of
  * riding along in every later write.
  */
-const normalizePreferences = (raw: unknown): FocusPreferences => {
+export const normalizePreferences = (raw: unknown): FocusPreferences => {
   const blob = (raw ?? {}) as Partial<FocusPreferences>;
   return {
     open: typeof blob.open === "boolean" ? blob.open : FOCUS_DEFAULTS.open,

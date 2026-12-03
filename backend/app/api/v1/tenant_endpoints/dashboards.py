@@ -71,7 +71,9 @@ from app.services.marketplace.installs import (
 from app.services.query import plugins as query_plugins
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import dashboards as dashboards_service
+from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import view_as
 from app.services.tenant.dashboard_definition import (
@@ -190,11 +192,20 @@ async def create_dashboard(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> DashboardRead:
-    """Create a dashboard. Requires create_dashboards permission on the
-    initiative (or guild admin); the creator gets the owner grant."""
-    initiative = await resource_access.prepare_create(
-        session, Tool.dashboard, dashboard_in.initiative_id, current_user, guild_context
-    )
+    """Create a dashboard. In an initiative it takes create_dashboards there
+    (or guild admin), and the creator gets the owner grant. With no
+    initiative it belongs to the whole community: it takes the Community
+    dashboards job, and the community dashboards plug-in's install owns it."""
+    initiative_id = dashboard_in.initiative_id
+    plugin: GuildPlugin | None = None
+    if initiative_id is None:
+        plugin = await guild_plugins_service.community_holder(
+            session, guild_context, Tool.dashboard
+        )
+    else:
+        await resource_access.prepare_create(
+            session, Tool.dashboard, initiative_id, current_user, guild_context
+        )
 
     listing_id: int | None = None
     listing_version: str | None = None
@@ -214,7 +225,7 @@ async def create_dashboard(
         )
 
     dashboard = Dashboard(
-        initiative_id=initiative.id,
+        initiative_id=initiative_id,
         name=dashboard_in.name.strip(),
         description=dashboard_in.description,
         definition=definition,
@@ -224,16 +235,28 @@ async def create_dashboard(
     )
     session.add(dashboard)
     await session.flush()
-    await resource_access.grant_initial_sharing(
-        session,
-        guild_context,
-        Tool.dashboard,
-        user=current_user,
-        resource_id=dashboard.id,
-        initiative_id=initiative.id,
-        payload=dashboard_in,
-        grants=dashboard_in.grants,
-    )
+    if plugin is None:
+        await resource_access.grant_initial_sharing(
+            session,
+            guild_context,
+            Tool.dashboard,
+            user=current_user,
+            resource_id=dashboard.id,
+            initiative_id=initiative_id,
+            payload=dashboard_in,
+            grants=dashboard_in.grants,
+        )
+    else:
+        # The plug-in is the container, so it owns this.
+        await ownership_service.give_to_install(
+            session,
+            Tool.dashboard,
+            dashboard,
+            install_id=plugin.id,
+            guild_id=guild_context.guild_id,
+            grants=dashboard_in.grants,
+            actor_user_id=guild_context.user_id,
+        )
 
     if dashboard_in.tag_ids:
         await tags_service.set_entity_tags(

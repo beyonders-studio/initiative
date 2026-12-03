@@ -34,7 +34,6 @@ import {
   toolOfKind,
   toolPluginListRoute,
   toolPluginRowRoute,
-  toolRow,
   toolText,
 } from "@/lib/toolPlugins";
 import { initiativeRoute } from "@/lib/tools";
@@ -90,7 +89,7 @@ const TableLayoutEditor = ({
     table,
     parentId === null ? { initiative_id: initiativeId } : { parent_id: parentId }
   );
-  const rows = useMemo(() => (listed.data?.items ?? []).map(toolRow), [listed.data]);
+  const rows = listed.data?.items ?? [];
   // Its rows hold none of the initiative's properties, so none is made here.
   const { definitions } = usePropertyEnv({ initiativeId, enabled: true });
   const propertyEnv = useMemo(() => ({ definitions }), [definitions]);

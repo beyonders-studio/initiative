@@ -32,6 +32,7 @@ from app.models.tenant.initiative import (
     InitiativeRoleModel,
 )
 from app.models.tenant.plugin_event_outbox import PluginEventOutbox
+from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
 from app.schemas.platform.demo import PitchSeat
 from app.services import data_jobs
@@ -51,6 +52,7 @@ from app.testing import (
     create_guild_plugin,
     create_import_job,
     create_initiative_member,
+    create_resource_grant,
     create_task,
     create_user,
     get_auth_headers,
@@ -84,6 +86,14 @@ async def pitch(demo, client, acting_user, session):
     await create_guild_membership(session, user=bea, guild=a.guild)
     await create_initiative_member(session, a.initiative, bea)
     await create_task(session, a.project, title="Proof the dough", assignees=[bea])
+    # Shared with everyone in its initiative, as a pitch shares what its
+    # visitors are to see: a copy keeps each item's own sharing.
+    await create_resource_grant(
+        session,
+        a.project,
+        level=ResourceAccessLevel.write,
+        all_initiative_members=True,
+    )
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
     assert queued.status_code == 202, queued.text
     await export_worker.jobs.process()
@@ -123,8 +133,13 @@ async def _roster(session, guild_id: int) -> dict[int, CommunityRole]:
 
 
 async def test_two_openings_make_two_copies_apart(pitch, client, session):
+    """With the pool empty a link answers busy; with two copies pooled, two
+    openings take one each."""
     link, bea, _source = pitch
     token = await link()
+    busy = await client.post(REDEEM, json={"token": token})
+    assert busy.status_code == 503
+    assert busy.json()["detail"] == DemoMessages.DEMO_BUSY
     pooled = {await copies.build_copy(), await copies.build_copy()}
 
     first, first_headers, first_me = await _open(client, token)
@@ -162,52 +177,93 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
     assert joined.json()["detail"] == GuildMessages.INVITE_NOT_FOUND
 
 
-@pytest.mark.parametrize(
-    "role", [CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin]
-)
-async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session, role):
+async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
     link, _bea, _source = pitch
-    token = await link(role)
-    copy_id = await copies.build_copy()
-    opened, headers, me = await _open(client, token)
-    await import_worker.jobs.process()
+    host_id = (await accounts.demo_host(session)).id
+    for role in (CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin):
+        token = await link(role)
+        copy_id = await copies.build_copy()
+        opened, headers, me = await _open(client, token)
+        await import_worker.jobs.process()
 
-    host = await accounts.demo_host(session)
-    roster = await _roster(session, copy_id)
-    assert roster[me["id"]] is role
-    if role is CommunityRole.superadmin:
-        assert host.id not in roster
-    else:
-        assert roster[host.id] is CommunityRole.superadmin
+        roster = await _roster(session, copy_id)
+        assert roster[me["id"]] is role
+        if role is CommunityRole.superadmin:
+            assert host_id not in roster
+        else:
+            assert roster[host_id] is CommunityRole.superadmin, role
 
-    await route_session_to_guild(session, copy_id)
-    job = await session.get(DataJob, opened["import_job_id"])
-    assert job is not None and job.status == DataJobStatus.done, job
-    assert (await session.exec(select(Task.title))).all() == ["Proof the dough"]
-    initiatives = set((await session.exec(select(Initiative.id))).all())
-    joined = set(
-        (
-            await session.exec(
-                select(InitiativeMember.initiative_id).where(
-                    InitiativeMember.user_id == me["id"]
+        # Row ids repeat across copies' schemas, so nothing is read from the
+        # identity map of the last one.
+        session.expunge_all()
+        await route_session_to_guild(session, copy_id)
+        job = await session.get(DataJob, opened["import_job_id"])
+        assert job is not None and job.status == DataJobStatus.done, (role, job)
+        assert (await session.exec(select(Task.title))).all() == ["Proof the dough"]
+        initiatives = set((await session.exec(select(Initiative.id))).all())
+        joined = set(
+            (
+                await session.exec(
+                    select(InitiativeMember.initiative_id).where(
+                        InitiativeMember.user_id == me["id"]
+                    )
                 )
-            )
-        ).all()
-    )
-    assert initiatives and joined == initiatives
-    tasks = await client.get(f"/api/v1/c/{copy_id}/tasks/", headers=headers)
-    assert tasks.status_code == 200, tasks.text
-    assert [t["title"] for t in tasks.json()["items"]] == ["Proof the dough"]
+            ).all()
+        )
+        assert initiatives and joined == initiatives, role
+        tasks = await client.get(f"/api/v1/c/{copy_id}/tasks/", headers=headers)
+        assert tasks.status_code == 200, tasks.text
+        assert [t["title"] for t in tasks.json()["items"]] == ["Proof the dough"]
 
 
-async def test_an_expired_copy_leaves_no_community_and_no_account(
+async def test_a_copy_ends_a_day_after_its_claim_whatever_its_guest_holds(
     pitch, client, session, monkeypatch
 ):
-    """A pass whose account deletion fails leaves the copy recorded, and the
-    next pass finishes it, its seat holder included."""
+    """When the day is up the copy and the visitor's account go, its seat
+    holder included: with its guest's end moved out, or its guest row already
+    taken by the guest sweep. A pass whose account deletion fails leaves the
+    copy recorded, and the next pass finishes it. A copy's other guests keep
+    their accounts, and an invited guest has no copy of its own."""
     link, _bea, _source = pitch
-    copy_id = await copies.build_copy()
-    _opened, _headers, me = await _open(client, await link(CommunityRole.superadmin))
+    opened = {}
+    for case, role in (
+        ("seated", CommunityRole.superadmin),
+        ("moved out", CommunityRole.admin),
+        ("swept", CommunityRole.admin),
+        ("with another guest", CommunityRole.admin),
+    ):
+        copy_id = await copies.build_copy()
+        _opened, _headers, me = await _open(client, await link(role))
+        opened[case] = (copy_id, me["id"])
+
+    for case in ("moved out", "swept"):
+        copy_id, user_id = opened[case]
+        membership = (
+            await session.exec(
+                select(GuildMembership).where(
+                    GuildMembership.guild_id == copy_id,
+                    GuildMembership.user_id == user_id,
+                )
+            )
+        ).one()
+        if case == "swept":
+            await session.delete(membership)
+        else:
+            membership.guest_until = datetime.now(UTC) + timedelta(days=30)
+            session.add(membership)
+    invited = await create_user(session)
+    await create_guild_membership(
+        session,
+        user=invited,
+        guild=await session.get(Guild, opened["with another guest"][0]),
+        role=CommunityRole.guest,
+        guest_until=datetime.now(UTC) + timedelta(hours=1),
+    )
+    invited_id = invited.id
+    await session.commit()
+    copy = await client.get("/api/v1/demo/copy", headers=get_auth_headers(invited))
+    assert copy.status_code == 404
+
     later = datetime.now(UTC) + timedelta(days=pitches.COPY_DAYS, minutes=1)
 
     async def fails(*_args, **_kwargs) -> None:
@@ -217,18 +273,22 @@ async def test_an_expired_copy_leaves_no_community_and_no_account(
         patched.setattr(users_service, "hard_delete_user", fails)
         await copies.expire_copies(later)
     session.expire_all()
-    assert await session.get(DemoSandbox, copy_id) is not None
-    assert await session.get(User, me["id"]) is not None
+    seated_copy, seated_user = opened["seated"]
+    assert await session.get(DemoSandbox, seated_copy) is not None
+    assert await session.get(User, seated_user) is not None
 
     await copies.expire_copies(later)
     session.expire_all()
-    assert await session.get(Guild, copy_id) is None
-    assert await session.get(User, me["id"]) is None
+    for case, (copy_id, user_id) in opened.items():
+        assert await session.get(Guild, copy_id) is None, case
+        assert await session.get(User, user_id) is None, case
+    assert await session.get(User, invited_id) is not None
 
 
-async def test_a_failed_opening_spends_nothing(pitch, session, monkeypatch):
+async def test_a_failed_opening_spends_nothing(pitch, client, session, monkeypatch):
     """Staging the archive fails: the copy stays pooled, the link unspent and
-    no account is left."""
+    no account is left. A link that ends while opening opens nothing: it is
+    checked again once it is locked."""
     link, _bea, _source = pitch
     token = await link()
     copy_id = await copies.build_copy()
@@ -237,10 +297,11 @@ async def test_a_failed_opening_spends_nothing(pitch, session, monkeypatch):
     def fails(*_args, **_kwargs) -> str:
         raise OSError("storage unavailable")
 
-    monkeypatch.setattr(import_engine, "stage_payload_file", fails)
-    async with cohorts.system_session(None) as system:
-        with pytest.raises(OSError):
-            await copies.redeem(system, token)
+    with monkeypatch.context() as patched:
+        patched.setattr(import_engine, "stage_payload_file", fails)
+        async with cohorts.system_session(None) as system:
+            with pytest.raises(OSError):
+                await copies.redeem(system, token)
 
     session.expire_all()
     sandbox = await session.get(DemoSandbox, copy_id)
@@ -253,19 +314,10 @@ async def test_a_failed_opening_spends_nothing(pitch, session, monkeypatch):
     ).all() == []
     assert (await session.exec(select(func.count()).select_from(User))).one() == users
 
-
-async def test_a_link_that_ends_while_opening_opens_nothing(
-    pitch, client, session, monkeypatch
-):
-    """The link is checked again once it is locked."""
-    link, _bea, _source = pitch
-    token = await link()
-    await copies.build_copy()
     answers = iter([True, False])
     monkeypatch.setattr(
         copies.guilds_service, "invite_is_active", lambda _invite: next(answers)
     )
-
     response = await client.post(REDEEM, json={"token": token})
     assert response.status_code == 404
     assert response.json()["detail"] == DemoMessages.DEMO_LINK_NOT_FOUND
@@ -333,19 +385,14 @@ async def test_the_export_gc_keeps_what_a_pitch_publishes(pitch, client, session
     await _open(client, token)
 
 
-async def test_busy_when_the_pool_is_empty(pitch, client):
-    link, _bea, _source = pitch
-    response = await client.post(REDEEM, json={"token": await link()})
-    assert response.status_code == 503
-    assert response.json()["detail"] == DemoMessages.DEMO_BUSY
-
-
 async def test_links_open_nothing_outside_demo_mode(client):
     response = await client.post(REDEEM, json={"token": "anything"})
     assert response.status_code == 404
 
 
-async def test_a_pitch_seats_each_named_account_where_it_says(pitch, session):
+async def test_a_pitch_seats_each_named_account_where_it_says(
+    pitch, session, monkeypatch
+):
     _link, _bea, source = pitch
     named = {
         seat: await create_user(session, username=f"pt-{seat.value}", discriminator=1)
@@ -385,14 +432,7 @@ async def test_a_pitch_seats_each_named_account_where_it_says(pitch, session):
     assert (named[PitchSeat.manager].id, "project_manager") in held
     assert named[PitchSeat.admin].id not in {user_id for user_id, _ in held}
 
-
-async def test_a_pitch_whose_import_fails_is_not_left_behind(
-    pitch, session, monkeypatch
-):
-    _link, _bea, source = pitch
-    newest = await pitches.newest_export(source)
-    assert newest is not None
-
+    # A pitch whose import fails is not left behind.
     async def fails(*_args, **_kwargs) -> None:
         raise RuntimeError("the import left out an entry")
 
@@ -464,108 +504,49 @@ async def test_the_pool_loop_cleans_up_once_a_day(monkeypatch):
     assert len(runs) == 2
 
 
-@pytest.mark.parametrize("swept_first", [False, True])
-async def test_a_copy_ends_a_day_after_its_claim_whatever_its_guest_holds(
-    pitch, client, session, swept_first
-):
-    """Its guest's end moved out, or its guest row already taken by the guest
-    sweep: the copy and the visitor's account still go when the day is up."""
-    link, _bea, _source = pitch
-    copy_id = await copies.build_copy()
-    _opened, _headers, me = await _open(client, await link())
-    membership = (
-        await session.exec(
-            select(GuildMembership).where(
-                GuildMembership.guild_id == copy_id,
-                GuildMembership.user_id == me["id"],
-            )
-        )
-    ).one()
-    if swept_first:
-        await session.delete(membership)
-    else:
-        membership.guest_until = datetime.now(UTC) + timedelta(days=30)
-        session.add(membership)
-    await session.commit()
-
-    await copies.expire_copies(
-        datetime.now(UTC) + timedelta(days=pitches.COPY_DAYS, minutes=1)
-    )
-
-    session.expire_all()
-    assert await session.get(Guild, copy_id) is None
-    assert await session.get(User, me["id"]) is None
-
-
-async def test_a_pitch_no_longer_active_opens_nothing(pitch, client, session):
+async def test_a_link_ends_when_used_up_or_when_its_pitch_does(pitch, client, session):
+    """A visitor neither extends nor promotes itself, and a copy whose import
+    failed says so. A link used up ends then, so the daily cleanup counts from
+    its last opening. A pitch no longer active opens nothing."""
     link, _bea, source = pitch
-    token = await link()
-    await copies.build_copy()
-    guild = await session.get(Guild, source)
-    guild.status = CommunityStatus.deleted.value
-    session.add(guild)
-    await session.commit()
-
-    response = await client.post(REDEEM, json={"token": token})
-
-    assert response.status_code == 404
-    assert response.json()["detail"] == DemoMessages.DEMO_LINK_NOT_FOUND
-
-
-async def test_a_link_used_up_ends_then(pitch, client, session):
-    """So the daily cleanup counts from its last opening."""
-    _link, _bea, source = pitch
-    invite, token = await pitches.make_link(session, pitch_id=source, max_redemptions=1)
-    await session.commit()
-    invite_id = invite.id
-    await copies.build_copy()
-
-    await _open(client, token)
-
-    session.expire_all()
-    ended = await session.get(GuildInvite, invite_id)
-    assert ended is not None and ended.expires_at <= datetime.now(UTC)
-
-
-async def test_a_visitor_neither_extends_nor_promotes_itself(pitch, client, session):
-    link, _bea, _source = pitch
+    unopened = await link()
     copy_id = await copies.build_copy()
-    _opened, headers, me = await _open(client, await link(CommunityRole.admin))
+    opened, headers, me = await _open(client, await link(CommunityRole.admin))
     guest_url = f"/api/v1/communities/{copy_id}/guests/{me['id']}"
-
     extended = await client.patch(guest_url, json={"days": 30}, headers=headers)
     promoted = await client.post(f"{guest_url}/member", headers=headers)
-
     for response in (extended, promoted):
         assert response.status_code == 400, response.text
         assert response.json()["detail"] == GuildMessages.CANNOT_CHANGE_OWN_ROLE
 
+    await route_session_to_guild(session, copy_id)
+    job = await session.get(DataJob, opened["import_job_id"])
+    assert job is not None
+    job.status = DataJobStatus.failed
+    session.add(job)
+    await session.commit()
+    copy = await client.get("/api/v1/demo/copy", headers=headers)
+    assert copy.json()["ready"] is False
+    assert copy.json()["failed"] is True
 
-async def test_a_copys_other_guests_keep_their_accounts(pitch, client, session):
-    link, _bea, _source = pitch
-    copy_id = await copies.build_copy()
-    _opened, _headers, me = await _open(client, await link())
-    invited = await create_user(session)
-    await create_guild_membership(
-        session,
-        user=invited,
-        guild=await session.get(Guild, copy_id),
-        role=CommunityRole.guest,
-        guest_until=datetime.now(UTC) + timedelta(hours=1),
-    )
-    invited_id = invited.id
-    # An invited guest has no copy of its own.
-    copy = await client.get("/api/v1/demo/copy", headers=get_auth_headers(invited))
-    assert copy.status_code == 404
-
-    await copies.expire_copies(
-        datetime.now(UTC) + timedelta(days=pitches.COPY_DAYS, minutes=1)
-    )
-
+    invite, token = await pitches.make_link(session, pitch_id=source, max_redemptions=1)
+    await session.commit()
+    invite_id = invite.id
+    await copies.build_copy()
+    await _open(client, token)
     session.expire_all()
-    assert await session.get(Guild, copy_id) is None
-    assert await session.get(User, me["id"]) is None
-    assert await session.get(User, invited_id) is not None
+    ended = await session.get(GuildInvite, invite_id)
+    assert ended is not None and ended.expires_at <= datetime.now(UTC)
+
+    await copies.build_copy()
+    guild = await session.get(Guild, source)
+    assert guild is not None
+    guild.status = CommunityStatus.deleted.value
+    session.add(guild)
+    await session.commit()
+    response = await client.post(REDEEM, json={"token": unopened})
+    assert response.status_code == 404
+    assert response.json()["detail"] == DemoMessages.DEMO_LINK_NOT_FOUND
 
 
 # --- publishing a pitch ----------------------------------------------------------
@@ -633,28 +614,24 @@ def _api(ops: int, path: str) -> str:
 async def test_the_demo_api_answers_only_the_operations_install_with_admin_standing(
     client, session, acting_user, role_session, monkeypatch
 ):
+    """Personas are ensured once and never over a real account."""
     installed = await _sales_install(session, acting_user, role_session)
     ops = installed.guild.id
+    headers = install_headers(installed, [ADMIN])
     links_read = _api(ops, "links/read")
-    body = {"link_refs": ["dplu_unknown"]}
+    refs = {"link_refs": ["dplu_unknown"]}
 
     monkeypatch.setattr(settings, "DEMO_MODE", False)
-    off = await client.post(
-        links_read, json=body, headers=install_headers(installed, [ADMIN])
-    )
+    off = await client.post(links_read, json=refs, headers=headers)
     assert off.status_code == 404
 
     monkeypatch.setattr(settings, "DEMO_MODE", True)
-    allowed = await client.post(
-        links_read, json=body, headers=install_headers(installed, [ADMIN])
-    )
+    allowed = await client.post(links_read, json=refs, headers=headers)
     assert allowed.status_code == 200, allowed.text
     assert allowed.json() == {"links": []}
     # The SDK writes 0 for an install's community; the token's is the one used.
     as_the_sdk = await client.post(
-        "/api/v1/c/0/demo/links/read",
-        json=body,
-        headers=install_headers(installed, [ADMIN]),
+        "/api/v1/c/0/demo/links/read", json=refs, headers=headers
     )
     assert as_the_sdk.status_code == 200, as_the_sdk.text
     naive = await client.post(
@@ -663,43 +640,22 @@ async def test_the_demo_api_answers_only_the_operations_install_with_admin_stand
             "pitch_ref": "dplu_unknown",
             "expires_at": "2099-01-01T00:00:00",
         },
-        headers=install_headers(installed, [ADMIN]),
+        headers=headers,
     )
     assert naive.status_code == 422
     unscoped = await client.post(
-        links_read, json=body, headers=install_headers(installed, [])
+        links_read, json=refs, headers=install_headers(installed, [])
     )
     assert unscoped.status_code == 403
     await _grant_scopes(role_session, installed, [])
-    taken_back = await client.post(
-        links_read, json=body, headers=install_headers(installed, [ADMIN])
-    )
+    taken_back = await client.post(links_read, json=refs, headers=headers)
     assert taken_back.status_code == 403
     await _grant_scopes(role_session, installed, [ADMIN])
     person = await acting_user(guild_role=CommunityRole.admin, guild=installed.guild)
-    as_a_person = await client.post(links_read, json=body, headers=person.headers)
+    as_a_person = await client.post(links_read, json=refs, headers=person.headers)
     assert as_a_person.status_code == 401
 
-    elsewhere = await create_guild(session)
-    row = await get_app_settings(session)
-    row.operations_guild_id = elsewhere.id
-    session.add(row)
-    await session.commit()
-    outside = await client.post(
-        links_read, json=body, headers=install_headers(installed, [ADMIN])
-    )
-    assert outside.status_code == 403
-
-
-async def test_personas_are_ensured_once_and_never_over_a_real_account(
-    client, session, acting_user, role_session, monkeypatch
-):
-    monkeypatch.setattr(settings, "DEMO_MODE", True)
-    installed = await _sales_install(session, acting_user, role_session)
-    ops = installed.guild.id
-    headers = install_headers(installed, [ADMIN])
     body = {"personas": [{"handle": "Bea#0042", "display_name": "Bea"}]}
-
     first = await client.post(_api(ops, "personas"), json=body, headers=headers)
     assert first.status_code == 200, first.text
     assert first.json() == {"handles": ["bea#0042"]}
@@ -734,100 +690,21 @@ async def test_personas_are_ensured_once_and_never_over_a_real_account(
     assert taken.json()["detail"] == DemoMessages.DEMO_PERSONA_TAKEN
     assert await accounts.by_handle(session, "ada#0001") is None
 
+    elsewhere = await create_guild(session)
+    row = await get_app_settings(session)
+    row.operations_guild_id = elsewhere.id
+    session.add(row)
+    await session.commit()
+    outside = await client.post(links_read, json=refs, headers=headers)
+    assert outside.status_code == 403
 
-async def test_a_listed_pitch_from_the_api_and_its_deletion(
+
+async def test_a_pitch_from_the_api_its_links_and_its_deletion(
     pitch, client, session, acting_user, role_session
 ):
+    """A link from the API reports its opening and its leads; a listed pitch
+    takes its directory entry and editors, and its deletion takes its links."""
     _link, bea, source = pitch
-    installed = await _sales_install(session, acting_user, role_session)
-    ops = installed.guild.id
-    headers = install_headers(installed, [ADMIN])
-    editor = await create_user(session, username="rev", discriminator=1000)
-
-    newest = await pitches.newest_export(source)
-    assert newest is not None
-    async with import_engine.open_payload(source, newest[0]) as bundle:
-        assert bundle is not None
-        made = await client.post(
-            _api(ops, "pitches"),
-            data={
-                "name": "Alumni",
-                "editors": ["rev#1000"],
-                "directory": json.dumps(
-                    {"categories": ["education"], "join_policy": "request"}
-                ),
-            },
-            files={"bundle": ("alumni.zip", bundle.read_bytes(), "application/zip")},
-            headers=headers,
-        )
-    assert made.status_code == 200, made.text
-    pitch_ref = made.json()["pitch_ref"]
-    pitch_id = (
-        await session.exec(select(Guild.id).where(Guild.name == "Alumni"))
-    ).one()
-    listed = await session.get(Guild, pitch_id)
-    created_at = listed.created_at
-    assert listed.listed and listed.categories == ["education"]
-    assert listed.has_adult_content is False
-    assert (await rules.platform_values(session))["community_directory_enabled"]
-    roster = await _roster(session, pitch_id)
-    assert roster[(await accounts.demo_host(session)).id] is CommunityRole.superadmin
-    assert roster[editor.id] is CommunityRole.admin
-    assert bea in roster
-    await route_session_to_guild(session, pitch_id)
-    assert set((await session.exec(select(Initiative.join_policy))).all()) == {
-        "request"
-    }
-    assert (await session.exec(select(Task.title))).all() == ["Proof the dough"]
-    await export_worker.jobs.process()
-    assert await pitches.newest_export(pitch_id) is not None
-    linked = await client.post(
-        _api(ops, "links"),
-        json={"pitch_ref": pitch_ref},
-        headers=headers,
-    )
-    assert linked.status_code == 200, linked.text
-    found = await client.post(
-        _api(ops, "pitches/find"),
-        json={"names": ["Alumni", "alumni", "Nobody"]},
-        headers=headers,
-    )
-    assert found.status_code == 200, found.text
-    assert [
-        (one["pitch_ref"], one["name"], datetime.fromisoformat(one["created_at"]))
-        for one in found.json()["pitches"]
-    ] == [(pitch_ref, "Alumni", created_at)]
-
-    deleted = await client.post(
-        _api(ops, "pitches/delete"),
-        json={"pitch_ref": pitch_ref},
-        headers=headers,
-    )
-    assert deleted.status_code == 204, deleted.text
-    session.expire_all()
-    assert await session.get(Guild, pitch_id) is None
-    assert (
-        await session.exec(
-            select(GuildInvite.id).where(GuildInvite.guild_id == pitch_id)
-        )
-    ).all() == []
-    gone = await client.post(
-        _api(ops, "pitches/delete"),
-        json={"pitch_ref": pitch_ref},
-        headers=headers,
-    )
-    assert gone.status_code == 404
-    assert gone.json()["detail"] == DemoMessages.DEMO_PITCH_NOT_FOUND
-    after = await client.post(
-        _api(ops, "pitches/find"), json={"names": ["Alumni"]}, headers=headers
-    )
-    assert after.json() == {"pitches": []}
-
-
-async def test_a_link_from_the_api_reports_its_opening_and_its_leads(
-    pitch, client, session, acting_user, role_session
-):
-    _link, _bea, source = pitch
     installed = await _sales_install(session, acting_user, role_session)
     headers = install_headers(installed, [ADMIN])
     ops = installed.guild.id
@@ -929,6 +806,87 @@ async def test_a_link_from_the_api_reports_its_opening_and_its_leads(
     assert revoked.status_code == 204
     assert (await read())["state"] == "expired"
 
+    editor = await create_user(session, username="rev", discriminator=1000)
+
+    newest = await pitches.newest_export(source)
+    assert newest is not None
+    async with import_engine.open_payload(source, newest[0]) as bundle:
+        assert bundle is not None
+        made = await client.post(
+            _api(ops, "pitches"),
+            data={
+                "name": "Alumni",
+                "editors": ["rev#1000"],
+                "directory": json.dumps(
+                    {"categories": ["education"], "join_policy": "request"}
+                ),
+            },
+            files={"bundle": ("alumni.zip", bundle.read_bytes(), "application/zip")},
+            headers=headers,
+        )
+    assert made.status_code == 200, made.text
+    pitch_ref = made.json()["pitch_ref"]
+    pitch_id = (
+        await session.exec(select(Guild.id).where(Guild.name == "Alumni"))
+    ).one()
+    listed = await session.get(Guild, pitch_id)
+    created_at = listed.created_at
+    assert listed.listed and listed.categories == ["education"]
+    assert listed.has_adult_content is False
+    assert (await rules.platform_values(session))["community_directory_enabled"]
+    roster = await _roster(session, pitch_id)
+    assert roster[(await accounts.demo_host(session)).id] is CommunityRole.superadmin
+    assert roster[editor.id] is CommunityRole.admin
+    assert bea in roster
+    await route_session_to_guild(session, pitch_id)
+    assert set((await session.exec(select(Initiative.join_policy))).all()) == {
+        "request"
+    }
+    assert (await session.exec(select(Task.title))).all() == ["Proof the dough"]
+    await export_worker.jobs.process()
+    assert await pitches.newest_export(pitch_id) is not None
+    linked = await client.post(
+        _api(ops, "links"),
+        json={"pitch_ref": pitch_ref},
+        headers=headers,
+    )
+    assert linked.status_code == 200, linked.text
+    found = await client.post(
+        _api(ops, "pitches/find"),
+        json={"names": ["Alumni", "alumni", "Nobody"]},
+        headers=headers,
+    )
+    assert found.status_code == 200, found.text
+    assert [
+        (one["pitch_ref"], one["name"], datetime.fromisoformat(one["created_at"]))
+        for one in found.json()["pitches"]
+    ] == [(pitch_ref, "Alumni", created_at)]
+
+    deleted = await client.post(
+        _api(ops, "pitches/delete"),
+        json={"pitch_ref": pitch_ref},
+        headers=headers,
+    )
+    assert deleted.status_code == 204, deleted.text
+    session.expire_all()
+    assert await session.get(Guild, pitch_id) is None
+    assert (
+        await session.exec(
+            select(GuildInvite.id).where(GuildInvite.guild_id == pitch_id)
+        )
+    ).all() == []
+    gone = await client.post(
+        _api(ops, "pitches/delete"),
+        json={"pitch_ref": pitch_ref},
+        headers=headers,
+    )
+    assert gone.status_code == 404
+    assert gone.json()["detail"] == DemoMessages.DEMO_PITCH_NOT_FOUND
+    after = await client.post(
+        _api(ops, "pitches/find"), json={"names": ["Alumni"]}, headers=headers
+    )
+    assert after.json() == {"pitches": []}
+
 
 def test_a_used_up_link_says_so_though_it_ended_then():
     now = datetime.now(UTC)
@@ -943,20 +901,3 @@ def test_a_used_up_link_says_so_though_it_ended_then():
     assert pitches.link_state(link, now) is LinkState.used_up
     link.max_uses = None
     assert pitches.link_state(link, now) is LinkState.expired
-
-
-async def test_a_copy_whose_import_failed_says_so(pitch, client, session):
-    link, _bea, _source = pitch
-    copy_id = await copies.build_copy()
-    opened, visitor, _me = await _open(client, await link())
-    await route_session_to_guild(session, copy_id)
-    job = await session.get(DataJob, opened["import_job_id"])
-    assert job is not None
-    job.status = DataJobStatus.failed
-    session.add(job)
-    await session.commit()
-
-    copy = await client.get("/api/v1/demo/copy", headers=visitor)
-
-    assert copy.json()["ready"] is False
-    assert copy.json()["failed"] is True

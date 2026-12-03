@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { useFieldControl } from "@/ui/field";
 import { fieldClass } from "@/ui/input";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 import { cn } from "@/ui/lib/utils";
 
 /**
@@ -89,7 +90,7 @@ const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
 >(({ className, children, position = "popper", ...props }, ref) => (
-  <SelectPrimitive.Portal>
+  <SelectPrimitive.Portal container={usePortalContainer()}>
     <SelectPrimitive.Content
       ref={ref}
       className={cn(

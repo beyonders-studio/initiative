@@ -93,3 +93,25 @@ class AIWriteRequest(SanitizedBaseModel):
         if self.action is not AIWriteAction.continue_ and not self.text.strip():
             raise ValueError("needs a selection")
         return self
+
+
+class AIQueryRequest(SanitizedBaseModel):
+    """A dashboard widget's statement to write from what it should show. This
+    text is sent with the shape of the community's datasets, their names and
+    fields; no row is read."""
+
+    #: What the widget should show, in the member's words.
+    request: RawTextStr = Field(min_length=1, max_length=2000)
+    #: The statement the widget holds now, to change rather than start over.
+    sql: RawTextStr = Field(default="", max_length=20_000)
+    #: The widget it is for, whose shape says which columns to return.
+    widget_type: str | None = Field(default=None, max_length=100)
+    #: The dashboard's initiative, as ``/query/describe`` takes it.
+    initiative_id: int | None = Field(default=None, gt=0)
+
+
+class AIQueryResponse(SanitizedBaseModel):
+    """The statement for the widget: one the query surface accepts, or the
+    last one written when none was, for the editor to say what to change."""
+
+    sql: RawTextStr

@@ -82,7 +82,11 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
 ):
     """Two browsers signed in; the list says what each one is and which of
     them is reading it. A row carries what a person needs to recognise a
-    device, and nothing from the credential columns beside it."""
+    device, and nothing from the credential columns beside it. A refresh mints
+    a new row, so a session is dated from its sign-in rather than its last
+    renewal. The id is the only thing the caller supplied, so a session that
+    is not theirs and one that does not exist answer the same. The account's
+    sign-ins are the person's to list and end, not a key's."""
     await _signed_in_user(session, "two-browsers@example.com")
 
     first = await _sign_in(
@@ -116,14 +120,10 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "started_at",
         "last_used_at",
         "is_current",
+        "widgets",
     }
 
-
-async def test_a_session_is_dated_from_its_sign_in_not_its_last_renewal(
-    client: AsyncClient, session: AsyncSession
-):
-    """A refresh mints a new row, so reading the tip's own age would report a
-    month-old browser as a quarter of an hour old."""
+    client.cookies.clear()
     await _signed_in_user(session, "long-lived@example.com")
     login = await _sign_in(client, "long-lived@example.com", user_agent=CHROME_MAC)
     before = await client.get(
@@ -143,6 +143,45 @@ async def test_a_session_is_dated_from_its_sign_in_not_its_last_renewal(
     # Still one sign-in, still dated from it.
     assert len(rows) == 1
     assert rows[0]["started_at"] == started
+
+    client.cookies.clear()
+    await _signed_in_user(session, "owner@example.com")
+    theirs = await _sign_in(client, "owner@example.com", user_agent=CHROME_MAC)
+    listed = await client.get(
+        "/api/v1/auth/sessions",
+        headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
+    )
+    target = listed.json()[0]["id"]
+
+    stranger = await create_user(session, email="stranger@example.com")
+    refused = await client.delete(
+        f"/api/v1/auth/sessions/{target}", headers=get_auth_headers(stranger)
+    )
+    assert refused.status_code == 404
+    assert refused.json()["detail"] == "SESSION_NOT_FOUND"
+
+    # And it is still live for the account that owns it.
+    still_there = await client.get(
+        "/api/v1/auth/sessions",
+        headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
+    )
+    assert len(still_there.json()) == 1
+
+    client.cookies.clear()
+    user = await _signed_in_user(session, "sessions-key@example.com")
+    secret, _row = await api_keys_service.create_api_key(
+        session, user=user, name="script"
+    )
+    await session.commit()
+    for method, path in (
+        ("GET", "/api/v1/auth/sessions"),
+        ("POST", "/api/v1/auth/sessions/revoke-others"),
+    ):
+        response = await client.request(
+            method, path, headers={"Authorization": f"Bearer {secret}"}
+        )
+        assert response.status_code == 403, path
+        assert response.json()["detail"] == "SESSION_REQUIRED", path
 
 
 async def test_ending_a_session_stops_it_renewing(
@@ -182,34 +221,6 @@ async def test_ending_a_session_stops_it_renewing(
     remaining = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
     assert [row["label"] for row in remaining] == ["Chrome on macOS"]
     assert await session.get(DmDevice, uuid.UUID(keys)) is None
-
-
-async def test_somebody_elses_session_answers_as_missing(
-    client: AsyncClient, session: AsyncSession
-):
-    """The id is the only thing the caller supplied, so a session that is not
-    theirs and one that does not exist answer the same."""
-    await _signed_in_user(session, "owner@example.com")
-    theirs = await _sign_in(client, "owner@example.com", user_agent=CHROME_MAC)
-    listed = await client.get(
-        "/api/v1/auth/sessions",
-        headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
-    )
-    target = listed.json()[0]["id"]
-
-    stranger = await create_user(session, email="stranger@example.com")
-    refused = await client.delete(
-        f"/api/v1/auth/sessions/{target}", headers=get_auth_headers(stranger)
-    )
-    assert refused.status_code == 404
-    assert refused.json()["detail"] == "SESSION_NOT_FOUND"
-
-    # And it is still live for the account that owns it.
-    still_there = await client.get(
-        "/api/v1/auth/sessions",
-        headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
-    )
-    assert len(still_there.json()) == 1
 
 
 async def test_signing_out_everywhere_else_takes_the_phones_too(
@@ -252,31 +263,6 @@ async def test_signing_out_everywhere_else_takes_the_phones_too(
         "/api/v1/auth/refresh", json={"refresh_token": phone.json()["refresh_token"]}
     )
     assert spent.status_code == 401
-
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("GET", "/api/v1/auth/sessions"),
-        ("POST", "/api/v1/auth/sessions/revoke-others"),
-    ],
-)
-async def test_a_standing_credential_does_not_manage_sign_ins(
-    client: AsyncClient, session: AsyncSession, method: str, path: str
-):
-    """The account's sign-ins are the person's to list and end, not a key's."""
-    user = await _signed_in_user(session, f"sessions-key-{method}@example.com")
-    secret, _row = await api_keys_service.create_api_key(
-        session, user=user, name="script"
-    )
-    await session.commit()
-
-    response = await client.request(
-        method, path, headers={"Authorization": f"Bearer {secret}"}
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "SESSION_REQUIRED"
 
 
 # ── open connections follow the sign-ins they were opened on ─────────────────
@@ -359,9 +345,13 @@ async def _open_stream(
     return socket
 
 
-async def test_ending_a_session_closes_the_connections_opened_on_it(
+async def test_open_connections_follow_the_sign_ins_they_were_opened_on(
     client: AsyncClient, session: AsyncSession, streams: ContentSockets
 ):
+    """Ending a session closes the connections opened on it, and signing out
+    everywhere else keeps this session's. Every credential the account held
+    goes with the old password, this device's included; its replacement
+    session is what it reconnects with."""
     await _signed_in_user(session, "end-streams@example.com")
     doomed = await _sign_in(
         client, "end-streams@example.com", user_agent=FIREFOX_WINDOWS
@@ -384,73 +374,49 @@ async def test_ending_a_session_closes_the_connections_opened_on_it(
     assert on_doomed.closed == WS_CREDENTIAL_ENDED
     assert on_asking.closed is None
 
+    for email, method, path, body, status, asking_closed in (
+        (
+            "sweep-streams@example.com",
+            "POST",
+            "/api/v1/auth/sessions/revoke-others",
+            None,
+            204,
+            None,
+        ),
+        (
+            "pw-streams@example.com",
+            "PATCH",
+            "/api/v1/me",
+            {"password": "newpassword456", "current_password": PASSWORD},
+            200,
+            WS_CREDENTIAL_ENDED,
+        ),
+    ):
+        client.cookies.clear()
+        await _signed_in_user(session, email)
+        elsewhere = await _sign_in(client, email, user_agent=FIREFOX_WINDOWS)
+        client.cookies.clear()
+        asking = await _sign_in(client, email, user_agent=CHROME_MAC)
+        asking_token = asking.json()["access_token"]
+        client.cookies.clear()
+        phone = (
+            await _sign_in(client, email, user_agent=CHROME_MAC, device=True)
+        ).json()["access_token"]
 
-async def test_signing_out_everywhere_else_keeps_this_sessions_connections(
-    client: AsyncClient, session: AsyncSession, streams: ContentSockets
-):
-    await _signed_in_user(session, "sweep-streams@example.com")
-    elsewhere = await _sign_in(
-        client, "sweep-streams@example.com", user_agent=FIREFOX_WINDOWS
-    )
-    client.cookies.clear()
-    asking = await _sign_in(client, "sweep-streams@example.com", user_agent=CHROME_MAC)
-    asking_token = asking.json()["access_token"]
-    client.cookies.clear()
-    phone = (
-        await _sign_in(
-            client, "sweep-streams@example.com", user_agent=CHROME_MAC, device=True
+        on_elsewhere = await _open_stream(
+            streams, elsewhere.json()["access_token"], session
         )
-    ).json()["access_token"]
+        on_phone = await _open_stream(streams, phone, session)
+        on_asking = await _open_stream(streams, asking_token, session)
 
-    on_elsewhere = await _open_stream(
-        streams, elsewhere.json()["access_token"], session
-    )
-    on_phone = await _open_stream(streams, phone, session)
-    on_asking = await _open_stream(streams, asking_token, session)
-
-    swept = await client.post(
-        "/api/v1/auth/sessions/revoke-others",
-        headers={"Authorization": f"Bearer {asking_token}"},
-    )
-    assert swept.status_code == 204
-
-    assert on_elsewhere.closed == WS_CREDENTIAL_ENDED
-    assert on_phone.closed == WS_CREDENTIAL_ENDED
-    assert on_asking.closed is None
-
-
-async def test_a_password_change_closes_the_connections_opened_before_it(
-    client: AsyncClient, session: AsyncSession, streams: ContentSockets
-):
-    """Every credential the account held goes with the old password, this
-    device's included; its replacement session is what it reconnects with."""
-    await _signed_in_user(session, "pw-streams@example.com")
-    elsewhere = await _sign_in(
-        client, "pw-streams@example.com", user_agent=FIREFOX_WINDOWS
-    )
-    client.cookies.clear()
-    asking = await _sign_in(client, "pw-streams@example.com", user_agent=CHROME_MAC)
-    asking_token = asking.json()["access_token"]
-    client.cookies.clear()
-    phone = (
-        await _sign_in(
-            client, "pw-streams@example.com", user_agent=CHROME_MAC, device=True
+        response = await client.request(
+            method,
+            path,
+            json=body,
+            headers={"Authorization": f"Bearer {asking_token}"},
         )
-    ).json()["access_token"]
+        assert response.status_code == status, (path, response.text)
 
-    on_elsewhere = await _open_stream(
-        streams, elsewhere.json()["access_token"], session
-    )
-    on_phone = await _open_stream(streams, phone, session)
-    on_asking = await _open_stream(streams, asking_token, session)
-
-    changed = await client.patch(
-        "/api/v1/me",
-        json={"password": "newpassword456", "current_password": PASSWORD},
-        headers={"Authorization": f"Bearer {asking_token}"},
-    )
-    assert changed.status_code == 200, changed.text
-
-    assert on_elsewhere.closed == WS_CREDENTIAL_ENDED
-    assert on_phone.closed == WS_CREDENTIAL_ENDED
-    assert on_asking.closed == WS_CREDENTIAL_ENDED
+        assert on_elsewhere.closed == WS_CREDENTIAL_ENDED, path
+        assert on_phone.closed == WS_CREDENTIAL_ENDED, path
+        assert on_asking.closed == asking_closed, path

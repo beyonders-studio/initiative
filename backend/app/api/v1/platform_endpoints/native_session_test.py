@@ -42,7 +42,11 @@ async def test_a_native_sign_in_opens_a_device_session(
 ):
     """The app's origin marks the session as a device's and hands the refresh
     token back in the body; a browser's sign-in gets neither. Signing in again
-    from the same install continues it rather than adding a device."""
+    from the same install continues it rather than adding a device. The app
+    renews with the refresh token presented in the body, because there is no
+    cookie to read it from, and the rotated one comes back the same way. A
+    session that ends sooner than the deployment's access-token lifetime ends
+    its tokens with it, on the app's way in as on the browser's."""
     await create_user(session, email="native-signin@example.com")
     install = uuid.uuid4()
 
@@ -92,12 +96,7 @@ async def test_a_native_sign_in_opens_a_device_session(
     # The label is a device's; a browser's session is named by its user agent.
     assert opened.device_name is None
 
-
-async def test_the_session_renews_without_a_cookie(
-    client: AsyncClient, session: AsyncSession
-):
-    """The refresh token presented in the body, because there is no cookie to
-    read it from — and the rotated one comes back the same way."""
+    client.cookies.clear()
     await create_user(session, email="native-refresh@example.com")
     body = await _sign_in_native(client, "native-refresh@example.com")
 
@@ -140,13 +139,7 @@ async def test_the_session_renews_without_a_cookie(
         )
     assert absurd.status_code == 422
 
-
-async def test_a_narrowed_session_narrows_the_token_the_app_is_handed(
-    client: AsyncClient, session: AsyncSession
-):
-    """A session that ends sooner than the deployment's access-token lifetime
-    ends its tokens with it, on the app's way in as on the browser's."""
-
+    client.cookies.clear()
     await rules.put(session, "session_idle_minutes", 5)
     await create_user(session, email="native-narrowed@example.com")
     await session.commit()

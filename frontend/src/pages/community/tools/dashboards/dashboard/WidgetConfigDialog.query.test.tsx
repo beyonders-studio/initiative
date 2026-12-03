@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +68,10 @@ const serve = () => {
       return HttpResponse.json({
         sql: BUILT_SQL,
         columns: [],
+        // What the server calls each column: its alias, or its field.
+        names: (described.build.columns as { field: string; alias?: string }[]).map(
+          (column) => column.alias || column.field
+        ),
         relations: ["tasks"],
         // An endpoint's columns, as its plug-in declares them.
         ...(described.build.plugin
@@ -242,6 +246,111 @@ describe("a statement somebody writes", () => {
 
     await waitFor(() => expect(asked.describe).toBeGreaterThan(0));
     expect(await screen.findByText("Returns: tasks")).toBeInTheDocument();
+  });
+});
+
+describe("a condition on each group", () => {
+  it("keeps the box a threshold is being typed into", async () => {
+    // Each keystroke builds the statement again. The columns have not
+    // changed, so their names hold, and the box stays where it is.
+    const user = userEvent.setup();
+    mount(
+      widget({
+        source: "query",
+        spec: {
+          dataset: "tasks",
+          columns: [{ field: "priority" }, { field: "*", aggregate: "count", alias: "count" }],
+          where: [],
+          group_by: ["priority"],
+        },
+      })
+    );
+    const section = (await screen.findByText("Only groups where")).closest(
+      "section"
+    ) as HTMLElement;
+
+    await user.click(await within(section).findByRole("button", { name: /add filter/i }));
+    await user.type(within(section).getByRole("spinbutton"), "12");
+
+    await waitFor(() =>
+      expect(described.build?.having).toEqual([{ field: "count", op: "gt", value: "12" }])
+    );
+    expect(within(section).getByRole("spinbutton")).toHaveValue(12);
+  });
+});
+
+describe("asking AI for the statement", () => {
+  const WRITTEN = "SELECT count(*) AS open FROM tasks";
+
+  it("is not offered where AI is off", async () => {
+    mount(widget({ source: "query", sql: SHIPPED_SQL }));
+
+    await waitFor(() => expect(sqlBox()).toHaveValue(SHIPPED_SQL));
+    expect(screen.queryByRole("button", { name: /write query/i })).not.toBeInTheDocument();
+  });
+
+  it("sends the request with the statement and the widget, and writes the answer as SQL", async () => {
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      communityHttp.get("/settings/ai/resolved", () =>
+        HttpResponse.json({ enabled: true, source: "platform" })
+      ),
+      communityHttp.post("/ai/query", async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ sql: WRITTEN });
+      })
+    );
+    const user = userEvent.setup();
+    mount(widget({ source: "query" }));
+
+    await user.type(
+      await screen.findByRole("textbox", { name: /what this widget should show/i }),
+      "Open tasks"
+    );
+    await waitFor(() => expect(asked.build).toBeGreaterThan(0));
+    await user.click(screen.getByRole("button", { name: /write query/i }));
+
+    // The SQL tab opens on it, as a statement written by hand.
+    await waitFor(() => expect(sqlBox()).toHaveValue(WRITTEN));
+    expect(sent).toEqual({
+      request: "Open tasks",
+      sql: BUILT_SQL,
+      widget_type: "stat",
+      initiative_id: 7,
+    });
+  });
+
+  it("leaves a query edited while AI was writing as it is", async () => {
+    let requested = false;
+    let answer = () => {};
+    server.use(
+      communityHttp.get("/settings/ai/resolved", () =>
+        HttpResponse.json({ enabled: true, source: "platform" })
+      ),
+      communityHttp.post("/ai/query", async () => {
+        requested = true;
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json({ sql: WRITTEN });
+      })
+    );
+    const user = userEvent.setup();
+    mount(widget({ source: "query", sql: SHIPPED_SQL }));
+
+    await waitFor(() => expect(sqlBox()).toHaveValue(SHIPPED_SQL));
+    await user.type(
+      await screen.findByRole("textbox", { name: /what this widget should show/i }),
+      "Open tasks"
+    );
+    await user.click(screen.getByRole("button", { name: /write query/i }));
+    await waitFor(() => expect(requested).toBe(true));
+    await user.click(sqlBox());
+    await user.type(sqlBox(), " LIMIT 5");
+    answer();
+
+    expect(await screen.findByText(/changed while AI was writing/i)).toBeInTheDocument();
+    expect(sqlBox()).toHaveValue(`${SHIPPED_SQL} LIMIT 5`);
   });
 });
 

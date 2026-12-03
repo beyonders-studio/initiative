@@ -16,15 +16,17 @@ and each change is held to the table's declaration
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy import and_, or_
+from sqlalchemy import Text, cast
+from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -49,6 +51,7 @@ from app.models.tenant.tool_layout import ToolLayout
 from app.schemas.tenant.tool_layout import (
     ASSIGNEE_ME,
     ASSIGNEE_NONE,
+    FORM_PART_PREFIX,
     MAX_PLUGIN_PARTS,
     PLUGIN_FIELD_PREFIX,
     PROPERTY_FIELD_PREFIX,
@@ -89,6 +92,9 @@ from app.services.marketplace.tool_plugins import (
     table_fields,
 )
 
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from app.services.import_engine.context import ImportContext
+
 #: The parts any detail lays out with.
 _LAYOUT_PARTS = frozenset({"stack", "section", "field", "properties"})
 
@@ -97,6 +103,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "task": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "status",
         "dates",
         "byline",
@@ -111,6 +118,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     "post": _LAYOUT_PARTS
     | {
         "plugin",
+        "form",
         "byline",
         "schedule",
         "body",
@@ -121,7 +129,7 @@ DETAIL_PARTS: dict[str, frozenset[str]] = {
     },
     #: A file opened from a collection: its own fields, which it does not
     #: edit, and the collection's fields and the initiative's properties.
-    "file": _LAYOUT_PARTS,
+    "file": _LAYOUT_PARTS | {"form"},
 }
 
 #: The built-in fields each kind of detail edits.
@@ -162,10 +170,13 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
                 continue
             props = node.get("props") or {}
             if props.get("required"):
+                kind = node.get("type")
                 found.append(
                     str(props.get("field"))
-                    if node.get("type") == "field"
-                    else str(node.get("type"))
+                    if kind == "field"
+                    else f"{FORM_PART_PREFIX}{props.get('form')}"
+                    if kind == "form"
+                    else str(kind)
                 )
             walk(node.get("children"))
 
@@ -175,6 +186,8 @@ def required_keys(definition: Mapping[str, Any]) -> list[str]:
 
 
 def _requireable(kind: str, key: str) -> bool:
+    if key.startswith(FORM_PART_PREFIX):
+        return "form" in DETAIL_PARTS.get(kind, ())
     return kind in REQUIREABLE and (
         key in REQUIREABLE[kind] or key.startswith(PROPERTY_FIELD_PREFIX)
     )
@@ -812,6 +825,10 @@ IdMap = Callable[[int], int | None]
 _COMMUNITY_GROUPINGS = frozenset(
     {"assignee_ids", "created_by", "tag_ids", "project_id"}
 )
+#: The groupings of those whose groups are people, and the one whose groups
+#: are tags.
+_PEOPLE_GROUPINGS = frozenset({"assignee_ids", "created_by"})
+_TAG_GROUPING = "tag_ids"
 
 
 @dataclass(frozen=True)
@@ -823,7 +840,12 @@ class Remap:
     are the community's, so a layout leaving it (``community`` False) keeps
     none of them: their parts, fields, filters and the groups they name, the
     filters and groups of a person property (``people``, by the ids the layout
-    names) among them."""
+    names) among them — unless they are carried by a map of their own
+    (``tags``, ``users``, ``installs``), as a backup carries them by name:
+    then each goes through its map as a status does, whatever ``community``
+    says. A form part's form crosses as any reference does, by the id it had
+    (``forms``, which an import's references pass places), and stays or goes
+    with ``community`` without it."""
 
     statuses: IdMap
     properties: IdMap | None = None
@@ -831,6 +853,132 @@ class Remap:
     types: IdMap | None = None
     community: bool = True
     people: frozenset[int] = frozenset()
+    #: The community's tags, people (users) and plug-in installs, each
+    #: through its map where it is given.
+    tags: IdMap | None = None
+    users: IdMap | None = None
+    installs: IdMap | None = None
+    #: The forms its form parts ask, through this map where it is given.
+    forms: IdMap | None = None
+
+    def community_ids(self, ids: Iterable[Any], rows: IdMap | None) -> list[int]:
+        """A list of the community's row ids as this remap has them: through
+        ``rows`` where it is given, as they are in the community, and none
+        leaving it."""
+        if rows is not None:
+            return [
+                mapped
+                for old in ids
+                if isinstance(old, int) and (mapped := rows(old)) is not None
+            ]
+        return list(ids) if self.community else []
+
+    def community_keys(self, keys: Iterable[Any], rows: IdMap | None) -> list[str]:
+        """Ids written as text (a group's key, an assignee filter) as
+        :meth:`community_ids` has them; anything that is not an id stays."""
+        if rows is None:
+            return list(keys) if self.community else []
+        kept: list[str] = []
+        for key in keys:
+            if isinstance(key, str) and key.isdigit():
+                if (mapped := rows(int(key))) is not None:
+                    kept.append(str(mapped))
+            else:
+                kept.append(key)
+        return kept
+
+
+def _mapped_field(value: Any, remap: Remap) -> Any | None:
+    """A field a layout names, as ``remap`` has it: a property's or a plug-in
+    install's through its map, ``None`` for one with no counterpart."""
+    if _of_property(value):
+        if remap.properties is None:
+            return value
+        mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
+        return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
+    if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
+        install, _, key = value.removeprefix(PLUGIN_FIELD_PREFIX).partition(":")
+        if remap.installs is None or not install.isdigit():
+            return value if remap.community else None
+        placed = remap.installs(int(install))
+        return None if placed is None else f"{PLUGIN_FIELD_PREFIX}{placed}:{key}"
+    return value
+
+
+def _person_filter(entry: dict[str, Any], remap: Remap) -> dict[str, Any] | None:
+    """A filter on a person property, its people as the remap has them;
+    ``None`` when nobody it names has a counterpart."""
+    users = remap.users
+    if users is None or entry.get("property_id") not in remap.people:
+        return entry
+    value = entry.get("value")
+    if isinstance(value, list):
+        people = [
+            mapped
+            for old in value
+            if (mapped := _mapped_person(old, users)) is not None
+        ]
+        return {**entry, "value": people} if people or not value else None
+    if value is None:
+        return entry
+    mapped = _mapped_person(value, users)
+    return None if mapped is None else {**entry, "value": mapped}
+
+
+def _remapped_conditions(entries: list[Any], remap: Remap) -> list[Any]:
+    """Conditions on properties (``{"property_id", "op", "value"}``), each on
+    its property's counterpart, and one with none left out. What is not a
+    condition on a property id is not this remap's to change, and stays."""
+    kept: list[Any] = []
+    for entry in entries:
+        property_id = entry.get("property_id") if isinstance(entry, dict) else None
+        if not isinstance(property_id, int) or isinstance(property_id, bool):
+            kept.append(entry)
+            continue
+        if not (
+            remap.community
+            or remap.users is not None
+            or property_id not in remap.people
+        ):
+            continue
+        valued = _person_filter(entry, remap)
+        mapped = _mapped_field(f"{PROPERTY_FIELD_PREFIX}{property_id}", remap)
+        if valued is None or mapped is None:
+            continue
+        kept.append(
+            {**valued, "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX))}
+        )
+    return kept
+
+
+def remapped_property_filters(spec: dict[str, Any], remap: Remap) -> dict[str, Any]:
+    """``spec``'s conditions on properties as ``remap`` has them, and the rest
+    of it as it is: a preset's filters, a person's view's, or a task list
+    embedded in a document.
+
+    Every place a filter is kept holds them in one of two spellings: a list,
+    ``properties``, or that list as JSON text, ``property_filters``, as a
+    tool's list sends it in its query string and a person's view of one keeps
+    it. Either is all-of, so a condition left out leaves the others as they
+    were, and a list with none left asks nothing of a property: the same as
+    one that never had any. The text is dropped then, as a list that clears its
+    property filters drops it."""
+    spec = dict(spec)
+    if isinstance(spec.get("properties"), list):
+        spec["properties"] = _remapped_conditions(spec["properties"], remap)
+    encoded = spec.get("property_filters")
+    if isinstance(encoded, str):
+        try:
+            entries = json.loads(encoded)
+        except ValueError:
+            entries = None
+        if isinstance(entries, list):
+            kept = _remapped_conditions(entries, remap)
+            if not kept:
+                spec.pop("property_filters")
+            elif kept != entries:
+                spec["property_filters"] = json.dumps(kept, separators=(",", ":"))
+    return spec
 
 
 def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, Any]:
@@ -838,22 +986,30 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
     holds is rewritten, so what it leaves out is still drawn as shipped."""
 
     def field(value: Any) -> Any | None:
-        if _of_property(value):
-            if remap.properties is None:
-                return value
-            mapped = remap.properties(int(value.removeprefix(PROPERTY_FIELD_PREFIX)))
-            return None if mapped is None else f"{PROPERTY_FIELD_PREFIX}{mapped}"
-        if isinstance(value, str) and value.startswith(PLUGIN_FIELD_PREFIX):
-            return value if remap.community else None
-        return value
+        return _mapped_field(value, remap)
+
+    # The parts drawing a plug-in install or a form, each naming it by the prop
+    # of its type, and the map it goes through.
+    rows_of = {"plugin": remap.installs, "form": remap.forms}
+
+    def mapped_part(node: dict[str, Any]) -> dict[str, Any] | None:
+        kind, props = node["type"], node.get("props")
+        rows = rows_of[kind]
+        if rows is None or not isinstance(props, dict):
+            return node if remap.community else None
+        row_id = props.get(kind)
+        placed = rows(row_id) if isinstance(row_id, int) else None
+        return None if placed is None else {**node, "props": {**props, kind: placed}}
 
     def nodes(parts: list[Any]) -> list[Any]:
         kept: list[Any] = []
         for node in parts:
             if not isinstance(node, dict):
                 continue
-            if node.get("type") == "plugin" and not remap.community:
-                continue
+            if node.get("type") in rows_of:
+                node = mapped_part(node)
+                if node is None:
+                    continue
             node = dict(node)
             if node.get("type") == "field":
                 mapped = field((node.get("props") or {}).get("field"))
@@ -882,26 +1038,25 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
                 for old in spec["type_ids"]
                 if isinstance(old, int) and (mapped := remap.types(old)) is not None
             ]
-        if "properties" in spec:
-            spec["properties"] = [
-                {
-                    **entry,
-                    "property_id": int(mapped.removeprefix(PROPERTY_FIELD_PREFIX)),
-                }
-                for entry in spec["properties"]
-                if (remap.community or entry["property_id"] not in remap.people)
-                and (mapped := field(f"{PROPERTY_FIELD_PREFIX}{entry['property_id']}"))
+        spec = remapped_property_filters(spec, remap)
+        if "tag_ids" in spec:
+            spec["tag_ids"] = remap.community_ids(spec["tag_ids"], remap.tags)
+        if "assignees" in spec:
+            spec["assignees"] = [
+                who
+                for who in remap.community_keys(spec["assignees"], remap.users)
+                if who in (ASSIGNEE_ME, ASSIGNEE_NONE)
+                or remap.community
+                or remap.users is not None
             ]
-        if not remap.community:
-            for key in ("plugins", "tag_ids", "community_ids"):
-                if key in spec:
-                    spec[key] = []
-            if "assignees" in spec:
-                spec["assignees"] = [
-                    who
-                    for who in spec["assignees"]
-                    if who in (ASSIGNEE_ME, ASSIGNEE_NONE)
-                ]
+        if "plugins" in spec:
+            spec["plugins"] = [
+                {**entry, "field": mapped}
+                for entry in spec["plugins"]
+                if isinstance(entry, dict) and (mapped := field(entry.get("field")))
+            ]
+        if not remap.community and "community_ids" in spec:
+            spec["community_ids"] = []
         return spec
 
     def hidden(grouping: dict[str, Any]) -> list[str]:
@@ -915,10 +1070,12 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
                 for key in keys
                 if key.isdigit() and (mapped := rows(int(key))) is not None
             ]
-        if not remap.community and (
-            grouping.get("field") in _COMMUNITY_GROUPINGS
-            or _person_property(grouping.get("field"), remap.people)
-        ):
+        grouped = grouping.get("field")
+        if grouped in _PEOPLE_GROUPINGS or _person_property(grouped, remap.people):
+            return remap.community_keys(keys, remap.users)
+        if grouped == _TAG_GROUPING:
+            return remap.community_keys(keys, remap.tags)
+        if not remap.community and grouped in _COMMUNITY_GROUPINGS:
             return []
         return keys
 
@@ -962,6 +1119,17 @@ def remapped_definition(definition: dict[str, Any], remap: Remap) -> dict[str, A
             for preset in definition["presets"]
         ]
     return copy
+
+
+def _mapped_person(value: Any, users: IdMap) -> Any | None:
+    """One person a filter names, by id or by id as text, through ``users``,
+    in the form it was named in."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return users(value)
+    if isinstance(value, str) and value.isdigit():
+        mapped = users(int(value))
+        return None if mapped is None else str(mapped)
+    return value
 
 
 def _of_property(field: Any) -> bool:
@@ -1028,19 +1196,51 @@ class Restored:
     task_type_id: int | None = None
 
 
+#: What a restored layout holding a form part is noted as, for the job's
+#: references pass (``import_engine.references``) to place its forms.
+NOTED_AS = "tool_layout"
+
+
+def form_ids(definition: dict[str, Any]) -> set[int]:
+    """The forms ``definition``'s form parts ask, by id."""
+    return {
+        props["form"]
+        for region in ("header", "main", "side")
+        for node in _nodes(definition.get(region) or [])
+        if node.get("type") == "form"
+        and isinstance(props := node.get("props"), dict)
+        and isinstance(props.get("form"), int)
+    }
+
+
+def placed_forms(definition: dict[str, Any], forms: IdMap) -> dict[str, Any]:
+    """``definition`` with each form part on the form ``forms`` maps its id
+    to, and left out where that is none."""
+    return remapped_definition(
+        definition, Remap(statuses=lambda status_id: status_id, forms=forms)
+    )
+
+
 async def restore_layouts(
-    session: AsyncSession, target: Target, layouts: Iterable[Restored]
+    session: AsyncSession,
+    target: Target,
+    layouts: Iterable[Restored],
+    *,
+    context: ImportContext | None,
 ) -> None:
     """Give a new instance the layouts an import brings, each held to what a
     write of it would be. One that is not, that names a kind its tool does
     not draw, or that is one of a kind's per type without its type, is drawn
-    as shipped."""
+    as shipped. A form part still names its form by the id it had where it
+    was exported: the job (``context``) places it once everything it brings
+    is written, and with no job to come back to it is left out."""
     tools = routed_tools(session)
     shape = drawn(target.tool, tools)
     lists = shape.lists
     # Two pages for one type (two of the file's types are one here) keep the
     # first.
     restored: set[tuple[str, int | None]] = set()
+    asking: list[ToolLayout] = []
     for layout in layouts:
         kind, definition = layout.kind, layout.definition
         task_type_id = layout.task_type_id if _typed(target, kind) else None
@@ -1073,17 +1273,25 @@ async def restore_layouts(
         except HTTPException, CodedError, ValidationError:
             continue
         restored.add((kind, task_type_id))
-        session.add(
-            ToolLayout(
-                initiative_id=target.initiative_id,
-                tool=target.tool,
-                tool_id=target.tool_id,
-                kind=kind,
-                task_type_id=task_type_id,
-                definition=stored,
-            )
+        asks_forms = bool(form_ids(stored))
+        if asks_forms and context is None:
+            stored = placed_forms(stored, lambda _form_id: None)
+        row = ToolLayout(
+            initiative_id=target.initiative_id,
+            tool=target.tool,
+            tool_id=target.tool_id,
+            kind=kind,
+            task_type_id=task_type_id,
+            definition=stored,
         )
+        session.add(row)
+        if asks_forms:
+            asking.append(row)
     await session.flush()
+    if context is not None:
+        for row in asking:
+            assert row.id is not None
+            context.links.note_references(NOTED_AS, row.id)
 
 
 async def drop_for_instances(
@@ -1227,39 +1435,52 @@ async def add_to_saved_lists(
     await session.flush()
 
 
+def naming_properties(
+    column: Any, ids: Iterable[int], *, as_fields: bool = False
+) -> ColumnElement[bool]:
+    """Whether a JSON column's text names one of these properties in a filter
+    condition (``"property_id": 7``, or ``\\"property_id\\":7`` inside text a
+    list keeps its filters in), and with ``as_fields`` as a field a layout
+    shows (``"property:7"``). Read as text, so it finds them at any depth and
+    in either spelling; it narrows what is read, and the reader decides."""
+    alternatives = "|".join(str(int(property_id)) for property_id in sorted(set(ids)))
+    pattern = rf'property_id\\?"\s*:\s*({alternatives})\M'
+    if as_fields:
+        pattern += rf'|"{PROPERTY_FIELD_PREFIX}({alternatives})"'
+    return cast(column, Text).op("~")(pattern)
+
+
+def property_remap(moved: Mapping[int, int | None]) -> Remap:
+    """Each property ``moved`` names as the one it maps to, or as none where
+    it maps to ``None``; everything else as it is."""
+    return Remap(
+        statuses=lambda status_id: status_id,
+        properties=lambda property_id: moved.get(property_id, property_id),
+    )
+
+
 async def repoint_properties(
-    session: AsyncSession,
-    initiative_id: int,
-    instances: Iterable[tuple[str, int]],
-    moved: Mapping[int, int],
+    session: AsyncSession, initiative_id: int, moved: Mapping[int, int | None]
 ) -> None:
-    """In every stored layout of these instances (``(tool, tool_id)``), show
-    each property ``moved`` names, by id, as the one it maps to: what merging
-    properties leaves behind. A layout that showed two of them, or one and the
-    one it maps to, shows it once, where it first did."""
-    held: dict[str, set[int]] = {}
-    for tool, tool_id in instances:
-        held.setdefault(tool, set()).add(tool_id)
-    if not held or not moved:
+    """In every stored layout of the initiative, show each property ``moved``
+    names, by id, as the one it maps to, and nowhere where it maps to
+    ``None``: what merging or deleting properties leaves behind. A layout that
+    showed two of them, or one and the one it maps to, shows it once, where it
+    first did. Only the layouts naming one of them are read, and locked."""
+    if not moved:
         return
     rows = await session.exec(
         select(ToolLayout)
         .where(
             ToolLayout.initiative_id == initiative_id,
-            or_(
-                *(
-                    and_(ToolLayout.tool == tool, col(ToolLayout.tool_id).in_(ids))
-                    for tool, ids in held.items()
-                )
-            ),
+            naming_properties(ToolLayout.definition, moved, as_fields=True),
         )
         .with_for_update()
     )
-    remap = Remap(
-        statuses=lambda status_id: status_id,
-        properties=lambda property_id: moved.get(property_id, property_id),
+    remap = property_remap(moved)
+    merged = frozenset(
+        f"{PROPERTY_FIELD_PREFIX}{to}" for to in moved.values() if to is not None
     )
-    merged = frozenset(f"{PROPERTY_FIELD_PREFIX}{to}" for to in moved.values())
     for row in rows.all():
         definition = _shown_once(remapped_definition(row.definition, remap), merged)
         if definition == row.definition:

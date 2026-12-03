@@ -6,17 +6,11 @@
  */
 
 import type { SortingState } from "@tanstack/react-table";
-import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  buildToolPlugin,
-  buildToolRow,
-  buildToolRowRead,
-  TOOL_PLUGIN_UID,
-} from "@/__tests__/factories";
+import { buildToolPlugin, buildToolRowRead, TOOL_PLUGIN_UID } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
@@ -53,8 +47,8 @@ const draw = (
 
 /** Essays, added by member 7, and Novels, added by the shelf's own plug-in. */
 const byWhom = (essays: Partial<ToolRow> = {}) => [
-  buildToolRow({ name: "Essays", created_by: 7, ...essays }),
-  buildToolRow({
+  buildToolRowRead({ name: "Essays", created_by: 7, ...essays }),
+  buildToolRowRead({
     name: "Novels",
     created_by: null,
     created_by_kind: ActorKind.plugin,
@@ -71,7 +65,7 @@ beforeEach(() => {
 });
 
 describe("ToolRows", () => {
-  it("draws a card's parts: who added it, and its first items, each stepping", async () => {
+  it("draws a card's parts: who added it, and its first items as tiles", async () => {
     const book = (name: string, cover?: string) =>
       buildToolRowRead({
         kind: `book.${uid}`,
@@ -79,13 +73,6 @@ describe("ToolRows", () => {
         fields: { read: 3, pages: 10, cover: cover ?? null },
       });
     const books = [book("Emma", "#C2A35B"), book("Persuasion"), book("Ivanhoe")];
-    let stepped: unknown = null;
-    server.use(
-      communityHttp.post(`/plugin-tools/book.${uid}/${books[0].id}/step`, async ({ request }) => {
-        stepped = await request.json();
-        return HttpResponse.json({ ...books[0], fields: { ...books[0].fields, read: 4 } });
-      })
-    );
     draw(
       {
         kind: "grid",
@@ -108,21 +95,15 @@ describe("ToolRows", () => {
     // A member by the person field's look, a plug-in by its name.
     expect(await screen.findByText("#7")).toBeInTheDocument();
     expect(await screen.findByText("Shelf keeper")).toBeInTheDocument();
-    // The first two books, each in its cover's colour and opening its page.
-    const lines = screen.getAllByRole("listitem").filter((line) => line.closest("li li"));
-    expect(screen.getAllByRole("list")).toHaveLength(2);
-    expect(lines.map((line) => within(line).getByRole("link").textContent)).toEqual([
-      "Emma",
-      "Persuasion",
-    ]);
-    expect(lines[0]).toHaveStyle({ backgroundColor: "#C2A35B" });
-    expect(lines[1]).not.toHaveAttribute("style");
-    expect(within(lines[0]).getByRole("link")).toHaveAttribute(
-      "href",
-      `/c/1/i/3/t/book.${uid}/${books[0].id}`
-    );
-    await userEvent.click(within(lines[0]).getByRole("button", { name: "Step Read up" }));
-    await waitFor(() => expect(stepped).toEqual({ field: "read" }));
+    // The first two books, each a tile in its cover's colour, its name over
+    // its count; nothing in a tile opens or steps, the card does.
+    const emma = screen.getByText("Emma").parentElement as HTMLElement;
+    expect(emma).toHaveStyle({ backgroundColor: "#C2A35B" });
+    expect(within(emma).getByText("3")).toBeInTheDocument();
+    expect(within(emma).queryByRole("link")).toBeNull();
+    expect(within(emma).queryByRole("button")).toBeNull();
+    expect(screen.getByText("Persuasion")).toBeInTheDocument();
+    expect(screen.queryByText("Ivanhoe")).not.toBeInTheDocument();
   });
 
   it("draws a table of the columns its list names, sorted as a view", async () => {

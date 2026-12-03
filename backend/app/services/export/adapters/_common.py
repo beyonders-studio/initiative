@@ -16,7 +16,7 @@ built on it too.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -46,6 +46,7 @@ from app.services.permissions import (
     require_export_access,
 )
 from app.services.platform.csv_export import safe_filename_component
+from app.services.tenant import brand as brand_service
 from app.services.tenant.initiative_tools import tool_on_in
 from app.services.tenant.initiatives import keeps_content_in
 from app.services.tenant.tool_listing import initiative_switch_clause
@@ -276,6 +277,9 @@ class BuildContext:
     now: datetime
     filters: BaseModel | None = None
     prepared: Any = None
+    #: The community's brand fonts by role, for the formats that name a
+    #: font: text set in one names its role.
+    brand_fonts: dict[str, str] = field(default_factory=dict)
 
     @property
     def date(self) -> str:
@@ -315,6 +319,12 @@ class ToolExportAdapter:
     #: data generated from the queries' shapes, because its results are the
     #: publisher's community, not something they made for the listing.
     example_is_generated: bool = False
+    #: Whether a marketplace listing of this tool keeps its dates as they are.
+    #: Most tools plan by distances (a project's tasks from its kickoff), so
+    #: their listings hold dates as offsets that an install moves to the day
+    #: the installer picks. A calendar's events are on the days they are on,
+    #: a holiday on its date.
+    listing_keeps_dates: bool = False
     #: Filters on what one entity holds rather than on which entities, by the
     #: key they take in the tool's export filters (``app.services.export.filters``).
     content_filters: ClassVar[dict[str, type[BaseModel]]] = {}
@@ -541,6 +551,7 @@ class ToolExportAdapter:
             # must not straddle midnight into disagreeing dates.
             now=datetime.now(resolve_zone(params.get("tz"))),
             filters=self.filters_of(params.get("filters")),
+            brand_fonts=await brand_service.font_names(session),
         )
         ctx = replace(ctx, prepared=await self.prepare(session, entities, ctx))
         batch = self.batch(entities, ctx)

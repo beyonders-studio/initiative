@@ -22,13 +22,19 @@ rather than to one of its connections:
 ``lifecycle`` context token with ``hook=<name>``, posted to the plug-in's
 ``/v1/hooks/<name>`` by ``plugin_connection_flows.call_hook``.
 
+A ``restore`` rides the same queue: a restore handing a plug-in its part back
+(``app.services.tenant.plugin_parts``), written after the install it is about,
+so it goes once that install's ``installed`` has. Its body is built when it is
+sent, with a token minted then (:func:`_current_body`), and a 404 or a hook
+given up on settles the part too.
+
 **One sender.** This module is the only caller of ``call_hook``, and at most
 one hook to a plug-in about a community is in flight at a time, held by a
 lease on the queue's rows (``claimed_until``) rather than by anything held
 open: a sender claims in a short transaction, sends with no database
 connection held, and settles and clears the claim in another. A claim that
 lapses, a sender that died, is simply claimed again. The queue's delivery
-claims a plug-in's head row; :func:`call_now`, for the three hooks whose caller
+claims a plug-in's head row; :func:`call_now`, for the hooks whose caller
 waits on the answer (:data:`ANSWERED_HOOK_NAMES`), writes a claimed row of its
 own. So nothing reaches a plug-in after its ``erase``: :func:`call_now` refuses
 while one is waiting, and once it is finished the names it dropped are not
@@ -66,7 +72,8 @@ the soonest answered row past :data:`DONE_RETENTION`, which the visit deletes.
 
 An ``erase`` that is ``delivered`` or ``not_taken`` drops the plug-in's
 references in the community, in the transaction that finishes it, and tells the
-entitlement issuer; one that is not answered keeps them, and is asked again.
+entitlement issuer, through billing's change log (``plugin.forgotten``); one
+that is not answered keeps them, and is asked again.
 One given up on drops them all the same, since erasing is the community's
 request, and goes on the audit stream (``plugin.erase_abandoned``). While an
 erase is unfinished the plug-in cannot be installed again (:func:`erase_pending`).
@@ -106,7 +113,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, insert, text, update
 from sqlmodel import col, select
@@ -127,7 +134,9 @@ from app.models.platform.plugin_install import (
 )
 from app.services.marketplace import plugin_refs, registration_lookup
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
-from app.services.platform import identity_refs
+
+if TYPE_CHECKING:
+    from app.services.tenant.plugin_connection_flows import HookAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -170,13 +179,15 @@ COMMUNITY_HOOK_NAMES: frozenset[str] = frozenset(
     # A connection's grant, ended by the plug-in, queued by an uninstall ahead
     # of ``uninstalled`` and ``erase`` (``plugin_revocation``).
     | {"revoke"}
+    # A restored backup's part, handed back to its plug-in (``plugin_parts``).
+    | {"restore"}
 )
 
 #: Hooks whose caller waits on the plug-in's answer, so they are sent at once
 #: (:func:`call_now`) rather than queued: a connection being made, a vendor's
-#: delivery, and a schedule's run.
+#: delivery, a schedule's run, and a backup asking for the plug-in's part.
 ANSWERED_HOOK_NAMES: frozenset[str] = frozenset(
-    {"after_connect", "webhook", "schedule"}
+    {"after_connect", "webhook", "schedule", "backup"}
 )
 
 #: Hooks that state where something stands now, so a newer one replaces one
@@ -486,8 +497,9 @@ async def _current_body(
 ) -> dict[str, Any] | None:
     """What a hook says when it is sent. A state hook says the state now: the
     community's status, the install's own, or the newest signed entitlement
-    statement as stored (``None`` when there is none, and nothing to send).
-    Every other hook says what it was written with."""
+    statement as stored (``None`` when there is none, and nothing to send). A
+    ``restore`` carries a token minted now (``None`` once its part is no longer
+    waiting). Every other hook says what it was written with."""
     if hook == "community_status":
         from app.services.marketplace.community_status import community_status
 
@@ -528,7 +540,7 @@ async def _current_body(
         registration = (await registration_lookup.load_registrations()).get(public_id)
         if registration is None or not registration.listing_uid:
             return None
-        statement = await plugin_entitlements.read_statement(
+        statement = await plugin_entitlements.read_statement_for_plugin(
             guild_id, registration.listing_uid
         )
         if statement is None:
@@ -536,6 +548,10 @@ async def _current_body(
         # The signed statement exactly as the issuer sent it, never rebuilt:
         # the plug-in verifies the issuer's signature over these bytes.
         return {"statement": statement.jws}
+    if hook == "restore":
+        from app.services.tenant import plugin_parts
+
+        return await plugin_parts.restore_body(guild_id, stored)
     return dict(stored)
 
 
@@ -628,6 +644,10 @@ async def _record_abandoned_erase(row: PluginCommunityHook, attempts: int) -> No
         )
         await session.commit()
 
+
+#: How a ``restore`` that will never reach its plug-in ends: it does not take
+#: the hook, may not be named in the community, or was given up on.
+_RESTORE_UNANSWERED = frozenset({"not_taken", "unnamed", "gave_up"})
 
 #: What an answered status hook records as told, by hook.
 _TOLD_COLUMNS = {
@@ -729,10 +749,8 @@ async def _settle(
             # it does not keep the names, it only loses the chance to say it
             # erased. Dropped in the transaction that finishes the erase, so
             # nothing can see it finished and still find the names.
-            dropped = await identity_refs.drop_sector_refs(
-                session,
-                sector_guild_id=row.guild_id,
-                sector_plugin=row.public_id,
+            dropped = await plugin_refs.forget_plugin(
+                session, guild_id=row.guild_id, public_id=row.public_id
             )
         await session.commit()
     if erased:
@@ -745,6 +763,10 @@ async def _settle(
         )
         if values["outcome"] == "gave_up":
             await _record_abandoned_erase(row, attempts)
+    if row.hook == "restore" and values.get("outcome") in _RESTORE_UNANSWERED:
+        from app.services.tenant import plugin_parts
+
+        await plugin_parts.restore_unanswered(row.guild_id, row.body, values["outcome"])
     return "done_at" in values
 
 
@@ -975,7 +997,7 @@ async def call_now(
     guild_id: int,
     install_id: int,
     body: Mapping[str, Any],
-) -> Any | None:
+) -> HookAnswer:
     """Send one of :data:`ANSWERED_HOOK_NAMES` now and return the plug-in's
     answer, holding the same lease the queue sends under: it waits up to
     :data:`CALL_WAIT_SECONDS` for a send in flight to finish, and raises
@@ -1197,8 +1219,8 @@ async def hooks_unfinished(session: AsyncSession, *, guild_id: int) -> bool:
             )
         ).all()
         for public_id, _hook, install_id in (r for r in given_up if r.hook == "erase"):
-            await identity_refs.drop_sector_refs(
-                session, sector_guild_id=guild_id, sector_plugin=public_id
+            await plugin_refs.forget_plugin(
+                session, guild_id=guild_id, public_id=public_id
             )
             await audit_service.record(
                 session,

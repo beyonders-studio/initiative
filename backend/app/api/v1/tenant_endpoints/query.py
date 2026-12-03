@@ -7,6 +7,11 @@ same grant if there is one. A query therefore returns what its author reaches
 through any other part of the app, which is why membership is the whole of the
 permission question here.
 
+A plug-in's rows are the one exception: no policy answers for them, because
+they are not the community's tables. A statement that calls a plug-in is a
+dashboard widget being written, so it runs as that widget's preview does: for
+somebody who may change the dashboard it names, in that dashboard's initiative.
+
 A statement names datasets rather than a scope, so a caller that belongs to
 one initiative sends its id and the rows come back narrowed to it. That only
 ever removes rows — the reader still reaches exactly what they reach elsewhere —
@@ -19,10 +24,13 @@ What the statement may say, and what running it may cost, are answered in
 from collections.abc import Iterable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import GuildContext, RLSSessionDep, get_guild_membership
-from app.db.session import routed_context
+from app.api import resource_access
+from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
+from app.core.messages import PluginDataMessages
+from app.core.tools import Tool
+from app.db.session import routed_context, routed_tools
 from app.schemas.field_catalog import FieldDescription
 from app.schemas.sql_query import (
     QueryBuildRequest,
@@ -56,12 +64,8 @@ async def describe_query(
     Costs a plan and no rows, so a builder may ask as often as it likes: a
     plug-in it reads is described from its declaration, not called.
     """
-    columns, statement = await query_service.describe(
-        await query_plugins.with_rows(
-            session, payload.sql, initiative_id=payload.initiative_id, fetch=False
-        ),
-        context=routed_context(session),
-        initiative_id=payload.initiative_id,
+    columns, statement = await query_plugins.described(
+        session, payload.sql, initiative_id=payload.initiative_id
     )
     return QueryShapeResponse(
         columns=_described(columns),
@@ -117,15 +121,35 @@ def _described(
 async def run_query(
     payload: QueryRequest,
     session: RLSSessionDep,
+    current_user: CurrentUser,
     guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
 ) -> QueryResponse:
-    """Read one statement and return its rows."""
+    """Read one statement and return its rows.
+
+    One that calls a plug-in takes write access to ``dashboard_id`` and reads
+    in its initiative, before any plug-in is called.
+    """
+    statement = query_service.resolve(payload.sql, tools=routed_tools(session))
+    initiative_id = payload.initiative_id
+    if any(isinstance(call, PluginCall) for call in statement.unread):
+        if payload.dashboard_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=PluginDataMessages.PERMISSION_REQUIRED,
+            )
+        dashboard = await resource_access.load_authorized(
+            session,
+            Tool.dashboard,
+            payload.dashboard_id,
+            current_user,
+            guild_context,
+            access="write",
+        )
+        initiative_id = dashboard.initiative_id
     result = await query_service.execute(
-        await query_plugins.with_rows(
-            session, payload.sql, initiative_id=payload.initiative_id
-        ),
+        await query_plugins.with_rows(session, statement, initiative_id=initiative_id),
         context=routed_context(session),
-        initiative_id=payload.initiative_id,
+        initiative_id=initiative_id,
     )
     return QueryResponse(
         columns=_described(result.columns),
@@ -147,17 +171,15 @@ async def build_query(
     SQL to store, and the columns to offer its slot pickers. Describing costs a
     plan and no rows, so asking on each click is affordable.
     """
-    sql = query_builder.build(_spec(payload), guild_context.tools)
-    columns, statement = await query_service.describe(
-        await query_plugins.with_rows(
-            session, sql, initiative_id=payload.initiative_id, fetch=False
-        ),
-        context=routed_context(session),
-        initiative_id=payload.initiative_id,
+    spec = _spec(payload)
+    sql = query_builder.build(spec, guild_context.tools)
+    columns, statement = await query_plugins.described(
+        session, sql, initiative_id=payload.initiative_id
     )
     return QueryBuildResponse(
         sql=sql,
         columns=_described(columns),
+        names=query_builder.names(spec),
         relations=list(statement.relations),
         sheets=_sheets(statement),
         plugins=_plugins(statement),
@@ -207,6 +229,7 @@ def _spec(payload: QueryBuildRequest) -> query_builder.QuerySpec:
         ),
         where=tuple(_node(node) for node in payload.where),
         group_by=tuple(payload.group_by),
+        having=tuple(_node(node) for node in payload.having),
         order_by=query_builder.Sort(
             field=payload.order_by.field, descending=payload.order_by.descending
         )

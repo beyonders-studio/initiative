@@ -35,6 +35,7 @@
           "align": "center",
           "valign": "middle",
           "fontSize": 18,
+          "fontFamily": "Georgia",
           "border": {
             "top": {
               "style": "thin",
@@ -70,6 +71,7 @@
           "align": "right",
           "valign": "top",
           "fontSize": 12,
+          "fontFamily": "Georgia",
           "border": {
             "top": {
               "style": "thin",
@@ -107,6 +109,7 @@
           "align": "left",
           "valign": "bottom",
           "fontSize": 9,
+          "fontFamily": "Georgia",
           "border": {
             "top": {
               "style": "thin",
@@ -131,6 +134,15 @@
     "frozen": {
       "rows": 1,
       "cols": 1
+    },
+    "merges": {
+      "3:0": {
+        "rows": 2,
+        "cols": 3
+      }
+    },
+    "cached": {
+      "1:0": 7
     }
   }
 }

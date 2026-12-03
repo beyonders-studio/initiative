@@ -277,6 +277,11 @@ const initiative = (initiativeId: number): Spec => ({
   communityExact: [`/api/v1/initiatives/${initiativeId}`],
 });
 
+/** The tools the initiatives pin to the sidebar, every initiative's list and
+ *  each one's own (one path, the initiative in its params). A pin shows its
+ *  tool's name and look, so any change to a tool makes them stale too. */
+const initiativePins = (): Spec => ({ communityExact: ["/api/v1/initiatives/pins"] });
+
 const initiativeRoles = (initiativeId: number): Spec => ({
   communityExact: [`/api/v1/initiatives/${initiativeId}/roles`],
 });
@@ -404,8 +409,10 @@ const allAISettings = (): Spec => ({
   communityPrefix: ["/api/v1/settings/ai"],
 });
 
-/** The platform owner's global mode. */
-const platformAIMode = (): Spec => ({ personalExact: ["/api/v1/settings/ai/platform/mode"] });
+/** The platform owner's on/off switch for AI. */
+const platformAISettings = (): Spec => ({
+  personalExact: ["/api/v1/settings/ai/platform/settings"],
+});
 
 /** The operator-defined connections list. */
 const platformAIConnections = (): Spec => ({
@@ -514,6 +521,23 @@ const wikiPages = (wikiId: number): Spec => ({
 /** One page's own read. */
 const wikiPage = (pageId: number): Spec => ({ communityExact: [`/api/v1/wiki-pages/${pageId}`] });
 
+/** One response's own read, by its id (`/form-responses/{id}`), which names
+ *  no form. */
+const formResponse = (responseId: number): Spec => ({
+  communityExact: [`/api/v1/form-responses/${responseId}`],
+});
+
+/** The community's entry form, and what the reader owes it. */
+const entryForm = (): Spec => ({ communityExact: ["/api/v1/entry-form/"] });
+
+/** Every response read by its own id. */
+const formResponses = (): Spec => ({ communityPrefix: ["/api/v1/form-responses"] });
+
+/** What a response arriving, leaving, or being submitted or reopened moves
+ *  besides its form: the tasks a form holds back, which count its responses,
+ *  and the links that say whether it still holds them back. */
+const formBlocks = (): Spec => compose(allTasks(), relationships());
+
 // ── References (community) ───────────────────────────────────────────────────
 
 /** Every chip, link and embed answer about one thing. `useSmartChips` keeps
@@ -551,6 +575,10 @@ const latestVersion = (): Spec => ({ personalExact: ["/api/v1/version/latest"] }
 
 const allProperties = (): Spec => ({ communityPrefix: ["/api/v1/property-definitions"] });
 
+/** The reader's own views of the community's lists, whose filters deleting or
+ *  merging a field they name rewrites. */
+const communityViews = (): Spec => ({ communityExact: ["/api/v1/view-preferences"] });
+
 // ── Tools (community + me) ───────────────────────────────────────────────────────
 // Every tool is cached the same way, so its keys are one rule over the `Tool`
 // enum rather than a table per tool: a new member is covered the day it lands.
@@ -567,9 +595,11 @@ const toolCounts = (): Spec => ({ communityExact: ["/api/v1/tools/counts/by-init
  * leaves those where they were.
  */
 const toolLists = (which: Tool): Spec => {
-  const lists = compose(resourceAndMe(toolRouteSegment(which)), {
-    communityPrefix: [`/api/v1/tools/${which}/counts`],
-  });
+  const lists = compose(
+    resourceAndMe(toolRouteSegment(which)),
+    { communityPrefix: [`/api/v1/tools/${which}/counts`] },
+    initiativePins()
+  );
   if (which === Tool.calendar) return compose(lists, allCalendarEvents());
   // An initiative's list of layouts names its projects by name. The entries
   // carry projects by their dates and posts by their polls' closing.
@@ -626,6 +656,7 @@ const post = (id: number): Spec => toolEntity(Tool.post, id);
 const allWikis = (): Spec => toolList(Tool.wiki);
 const wiki = (id: number): Spec => toolEntity(Tool.wiki, id);
 const allContacts = (): Spec => toolList(Tool.contact);
+const allForms = (): Spec => toolList(Tool.form);
 
 // ── Property values (community) ──────────────────────────────────────────────────
 
@@ -671,9 +702,11 @@ export const q = {
   allContacts,
   allDashboards,
   allFiles,
+  allForms,
   allCollections,
   allCommunities,
   allInitiatives,
+  initiativePins,
   allPosts,
   allProjects,
   allProperties,
@@ -691,6 +724,7 @@ export const q = {
   references,
   authProviders,
   communityNarrowings,
+  communityViews,
   authSettings,
   calendar,
   captchaSettings,
@@ -730,7 +764,7 @@ export const q = {
   notifications,
   operatorUsers,
   platformAIConnections,
-  platformAIMode,
+  platformAISettings,
   platformCommunities,
   collection,
   post,
@@ -759,6 +793,10 @@ export const q = {
   layouts,
   wiki,
   wikiPage,
+  entryForm,
+  formResponse,
+  formResponses,
+  formBlocks,
   wikiPages,
 };
 

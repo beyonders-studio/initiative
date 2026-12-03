@@ -15,10 +15,12 @@ import { useTranslation } from "react-i18next";
 import {
   type EndpointRef,
   type RelationshipRead,
+  SearchEntityType,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { AddLinkDialog } from "@/components/entities/AddLinkDialog";
 import { EntityCard } from "@/components/entities/EntityCard";
+import { FillInButton, useFillInDialog } from "@/components/tools/forms/useFillInDialog";
 import { useInitiatives } from "@/hooks/useInitiatives";
 import { useRelatedStates } from "@/hooks/useRelatedStates";
 import {
@@ -218,6 +220,13 @@ export const RelationsSection = ({
   const unrelate = useUnrelate(anchorTool, {
     onSuccess: () => toast.success(t("removed")),
   });
+
+  // A task's forms are filled in from here, about the task.
+  const { fillIn, dialog: fillInDialog } = useFillInDialog();
+  const actionOn = (edge: RelationshipRead) =>
+    entity.type === SearchEntityType.task && edge.other.type === Tool.form ? (
+      <FillInButton onClick={() => fillIn(edge.other.id, { kind: entity.type, id: entity.id })} />
+    ) : undefined;
 
   const setLayoutState = (next: RelationsLayout) => {
     setLayout(next);
@@ -429,6 +438,7 @@ export const RelationsSection = ({
                           : undefined
                       }
                       removing={unrelate.isPending}
+                      action={actionOn(edge)}
                     />
                   </CarouselItem>
                 );
@@ -502,6 +512,7 @@ export const RelationsSection = ({
                           : undefined
                       }
                       removing={unrelate.isPending}
+                      action={actionOn(edge)}
                     />
                   ))}
                 </div>
@@ -511,6 +522,7 @@ export const RelationsSection = ({
         )}
       </CollapsibleContent>
 
+      {fillInDialog}
       {adding ? (
         <AddLinkDialog
           entity={entity}

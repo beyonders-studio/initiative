@@ -71,7 +71,7 @@ frontend/openapi.json
 frontend/android/app/google-services.json
 
 # AI planning documents
-history/
+/history/
 
 # Docker
 docker-compose.yml
@@ -80,6 +80,12 @@ docker-compose.yml
 /site/
 /.cache/
 .zensical/
+# The developer site's, and what developers/build.sh fetches into it
+/developers/site/
+/developers/.cache/
+/developers/docs/plugins/
+/developers/docs/reference/*.json
+/developers/generated/
 
 # Git worktrees
 .worktrees/

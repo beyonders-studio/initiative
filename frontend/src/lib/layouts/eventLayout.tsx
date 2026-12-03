@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import {
   ActorKind,
   type CalendarEventRead,
+  type CalendarEventRSVPUpdate,
   type RSVPStatus,
   SearchEntityType,
   Tool,
@@ -29,6 +30,7 @@ import {
   eventRange,
 } from "@/components/tools/calendars/EventDateTimeFields";
 import { toDateKey, toTimeSlot } from "@/components/tools/calendars/eventDateTime";
+import { useFillInDialog } from "@/components/tools/forms/useFillInDialog";
 import { useAuth } from "@/hooks/useAuth";
 import {
   type EventPatch,
@@ -569,14 +571,20 @@ const Attendees = ({ item: event }: EditorProps) => {
 };
 
 /** The reader's own answer, where they are asked. A series' is for the date
- *  shown. */
+ *  shown. Going, or maybe going, to an event that depends on a form waits for
+ *  the form: it opens, and the answer is sent again once it is submitted, about
+ *  the series for a repeating event. */
 const MyAnswer = ({ event }: { event: CalendarEventRead }) => {
   const { t } = useTranslation("calendars");
   const { occurrenceStart } = useEventLayout();
   const { user } = useAuth();
+  const { refused, dialog } = useFillInDialog();
   const answer = useUpdateEventRSVP(event.id, {
     onSuccess: () => toast.success(t("rsvpUpdated")),
   });
+  // The form is about the occurrence or the series, whichever needs it.
+  const send = (data: CalendarEventRSVPUpdate) =>
+    answer.mutate(data, { onError: refused(() => send(data), "calendars:error") });
   const mine = event.attendees.find((attendee) => attendee.user_id === user?.id);
   if (!mine) return null;
   return (
@@ -584,12 +592,13 @@ const MyAnswer = ({ event }: { event: CalendarEventRead }) => {
       label={t("rsvp")}
       className="rounded-lg border bg-card p-4 text-card-foreground shadow-sm"
     >
+      {dialog}
       <Select
         // Pending is no answer yet, so it shows as the placeholder rather
         // than as a choice.
         value={mine.rsvp_status === "pending" ? "" : mine.rsvp_status}
         onValueChange={(status) =>
-          answer.mutate({
+          send({
             rsvp_status: status as RSVPStatus,
             ...(event.recurrence ? { occurrence: occurrenceStart } : {}),
           })

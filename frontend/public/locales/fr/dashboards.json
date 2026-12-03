@@ -107,15 +107,6 @@
     "data": "Données",
     "add": "Ajouter {{widget}}"
   },
-  "timeline": {
-    "collapse": "Replier {{name}}",
-    "expand": "Déplier {{name}}",
-    "label": "Frise chronologique",
-    "quarter": "T{{quarter}}"
-  },
-  "matrix": {
-    "label": "Carte d'activité"
-  },
   "provenance": {
     "title": "D'où viennent ces données",
     "source": "Source",
@@ -200,20 +191,6 @@
     "lifecycleInclude": "Inclure",
     "lifecycleOnly": "Uniquement"
   },
-  "tableView": {
-    "empty": "Rien à mettre en tableau",
-    "series": "Série",
-    "category": "Catégorie",
-    "value": "Valeur",
-    "lane": "Ligne",
-    "start": "Début",
-    "end": "Fin",
-    "progress": "Avancement",
-    "stage": "Étape",
-    "label": "Libellé",
-    "column": "Colonne",
-    "card": "Carte"
-  },
   "slot": {
     "label": "Libellé",
     "value": "Valeur",
@@ -258,10 +235,27 @@
     "buildNew": "Créer une nouvelle requête",
     "refused": "Cette combinaison ne peut pas être exécutée. Essayez une autre colonne.",
     "field": "Colonne",
-    "fn": "Afficher comme"
+    "fn": "Afficher comme",
+    "columnOf": "{{fn}} de {{field}}",
+    "having": "Seulement les groupes où",
+    "havingHelp": "S’applique aux nombres et totaux de chaque groupe, par exemple les projets de plus de 5 tâches.",
+    "havingEmpty": "Tous les groupes sont affichés.",
+    "sortBy": "Trier par",
+    "defaultOrder": "Ordre par défaut",
+    "direction": "Sens",
+    "descending": "Décroissant",
+    "ascending": "Croissant",
+    "limit": "Afficher au plus",
+    "everyRowShown": "Toutes les lignes",
+    "aiLabel": "Décrivez ce que ce widget doit afficher",
+    "aiPlaceholder": "Tâches ouvertes par personne, par semaine",
+    "aiWrite": "Écrire la requête",
+    "aiFailed": "L’IA n’a pas pu écrire de requête. Réessayez.",
+    "aiOvertaken": "La requête a changé pendant que l’IA écrivait, sa réponse n’a donc pas été utilisée. Demandez à nouveau pour qu’elle parte de la nouvelle."
   },
   "aggregate": {
     "count": "Nombre",
+    "count_distinct": "Nombre de valeurs uniques",
     "sum": "Total",
     "avg": "Moyenne",
     "min": "Minimum",
@@ -305,5 +299,9 @@
     "initiativeHint": "Tout le monde voit les mêmes chiffres, avec un accès complet en lecture à cette initiative — quelles que soient ses propres autorisations. À utiliser avec prudence.",
     "notAllowed": "Votre rôle ne peut pas exécuter les tableaux de bord en tant qu'Initiative. Un responsable de l'initiative peut l'activer ou l'autoriser pour votre rôle.",
     "notice": "Les mêmes chiffres pour tout le monde"
+  },
+  "community": {
+    "title": "Tableaux de bord de la communauté",
+    "description": "Les tableaux de bord propres à la communauté. Chaque tuile compte sur toutes les initiatives que vous voyez."
   }
 }

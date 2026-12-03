@@ -26,8 +26,8 @@ publisher's own check is never taken on trust:
 * **Layouts**: each table's lists and item page, in the grammar the kit draws
   and ``tool_layouts`` stores (:mod:`app.schemas.tenant.tool_layout`),
   validated by its own models with the table's fields as the ids a layout
-  names. A tool plug-in's lists are one to three of a grid, a masonry wall
-  and a table, its parts those every tool has, its looks those its field's
+  names. A tool plug-in's lists are one to four of a grid, a masonry wall,
+  rows and a table, its parts those every tool has, its looks those its field's
   kind has (or a select field's whose every option is one), its tints colour
   fields, its previews of items an item table directly under it, its presets
   sorts by fields that sort, and its size the kit's.
@@ -50,6 +50,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ValidationError
 
 from app.core.tools import plugin_kind
+from app.schemas.color import stored_color
 from app.schemas.tenant.tool_layout import (
     MAX_PRESETS,
     TOOL_FIELDS,
@@ -138,11 +139,12 @@ TOOL_LAYOUT_FIELDS: frozenset[str] = contract.enum("toolLayoutField")
 #: The page parts every tool has, which a tool plug-in's item page may place.
 TOOL_PAGE_PARTS: frozenset[str] = contract.enum("toolDetailPart")
 #: How a tool plug-in's table may be listed (``toolListKind``), and what each
-#: holds beside its kind, ``displays`` and ``presets``: a grid and a masonry
-#: wall their card, a table its columns.
+#: holds beside its kind, ``displays`` and ``presets``: a grid, a masonry wall
+#: and rows their card, a table its columns.
 TOOL_LIST_LAYOUTS: dict[str, str] = {
     "grid": "card",
     "masonry": "card",
+    "rows": "card",
     "table": "columns",
 }
 #: The fields every tool row has that a preset sorts by.
@@ -363,12 +365,13 @@ def _is_datetime(raw: Any) -> bool:
 
 
 def _is_color(raw: Any) -> bool:
-    return (
-        isinstance(raw, str)
-        and len(raw) == 7
-        and raw[0] == "#"
-        and all(character in "0123456789abcdefABCDEF" for character in raw[1:])
-    )
+    """A preset's name or ``#rrggbb``: a color as the app keeps one."""
+    if not isinstance(raw, str):
+        return False
+    try:
+        return stored_color(raw) is not None
+    except ValueError:
+        return False
 
 
 def _is_address(raw: Any) -> bool:
@@ -979,6 +982,8 @@ def _actions(raw: Any, *, tables: dict[str, set[str]]) -> list[dict[str, Any]]:
         confirm = localized_text(action.get("confirm"), MAX_TEXT_LENGTH)
         if confirm is not None:
             cleaned["confirm"] = confirm
+        if action.get("icon") is not None:
+            cleaned["icon"] = _choice(action["icon"], TOOL_ICONS, what=f"{what} icon")
         actions.append(cleaned)
     return actions
 

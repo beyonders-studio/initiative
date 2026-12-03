@@ -131,7 +131,9 @@ extend-immutable-calls = [
 # structural false positive ty cannot see through (confirmed unchanged on the
 # latest ty release).
 invalid-argument-type = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+# What ty reported as unresolved-attribute until 0.0.112 split it out.
+missing-union-attribute = "ignore"
 no-matching-overload = "ignore"
 # Same root cause through operators: `Model.col < value` in a .where()/case()
 # types as a plain-value comparison (e.g. `datetime | None < datetime`), and

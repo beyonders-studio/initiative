@@ -3,6 +3,7 @@
 import io
 import zipfile
 
+from app.core.palette import PRESET_HEX
 from app.services.export.lexical import (
     blocks_from_editor_state,
     editor_markdown,
@@ -394,6 +395,160 @@ def test_a_table_without_merges_is_unchanged():
     assert "spans" not in table and "width" not in table
 
 
+EDGE = {"style": "dashed", "color": "#ff0000"}
+
+FORMATTED = _state(
+    [
+        {
+            "type": "table",
+            "colWidths": [120, 80],
+            "children": [
+                _row(_cell("Name", header=3), _cell("Amount", header=1)),
+                _row(
+                    {
+                        **_cell("Tea"),
+                        "backgroundColor": "rgb(255, 247, 204)",
+                        "verticalAlign": "middle",
+                        "$": {
+                            "bold": True,
+                            "color": "#123456",
+                            "align": "center",
+                            "fontSize": 18,
+                            "border": {"top": EDGE, "left": {"style": "x"}},
+                            "fill": "#000000",
+                        },
+                    },
+                    {**_cell("3"), "$": {"fontFamily": 'Bad"Name', "italic": "yes"}},
+                ),
+            ],
+        }
+    ]
+)
+
+
+def test_a_cell_in_preset_colors_exports_them_as_they_look_on_white():
+    cell = {
+        **_cell("Tea"),
+        "backgroundColor": "#0000ff80",
+        "$": {"color": "red", "border": {"top": {"style": "thin", "color": "blue"}}},
+    }
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+    (table,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert table["styles"] == [
+        [
+            {
+                "color": PRESET_HEX["red"],
+                "fill": "#7f7fff",
+                "border": {"top": {"style": "thin", "color": PRESET_HEX["blue"]}},
+            }
+        ]
+    ]
+
+
+def test_a_formatted_table_carries_its_format_header_and_widths():
+    (table,) = blocks_from_editor_state(FORMATTED, guild_id=GUILD)[0]
+    header = {"bold": True, "fill": "#f2f3f5"}
+    assert table["styles"] == [
+        [header, header],
+        [
+            {
+                "bold": True,
+                "color": "#123456",
+                "fill": "#fff7cc",
+                "align": "center",
+                "valign": "middle",
+                "fontSize": 18,
+                "border": {"top": EDGE},
+            },
+            {},
+        ],
+    ]
+    assert table["header_rows"] == 1
+    assert table["col_widths"] == [120, 80]
+    # A header row whose cell reaches below it is no header at the top; widths
+    # that do not fit the grid are left out.
+    tall = _state(
+        [
+            {
+                "type": "table",
+                "colWidths": [100],
+                "children": [
+                    _row(_cell("a", rowspan=2, header=1), _cell("b", header=1)),
+                    _row(_cell("c")),
+                ],
+            }
+        ]
+    )
+    (table,) = blocks_from_editor_state(tall, guild_id=GUILD)[0]
+    assert "header_rows" not in table and "col_widths" not in table
+
+
+def test_markdown_takes_its_header_row_from_the_table():
+    def lines(state: dict) -> list[str]:
+        blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+        content = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")[0]
+        return content.decode().strip().splitlines()
+
+    assert lines(FORMATTED) == ["| Name | Amount |", "| --- | --- |", "| Tea | 3 |"]
+    plain = _state(
+        [
+            {
+                "type": "table",
+                "children": [_row(_cell("a"), _cell("b")), _row(_cell("c"))],
+            }
+        ]
+    )
+    assert lines(plain) == ["|  |  |", "| --- | --- |", "| a | b |", "| c |  |"]
+
+
+def test_a_formatted_table_reaches_word():
+    import docx
+    from docx.enum.table import WD_ALIGN_VERTICAL
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml.ns import qn
+
+    out = render_docx(
+        {"title": "", "blocks": blocks_from_editor_state(FORMATTED, guild_id=GUILD)[0]},
+        lambda key: b"",
+    )
+    table = docx.Document(io.BytesIO(out)).tables[0]
+    assert table.rows[0]._tr.trPr.find(qn("w:tblHeader")) is not None
+    assert table.rows[0].cells[0].paragraphs[0].runs[0].bold
+    cell = table.cell(1, 0)
+    run = cell.paragraphs[0].runs[0]
+    assert (run.bold, str(run.font.color.rgb), run.font.size.pt) == (
+        True,
+        "123456",
+        13.5,
+    )
+    assert cell.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
+    assert cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER
+    tc_pr = cell._tc.tcPr
+    assert tc_pr.find(qn("w:shd")).get(qn("w:fill")) == "fff7cc"
+    top = tc_pr.find(qn("w:tcBorders")).find(qn("w:top"))
+    assert (top.get(qn("w:val")), top.get(qn("w:color"))) == ("dashed", "ff0000")
+    assert [round(column.width.pt) for column in table.columns] == [90, 60]
+    assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
+
+
+def test_text_set_in_a_colour_or_size_wins_over_its_cell_in_word():
+    import docx
+
+    red = {**_text("red"), "style": "color: rgb(255, 0, 0); font-size: 12pt"}
+    cell = {**_cell(""), "$": {"color": "#0000ff", "fontSize": 18}}
+    cell["children"] = [{"type": "paragraph", "children": [red, _text(" blue")]}]
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+    out = render_docx(
+        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
+        lambda key: b"",
+    )
+    runs = docx.Document(io.BytesIO(out)).tables[0].cell(0, 0).paragraphs[0].runs
+    assert [(str(r.font.color.rgb), r.font.size.pt) for r in runs] == [
+        ("FF0000", 12.0),
+        ("0000FF", 13.5),
+    ]
+
+
 def test_merged_cells_export_as_multimarkdown():
     content, _ctype, _name = render_markdown(
         {"title": "", "blocks": blocks_from_editor_state(MERGED, guild_id=GUILD)[0]},
@@ -420,6 +575,54 @@ def test_merged_cells_are_merged_in_word():
     assert table.cell(0, 1)._tc is table.cell(0, 2)._tc
     assert table.cell(1, 0)._tc is table.cell(2, 0)._tc
     assert table.cell(2, 1).text == "c"
+
+
+def test_a_chosen_font_reaches_word():
+    import docx
+
+    serif = {**_text("Serif"), "style": 'font-family: "Times New Roman", Tinos, serif;'}
+    # A brand font by its role: the community's font, or none it has not set.
+    heading = {**_text("Brand"), "style": "font-family: var(--brand-heading);"}
+    body = {**_text("Unset"), "style": "font-family: var(--brand-body);"}
+    state = _state(
+        [{"type": "paragraph", "children": [serif, _text(" plain"), heading, body]}]
+    )
+    blocks = blocks_from_editor_state(
+        state, guild_id=GUILD, brand_fonts={"heading": "Acme Grotesk"}
+    )[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    runs = {
+        run.text: run.font.name
+        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for run in paragraph.runs
+    }
+    assert runs["Serif"] == "Times New Roman"
+    assert runs[" plain"] is None
+    assert runs["Brand"] == "Acme Grotesk"
+    assert runs["Unset"] is None
+
+
+def test_a_presets_color_reaches_word_as_its_hex():
+    """Word has no themes: a preset is its light value, and its soft version
+    behind text a pale tint of it. A hex is itself."""
+    import docx
+    from docx.oxml.ns import qn
+
+    preset = {**_text("Red"), "style": "color: var(--preset-red);"}
+    soft = {**_text("Lit"), "style": "background-color: var(--preset-blue-soft);"}
+    plain = {**_text("Hex"), "style": "color: #336699;"}
+    state = _state([{"type": "paragraph", "children": [preset, soft, plain]}])
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    runs = {
+        run.text: run
+        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for run in paragraph.runs
+    }
+    assert str(runs["Red"].font.color.rgb) == PRESET_HEX["red"][1:].upper()
+    assert str(runs["Hex"].font.color.rgb) == "336699"
+    shade = runs["Lit"]._r.rPr.find(qn("w:shd"))
+    assert shade.get(qn("w:fill")) == "D0DFFE"
 
 
 CALLOUT = _state(

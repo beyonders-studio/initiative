@@ -52,7 +52,13 @@ from app.core.intake import IntakeStream
 from app.core.login_methods import SecondFactorRequirement
 from app.core.messages import BillingMessages, GuildMessages, ImageMessages
 from app.core.rate_limit import limiter
-from app.core.rules import COMMUNITY_RULES, OPTION_RULES, SignInRequirement
+from app.core.rules import (
+    COMMUNITY_RULES,
+    OPTION_RULES,
+    SURFACE_AI_CONNECTIONS,
+    SURFACE_PLATFORM_AI,
+    SignInRequirement,
+)
 from app.core.security import (
     HandoffSigningNotConfiguredError,
     create_billing_portal_handoff_token,
@@ -82,7 +88,6 @@ from app.models.platform.guild_image import (
     GuildImageVariant,
 )
 from app.models.platform.user import User, UserStatus
-from app.schemas.ai_settings import AIConfigMode
 from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityAuthPolicyRead,
@@ -915,9 +920,7 @@ async def read_community_entitlements(
     """
     return CommunityEntitlementsRead(
         community_id=guild_id,
-        banner_image_enabled=await rules.community_value(
-            session, guild_id, "banner_image"
-        ),
+        branding_enabled=await rules.community_value(session, guild_id, "branding"),
     )
 
 
@@ -1041,13 +1044,13 @@ async def set_community_banner(
     renditions and sends them together, so a guild is never left showing a new
     card over an old front page.
     """
-    if not await rules.community_value(session, guild_id, "banner_image"):
+    if not await rules.community_value(session, guild_id, "branding"):
         # Only uploading is gated. The banner surface stays, a banner the guild
         # already has keeps being served, and what a guild without artwork sets
         # instead is the colour on ``guilds.banner``, through PATCH.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=GuildMessages.BANNER_IMAGE_NOT_ENTITLED,
+            detail=GuildMessages.BRANDING_NOT_ENTITLED,
         )
     await _store_guild_images(
         session,
@@ -1260,7 +1263,8 @@ async def _auth_settings_response(
         email_allowed_by_platform=platform["email_notifications_enabled"],
         redacted_by_platform=platform["redact_notification_content"],
         engagement_ranking_allowed_by_platform=platform["engagement_ranking_enabled"],
-        ai_offered_by_platform=platform["ai_config_mode"] is not AIConfigMode.disabled,
+        ai_offered_by_platform=platform["ai_enabled"]
+        and (community[SURFACE_PLATFORM_AI] or community[SURFACE_AI_CONNECTIONS]),
         guest_max_days_by_platform=platform["max_guest_days"],
         set_by_deployment=sorted(await rules.set_by_deployment(seat_session, guild_id)),
     )

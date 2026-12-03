@@ -118,7 +118,7 @@ async def _item(
         raise _not_offered()
     # A tool's name, or the column its sub-tool keeps what it is called in.
     column = "name" if tool is row else resource_access.SUB_TOOLS[type(row)].name
-    return int(tool.initiative_id), getattr(row, column) or ""
+    return int(tool.initiative_id), str(getattr(row, column) or "")
 
 
 def _not_offered() -> PluginDataError:

@@ -62,7 +62,7 @@ A smart link shows something that lives elsewhere, right on its own page in Init
 5. Type a **Title**.
 6. Select **Create smart link**.
 
-These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. Any other address opens in a new tab with **Open in new tab**.
+These show inside the page: YouTube, Vimeo, Loom, Figma, Miro, Google Docs, Airtable and Office files. A OneDrive, SharePoint or Airtable share link needs its "embed" version, and the dialog says how to get it when you paste one. A clinic's Jane site (`yourclinic.janeapp.com`, or `.janeapp.co.uk` in the UK) shows Jane's mark and opens in a new tab, since it asks for the clinic's sign-in; pinned to an initiative's sidebar, it opens there straight away (see [Pin tools to the sidebar](initiatives.md#pin-tools-to-the-sidebar)). Any other address opens in a new tab with **Open in new tab**.
 
 ## Open, preview or download an upload
 
@@ -73,29 +73,51 @@ Open an upload from the list. Pictures, PDFs, video, audio and plain text show r
 
 ## Keep earlier versions of an upload
 
-An upload keeps every version you give it, numbered and dated, so the copy from before somebody "helpfully reorganized" it is one click away.
+An upload keeps every version you give it, numbered and dated, so the copy from before somebody "helpfully reorganized" it is one click away. The versions are in **Version history**, which anyone who can edit the file finds in its **More actions** menu (the three dots beside its name).
 
-To upload a new version (you need to be able to edit the file):
+To upload a new version:
 
 1. Open the file.
-2. Select **Version history**.
+2. Select **More actions**, then **Version history**.
 3. Select **Upload new version**.
 4. Pick the file.
 
 The new one becomes the file, and the old ones stay in the list.
 
-To look at an older version, select **Version history** and pick it. A line at the top says you're looking at an older version, and **Download** saves that one.
+Every version is listed under **Uploaded versions**, newest first. Pick one to look at it: a line at the top of the file says you're viewing an older version, and **Download** saves that one. Pick it again to go back to the current one. To make an older one the file again, open its menu and select **Restore this version**. The versions after it stay in the list.
 
-To delete a version for good (the file's owner can):
+To delete a version for good (whoever can delete the file can):
 
-1. Select **Version history**.
-2. Select **Delete version** (the bin) beside the version.
-3. Select **Delete version** again to confirm.
+1. Open **Version history**.
+2. Under **Uploaded versions**, open that version's menu.
+3. Select **Delete version** with its number.
+4. Select **Delete version** again to confirm.
 
 Delete the newest one and the one before it becomes the file. The last version left can't be deleted.
 
-![An uploaded Photoshop poster with Version history open, listing three versions under Upload new version, beside Open in new tab and Download](../images/files/uploaded-file.webp#only-light)
-![An uploaded Photoshop poster with Version history open, listing three versions under Upload new version, beside Open in new tab and Download](../images/files/uploaded-file.dark.webp#only-dark)
+## Go back to an earlier version of a document, spreadsheet or whiteboard
+
+Every save of a text document, spreadsheet or whiteboard is kept, so the paragraph somebody deleted at 11pm on a Sunday is still there on Monday morning. Anyone who can edit the file can look back through its history. People who can only read it don't see it.
+
+1. Open the file.
+2. Select **More actions**, then **Version history**.
+3. Pick a version.
+
+The file shows that version, read-only, beside the list. Turn on **Show changes** to mark what changed since the version before it: words added and taken out of a document, the cells that changed in a spreadsheet, and the drawings that came, went or changed on a whiteboard. Each change is in the color of whoever made it, with their names underneath (gray where several people worked on the same version at once). To compare with an older version, pick it under **Since**. Where [AI features](../account/ai-features.md#summarize-what-changed-between-two-versions) are on, **Summarize changes** beside it sums up what changed in a document. Pick the version again, or close the list, to get back to the file as it is.
+
+When somebody else changed a file since you last opened it on this device, its page says who, above the file. Select **See changes** to see what they did since then.
+
+Edits made close together show as one version, and **Expand** lists the edits inside it. Each version's menu holds the rest:
+
+| Select | What happens |
+|---|---|
+| **Restore this version** | The file goes back to how it was. What it holds now stays in its history as a version of its own, so you can restore that one if you change your mind. |
+| **Make a copy** | A new file starts from that version and opens. |
+| **Name this version** | The version gets a name, and **Only show named versions** finds it again. |
+
+To see every change to one cell of a spreadsheet, right-click the cell and select **Cell history**. It lists who changed it, when, and what it held after.
+
+History goes back 90 days, unless your community's plan or whoever runs your server keeps it longer or shorter. Changes to the file's name, tags and the rest are in the same list; see [Go back to an earlier version](tools.md#version-history).
 
 ## Edit an uploaded Word or Excel file here
 

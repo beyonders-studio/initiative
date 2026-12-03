@@ -2,42 +2,55 @@
 
 Input is the canonical v3 snapshot ``files_spreadsheet`` persists:
 ``{sheets: [{id, name, dimensions, cells, columns, rows, cellStyles,
-frozen}, ...]}`` with ``"r:c"`` keys.
+frozen, merges?, cached?}, ...]}`` with ``"r:c"`` keys.
 
 XLSX maps the workbook one-to-one: a worksheet per sheet, in tab order,
 carrying the formatting model (fonts, colors, alignment, borders, number
-formats, column widths, row heights, frozen panes). CSV has no way to
-express more than one sheet, so it carries the **first** one, which is what
-Excel's own "Save as CSV" does; the xlsx and json formats are the lossless
-ones.
+formats, column widths, row heights, frozen panes, merged cells). Its reader
+is :mod:`app.services.sheet_worker`, and the two have to agree about how a
+fill, a border or a currency format is spelled. A formula is written as a
+formula, with the value the grid shows for it as its last result, as every
+spreadsheet app writes one, so a reader that does not calculate still shows
+it. Formula values come from the grid's own evaluator, in the editor's
+server build (:func:`app.services.editor_engine.sheet_values`).
 
-Formulas: the app's sheets store formulas as ``=``-prefixed cell strings
-(evaluated client-side; the snapshot keeps the raw text). Unlike the tabular
-exports — where a leading ``=`` is plain text, not a formula — a
-spreadsheet file's ``=`` cells are the user's own first-class content,
-so grid exports preserve them (Excel re-evaluates; the app's function set is
-an Excel subset). Mirrors the frontend's ``isFormula`` exactly: ``=`` prefix
-only. Other trigger prefixes (``+ - @``) are still neutralized in CSV (they
-are never app formulas); XLSX needs no handling for them
-(openpyxl only ever infers a formula from a ``=`` string).
+CSV has no way to express more than one sheet, so it carries the first one on
+show, which is what Excel's own "Save as CSV" does; it holds what each cell
+shows rather than its formula, and a date as the text the grid shows for it.
+Text a spreadsheet app would read as a formula is neutralized
+(:func:`app.services.platform.csv_export.neutralize_cell`).
 
-Style precedence mirrors the editor: column style, then row style, then the
-cell's own style, later layers winning per key.
+Text stored with a leading apostrophe is literal text: the apostrophe is not
+part of it, and xlsx marks such a cell as typed with one (``quotePrefix``).
+
+Style precedence mirrors the editor's ``resolveCellStyle``: row, then column,
+then the cell's own style, later layers winning per key; the number format is
+the cell's, else its column's.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import re
+import zipfile
+from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
+from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.utils.datetime import from_excel, to_excel
+from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.schemas.color import hex_on_white
+from app.services import editor_engine
 from app.services.export.stamp import stamp_workbook
 from app.services.platform.csv_export import neutralize_cell
+from app.services.sheet_worker import CURRENCY_SYMBOLS
 
 # Frontend sizes are CSS pixels; Excel wants points (rows) and its own
 # character-width unit (columns, ~7px per unit at the default font).
@@ -47,6 +60,48 @@ _PX_PER_WIDTH_UNIT = 7.0
 _VALIGN_MAP = {"top": "top", "middle": "center", "bottom": "bottom"}
 
 _DATE_FORMATS = {"iso": "yyyy-mm-dd", "us": "mm/dd/yyyy", "eu": "dd/mm/yyyy"}
+
+
+#: Functions Excel's file format names with a ``_xlfn.`` prefix, as newer than
+#: the format itself ([MS-XLSX] 2.2.2, "Future Functions"). Import strips the
+#: prefix from every function, so export puts it back on every one, those the
+#: grid can't evaluate included, or Excel reads them as unknown names.
+_FUTURE_FUNCTIONS = frozenset(
+    """
+    AGGREGATE HSTACK LAMBDA LET MAXIFS MINIFS MODE.MULT MODE.SNGL
+    NETWORKDAYS.INTL PERCENTILE.EXC PERCENTILE.INC QUARTILE.EXC QUARTILE.INC
+    RANDARRAY RANK.AVG RANK.EQ SEQUENCE SORTBY STDEV.P STDEV.S TEXTAFTER
+    TEXTBEFORE TEXTSPLIT UNIQUE VAR.P VAR.S VSTACK WORKDAY.INTL XLOOKUP XMATCH
+    ACOT ACOTH ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE
+    BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CEILING.MATH
+    CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST
+    COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH COVARIANCE.P
+    COVARIANCE.S CSC CSCH DAYS DECIMAL EXPON.DIST F.DIST F.DIST.RT F.INV
+    F.INV.RT F.TEST FLOOR.MATH FLOOR.PRECISE FORECAST.LINEAR GAMMA GAMMA.DIST
+    GAMMA.INV GAMMALN.PRECISE GAUSS HYPGEOM.DIST IFNA IFS IMCOSH IMCOT IMCSC
+    IMCSCH IMSEC IMSECH IMSINH IMTAN ISOWEEKNUM LOGNORM.DIST LOGNORM.INV MUNIT
+    NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PHI
+    POISSON.DIST SEC SECH SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T
+    TEXTJOIN UNICHAR UNICODE WEIBULL.DIST XOR
+    """.split()  # noqa: SIM905
+)
+#: A formula's strings and quoted sheet names, which are left as they are,
+#: and the names it calls. Each part is taken whole, and a name starts only
+#: where none was already running, so every character is looked at once.
+_FUNCTION_CALLS = re.compile(
+    r'"[^"]*+(?:""[^"]*+)*+"?'
+    r"|'[^']*+(?:''[^']*+)*+'?"
+    r"|(?<![A-Za-z0-9_.$])(?P<name>[A-Za-z][A-Za-z0-9_.]*+)(?=\()"
+)
+#: The errors xlsx can hold as a result; the grid's own others are text.
+_EXCEL_ERRORS = frozenset(
+    ("#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A")
+)
+#: A formula cell as openpyxl writes one, with no result.
+_FORMULA_CELL = re.compile(
+    r'<c r="(?P<col>[A-Z]+)(?P<row>[0-9]+)"(?P<attrs>[^>]*)>'
+    r"(?P<formula><f[^>]*>[^<]*</f>)<v\s*(?:/>|></v>)"
+)
 
 
 def _cell_coords(key: str) -> tuple[int, int] | None:
@@ -68,39 +123,181 @@ def sheets_of(content: dict) -> list[dict]:
     return [sheet for sheet in sheets if isinstance(sheet, dict)] or [{}]
 
 
-def _grid_size(content: dict) -> tuple[int, int]:
-    dimensions = content.get("dimensions") or {}
-    rows = int(dimensions.get("rows") or 0)
-    cols = int(dimensions.get("cols") or 0)
-    for key in content.get("cells") or {}:
-        coords = _cell_coords(key)
-        if coords is None:
-            continue
-        rows = max(rows, coords[0] + 1)
-        cols = max(cols, coords[1] + 1)
-    return rows, cols
+def _layer(layers: Any, key: str) -> dict:
+    """One entry of a sheet's map (``cells``, ``columns``, a row's…), or
+    ``{}`` for a missing or malformed one."""
+    entry = layers.get(key) if isinstance(layers, dict) else None
+    return entry if isinstance(entry, dict) else {}
 
 
-def _csv_cell(value: object) -> object:
-    """The user's own ``=`` formulas pass through (first-class content, and
-    Excel evaluates them from CSV too); everything else keeps the platform
-    exporter's trigger neutralization."""
-    if isinstance(value, str) and value.startswith("="):
+def _number_format_at(sheet: dict, r: int, c: int) -> dict | None:
+    """The number format a cell shows its value in: its own, else its
+    column's."""
+    for layer in (
+        _layer(sheet.get("cellStyles"), f"{r}:{c}"),
+        _layer(sheet.get("columns"), str(c)),
+    ):
+        if isinstance(layer.get("format"), dict):
+            return layer["format"]
+    return None
+
+
+def _has_formulas(sheet: dict) -> bool:
+    return any(
+        isinstance(value, str) and value.startswith("=")
+        for value in _layer(sheet, "cells").values()
+    )
+
+
+def _serial(value: Any) -> float | None:
+    """A date's serial number: the number itself, or one an older snapshot
+    held as ISO text; ``None`` for anything else."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
         return value
-    return neutralize_cell(value)
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value.strip()).replace(tzinfo=None)
+    except ValueError:
+        return None
+    return to_excel(moment)
+
+
+def _date_text(serial: float, pattern: Any) -> str | None:
+    """A serial date as the grid shows it: the date in ``pattern``, and its
+    time of day when it has one (``formatCellValue``)."""
+    try:
+        moment = from_excel(serial)
+    except OverflowError, ValueError:
+        return None
+    if not isinstance(moment, datetime):
+        return None
+    moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+    y, m, d = moment.year, f"{moment.month:02}", f"{moment.day:02}"
+    day = (
+        f"{m}/{d}/{y}"
+        if pattern == "us"
+        else f"{d}/{m}/{y}"
+        if pattern == "eu"
+        else f"{y}-{m}-{d}"
+    )
+    if moment.time() == datetime.min.time():
+        return day
+    seconds = f":{moment.second:02}" if moment.second else ""
+    return f"{day} {moment.hour:02}:{moment.minute:02}{seconds}"
+
+
+def cell_count(content: dict) -> int:
+    """How many cells an export of ``content`` writes: each holding a value
+    or a look of its own, and each where a styled row crosses a styled
+    column."""
+
+    def styled(sheet: dict, part: str) -> int:
+        return sum(
+            1
+            for entry in _layer(sheet, part).values()
+            if isinstance(entry, dict) and entry.get("style")
+        )
+
+    return sum(
+        len(_layer(sheet, "cells"))
+        + len(_layer(sheet, "cellStyles"))
+        + styled(sheet, "rows") * styled(sheet, "columns")
+        for sheet in sheets_of(content)
+    )
+
+
+# ── CSV ──────────────────────────────────────────────────────────────────────
 
 
 def render_csv(content: dict) -> bytes:
-    """The first sheet as CSV. See the module docstring: the format cannot
-    carry a workbook, so xlsx/json are the lossless exports."""
-    sheet_content = sheets_of(content)[0]
-    rows, cols = _grid_size(sheet_content)
-    cells = sheet_content.get("cells") or {}
+    """The first sheet on show as CSV, each cell as the grid shows its value.
+    See the module docstring: the format cannot carry a workbook, so xlsx and
+    json are the lossless exports."""
+    sheets = sheets_of(content)
+    index = next(
+        (at for at, sheet in enumerate(sheets) if sheet.get("hidden") is not True), 0
+    )
+    sheet = sheets[index]
+    cells = _layer(sheet, "cells")
+    shown: dict = {}
+    if _has_formulas(sheet):
+        try:
+            shown = editor_engine.sheet_values({"sheets": sheets}, only=index)[index]
+        except editor_engine.EditorError:
+            # Each formula is written as itself, as a reader that calculates
+            # takes it.
+            pass
+    filled = [coords for key in cells if (coords := _cell_coords(key)) is not None]
+    rows = max((r for r, _ in filled), default=-1) + 1
+    cols = max((c for _, c in filled), default=-1) + 1
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     for r in range(rows):
-        writer.writerow([_csv_cell(cells.get(f"{r}:{c}")) for c in range(cols)])
+        writer.writerow(
+            [_csv_value(sheet, shown, r, c, cells.get(f"{r}:{c}")) for c in range(cols)]
+        )
     return ("﻿" + buffer.getvalue()).encode("utf-8")
+
+
+def _csv_value(sheet: dict, shown: dict, r: int, c: int, value: Any) -> object:
+    """What a cell shows, as CSV holds it."""
+    if isinstance(value, str) and value.startswith("="):
+        result = _layer(shown, f"{r}:{c}")
+        if not result:
+            return value
+        value = result.get("error", result.get("value"))
+    elif isinstance(value, str) and value.startswith("'"):
+        # Text as typed, whatever it reads as.
+        return neutralize_cell(value[1:])
+    number_format = _number_format_at(sheet, r, c)
+    if number_format is not None and number_format.get("type") == "date":
+        serial = _serial(value)
+        shown_as = (
+            None if serial is None else _date_text(serial, number_format.get("pattern"))
+        )
+        if shown_as is not None:
+            value = shown_as
+    elif (
+        number_format is not None
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and (text := _number_text(value, number_format)) is not None
+    ):
+        # A number as the grid shows it is never read as a formula, whatever
+        # its sign.
+        return text
+    return neutralize_cell(value)
+
+
+def _number_text(value: float, fmt: dict) -> str | None:
+    """A number in a percent, fixed or currency format, as the grid shows it
+    (``formatCellValue``); ``None`` for any other format."""
+    kind = fmt.get("type")
+    decimals = fmt.get("decimals")
+    places = (
+        min(decimals, 10)
+        if isinstance(decimals, int) and not isinstance(decimals, bool) and decimals > 0
+        else 0
+    )
+    if kind == "percent":
+        return f"{value * 100:.{places}f}%"
+    if kind not in ("fixed", "currency"):
+        return None
+    grouped = fmt.get("grouping", kind == "currency")
+    body = f"{abs(value):,.{places}f}" if grouped else f"{abs(value):.{places}f}"
+    if kind == "currency":
+        code = str(fmt.get("currency") or "USD")
+        symbol = CURRENCY_SYMBOLS.get(code)
+        body = f"{symbol}{body}" if symbol else f"{code} {body}"
+    if value >= 0:
+        return body
+    return (
+        f"({body})" if fmt.get("negatives") in ("parens", "redParens") else f"-{body}"
+    )
+
+
+# ── XLSX ─────────────────────────────────────────────────────────────────────
 
 
 def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes:
@@ -110,16 +307,30 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     sheet has no name. ``data`` is the export
     item's payload, read for its stamp.
     """
+    sheets = sheets_of(content)
+    shown: list[dict] | None = None
+    if any(_has_formulas(sheet) for sheet in sheets):
+        try:
+            shown = editor_engine.sheet_values({"sheets": sheets})
+        except editor_engine.EditorError:
+            # The formulas are the content: a reader that calculates still has
+            # every one of them.
+            shown = None
     workbook = Workbook()
     used_titles: set[str] = set()
-    for index, sheet_content in enumerate(sheets_of(content)):
+    for index, sheet_content in enumerate(sheets):
         name = sheet_content.get("name")
         worksheet = workbook.active if index == 0 else workbook.create_sheet()
         worksheet.title = _unique_title(
             _sheet_title(name if isinstance(name, str) and name else title),
             used_titles,
         )
-        _render_sheet(worksheet, sheet_content)
+        _render_sheet(
+            worksheet,
+            sheet_content,
+            (data or {}).get("brand_fonts") or {},
+            shown[index] if shown else {},
+        )
 
     # xlsx has no way to express a workbook with nothing on show, and
     # openpyxl refuses to write one. The normalizer keeps a sheet visible on
@@ -130,49 +341,192 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
     stamp_workbook(workbook, data or {})
     out = io.BytesIO()
     workbook.save(out)
+    return out.getvalue() if shown is None else _with_results(out.getvalue(), shown)
+
+
+def _time_format(serial: Any) -> str:
+    """What a date's number format adds for its time of day: nothing at
+    midnight, else hours and minutes, and seconds where it has some."""
+    if not isinstance(serial, (int, float)) or isinstance(serial, bool):
+        return ""
+    seconds = round(serial % 1 * 86400) % 86400
+    return "" if not seconds else " hh:mm:ss" if seconds % 60 else " hh:mm"
+
+
+def _with_results(package: bytes, shown: list[dict]) -> bytes:
+    """The written workbook with each formula's result in its cell, where
+    openpyxl, which does not calculate, leaves it empty."""
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(package)) as written,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as rewritten,
+    ):
+        for info in written.infolist():
+            part = written.read(info)
+            # openpyxl writes the worksheets as sheet1.xml onward, in order.
+            match = re.fullmatch(r"xl/worksheets/sheet([0-9]+)\.xml", info.filename)
+            if match and int(match.group(1)) <= len(shown):
+                results = shown[int(match.group(1)) - 1]
+                part = _FORMULA_CELL.sub(
+                    partial(_with_result, results=results), part.decode("utf-8")
+                ).encode("utf-8")
+            rewritten.writestr(info, part)
     return out.getvalue()
 
 
-def _render_sheet(sheet: Worksheet, content: dict) -> None:
-    rows, cols = _grid_size(content)
-    cells = content.get("cells") or {}
-    columns = content.get("columns") or {}
-    row_fmts = content.get("rows") or {}
-    cell_styles = content.get("cellStyles") or {}
+def _with_result(cell: re.Match[str], results: dict) -> str:
+    """A formula cell with its result: a number, text, a truth value or an
+    error, each as xlsx types it."""
+    key = f"{int(cell['row']) - 1}:{column_index_from_string(cell['col']) - 1}"
+    result = results.get(key)
+    if not isinstance(result, dict):
+        return cell.group()
+    error, value = result.get("error"), result.get("value")
+    if error in _EXCEL_ERRORS:
+        kind, text = "e", error
+    elif error is not None:
+        kind, text = "str", str(error)
+    elif isinstance(value, bool):
+        kind, text = "b", "1" if value else "0"
+    elif isinstance(value, (int, float)):
+        kind, text = "n", repr(value)
+    else:
+        kind, text = "str", "" if value is None else str(value)
+    return (
+        f'<c r="{cell["col"]}{cell["row"]}"{cell["attrs"]} t="{kind}">'
+        f"{cell['formula']}<v>{escape(text)}</v>"
+    )
 
-    for r in range(rows):
-        for c in range(cols):
-            # Raw values: a ``=`` string becomes a live formula (openpyxl
-            # data_type 'f'), everything else stays a typed value — see the
-            # module docstring for why the grid does NOT neutralize.
-            value = cells.get(f"{r}:{c}")
-            cell = sheet.cell(row=r + 1, column=c + 1)
-            if value is not None:
-                cell.value = value
-            style = _effective_style(columns, row_fmts, cell_styles, r, c)
-            if style:
-                _apply_style(cell, style)
+
+#: Future functions that also take Excel's worksheet prefix.
+_WORKSHEET_FUNCTIONS = frozenset(("FILTER", "SORT"))
+
+
+def _excel_formula(formula: str) -> str:
+    """A formula as Excel's file format spells it: a function newer than the
+    format named with its ``_xlfn.`` prefix (``_xlfn._xlws.`` for the two
+    that take both)."""
+
+    def spelled(part: re.Match[str]) -> str:
+        name = (part["name"] or "").upper()
+        if name in _WORKSHEET_FUNCTIONS:
+            return f"_xlfn._xlws.{part['name']}"
+        return f"_xlfn.{part['name']}" if name in _FUTURE_FUNCTIONS else part.group()
+
+    return _FUNCTION_CALLS.sub(spelled, formula)
+
+
+def _render_sheet(
+    sheet: Worksheet, content: dict, brand_fonts: dict[str, str], results: dict
+) -> None:
+    """One worksheet; ``results`` is what each formula cell shows
+    (:func:`app.services.editor_engine.sheet_values`)."""
+    cells = _layer(content, "cells")
+    columns = _layer(content, "columns")
+    lines = _layer(content, "rows")
+    cell_styles = _layer(content, "cellStyles")
+    merges = [
+        (*coords, block["rows"], block["cols"])
+        for key, block in _layer(content, "merges").items()
+        if (coords := _cell_coords(key)) is not None
+        and isinstance(block, dict)
+        and isinstance(block.get("rows"), int)
+        and isinstance(block.get("cols"), int)
+        and block["rows"] * block["cols"] > 1
+    ]
+
+    # A row's or a column's look is put on the line, so a cell nobody wrote
+    # in shows it. A cell is written where it holds a value or a look of its
+    # own, and where a styled row crosses a styled column inside the range in
+    # use, which shows the two together rather than the row's alone.
+    own = [coords for key in (*cells, *cell_styles) if (coords := _cell_coords(key))]
+    corners = [(r + height - 1, c + width - 1) for r, c, height, width in merges]
+    last_row = max((r for r, _ in own + corners), default=-1)
+    last_col = max((c for _, c in own + corners), default=-1)
+    styled_rows = [
+        int(key)
+        for key in lines
+        if str(key).isdigit() and _layer(lines, key).get("style")
+    ]
+    styled_columns = [
+        int(key)
+        for key in columns
+        if str(key).isdigit() and _layer(columns, key).get("style")
+    ]
+    crossings = [
+        (r, c)
+        for r in styled_rows
+        if r <= last_row
+        for c in styled_columns
+        if c <= last_col
+    ]
+
+    for r, c in dict.fromkeys(own + crossings):
+        cell = sheet.cell(row=r + 1, column=c + 1)
+        value = cells.get(f"{r}:{c}")
+        number_format = _number_format_at(content, r, c)
+        if (
+            number_format is not None
+            and number_format.get("type") == "date"
+            and isinstance(value, str)
+            and not value.startswith(("=", "'"))
+            and (serial := _serial(value)) is not None
+        ):
+            value = serial
+        if isinstance(value, str) and value.startswith("'"):
+            # Text, whatever it reads as; openpyxl would take ``=`` for a
+            # formula.
+            cell.value = value[1:]
+            cell.data_type = "s"
+            cell.quotePrefix = True
+        elif isinstance(value, str) and value.startswith("="):
+            cell.value = _excel_formula(value)
+        elif value is not None:
+            cell.value = value
+        look = _effective_style(columns, lines, cell_styles, r, c)
+        if number_format is not None:
+            look["format"] = number_format
+        _apply_style(cell, look, brand_fonts)
+        if number_format is not None and number_format.get("type") == "date":
+            # A date with a time of day shows it, as the grid does.
+            formula = isinstance(value, str) and value.startswith("=")
+            at = _layer(results, f"{r}:{c}").get("value") if formula else value
+            cell.number_format += _time_format(at)
 
     for key, entry in columns.items():
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or not str(key).isdigit():
             continue
-        letter = get_column_letter(int(key) + 1)
+        dimension = sheet.column_dimensions[get_column_letter(int(key) + 1)]
         width = entry.get("width")
         if isinstance(width, (int, float)):
-            sheet.column_dimensions[letter].width = width / _PX_PER_WIDTH_UNIT
+            dimension.width = width / _PX_PER_WIDTH_UNIT
         if entry.get("hidden") is True:
-            sheet.column_dimensions[letter].hidden = True
-    for key, entry in row_fmts.items():
-        if not isinstance(entry, dict):
+            dimension.hidden = True
+        look = dict(_layer(entry, "style"))
+        if isinstance(entry.get("format"), dict):
+            look["format"] = entry["format"]
+        _apply_style(dimension, look, brand_fonts)
+    for key, entry in lines.items():
+        if not isinstance(entry, dict) or not str(key).isdigit():
             continue
-        number = int(key) + 1
+        dimension = sheet.row_dimensions[int(key) + 1]
         height = entry.get("height")
         if isinstance(height, (int, float)):
-            sheet.row_dimensions[number].height = height * _PX_TO_POINTS
+            dimension.height = height * _PX_TO_POINTS
         if entry.get("hidden") is True:
-            sheet.row_dimensions[number].hidden = True
+            dimension.hidden = True
+        _apply_style(dimension, _layer(entry, "style"), brand_fonts)
 
-    frozen = content.get("frozen") or {}
+    # The block is recorded as a range rather than through ``merge_cells``,
+    # which makes an object for every cell it covers.
+    for r, c, height, width in merges:
+        sheet.merged_cells.add(
+            CellRange(
+                min_row=r + 1, min_col=c + 1, max_row=r + height, max_col=c + width
+            )
+        )
+
+    frozen = _layer(content, "frozen")
     frozen_rows = int(frozen.get("rows") or 0)
     frozen_cols = int(frozen.get("cols") or 0)
     if frozen_rows or frozen_cols:
@@ -202,34 +556,26 @@ def _unique_title(title: str, used: set[str]) -> str:
 
 
 def _effective_style(
-    columns: dict, row_fmts: dict, cell_styles: dict, r: int, c: int
+    columns: dict, lines: dict, cell_styles: dict, r: int, c: int
 ) -> dict[str, Any]:
-    """Merge column -> row -> cell styles, later layers winning per key.
-
-    All three layers store the same ``{style, format}`` wrapper, so the look
-    is read out of ``style`` and the number format out of ``format``. Reading
-    a layer as though it were the look itself finds neither.
-    """
+    """A cell's look: its row's, then its column's, then its own, later
+    layers winning per key (``resolveCellStyle``)."""
     merged: dict[str, Any] = {}
-    number_format: Any = None
     for layer in (
-        columns.get(str(c)),
-        row_fmts.get(str(r)),
-        cell_styles.get(f"{r}:{c}"),
+        _layer(lines, str(r)),
+        _layer(columns, str(c)),
+        _layer(cell_styles, f"{r}:{c}"),
     ):
-        if not isinstance(layer, dict):
-            continue
-        style = layer.get("style")
-        if isinstance(style, dict):
-            merged.update(style)
-        if isinstance(layer.get("format"), dict):
-            number_format = layer["format"]
-    if number_format is not None:
-        merged["format"] = number_format
+        if isinstance(layer.get("style"), dict):
+            merged.update(layer["style"])
     return merged
 
 
-def _apply_style(cell, style: dict[str, Any]) -> None:
+def _apply_style(
+    target: Any, style: dict[str, Any], brand_fonts: dict[str, str]
+) -> None:
+    """Put a look on a cell, or on a row or a column, whose look a cell in it
+    shows until it has one of its own."""
     font_kwargs: dict[str, Any] = {}
     if style.get("bold"):
         font_kwargs["bold"] = True
@@ -245,17 +591,23 @@ def _apply_style(cell, style: dict[str, Any]) -> None:
     font_size = style.get("fontSize")
     if isinstance(font_size, (int, float)):
         font_kwargs["size"] = round(font_size * _PX_TO_POINTS, 1)
+    font_name = style.get("fontFamily")
+    if isinstance(font_name, str) and font_name.startswith("brand:"):
+        # A brand font is named by its role.
+        font_name = brand_fonts.get(font_name.removeprefix("brand:"))
+    if isinstance(font_name, str):
+        font_kwargs["name"] = font_name
     if font_kwargs:
-        cell.font = Font(**font_kwargs)
+        target.font = Font(**font_kwargs)
 
     fill = _argb(style.get("fill"))
     if fill:
-        cell.fill = PatternFill(start_color=fill, end_color=fill, fill_type="solid")
+        target.fill = PatternFill(start_color=fill, end_color=fill, fill_type="solid")
 
     align = style.get("align")
     valign = _VALIGN_MAP.get(style.get("valign") or "")
     if align or valign:
-        cell.alignment = Alignment(horizontal=align, vertical=valign)
+        target.alignment = Alignment(horizontal=align, vertical=valign)
 
     border = style.get("border")
     if isinstance(border, dict):
@@ -268,44 +620,54 @@ def _apply_style(cell, style: dict[str, Any]) -> None:
                     color=_argb(spec.get("color")) or "FF000000",
                 )
         if sides:
-            cell.border = Border(**sides)
+            target.border = Border(**sides)
 
     fmt = style.get("format")
     if isinstance(fmt, dict):
         number_format = _number_format(fmt)
         if number_format:
-            cell.number_format = number_format
+            target.number_format = number_format
 
 
 def _argb(value: Any) -> str | None:
-    """``#rrggbb`` (or ``#rgb`` shorthand) -> openpyxl's 8-char ARGB, else
-    None. openpyxl raises on any other length, and a renderer must not 500
-    over one bad formatting entry — invalid colors are simply dropped."""
-    if not isinstance(value, str) or not value.startswith("#"):
-        return None
-    hex_part = value[1:]
-    if len(hex_part) == 3:
-        hex_part = "".join(ch * 2 for ch in hex_part)
-    if len(hex_part) != 6 or any(c not in "0123456789abcdefABCDEF" for c in hex_part):
-        return None
-    return f"FF{hex_part.upper()}"
+    """A kept color as openpyxl's 8-char ARGB, as it looks on a white sheet
+    (:func:`~app.schemas.color.hex_on_white`), else None. openpyxl raises on
+    any other length, and a renderer must not 500 over one bad formatting
+    entry — invalid colors are simply dropped."""
+    if isinstance(value, str) and len(value) == 4 and value.startswith("#"):
+        # A sheet stored before styles were held to #rrggbb may say #rgb.
+        value = "#" + "".join(digit * 2 for digit in value[1:])
+    color = hex_on_white(value) if isinstance(value, str) else None
+    return None if color is None else f"FF{color[1:].upper()}"
 
 
 def _number_format(fmt: dict[str, Any]) -> str | None:
-    ftype = fmt.get("type")
-    decimals = int(fmt.get("decimals") or 0)
-    places = f".{'0' * decimals}" if decimals else ""
-    grouping = "#,##0" if fmt.get("grouping", True) else "0"
-    if ftype == "percent":
-        return f"0{places}%"
-    if ftype == "date":
+    """A format object as the xlsx number format that shows a value the way
+    the grid does (``formatCellValue``): a plain number ungrouped unless it
+    asks for grouping, a currency grouped unless it asks not to be, and a
+    negative in red, in parentheses or both, as a second section."""
+    kind = fmt.get("type")
+    if kind == "date":
         return _DATE_FORMATS.get(fmt.get("pattern") or "iso", "yyyy-mm-dd")
-    if ftype == "fixed":
-        return f"{grouping}{places}"
-    if ftype == "currency":
+    decimals = fmt.get("decimals")
+    places = (
+        f".{'0' * min(decimals, 10)}"
+        if isinstance(decimals, int) and not isinstance(decimals, bool) and decimals > 0
+        else ""
+    )
+    if kind == "percent":
+        return f"0{places}%"
+    if kind not in ("fixed", "currency"):
+        return None  # "plain" and unknowns: leave the default General format
+    body = ("#,##0" if fmt.get("grouping", kind == "currency") else "0") + places
+    if kind == "currency":
         code = str(fmt.get("currency") or "USD")
-        base = f'{grouping}{places}\\ "{code}"'
-        if fmt.get("negatives") in ("red", "redParens"):
-            return f"{base};[Red]-{base}"
-        return base
-    return None  # "plain" and unknowns: leave the default General format
+        symbol = CURRENCY_SYMBOLS.get(code)
+        body = f"[${symbol}]{body}" if symbol else f"[${code}] {body}"
+    negatives = fmt.get("negatives")
+    negative = {
+        "parens": f"({body})",
+        "red": f"[Red]-{body}",
+        "redParens": f"[Red]({body})",
+    }.get(negatives if isinstance(negatives, str) else "")
+    return f"{body};{negative}" if negative else body

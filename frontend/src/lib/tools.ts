@@ -39,6 +39,7 @@ import {
   BookText,
   BookUser,
   CalendarDays,
+  ClipboardList,
   Files,
   LayoutDashboard,
   ListTodo,
@@ -46,7 +47,7 @@ import {
   Megaphone,
 } from "lucide-react";
 
-import type { FileType, InitiativeRead } from "@/api/generated/initiativeAPI.schemas";
+import type { AdminSurface, FileType, InitiativeRead } from "@/api/generated/initiativeAPI.schemas";
 import { ListingKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import records from "@/api/generated/tools.json";
 
@@ -62,6 +63,7 @@ export const TOOL_ICONS: Record<Tool, LucideIcon> = {
   [Tool.post]: Megaphone,
   [Tool.wiki]: BookText,
   [Tool.contact]: BookUser,
+  [Tool.form]: ClipboardList,
 };
 
 /** Every tool, in canonical enum order. */
@@ -145,6 +147,7 @@ export const BULK_EXPORT_TOOLS = TOOLS.filter((t) => !NON_EXPORTABLE_TOOLS.has(t
  * that link), and `auto` names a vocabulary entry nothing installs yet.
  */
 export const TOOL_LISTING_KINDS: Partial<Record<Tool, ListingKind>> = {
+  [Tool.calendar]: ListingKind.calendar,
   [Tool.dashboard]: ListingKind.dashboard,
   [Tool.project]: ListingKind.project,
 };
@@ -156,6 +159,12 @@ export const toolListingKind = (tool: Tool): ListingKind | null => TOOL_LISTING_
  *  tool's listing (a plug-in, an automation, a profile pack). */
 export const listingKindTool = (kind: ListingKind): Tool | null =>
   TOOLS.find((tool) => TOOL_LISTING_KINDS[tool] === kind) ?? null;
+
+/** Whether a listing of this tool can go to the community itself rather than
+ *  to one initiative. Only a dashboard's can: it installs through the
+ *  dashboard's own create, which takes no initiative, and every other tool's
+ *  installs through the marketplace's import into an initiative. */
+export const listingInstallsToCommunity = (tool: Tool): boolean => tool === Tool.dashboard;
 
 /** The slices a tool's list can show, in the order a page offers them. */
 export const TOOL_VIEWS = ["active", "templates", "archived"] as const;
@@ -217,6 +226,7 @@ export const SIDEBAR_TOOLS: Tool[] = [
   Tool.contact,
   Tool.dashboard,
   Tool.file,
+  Tool.form,
   Tool.post,
   Tool.wiki,
   Tool.project,
@@ -234,6 +244,14 @@ export const SIDEBAR_TOOLS: Tool[] = [
  */
 export const toolPlural = (tool: Tool | ChildKind): string =>
   /[^aeiou]y$/.test(tool) ? `${tool.slice(0, -1)}ies` : `${tool}s`;
+
+/**
+ * The part of running a community whose holders add the community's own rows
+ * of `tool`, as the backend names it; `undefined` for a tool whose rows all
+ * belong to initiatives.
+ */
+export const communitySurface = (tool: Tool): AdminSurface | undefined =>
+  (records.community_surfaces as Partial<Record<Tool, AdminSurface>>)[tool];
 
 /**
  * Inverse of {@link toolPlural} for any table-ish plural the bus names —
@@ -314,9 +332,9 @@ export const initiativeRoute = (initiativeId: number): string =>
  * Community-relative list route for a tool inside one initiative — which is also
  * the initiative page with that tool's tab selected, e.g. "/i/12/calendars".
  *
- * `initiativeId === null` names a COMMUNITY-LEVEL entity. Calendars and contacts
- * are the tools that have any (one a community plug-in holds has no
- * `initiative_id`), and they keep their community routes. Treat `null` as
+ * `initiativeId === null` names a COMMUNITY-LEVEL entity: a calendar, contact,
+ * dashboard or form a community plug-in holds has no `initiative_id`, and keeps
+ * its community route. Treat `null` as
  * "address me at the community route", never as "initiative unknown".
  */
 export const toolListRoute = (tool: Tool, initiativeId: number | null): string =>
@@ -390,6 +408,13 @@ export const wikiPageRoute = (
   wikiId: number,
   pageId: number
 ): string => `${toolDetailRoute(Tool.wiki, initiativeId, wikiId)}/pages/${pageId}`;
+
+/** e.g. "/i/1/forms/3/responses/12": one response, read inside its form. */
+export const formResponseRoute = (
+  initiativeId: number | null,
+  formId: number,
+  responseId: number
+): string => `${toolDetailRoute(Tool.form, initiativeId, formId)}/responses/${responseId}`;
 
 /**
  * A file read inside the wiki it was put in, e.g.

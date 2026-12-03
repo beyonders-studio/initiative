@@ -8,9 +8,10 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { createTestQueryClient, renderPage } from "@/__tests__/helpers/render";
 import { keepViewPreferences } from "@/__tests__/helpers/viewPreferences";
 import { setInvalidationCommunity } from "@/api/query-keys";
+import { MY_TASKS_VIEW } from "@/hooks/useGlobalTasksTable";
 import { VIEW_PREFERENCES_QUERY_KEY } from "@/hooks/useViewPreference";
 
-import { TasksWidget as Widget } from "./TasksWidget";
+import { tasksPhone, TasksWidget as Widget } from "./TasksWidget";
 
 /** The widget as the home page places it, with no options of its own. */
 const TasksWidget = () => (
@@ -520,5 +521,23 @@ describe("TasksWidget links", () => {
       "href",
       "/c/3/tags/7"
     );
+  });
+});
+
+describe("TasksWidget on a phone", () => {
+  it("asks with its own filters, My Tasks' order, and its due window as the setting", () => {
+    const query = tasksPhone(
+      { filters: { due: "7_days", priorities: ["high"] } },
+      { [MY_TASKS_VIEW.key]: { parts: { list: { sorting: [{ id: "title", desc: false }] } } } }
+    );
+    expect(query.due).toBe("7_days");
+    // The window is counted by the server on the day it is asked, never fixed here.
+    expect(query.conditions).not.toContain("due_date");
+    expect(JSON.parse(query.conditions as string)).toContainEqual({
+      field: "priority",
+      op: "in_",
+      value: ["high"],
+    });
+    expect(JSON.parse(query.sorting as string)[0]).toEqual({ field: "title", dir: "asc" });
   });
 });

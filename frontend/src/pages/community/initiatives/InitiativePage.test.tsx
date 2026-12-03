@@ -45,6 +45,7 @@ function stubEverything(hidden: Tool[] = [], roster = true) {
             manage: false,
             moderate: false,
             roster,
+            answer_join_requests: false,
             view: VIEWABLE.filter((tool) => !hidden.includes(tool)),
             create: [],
           },
@@ -137,6 +138,7 @@ describe("InitiativePage", () => {
                 manage: false,
                 moderate: false,
                 roster: true,
+                answer_join_requests: false,
                 view: [Tool.project, shelf],
                 create: [shelf],
               },
@@ -190,7 +192,7 @@ describe("InitiativePage", () => {
       const { queryClient } = renderAt(shelf);
       const user = userEvent.setup();
 
-      await user.click(await screen.findByRole("button", { name: "New Shelf" }));
+      await user.click(await screen.findByRole("button", { name: "Create Shelf" }));
       const field = await screen.findByRole("textbox", { name: "Name" });
       await user.type(field, "Novels");
       name = "Apollo II";

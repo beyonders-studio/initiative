@@ -65,12 +65,14 @@ Most people only ever need the **Build** tab, which is all clicking.
 1. On the widget, open its menu (the **⋮**) and select **Configure**.
 2. Give it a **Title**, or leave it blank to use the widget's own name.
 3. On the **Build** tab, pick what to read under **Show data from**: **Tasks**, **Projects**, **Calendar events**, **Counters**, **Metadata and property values** (the initiative's metadata and its projects' and collections' properties, wherever they're set) and so on, through files, wiki pages, posts, contacts and the community's members.
-4. Under **Show**, pick a column, and under **Show as**, how to show it: **Value**, **Count**, **Total**, **Average**, **Lowest** or **Highest**.
+4. Under **Show**, pick a column, and under **Show as**, how to show it: **Value**, **Count**, **Count unique**, **Total**, **Average**, **Lowest** or **Highest**.
 5. Select **Add a column** for each column you want after that.
 6. Add any [filters](#narrow-a-widget-down).
 7. Check the **Preview**, then select **Save**.
 
 You can reach what a thing is attached to without any extra setup: pick "Status › Name" or "Project › Name" as a column, for instance, and the rest is worked out.
+
+**Count unique** counts the different values in a column, so **Count unique** of **Project** says how many projects have tasks at all.
 
 Once any column is a count or a total, the widget groups by the other columns, and **Group by** under the columns says so ("One row for each…"). A widget fills what it needs from your columns in order: each thing listed under **Data** in the picker takes the first column of the right kind. Put the columns in that order and it draws the way you meant.
 
@@ -87,6 +89,20 @@ The **Filters** say which rows a widget is about.
 Archived work and templates are left out to start with. **Archived** and **Templates**, above the filters, each offer **Leave out**, **Include** or **Only**, so "everything we archived this year" is one click away.
 
 A date filter can be **Relative**, counted in **Days from today**, or **On a date**. A widget set to "the next 30 days" still means the next 30 days when you open it next month, which is the whole difference between a dashboard and a screenshot.
+
+### Filter on a count or a total
+
+Once a widget is grouped and counts something, **Only groups where** puts a question to each group: projects with more than 5 open tasks, or people with at least 3 things overdue.
+
+1. Show what to group by as **Value**, with a count or total beside it.
+2. Under **Only groups where**, select **Add filter**.
+3. Pick the count or total, a **Condition** and a number.
+
+The **Filters** above decide which rows get counted. This decides which of the counted groups make it onto the widget.
+
+### Sort it, or show only the top few
+
+**Sort by** picks the column the rows are ordered by, **Direction** says which way, and **Show at most** stops after that many rows. Sort a count **Descending**, show at most 5, and the widget is a top five. Left on **Default order**, a grouped widget runs in the order of what it's grouped by, so a time series reads left to right.
 
 ### Make a widget about whoever's looking
 
@@ -110,6 +126,16 @@ Beside any date column under **Show**, pick how to round it: **By day**, **By we
 One thing to know before you start: once you've edited the SQL, **Build** can't read it back. It offers **Build a new query**, which replaces what you wrote, so it never quietly mangles it.
 
 Window functions work (`sum(…) OVER (…)`, `row_number()`, `lag()` and friends), and the metadata and properties are in `metadata_values` and `metadata_definitions`.
+
+### Have AI write the query
+
+When AI is on in your community, there's a box above the **Build** and **SQL** tabs for asking in plain words. If it isn't there, AI is off; [Who switches AI on](../account/ai-features.md#who-switches-ai-on) says who to ask.
+
+1. Type what the widget should show, such as "open tasks for each person, by week".
+2. Select **Write query**.
+3. Check the **Preview**, then select **Save**.
+
+The query lands in **SQL**, checked before you see it and shaped for the widget: one number for a stat, labels and values for a chart. To change it, ask again ("only the high-priority ones") and it edits the query that's there. If AI couldn't get a query past the check in a few tries, you get its last one with the reason underneath, which is usually one column name away from working. Like any SQL, **Build** can't read it back afterwards.
 
 ??? techspec "Subtasks under their parent, on a Gantt"
     Links live in `relationships`. Each end is a kind and an id, so a join names both, and a subtask is the `source` of a `part_of` link whose `target` is its parent:
@@ -217,6 +243,18 @@ Seeing only what you can open is right almost everywhere, except for the number 
 A dashboard running as **Initiative** says **Same numbers for everyone** at the top. It only ever reads, and it keeps working when whoever switched it on leaves or changes role, because it's the dashboard's setting rather than that person's. **Me** in a filter still means whoever is looking: the widget counts across the whole initiative, then narrows to them.
 
 Choosing **Initiative** takes the role permission **Run dashboards as Initiative**, under the initiative's roles; managers and community admins always have it. So does changing anything about the widgets on such a dashboard, moving and resizing included, since the widgets decide what everybody sees. Anyone else who can edit it can switch it back to **Individual** first.
+
+## Dashboards for the whole community
+
+An initiative's dashboards count that initiative's work. "How is the whole community doing?" is a different question, and it needs a dashboard that counts across every initiative at once.
+
+Those go in the **Community dashboards** plug-in, which a community admin adds from the [marketplace](plugins-and-marketplace.md). It shows up in the sidebar's **Plug-ins** section, opens on every dashboard the community shares, and arrives empty.
+
+- **New Dashboard** there is for community admins, and anyone given the **Community dashboards** job in a [custom role](communities.md).
+- Every widget counts across the initiatives the person looking can see. A community admin sees the whole community's numbers, and a member sees the initiatives they're in, so two people really can see different totals.
+- **Run dashboard as** isn't offered. There's no single initiative for it to run as, so everyone always sees their own numbers.
+
+Removing the plug-in sends all its dashboards to the trash together, where they can be recovered.
 
 ## Settings, sharing and comments
 

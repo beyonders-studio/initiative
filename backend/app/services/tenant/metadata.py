@@ -51,10 +51,13 @@ from fastapi import HTTPException, status
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 from sqlalchemy import (
+    Boolean,
     Integer,
     Table,
     and_,
     any_,
+    bindparam,
+    cast,
     column,
     exists,
     func,
@@ -62,13 +65,14 @@ from sqlalchemy import (
     literal,
     literal_column,
     not_,
+    null,
     or_,
     true,
     tuple_,
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased, selectinload
 from sqlmodel import SQLModel, col, delete, select
@@ -113,6 +117,7 @@ from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.file import File
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.metadata import (
+    CHOICE_TYPES,
     PERSON_TYPES,
     REF_LENGTH,
     VALUE_COLUMNS,
@@ -139,7 +144,7 @@ from app.services.marketplace.expressions import UNDEFINED
 from app.services.marketplace.manifest_values import is_identifier, is_metadata_key
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
 from app.services.marketplace.widget_meta import in_language
-from app.services.tenant import named_people, tool_layouts
+from app.services.tenant import named_people, saved_filters
 
 _HTTP_URL_ADAPTER = TypeAdapter(AnyHttpUrl)
 
@@ -258,18 +263,24 @@ def _of(target: str, entity_ids: Iterable[int]) -> Any:
     )
 
 
-def _carried(row: Any, collection_id: int | None) -> Any:
+def _carried(
+    row: Any, collection_id: int | None, form_version_id: int | None = None
+) -> Any:
     """The definitions people write on ``row`` together: the initiative's
-    properties and, on a task, its project's metadata; or with
-    ``collection_id`` that collection's metadata, on a file in it."""
+    properties and, on a task, its project's metadata; with
+    ``collection_id`` that collection's metadata, on a file in it; or with
+    ``form_version_id`` that version's questions, on a response to it."""
     if collection_id is not None:
         return MetadataDefinition.collection_id == collection_id
+    if form_version_id is not None:
+        return MetadataDefinition.form_version_id == form_version_id
     project = col(MetadataDefinition.project_id).is_(None)
     if (project_id := _project_of(row)) is not None:
         project = project | (MetadataDefinition.project_id == project_id)
     return and_(
         col(MetadataDefinition.collection_id).is_(None),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
         project,
     )
 
@@ -436,7 +447,7 @@ def _parsed_options(
     return parsed
 
 
-def _is_empty_value(raw_value: Any) -> bool:
+def is_empty_value(raw_value: Any) -> bool:
     """Return True when ``raw_value`` represents "attached but no value".
 
     Attached-but-empty property rows are allowed so a user can add a
@@ -467,7 +478,7 @@ def _validate_value_for_type(
     """
     cols = _empty_columns()
 
-    if _is_empty_value(raw_value):
+    if is_empty_value(raw_value):
         return cols
 
     ptype = defn.type
@@ -546,6 +557,7 @@ async def write_values(
     options: Sequence[PropertyOptionsChange] = (),
     steps: Sequence[PropertyStep] = (),
     collection_id: int | None = None,
+    form_version_id: int | None = None,
 ) -> bool:
     """Replace every property value on ``row`` with ``values``, but the
     signatures ``values`` doesn't name. Given ``removed``, write only the
@@ -562,15 +574,19 @@ async def write_values(
     signer types: the writer signs it, now, and only a person writing as
     themselves may, which a plug-in, an import or a sweep is not. The values
     are the initiative's properties and, on a task, its project's metadata;
-    or with ``collection_id`` that collection's metadata on ``row``, a file in
-    it. Neither write touches the other's, nor a plug-in's values. The caller
-    has authorized the write and owns the commit.
+    with ``collection_id`` that collection's metadata on ``row``, a file in
+    it; or with ``form_version_id`` that version's questions on ``row``, a
+    response to it, whose form may belong to no initiative. No write touches
+    another's, nor a plug-in's values. The caller has authorized the write
+    and owns the commit.
 
     Answers whether the write changes ``row`` beyond its signatures, which a
     replace of every value always does.
     """
     spec = link_for(row, routed_tools(session))
-    held = _of(spec.target, [row.id]) & _values_of(_carried(row, collection_id))
+    held = _of(spec.target, [row.id]) & _values_of(
+        _carried(row, collection_id, form_version_id)
+    )
     named_ids = [
         *(removed or ()),
         *(entry.property_id for entry in values),
@@ -623,10 +639,13 @@ async def write_values(
         defn = definitions.get(property_id)
         if (
             defn is None
-            or initiative_id is None
-            or defn.initiative_id != initiative_id
             or defn.collection_id != collection_id
+            or defn.form_version_id != form_version_id
             or defn.project_id not in (None, _project_of(row))
+            or (
+                form_version_id is None
+                and (initiative_id is None or defn.initiative_id != initiative_id)
+            )
         ):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1000,12 +1019,13 @@ async def copy_definitions(
 
 
 def _properties() -> Any:
-    """The initiative's properties, which no project, collection or plug-in
-    owns."""
+    """The initiative's properties, which no project, collection, plug-in or
+    form version owns."""
     return and_(
         col(MetadataDefinition.project_id).is_(None),
         col(MetadataDefinition.collection_id).is_(None),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
 
 
@@ -1019,8 +1039,10 @@ async def promote(
     Its options gain theirs, by value. Their values move to it, and where an
     item holds several (a file in two of the collections, or a value of the
     one it merges into already), the most recently updated stands. Every
-    layout of theirs shows it in their place, and they are deleted. The
-    caller commits, so all of it happens or none does.
+    layout of theirs shows it in their place, every saved filter on one of
+    them filters on it (``saved_filters.follow``), and they are deleted. The
+    caller commits, so all of it happens or none does, and then settles
+    (``post_commit.settle``) for the filters it could not write itself.
 
     Every statement runs under the request's own policies: a value moves only
     onto an item the request may edit. Any value the request may not move,
@@ -1138,19 +1160,11 @@ async def promote(
             where=table.c.updated_at < moved.excluded.updated_at,
         )
     )
-    await tool_layouts.repoint_properties(
-        session,
-        initiative_id,
-        [
-            (Tool.project.value, source.project_id)
-            if source.project_id is not None
-            else ("collection", int(source.collection_id or 0))
-            for source in sources
-        ],
-        dict.fromkeys(ids, int(target.id or 0)),
-    )
     await session.exec(
         delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(ids))
+    )
+    await saved_filters.follow(
+        session, initiative_id, dict.fromkeys(ids, int(target.id or 0))
     )
     return target
 
@@ -1388,20 +1402,26 @@ async def summaries_by_id(
     entity_ids: Iterable[int],
     *,
     collection_id: int | None = None,
+    answers: bool = False,
 ) -> dict[int, list[PropertySummary]]:
     """Every value the reader reads on these ``target`` rows, as summaries, by
     row id: the initiative's properties, a task's project metadata, a file's
     metadata of each collection it is in, and the values plug-ins show on an
     item (:func:`_plugin_summaries`). With ``collection_id``, only that
-    collection's metadata."""
+    collection's metadata; with ``answers``, only the answers on a response,
+    the values of its version's questions."""
     ids = list(dict.fromkeys(entity_ids))
     if not ids:
         return {}
-    owned = (
-        MetadataDefinition.collection_id == collection_id
-        if collection_id is not None
-        else col(MetadataDefinition.install_id).is_(None)
-    )
+    if collection_id is not None:
+        owned = MetadataDefinition.collection_id == collection_id
+    elif answers:
+        owned = col(MetadataDefinition.form_version_id).is_not(None)
+    else:
+        owned = and_(
+            col(MetadataDefinition.install_id).is_(None),
+            col(MetadataDefinition.form_version_id).is_(None),
+        )
     rows = (
         await session.exec(
             select(MetadataValue)
@@ -1419,7 +1439,7 @@ async def summaries_by_id(
     found = {
         entity_id: summaries_from_rows(values) for entity_id, values in grouped.items()
     }
-    if collection_id is None:
+    if collection_id is None and not answers:
         for entity_id, shown in (await _plugin_summaries(session, target, ids)).items():
             found[entity_id] = sorted(
                 [*found.get(entity_id, []), *shown], key=lambda s: s.name.lower()
@@ -1689,15 +1709,20 @@ def property_value_presence_predicate(
 
     ``parent_id_column`` is the target's own id column (``Task.id``, …).
     """
-    typed = typed_column_for_property(property_type)
-    non_empty = typed.is_not(None)
-    if property_type is MetadataType.multi_select:
-        # Treat a stored empty array as "empty" too, so the filter
-        # behaves the same way as the UI does for multi-selects.
-        non_empty = typed.is_not(None) & (func.jsonb_array_length(typed) > 0)
-
-    held = _value_on(target, parent_id_column, property_id, non_empty)
+    held = _value_on(
+        target, parent_id_column, property_id, value_present(property_type)
+    )
     return ~held if is_empty else held
+
+
+def value_present(property_type: MetadataType) -> Any:
+    """A value row of a property of this type that holds a value: its typed
+    column set, and for a multi-select at least one pick, as the UI reads an
+    empty one."""
+    typed = typed_column_for_property(property_type)
+    if property_type is MetadataType.multi_select:
+        return typed.is_not(None) & (func.jsonb_array_length(typed) > 0)
+    return typed.is_not(None)
 
 
 def build_single_property_clause(
@@ -1741,19 +1766,36 @@ def build_single_property_clause(
     return _value_on(target, parent_id, property_id, predicate)
 
 
+def unknown_property_clause() -> Any:
+    """What a condition on a property the reader cannot see, or one that does
+    not exist, compiles to: SQL's unknown, which no row satisfies, negated or
+    not.
+
+    A list keeps a row only when its filter holds whatever that condition would
+    say, so an all-of filter holding one returns nothing, and an any-of filter
+    still returns what its other conditions match. The two cases read the same:
+    which definitions a reader is shown is decided when they are loaded, by the
+    table's policies, and a filter answers alike for every id it cannot use.
+    """
+    return cast(null(), Boolean)
+
+
 def build_property_filter_clauses(
     target: str,
     conditions: Sequence[ParsedPropertyFilter],
     defs_map: dict[int, MetadataDefinition],
 ) -> list[Any]:
     """The WHERE-clause list for a set of parsed property filters on
-    ``target`` rows. Unknown / inaccessible property ids are skipped: RLS on
-    ``property_definitions`` decided visibility when ``defs_map`` was loaded.
+    ``target`` rows, ALL-of. A condition on a property id ``defs_map`` lacks
+    (none such, or one the reader is not shown: the policies on the
+    definitions decided when ``defs_map`` was loaded) matches nothing
+    (:func:`unknown_property_clause`), so the list does too.
     """
     clauses: list[Any] = []
     for cond in conditions:
         defn = defs_map.get(cond.property_id)
         if defn is None:
+            clauses.append(unknown_property_clause())
             continue
         clause = build_single_property_clause(
             target, cond.property_id, cond.op, cond.value, defn
@@ -2337,15 +2379,13 @@ def _declared(field: Mapping[str, Any] | None, key: str) -> dict[str, Any]:
         "shown_on": sorted(field.get("on") or ()),
         "options": (
             [_option(option) for option in field.get("options") or ()]
-            if kind in _SELECT_TYPES
+            if kind in CHOICE_TYPES
             else None
         ),
         "currency": field.get("currency") if kind is MetadataType.currency else None,
     }
 
 
-#: The types whose definitions hold options.
-_SELECT_TYPES = frozenset({MetadataType.select, MetadataType.multi_select})
 #: The longest label an option keeps (``PropertyOption``).
 _OPTION_LABEL_LENGTH = 100
 
@@ -2703,8 +2743,8 @@ async def write(
         for (key, ref), (_, cols) in kept.items()
         if (key, ref) in written
     ]
-    for start in range(0, len(fresh), _WRITE_BATCH):
-        statement = pg_insert(MetadataValue).values(fresh[start : start + _WRITE_BATCH])
+    if fresh:
+        statement = _inserted(fresh)
         await session.exec(
             statement.on_conflict_do_update(
                 index_elements=["entity_type", "entity_id", "property_id", "ref"],
@@ -2725,8 +2765,141 @@ async def write(
     return assembled(rows)
 
 
-#: Rows one statement writes, within the parameters a statement may bind.
-_WRITE_BATCH = 500
+def _inserted(rows: Sequence[dict[str, Any]]) -> Any:
+    """An insert of ``rows`` into ``metadata_values`` that binds each column as
+    one array, so the statement reads the same whatever the count and a
+    connection plans it once, not once for every count it writes."""
+    names = list(rows[0])
+    given = (
+        func.unnest(
+            *(
+                bindparam(
+                    f"each_{name}",
+                    [row[name] for row in rows],
+                    # One dimension: a JSON value that is itself an array
+                    # is one element, not a row of them.
+                    type_=ARRAY(MetadataValue.__table__.c[name].type, dimensions=1),
+                )
+                for name in names
+            )
+        )
+        .table_valued(*names)
+        .render_derived(name="given")
+    )
+    return pg_insert(MetadataValue).from_select(names, given.select())
+
+
+async def kept_on(
+    session: AsyncSession,
+    install_ids: Collection[int],
+    items: Mapping[str, Collection[int]],
+    handle: Callable[[int], str | None],
+) -> dict[int, dict[str, dict[int, dict[str, Any]]]]:
+    """What each install keeps on ``items`` (ids by item kind), as it wrote
+    them (:func:`assembled`), by install, kind and item: what a backup
+    carries. A person a value names is given by ``handle``."""
+    from app.db.query import ids_in
+
+    people = _People(takes=_ROW_IDS.takes, gives=handle)
+    kept: dict[int, dict[str, dict[int, dict[str, Any]]]] = {}
+    for kind in ITEM_KINDS:
+        ids = items.get(kind)
+        if not ids or not install_ids:
+            continue
+        rows = await session.exec(
+            select(MetadataDefinition, MetadataValue)
+            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
+            .where(
+                col(MetadataDefinition.install_id).in_(list(install_ids)),
+                MetadataValue.entity_type == kind,
+                ids_in(MetadataValue.entity_id, ids),
+            )
+            .order_by(*NEWEST_FIRST)
+        )
+        held: dict[int, list[tuple[MetadataDefinition, MetadataValue]]] = defaultdict(
+            list
+        )
+        for defn, row in rows.all():
+            held[int(defn.install_id or 0)].append((defn, row))
+        for install_id, found in held.items():
+            kept.setdefault(install_id, {})[kind] = {
+                entity_id: values
+                for (_, entity_id), values in sorted(_grouped(found, people).items())
+            }
+    return kept
+
+
+async def restore_kept(
+    session: AsyncSession,
+    install_id: int,
+    kind: str,
+    entity_id: int,
+    values: Any,
+    *,
+    fields: Any,
+    person: Callable[[str], int | None],
+) -> int:
+    """Put back what a backup carried of the install's values on one item a
+    restore wrote (:func:`kept_on`), on the community's system session: the
+    item held to its caps and each value to its definition, as the install's
+    pinned ``fields`` declare it, as :func:`write` holds them. ``person``
+    places a handle a value names. A value its definition refuses, or naming
+    nobody here, is left out. Answers how many keys were written."""
+    if kind not in ITEM_KINDS or not isinstance(values, dict):
+        return 0
+    try:
+        given = change(values=values).values
+    except PluginChannelError:
+        return 0
+    keys = sorted(key for key, value in given.items() if value is not None)
+    size = sum(
+        _size(one)
+        for key in keys
+        for one in (given[key] if isinstance(given[key], list) else [given[key]])
+    )
+    if not keys or len(keys) > ITEM_KEYS or size > ITEM_BYTES:
+        return 0
+
+    def takes(value: Any) -> int:
+        user_id = person(value) if isinstance(value, str) else None
+        if user_id is None:
+            raise _invalid()
+        return user_id
+
+    people = _People(takes=takes, gives=_ROW_IDS.gives)
+    definitions = await _defined(session, install_id, keys, fields)
+    now = datetime.now(UTC)
+    rows: list[dict[str, Any]] = []
+    for key in keys:
+        defn, value = definitions[key], given[key]
+        if defn.list and not (isinstance(value, list) and all(map(_is_element, value))):
+            continue
+        try:
+            made = (
+                [
+                    (element["ref"], _stored(defn, element, people, element=True))
+                    for element in value
+                ]
+                if defn.list
+                else [("", _stored(defn, value, people))]
+            )
+        except PluginChannelError:
+            continue
+        rows.extend(
+            {
+                "entity_type": kind,
+                "entity_id": entity_id,
+                "property_id": defn.id,
+                "ref": ref,
+                **cols,
+                "created_at": now,
+                "updated_at": now,
+            }
+            for ref, cols in made
+        )
+    if rows:
+        await session.exec(_inserted(rows).on_conflict_do_nothing())
+    return len({row["property_id"] for row in rows})
 
 
 def _matching(defn: MetadataDefinition, value: str) -> Any:
@@ -3271,9 +3444,10 @@ async def filter_fields(
 ) -> dict[str, FilterField]:
     """Of these ``plugin:<install>:<key>`` ids, the fields the reader may filter
     tasks by: those declared on tasks by an install that is on, where
-    :func:`summaries_by_id` would draw them. A filter on any other narrows
-    nothing, so it tells nobody which tasks hold a value they are not drawn.
-    An installed plug-in and a guest are drawn none."""
+    :func:`summaries_by_id` would draw them. A filter on any other matches no
+    task, as one on a property the reader cannot see does
+    (:func:`unknown_property_clause`), so it tells nobody which tasks hold a
+    value they are not drawn. An installed plug-in and a guest are drawn none."""
     from app.schemas.tenant.tool_layout import PLUGIN_FIELD_PREFIX
 
     context = guild_context(session)
@@ -3340,8 +3514,9 @@ def filter_clause(
     rows of its definition, which a list's element each answers alone, on a
     task in an initiative where the reader is drawn the field. With
     ``facet``, one of the facets of the field's states, a value is compared by
-    the key it names for that facet. ``None`` when the value cannot be
-    compared."""
+    the key it names for that facet. A facet the field does not declare
+    matches nothing, as an unknown field does; ``None`` when the value cannot
+    be compared."""
     defn = field.definition
     form: Any
     by = defn.type
@@ -3353,7 +3528,7 @@ def filter_clause(
     elif isinstance(facet, str) and facet in field.facets:
         form, by = col(MetadataValue.state)[facet].astext, MetadataType.text
     else:
-        return None
+        return unknown_property_clause()
 
     def held(*where: Any) -> Any:
         return and_(

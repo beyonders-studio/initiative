@@ -20,14 +20,17 @@ and is refused.
   — the values the plug-in keeps on items and on its install.
 * ``GET /installation/entitlement`` — the entitlement statement held for the
   install's community and listing (404 ``NO_ENTITLEMENT`` without one).
-* ``PUT /installation/usage/{meter}/{period}`` — a period's cumulative total
-  for a meter the listing's terms name.
+* ``GET /installation/credits`` — where the community stands with its
+  credits, and this listing's rates.
+* ``POST /installation/credits/spends`` — work done, spent from the
+  community's credits.
 
 The token is checked by the install seam (``establish_install_access``),
 whose standing statement admits the install only while it may act: the
 community is in use, the install is on, and its registration is live. The
-configuration and event work runs on the system engine, routed into the
-community one install at a time (:mod:`app.services.tenant.plugin_channels`).
+configuration, event and credit work runs on the system engine, routed into
+the community one install at a time (:mod:`app.services.tenant.plugin_channels`,
+:mod:`app.services.tenant.credits`).
 The metadata routes run as the install itself, on the session the seam routed,
 so the table's policies decide which rows it reaches
 (:mod:`app.services.tenant.metadata`).
@@ -38,7 +41,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import (
@@ -58,13 +61,11 @@ from app.core.messages import AuthMessages, PluginChannelMessages
 from app.core.plugin_access_token import InstallAccessToken
 from app.db.guild_standing import InstallContext
 from app.db.session import clear_rls_context
-from app.models.platform.plugin_entitlement import (
-    METER_MAX_LENGTH,
-    METER_PATTERN,
-    PERIOD_PATTERN,
-)
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.plugin_channel import (
+    CreditSpendRead,
+    CreditSpendRequest,
+    InstallationCreditsRead,
     MetadataTarget,
     PluginConnectionRead,
     PluginConnectionsResponse,
@@ -78,11 +79,11 @@ from app.schemas.tenant.plugin_channel import (
     PluginMetadataWrite,
     PluginStatusRead,
     PluginStatusReport,
-    PluginUsageRead,
-    PluginUsageReport,
 )
 from app.services.marketplace import plugin_entitlements, registration_lookup
+from app.services.marketplace.package_terms import ListingTerms
 from app.services.marketplace.registration_lookup import RegistrationSnapshot
+from app.services.tenant import credits as credits_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import plugin_channels as channels_service
 
@@ -334,11 +335,11 @@ async def read_installation_entitlement(
     ``{"statement": "<jws>"}``, the signed statement exactly as it was sent.
 
     404 ``NO_ENTITLEMENT`` when there is none, which is every install on a
-    deployment with no issuer.
+    deployment with no issuer, and while the one held names no community.
     """
     plugin = await _load(session, installation)
     statement = (
-        await plugin_entitlements.read_statement(
+        await plugin_entitlements.read_statement_for_plugin(
             installation.guild_id, plugin.listing_uid
         )
         if plugin.listing_uid
@@ -352,44 +353,103 @@ async def read_installation_entitlement(
     return PluginEntitlementRead(statement=statement.jws)
 
 
-@router.put("/usage/{meter}/{period}", response_model=PluginUsageRead)
-@_bounded
-async def report_installation_usage(
-    payload: PluginUsageReport,
-    installation: InstallationDep,
-    session: SystemSessionDep,
-    meter: Annotated[str, Path(max_length=METER_MAX_LENGTH, pattern=METER_PATTERN)],
-    period: Annotated[str, Path(pattern=PERIOD_PATTERN)],
-) -> PluginUsageRead:
-    """A period's cumulative total for one meter, kept and passed on.
-
-    The meter must be one the terms of the install's listing name (403
-    ``METER_NOT_ALLOWED``, which is every meter on a deployment whose listings
-    carry none), and the total may not fall below the one held for the period
-    (409 ``USAGE_TOTAL_DECREASED``). The same total again is accepted.
-    """
+async def _spender(
+    session: AsyncSession, installation: Installation
+) -> tuple[str, ListingTerms]:
+    """The install's listing and its terms, when it may spend the community's
+    credits: only a listing the package marks mandatory may (403
+    ``CREDITS_NOT_ALLOWED``)."""
     plugin = await _load(session, installation)
     terms = await plugin_entitlements.listing_terms(plugin.listing_uid)
-    if terms is None or meter not in terms.meters:
+    if terms is None or not terms.mandatory or plugin.listing_uid is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PluginChannelMessages.CREDITS_NOT_ALLOWED,
+        )
+    return plugin.listing_uid, terms
+
+
+async def _statement_active(installation: Installation, listing_uid: str) -> bool:
+    """Whether the install's entitlement statement is active: it is while
+    none is held."""
+    statement = await plugin_entitlements.read_statement(
+        installation.guild_id, listing_uid
+    )
+    return statement is None or plugin_entitlements.statement_active(statement.values)
+
+
+@router.get("/credits", response_model=InstallationCreditsRead)
+async def read_installation_credits(
+    installation: InstallationDep, session: SystemSessionDep
+) -> InstallationCreditsRead:
+    """Where the install's community stands with its credits: its status,
+    whether the statement billing holds for this install is active, the
+    allowance (``null`` is unlimited), what this month has drawn from it, the
+    extras left and what remains, each exact to a tenth; and this listing's
+    credits per unit of each meter, so work can be priced before it is done.
+    Without billing the allowance is unlimited.
+
+    403 ``CREDITS_NOT_ALLOWED`` for a listing that may not spend them.
+    """
+    listing_uid, terms = await _spender(session, installation)
+    pool = await credits_service.read_pool(installation.guild_id)
+    return InstallationCreditsRead(
+        status=pool.status,
+        statement_active=await _statement_active(installation, listing_uid),
+        allowance=pool.allowance,
+        used=pool.used,
+        extras_left=pool.extras_left,
+        remaining=pool.remaining,
+        rates={meter: float(rate) for meter, rate in terms.meters.items()},
+    )
+
+
+@router.post("/credits/spends", response_model=CreditSpendRead)
+@_bounded
+async def spend_installation_credits(
+    payload: CreditSpendRequest,
+    installation: InstallationDep,
+    session: SystemSessionDep,
+) -> CreditSpendRead:
+    """Spend the community's credits on work already done: ``units`` by
+    meter, priced exactly at the listing's rates. The allowance is drawn
+    first, then the extras, and what neither covers is ``uncovered``. Answers
+    the spend and what remains (``null`` while the allowance is unlimited),
+    with the community's status and whether the install's statement is
+    active, as ``GET /installation/credits`` answers them. The same ``key``
+    again answers the first spend and charges nothing. Without billing
+    nothing is recorded.
+
+    403 ``CREDITS_NOT_ALLOWED`` for a listing that may not spend them, and
+    ``METER_NOT_ALLOWED`` for a meter its terms don't rate.
+    """
+    listing_uid, terms = await _spender(session, installation)
+    if not set(payload.units) <= set(terms.meters):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PluginChannelMessages.METER_NOT_ALLOWED,
         )
-    assert plugin.listing_uid is not None  # a listing with terms has a uid
-    outcome = await plugin_entitlements.record_usage(
-        installation.guild_id,
-        plugin.listing_uid,
-        meter=meter,
-        period=period,
-        quantity=payload.quantity,
-        as_of=payload.as_of,
-    )
-    if outcome.decreased:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=PluginChannelMessages.USAGE_TOTAL_DECREASED,
+    credits = credits_service.credits_for(payload.units, terms.meters)
+    if credits_service.metered():
+        spent, pool = await credits_service.record(
+            installation.guild_id,
+            spender=listing_uid,
+            key=payload.key,
+            units=payload.units,
+            credits=credits,
         )
-    return PluginUsageRead(meter=meter, period=period, quantity=outcome.quantity)
+    else:
+        spent = credits_service.Spent(credits)
+        pool = await credits_service.read_pool(installation.guild_id)
+    return CreditSpendRead(
+        credits=spent.credits,
+        from_allowance=spent.from_allowance,
+        from_extras=spent.from_extras,
+        uncovered=spent.uncovered,
+        remaining=pool.remaining,
+        status=pool.status,
+        statement_active=await _statement_active(installation, listing_uid),
+    )
 
 
 def _items(

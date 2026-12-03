@@ -50,6 +50,12 @@ interface VendorPage {
   returned: string | null;
 }
 
+/** The window name a Home widget popped out of the app opens under. */
+const POP_OUT = "home-widget:";
+
+/** The pop-out windows open now, by name. */
+const popOuts = new Map<string, InstanceType<typeof BrowserWindow>>();
+
 /** The tray menu's words, in the person's language; the page sends them. */
 interface TrayMenu {
   open: string;
@@ -62,7 +68,9 @@ interface TrayMenu {
  * in the tray while the person wants them to; a Mac keeps running in the dock,
  * as Mac apps do. It also tells the page when the person is at the computer,
  * which a browser tab can only tell from input to itself, and opens a plug-in
- * connection's vendor page in a window of its own (`openVendorPage`).
+ * connection's vendor page in a window of its own (`openVendorPage`). The page
+ * may open its Home widgets in small windows of their own, which it draws
+ * itself (`allowPopOuts`), and keep one on top (`pinPopOut`).
  */
 export class Desktop {
   static __capacitorElectronPlugin = {
@@ -76,6 +84,9 @@ export class Desktop {
       "setOpenAtLogin",
       "setTitleBarColors",
       "openVendorPage",
+      "allowPopOuts",
+      "pinPopOut",
+      "showMain",
     ],
   };
 
@@ -88,6 +99,7 @@ export class Desktop {
   /** Shown notifications, held until they are clicked or dismissed. */
   private readonly shown = new Set<InstanceType<typeof Notification>>();
   private vendorPage: VendorPage | null = null;
+  private popOutsAllowed = false;
 
   constructor(private readonly context: Context) {}
 
@@ -133,6 +145,57 @@ export class Desktop {
       }
       callback({});
     });
+  }
+
+  /**
+   * Let the app's window open its Home widgets as windows of their own: small,
+   * without a frame, off the taskbar. Every other window the page asks for is
+   * a web address, opened in the browser, as before. Answers whether a window
+   * can be kept on top here: Wayland keeps that to itself.
+   */
+  async allowPopOuts() {
+    const window = mainWindow();
+    if (window && !this.popOutsAllowed) {
+      this.popOutsAllowed = true;
+      window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+        if (frameName.startsWith(POP_OUT) && url === "about:blank") {
+          return {
+            action: "allow",
+            overrideBrowserWindowOptions: {
+              frame: false,
+              skipTaskbar: true,
+              minimizable: false,
+              maximizable: false,
+              fullscreenable: false,
+              minWidth: 240,
+              minHeight: 160,
+            },
+          };
+        }
+        if (isWebAddress(url) || url.startsWith("mailto:")) {
+          void shell.openExternal(url);
+        }
+        return { action: "deny" };
+      });
+      window.webContents.on("did-create-window", (child, { frameName }) => {
+        if (!frameName.startsWith(POP_OUT)) {
+          return;
+        }
+        popOuts.set(frameName, child);
+        child.on("closed", () => popOuts.delete(frameName));
+      });
+    }
+    return {
+      pin: !(process.platform === "linux" && process.env.XDG_SESSION_TYPE === "wayland"),
+    };
+  }
+
+  async pinPopOut({ name, pinned }: { name: string; pinned: boolean }) {
+    popOuts.get(name)?.setAlwaysOnTop(pinned, "floating");
+  }
+
+  async showMain() {
+    this.show();
   }
 
   /** Show one notification. Clicking it brings the window back and hands the page `tag`. */
@@ -346,10 +409,12 @@ export class Desktop {
 
 const hasTray = () => process.platform === "win32" || process.platform === "linux";
 
-/** The app's own window, as opposed to the splash screen, which is a file, and
- *  the vendor pages it opens over itself. */
+/** The app's own window, as opposed to the splash screen, which is a file, the
+ *  vendor pages it opens over itself, and the widgets it pops out. */
 const isMainWindow = (window: InstanceType<typeof BrowserWindow>) =>
-  !window.getParentWindow() && !window.webContents.getURL().startsWith("file:");
+  !window.getParentWindow() &&
+  !window.webContents.getURL().startsWith("file:") &&
+  ![...popOuts.values()].includes(window);
 
 const isWebAddress = (address: string) => {
   try {

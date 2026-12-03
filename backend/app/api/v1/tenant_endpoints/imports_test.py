@@ -67,19 +67,32 @@ async def _second_initiative(session, a, **flags):
     return initiative
 
 
-async def test_envelope_import_roundtrips_project(client, acting_user, session):
-    """Export a project as its envelope, import it into another initiative:
-    its tasks and tags survive; the importer gets an owner grant; tags
-    match-or-create against the guild."""
+async def test_an_envelope_round_trips_a_project_its_files_and_a_calendar(
+    client, acting_user, session
+):
+    """Export a project, files of each type and a calendar as their envelopes
+    and import them into another initiative: a project's tasks and tags
+    survive, the importer gets an owner grant, and tags match-or-create
+    against the guild; each file's content model is restored (whiteboard
+    unwrapped from the Excalidraw file shape); a calendar keeps its events,
+    its changed occurrence and its attendees."""
+    from datetime import timedelta
+
     from sqlmodel import select
 
+    from app.core.file_types import FileType
+    from app.models.tenant.calendar import Calendar
+    from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
+    from app.models.tenant.file import File
     from app.models.tenant.project import Project
     from app.models.tenant.resource_grant import ResourceGrant
     from app.models.tenant.task import Task
+    from app.testing.factories import create_calendar
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
+    target = await _second_initiative(session, a)
     project = a.project
     project.name = "Party Lore"
     session.add(project)
@@ -91,7 +104,6 @@ async def test_envelope_import_roundtrips_project(client, acting_user, session):
     assert [tag["name"] for tag in envelope["tags"]] == ["Loot"]
     # A name listed again in another case is the same tag, attached once.
     envelope["tags"].append({**envelope["tags"][0], "name": "loot"})
-    target = await _second_initiative(session, a, tools={Tool.project: True})
     resp = await _import_envelope(client, a, envelope, target.id)
     assert resp.status_code == 201, resp.text
     assert resp.json()["result"]["matched"]["tags"] == 1
@@ -120,21 +132,6 @@ async def test_envelope_import_roundtrips_project(client, acting_user, session):
         )
     ).one()
     assert str(grant.level) in ("owner", "ResourceAccessLevel.owner")
-
-
-async def test_envelope_import_roundtrips_file_types(client, acting_user, session):
-    """Native, spreadsheet, smart link, and whiteboard envelopes import with
-    their content models restored (whiteboard unwrapped from the Excalidraw
-    file shape, spreadsheet re-normalized)."""
-    from sqlmodel import select
-
-    from app.core.file_types import FileType
-    from app.models.tenant.file import File
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    target = await _second_initiative(session, a)
 
     native = await create_file(
         session,
@@ -182,20 +179,6 @@ async def test_envelope_import_roundtrips_file_types(client, acting_user, sessio
     assert "type" not in by_name["Map"].content  # unwrapped, not the file shape
     assert by_name["Spec"].content == {"url": "https://example.com/spec"}
 
-
-async def test_envelope_import_roundtrips_calendar(client, acting_user, session):
-    from datetime import timedelta
-
-    from sqlmodel import select
-
-    from app.models.tenant.calendar import Calendar
-    from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
-    from app.testing.factories import create_calendar
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await switch_tools(session, a.initiative, {Tool.calendar: True})
     calendar = await create_calendar(session, a.initiative, a.user, name="Raid Nights")
     await assign_tag(
         session, calendar, await create_tag(session, a.guild, name="Raids"), commit=True
@@ -203,7 +186,9 @@ async def test_envelope_import_roundtrips_calendar(client, acting_user, session)
     zero = await create_calendar_event(
         session, calendar, a.user, title="Session Zero", recurrence="RRULE:FREQ=WEEKLY"
     )
-    await create_calendar_event(session, calendar, a.user, title="One-shot")
+    await create_calendar_event(
+        session, calendar, a.user, title="One-shot", attendees=[a.user]
+    )
     # Its second week, changed alone, comes across as its second week.
     second = zero.start_at + timedelta(weeks=1)
     await create_calendar_event(
@@ -222,7 +207,6 @@ async def test_envelope_import_roundtrips_calendar(client, acting_user, session)
     )
     assert envelope["type"] == "initiative-calendar"
 
-    target = await _second_initiative(session, a, tools={Tool.calendar: True})
     resp = await _import_envelope(client, a, envelope, target.id)
     assert resp.status_code == 201, resp.text
     created = resp.json()["result"]["created"]
@@ -250,16 +234,18 @@ async def test_envelope_import_roundtrips_calendar(client, acting_user, session)
         second,
         ["attendees", "properties", "tags", "title"],
     )
-    # The exporter was the only attendee-resolvable member; attendee rows for
-    # the creator resolve by email.
+    # The one-shot's attendee crosses by handle and lands on the member it
+    # names, who is in the initiative it was imported into.
     attendees = list(
         await session.exec(
-            select(CalendarEventAttendee).where(
+            select(
+                CalendarEventAttendee.calendar_event_id, CalendarEventAttendee.user_id
+            ).where(
                 CalendarEventAttendee.calendar_event_id.in_([e.id for e in imported])
             )
         )
     )
-    assert all(att.user_id == a.user.id for att in attendees)
+    assert attendees == [(by_title["One-shot"].id, a.user.id)]
 
 
 async def _tool_with_a_row(session, a, tool):
@@ -272,23 +258,13 @@ async def _tool_with_a_row(session, a, tool):
     return row, await create_child_entity(session, inside, row, a.user)
 
 
-@pytest.mark.parametrize(
-    "tool",
-    [
-        "project",
-        "calendar",
-        "wiki",
-        "dashboard",
-        "post",
-    ],
-)
 async def test_a_tools_tags_and_properties_survive_export_and_import(
-    client, acting_user, session, monkeypatch, tmp_path, tool
+    client, acting_user, session, monkeypatch, tmp_path
 ):
-    """The tool row's tag comes back on the row the import makes, and so do a
-    value on the tool row and one on a row inside it: matched by name into the
-    target initiative, and a person value placed on the member its handle
-    names."""
+    """For each tool, the tool row's tag comes back on the row the import
+    makes, and so do a value on the tool row and one on a row inside it:
+    matched by name into the target initiative, and a person value placed on
+    the member its handle names."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
@@ -310,31 +286,8 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
     owner = await create_property_definition(
         session, a.initiative, name="Owner", type=MetadataType.user_reference
     )
-    row, inner = await _tool_with_a_row(session, a, tool)
-    await assign_tag(session, row, await create_tag(session, a.guild, name="Flagship"))
-    await create_property_value(session, row, stage, value_text="Draft")
-    # A row inside the tool keeps its own tag too, where its kind takes tags.
-    inner_tagged = inner is not None and any(
-        spec.entity is type(inner) for spec in tags_service.TAG_LINKS.values()
-    )
-    if inner is not None:
-        await create_property_value(session, inner, owner, value_user_id=a.user.id)
-    if inner_tagged:
-        await assign_tag(
-            session, inner, await create_tag(session, a.guild, name="Inner")
-        )
-
-    exported = await client.get(
-        a.g(f"/exports/{tool}"),
-        headers=a.headers,
-        params={"ids": [row.id], "format": "json"},
-    )
-    assert exported.status_code == 200, exported.text
-    if exported.headers["content-type"] == "application/zip":
-        resp = await _import_archive(client, a, exported.content, target.id)
-    else:
-        resp = await _import_envelope(client, a, exported.json(), target.id)
-    assert resp.status_code == 201, resp.text
+    flagship = await create_tag(session, a.guild, name="Flagship")
+    inner_tag = await create_tag(session, a.guild, name="Inner")
 
     async def values(target_name, entity_id):
         return (
@@ -353,38 +306,68 @@ async def test_a_tools_tags_and_properties_survive_export_and_import(
             )
         ).all()
 
-    spec = PROPERTY_LINKS[tool]
-    restored = (
-        await session.exec(
-            select(spec.model).where(spec.model.initiative_id == target.id)
+    for tool in ("project", "calendar", "wiki", "dashboard", "post", "form"):
+        row, inner = await _tool_with_a_row(session, a, tool)
+        await assign_tag(session, row, flagship)
+        await create_property_value(session, row, stage, value_text="Draft")
+        # A row inside the tool keeps its own tag too, where its kind takes tags.
+        inner_tagged = inner is not None and any(
+            spec.entity is type(inner) for spec in tags_service.TAG_LINKS.values()
         )
-    ).one()
-    await tags_service.annotate_tags(session, [restored])
-    assert [tag.name for tag in annotated_tags(restored)] == ["Flagship"]
-    assert await values(tool, restored.id) == [("Stage", target.id, "Draft", None)]
-    if inner is not None:
-        inner_spec = link_for(inner)
-        restored_inner = (
+        if inner is not None:
+            await create_property_value(session, inner, owner, value_user_id=a.user.id)
+        if inner_tagged:
+            await assign_tag(session, inner, inner_tag)
+
+        exported = await client.get(
+            a.g(f"/exports/{tool}"),
+            headers=a.headers,
+            params={"ids": [row.id], "format": "json"},
+        )
+        assert exported.status_code == 200, (tool, exported.text)
+        if exported.headers["content-type"] == "application/zip":
+            resp = await _import_archive(client, a, exported.content, target.id)
+        else:
+            resp = await _import_envelope(client, a, exported.json(), target.id)
+        assert resp.status_code == 201, (tool, resp.text)
+
+        spec = PROPERTY_LINKS[tool]
+        restored = (
             await session.exec(
-                select(inner_spec.model).where(
-                    getattr(inner_spec.model, inner_spec.via) == restored.id
-                )
+                select(spec.model).where(spec.model.initiative_id == target.id)
             )
         ).one()
-        assert await values(inner_spec.target, restored_inner.id) == [
-            ("Owner", target.id, None, a.user.id)
-        ]
-        if inner_tagged:
-            await tags_service.annotate_tags(session, [restored_inner])
-            assert [tag.name for tag in annotated_tags(restored_inner)] == ["Inner"]
+        await tags_service.annotate_tags(session, [restored])
+        got = [tag.name for tag in annotated_tags(restored)]
+        assert got == ["Flagship"], (tool, got)
+        got = await values(tool, restored.id)
+        assert got == [("Stage", target.id, "Draft", None)], (tool, got)
+        if inner is not None:
+            inner_spec = link_for(inner)
+            restored_inner = (
+                await session.exec(
+                    select(inner_spec.model).where(
+                        getattr(inner_spec.model, inner_spec.via) == restored.id
+                    )
+                )
+            ).one()
+            got = await values(inner_spec.target, restored_inner.id)
+            assert got == [("Owner", target.id, None, a.user.id)], (tool, got)
+            if inner_tagged:
+                await tags_service.annotate_tags(session, [restored_inner])
+                got = [tag.name for tag in annotated_tags(restored_inner)]
+                assert got == ["Inner"], (tool, got)
 
 
-async def test_a_renamed_property_is_one_definition_for_every_row(
+async def test_a_property_is_renamed_once_and_never_shares_a_definition(
     client, acting_user, session
 ):
     """A property whose name the target already uses for another type is
     renamed once, every imported row naming it shares that one, and importing
-    again lands on it rather than renaming it again."""
+    again lands on it rather than renaming it again. A ``Priority`` renamed
+    onto the target's own ``Priority_select`` leaves the envelope's
+    ``Priority_select`` a definition of its own, so a task keeps both
+    values."""
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
@@ -393,6 +376,7 @@ async def test_a_renamed_property_is_one_definition_for_every_row(
         MetadataType,
         MetadataValue,
     )
+    from app.models.tenant.task import Task
     from app.testing.factories import (
         create_property_definition,
         create_property_value,
@@ -441,11 +425,52 @@ async def test_a_renamed_property_is_one_definition_for_every_row(
     ).all()
     assert sorted(definitions) == ["Status", "Status_text"]
 
+    high = [{"value": "high", "label": "High"}]
+    await create_property_definition(
+        session, a.initiative, name="Priority", type=MetadataType.number
+    )
+    await create_property_definition(
+        session,
+        a.initiative,
+        name="Priority_select",
+        type=MetadataType.select,
+        options=high,
+    )
+    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
+    envelope["tasks"][0]["comments"] = []
+    envelope["property_definitions"] = [
+        {"name": name, "type": "select", "position": 0, "options": high}
+        for name in ("Priority", "Priority_select")
+    ]
+    envelope["tasks"][0]["properties"] = [
+        {"property_name": name, "property_type": "select", "value_text": "high"}
+        for name in ("Priority", "Priority_select")
+    ]
 
-async def test_envelope_import_authorization_gates(client, acting_user, session):
-    """Unknown type 400; bad version 400; a link that isn't http(s) 400; tool
-    switch off 400; a member without the create permission 403; an
-    unreachable initiative 404."""
+    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert resp.status_code == 201, resp.text
+
+    session.expunge_all()
+    task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
+    names = (
+        await session.exec(
+            select(MetadataDefinition.name)
+            .join(MetadataValue)
+            .where(
+                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+            )
+        )
+    ).all()
+    assert sorted(names) == ["Priority_select", "Priority_select_select"]
+
+
+async def test_envelope_import_refusals_byte_bound_and_job_cap(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """Unknown type 400; bad version 400; a link that isn't http(s) 400; a
+    member without the create permission 403; an unreachable initiative 404;
+    over the byte bound 413 before the body is read; tool switch off 400; and
+    a queued job holds the importer's cap until it is cancelled."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -480,17 +505,6 @@ async def test_envelope_import_authorization_gates(client, acting_user, session)
     assert not_a_link.status_code == 400
     assert not_a_link.json()["detail"] == "FILE_SMART_LINK_URL_INVALID"
 
-    wiki_envelope = {
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "name": "Q",
-        "pages": [],
-    }
-    await switch_tools(session, a.initiative, {Tool.wiki: False})
-    disabled = await _import_envelope(client, a, wiki_envelope, a.initiative.id)
-    assert disabled.status_code == 400
-    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
-
     # A plain member-role actor lacks create_files (defaults False).
     b = await acting_user(
         guild_role=CommunityRole.member,
@@ -509,190 +523,10 @@ async def test_envelope_import_authorization_gates(client, acting_user, session)
     assert hidden.status_code == 404
     assert hidden.json()["detail"] == "IMPORT_INVALID_PARAMS"
 
-
-async def test_large_envelope_becomes_job_and_worker_applies_it(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Above the inline threshold the payload is staged (the row holds no
-    content) and the worker applies it as the creator, persists the result,
-    deletes the payload, and notifies."""
-    from sqlmodel import select
-
-    from app.models.platform.notification import Notification, NotificationType
-    from app.models.tenant.wiki import Wiki
-
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    envelope = {
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "name": "Big Lore",
-        "pages": [
-            {"title": f"Page {i}", "slug": f"page-{i}", "position": i} for i in range(3)
-        ],
-    }
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert resp.status_code == 202, resp.text
-    body = resp.json()
-    job_id = body["id"]
-    assert body["status"] == DataJobStatus.queued.value
-    assert body["params"] == {"initiative_id": a.initiative.id}
-    # The row holds options only — the envelope content is staged in storage,
-    # and the storage key itself is not exposed through the API.
-    assert "Page 0" not in json.dumps(body)
-    assert "file_ref" not in body
-
-    await _run_import_worker(monkeypatch, role_session)
-
-    status_resp = await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)
-    job = status_resp.json()
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-    assert job["result"]["created"]["wikis"] == 1
-    assert job["result"]["created"]["pages"] == 3
-
-    # The staged payload was deleted on the terminal transition.
-    from app.testing import route_session_to_guild
-
-    await route_session_to_guild(session, a.guild.id)
-    row = await session.get(DataJob, job_id)
-    assert row is not None and row.file_ref is None
-
-    imported = (await session.exec(select(Wiki).where(Wiki.name == "Big Lore"))).one()
-    assert imported.created_by == a.user.id  # applied AS the creator
-
-    await drain_notices()
-    notifications = list(
-        await session.exec(
-            select(Notification).where(Notification.user_id == a.user.id)
-        )
-    )
-    ready = [n for n in notifications if n.type == NotificationType.import_ready]
-    assert len(ready) == 1
-    assert ready[0].data["import_job_id"] == job_id
-
-
-async def test_worker_fails_closed_on_revoked_permission(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Create permission revoked between enqueue and apply → the job fails
-    with IMPORT_PERMISSION_REQUIRED and nothing is created."""
-    from sqlalchemy import delete as sa_delete
-    from sqlmodel import select
-
-    from app.models.tenant.initiative import InitiativeMember
-    from app.models.tenant.wiki import Wiki
-
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    envelope = {
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "name": "Doomed Lore",
-        "pages": [],
-    }
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert resp.status_code == 202
-    job_id = resp.json()["id"]
-
-    await session.exec(
-        sa_delete(InitiativeMember).where(
-            InitiativeMember.initiative_id == a.initiative.id,
-            InitiativeMember.user_id == a.user.id,
-        )
-    )
-    await session.commit()
-
-    await _run_import_worker(monkeypatch, role_session)
-
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.failed.value
-    # RLS hides the initiative from a non-member (404-shaped), or the
-    # permission check refuses — both fail closed.
-    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "IMPORT_INVALID_PARAMS")
-    assert (
-        await session.exec(select(Wiki).where(Wiki.name == "Doomed Lore"))
-    ).one_or_none() is None
-
-
-async def test_stale_running_import_fails_closed_not_reapplied(
-    acting_user, session, monkeypatch, role_session
-):
-    """A running row older than the stale threshold is FAILED, never re-run
-    (an interrupted apply may have committed rows already)."""
-    from datetime import datetime, timedelta
-
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    stale_time = datetime.now(UTC) - timedelta(minutes=30)
-    job = await create_import_job(
-        session,
-        a.guild,
-        a.user,
-        source="initiative-wiki",
-        params={"initiative_id": a.initiative.id},
-        file_ref="imports/gone.json",
-        status=DataJobStatus.running,
-        created_at=stale_time,
-        updated_at=stale_time,
-    )
-
-    await _run_import_worker(monkeypatch, role_session)
-
-    await session.refresh(job)
-    assert job.status == DataJobStatus.failed
-    assert job.error == "IMPORT_INTERRUPTED"
-
-
-async def test_import_job_cap_and_cancel(client, acting_user, session, monkeypatch):
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_ACTIVE_JOBS_PER_USER", 1)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    envelope = {
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "name": "Q",
-        "pages": [],
-    }
-    first = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert first.status_code == 202
-    second = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert second.status_code == 429
-    assert second.json()["detail"] == "IMPORT_JOB_LIMIT_REACHED"
-
-    job_id = first.json()["id"]
-    cancelled = await client.delete(a.g(f"/imports/jobs/{job_id}"), headers=a.headers)
-    assert cancelled.status_code == 200
-    assert cancelled.json()["status"] == DataJobStatus.cancelled.value
-
-    # Cancelling freed the cap slot.
-    third = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert third.status_code == 202
-
-    # A terminal job is not cancellable.
-    not_again = await client.delete(a.g(f"/imports/jobs/{job_id}"), headers=a.headers)
-    assert not_again.status_code == 409
-
-
-async def test_envelope_byte_bound_enforced_before_body_is_read(
-    client: AsyncClient, acting_user, session, monkeypatch
-):
-    """The byte bound lives in ASGI middleware, not the handler: an honest
-    Content-Length is refused before any body is read, and a chunked
-    (length-less) stream is cut off as soon as it exceeds the limit — the
-    server never buffers more than the cap."""
+    # The byte bound lives in ASGI middleware, not the handler: an honest
+    # Content-Length is refused before any body is read, and a chunked
+    # (length-less) stream is cut off as soon as it exceeds the limit.
     monkeypatch.setattr(import_limits, "IMPORT_MAX_ENVELOPE_BYTES", 1024)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
     big_body = json.dumps(
         {
             "initiative_id": a.initiative.id,
@@ -730,18 +564,221 @@ async def test_envelope_byte_bound_enforced_before_body_is_read(
     assert chunked.json()["detail"] == "IMPORT_TOO_LARGE"
 
     # An under-cap request still works — the bound didn't break the route.
-    ok = await _import_envelope(
-        client,
-        a,
-        {
-            "type": "initiative-wiki",
-            "schema_version": 1,
-            "name": "Q",
-            "pages": [],
-        },
-        a.initiative.id,
-    )
+    envelope = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Q",
+        "pages": [],
+    }
+    ok = await _import_envelope(client, a, envelope, a.initiative.id)
     assert ok.status_code == 201
+
+    await switch_tools(session, a.initiative, {Tool.wiki: False})
+    disabled = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert disabled.status_code == 400
+    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
+    await switch_tools(session, a.initiative, {Tool.wiki: True})
+
+    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
+    monkeypatch.setattr(import_limits, "IMPORT_MAX_ACTIVE_JOBS_PER_USER", 1)
+    first = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert first.status_code == 202
+    second = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert second.status_code == 429
+    assert second.json()["detail"] == "IMPORT_JOB_LIMIT_REACHED"
+
+    job_id = first.json()["id"]
+    cancelled = await client.delete(a.g(f"/imports/jobs/{job_id}"), headers=a.headers)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == DataJobStatus.cancelled.value
+
+    # Cancelling freed the cap slot.
+    third = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert third.status_code == 202
+
+    # A terminal job is not cancellable.
+    not_again = await client.delete(a.g(f"/imports/jobs/{job_id}"), headers=a.headers)
+    assert not_again.status_code == 409
+
+
+async def test_a_large_envelope_is_a_job_applied_as_its_creator_or_not_at_all(
+    client, acting_user, session, monkeypatch, role_session
+):
+    """Above the inline threshold the payload is staged (the row holds no
+    content) and the worker applies it as the creator, persists the result,
+    deletes the payload, and notifies. With the create permission revoked
+    between enqueue and apply, the job fails and nothing is created."""
+    from sqlalchemy import delete as sa_delete
+    from sqlmodel import select
+
+    from app.models.platform.notification import Notification, NotificationType
+    from app.models.tenant.initiative import InitiativeMember
+    from app.models.tenant.wiki import Wiki
+
+    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    envelope = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Big Lore",
+        "pages": [
+            {"title": f"Page {i}", "slug": f"page-{i}", "position": i} for i in range(3)
+        ],
+    }
+    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    job_id = body["id"]
+    assert body["status"] == DataJobStatus.queued.value
+    assert body["params"] == {"initiative_id": a.initiative.id}
+    # The row holds options only — the envelope content is staged in storage,
+    # and the storage key itself is not exposed through the API.
+    assert "Page 0" not in json.dumps(body)
+    assert "file_ref" not in body
+
+    await _run_import_worker(monkeypatch, role_session)
+
+    status_resp = await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)
+    job = status_resp.json()
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+    assert job["result"]["created"]["wikis"] == 1
+    assert job["result"]["created"]["pages"] == 3
+
+    # The staged payload was deleted on the terminal transition.
+    await route_session_to_guild(session, a.guild.id)
+    row = await session.get(DataJob, job_id)
+    assert row is not None and row.file_ref is None
+
+    imported = (await session.exec(select(Wiki).where(Wiki.name == "Big Lore"))).one()
+    assert imported.created_by == a.user.id  # applied AS the creator
+
+    await drain_notices()
+    notifications = list(
+        await session.exec(
+            select(Notification).where(Notification.user_id == a.user.id)
+        )
+    )
+    ready = [n for n in notifications if n.type == NotificationType.import_ready]
+    assert len(ready) == 1
+    assert ready[0].data["import_job_id"] == job_id
+
+    envelope = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Doomed Lore",
+        "pages": [],
+    }
+    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert resp.status_code == 202
+    job_id = resp.json()["id"]
+
+    await session.exec(
+        sa_delete(InitiativeMember).where(
+            InitiativeMember.initiative_id == a.initiative.id,
+            InitiativeMember.user_id == a.user.id,
+        )
+    )
+    await session.commit()
+
+    await _run_import_worker(monkeypatch, role_session)
+
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.failed.value
+    # RLS hides the initiative from a non-member (404-shaped), or the
+    # permission check refuses — both fail closed.
+    assert job["error"] in ("IMPORT_PERMISSION_REQUIRED", "IMPORT_INVALID_PARAMS")
+    assert (
+        await session.exec(select(Wiki).where(Wiki.name == "Doomed Lore"))
+    ).one_or_none() is None
+
+
+async def test_the_sweep_fails_a_stale_apply_and_requeues_a_stale_fetch(
+    acting_user, session, monkeypatch
+):
+    """A crashed apply is failed, never re-run: it may have committed rows
+    already, so re-running it would duplicate them. A crashed fetch goes back
+    in the queue: it has written nothing but a payload in storage, which is
+    thrown away so the fetch can start over. A row that looks stale but
+    belongs to a job this process is running is not touched."""
+    import asyncio
+    from datetime import datetime, timedelta
+
+    from sqlmodel import select
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    stale_time = datetime.now(UTC) - timedelta(minutes=30)
+    interrupted = await create_import_job(
+        session,
+        a.guild,
+        a.user,
+        source="initiative-wiki",
+        params={"initiative_id": a.initiative.id},
+        file_ref="imports/gone.json",
+        status=DataJobStatus.running,
+        created_at=stale_time,
+        updated_at=stale_time,
+    )
+    fetch = await create_import_job(
+        session,
+        a.guild,
+        a.user,
+        source="atlassian",
+        params={"initiative_id": a.initiative.id},
+        file_ref="imports/half-written.json",
+        status=DataJobStatus.fetching,
+    )
+    # updated_at is stamped on write, so age it afterwards.
+    await session.exec(
+        DataJob.__table__.update()
+        .where(DataJob.__table__.c.id == fetch.id)
+        .values(updated_at=datetime.now(UTC) - timedelta(hours=3))
+    )
+    await session.commit()
+    own = await create_import_job(
+        session,
+        a.guild,
+        a.user,
+        source="initiative-wiki",
+        params={"initiative_id": a.initiative.id},
+        file_ref="imports/elsewhere.json",
+        status=DataJobStatus.running,
+        created_at=stale_time,
+        updated_at=stale_time,
+    )
+    ids = (interrupted.id, fetch.id, own.id)
+
+    alive = asyncio.create_task(asyncio.sleep(3600))
+    monkeypatch.setitem(
+        import_worker.jobs.running, (a.guild.id, own.id), ("apply", alive)
+    )
+    try:
+        await import_worker.jobs.dispatch()
+    finally:
+        alive.cancel()
+
+    session.expunge_all()
+    interrupted, fetch, own = [
+        (await session.exec(select(DataJob).where(DataJob.id == job_id))).one()
+        for job_id in ids
+    ]
+    assert (interrupted.status, interrupted.error) == (
+        DataJobStatus.failed,
+        "IMPORT_INTERRUPTED",
+    )
+    # It left ``fetching`` and its half-written payload is gone, so the fetch
+    # can start clean. It is NOT the apply path's fail-closed outcome, which
+    # is the distinction this rule exists to make.
+    assert fetch.status is not DataJobStatus.fetching
+    assert fetch.error != "IMPORT_INTERRUPTED"
+    assert fetch.file_ref != "imports/half-written.json"
+    assert (
+        get_guild_storage(a.guild.id).open_readable("imports/half-written.json") is None
+    )
+    assert own.status == DataJobStatus.running
 
 
 # ---------------------------------------------------------------------------
@@ -878,18 +915,27 @@ async def _run_import_worker(monkeypatch, role_session):
     await import_worker.jobs.process()
 
 
-async def test_backup_import_end_to_end_with_assets(
+async def test_a_backup_is_restored_entry_by_entry(
     client, acting_user, session, monkeypatch, role_session
 ):
     """Upload → plan → confirm → worker apply: a new initiative appears with
     the manifest's tool switches and the importer as manager; entries apply
     through the per-type importers; the uploaded file's blob is restored
-    (deduped here — same guild, key already exists) and quota-checked."""
+    (deduped here — same guild, key already exists). A tool the confirm
+    leaves out is skipped, a counter group from before the plug-in is
+    reported as not restored, a file filed in a wiki is filed there again,
+    and each entry applied refreshes the job's row."""
     from sqlmodel import select
 
+    from app.core.relationships import RelationshipType
+    from app.core.search import SearchEntityType
     from app.models.tenant.file import File
     from app.models.tenant.initiative import Initiative, InitiativeMember
-    from app.models.tenant.wiki import Wiki
+    from app.models.tenant.wiki import Wiki, WikiPage
+    from app.services.import_engine import atlassian
+    from app.services.tenant import relationships as relationships_service
+    from app.services.tenant.relationships import Endpoint
+    from app.services.tenant.wikis import file_parent
     from app.testing.factories import create_upload
 
     a = await acting_user(
@@ -995,129 +1041,10 @@ async def test_backup_import_end_to_end_with_assets(
     assert version.original_filename == "Handout.pdf"
     assert version.file_content_type == "application/pdf"
 
-
-async def test_backup_belongs_to_the_seat(client, acting_user, session):
-    """Restoring a community's backup sits with the seat that exports one —
-    an ordinary admin is refused, as a member is."""
-    seat = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
-    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
-    zip_bytes = _make_backup_zip(_minimal_manifest())
-    for caller in (admin, member):
-        denied = await _upload_backup(client, caller, zip_bytes)
-        assert denied.status_code == 403, caller.membership.role
-        assert denied.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
-
-
-async def test_backup_rejects_invalid_and_bomb_zips(
-    client, acting_user, session, monkeypatch
-):
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    garbage = await _upload_backup(client, a, b"not a zip at all")
-    assert garbage.status_code == 400
-    assert garbage.json()["detail"] == "IMPORT_ZIP_INVALID"
-
-    traversal = _make_backup_zip(_minimal_manifest(), {"../escape.txt": b"x"})
-    escaped = await _upload_backup(client, a, traversal)
-    assert escaped.status_code == 400
-    assert escaped.json()["detail"] == "IMPORT_ZIP_INVALID"
-
-    # A backup is held to the bundle bounds.
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_BUNDLE_MEMBERS", 1)
-    entry, envelope = _wiki_entry()
-    bomb = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
-        {entry["path"]: json.dumps(envelope).encode()},
-    )
-    too_many = await _upload_backup(client, a, bomb)
-    assert too_many.status_code == 400
-    assert too_many.json()["detail"] == "IMPORT_TOO_LARGE"
-
-    monkeypatch.undo()
-    future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
-    unsupported = await _upload_backup(client, a, future)
-    assert unsupported.status_code == 400
-    assert unsupported.json()["detail"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
-
-
-async def test_backup_rejects_asset_key_with_path_components(
-    client, acting_user, session
-):
-    """An asset storage_key is both the uploads-row identity and the storage
-    write target; the backends key by basename. A backup whose key, or a file
-    entry's asset, carries path components is rejected whole at upload,
-    leaving an existing blob of the same basename untouched and creating no
-    second uploads row."""
-    from sqlmodel import select
-
-    from app.models.tenant.upload import Upload
-    from app.testing import route_session_to_guild
-    from app.testing.factories import create_upload
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    original = b"%PDF-original"
-    get_guild_storage(a.guild.id).write(
-        "keep.pdf", original, content_type="application/pdf"
-    )
-    await create_upload(
-        session,
-        a.guild,
-        a.user,
-        filename="keep.pdf",
-        size_bytes=len(original),
-        content_type="application/pdf",
-    )
-
-    manifest = _minimal_manifest(
-        assets=[
-            {
-                "path": "assets/nested/keep.pdf",
-                "storage_key": "nested/keep.pdf",
-                "original_filename": "keep.pdf",
-                "content_type": "application/pdf",
-                "size_bytes": len(original),
-                "referenced_by": [],
-            }
-        ],
-    )
-    zip_bytes = _make_backup_zip(
-        manifest, {"assets/nested/keep.pdf": b"REPLACED-BYTES"}
-    )
-    resp = await _upload_backup(client, a, zip_bytes)
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
-    # A file entry naming its asset with path components is refused the same.
-    nested_entry = _make_backup_zip(
-        _minimal_manifest(entries=[_file_entry("nested/keep.pdf")]),
-        {"assets/nested/keep.pdf": b"REPLACED-BYTES"},
-    )
-    resp = await _upload_backup(client, a, nested_entry)
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
-
-    blob = get_guild_storage(a.guild.id).open_readable("keep.pdf")
-    assert blob is not None and blob.path.read_bytes() == original
-    await route_session_to_guild(session, a.guild.id)
-    rows = (await session.exec(select(Upload))).all()
-    assert [u.filename for u in rows] == ["keep.pdf"]
-
-
-async def test_backup_confirm_include_map_skips_tools(
-    client, acting_user, session, monkeypatch, role_session
-):
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
+    # The confirm's include map leaves a tool out.
     entry, envelope = _wiki_entry()
     zip_bytes = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
+        _minimal_manifest(entries=[entry], name="Skipped"),
         {entry["path"]: json.dumps(envelope).encode()},
     )
     resp = await _upload_backup(client, a, zip_bytes)
@@ -1135,16 +1062,9 @@ async def test_backup_confirm_include_map_skips_tools(
     assert job["result"]["per_tool"]["wiki"]["skipped"] == 1
     assert job["result"]["per_tool"]["wiki"]["created"] == 0
 
-
-async def test_a_counter_group_from_before_the_plug_in_is_skipped_and_said(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A backup made while Counters was built in holds counter groups no
-    importer reads now. The rest is restored, and each group is reported as
-    not restored, saying why."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
+    # A backup made while Counters was built in holds counter groups no
+    # importer reads now. The rest is restored, and each group is reported as
+    # not restored, saying why.
     wiki, wiki_envelope = _wiki_entry()
     group = {
         **wiki,
@@ -1154,7 +1074,7 @@ async def test_a_counter_group_from_before_the_plug_in_is_skipped_and_said(
         "title": "Scores",
     }
     zip_bytes = _make_backup_zip(
-        _minimal_manifest(entries=[wiki, group]),
+        _minimal_manifest(entries=[wiki, group], name="Counted"),
         {
             wiki["path"]: json.dumps(wiki_envelope).encode(),
             group["path"]: json.dumps(
@@ -1176,161 +1096,269 @@ async def test_a_counter_group_from_before_the_plug_in_is_skipped_and_said(
     assert entries["Scores"]["status"] == "skipped"
     assert entries["Scores"]["error"] == "IMPORT_COUNTERS_NOT_RESTORED"
 
+    # An uploaded file that sat in a wiki still sits in it after a restore,
+    # under the page it was filed under. The edge names two rows whose ids
+    # the archive cannot carry, so it crosses as ``attach_to`` on the file's
+    # entry and is written once the deferred pass runs — which is why the
+    # file entry can come first.
+    payload = b"%PDF-field-notes"
+    get_guild_storage(a.guild.id).write(
+        "field-notes.pdf", payload, content_type="application/pdf"
+    )
+    await create_upload(
+        session,
+        a.guild,
+        a.user,
+        filename="field-notes.pdf",
+        size_bytes=len(payload),
+        content_type="application/pdf",
+    )
 
-async def test_an_archive_from_before_the_floor_is_refused(client, acting_user):
-    """An archive from before 0.78 names tools, kinds and references as they
-    were then, so it is refused rather than half restored."""
-    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-    old = _make_backup_zip({**_minimal_manifest(), "app_version": "0.77.1"})
-    refused = await _upload_backup(client, a, old)
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "IMPORT_ARCHIVE_TOO_OLD"
+    wiki_path = "initiatives/1-restored/wikis/7-handbook.initiative-wiki.json"
+    wiki_envelope = {
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "name": "Handbook",
+        "pages": [{"title": "Rules", "slug": "rules", "content": {}}],
+    }
+    wiki_entry = {
+        "path": wiki_path,
+        "tool": "wiki",
+        "type": "initiative-wiki",
+        "schema_version": 1,
+        "entity_id": 7,
+        "title": "Handbook",
+        "initiative_id": 1,
+        "tags": [],
+        "properties": [],
+        "asset": None,
+    }
+    file_entry = {
+        **_file_entry("field-notes.pdf", entity_id=3, title="Field notes"),
+        "attach_to": {"kind": "wiki", "ref": wiki_path, "page": "rules"},
+    }
+    manifest = _minimal_manifest(entries=[file_entry, wiki_entry], name="Filed")
+    manifest["initiatives"][0]["tools"]["wiki"] = "included"
+    zip_bytes = _make_backup_zip(
+        manifest,
+        {
+            wiki_path: json.dumps(wiki_envelope).encode(),
+            "assets/field-notes.pdf": payload,
+        },
+    )
+
+    resp = await _upload_backup(client, a, zip_bytes)
+    assert resp.status_code == 201, resp.text
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200
+    await _run_import_worker(monkeypatch, role_session)
+
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+    assert job["result"]["links_created"] == 1
+
+    restored = (
+        await session.exec(select(Initiative).where(Initiative.name == "Filed"))
+    ).one()
+    wiki = (
+        await session.exec(select(Wiki).where(Wiki.initiative_id == restored.id))
+    ).one()
+    file = (
+        await session.exec(
+            select(File).where(
+                File.initiative_id == restored.id,
+                File.current_version_id.is_not(None),
+            )
+        )
+    ).one()
+    assert await relationships_service.related_ids(
+        session,
+        Endpoint(kind=SearchEntityType.file, id=file.id),
+        relationship_type=RelationshipType.part_of,
+        other_kind=SearchEntityType.wiki,
+    ) == [wiki.id]
+    rules = (
+        await session.exec(select(WikiPage).where(WikiPage.wiki_id == wiki.id))
+    ).one()
+    assert file_parent(wiki, file.id) == rules.id
+
+    # Each entry applied refreshes the job's row, so a long apply is never
+    # taken for a crashed one by the stale sweep.
+    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
+    beats: list[int] = []
+    real_throttled = import_worker.throttled
+
+    def counting(beat):
+        async def counted():
+            beats.append(1)
+            await beat()
+
+        return real_throttled(counted)
+
+    monkeypatch.setattr(import_worker, "throttled", counting)
+    entry, envelope = _wiki_entry()
+    zip_bytes = _make_backup_zip(
+        _minimal_manifest(entries=[entry], name="Touched"),
+        {entry["path"]: json.dumps(envelope).encode()},
+    )
+
+    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
+
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+    assert beats
 
 
-async def test_restored_collections_keep_their_own_files_and_cover(
-    client, acting_user, session, monkeypatch, role_session
+async def test_only_a_sound_backup_from_the_seat_is_staged(
+    client, acting_user, session, monkeypatch
 ):
-    """A backup carries each collection by the id it had, so two of one name
-    come back as two, each with its own files, description, cover, metadata,
-    its values and the layouts that place it."""
-    from decimal import Decimal
-
+    """Only the seat uploads a backup, whole or in pieces; an admin or a
+    member gets 403. A zip that is invalid, leaves its folder, breaks the
+    bundle bounds, has an unsupported schema or release, or names an asset
+    with path components gets 400 at upload, and nothing is staged or
+    overwritten. An import sent in pieces may be as large as a bundle."""
     from sqlmodel import select
 
-    from app.models.tenant.collection import Collection, CollectionFile
-    from app.models.tenant.file import File
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
-    from app.models.tenant.tool_layout import ToolLayout
-    from app.services.tenant import collections as collections_service
-    from app.testing import (
-        create_collection,
-        create_property_definition,
-        create_property_value,
-    )
+    from app.models.tenant.upload import Upload
+    from app.testing.factories import create_upload
+    from app.testing.resumable import TUS, upload_metadata
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
-    sunset = await create_file(session, a.initiative, a.user, name="Sunset")
-    dunes = await create_file(session, a.initiative, a.user, name="Dunes")
-    shop = await create_collection(
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    zip_bytes = _make_backup_zip(_minimal_manifest())
+    for caller in (admin, member):
+        denied = await _upload_backup(client, caller, zip_bytes)
+        assert denied.status_code == 403, caller.membership.role
+        assert denied.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
+
+    refused = await client.post(
+        admin.g("/resumable-uploads"),
+        headers={
+            **admin.headers,
+            **TUS,
+            "Upload-Length": "10",
+            "Upload-Metadata": upload_metadata(purpose="backup", filename="b.zip"),
+        },
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
+
+    garbage = await _upload_backup(client, a, b"not a zip at all")
+    assert garbage.status_code == 400
+    assert garbage.json()["detail"] == "IMPORT_ZIP_INVALID"
+
+    traversal = _make_backup_zip(_minimal_manifest(), {"../escape.txt": b"x"})
+    escaped = await _upload_backup(client, a, traversal)
+    assert escaped.status_code == 400
+    assert escaped.json()["detail"] == "IMPORT_ZIP_INVALID"
+
+    # A backup is held to the bundle bounds.
+    with monkeypatch.context() as bounded:
+        bounded.setattr(import_limits, "IMPORT_MAX_BUNDLE_MEMBERS", 1)
+        entry, envelope = _wiki_entry()
+        bomb = _make_backup_zip(
+            _minimal_manifest(entries=[entry]),
+            {entry["path"]: json.dumps(envelope).encode()},
+        )
+        too_many = await _upload_backup(client, a, bomb)
+    assert too_many.status_code == 400
+    assert too_many.json()["detail"] == "IMPORT_TOO_LARGE"
+
+    future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
+    unsupported = await _upload_backup(client, a, future)
+    assert unsupported.status_code == 400
+    assert unsupported.json()["detail"] == "IMPORT_SCHEMA_VERSION_UNSUPPORTED"
+
+    # An archive from before 0.78 names tools, kinds and references as they
+    # were then, so it is refused rather than half restored.
+    old = _make_backup_zip({**_minimal_manifest(), "app_version": "0.77.1"})
+    too_old = await _upload_backup(client, a, old)
+    assert too_old.status_code == 400
+    assert too_old.json()["detail"] == "IMPORT_ARCHIVE_TOO_OLD"
+
+    # An asset storage_key is both the uploads-row identity and the storage
+    # write target, and the backends key by basename. One carrying path
+    # components is refused whole, leaving an existing blob of the same
+    # basename untouched and creating no second uploads row.
+    original = b"%PDF-original"
+    get_guild_storage(a.guild.id).write(
+        "keep.pdf", original, content_type="application/pdf"
+    )
+    await create_upload(
         session,
-        a.initiative,
+        a.guild,
         a.user,
-        files=[sunset, dunes],
-        name="Photos",
-        description="Studio shots",
-        cover_file_id=sunset.id,
-        shape="catalog",
+        filename="keep.pdf",
+        size_bytes=len(original),
+        content_type="application/pdf",
     )
-    price, _rating = (await collections_service.metadata_of(session, [shop.id]))[
-        shop.id
-    ]
-    await create_property_value(session, sunset, price, value_number=Decimal("12.50"))
-    # Its table shows one of the initiative's properties too.
-    shelf = await create_property_definition(session, a.initiative, name="Shelf")
-    table = (
-        await session.exec(
-            select(ToolLayout).where(
-                ToolLayout.tool == "collection",
-                ToolLayout.tool_id == shop.id,
-                ToolLayout.kind == "table",
-            )
-        )
-    ).one()
-    table.definition = {
-        **table.definition,
-        "columns": [*table.definition["columns"], f"property:{shelf.id}"],
-    }
-    session.add(table)
-    await session.commit()
-    await create_collection(session, a.initiative, a.user, files=[dunes], name="Photos")
-
-    restored_id = await _restore_referencing_backup(
-        client, a, monkeypatch, role_session, elsewhere=False
+    manifest = _minimal_manifest(
+        assets=[
+            {
+                "path": "assets/nested/keep.pdf",
+                "storage_key": "nested/keep.pdf",
+                "original_filename": "keep.pdf",
+                "content_type": "application/pdf",
+                "size_bytes": len(original),
+                "referenced_by": [],
+            }
+        ],
     )
-
+    nested_key = _make_backup_zip(
+        manifest, {"assets/nested/keep.pdf": b"REPLACED-BYTES"}
+    )
+    resp = await _upload_backup(client, a, nested_key)
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
+    # A file entry naming its asset with path components is refused the same.
+    nested_entry = _make_backup_zip(
+        _minimal_manifest(entries=[_file_entry("nested/keep.pdf")]),
+        {"assets/nested/keep.pdf": b"REPLACED-BYTES"},
+    )
+    resp = await _upload_backup(client, a, nested_entry)
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "IMPORT_ZIP_INVALID"
+    blob = get_guild_storage(a.guild.id).open_readable("keep.pdf")
+    assert blob is not None and blob.path.read_bytes() == original
     await route_session_to_guild(session, a.guild.id)
-    names = {
-        file.id: file.name
-        for file in (
-            await session.exec(select(File).where(File.initiative_id == restored_id))
-        ).all()
-    }
-    collections = (
-        await session.exec(
-            select(Collection)
-            .where(Collection.initiative_id == restored_id)
-            .order_by(Collection.id)
+    rows = (await session.exec(select(Upload))).all()
+    assert [u.filename for u in rows] == ["keep.pdf"]
+
+    async def create(purpose: str, length: int) -> int:
+        response = await client.post(
+            a.g("/resumable-uploads"),
+            headers={
+                **a.headers,
+                **TUS,
+                "Upload-Length": str(length),
+                "Upload-Metadata": upload_metadata(
+                    purpose=purpose,
+                    filename="import.zip",
+                    initiative_id=str(a.initiative.id),
+                ),
+            },
         )
-    ).all()
-    held = (
-        await session.exec(
-            select(CollectionFile.collection_id, CollectionFile.file_id).where(
-                CollectionFile.initiative_id == restored_id
-            )
-        )
-    ).all()
-    assert [
-        (
-            c.name,
-            c.description,
-            names.get(c.cover_file_id or 0),
-            sorted(names[f] for cid, f in held if cid == c.id),
-        )
-        for c in collections
-    ] == [
-        ("Photos", "Studio shots", "Sunset", ["Dunes", "Sunset"]),
-        ("Photos", None, None, ["Dunes"]),
-    ]
-    values = (
-        await session.exec(
-            select(
-                MetadataDefinition.name,
-                MetadataDefinition.currency,
-                MetadataValue.entity_id,
-                MetadataValue.value_number,
-            )
-            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
-            .where(MetadataDefinition.collection_id == collections[0].id)
-        )
-    ).all()
-    assert [(n, c, names[f], v) for n, c, f, v in values] == [
-        ("Price", "USD", "Sunset", Decimal("12.50"))
-    ]
-    # Its layouts come back naming its own metadata there.
-    restored = {
-        defn.name: defn.id
-        for defn in (
-            await collections_service.metadata_of(session, [collections[0].id])
-        )[collections[0].id]
-    }
-    tables = (
-        await session.exec(
-            select(ToolLayout.definition).where(
-                ToolLayout.tool == "collection",
-                ToolLayout.tool_id == collections[0].id,
-                ToolLayout.kind == "table",
-            )
-        )
-    ).all()
-    restored_shelf = (
-        await session.exec(
-            select(MetadataDefinition.id).where(
-                MetadataDefinition.of_initiative(restored_id),
-                MetadataDefinition.name == "Shelf",
-            )
-        )
-    ).one()
-    assert [table["columns"] for table in tables] == [
-        [
-            "name",
-            f"property:{restored['Price']}",
-            f"property:{restored['Rating']}",
-            "added",
-            f"property:{restored_shelf}",
-        ]
-    ]
+        return response.status_code
+
+    for purpose in ("backup", "atlassian_export"):
+        got = await create(purpose, import_limits.IMPORT_MAX_BACKUP_UPLOAD_BYTES + 1)
+        assert got == 201, (purpose, got)
+        got = await create(purpose, import_limits.IMPORT_MAX_BUNDLE_BYTES + 1)
+        assert got == 413, (purpose, got)
+
+    # The upload is copied to a temporary file up to its cap; one past it is
+    # refused with the same answer the transport gives, and nothing is staged.
+    monkeypatch.setattr(import_limits, "IMPORT_MAX_BACKUP_UPLOAD_BYTES", 64)
+    resp = await _upload_backup(client, a, _make_backup_zip(_minimal_manifest()))
+    assert resp.status_code == 413
+    assert resp.json()["detail"] == "IMPORT_TOO_LARGE"
+    jobs = (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
+    assert jobs == []
 
 
 async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
@@ -1444,41 +1472,15 @@ async def test_a_restored_collection_names_only_who_can_open_a_file_in_it(
     ).all() == []
 
 
-async def test_backup_seat_vacated_before_apply_fails_closed(
+async def test_a_backup_sent_in_pieces_needs_no_room_and_is_restored(
     client, acting_user, session, monkeypatch, role_session
 ):
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    entry, envelope = _wiki_entry()
-    zip_bytes = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
-        {entry["path"]: json.dumps(envelope).encode()},
-    )
-    resp = await _upload_backup(client, a, zip_bytes)
-    job_id = resp.json()["id"]
-    confirmed = await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    assert confirmed.status_code == 200, confirmed.text
-
-    a.membership.role = CommunityRole.member
-    session.add(a.membership)
-    await session.commit()
-
-    await _run_import_worker(monkeypatch, role_session)
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_SUPERADMIN_REQUIRED"
-
-
-async def test_a_backup_sent_in_pieces_is_restored_from_where_it_arrived(
-    client, acting_user, session, monkeypatch, role_session
-):
+    """A backup sent in pieces is restored from where it arrived, and one on
+    its way needs no room in the community's storage."""
     from sqlmodel import select
 
     from app.models.tenant.pending_upload import PendingUpload
-    from app.testing import route_session_to_guild
+    from app.services.tenant import attachments
     from app.testing.resumable import send_in_pieces
 
     a = await acting_user(
@@ -1508,62 +1510,6 @@ async def test_a_backup_sent_in_pieces_is_restored_from_where_it_arrived(
     done = (await client.get(a.g(f"/data-jobs/{job.id}"), headers=a.headers)).json()
     assert done["status"] == DataJobStatus.done.value, done.get("error")
 
-
-async def test_only_the_seat_may_send_a_backup_in_pieces(client, acting_user):
-    from app.testing.resumable import TUS, upload_metadata
-
-    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-
-    refused = await client.post(
-        admin.g("/resumable-uploads"),
-        headers={
-            **admin.headers,
-            **TUS,
-            "Upload-Length": "10",
-            "Upload-Metadata": upload_metadata(purpose="backup", filename="b.zip"),
-        },
-    )
-
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "IMPORT_SUPERADMIN_REQUIRED"
-
-
-@pytest.mark.parametrize("purpose", ["backup", "atlassian_export"])
-async def test_an_import_sent_in_pieces_may_weigh_as_much_as_a_bundle(
-    client, acting_user, purpose
-):
-    from app.testing.resumable import TUS, upload_metadata
-
-    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
-
-    async def create(length: int) -> int:
-        response = await client.post(
-            a.g("/resumable-uploads"),
-            headers={
-                **a.headers,
-                **TUS,
-                "Upload-Length": str(length),
-                "Upload-Metadata": upload_metadata(
-                    purpose=purpose,
-                    filename="import.zip",
-                    initiative_id=str(a.initiative.id),
-                ),
-            },
-        )
-        return response.status_code
-
-    assert await create(import_limits.IMPORT_MAX_BACKUP_UPLOAD_BYTES + 1) == 201
-    assert await create(import_limits.IMPORT_MAX_BUNDLE_BYTES + 1) == 413
-
-
-async def test_a_backup_on_its_way_needs_no_room_in_the_communitys_storage(
-    client, acting_user, session
-):
-
-    from app.services.tenant import attachments
-    from app.testing.resumable import send_in_pieces
-
-    a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     await guild_administration(session, a.guild, max_storage_bytes=0)
 
     await send_in_pieces(
@@ -1577,45 +1523,31 @@ async def test_a_backup_on_its_way_needs_no_room_in_the_communitys_storage(
     assert await attachments.get_guild_storage_usage(a.guild.id) == 0
 
 
-async def test_a_confluence_export_on_its_way_holds_room_in_the_communitys_storage(
-    client, acting_user
-):
-    from app.services.import_engine.confluence_export_test import export_bytes
-    from app.services.tenant import attachments
-    from app.testing.resumable import send_in_pieces
-
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    export = export_bytes()
-
-    await send_in_pieces(
-        client,
-        a,
-        export,
-        purpose="atlassian_export",
-        filename="export.zip",
-        initiative_id=str(a.initiative.id),
-    )
-
-    assert await attachments.get_guild_storage_usage(a.guild.id) == len(export)
-
-
-async def test_backup_staged_expiry_and_cancel(
-    client, acting_user, session, monkeypatch
-):
-    """An unconfirmed staged backup expires via GC (payload deleted); a
-    staged backup can also be cancelled; a cancelled/expired one can't be
-    confirmed."""
+async def test_backup_staged_expiry_and_cancel(client, acting_user, session):
+    """A malformed people map is refused; an unconfirmed staged backup
+    expires via GC (payload deleted); a staged backup can also be cancelled;
+    a cancelled/expired one can't be confirmed."""
     from datetime import datetime, timedelta
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
-    zip_bytes = _make_backup_zip(_minimal_manifest())
+    entry, envelope = _wiki_entry()
+    zip_bytes = _make_backup_zip(
+        _minimal_manifest(entries=[entry]),
+        {entry["path"]: json.dumps(envelope).encode()},
+    )
 
     staged = await _upload_backup(client, a, zip_bytes)
     job_id = staged.json()["id"]
 
-    from app.testing import route_session_to_guild
+    bad = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"),
+        headers=a.headers,
+        json={"people_map": {"stranger#4321": "not-an-id"}},
+    )
+    assert bad.status_code == 400
+    assert bad.json()["detail"] == "IMPORT_INVALID_PARAMS"
 
     await route_session_to_guild(session, a.guild.id)
     row = await session.get(DataJob, job_id)
@@ -1655,183 +1587,32 @@ async def test_backup_staged_expiry_and_cancel(
     assert cancelled.json()["status"] == DataJobStatus.cancelled.value
 
 
-async def test_backup_restores_fresh_assets_into_storage(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A cross-guild restore: the storage key doesn't exist here, so the blob
-    is written into guild storage, an uploads row is registered, and the uploaded file serves from the restored key.
-    A file is restored however large, past what one sent with a request may be."""
-    import hashlib
-    from pathlib import Path
-
-    from sqlmodel import select
-
-    from app.models.tenant.upload import Upload
-    from app.services.tenant import attachments
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    payload = b"%PDF-brand-new-blob"
-    file_entry = _file_entry("from-elsewhere.pdf", title="Foreign Handout")
-    manifest = _minimal_manifest(
-        entries=[file_entry],
-        assets=[
-            _asset_record(
-                "from-elsewhere.pdf",
-                size_bytes=len(payload),
-                original_filename="Foreign Handout.pdf",
-            )
-        ],
-    )
-    zip_bytes = _make_backup_zip(manifest, {"assets/from-elsewhere.pdf": payload})
-    monkeypatch.setattr(attachments, "MAX_FILE_SIZE", len(payload) - 1)
-
-    resp = await _upload_backup(client, a, zip_bytes)
-    job_id = resp.json()["id"]
-    confirmed = await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    await _run_import_worker(monkeypatch, role_session)
-
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-    assert job["result"]["assets_restored"] == 1
-    assert job["result"]["asset_bytes"] == len(payload)
-
-    blob = get_guild_storage(a.guild.id).open_readable("from-elsewhere.pdf")
-    assert blob is not None
-    assert Path(blob.path).read_bytes() == payload
-    from app.testing import route_session_to_guild
-
-    await route_session_to_guild(session, a.guild.id)
-    upload = (
-        await session.exec(
-            select(Upload).where(Upload.filename == "from-elsewhere.pdf")
-        )
-    ).one()
-    assert upload.size_bytes == len(payload)
-    assert upload.content_type == "application/pdf"
-    assert upload.content_hash == hashlib.sha256(payload).hexdigest()
-
-
-async def test_backup_quota_uses_zip_sizes_not_manifest_claims(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """The manifest is caller-supplied text: declaring size_bytes=1 for a
-    large blob must NOT slip past the guild storage quota — the check
-    accumulates the zip's own central-directory sizes."""
-    from sqlmodel import select
-
-    from app.models.platform.guild import Guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    guild = (await session.exec(select(Guild).where(Guild.id == a.guild.id))).one()
-    await guild_administration(session, guild, max_storage_bytes=10_000)
-
-    big_blob = b"x" * 50_000  # actual bytes far over the quota
-    manifest = _minimal_manifest(
-        assets=[
-            _asset_record(
-                "liar.bin",
-                size_bytes=1,  # understated claim
-                content_type="application/octet-stream",
-            )
-        ]
-    )
-    zip_bytes = _make_backup_zip(manifest, {"assets/liar.bin": big_blob})
-
-    resp = await _upload_backup(client, a, zip_bytes)
-    job_id = resp.json()["id"]
-    confirmed = await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    await _run_import_worker(monkeypatch, role_session)
-
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_QUOTA_EXCEEDED"
-    # Nothing was written despite the understated claim.
-    assert get_guild_storage(a.guild.id).open_readable("liar.bin") is None
-
-
-async def test_backup_asset_restore_guards_actual_bytes_not_declarations(
-    acting_user, session
-):
-    """Central-directory sizes are declarations too: if a zip's real
-    decompressed output exceeds what the quota pass approved (interpreter
-    truncation is behavior, not a contract), the restore fails before
-    writing past the approved bound."""
-    import zipfile as zipfile_mod
-
-    from app.schemas.tenant.backup_export import BackupManifest, ManifestAsset
-    from app.schemas.tenant.import_job import BackupImportResult
-    from app.services.import_engine.backup import _restore_assets
-    from app.services.import_engine.contract import ImportEngineError
-    from app.testing import route_session_to_guild
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    await route_session_to_guild(session, a.guild.id)
-
-    class LyingArchive:
-        """Declares 10 bytes in the central directory, emits 100_000."""
-
-        def getinfo(self, name):
-            info = zipfile_mod.ZipInfo(name)
-            info.file_size = 10
-            return info
-
-        def open(self, info):
-            return io.BytesIO(b"x" * 100_000)
-
-    manifest = BackupManifest(
-        type="initiative-backup",
-        schema_version=1,
-        app_version="0.78.0-test",
-        exported_at="2026-07-15T00:00:00+00:00",
-        guild={"id": 1, "name": "g"},
-        people=[],
-        include_uploads=True,
-        initiatives=[],
-        entries=[],
-        assets=[
-            ManifestAsset(
-                path="assets/liar.bin",
-                storage_key="unit-liar.bin",
-                original_filename="liar.bin",
-                content_type="application/octet-stream",
-                size_bytes=10,
-                referenced_by=[],
-            )
-        ],
-        skipped=[],
-    )
-    result = BackupImportResult()
-    with pytest.raises(ImportEngineError) as exc_info:
-        await _restore_assets(
-            session, LyingArchive(), manifest, a.guild.id, a.user, result
-        )
-    assert exc_info.value.code == "IMPORT_QUOTA_EXCEEDED"
-    assert get_guild_storage(a.guild.id).open_readable("unit-liar.bin") is None
-
-
-async def test_backup_assets_are_stored_as_what_their_bytes_are(
+async def test_a_backups_files_are_restored_by_their_bytes_within_the_quota(
     client, acting_user, session, monkeypatch, role_session
 ):
     """The manifest says what each file is; the bytes decide. A file is
     stored as the type it turned out to be, a table of text becomes a
     spreadsheet, and one that is not a file this app holds is left out,
-    reported, and the entry that needed it skipped."""
+    reported, and the entry that needed it skipped. A file from elsewhere is
+    written into storage and registered, however large. An envelope past the
+    cap or not JSON fails its own entry. The quota is held to the zip's own
+    sizes and then to the bytes actually read, never to the manifest's
+    claims."""
+    import hashlib
+    import zipfile as zipfile_mod
+    from pathlib import Path
+
     from sqlmodel import select
 
     from app.core.file_types import FileType
+    from app.models.platform.guild import Guild
     from app.models.tenant.file import File
     from app.models.tenant.upload import Upload
-    from app.testing import route_session_to_guild
+    from app.schemas.tenant.backup_export import BackupManifest, ManifestAsset
+    from app.schemas.tenant.import_job import BackupImportResult
+    from app.services.import_engine.backup import _restore_assets
+    from app.services.import_engine.contract import ImportEngineError
+    from app.services.tenant import attachments
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -1903,17 +1684,94 @@ async def test_backup_assets_are_stored_as_what_their_bytes_are(
     assert sheet.file_type == FileType.sheet
     assert sheet.content["sheets"][0]["cells"]
 
-
-async def test_a_backup_entry_that_cannot_be_read_fails_alone(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Each envelope in a backup is read up to the envelope cap. One past it,
-    or one that is not JSON, fails its own entry; the rest of the backup
-    restores and the job completes with a per-entry report."""
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_ENVELOPE_BYTES", 4096)
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    # A storage key that doesn't exist here: the blob is written into guild
+    # storage and an uploads row registered, past what one sent with a
+    # request may be.
+    payload = b"%PDF-brand-new-blob"
+    file_entry = _file_entry("from-elsewhere.pdf", title="Foreign Handout")
+    manifest = _minimal_manifest(
+        entries=[file_entry],
+        assets=[
+            _asset_record(
+                "from-elsewhere.pdf",
+                size_bytes=len(payload),
+                original_filename="Foreign Handout.pdf",
+            )
+        ],
     )
+    zip_bytes = _make_backup_zip(manifest, {"assets/from-elsewhere.pdf": payload})
+    monkeypatch.setattr(attachments, "MAX_FILE_SIZE", len(payload) - 1)
+
+    resp = await _upload_backup(client, a, zip_bytes)
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    await _run_import_worker(monkeypatch, role_session)
+
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+    assert job["result"]["assets_restored"] == 1
+    assert job["result"]["asset_bytes"] == len(payload)
+
+    blob = get_guild_storage(a.guild.id).open_readable("from-elsewhere.pdf")
+    assert blob is not None
+    assert Path(blob.path).read_bytes() == payload
+    upload = (
+        await session.exec(
+            select(Upload).where(Upload.filename == "from-elsewhere.pdf")
+        )
+    ).one()
+    assert upload.size_bytes == len(payload)
+    assert upload.content_type == "application/pdf"
+    assert upload.content_hash == hashlib.sha256(payload).hexdigest()
+
+    # Central-directory sizes are declarations too: if a zip's real
+    # decompressed output exceeds what the quota pass approved, the restore
+    # fails before writing past the approved bound.
+    class LyingArchive:
+        """Declares 10 bytes in the central directory, emits 100_000."""
+
+        def getinfo(self, name):
+            info = zipfile_mod.ZipInfo(name)
+            info.file_size = 10
+            return info
+
+        def open(self, info):
+            return io.BytesIO(b"x" * 100_000)
+
+    manifest = BackupManifest(
+        type="initiative-backup",
+        schema_version=1,
+        app_version="0.78.0-test",
+        exported_at="2026-07-15T00:00:00+00:00",
+        guild={"id": 1, "name": "g"},
+        people=[],
+        include_uploads=True,
+        initiatives=[],
+        entries=[],
+        assets=[
+            ManifestAsset(
+                path="assets/liar.bin",
+                storage_key="unit-liar.bin",
+                original_filename="liar.bin",
+                content_type="application/octet-stream",
+                size_bytes=10,
+                referenced_by=[],
+            )
+        ],
+        skipped=[],
+    )
+    result = BackupImportResult()
+    with pytest.raises(ImportEngineError) as exc_info:
+        await _restore_assets(
+            session, LyingArchive(), manifest, a.guild.id, a.user, result
+        )
+    assert exc_info.value.code == "IMPORT_QUOTA_EXCEEDED"
+    assert get_guild_storage(a.guild.id).open_readable("unit-liar.bin") is None
+
+    monkeypatch.setattr(import_limits, "IMPORT_MAX_ENVELOPE_BYTES", 4096)
     good_entry, good_envelope = _wiki_entry()
     big_entry = {
         **good_entry,
@@ -1963,21 +1821,35 @@ async def test_a_backup_entry_that_cannot_be_read_fails_alone(
         "IMPORT_TOO_LARGE",
     )
 
+    # The quota counts the zip's own sizes, not the manifest's size_bytes.
+    guild = (await session.exec(select(Guild).where(Guild.id == a.guild.id))).one()
+    await guild_administration(session, guild, max_storage_bytes=10_000)
 
-async def test_backup_upload_past_the_cap_is_refused_by_the_handler(
-    client, acting_user, session, monkeypatch
-):
-    """The upload is copied to a temporary file up to its cap; one past it is
-    refused with the same answer the transport gives, and nothing is staged."""
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_BACKUP_UPLOAD_BYTES", 64)
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    big_blob = b"x" * 50_000  # actual bytes far over the quota
+    manifest = _minimal_manifest(
+        assets=[
+            _asset_record(
+                "liar.bin",
+                size_bytes=1,  # understated claim
+                content_type="application/octet-stream",
+            )
+        ]
     )
-    resp = await _upload_backup(client, a, _make_backup_zip(_minimal_manifest()))
-    assert resp.status_code == 413
-    assert resp.json()["detail"] == "IMPORT_TOO_LARGE"
-    jobs = (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
-    assert jobs == []
+    zip_bytes = _make_backup_zip(manifest, {"assets/liar.bin": big_blob})
+
+    resp = await _upload_backup(client, a, zip_bytes)
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    await _run_import_worker(monkeypatch, role_session)
+
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.failed.value
+    assert job["error"] == "IMPORT_QUOTA_EXCEEDED"
+    # Nothing was written despite the understated claim.
+    assert get_guild_storage(a.guild.id).open_readable("liar.bin") is None
 
 
 # ---------------------------------------------------------------------------
@@ -1998,12 +1870,14 @@ def _post_envelope(**overrides) -> dict:
     }
 
 
-async def test_importing_a_post_over_the_body_limit_is_refused(
+async def test_an_imported_post_is_held_to_the_limits_of_a_written_one(
     client, acting_user, session
 ):
-    """Accepting it would store a post the endpoints refuse to accept or to
-    save again."""
-    from app.schemas.tenant.post import MAX_POST_TEXT_CHARS
+    """A body over the character limit, or one structurally enormous with
+    almost no words, is refused as a normal write refuses it, since accepting
+    it would store a post the endpoints refuse to save again. A headline is
+    display text, so a long one is trimmed and said rather than failing."""
+    from app.schemas.tenant.post import MAX_POST_BODY_BYTES, MAX_POST_TEXT_CHARS
     from app.testing import lexical_body
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
@@ -2017,18 +1891,6 @@ async def test_importing_a_post_over_the_body_limit_is_refused(
     )
     assert response.status_code == 400
 
-
-async def test_importing_a_structurally_oversized_body_is_refused(
-    client, acting_user, session
-):
-    """The character count is not the only ceiling. A body can hold almost no
-    words and still be enormous — deeply nested empty nodes — and a normal
-    write refuses that, so an import has to as well."""
-    from app.schemas.tenant.post import MAX_POST_BODY_BYTES
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.post: True})
-
     # Wide rather than wordy: thousands of empty paragraphs carry no text at
     # all, so the character limit lets them straight through.
     empty = {"type": "paragraph", "children": [], "version": 1, "format": ""}
@@ -2039,15 +1901,6 @@ async def test_importing_a_structurally_oversized_body_is_refused(
         client, a, _post_envelope(body=bloated), a.initiative.id
     )
     assert response.status_code == 400
-
-
-async def test_importing_a_long_headline_trims_rather_than_fails(
-    client, acting_user, session
-):
-    """A headline is display text. The column holds 255, and failing a whole
-    restore over a long title helps nobody — so it is trimmed and said."""
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    await switch_tools(session, a.initiative, {Tool.post: True})
 
     response = await _import_envelope(
         client, a, _post_envelope(name="H" * 400), a.initiative.id
@@ -2064,18 +1917,17 @@ async def test_importing_a_long_headline_trims_rather_than_fails(
 # ---------------------------------------------------------------------------
 
 
-async def test_project_envelope_carries_comments_dates_and_links(
+async def test_a_project_envelope_carries_comments_dates_links_and_references(
     client, acting_user, session
 ):
     """Export a project whose tasks have comments, real creation dates and an
-    edge between them; import it somewhere else and find all three.
-
-    This is the round trip the whole deferred pass exists for: the edge is
-    between two tasks written by the same entry, so it resolves; the dates are
-    the ones the source had, not the moment of the restore; and the comment
-    arrives attributed to the person who ran the import, with its original
-    author named in the text rather than impersonated.
-    """
+    edge between them; import it somewhere else and find all three: the edge
+    resolves, the dates are the source's, and the comment is its author's
+    where their handle is a member. A link whose far end is not in the
+    envelope is a number in the report, not a refusal. A task's reference to
+    a sibling points at the sibling's new copy; one to something outside the
+    envelope keeps naming the original in the community it came from, and is
+    its title anywhere else."""
     from datetime import datetime
 
     from sqlmodel import select
@@ -2156,13 +2008,6 @@ async def test_project_envelope_carries_comments_dates_and_links(
         other_kind=SearchEntityType.task,
     ) == [tasks["Pour the footings"].id]
 
-
-async def test_envelope_link_out_of_the_file_is_counted(client, acting_user, session):
-    """A link whose far end is not in this envelope is ordinary — a number in
-    the report, not a refusal."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     envelope = {
         "type": "initiative-project",
         "schema_version": 1,
@@ -2195,6 +2040,43 @@ async def test_envelope_link_out_of_the_file_is_counted(client, acting_user, ses
     result = resp.json()["result"]
     assert (result["links_created"], result["links_unresolved"]) == (0, 1)
 
+    spec = await create_file(session, a.initiative, a.user, name="Spec")
+    fix = await create_task(session, a.project, title="Fix the bug")
+    await create_task(
+        session,
+        a.project,
+        title="Ship it",
+        description=f"After #task[Fix the bug]({fix.id}), per #file[Spec]({spec.id})",
+        # What an edit of just this task kept back is placed the same way.
+        recurrence_carry={"description": f"Once #task[Fix the bug]({fix.id})"},
+    )
+
+    envelope = await _export_json(
+        client, a, "/exports/project", {"ids": [a.project.id]}
+    )
+    elsewhere = {**envelope, "source_guild_id": a.guild.id + 1000}
+
+    descriptions = []
+    for sent in (envelope, elsewhere):
+        resp = await _import_envelope(client, a, sent, target.id)
+        assert resp.status_code == 201, resp.text
+        project_id = resp.json()["result"]["entity_id"]
+        tasks = {
+            task.title: task
+            for task in (
+                await session.exec(select(Task).where(Task.project_id == project_id))
+            ).all()
+        }
+        assert (await session.get(Project, project_id)).initiative_id == target.id
+        descriptions.append((tasks["Fix the bug"].id, tasks["Ship it"].description))
+        assert tasks["Ship it"].recurrence_carry == {
+            "description": f"Once #task[Fix the bug]({tasks['Fix the bug'].id})"
+        }
+
+    (here_fix, here), (there_fix, there) = descriptions
+    assert here == f"After #task[Fix the bug]({here_fix}), per #file[Spec]({spec.id})"
+    assert there == f"After #task[Fix the bug]({there_fix}), per Spec"
+
 
 # ---------------------------------------------------------------------------
 # What a backup manifest now says: where an entry is filed, and where the
@@ -2202,144 +2084,36 @@ async def test_envelope_link_out_of_the_file_is_counted(client, acting_user, ses
 # ---------------------------------------------------------------------------
 
 
-async def test_backup_attach_to_files_a_file_in_its_wiki(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """An uploaded file that sat in a wiki still sits in it after a restore,
-    under the page it was filed under.
-
-    The edge names two rows whose ids the archive cannot carry, so it crosses
-    as ``attach_to`` on the file's entry, pointing at the wiki's entry
-    path. Both are applied as ordinary entries and the edge is written once
-    the pass runs — which is why the file entry can come first.
-    """
-    from sqlmodel import select
-
-    from app.core.relationships import RelationshipType
-    from app.core.search import SearchEntityType
-    from app.models.tenant.file import File
-    from app.models.tenant.initiative import Initiative
-    from app.models.tenant.wiki import Wiki
-    from app.services.tenant import relationships as relationships_service
-    from app.services.tenant.relationships import Endpoint
-    from app.testing.factories import create_upload
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    payload = b"%PDF-field-notes"
-    get_guild_storage(a.guild.id).write(
-        "field-notes.pdf", payload, content_type="application/pdf"
-    )
-    await create_upload(
-        session,
-        a.guild,
-        a.user,
-        filename="field-notes.pdf",
-        size_bytes=len(payload),
-        content_type="application/pdf",
-    )
-
-    wiki_path = "initiatives/1-restored/wikis/7-handbook.initiative-wiki.json"
-    wiki_envelope = {
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "name": "Handbook",
-        "pages": [{"title": "Rules", "slug": "rules", "content": {}}],
-    }
-    wiki_entry = {
-        "path": wiki_path,
-        "tool": "wiki",
-        "type": "initiative-wiki",
-        "schema_version": 1,
-        "entity_id": 7,
-        "title": "Handbook",
-        "initiative_id": 1,
-        "tags": [],
-        "properties": [],
-        "asset": None,
-    }
-    file_entry = {
-        **_file_entry("field-notes.pdf", entity_id=3, title="Field notes"),
-        "attach_to": {"kind": "wiki", "ref": wiki_path, "page": "rules"},
-    }
-    manifest = _minimal_manifest(entries=[file_entry, wiki_entry])
-    manifest["initiatives"][0]["tools"]["wiki"] = "included"
-    zip_bytes = _make_backup_zip(
-        manifest,
-        {
-            wiki_path: json.dumps(wiki_envelope).encode(),
-            "assets/field-notes.pdf": payload,
-        },
-    )
-
-    resp = await _upload_backup(client, a, zip_bytes)
-    assert resp.status_code == 201, resp.text
-    job_id = resp.json()["id"]
-    confirmed = await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    assert confirmed.status_code == 200
-    await _run_import_worker(monkeypatch, role_session)
-
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-    assert job["result"]["links_created"] == 1
-
-    restored = (
-        await session.exec(select(Initiative).where(Initiative.name == "Restored"))
-    ).one()
-    wiki = (
-        await session.exec(select(Wiki).where(Wiki.initiative_id == restored.id))
-    ).one()
-    file = (
-        await session.exec(
-            select(File).where(
-                File.initiative_id == restored.id,
-                File.current_version_id.is_not(None),
-            )
-        )
-    ).one()
-    assert await relationships_service.related_ids(
-        session,
-        Endpoint(kind=SearchEntityType.file, id=file.id),
-        relationship_type=RelationshipType.part_of,
-        other_kind=SearchEntityType.wiki,
-    ) == [wiki.id]
-    # And under the page it was filed under.
-    from app.models.tenant.wiki import WikiPage
-    from app.services.tenant.wikis import file_parent
-
-    rules = (
-        await session.exec(select(WikiPage).where(WikiPage.wiki_id == wiki.id))
-    ).one()
-    assert file_parent(wiki, file.id) == rules.id
-
-
-async def test_backup_applies_into_an_existing_initiative(
+async def test_a_backup_lands_where_it_names_and_adds_to_its_structure(
     client, acting_user, session, monkeypatch, role_session
 ):
     """A bundle naming ``target_initiative_id`` lands in an initiative
-    somebody already runs, instead of creating one.
-
-    This is what a foreign source needs: a Jira project belongs on a board in
-    an initiative that exists, and choosing that is the importer's call, not
-    ours. No new initiative appears, and nothing about the target's name or
-    tool switches is touched.
-    """
+    somebody already runs, creating none and touching nothing about it; one
+    naming an initiative the importer cannot reach fails the job. The
+    initiative's own shape arrives as it was: property definitions in full,
+    roles the target lacks, and people already in the community placed at the
+    role the archive names. Applying is additive: a role of the same name is
+    the target's answer."""
     from sqlmodel import select
 
-    from app.models.tenant.initiative import Initiative
+    from app.core.user_display import handle_of
+    from app.models.tenant.initiative import (
+        Initiative,
+        InitiativeMember,
+        InitiativeRoleModel,
+    )
+    from app.models.tenant.metadata import MetadataDefinition
     from app.models.tenant.wiki import Wiki
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
+    other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     target = await _second_initiative(session, a)
     before = len((await session.exec(select(Initiative.id))).all())
 
     entry, envelope = _wiki_entry()
-    manifest = _minimal_manifest(entries=[entry])
+    manifest = _minimal_manifest(entries=[entry], name="Landed")
     manifest["initiatives"][0]["target_initiative_id"] = target.id
     zip_bytes = _make_backup_zip(
         manifest, {entry["path"]: json.dumps(envelope).encode()}
@@ -2359,7 +2133,7 @@ async def test_backup_applies_into_an_existing_initiative(
 
     assert len((await session.exec(select(Initiative.id))).all()) == before
     assert (
-        await session.exec(select(Initiative).where(Initiative.name == "Restored"))
+        await session.exec(select(Initiative).where(Initiative.name == "Landed"))
     ).one_or_none() is None
 
     group = (
@@ -2367,16 +2141,8 @@ async def test_backup_applies_into_an_existing_initiative(
     ).one()
     assert group.name == "Restored Lore"
 
-
-async def test_backup_into_an_unreachable_initiative_fails_the_job(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """An initiative the importer cannot reach is indistinguishable from one
-    that is not there, and neither is a place to write to."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
+    # An initiative the importer cannot reach is indistinguishable from one
+    # that is not there, and neither is a place to write to.
     entry, envelope = _wiki_entry()
     manifest = _minimal_manifest(entries=[entry])
     manifest["initiatives"][0]["target_initiative_id"] = 10_000_000
@@ -2396,61 +2162,129 @@ async def test_backup_into_an_unreachable_initiative_fails_the_job(
     assert job["status"] == DataJobStatus.failed.value
     assert job["error"] == "IMPORT_INVALID_PARAMS"
 
-
-# ---------------------------------------------------------------------------
-# The fetching status
-# ---------------------------------------------------------------------------
-
-
-async def test_a_stale_fetch_is_re_claimed_not_failed(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A crashed fetch goes back in the queue; a crashed apply does not.
-
-    The difference is what is already in the database. An apply has committed
-    rows under the always-create policy, so re-running it would duplicate
-    them. A fetch has written nothing but a payload in storage, so there is
-    nothing to duplicate — the partial payload is thrown away and the job
-    starts over.
-    """
-    from datetime import datetime, timedelta
-
-    from sqlmodel import select
-
-    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
-    long_ago = datetime.now(UTC) - timedelta(hours=3)
-    job = await create_import_job(
-        session,
-        a.guild,
-        a.user,
-        source="atlassian",
-        params={"initiative_id": a.initiative.id},
-        file_ref="imports/half-written.json",
-        status=DataJobStatus.fetching,
+    entry, payload = _structural_entry(
+        "initiative-structure",
+        {
+            "type": "initiative-structure",
+            "schema_version": 1,
+            # A name every initiative already has.
+            "roles": [
+                {
+                    "name": "member",
+                    "display_name": "Renamed By The Archive",
+                    "is_manager": True,
+                    "permissions": [],
+                }
+            ],
+            "members": [],
+        },
     )
-    # updated_at is stamped on write, so age it afterwards.
-    await session.exec(
-        DataJob.__table__.update()
-        .where(DataJob.__table__.c.id == job.id)
-        .values(updated_at=long_ago)
+    manifest = _minimal_manifest(entries=[entry], initiative_id=a.initiative.id)
+    manifest["initiatives"][0]["target_initiative_id"] = a.initiative.id
+    zip_bytes = _make_backup_zip(
+        manifest, {entry["path"]: json.dumps(payload).encode()}
     )
-    await session.commit()
 
-    await _run_import_worker(monkeypatch, role_session)
+    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
 
-    session.expunge_all()
-    reclaimed = (await session.exec(select(DataJob).where(DataJob.id == job.id))).one()
-    # It left ``fetching`` and its half-written payload is gone, so the fetch
-    # can start clean. It is NOT the apply path's fail-closed outcome, which
-    # is the distinction this rule exists to make. (The same pass then picks
-    # the queued row up and starts the fetch over, which fails on the spot:
-    # this row was never given a credential to read the site with.)
-    assert reclaimed.status is not DataJobStatus.fetching
-    assert reclaimed.error != "IMPORT_INTERRUPTED"
-    assert reclaimed.file_ref != "imports/half-written.json"
-    assert (
-        get_guild_storage(a.guild.id).open_readable("imports/half-written.json") is None
+    await route_session_to_guild(session, a.guild.id)
+    roles = list(
+        await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == a.initiative.id,
+                InitiativeRoleModel.name == "member",
+            )
+        )
     )
+    assert len(roles) == 1
+    assert roles[0].display_name != "Renamed By The Archive"
+
+    entry, payload = _structural_entry(
+        "initiative-properties",
+        {
+            "type": "initiative-properties",
+            "schema_version": 1,
+            "properties": [
+                {
+                    "name": "Region",
+                    "type": "select",
+                    "position": 0,
+                    "color": "#abcdef",
+                    "options": [
+                        {"id": "n", "label": "North"},
+                        {"id": "s", "label": "South"},
+                    ],
+                }
+            ],
+        },
+    )
+    manifest = _minimal_manifest(entries=[entry])
+    zip_bytes = _make_backup_zip(
+        manifest, {entry["path"]: json.dumps(payload).encode()}
+    )
+
+    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+
+    definitions = {
+        d.name: d
+        for d in await session.exec(select(MetadataDefinition))
+        if d.name == "Region"
+    }
+    region = definitions["Region"]
+    assert [o["label"] for o in region.options] == ["North", "South"]
+    assert region.color == "#abcdef"
+
+    handle = handle_of(other.user)
+
+    entry, payload = _structural_entry(
+        "initiative-structure",
+        {
+            "type": "initiative-structure",
+            "schema_version": 1,
+            "roles": [
+                {
+                    "name": "lorekeeper",
+                    "display_name": "Lorekeeper",
+                    "is_manager": False,
+                    "override_share_restrictions": False,
+                    "position": 5,
+                    "permissions": ["create_files"],
+                }
+            ],
+            "members": [{"handle": handle, "role": "lorekeeper"}],
+        },
+    )
+    manifest = _minimal_manifest(entries=[entry], name="Roles")
+    zip_bytes = _make_backup_zip(
+        manifest, {entry["path"]: json.dumps(payload).encode()}
+    )
+
+    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
+    assert job["status"] == DataJobStatus.done.value, job.get("error")
+
+    created = (
+        await session.exec(select(Initiative).where(Initiative.name == "Roles"))
+    ).one()
+    role = (
+        await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == created.id,
+                InitiativeRoleModel.name == "lorekeeper",
+            )
+        )
+    ).one()
+    assert role.display_name == "Lorekeeper"
+    member = (
+        await session.exec(
+            select(InitiativeMember).where(
+                InitiativeMember.initiative_id == created.id,
+                InitiativeMember.user_id == other.user.id,
+            )
+        )
+    ).one()
+    assert member.role_id == role.id
 
 
 # ---------------------------------------------------------------------------
@@ -2493,27 +2327,85 @@ def _project_envelope_with_comment(author_handle: str, author_name: str) -> dict
     }
 
 
-async def test_an_unmatched_author_keeps_their_name_and_no_account(
+async def test_the_people_step_asks_about_everyone_an_envelope_names(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """Nobody here is somebody. The comment carries the name it arrived with
-    and is credited to no account — not to whoever ran the import.
-
-    The envelope quotes a stranger, so nothing is written until somebody has
-    answered, and the plan is the question. Only the creator answers it: a
-    guild admin can SEE somebody else's staged job, which is not saying who
-    its people are on their behalf. Leaving the row blank is the answer this
-    test gives, and it is a real one.
-    """
+    """An envelope naming people with no match here — as assignees, in a
+    user property, as a comment's author or only in a mention — is staged
+    with them in its plan, and nothing is written until its creator confirms;
+    a guild admin's confirm is refused. An unmapped author keeps their name
+    and no account. A mapped person's mentions link to them, a reply is
+    restored under its parent comment, and a user property takes the mapped
+    member."""
     from sqlmodel import select
 
     from app.models.tenant.comment import Comment
+    from app.models.tenant.metadata import MetadataValue
     from app.models.tenant.project import Project
+    from app.models.tenant.task import Task
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
+    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+
+    # Assignees go through the people step's answer too, so an envelope
+    # whose only people are assignees is a question like any other — as
+    # every Todoist, TickTick and Vikunja export is.
+    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
+    envelope["tasks"][0]["comments"] = []
+    envelope["tasks"][0]["assignee_handles"] = ["Jordan", "Mel"]
+    envelope["tasks"].append(
+        {**envelope["tasks"][0], "title": "Hang it", "assignee_handles": ["Mel"]}
+    )
+
+    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert resp.status_code == 202, resp.text
+    job = resp.json()
+    assert job["status"] == "staged"
+    assert job["plan"]["people"] == [
+        {
+            "handle": handle,
+            "name": None,
+            "comment_count": 0,
+            "suggested_user_id": None,
+        }
+        for handle in ("Jordan", "Mel")
+    ]
+    assert not (
+        await session.exec(select(Project).where(Project.name == "Imported Board"))
+    ).all()
+
+    # A user-type property on a file names somebody, so it stops to ask.
+    envelope = {
+        "type": "initiative-file",
+        "schema_version": 1,
+        "file_type": "url",
+        "name": "Spec",
+        "content": {"url": "https://example.com"},
+        "tags": [],
+        "properties": [
+            {
+                "property_name": "Owner",
+                "property_type": "user_reference",
+                "value_handle": "Robin",
+            }
+        ],
+    }
+    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    assert resp.status_code == 202, resp.text
+    job = resp.json()
+    assert job["status"] == "staged"
+    assert job["plan"]["people"] == [
+        {
+            "handle": "Robin",
+            "name": None,
+            "comment_count": 0,
+            "suggested_user_id": None,
+        }
+    ]
+
     envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
 
     resp = await _import_envelope(client, a, envelope, a.initiative.id)
@@ -2554,25 +2446,9 @@ async def test_an_unmatched_author_keeps_their_name_and_no_account(
     # ...and the name rides beside it, which is what the reader sees.
     assert comment.imported_author_name == "Alice Chen"
 
-
-async def test_mentions_link_to_whoever_the_people_step_names(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Somebody only mentioned is still asked about, and once they are
-    placed their ``@name`` links to them — in the description and in a reply,
-    which arrives under the comment it answers. A name nobody placed stays a
-    name."""
-    from sqlmodel import select
-
-    from app.models.tenant.comment import Comment
-    from app.models.tenant.task import Task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     envelope = _project_envelope_with_comment("Robin", "Robin")
     task = envelope["tasks"][0]
+    task["title"] = "Hang the door"
     task["description"] = "Ask @Alice Chen first"
     task["mention_handles"] = ["Alice Chen"]
     task["comments"][0]["external_ref"] = "jira-comment:1"
@@ -2605,7 +2481,7 @@ async def test_mentions_link_to_whoever_the_people_step_names(
     await _run_import_worker(monkeypatch, role_session)
 
     imported = (
-        await session.exec(select(Task).where(Task.title == "Fit the door"))
+        await session.exec(select(Task).where(Task.title == "Hang the door"))
     ).one()
     assert imported.description == f"Ask @[]({b.user.id}) first"
     comments = {
@@ -2619,117 +2495,10 @@ async def test_mentions_link_to_whoever_the_people_step_names(
     assert reply.parent_comment_id == parent.id
     assert parent.parent_comment_id is None
 
-
-async def test_an_envelope_naming_strangers_only_as_assignees_still_asks(
-    client, acting_user, session
-):
-    """Assignees go through the people step's answer too, so an envelope
-    whose only people are assignees is a question like any other. It used to
-    apply on the spot and report them afterwards as unmatched — which is what
-    every Todoist, TickTick and Vikunja export did, since those name people
-    only as the person responsible for a task."""
-    from sqlmodel import select
-
-    from app.models.tenant.project import Project
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
+    # A user-type property — a Reporter — names a person the way an assignee
+    # does, so it is asked about the same way, and the answer is what lands.
     envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
-    envelope["tasks"][0]["comments"] = []
-    envelope["tasks"][0]["assignee_handles"] = ["Jordan", "Mel"]
-    envelope["tasks"].append(
-        {**envelope["tasks"][0], "title": "Hang it", "assignee_handles": ["Mel"]}
-    )
-
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert resp.status_code == 202, resp.text
-    job = resp.json()
-    assert job["status"] == "staged"
-    assert job["plan"]["people"] == [
-        {
-            "handle": handle,
-            "name": None,
-            "comment_count": 0,
-            "suggested_user_id": None,
-        }
-        for handle in ("Jordan", "Mel")
-    ]
-    assert not (
-        await session.exec(select(Project).where(Project.name == "Imported Board"))
-    ).all()
-
-
-async def test_two_properties_never_share_one_definition(client, acting_user, session):
-    """A ``Priority`` the target already uses for another type is renamed onto
-    the target's ``Priority_select``; the envelope's own ``Priority_select``
-    then gets a definition of its own, so a task keeps both values."""
-    from sqlmodel import select
-
-    from app.models.tenant.metadata import (
-        MetadataDefinition,
-        MetadataType,
-        MetadataValue,
-    )
-    from app.models.tenant.task import Task
-    from app.testing import create_property_definition
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    high = [{"value": "high", "label": "High"}]
-    await create_property_definition(
-        session, a.initiative, name="Priority", type=MetadataType.number
-    )
-    await create_property_definition(
-        session,
-        a.initiative,
-        name="Priority_select",
-        type=MetadataType.select,
-        options=high,
-    )
-    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
-    envelope["tasks"][0]["comments"] = []
-    envelope["property_definitions"] = [
-        {"name": name, "type": "select", "position": 0, "options": high}
-        for name in ("Priority", "Priority_select")
-    ]
-    envelope["tasks"][0]["properties"] = [
-        {"property_name": name, "property_type": "select", "value_text": "high"}
-        for name in ("Priority", "Priority_select")
-    ]
-
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert resp.status_code == 201, resp.text
-
-    session.expunge_all()
-    task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
-    names = (
-        await session.exec(
-            select(MetadataDefinition.name)
-            .join(MetadataValue)
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
-        )
-    ).all()
-    assert sorted(names) == ["Priority_select", "Priority_select_select"]
-
-
-async def test_a_user_property_is_placed_by_the_people_step(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A user-type property — a Reporter — names a person the way an assignee
-    does, so it is asked about the same way, and the answer is what lands."""
-    from sqlmodel import select
-
-    from app.models.tenant.metadata import MetadataValue
-    from app.models.tenant.task import Task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
+    envelope["tasks"][0]["title"] = "Oil the hinges"
     envelope["tasks"][0]["comments"] = []
     envelope["property_definitions"] = [
         {"name": "Reporter", "type": "user_reference", "position": 0}
@@ -2759,7 +2528,9 @@ async def test_a_user_property_is_placed_by_the_people_step(
     assert done["status"] == "done", done.get("error")
 
     session.expunge_all()
-    task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
+    task = (
+        await session.exec(select(Task).where(Task.title == "Oil the hinges"))
+    ).one()
     values = (
         await session.exec(
             select(MetadataValue).where(
@@ -2770,47 +2541,14 @@ async def test_a_user_property_is_placed_by_the_people_step(
     assert [v.value_user_id for v in values] == [a.user.id]
 
 
-async def test_a_file_naming_somebody_in_a_property_asks_first(
-    client, acting_user, session
+async def _import_with_assignees(
+    client, a, people_map, monkeypatch, role_session, title
 ):
-    """Files used to be an envelope that names nobody. A user-type
-    property on one names somebody, so it stops to ask."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    envelope = {
-        "type": "initiative-file",
-        "schema_version": 1,
-        "file_type": "url",
-        "name": "Spec",
-        "content": {"url": "https://example.com"},
-        "tags": [],
-        "properties": [
-            {
-                "property_name": "Owner",
-                "property_type": "user_reference",
-                "value_handle": "Robin",
-            }
-        ],
-    }
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
-    assert resp.status_code == 202, resp.text
-    job = resp.json()
-    assert job["status"] == "staged"
-    assert job["plan"]["people"] == [
-        {
-            "handle": "Robin",
-            "name": None,
-            "comment_count": 0,
-            "suggested_user_id": None,
-        }
-    ]
-
-
-async def _import_with_assignees(client, a, people_map, monkeypatch, role_session):
-    """Import a one-task project assigning ``ghost#1111`` and ``phantom#2222``,
-    with the people step answered by ``people_map``; the job's result."""
+    """Import a one-task project, its task ``title``, assigning ``ghost#1111``
+    and ``phantom#2222``, with the people step answered by ``people_map``;
+    the job's result."""
     envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
+    envelope["tasks"][0]["title"] = title
     envelope["tasks"][0]["assignee_handles"] = ["ghost#1111", "phantom#2222"]
     resp = await _import_envelope(client, a, envelope, a.initiative.id)
     assert resp.status_code == 202, resp.text
@@ -2826,9 +2564,9 @@ async def _import_with_assignees(client, a, people_map, monkeypatch, role_sessio
     return job.json()["result"]
 
 
-async def _named_on_the_import(session, a):
-    """The imported task's assignees, and who the imported project is shared
-    with at read."""
+async def _named_on_the_import(session, a, title):
+    """The assignees of the imported task ``title``, and who the imported
+    project is shared with at read."""
     from sqlmodel import select
 
     from app.models.tenant.project import Project
@@ -2836,7 +2574,7 @@ async def _named_on_the_import(session, a):
     from app.models.tenant.task import Task, TaskAssignee
 
     await route_session_to_guild(session, a.guild.id)
-    task = (await session.exec(select(Task).where(Task.title == "Fit the door"))).one()
+    task = (await session.exec(select(Task).where(Task.title == title))).one()
     project = await session.get(Project, task.project_id)
     assignees = set(
         (
@@ -2859,56 +2597,20 @@ async def _named_on_the_import(session, a):
     return assignees, readers
 
 
-async def test_an_import_brings_in_the_people_it_names(
+async def test_an_import_places_the_people_it_names_as_far_as_its_importer_may(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """Somebody an import assigns is somebody the importer means to work on
-    it, and the people step's answer decides who that is. Run by the
-    initiative's manager, it adds the person to the initiative and shares the
-    project with them, and the assignment lands."""
+    """An author handle that is a member of the target initiative is matched
+    without a confirm. A manager's import adds the people it assigns to the
+    initiative and shares the project with them; a member's import shares it
+    only with people already in the initiative and reports the rest as
+    unmatched."""
     from sqlmodel import select
 
+    from app.core.user_display import handle_of
+    from app.models.tenant.comment import Comment
     from app.models.tenant.initiative import InitiativeMember
 
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    inside = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    outside = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-
-    result = await _import_with_assignees(
-        client,
-        a,
-        {"ghost#1111": inside.user.id, "phantom#2222": outside.user.id},
-        monkeypatch,
-        role_session,
-    )
-
-    assignees, readers = await _named_on_the_import(session, a)
-    assert assignees == readers == {inside.user.id, outside.user.id}
-    assert result["unmatched_handles"] == []
-    joined = (
-        await session.exec(
-            select(InitiativeMember).where(
-                InitiativeMember.initiative_id == a.initiative.id,
-                InitiativeMember.user_id == outside.user.id,
-            )
-        )
-    ).one()
-    assert joined.role_id is not None
-
-
-async def test_an_import_by_a_member_brings_in_nobody(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Who is in an initiative is its managers' to decide. A member's import
-    shares the project with the people it names who are in the initiative
-    already, and reports the rest rather than adding them."""
     manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     await grant_role_permission(session, manager.initiative, "create_projects")
     a = await acting_user(
@@ -2925,61 +2627,55 @@ async def test_an_import_by_a_member_brings_in_nobody(
     )
     outside = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
 
-    result = await _import_with_assignees(
-        client,
-        a,
-        {"ghost#1111": inside.user.id, "phantom#2222": outside.user.id},
-        monkeypatch,
-        role_session,
-    )
-
-    assignees, readers = await _named_on_the_import(session, a)
-    assert assignees == readers == {inside.user.id}
-    assert result["unmatched_handles"] == ["phantom#2222"]
-
-
-async def test_an_exact_handle_match_makes_the_comment_theirs(
-    client, acting_user, session
-):
-    """A handle that is already a member of the initiative it is landing in
-    needs nobody to confirm it: it is the same identifier, so the file
-    imports on one click rather than as a second step."""
-    from sqlmodel import select
-
-    from app.core.user_display import handle_of
-    from app.models.tenant.comment import Comment
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=a.initiative,
-        initiative_role="member",
-    )
-    envelope = _project_envelope_with_comment(handle_of(b.user), "Someone Else")
-
-    resp = await _import_envelope(client, a, envelope, a.initiative.id)
+    envelope = _project_envelope_with_comment(handle_of(inside.user), "Someone Else")
+    resp = await _import_envelope(client, manager, envelope, manager.initiative.id)
     assert resp.status_code == 201, resp.text
-
     comment = (
         await session.exec(
             select(Comment).where(Comment.content == "The frame is out of true")
         )
     ).one()
-    assert comment.created_by == b.user.id
+    assert comment.created_by == inside.user.id
     assert comment.imported_author_name is None
 
+    people_map = {"ghost#1111": inside.user.id, "phantom#2222": outside.user.id}
+    result = await _import_with_assignees(
+        client, a, people_map, monkeypatch, role_session, "Hang the door"
+    )
+    assignees, readers = await _named_on_the_import(session, a, "Hang the door")
+    assert assignees == readers == {inside.user.id}
+    assert result["unmatched_handles"] == ["phantom#2222"]
 
-async def test_the_plan_lists_the_people_and_suggests_the_exact_matches(
-    client, acting_user, session
+    result = await _import_with_assignees(
+        client, manager, people_map, monkeypatch, role_session, "Oil the hinges"
+    )
+    assignees, readers = await _named_on_the_import(session, manager, "Oil the hinges")
+    assert assignees == readers == {inside.user.id, outside.user.id}
+    assert result["unmatched_handles"] == []
+    joined = (
+        await session.exec(
+            select(InitiativeMember).where(
+                InitiativeMember.initiative_id == manager.initiative.id,
+                InitiativeMember.user_id == outside.user.id,
+            )
+        )
+    ).one()
+    assert joined.role_id is not None
+
+
+async def test_a_backups_people_are_suggested_checked_and_held_to_the_seat(
+    client, acting_user, session, monkeypatch, role_session
 ):
-    """The wizard's people step is rendered from the plan, so the plan has to
-    carry everyone the archive quotes — read from the manifest, because the
-    plan never opens an envelope."""
-    from app.core.user_display import handle_of
+    """A backup's plan lists everyone its manifest names and suggests exact
+    handle matches. A confirm mapping a handle to somebody outside the
+    community gives them no authorship. A restore whose importer no longer
+    holds the seat when it applies fails."""
+    from sqlmodel import select
 
+    from app.core.user_display import handle_of
+    from app.models.tenant.comment import Comment
+
+    outsider = await acting_user(guild_role=CommunityRole.member)
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
@@ -3003,6 +2699,63 @@ async def test_the_plan_lists_the_people_and_suggests_the_exact_matches(
     assert by_handle[handle_of(a.user)]["comment_count"] == 4
     # A name nobody here answers to is left for a person to decide.
     assert by_handle["stranger#4321"]["suggested_user_id"] is None
+
+    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
+    entry = {
+        "path": "initiatives/1-restored/projects/1-board.initiative-project.json",
+        "tool": "project",
+        "type": "initiative-project",
+        "schema_version": 1,
+        "entity_id": 1,
+        "title": "Imported Board",
+        "initiative_id": 1,
+        "tags": [],
+        "properties": [],
+        "asset": None,
+    }
+    manifest = _minimal_manifest(entries=[entry])
+    zip_bytes = _make_backup_zip(
+        manifest, {entry["path"]: json.dumps(envelope).encode()}
+    )
+
+    resp = await _upload_backup(client, a, zip_bytes)
+    job_id = resp.json()["id"]
+    # An account in a different guild entirely — the map names them anyway.
+    await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"),
+        headers=a.headers,
+        json={"people_map": {"stranger#4321": outsider.user.id}},
+    )
+    await _run_import_worker(monkeypatch, role_session)
+
+    comment = (
+        await session.exec(
+            select(Comment).where(Comment.content == "The frame is out of true")
+        )
+    ).one()
+    assert comment.created_by != outsider.user.id
+    assert comment.imported_author_name == "Alice Chen"
+
+    entry, envelope = _wiki_entry()
+    zip_bytes = _make_backup_zip(
+        _minimal_manifest(entries=[entry]),
+        {entry["path"]: json.dumps(envelope).encode()},
+    )
+    resp = await _upload_backup(client, a, zip_bytes)
+    job_id = resp.json()["id"]
+    confirmed = await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    a.membership.role = CommunityRole.member
+    session.add(a.membership)
+    await session.commit()
+
+    await _run_import_worker(monkeypatch, role_session)
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.failed.value
+    assert job["error"] == "IMPORT_SUPERADMIN_REQUIRED"
 
 
 def _mention_node(name: str, user_id: int | None) -> dict:
@@ -3032,7 +2785,7 @@ def _mentions_in(content: dict) -> list[dict]:
     ]
 
 
-async def test_a_restored_mention_links_to_whoever_its_handle_is_here(
+async def test_a_mention_crosses_by_handle_and_links_to_whoever_is_placed(
     client, acting_user, session, monkeypatch, role_session
 ):
     """A mention names an account by id, and an id means nothing where a
@@ -3151,22 +2904,10 @@ async def test_a_restored_mention_links_to_whoever_its_handle_is_here(
         assert (mention["mentionName"], mention["text"]) == ("", "")
         assert "mentionHandle" not in mention
 
-
-async def test_a_files_own_export_names_its_mentions_by_handle(
-    client, acting_user, session
-):
-    """The single-file export writes the same handle a backup does, and
-    importing it links the mention to the member who answers to that handle —
-    with no question asked, because the match is exact. The exported
-    file itself is left as it was."""
-    from sqlmodel import select
-
-    from app.core.user_display import handle_of
-    from app.models.tenant.file import File
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
+    # The single-file export writes the same handle a backup does, and
+    # importing it links the mention to the member who answers to that handle
+    # with no question asked, because the match is exact. The exported file
+    # itself is left as it was.
     target = await _second_initiative(session, a)
     said = _editor_state(_mention_node("Me", a.user.id))
     source = await create_file(
@@ -3185,7 +2926,7 @@ async def test_a_files_own_export_names_its_mentions_by_handle(
     imported = (
         await session.exec(
             select(File)
-            .where(File.initiative_id == target.id)
+            .where(File.initiative_id == target.id, File.name == "Notes")
             .options(undefer(File.content))
         )
     ).one()
@@ -3195,20 +2936,8 @@ async def test_a_files_own_export_names_its_mentions_by_handle(
     await session.refresh(source, ["content"])
     assert source.content == said
 
-
-async def test_a_mention_nobody_places_is_restored_as_a_name(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A file naming somebody the restore cannot place keeps their name
-    and links to nobody — never to whoever holds the id it had at the source."""
-    from sqlmodel import select
-
-    from app.models.tenant.file import File
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    target = await _second_initiative(session, a, tools={Tool.file: True})
+    # A file naming somebody the restore cannot place keeps their name and
+    # links to nobody — never to whoever holds the id it had at the source.
     envelope = {
         "type": "initiative-file",
         "schema_version": 1,
@@ -3235,7 +2964,7 @@ async def test_a_mention_nobody_places_is_restored_as_a_name(
     file = (
         await session.exec(
             select(File)
-            .where(File.initiative_id == target.id)
+            .where(File.initiative_id == target.id, File.name == "Minutes")
             .options(undefer(File.content))
         )
     ).one()
@@ -3411,7 +3140,7 @@ def _nodes(content: dict) -> list[dict]:
     return content["root"]["children"][0]["children"]
 
 
-async def test_a_restored_reference_points_at_the_restored_copy(
+async def test_a_restored_reference_and_collection_point_at_the_restored_copies(
     client, acting_user, session, monkeypatch, role_session
 ):
     """A reference names what it points at by id, and a restore makes new
@@ -3419,22 +3148,82 @@ async def test_a_restored_reference_points_at_the_restored_copy(
     restore points it at the copy that ref became: in a task's description, a
     comment, a file (a mention, a live chip, a ``[[ ]]`` link), a post and
     a wiki page. Restored into the community it came from, a reference to
-    something the backup did not carry still names what it named there. The
-    restored bodies' references are edges from the start, as a save's are."""
+    something the backup did not carry still names what it named there;
+    restored anywhere else, it is its title again. The restored bodies'
+    references are edges from the start, as a save's are. A collection comes
+    back by the id it had, so two of one name come back as two, each with its
+    own files, description, cover, metadata, values and layouts."""
+    from decimal import Decimal
+
     from sqlmodel import select
 
     from app.api.v1.tenant_endpoints.exports_test import _export, _rendered_zip
     from app.core.relationships import RelationshipType
     from app.core.search import SearchEntityType
+    from app.models.tenant.collection import Collection, CollectionFile
+    from app.models.tenant.file import File
+    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
     from app.models.tenant.relationship import EntityRelationship
+    from app.models.tenant.tool_layout import ToolLayout
     from app.services.import_engine.references import SOURCE_REF
+    from app.services.tenant import collections as collections_service
     from app.services.tenant.relationships import Endpoint
+    from app.testing import (
+        create_collection,
+        create_property_definition,
+        create_property_value,
+    )
 
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
     scene = await _referencing_initiative(session, a)
     outside = scene["outside"]
+
+    restored_id = await _restore_referencing_backup(
+        client, a, monkeypatch, role_session, elsewhere=True
+    )
+    r = await _restored(session, restored_id)
+    fix, ship = r["tasks"]["Fix the bug"], r["tasks"]["Ship it"]
+    assert ship.description == (
+        f"After #task[Fix the bug]({fix.id}), "
+        f"per #file[Spec]({r['files']['Spec'].id}) and Elsewhere"
+    )
+
+    sunset = await create_file(session, a.initiative, a.user, name="Sunset")
+    dunes = await create_file(session, a.initiative, a.user, name="Dunes")
+    shop = await create_collection(
+        session,
+        a.initiative,
+        a.user,
+        files=[sunset, dunes],
+        name="Photos",
+        description="Studio shots",
+        cover_file_id=sunset.id,
+        shape="catalog",
+    )
+    price, _rating = (await collections_service.metadata_of(session, [shop.id]))[
+        shop.id
+    ]
+    await create_property_value(session, sunset, price, value_number=Decimal("12.50"))
+    # Its table shows one of the initiative's properties too.
+    shelf = await create_property_definition(session, a.initiative, name="Shelf")
+    table = (
+        await session.exec(
+            select(ToolLayout).where(
+                ToolLayout.tool == "collection",
+                ToolLayout.tool_id == shop.id,
+                ToolLayout.kind == "table",
+            )
+        )
+    ).one()
+    table.definition = {
+        **table.definition,
+        "columns": [*table.definition["columns"], f"property:{shelf.id}"],
+    }
+    session.add(table)
+    await session.commit()
+    await create_collection(session, a.initiative, a.user, files=[dunes], name="Photos")
 
     resp = await _export(client, a, "initiative", initiative_id=a.initiative.id)
     archive = await _rendered_zip(client, a, monkeypatch, role_session, resp)
@@ -3499,29 +3288,87 @@ async def test_a_restored_reference_points_at_the_restored_copy(
         ("post", r["post"].id)
     }
 
-
-async def test_a_reference_restored_elsewhere_to_something_left_behind_is_its_title(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Restored anywhere but the community it came from, a reference to
-    something the backup did not carry has nothing here to point at, and its
-    id names something else or nothing — so it is its title again. What the
-    backup did carry still resolves."""
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    await _referencing_initiative(session, a)
-
-    restored_id = await _restore_referencing_backup(
-        client, a, monkeypatch, role_session, elsewhere=True
-    )
-    r = await _restored(session, restored_id)
-    fix, ship = r["tasks"]["Fix the bug"], r["tasks"]["Ship it"]
-
-    assert ship.description == (
-        f"After #task[Fix the bug]({fix.id}), "
-        f"per #file[Spec]({r['files']['Spec'].id}) and Elsewhere"
-    )
+    await route_session_to_guild(session, a.guild.id)
+    names = {
+        file.id: file.name
+        for file in (
+            await session.exec(select(File).where(File.initiative_id == restored_id))
+        ).all()
+    }
+    collections = (
+        await session.exec(
+            select(Collection)
+            .where(Collection.initiative_id == restored_id)
+            .order_by(Collection.id)
+        )
+    ).all()
+    held = (
+        await session.exec(
+            select(CollectionFile.collection_id, CollectionFile.file_id).where(
+                CollectionFile.initiative_id == restored_id
+            )
+        )
+    ).all()
+    assert [
+        (
+            c.name,
+            c.description,
+            names.get(c.cover_file_id or 0),
+            sorted(names[f] for cid, f in held if cid == c.id),
+        )
+        for c in collections
+    ] == [
+        ("Photos", "Studio shots", "Sunset", ["Dunes", "Sunset"]),
+        ("Photos", None, None, ["Dunes"]),
+    ]
+    values = (
+        await session.exec(
+            select(
+                MetadataDefinition.name,
+                MetadataDefinition.currency,
+                MetadataValue.entity_id,
+                MetadataValue.value_number,
+            )
+            .join(MetadataValue, MetadataValue.property_id == MetadataDefinition.id)
+            .where(MetadataDefinition.collection_id == collections[0].id)
+        )
+    ).all()
+    assert [(n, c, names[f], v) for n, c, f, v in values] == [
+        ("Price", "USD", "Sunset", Decimal("12.50"))
+    ]
+    # Its layouts come back naming its own metadata there.
+    restored = {
+        defn.name: defn.id
+        for defn in (
+            await collections_service.metadata_of(session, [collections[0].id])
+        )[collections[0].id]
+    }
+    tables = (
+        await session.exec(
+            select(ToolLayout.definition).where(
+                ToolLayout.tool == "collection",
+                ToolLayout.tool_id == collections[0].id,
+                ToolLayout.kind == "table",
+            )
+        )
+    ).all()
+    restored_shelf = (
+        await session.exec(
+            select(MetadataDefinition.id).where(
+                MetadataDefinition.of_initiative(restored_id),
+                MetadataDefinition.name == "Shelf",
+            )
+        )
+    ).one()
+    assert [table["columns"] for table in tables] == [
+        [
+            "name",
+            f"property:{restored['Price']}",
+            f"property:{restored['Rating']}",
+            "added",
+            f"property:{restored_shelf}",
+        ]
+    ]
 
 
 async def _import_archive(client, actor, zip_bytes, initiative_id, envelope_type=None):
@@ -3536,26 +3383,58 @@ async def _import_archive(client, actor, zip_bytes, initiative_id, envelope_type
     )
 
 
-async def test_a_wiki_zip_imports_back_from_the_wiki_page(client, acting_user, session):
-    """A wiki's importable export is a zip, like every wiki download; importing
-    it restores the wiki, its settings and its pages, with the template naming
-    the page it became."""
+async def test_a_wiki_zip_imports_back_with_its_settings_and_its_filed_files(
+    client, acting_user, session
+):
+    """A wiki zip imports as the wiki, its settings, its pages and its
+    template page. Imported into another community, its filed files are
+    recreated, joined to the wiki under the page each was filed under. A zip
+    from another tool, or without an export, is refused."""
     from sqlmodel import select
 
-    from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
+    from app.api.v1.tenant_endpoints.exports_test import (
+        _all_tools_enabled,
+        _wiki_with_filed_files,
+    )
+    from app.core.file_types import FileType
+    from app.models.tenant.file import File
     from app.models.tenant.wiki import (
         Wiki,
         WikiPage,
         WikiPageOrder,
         WikiReadingWidth,
     )
+    from app.services.tenant.wikis import file_parent, linked_files
     from app.testing.factories import create_wiki, create_wiki_page
 
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
     await _all_tools_enabled(session, a.initiative)
-    target = await _second_initiative(session, a, tools={Tool.wiki: True})
+
+    def zipped(**members: str) -> bytes:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name, content in members.items():
+                archive.writestr(name, content)
+        return buffer.getvalue()
+
+    contact = json.dumps(
+        {"type": "initiative-contact", "schema_version": 1, "name": "Q"}
+    )
+    wrong = await _import_archive(
+        client, a, zipped(**{"q.json": contact}), a.initiative.id, "initiative-wiki"
+    )
+    assert wrong.status_code == 400
+    assert wrong.json()["detail"] == "IMPORT_WRONG_TOOL"
+
+    empty = await _import_archive(
+        client, a, zipped(**{"readme.txt": "hi"}), a.initiative.id
+    )
+    assert empty.status_code == 400
+    assert empty.json()["detail"] == "IMPORT_ARCHIVE_NO_ENVELOPE"
+
+    target = await _second_initiative(session, a)
     settings = {
         "page_order": WikiPageOrder.title,
         "contents_depth": 2,
@@ -3564,7 +3443,7 @@ async def test_a_wiki_zip_imports_back_from_the_wiki_page(client, acting_user, s
         "reading_width": WikiReadingWidth.comfortable,
         "accent_color": "#336699",
     }
-    wiki = await create_wiki(session, a.initiative, a.user, name="Handbook", **settings)
+    wiki = await create_wiki(session, a.initiative, a.user, name="Guide", **settings)
     start = await create_wiki_page(session, wiki, a.user, title="Start")
     wiki.template_page_id = start.id
     session.add(wiki)
@@ -3592,29 +3471,6 @@ async def test_a_wiki_zip_imports_back_from_the_wiki_page(client, acting_user, s
     assert {field: getattr(restored, field) for field in settings} == settings
     assert restored.template_page_id == pages[0].id
 
-
-async def test_a_wiki_zip_brings_its_filed_files_back_where_they_were(
-    client, acting_user, session
-):
-    """Imported somewhere none of it exists, a wiki's zip files every file
-    it carried again: the text document and the spreadsheet recreated from the
-    envelope, the upload over the bytes the zip brought, each joined to the
-    wiki and under the page it sat under."""
-    from sqlmodel import select
-
-    from app.api.v1.tenant_endpoints.exports_test import (
-        _all_tools_enabled,
-        _wiki_with_filed_files,
-    )
-    from app.core.file_types import FileType
-    from app.models.tenant.file import File
-    from app.models.tenant.wiki import Wiki, WikiPage
-    from app.services.tenant.wikis import file_parent, linked_files
-    from app.testing import route_session_to_guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     wiki = await _wiki_with_filed_files(session, a, acting_user)
     exported = await client.get(
         a.g("/exports/wiki"),
@@ -3659,163 +3515,6 @@ async def test_a_wiki_zip_brings_its_filed_files_back_where_they_were(
     ).all()
 
 
-async def test_a_zip_is_refused_from_the_wrong_tool_or_without_an_export(
-    client, acting_user, session
-):
-    from app.api.v1.tenant_endpoints.exports_test import _all_tools_enabled
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await _all_tools_enabled(session, a.initiative)
-
-    def zipped(**members: str) -> bytes:
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w") as archive:
-            for name, content in members.items():
-                archive.writestr(name, content)
-        return buffer.getvalue()
-
-    contact = json.dumps(
-        {"type": "initiative-contact", "schema_version": 1, "name": "Q"}
-    )
-    wrong = await _import_archive(
-        client, a, zipped(**{"q.json": contact}), a.initiative.id, "initiative-wiki"
-    )
-    assert wrong.status_code == 400
-    assert wrong.json()["detail"] == "IMPORT_WRONG_TOOL"
-
-    empty = await _import_archive(
-        client, a, zipped(**{"readme.txt": "hi"}), a.initiative.id
-    )
-    assert empty.status_code == 400
-    assert empty.json()["detail"] == "IMPORT_ARCHIVE_NO_ENVELOPE"
-
-
-async def test_a_lone_envelope_resolves_what_it_carries(client, acting_user, session):
-    """A project exported on its own points a task's reference at a sibling's
-    new copy. A reference to something outside it keeps naming the original
-    when imported into the community it came from, and is its title anywhere
-    else."""
-    from sqlmodel import select
-
-    from app.models.tenant.project import Project
-    from app.models.tenant.task import Task
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    target = await _second_initiative(session, a)
-    spec = await create_file(session, a.initiative, a.user, name="Spec")
-    fix = await create_task(session, a.project, title="Fix the bug")
-    await create_task(
-        session,
-        a.project,
-        title="Ship it",
-        description=f"After #task[Fix the bug]({fix.id}), per #file[Spec]({spec.id})",
-        # What an edit of just this task kept back is placed the same way.
-        recurrence_carry={"description": f"Once #task[Fix the bug]({fix.id})"},
-    )
-
-    envelope = await _export_json(
-        client, a, "/exports/project", {"ids": [a.project.id]}
-    )
-    elsewhere = {**envelope, "source_guild_id": a.guild.id + 1000}
-
-    descriptions = []
-    for sent in (envelope, elsewhere):
-        resp = await _import_envelope(client, a, sent, target.id)
-        assert resp.status_code == 201, resp.text
-        project_id = resp.json()["result"]["entity_id"]
-        tasks = {
-            task.title: task
-            for task in (
-                await session.exec(select(Task).where(Task.project_id == project_id))
-            ).all()
-        }
-        assert (await session.get(Project, project_id)).initiative_id == target.id
-        descriptions.append((tasks["Fix the bug"].id, tasks["Ship it"].description))
-        assert tasks["Ship it"].recurrence_carry == {
-            "description": f"Once #task[Fix the bug]({tasks['Fix the bug'].id})"
-        }
-
-    (here_fix, here), (there_fix, there) = descriptions
-    assert here == f"After #task[Fix the bug]({here_fix}), per #file[Spec]({spec.id})"
-    assert there == f"After #task[Fix the bug]({there_fix}), per Spec"
-
-
-async def test_a_mapping_naming_a_non_member_is_dropped(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """The confirm may be hours old. Somebody named in it who has since left
-    the community does not get authorship of anything."""
-    from sqlmodel import select
-
-    from app.models.tenant.comment import Comment
-
-    outsider = await acting_user(guild_role=CommunityRole.member)
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-
-    envelope = _project_envelope_with_comment("stranger#4321", "Alice Chen")
-    entry = {
-        "path": "initiatives/1-restored/projects/1-board.initiative-project.json",
-        "tool": "project",
-        "type": "initiative-project",
-        "schema_version": 1,
-        "entity_id": 1,
-        "title": "Imported Board",
-        "initiative_id": 1,
-        "tags": [],
-        "properties": [],
-        "asset": None,
-    }
-    manifest = _minimal_manifest(entries=[entry])
-    zip_bytes = _make_backup_zip(
-        manifest, {entry["path"]: json.dumps(envelope).encode()}
-    )
-
-    resp = await _upload_backup(client, a, zip_bytes)
-    job_id = resp.json()["id"]
-    # An account in a different guild entirely — the map names them anyway.
-    await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"),
-        headers=a.headers,
-        json={"people_map": {"stranger#4321": outsider.user.id}},
-    )
-    await _run_import_worker(monkeypatch, role_session)
-
-    comment = (
-        await session.exec(
-            select(Comment).where(Comment.content == "The frame is out of true")
-        )
-    ).one()
-    assert comment.created_by != outsider.user.id
-    assert comment.imported_author_name == "Alice Chen"
-
-
-async def test_confirm_refuses_a_malformed_people_map(client, acting_user, session):
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    entry, envelope = _wiki_entry()
-    zip_bytes = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
-        {entry["path"]: json.dumps(envelope).encode()},
-    )
-    resp = await _upload_backup(client, a, zip_bytes)
-    job_id = resp.json()["id"]
-
-    bad = await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"),
-        headers=a.headers,
-        json={"people_map": {"stranger#4321": "not-an-id"}},
-    )
-    assert bad.status_code == 400
-    assert bad.json()["detail"] == "IMPORT_INVALID_PARAMS"
-
-
 # ---------------------------------------------------------------------------
 # An initiative's own shape: property definitions, roles and members
 # ---------------------------------------------------------------------------
@@ -3837,183 +3536,6 @@ def _structural_entry(type_: str, payload: dict, initiative_id=1):
         "asset": None,
     }
     return entry, payload
-
-
-async def test_backup_restores_property_definitions_in_full(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """The definitions arrive as they were, rather than being rebuilt from
-    whichever values happened to reference them."""
-    from sqlmodel import select
-
-    from app.testing import route_session_to_guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    entry, payload = _structural_entry(
-        "initiative-properties",
-        {
-            "type": "initiative-properties",
-            "schema_version": 1,
-            "properties": [
-                {
-                    "name": "Region",
-                    "type": "select",
-                    "position": 0,
-                    "color": "#abcdef",
-                    "options": [
-                        {"id": "n", "label": "North"},
-                        {"id": "s", "label": "South"},
-                    ],
-                }
-            ],
-        },
-    )
-    manifest = _minimal_manifest(entries=[entry])
-    zip_bytes = _make_backup_zip(
-        manifest, {entry["path"]: json.dumps(payload).encode()}
-    )
-
-    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-
-    from app.models.tenant.metadata import MetadataDefinition
-
-    await route_session_to_guild(session, a.guild.id)
-    definitions = {
-        d.name: d
-        for d in await session.exec(select(MetadataDefinition))
-        if d.name == "Region"
-    }
-    region = definitions["Region"]
-    assert [o["label"] for o in region.options] == ["North", "South"]
-    assert region.color == "#abcdef"
-
-
-async def test_backup_restores_roles_and_places_members(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Roles the target lacks are created; people already in the community are
-    placed into the initiative at the role the archive names."""
-    from sqlmodel import select
-
-    from app.core.user_display import handle_of
-    from app.testing import route_session_to_guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
-    handle = handle_of(other.user)
-
-    entry, payload = _structural_entry(
-        "initiative-structure",
-        {
-            "type": "initiative-structure",
-            "schema_version": 1,
-            "roles": [
-                {
-                    "name": "lorekeeper",
-                    "display_name": "Lorekeeper",
-                    "is_manager": False,
-                    "override_share_restrictions": False,
-                    "position": 5,
-                    "permissions": ["create_files"],
-                }
-            ],
-            "members": [{"handle": handle, "role": "lorekeeper"}],
-        },
-    )
-    manifest = _minimal_manifest(entries=[entry])
-    zip_bytes = _make_backup_zip(
-        manifest, {entry["path"]: json.dumps(payload).encode()}
-    )
-
-    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-
-    from app.models.tenant.initiative import (
-        Initiative,
-        InitiativeMember,
-        InitiativeRoleModel,
-    )
-
-    await route_session_to_guild(session, a.guild.id)
-    created = (
-        await session.exec(select(Initiative).where(Initiative.name == "Restored"))
-    ).one()
-    role = (
-        await session.exec(
-            select(InitiativeRoleModel).where(
-                InitiativeRoleModel.initiative_id == created.id,
-                InitiativeRoleModel.name == "lorekeeper",
-            )
-        )
-    ).one()
-    assert role.display_name == "Lorekeeper"
-    member = (
-        await session.exec(
-            select(InitiativeMember).where(
-                InitiativeMember.initiative_id == created.id,
-                InitiativeMember.user_id == other.user.id,
-            )
-        )
-    ).one()
-    assert member.role_id == role.id
-
-
-async def test_backup_structure_never_overwrites_what_is_already_there(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Applying is additive: a role of the same name is the target's answer,
-    and nobody is removed or moved by an import."""
-    from sqlmodel import select
-
-    from app.testing import route_session_to_guild
-
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    entry, payload = _structural_entry(
-        "initiative-structure",
-        {
-            "type": "initiative-structure",
-            "schema_version": 1,
-            # A name every initiative already has.
-            "roles": [
-                {
-                    "name": "member",
-                    "display_name": "Renamed By The Archive",
-                    "is_manager": True,
-                    "permissions": [],
-                }
-            ],
-            "members": [],
-        },
-    )
-    manifest = _minimal_manifest(entries=[entry], initiative_id=a.initiative.id)
-    manifest["initiatives"][0]["target_initiative_id"] = a.initiative.id
-    zip_bytes = _make_backup_zip(
-        manifest, {entry["path"]: json.dumps(payload).encode()}
-    )
-
-    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-
-    from app.models.tenant.initiative import InitiativeRoleModel
-
-    await route_session_to_guild(session, a.guild.id)
-    roles = list(
-        await session.exec(
-            select(InitiativeRoleModel).where(
-                InitiativeRoleModel.initiative_id == a.initiative.id,
-                InitiativeRoleModel.name == "member",
-            )
-        )
-    )
-    assert len(roles) == 1
-    assert roles[0].display_name != "Renamed By The Archive"
 
 
 # ---------------------------------------------------------------------------
@@ -4059,21 +3581,24 @@ async def _connect(client, actor, **overrides):
     )
 
 
-async def test_connect_proves_the_token_and_says_what_is_there(
+async def test_an_atlassian_connect_or_start_refuses_what_it_can_up_front(
     client, acting_user, session, monkeypatch
 ):
-    """One request answers both of the connect step's questions."""
+    """The connect proves the token and lists what the site holds, keeping
+    nothing. A rejected token, an http address, an empty selection, a
+    malformed key and a switched-off tool are refused before any import
+    starts, and so is a malformed list of unticked properties at the
+    confirm. Two imports of one site are two jobs."""
     from app.services.import_engine import atlassian as atlassian_service
 
-    monkeypatch.setattr(atlassian_service, "request_public_target", _atlassian_site())
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
 
+    monkeypatch.setattr(atlassian_service, "request_public_target", _atlassian_site())
     resp = await _connect(client, a)
     assert resp.status_code == 201, resp.text
     body = resp.json()
-
     assert body["site_url"] == "https://acme.atlassian.net"
     assert body["jira"]["available"] is True
     assert [(p["key"], p["issue_count"]) for p in body["jira"]["projects"]] == [
@@ -4082,51 +3607,79 @@ async def test_connect_proves_the_token_and_says_what_is_there(
     assert [(s["key"], s["page_count"]) for s in body["confluence"]["spaces"]] == [
         ("DOCS", 4)
     ]
-
-    # The connect keeps nothing and hands nothing back to quote: the token
-    # comes again with the request that starts an import.
+    # The connect returns no token and no credential id: the token is sent
+    # again with the request that starts an import.
     assert "shhh" not in resp.text
     assert "credential_id" not in body
 
-
-async def test_a_rejected_token_is_an_error_not_a_connection(
-    client, acting_user, session, monkeypatch
-):
-    """A token the site will not take fails the connect."""
-    from app.services.import_engine import atlassian as atlassian_service
-
     monkeypatch.setattr(
-        atlassian_service,
-        "request_public_target",
-        _atlassian_site(jira_status=401),
+        atlassian_service, "request_public_target", _atlassian_site(jira_status=401)
     )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
     resp = await _connect(client, a)
     assert resp.status_code == 400
     assert resp.json()["detail"] == "IMPORT_SOURCE_AUTH"
 
-
-async def test_connect_refuses_an_address_it_would_have_to_downgrade_for(
-    client, acting_user, monkeypatch
-):
-    """http would put the token on the wire in the clear, so the address is
-    refused before anything is sent anywhere."""
-    from app.services.import_engine import atlassian as atlassian_service
-
-    async def never_called(*a, **kw):  # pragma: no cover - must not run
+    async def never_called(*args, **kw):  # pragma: no cover - must not run
         raise AssertionError("no request should be made for a refused address")
 
+    # An http address is refused before any request is sent.
     monkeypatch.setattr(atlassian_service, "request_public_target", never_called)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
     resp = await _connect(client, a, site_url="http://acme.atlassian.net")
     assert resp.status_code == 400
     assert resp.json()["detail"] == "IMPORT_SOURCE_UNREACHABLE"
+
+    nothing = await _start_confluence(client, a, initiative_id=a.initiative.id, keys=())
+    assert nothing.status_code == 400
+    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
+    bad_key = await _start_confluence(
+        client, a, initiative_id=a.initiative.id, keys=("DOCS/../x",)
+    )
+    assert bad_key.status_code == 422
+
+    monkeypatch.setattr(atlassian_service, "request_public_target", _jira_site())
+    nothing = await _start_jira(client, a, initiative_id=a.initiative.id, keys=())
+    assert nothing.status_code == 400
+    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
+    # A project key must be shaped like a Jira key: it is used in a URL path
+    # and a JQL clause.
+    malformed = await _start_jira(
+        client,
+        a,
+        initiative_id=a.initiative.id,
+        keys=('ACME" OR project = "X',),
+    )
+    assert malformed.status_code == 422
+
+    target = await _second_initiative(session, a, tools={Tool.project: False})
+    disabled = await _start_jira(client, a, initiative_id=target.id)
+    assert disabled.status_code == 400
+    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
+
+    first = await _start_jira(client, a, initiative_id=a.initiative.id)
+    assert first.status_code == 202, first.text
+    # Each job carries its own secret, so a second import of the same site is
+    # a second job.
+    second = await _start_jira(client, a, initiative_id=a.initiative.id)
+    assert second.status_code == 202, second.text
+    assert second.json()["id"] != first.json()["id"]
+
+    job = await create_import_job(
+        session,
+        a.guild,
+        a.user,
+        source="atlassian",
+        params={},
+        status=DataJobStatus.staged,
+        file_ref="imports/x.zip",
+    )
+    for bad in ("Priority", [1, 2], [""], ["x" * 256], ["p"] * 501):
+        resp = await client.post(
+            a.g(f"/imports/jobs/{job.id}/confirm"),
+            headers=a.headers,
+            json={"exclude_properties": bad},
+        )
+        assert resp.status_code == 400, (bad, resp.text)
+        assert resp.json()["detail"] == "IMPORT_INVALID_PARAMS", bad
 
 
 # ---------------------------------------------------------------------------
@@ -4228,21 +3781,54 @@ async def _job_secret(session, guild_id, job_id):
     return None if job is None else job.secret_encrypted
 
 
-async def test_a_jira_import_fetches_then_waits_for_review_then_applies(
+async def test_a_jira_import_fetches_reviews_and_applies_or_stops(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """The whole path, once: the fetch reads the site into a bundle and parks
-    it for review with nothing written, the review names the people and the
-    counts, and the confirm files the project into the chosen initiative.
-
-    The credential is gone the moment the bundle is staged — the review can
-    wait for hours, and it has no need of a live secret to do it.
-    """
+    """The fetch reads the site into a bundle and stages it for review with
+    nothing written and the credential dropped; the review names the people
+    and the counts; the confirm files the project into the chosen
+    initiative. Issue links arrive as edges, with a link outside the
+    selection counted. Comments land on their task under whoever the people
+    step names, and a role-restricted comment stays behind. A site that
+    refuses every project fails the job with a notification and drops the
+    token; a cancel stops the fetch before the next project."""
     from sqlmodel import select
 
+    from app.models.platform.notification import Notification, NotificationType
+    from app.models.tenant.comment import Comment
     from app.models.tenant.project import Project
+    from app.models.tenant.relationship import EntityRelationship
     from app.models.tenant.task import Task
     from app.services.import_engine import atlassian as atlassian_service
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+
+    # Runs first: _job_secret routes ``session`` as the system engine, whose
+    # guild role cannot read the notifications table.
+    monkeypatch.setattr(
+        atlassian_service, "request_public_target", _jira_site(locked=("ACME",))
+    )
+    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
+
+    await _run_import_worker(monkeypatch, role_session)
+
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.failed.value
+    assert job["error"] == "IMPORT_SOURCE_UNREACHABLE"
+    await drain_notices()
+    failed = [
+        n
+        for n in (
+            await session.exec(
+                select(Notification).where(Notification.user_id == a.user.id)
+            )
+        ).all()
+        if n.type == NotificationType.import_failed
+    ]
+    assert [n.data["import_job_id"] for n in failed] == [job_id]
+    assert await _job_secret(session, a.guild.id, job["id"]) is None
 
     site = _jira_site(
         issues=[
@@ -4251,10 +3837,6 @@ async def test_a_jira_import_fetches_then_waits_for_review_then_applies(
         ]
     )
     monkeypatch.setattr(atlassian_service, "request_public_target", site)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
     resp = await _start_jira(client, a, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
     job = resp.json()
@@ -4305,20 +3887,6 @@ async def test_a_jira_import_fetches_then_waits_for_review_then_applies(
     }
     assert titles == {"Wire the thing", "Ship the thing"}
 
-
-async def test_a_jira_import_brings_its_links_across(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """What Jira connected arrives connected: the blocked issue depends on its
-    blocker, the sub-task is part of its parent, and a link to an issue that
-    was not brought over is counted in the plan before anybody confirms and
-    in the report after."""
-    from sqlmodel import select
-
-    from app.models.tenant.relationship import EntityRelationship
-    from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
-
     blocker = _jira_issue("ACME-1", "Fit the frame")
     blocker["fields"]["issuelinks"] = [
         {
@@ -4347,9 +3915,6 @@ async def test_a_jira_import_brings_its_links_across(
         atlassian_service,
         "request_public_target",
         _jira_site(issues=[blocker, blocked, step]),
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
     )
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
@@ -4389,240 +3954,6 @@ async def test_a_jira_import_brings_its_links_across(
     assert (ids["Oil the hinges"], "part_of", ids["Hang the door"]) in edges
     assert len(edges) == 2
 
-
-async def test_a_jira_import_brings_its_fields_as_properties(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """What issues filled in arrives as properties, and a person field — the
-    Reporter — is asked about in the people step and lands on whoever it was
-    mapped to."""
-    from sqlmodel import select
-
-    from app.models.tenant.metadata import MetadataDefinition, MetadataValue
-    from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
-
-    issue = _jira_issue("ACME-1", "Fit the frame")
-    issue["fields"]["priority"] = {"name": "Highest"}
-    issue["fields"]["reporter"] = {"displayName": "Robin"}
-    monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(issues=[issue])
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
-
-    await _run_import_worker(monkeypatch, role_session)
-    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
-    listed = {p["name"]: p for p in staged["plan"]["atlassian"]["properties"]}
-    assert listed["Priority"] == {
-        "name": "Priority",
-        "type": "select",
-        "issue_count": 1,
-    }
-    assert listed["Reporter"]["type"] == "user_reference"
-    assert "Robin" in [p["handle"] for p in staged["plan"]["people"]]
-
-    await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"),
-        headers=a.headers,
-        json={"people_map": {"Robin": a.user.id}},
-    )
-    await _run_import_worker(monkeypatch, role_session)
-    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert done["status"] == DataJobStatus.done.value, done.get("error")
-
-    session.expunge_all()
-    task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
-    rows = (
-        await session.exec(
-            select(MetadataValue, MetadataDefinition)
-            .join(
-                MetadataDefinition,
-                MetadataDefinition.id == MetadataValue.property_id,
-            )
-            .where(
-                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
-            )
-        )
-    ).all()
-    by_name = {definition.name: value for value, definition in rows}
-    assert by_name["Priority"].value_text == "Highest"
-    assert by_name["Jira key"].value_text == "ACME-1"
-    assert by_name["Reporter"].value_user_id == a.user.id
-
-
-_SPRINT_CATALOG = [
-    {
-        "id": "customfield_10020",
-        "name": "Sprint",
-        "custom": True,
-        "schema": {
-            "type": "array",
-            "items": "json",
-            "custom": "com.pyxis.greenhopper.jira:gh-sprint",
-        },
-    }
-]
-
-
-def _in_sprint(issue, sprint_id=7, name="Sprint 7"):
-    issue["fields"]["customfield_10020"] = [
-        {
-            "id": sprint_id,
-            "name": name,
-            "state": "closed",
-            "boardId": 3,
-            "goal": "Ship the door",
-            "startDate": "2024-03-04T09:00:00.000Z",
-            "endDate": "2024-03-18T09:00:00.000Z",
-            "completeDate": "2024-03-18T10:00:00.000Z",
-        }
-    ]
-    return issue
-
-
-async def test_a_jira_sprint_becomes_an_event_its_tasks_are_related_to(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A sprint lands once, as an event on a calendar named after its board,
-    and each task that was in it is related to it — its dates live on the
-    event, not copied onto every task (D11)."""
-    from sqlmodel import select
-
-    from app.core.tools import Tool
-    from app.models.tenant.calendar import Calendar
-    from app.models.tenant.calendar_event import CalendarEvent
-    from app.models.tenant.relationship import EntityRelationship
-    from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
-
-    monkeypatch.setattr(
-        atlassian_service,
-        "request_public_target",
-        _jira_site(
-            issues=[
-                _in_sprint(_jira_issue("ACME-1", "Fit the frame")),
-                _in_sprint(_jira_issue("ACME-2", "Hang the door")),
-            ],
-            catalog=_SPRINT_CATALOG,
-            boards={3: "Door team"},
-        ),
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await switch_tools(session, a.initiative, {Tool.calendar: True})
-
-    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
-    await _run_import_worker(monkeypatch, role_session)
-    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
-    summary = staged["plan"]["atlassian"]
-    assert (summary["sprints"], summary["sprint_calendars"]) == (1, 1)
-    assert summary["sprints_skipped"] is None
-
-    await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    await _run_import_worker(monkeypatch, role_session)
-    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert done["status"] == DataJobStatus.done.value, done.get("error")
-
-    session.expunge_all()
-    calendar = (
-        await session.exec(select(Calendar).where(Calendar.name == "Door team"))
-    ).one()
-    event = (
-        await session.exec(
-            select(CalendarEvent).where(CalendarEvent.calendar_id == calendar.id)
-        )
-    ).one()
-    assert event.title == "Sprint 7"
-    assert "Ship the door" in (event.description or "")
-    task_ids = {
-        t.id
-        for t in (await session.exec(select(Task))).all()
-        if t.title in {"Fit the frame", "Hang the door"}
-    }
-    # related_to is symmetric and stored once, in node order, so the event can
-    # be either end; whichever it is, the other end is the task.
-    rows = (
-        await session.exec(
-            select(EntityRelationship).where(
-                EntityRelationship.relationship_type == "related_to"
-            )
-        )
-    ).all()
-    related = {
-        row.target_id if row.source_type == "calendar_event" else row.source_id
-        for row in rows
-        if (row.source_type, row.source_id) == ("calendar_event", event.id)
-        or (row.target_type, row.target_id) == ("calendar_event", event.id)
-    }
-    assert related == task_ids
-
-
-async def test_sprints_are_left_behind_and_said_so_when_calendars_are_off(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """An initiative without calendars cannot hold a sprint. The projects
-    still come over, and the plan says why the sprints do not — rather than
-    the apply refusing everything over a tool the projects never needed."""
-    from sqlmodel import select
-
-    from app.core.tools import Tool
-    from app.models.tenant.calendar import Calendar
-    from app.services.import_engine import atlassian as atlassian_service
-
-    monkeypatch.setattr(
-        atlassian_service,
-        "request_public_target",
-        _jira_site(
-            issues=[_in_sprint(_jira_issue("ACME-1", "Fit the frame"))],
-            catalog=_SPRINT_CATALOG,
-            boards={3: "Door team"},
-        ),
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await switch_tools(session, a.initiative, {Tool.calendar: False})
-
-    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
-    await _run_import_worker(monkeypatch, role_session)
-    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    summary = staged["plan"]["atlassian"]
-    assert summary["sprints"] == 1
-    assert summary["sprint_calendars"] == 0
-    assert summary["sprints_skipped"] == "IMPORT_TOOL_DISABLED"
-
-    await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    await _run_import_worker(monkeypatch, role_session)
-    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert done["status"] == DataJobStatus.done.value, done.get("error")
-    assert done["result"]["links_unresolved"] == 0
-
-    session.expunge_all()
-    assert not (await session.exec(select(Calendar))).all()
-
-
-async def test_a_jira_import_brings_its_comments_to_whoever_wrote_them(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """Comments land on their task, oldest first; the one somebody mapped in
-    the people step is that member's, one nobody mapped keeps its writer's
-    name, and one restricted to a role at the source stays behind."""
-    from sqlmodel import select
-
-    from app.models.tenant.comment import Comment
-    from app.models.tenant.task import Task
-    from app.services.import_engine import atlassian as atlassian_service
-
     def body(text):
         return {
             "type": "doc",
@@ -4632,7 +3963,7 @@ async def test_a_jira_import_brings_its_comments_to_whoever_wrote_them(
             ],
         }
 
-    issue = _jira_issue("ACME-1", "Fit the frame")
+    issue = _jira_issue("ACME-1", "Measure the frame")
     issue["fields"]["comment"] = {
         "total": 3,
         "comments": [
@@ -4657,9 +3988,6 @@ async def test_a_jira_import_brings_its_comments_to_whoever_wrote_them(
     monkeypatch.setattr(
         atlassian_service, "request_public_target", _jira_site(issues=[issue])
     )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
@@ -4680,7 +4008,9 @@ async def test_a_jira_import_brings_its_comments_to_whoever_wrote_them(
     assert done["status"] == DataJobStatus.done.value, done.get("error")
 
     session.expunge_all()
-    task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
+    task = (
+        await session.exec(select(Task).where(Task.title == "Measure the frame"))
+    ).one()
     comments = (
         await session.exec(
             select(Comment).where(said_on("task", task.id)).order_by(Comment.created_at)
@@ -4691,143 +4021,51 @@ async def test_a_jira_import_brings_its_comments_to_whoever_wrote_them(
     assert comments[0].imported_author_name is None
     assert comments[1].imported_author_name == "Sam"
 
+    state: dict = {}
 
-async def test_a_jira_import_brings_its_images_as_uploads(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """An attached image lands in the community's storage as an ordinary
-    upload, and the task shows it; a PDF beside it becomes an uploaded file of
-    its own, and the task is attached to it."""
-    from sqlmodel import select
+    async def cancel_mid_read(url):
+        # Cancels the job while the first project's issues are read, before
+        # the second project is reached.
+        if "search/jql" in url and not state.get("cancelled"):
+            state["cancelled"] = True
+            resp = await client.delete(
+                state["actor"].g(f"/imports/jobs/{state['job_id']}"),
+                headers=state["actor"].headers,
+            )
+            assert resp.status_code == 200, resp.text
 
-    from app.core.relationships import RelationshipType
-    from app.core.search import SearchEntityType
-    from app.models.tenant.file import File
-    from app.models.tenant.task import Task
-    from app.models.tenant.upload import Upload
-    from app.services.import_engine import atlassian as atlassian_service
-    from app.services.storage import get_guild_storage
-    from app.services.tenant import relationships as relationships_service
-    from app.services.tenant.relationships import Endpoint
-
-    png = _PNG
-    pdf = b"%PDF-spec"
-    issue = _jira_issue("ACME-1", "Fit the frame")
-    issue["fields"]["attachment"] = [
-        {
-            "id": "10",
-            "filename": "frame.png",
-            "mimeType": "image/png",
-            "size": len(png),
-        },
-        {
-            "id": "11",
-            "filename": "spec.pdf",
-            "mimeType": "application/pdf",
-            "size": len(pdf),
-        },
-    ]
-    monkeypatch.setattr(
-        atlassian_service,
-        "request_public_target",
-        _jira_site(issues=[issue], files={"10": png, "11": pdf}),
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
+    site = _jira_site(issues=[_jira_issue("ACME-1", "One")], on_request=cancel_mid_read)
+    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    job_id = (
+        await _start_jira(
+            client,
+            a,
+            initiative_id=a.initiative.id,
+            keys=("ACME", "BETA"),
+        )
+    ).json()["id"]
+    state.update(actor=a, job_id=job_id)
 
     await _run_import_worker(monkeypatch, role_session)
-    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
-    summary = staged["plan"]["atlassian"]
-    assert (summary["images"], summary["files"], summary["other_attachments"]) == (
-        1,
-        1,
-        0,
-    )
-    assert summary["image_bytes"] == len(png)
-    assert summary["file_bytes"] == len(pdf)
 
-    await client.post(
-        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
-    )
-    await _run_import_worker(monkeypatch, role_session)
-    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert done["status"] == DataJobStatus.done.value, done.get("error")
-    assert done["result"]["assets_restored"] == 2
-
-    session.expunge_all()
-    task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
-    upload = (
-        await session.exec(select(Upload).where(Upload.content_type == "image/png"))
-    ).one()
-    assert f"/uploads/{a.guild.id}/{upload.filename}" in (task.description or "")
-    blob = get_guild_storage(a.guild.id).open_readable(upload.filename)
-    assert blob is not None
-
-    file = (
-        await session.exec(select(File).where(File.current_version_id.is_not(None)))
-    ).one()
-    assert file.current_version.original_filename == "spec.pdf"
-    assert await relationships_service.related_ids(
-        session,
-        Endpoint(kind=SearchEntityType.task, id=task.id),
-        relationship_type=RelationshipType.attached,
-        other_kind=SearchEntityType.file,
-    ) == [file.id]
+    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert job["status"] == DataJobStatus.cancelled.value
+    assert not any("/project/BETA" in url for url in site.requested)
+    assert await _job_secret(session, a.guild.id, job["id"]) is None
 
 
-async def test_a_jira_file_stays_behind_when_the_initiative_has_no_files(
+async def test_a_jira_import_brings_the_fields_the_review_keeps_as_properties(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """The pictures still come; the file is counted rather than taking the
-    whole import down with it."""
-    from app.services.import_engine import atlassian as atlassian_service
-
-    png = _PNG
-    issue = _jira_issue("ACME-1", "Fit the frame")
-    issue["fields"]["attachment"] = [
-        {
-            "id": "10",
-            "filename": "frame.png",
-            "mimeType": "image/png",
-            "size": len(png),
-        },
-        {"id": "11", "filename": "spec.pdf", "mimeType": "application/pdf", "size": 9},
-    ]
-    monkeypatch.setattr(
-        atlassian_service,
-        "request_public_target",
-        _jira_site(issues=[issue], files={"10": png, "11": b"%PDF-spec"}),
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await switch_tools(session, a.initiative, {Tool.file: False})
-    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
-
-    await _run_import_worker(monkeypatch, role_session)
-    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
-    summary = staged["plan"]["atlassian"]
-    assert (summary["images"], summary["files"], summary["other_attachments"]) == (
-        1,
-        0,
-        1,
-    )
-
-
-async def test_a_property_unticked_on_the_review_is_not_created(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """The review lists every property the import would add to the
-    initiative; one unticked there is not created, and no task carries a
-    value for it. The rest arrive as usual."""
+    """The review lists every property the import would add; one unticked
+    there is not created and no task carries a value for it, and the issue
+    type becomes the task's type. Filled-in fields arrive as properties, and a
+    person field is asked about in the people step and lands on whoever it
+    was mapped to."""
     from sqlmodel import select
 
     from app.models.tenant.metadata import MetadataDefinition, MetadataValue
-    from app.models.tenant.task import Task
+    from app.models.tenant.task import Task, TaskType
     from app.services.import_engine import atlassian as atlassian_service
 
     issue = _jira_issue("ACME-1", "Fit the frame")
@@ -4883,168 +4121,305 @@ async def test_a_property_unticked_on_the_review_is_not_created(
         )
     ).all()
     assert {definition.name for _value, definition in values} == {"Jira key"}
-    from app.models.tenant.task import TaskType
-
     task_type = await session.get(TaskType, task.task_type_id)
     assert task_type is not None and task_type.name == "Story"
 
-
-@pytest.mark.parametrize(
-    "bad",
-    ["Priority", [1, 2], [""], ["x" * 256], ["p"] * 501],
-)
-async def test_confirm_refuses_a_malformed_list_of_unticked_properties(
-    client, acting_user, session, bad
-):
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    job = await create_import_job(
-        session,
-        a.guild,
-        a.user,
-        source="atlassian",
-        params={},
-        status=DataJobStatus.staged,
-        file_ref="imports/x.zip",
-    )
-
-    resp = await client.post(
-        a.g(f"/imports/jobs/{job.id}/confirm"),
-        headers=a.headers,
-        json={"exclude_properties": bad},
-    )
-    assert resp.status_code == 400
-    assert resp.json()["detail"] == "IMPORT_INVALID_PARAMS"
-
-
-async def test_starting_a_jira_import_refuses_what_it_can_up_front(
-    client, acting_user, session, monkeypatch
-):
-    """Everything that can be refused before the site is read is refused
-    before the site is read, so the answer arrives in the wizard rather than
-    as a failed job minutes later."""
-    from app.services.import_engine import atlassian as atlassian_service
-
-    monkeypatch.setattr(atlassian_service, "request_public_target", _jira_site())
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-
-    nothing = await _start_jira(client, a, initiative_id=a.initiative.id, keys=())
-    assert nothing.status_code == 400
-    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
-
-    # A key travels into a URL path and a JQL clause at the other end, so one
-    # that is not shaped like a Jira key never gets that far.
-    malformed = await _start_jira(
-        client,
-        a,
-        initiative_id=a.initiative.id,
-        keys=('ACME" OR project = "X',),
-    )
-    assert malformed.status_code == 422
-
-    target = await _second_initiative(session, a, tools={Tool.project: False})
-    disabled = await _start_jira(client, a, initiative_id=target.id)
-    assert disabled.status_code == 400
-    assert disabled.json()["detail"] == "IMPORT_TOOL_DISABLED"
-
-    first = await _start_jira(client, a, initiative_id=a.initiative.id)
-    assert first.status_code == 202, first.text
-    # Each job carries its own secret, so a second import of the same site is
-    # an ordinary second job rather than a contested connection.
-    second = await _start_jira(client, a, initiative_id=a.initiative.id)
-    assert second.status_code == 202, second.text
-    assert second.json()["id"] != first.json()["id"]
-
-
-async def test_a_site_that_refuses_every_project_fails_the_job_and_drops_the_token(
-    client, acting_user, session, monkeypatch, role_session
-):
-    """A failed fetch is a failed job with a code, a notification, and no
-    credential left behind."""
-    from sqlmodel import select
-
-    from app.models.platform.notification import Notification, NotificationType
-    from app.services.import_engine import atlassian as atlassian_service
-
+    issue = _jira_issue("ACME-1", "Plane the frame")
+    issue["fields"]["priority"] = {"name": "Highest"}
+    issue["fields"]["reporter"] = {"displayName": "Robin"}
     monkeypatch.setattr(
-        atlassian_service, "request_public_target", _jira_site(locked=("ACME",))
-    )
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+        atlassian_service, "request_public_target", _jira_site(issues=[issue])
     )
     job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    listed = {p["name"]: p for p in staged["plan"]["atlassian"]["properties"]}
+    assert listed["Priority"] == {
+        "name": "Priority",
+        "type": "select",
+        "issue_count": 1,
+    }
+    assert listed["Reporter"]["type"] == "user_reference"
+    assert "Robin" in [p["handle"] for p in staged["plan"]["people"]]
 
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.failed.value
-    assert job["error"] == "IMPORT_SOURCE_UNREACHABLE"
-    await drain_notices()
-    failed = [
-        n
-        for n in (
-            await session.exec(
-                select(Notification).where(Notification.user_id == a.user.id)
+    await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"),
+        headers=a.headers,
+        json={"people_map": {"Robin": a.user.id}},
+    )
+    await _run_import_worker(monkeypatch, role_session)
+    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert done["status"] == DataJobStatus.done.value, done.get("error")
+
+    session.expunge_all()
+    task = (
+        await session.exec(select(Task).where(Task.title == "Plane the frame"))
+    ).one()
+    rows = (
+        await session.exec(
+            select(MetadataValue, MetadataDefinition)
+            .join(
+                MetadataDefinition,
+                MetadataDefinition.id == MetadataValue.property_id,
             )
-        ).all()
-        if n.type == NotificationType.import_failed
+            .where(
+                MetadataValue.entity_type == "task", MetadataValue.entity_id == task.id
+            )
+        )
+    ).all()
+    by_name = {definition.name: value for value, definition in rows}
+    assert by_name["Priority"].value_text == "Highest"
+    assert by_name["Jira key"].value_text == "ACME-1"
+    assert by_name["Reporter"].value_user_id == a.user.id
+
+
+_SPRINT_CATALOG = [
+    {
+        "id": "customfield_10020",
+        "name": "Sprint",
+        "custom": True,
+        "schema": {
+            "type": "array",
+            "items": "json",
+            "custom": "com.pyxis.greenhopper.jira:gh-sprint",
+        },
+    }
+]
+
+
+def _in_sprint(issue, sprint_id=7, name="Sprint 7"):
+    issue["fields"]["customfield_10020"] = [
+        {
+            "id": sprint_id,
+            "name": name,
+            "state": "closed",
+            "boardId": 3,
+            "goal": "Ship the door",
+            "startDate": "2024-03-04T09:00:00.000Z",
+            "endDate": "2024-03-18T09:00:00.000Z",
+            "completeDate": "2024-03-18T10:00:00.000Z",
+        }
     ]
-    assert [n.data["import_job_id"] for n in failed] == [job_id]
-
-    # Last, because it reads the row as the system rather than as anybody.
-    assert await _job_secret(session, a.guild.id, job["id"]) is None
+    return issue
 
 
-async def test_cancelling_a_fetch_stops_it_at_the_next_project(
+async def test_a_jira_sprint_becomes_an_event_where_the_initiative_has_calendars(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """A fetch has written nothing but its own payload, so stopping one is
-    safe — and it should actually stop, not read the rest of the site first
-    and throw it away."""
+    """With calendars off, the projects still come over and the plan says why
+    the sprints do not. With calendars on, a sprint lands once, as an event on
+    a calendar named after its board, and each task that was in it is related
+    to it; its dates live on the event, not on every task."""
+    from sqlmodel import select
+
+    from app.models.tenant.calendar import Calendar
+    from app.models.tenant.calendar_event import CalendarEvent
+    from app.models.tenant.relationship import EntityRelationship
+    from app.models.tenant.task import Task
     from app.services.import_engine import atlassian as atlassian_service
 
-    state: dict = {}
-
-    async def cancel_mid_read(url):
-        # The first project's issues are being read: cancel the job, as the
-        # wizard's Cancel button would, before the second is reached.
-        if "search/jql" in url and not state.get("cancelled"):
-            state["cancelled"] = True
-            resp = await client.delete(
-                state["actor"].g(f"/imports/jobs/{state['job_id']}"),
-                headers=state["actor"].headers,
-            )
-            assert resp.status_code == 200, resp.text
-
-    site = _jira_site(issues=[_jira_issue("ACME-1", "One")], on_request=cancel_mid_read)
-    monkeypatch.setattr(atlassian_service, "request_public_target", site)
+    monkeypatch.setattr(
+        atlassian_service,
+        "request_public_target",
+        _jira_site(
+            issues=[_in_sprint(_jira_issue("ACME-1", "Sand the frame"))],
+            catalog=_SPRINT_CATALOG,
+            boards={3: "Door team"},
+        ),
+    )
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    job_id = (
-        await _start_jira(
-            client,
-            a,
-            initiative_id=a.initiative.id,
-            keys=("ACME", "BETA"),
+    await switch_tools(session, a.initiative, {Tool.calendar: False})
+
+    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
+    await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    summary = staged["plan"]["atlassian"]
+    assert summary["sprints"] == 1
+    assert summary["sprint_calendars"] == 0
+    assert summary["sprints_skipped"] == "IMPORT_TOOL_DISABLED"
+
+    await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    await _run_import_worker(monkeypatch, role_session)
+    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert done["status"] == DataJobStatus.done.value, done.get("error")
+    assert done["result"]["links_unresolved"] == 0
+    # No expunge here: switch_tools below refreshes a.initiative, which must
+    # stay attached to the session.
+    assert not (await session.exec(select(Calendar))).all()
+
+    monkeypatch.setattr(
+        atlassian_service,
+        "request_public_target",
+        _jira_site(
+            issues=[
+                _in_sprint(_jira_issue("ACME-1", "Fit the frame")),
+                _in_sprint(_jira_issue("ACME-2", "Hang the door")),
+            ],
+            catalog=_SPRINT_CATALOG,
+            boards={3: "Door team"},
+        ),
+    )
+    await switch_tools(session, a.initiative, {Tool.calendar: True})
+
+    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
+    await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    summary = staged["plan"]["atlassian"]
+    assert (summary["sprints"], summary["sprint_calendars"]) == (1, 1)
+    assert summary["sprints_skipped"] is None
+
+    await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    await _run_import_worker(monkeypatch, role_session)
+    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert done["status"] == DataJobStatus.done.value, done.get("error")
+
+    session.expunge_all()
+    calendar = (
+        await session.exec(select(Calendar).where(Calendar.name == "Door team"))
+    ).one()
+    event = (
+        await session.exec(
+            select(CalendarEvent).where(CalendarEvent.calendar_id == calendar.id)
         )
-    ).json()["id"]
-    state.update(actor=a, job_id=job_id)
+    ).one()
+    assert event.title == "Sprint 7"
+    assert "Ship the door" in (event.description or "")
+    task_ids = {
+        t.id
+        for t in (await session.exec(select(Task))).all()
+        if t.title in {"Fit the frame", "Hang the door"}
+    }
+    # related_to is symmetric and stored once, in node order, so the event can
+    # be either end; whichever it is, the other end is the task.
+    rows = (
+        await session.exec(
+            select(EntityRelationship).where(
+                EntityRelationship.relationship_type == "related_to"
+            )
+        )
+    ).all()
+    related = {
+        row.target_id if row.source_type == "calendar_event" else row.source_id
+        for row in rows
+        if (row.source_type, row.source_id) == ("calendar_event", event.id)
+        or (row.target_type, row.target_id) == ("calendar_event", event.id)
+    }
+    assert related == task_ids
+
+
+async def test_a_jira_import_brings_its_attachments_as_far_as_the_tools_allow(
+    client, acting_user, session, monkeypatch, role_session
+):
+    """An attached image lands in the community's storage as an upload the
+    task shows; a PDF beside it becomes an uploaded file the task is attached
+    to. In an initiative without files, the image still comes and the file is
+    counted as left behind."""
+    from sqlmodel import select
+
+    from app.core.relationships import RelationshipType
+    from app.core.search import SearchEntityType
+    from app.models.tenant.file import File
+    from app.models.tenant.task import Task
+    from app.models.tenant.upload import Upload
+    from app.services.import_engine import atlassian as atlassian_service
+    from app.services.tenant import relationships as relationships_service
+    from app.services.tenant.relationships import Endpoint
+
+    png = _PNG
+    pdf = b"%PDF-spec"
+    issue = _jira_issue("ACME-1", "Fit the frame")
+    issue["fields"]["attachment"] = [
+        {
+            "id": "10",
+            "filename": "frame.png",
+            "mimeType": "image/png",
+            "size": len(png),
+        },
+        {
+            "id": "11",
+            "filename": "spec.pdf",
+            "mimeType": "application/pdf",
+            "size": len(pdf),
+        },
+    ]
+    monkeypatch.setattr(
+        atlassian_service,
+        "request_public_target",
+        _jira_site(issues=[issue], files={"10": png, "11": pdf}),
+    )
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    await switch_tools(session, a.initiative, {Tool.file: False})
+    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
 
     await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    summary = staged["plan"]["atlassian"]
+    assert (summary["images"], summary["files"], summary["other_attachments"]) == (
+        1,
+        0,
+        1,
+    )
 
-    job = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
-    assert job["status"] == DataJobStatus.cancelled.value
-    assert not any("/project/BETA" in url for url in site.requested)
-    assert await _job_secret(session, a.guild.id, job["id"]) is None
+    await switch_tools(session, a.initiative, {Tool.file: True})
+    job_id = (await _start_jira(client, a, initiative_id=a.initiative.id)).json()["id"]
+
+    await _run_import_worker(monkeypatch, role_session)
+    staged = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    summary = staged["plan"]["atlassian"]
+    assert (summary["images"], summary["files"], summary["other_attachments"]) == (
+        1,
+        1,
+        0,
+    )
+    assert summary["image_bytes"] == len(png)
+    assert summary["file_bytes"] == len(pdf)
+
+    await client.post(
+        a.g(f"/imports/jobs/{job_id}/confirm"), headers=a.headers, json={}
+    )
+    await _run_import_worker(monkeypatch, role_session)
+    done = (await client.get(a.g(f"/data-jobs/{job_id}"), headers=a.headers)).json()
+    assert done["status"] == DataJobStatus.done.value, done.get("error")
+    assert done["result"]["assets_restored"] == 2
+
+    session.expunge_all()
+    task = (await session.exec(select(Task).where(Task.title == "Fit the frame"))).one()
+    upload = (
+        await session.exec(select(Upload).where(Upload.content_type == "image/png"))
+    ).one()
+    assert f"/uploads/{a.guild.id}/{upload.filename}" in (task.description or "")
+    blob = get_guild_storage(a.guild.id).open_readable(upload.filename)
+    assert blob is not None
+
+    file = (
+        await session.exec(select(File).where(File.current_version_id.is_not(None)))
+    ).one()
+    assert file.current_version.original_filename == "spec.pdf"
+    assert await relationships_service.related_ids(
+        session,
+        Endpoint(kind=SearchEntityType.task, id=task.id),
+        relationship_type=RelationshipType.attached,
+        other_kind=SearchEntityType.file,
+    ) == [file.id]
 
 
 # ---------------------------------------------------------------------------
 # Imports from another product's export file
 # ---------------------------------------------------------------------------
+
 
 TODOIST_CSV = (
     "TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,"
@@ -5064,7 +4439,22 @@ async def _preview_foreign(client, actor, source, content):
     )
 
 
-async def test_preview_says_what_a_todoist_export_holds(client, acting_user):
+async def test_a_todoist_export_is_previewed_gated_and_becomes_a_project(
+    client, acting_user, session, monkeypatch
+):
+    """The preview says what a Todoist export holds and refuses an unknown
+    source or an unreadable file. Importing needs the create permission and
+    an initiative in reach. The export lands as a project with its statuses,
+    priority, checklist, comment and deadline, through the same apply path
+    an exported project takes; an export past the plain-text field ceiling
+    arrives whole, its task titles cleaned by the task title rule."""
+    from sqlmodel import select
+
+    from app.models.tenant.comment import Comment
+    from app.models.tenant.project import Project
+    from app.models.tenant.task import Task, TaskPriority, TaskStatus
+    from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
+
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -5085,20 +4475,30 @@ async def test_preview_says_what_a_todoist_export_holds(client, acting_user):
     assert unreadable.status_code == 400
     assert unreadable.json()["detail"] == "IMPORT_FILE_UNREADABLE"
 
-
-async def test_a_todoist_export_becomes_a_project(client, acting_user, session):
-    """The whole point: a foreign file lands as a project carrying what it
-    said — statuses from its sections, a priority, a checklist, a comment, a
-    deadline — through the same apply path an exported project takes."""
-    from sqlmodel import select
-
-    from app.models.tenant.comment import Comment
-    from app.models.tenant.project import Project
-    from app.models.tenant.task import Task, TaskPriority, TaskStatus
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
+    other = await _second_initiative(session, a)
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=other,
+        initiative_role="member",
     )
+
+    async def start(actor, initiative_id):
+        return await client.post(
+            actor.g("/imports/foreign/todoist"),
+            headers=actor.headers,
+            json={
+                "initiative_id": initiative_id,
+                "selection": "Nope",
+                "content": TODOIST_CSV,
+            },
+        )
+
+    resp = await start(b, other.id)
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "IMPORT_PERMISSION_REQUIRED"
+    assert (await start(a, 9_999_999)).status_code == 404
+
     resp = await client.post(
         a.g("/imports/foreign/todoist"),
         headers=a.headers,
@@ -5126,21 +4526,6 @@ async def test_a_todoist_export_becomes_a_project(client, acting_user, session):
     ).all()
     assert comment.content == "Said something"
 
-
-async def test_a_real_sized_export_arrives_whole(
-    client, acting_user, session, monkeypatch
-):
-    """An export is not a short string. A file past the plain-text field
-    ceiling — which every real export is — used to be refused with a 422
-    before the handler ran, and markup in a task's text was stripped on the
-    way in. The file is the file: every row lands, and so does what it said.
-    """
-    from sqlmodel import select
-
-    from app.models.tenant.project import Project
-    from app.models.tenant.task import Task
-    from app.schemas.base import MAX_PLAIN_TEXT_LENGTH
-
     header, *rows = TODOIST_CSV.splitlines()
     padding = [
         f"task,Filler task number {i} with a longish title,,4,1,,,,,,,,,,"
@@ -5152,10 +4537,6 @@ async def test_a_real_sized_export_arrives_whole(
     assert len(content) > MAX_PLAIN_TEXT_LENGTH
     # Applied in the request, so what landed can be read straight back.
     monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 10_000)
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     resp = await client.post(
         a.g("/imports/foreign/todoist"),
         headers=a.headers,
@@ -5180,40 +4561,6 @@ async def test_a_real_sized_export_arrives_whole(
     # The characters survive; the markup is stripped by the task title's own
     # rule, the same one a title typed in the app goes through.
     assert "Compare a < b & c" in titles
-
-
-async def test_importing_from_a_product_needs_the_create_permission(
-    client, acting_user, session
-):
-    """Nothing about arriving from another product widens who may create a
-    project here — it is the same gate the envelope route applies, and an
-    initiative out of reach is not there."""
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    other = await _second_initiative(session, a)
-    b = await acting_user(
-        guild_role=CommunityRole.member,
-        guild=a.guild,
-        initiative=other,
-        initiative_role="member",
-    )
-
-    async def start(actor, initiative_id):
-        return await client.post(
-            actor.g("/imports/foreign/todoist"),
-            headers=actor.headers,
-            json={
-                "initiative_id": initiative_id,
-                "selection": "Nope",
-                "content": TODOIST_CSV,
-            },
-        )
-
-    resp = await start(b, other.id)
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "IMPORT_PERMISSION_REQUIRED"
-    assert (await start(a, 9_999_999)).status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -5396,6 +4743,8 @@ _PNG = (
     b"Tx\xdac\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xf7\x03AC\x00\x00\x00"
     b"\x00IEND\xaeB`\x82"
 )
+
+
 _PDF = b"%PDF-spec"
 
 
@@ -5652,26 +5001,65 @@ async def _upload_export(client, actor, zip_bytes, *, initiative_id, **form):
     )
 
 
-async def test_a_confluence_html_export_becomes_a_wiki(
+async def test_a_confluence_export_holds_room_and_becomes_a_wiki(
     client, acting_user, session, monkeypatch, role_session
 ):
-    """Upload the zip Confluence's space export writes: the worker converts
-    it, the review shows it like a fetched space, and confirming files the
-    wiki, its tree and its files into the chosen initiative — no site, no
-    token."""
+    """A Confluence export sent in pieces holds its length in the community's
+    storage while it arrives, and stages like a fetched space. An upload that
+    is not an export is refused up front. Confirmed, the export becomes a
+    wiki with its tree, its people and its files in the chosen initiative,
+    with no site and no token."""
     from sqlmodel import select
 
     from app.models.tenant.file import File
     from app.models.tenant.wiki import Wiki, WikiPage
     from app.services.import_engine.confluence_export_test import export_bytes
+    from app.services.tenant import attachments
     from app.services.tenant.wikis import file_parent
+    from app.testing.resumable import send_in_pieces
 
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     b = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
+    export = export_bytes()
 
-    resp = await _upload_export(
-        client, a, export_bytes(), initiative_id=a.initiative.id
+    upload_id = await send_in_pieces(
+        client,
+        a,
+        export,
+        purpose="atlassian_export",
+        filename="export.zip",
+        initiative_id=str(a.initiative.id),
     )
+    assert await attachments.get_guild_storage_usage(a.guild.id) == len(export)
+
+    resp = await client.post(
+        a.g("/imports/atlassian/export"),
+        headers=a.headers,
+        data={"initiative_id": str(a.initiative.id), "upload_id": upload_id},
+    )
+    assert resp.status_code == 202, resp.text
+    await _run_import_worker(monkeypatch, role_session)
+    staged = (
+        await client.get(a.g(f"/data-jobs/{resp.json()['id']}"), headers=a.headers)
+    ).json()
+    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
+    assert staged["plan"]["atlassian"]["pages"] == 4
+
+    not_zip = await _upload_export(
+        client, a, b"not a zip", initiative_id=a.initiative.id
+    )
+    assert not_zip.status_code == 400
+    assert not_zip.json()["detail"] == "IMPORT_ZIP_INVALID"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("notes.txt", "hello")
+    no_pages = await _upload_export(
+        client, a, buffer.getvalue(), initiative_id=a.initiative.id
+    )
+    assert no_pages.status_code == 400
+    assert no_pages.json()["detail"] == "IMPORT_ZIP_INVALID"
+
+    resp = await _upload_export(client, a, export, initiative_id=a.initiative.id)
     assert resp.status_code == 202, resp.text
     job_id = resp.json()["id"]
 
@@ -5709,69 +5097,6 @@ async def test_a_confluence_html_export_becomes_a_wiki(
     ).one()
     assert file.current_version.original_filename == "spec.pdf"
     assert file_parent(wiki, file.id) == pages["Home"].id
-
-
-async def test_a_confluence_export_can_arrive_in_pieces(
-    client, acting_user, monkeypatch, role_session
-):
-    from app.services.import_engine.confluence_export_test import export_bytes
-    from app.testing.resumable import send_in_pieces
-
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    upload_id = await send_in_pieces(
-        client,
-        a,
-        export_bytes(),
-        purpose="atlassian_export",
-        filename="export.zip",
-        initiative_id=str(a.initiative.id),
-    )
-
-    resp = await client.post(
-        a.g("/imports/atlassian/export"),
-        headers=a.headers,
-        data={"initiative_id": str(a.initiative.id), "upload_id": upload_id},
-    )
-
-    assert resp.status_code == 202, resp.text
-    await _run_import_worker(monkeypatch, role_session)
-    staged = (
-        await client.get(a.g(f"/data-jobs/{resp.json()['id']}"), headers=a.headers)
-    ).json()
-    assert staged["status"] == DataJobStatus.staged.value, staged.get("error")
-    assert staged["plan"]["atlassian"]["pages"] == 4
-
-
-async def test_an_upload_that_is_not_an_export_is_refused_up_front(client, acting_user):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    not_zip = await _upload_export(
-        client, a, b"not a zip", initiative_id=a.initiative.id
-    )
-    assert not_zip.status_code == 400
-    assert not_zip.json()["detail"] == "IMPORT_ZIP_INVALID"
-
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("notes.txt", "hello")
-    no_pages = await _upload_export(
-        client, a, buffer.getvalue(), initiative_id=a.initiative.id
-    )
-    assert no_pages.status_code == 400
-    assert no_pages.json()["detail"] == "IMPORT_ZIP_INVALID"
-
-
-async def test_starting_a_confluence_import_refuses_what_it_can_up_front(
-    client, acting_user
-):
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    nothing = await _start_confluence(client, a, initiative_id=a.initiative.id, keys=())
-    assert nothing.status_code == 400
-    assert nothing.json()["detail"] == "IMPORT_SOURCE_NOTHING_SELECTED"
-
-    bad_key = await _start_confluence(
-        client, a, initiative_id=a.initiative.id, keys=("DOCS/../x",)
-    )
-    assert bad_key.status_code == 422
 
 
 async def test_a_confluence_page_points_its_jira_issues_at_the_tasks_they_became(
@@ -6000,40 +5325,6 @@ async def test_one_atlassian_import_joins_its_issues_and_pages_both_ways(
     assert frozenset({("task", task.id), ("wiki_page", page.id)}) in ends
 
 
-async def test_an_apply_touches_its_row_as_it_goes(
-    client, acting_user, monkeypatch, role_session
-):
-    """Each entry applied refreshes the job's row, so a long apply is never
-    taken for a crashed one by the stale sweep."""
-    from app.services.import_engine import atlassian
-
-    monkeypatch.setattr(atlassian, "HEARTBEAT_SECONDS", 0)
-    beats: list[int] = []
-    real_throttled = import_worker.throttled
-
-    def counting(beat):
-        async def counted():
-            beats.append(1)
-            await beat()
-
-        return real_throttled(counted)
-
-    monkeypatch.setattr(import_worker, "throttled", counting)
-    a = await acting_user(
-        guild_role=CommunityRole.superadmin, initiative=True, project=True
-    )
-    entry, envelope = _wiki_entry()
-    zip_bytes = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
-        {entry["path"]: json.dumps(envelope).encode()},
-    )
-
-    job = await _apply_backup(client, a, zip_bytes, monkeypatch, role_session)
-
-    assert job["status"] == DataJobStatus.done.value, job.get("error")
-    assert beats
-
-
 # --- running imports side by side -------------------------------------------
 
 
@@ -6067,11 +5358,12 @@ async def _user_sessions(monkeypatch, role_session, count):
     )
 
 
-async def test_two_communities_import_side_by_side(
+async def test_imports_run_side_by_side_one_per_community_within_the_slots(
     client, acting_user, monkeypatch, role_session
 ):
     """One pass starts a job in each community, and neither waits for the
-    other to finish."""
+    other. A community runs one import at a time. A process starts no more
+    jobs than its slots."""
     import asyncio
 
     monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
@@ -6083,94 +5375,28 @@ async def test_two_communities_import_side_by_side(
     )
     first, second = await _queued(client, a), await _queued(client, b)
     await _user_sessions(monkeypatch, role_session, 2)
-
     started = await import_worker.jobs.dispatch()
-
     assert len(started) == 2
     await asyncio.gather(*started)
     assert await _status(client, a, first) == DataJobStatus.done.value
     assert await _status(client, b, second) == DataJobStatus.done.value
 
-
-async def test_a_community_runs_one_import_at_a_time(
-    client, acting_user, monkeypatch, role_session
-):
-    import asyncio
-
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
     first, second = await _queued(client, a), await _queued(client, a)
     await _user_sessions(monkeypatch, role_session, 2)
-
     started = await import_worker.jobs.dispatch()
-
     assert len(started) == 1
     await asyncio.gather(*started)
     assert await _status(client, a, first) == DataJobStatus.done.value
     assert await _status(client, a, second) == DataJobStatus.queued.value
-
     await import_worker.jobs.process()
     assert await _status(client, a, second) == DataJobStatus.done.value
 
-
-async def test_a_process_starts_no_more_than_its_slots(
-    client, acting_user, monkeypatch, role_session
-):
-    import asyncio
-
-    monkeypatch.setattr(import_limits, "IMPORT_INLINE_MAX_ROWS", 0)
     monkeypatch.setattr(import_limits, "IMPORT_APPLY_SLOTS", 1)
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    b = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    await _queued(client, a)
-    await _queued(client, b)
+    first, second = await _queued(client, a), await _queued(client, b)
     await _user_sessions(monkeypatch, role_session, 2)
-
     started = await import_worker.jobs.dispatch()
-
     assert len(started) == 1
     await asyncio.gather(*started)
     await import_worker.jobs.process()
-
-
-async def test_the_sweep_leaves_a_job_this_process_is_running(
-    acting_user, session, monkeypatch
-):
-    """A row that looks stale but belongs to a job this process is running is
-    not failed out from under it."""
-    import asyncio
-    from datetime import datetime, timedelta
-
-    a = await acting_user(
-        guild_role=CommunityRole.member, initiative=True, project=True
-    )
-    stale_time = datetime.now(UTC) - timedelta(minutes=30)
-    job = await create_import_job(
-        session,
-        a.guild,
-        a.user,
-        source="initiative-wiki",
-        params={"initiative_id": a.initiative.id},
-        file_ref="imports/elsewhere.json",
-        status=DataJobStatus.running,
-        created_at=stale_time,
-        updated_at=stale_time,
-    )
-
-    alive = asyncio.create_task(asyncio.sleep(3600))
-    monkeypatch.setitem(
-        import_worker.jobs.running, (a.guild.id, job.id), ("apply", alive)
-    )
-    try:
-        await import_worker.jobs.dispatch()
-    finally:
-        alive.cancel()
-
-    await session.refresh(job)
-    assert job.status == DataJobStatus.running
+    assert await _status(client, a, first) == DataJobStatus.done.value
+    assert await _status(client, b, second) == DataJobStatus.done.value

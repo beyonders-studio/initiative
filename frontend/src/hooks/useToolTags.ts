@@ -1,4 +1,4 @@
-import type { TagSummary, Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { TagSummary } from "@/api/generated/initiativeAPI.schemas";
 import { setToolTags } from "@/api/generated/tools/tools";
 import { invalidate, q } from "@/api/query-keys";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -14,7 +14,7 @@ import type { MutationOpts } from "@/types/mutation";
  * set by their own update (`tag_ids` on the PATCH).
  */
 export const useSetToolTags = (
-  tool: Tool,
+  tool: string,
   options?: MutationOpts<TagSummary[], { id: number; tagIds: number[] }>
 ) =>
   useCommunityMutation<TagSummary[], { id: number; tagIds: number[] }>(

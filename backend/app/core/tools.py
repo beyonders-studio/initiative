@@ -79,6 +79,11 @@ class ToolRefusals:
         """This initiative has <tool>s switched off."""
         return kind_refusal(self.value, KindMessages.TOOL_NOT_ENABLED, 403)
 
+    def community_plugin_required(self) -> CodedError:
+        """The community has not installed the plug-in that holds its own
+        <tool>s, so there is nowhere to put one."""
+        return kind_refusal(self.value, KindMessages.COMMUNITY_PLUGIN_REQUIRED, 403)
+
     def grant_cannot_manage_members(self) -> CodedError:
         """A temporary grant reaches this <tool>'s content, not who may see it."""
         return kind_refusal(self.value, KindMessages.GRANT_CANNOT_MANAGE_MEMBERS, 403)
@@ -96,6 +101,7 @@ class Tool(ToolRefusals, str, Enum):
     post = "post"
     wiki = "wiki"
     contact = "contact"
+    form = "form"
 
     @property
     def plural(self) -> str:
@@ -137,6 +143,13 @@ class Tool(ToolRefusals, str, Enum):
         """The role ``PermissionKey`` value gating creating this tool."""
         return f"create_{self.plural}"
 
+    @property
+    def pin_key(self) -> str:
+        """The key of each initiative's auto-pin for the tool, its
+        ``initiative_rules`` row with no role: on, a new one is pinned to the
+        initiative's sidebar as it is made (``app.db.pins``)."""
+        return f"{self.plural}_pinned"
+
 
 @dataclass(frozen=True)
 class Layouts:
@@ -161,12 +174,16 @@ class CommunityRows:
     """A tool whose rows may belong to the whole community (``initiative_id``
     NULL), each held by the community plug-in that mounts it. Such a row is
     made and changed by the holders of the tool's ``community_<plural>`` admin
-    surface (``authorization.community_surface``)."""
+    surface (``guild.community_surface``)."""
 
-    #: Whether a write grant on such a row changes it too. A contact holds
-    #: nothing but itself, so writing one is changing it; a write grant on a
-    #: calendar writes its events, and the calendar is the surface's.
+    #: Whether a write grant on such a row changes it too. A contact or a
+    #: dashboard holds nothing but itself, so writing one is changing it; a
+    #: write grant on a calendar writes its events, and the calendar is the
+    #: surface's.
     granted_writes_row: bool = False
+    #: Whether installing the plug-in makes the first row, named after the
+    #: install. A calendar is of use empty; a contact or a dashboard is not.
+    made_on_install: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +202,10 @@ class ToolSpec:
     #: calendar is a coherent thing to want. They keep the default, which is
     #: the part that was ever load-bearing.
     on_by_default: bool = False
+    #: Pinned to an initiative's sidebar as it is made, in an initiative that
+    #: says nothing about it: its auto-pin (``Tool.pin_key``) is written on
+    #: with the initiative's switches.
+    pinned_by_default: bool = False
     #: The formats a selection of it exports to, in the order they are
     #: offered, all served by ``GET /exports/{tool}``. ``None`` for a tool
     #: whose formats depend on each row (a file's, on its type). Every tool
@@ -222,6 +243,7 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
     Tool.project: ToolSpec(
         code=10,
         on_by_default=True,
+        pinned_by_default=True,
         export_formats=("json", "pdf", "csv", "xlsx"),
         report_formats=("pdf", "csv", "xlsx"),
         layouts=Layouts(
@@ -247,7 +269,7 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
         export_formats=("ics", "json"),
         report_formats=("ics", "json"),
         feed=True,
-        community_rows=CommunityRows(),
+        community_rows=CommunityRows(made_on_install=True),
         layouts=Layouts(
             per_instance=False, lists=("calendar",), detail="calendar_event"
         ),
@@ -258,7 +280,12 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
             "event_reminder_dispatches",
         ),
     ),
-    Tool.dashboard: ToolSpec(code=5),
+    Tool.dashboard: ToolSpec(
+        code=5,
+        # A dashboard holds no data of its own: one that belongs to the whole
+        # community reads across its initiatives, each viewer what they reach.
+        community_rows=CommunityRows(granted_writes_row=True),
+    ),
     Tool.post: ToolSpec(
         code=9,
         layouts=Layouts(per_instance=False, detail="post"),
@@ -275,6 +302,16 @@ TOOL_SPECS: dict[Tool, ToolSpec] = {
         # One spreadsheet of each initiative's contacts.
         report_formats=("csv",),
         community_rows=CommunityRows(granted_writes_row=True),
+    ),
+    Tool.form: ToolSpec(
+        code=20,
+        export_formats=("json", "csv", "xlsx"),
+        # One spreadsheet of each form's responses.
+        report_formats=("csv", "xlsx"),
+        # A write grant on a community form lets its holder change the form
+        # and read every response to it: how a team handles an intake form.
+        community_rows=CommunityRows(granted_writes_row=True),
+        item_tables=("form_versions", "form_responses"),
     ),
 }
 
@@ -358,6 +395,8 @@ KINDS: dict[str, Kind] = {
             commentable=True,
             archivable=True,
         ),
+        # Sealed by archiving it, as everything is.
+        Kind("form_response", 21, parent=Tool.form, archivable=True),
         Kind("tag", 13),
     )
 }
@@ -436,12 +475,19 @@ ARCHIVE_TARGETS: tuple[str, ...] = (
 # PROPERTY_TARGETS, so a new Tool carries properties with no per-surface edit.
 PROPERTY_TARGETS: tuple[str, ...] = CONTENT_KINDS
 
+# Owned metadata: the kinds that carry an owner's metadata beside their
+# initiative's properties, as ``MetadataDefinition`` names the owners: a task
+# its project's, a file each collection's it is in, a response its form
+# version's questions. What an installed plug-in keeps is METADATA_TARGETS'.
+OWNED_METADATA_TARGETS: tuple[str, ...] = ("task", Tool.file.value, "form_response")
+
 # Items: the rows a tool lists one by one — every kind that lives inside a tool
-# but the wiki page, which is a document, and the collection, which groups
-# files — and the post, which is the feed's own item. The plug-in kit's
-# contract names the same set (``itemKind``).
+# but the wiki page, which is a document, the collection, which groups files,
+# and the form response, which is somebody's answers — and the post, which is
+# the feed's own item. The plug-in kit's contract names the same set
+# (``itemKind``).
 ITEM_KINDS: tuple[str, ...] = tuple(
-    k for k in CHILD_KINDS if k not in ("wiki_page", "collection")
+    k for k in CHILD_KINDS if k not in ("wiki_page", "collection", "form_response")
 ) + (Tool.post.value,)
 
 # Metadata surfaces: what an installed plug-in keeps its own values on. Every

@@ -41,6 +41,7 @@ from app.models.tenant._mixins import (
 )
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent, CalendarEventAttendee
+from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.post import Post
 from app.models.tenant.post_poll import PostPoll, PostPollOption
@@ -62,7 +63,10 @@ from app.services.tenant import (
     task_creation,
 )
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
+from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import task_statuses as task_statuses_service
 from app.services.tenant import task_types as task_types_service
@@ -79,10 +83,12 @@ Contents = Callable[[AsyncSession, Any, Any, ActorContext], Awaitable[Sequence[A
 class ToolCopier:
     """What a copy of one tool does beyond the shared steps."""
 
-    #: The tables inside the tool that ``contents`` fills. Every other table
-    #: filed under it (``lifecycle_tree.CASCADE_CHILDREN``) stays with the
-    #: source; ``tool_copy_test`` holds the two to each other.
+    #: The tables inside the tool that ``contents`` fills.
     copies: frozenset[type] = frozenset()
+    #: The tables filed under it (``lifecycle_tree.CASCADE_CHILDREN``) that stay
+    #: with the source, as its comments do. ``tool_lifecycle_test`` holds every
+    #: other one to ``copies``.
+    leaves: frozenset[type] = frozenset()
     contents: Contents | None = None
     #: Columns a copy starts afresh rather than carries.
     reset: Mapping[str, Any] = field(default_factory=dict)
@@ -281,9 +287,12 @@ async def duplicate(
     grants: list[ResourceGrantSchema] | None = None,
 ) -> Any:
     """Copy ``source`` into ``initiative_id`` (its own when ``None``), held to
-    what a create there is held to. Beside its source the copy is called
-    "<name> (Copy)" unless ``name`` is given; elsewhere it keeps the name,
-    unless the source's initiative keeps its content in, which refuses it.
+    what a create there is held to. A row of the whole community copied
+    beside itself stays in the community: the tool's community job makes it,
+    and the plug-in that holds them owns it. Beside its source the copy is
+    called "<name> (Copy)" unless ``name`` is given; elsewhere it keeps the
+    name, unless the source's initiative keeps its content in, which refuses
+    it.
     ``source`` is a tool's model instance, or a tool plug-in's tool's row.
 
     ``values`` overrides carried columns (a project made from a template takes
@@ -296,7 +305,21 @@ async def duplicate(
     initiative_id = initiative_id or source.initiative_id
     beside = initiative_id == source.initiative_id
     await resource_access.require_stays_in(session, source.initiative_id, initiative_id)
-    await resource_access.prepare_create(session, tool, initiative_id, user, actor)
+    holder: int | None = None
+    if initiative_id is None and not isinstance(actor, InstallContext):
+        # The job and a plug-in to hold it, as a create asks; the copy goes to
+        # the install that holds its source.
+        mounting = await guild_plugins_service.community_holder(session, actor, tool)
+        owner = await ownership_service.current_owner(
+            session, tool=tool, resource_id=source.id
+        )
+        holder = (
+            owner.plugin_install_id
+            if owner is not None and owner.plugin_install_id is not None
+            else mounting.id
+        )
+    else:
+        await resource_access.prepare_create(session, tool, initiative_id, user, actor)
     name = _named(source, name, beside=beside, sigils=copier.name_takes_sigils)
     if copier.name_taken is not None:
         model = type(source)
@@ -328,16 +351,27 @@ async def duplicate(
         grants = resource_access.duplicate_sharing(
             held.get(source.id, []), beside=beside
         )
-    await resource_access.grant_initial_sharing(
-        session,
-        actor,
-        tool,
-        user=user,
-        resource_id=copy.id,
-        initiative_id=initiative_id,
-        payload=payload,
-        grants=grants,
-    )
+    if holder is None:
+        await resource_access.grant_initial_sharing(
+            session,
+            actor,
+            tool,
+            user=user,
+            resource_id=copy.id,
+            initiative_id=initiative_id,
+            payload=payload,
+            grants=grants,
+        )
+    else:
+        await ownership_service.give_to_install(
+            session,
+            tool,
+            copy,
+            install_id=holder,
+            guild_id=actor.guild_id,
+            grants=grants,
+            actor_user_id=actor.user_id,
+        )
     # Everything inside is reached through the copy, so its sharing lands first.
     await session.flush()
 
@@ -628,6 +662,18 @@ async def _wiki_contents(
     return [clone for _, clone in pairs]
 
 
+async def _form_contents(
+    session: AsyncSession, source: Form, copy: Form, actor: ActorContext
+) -> list[FormVersion]:
+    """Its questions as the copy's draft: the current version's, or the
+    draft's before the first Publish. Its responses stay behind."""
+    assert source.id is not None
+    from_version = await forms_service.current_version_or_none(
+        session, source.id
+    ) or await forms_service.draft_of(session, source.id)
+    return [await forms_service.start_draft(session, copy, from_version)]
+
+
 def _length(table: Any, column: str) -> int | None:
     return getattr(table.c[column].type, "length", None)
 
@@ -729,7 +775,7 @@ TOOL_COPIERS: dict[Tool, ToolCopier] = {
     Tool.project: ToolCopier(
         copies=frozenset({Task}),
         contents=_project_contents,
-        reset={"is_template": False, "pinned_at": None},
+        reset={"is_template": False},
         announce=_announce_project,
     ),
     Tool.file: ToolCopier(
@@ -744,6 +790,14 @@ TOOL_COPIERS: dict[Tool, ToolCopier] = {
     ),
     Tool.wiki: ToolCopier(copies=frozenset({WikiPage}), contents=_wiki_contents),
     Tool.contact: ToolCopier(),
+    # A copy of a form asks its questions in a draft, to publish when ready.
+    Tool.form: ToolCopier(
+        copies=frozenset({FormVersion}),
+        # Its responses are people's answers to the original.
+        leaves=frozenset({FormResponse}),
+        contents=_form_contents,
+        reset={"counts_from_version": 1},
+    ),
     # A copy of a notice is a draft: not published, scheduled or pinned.
     Tool.post: ToolCopier(
         contents=_post_contents,

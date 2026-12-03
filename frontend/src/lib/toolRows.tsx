@@ -18,6 +18,7 @@ import type {
   ContactListResponse,
   DashboardListResponse,
   FileListResponse,
+  FormListResponse,
   PostListResponse,
   ProjectListResponse,
   TagSummary,
@@ -26,6 +27,7 @@ import type {
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TOOLS, toolDetailRoute } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
+import { colorCss } from "@/ui/lib/colors";
 import { Progress } from "@/ui/progress";
 
 /** One row of a tool table, in terms every tool can answer. */
@@ -61,6 +63,7 @@ export const TOOL_HAS_DETAIL: Record<Tool, boolean> = {
   [Tool.post]: true,
   [Tool.wiki]: false,
   [Tool.contact]: true,
+  [Tool.form]: true,
 };
 
 /**
@@ -82,6 +85,7 @@ export type ToolResponses = {
   [Tool.post]: PostListResponse | undefined;
   [Tool.wiki]: WikiListResponse | undefined;
   [Tool.contact]: ContactListResponse | undefined;
+  [Tool.form]: FormListResponse | undefined;
 };
 
 /**
@@ -101,11 +105,11 @@ export const oneToolResponse = <T extends Tool>(tool: T, page: ToolResponses[T])
   return responses;
 };
 
-const ColourDot = ({ colour }: { colour: string }) => (
+const ColourDot = ({ colour }: { colour: string | null }) => (
   <span
     aria-hidden
     className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-    style={{ backgroundColor: colour }}
+    style={{ backgroundColor: colorCss(colour) ?? "var(--primary)" }}
   />
 );
 
@@ -232,6 +236,22 @@ export function buildToolRows(
         updatedAt: contact.updated_at,
         // The first way to reach them, which is what a table of contacts is for.
         detail: contact.phones[0]?.value ?? contact.emails[0]?.value ?? null,
+      }));
+    case Tool.form:
+      return (data[Tool.form]?.items ?? []).map((form) => ({
+        id: form.id,
+        communityId: form.community_id ?? fallbackCommunityId,
+        name: form.name,
+        href: href(form.id, form.initiative_id),
+        glyph: null,
+        initiativeId: form.initiative_id,
+        tags: form.tags,
+        updatedAt: form.updated_at,
+        // How far it has got: answered, or not yet put out to answer.
+        detail:
+          form.current_version_id === null
+            ? t("detail.formUnpublished")
+            : t("detail.formResponses", { count: form.response_count }),
       }));
   }
 }

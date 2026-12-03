@@ -1,0 +1,630 @@
+/**
+ * The Edit tab: the form's own builder. Its sections and their questions,
+ * each written, given a kind of answer and options, marked required, moved,
+ * copied or taken away; and a section shown only on certain answers to an
+ * earlier choice. How the form takes its answers is in its settings.
+ *
+ * Everything here lands in the draft, which is saved as it is written.
+ * Publish numbers it and makes it the version people fill in; Discard
+ * changes goes back to the version as published.
+ */
+
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { Copy, GripVertical, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { FormRead, FormVersionRead } from "@/api/generated/initiativeAPI.schemas";
+import { type DraftSave, useDraftSave } from "@/hooks/useDraftSave";
+import {
+  useDiscardFormDraft,
+  useFormVersion,
+  usePublishForm,
+  useSaveFormDraft,
+} from "@/hooks/useForms";
+import {
+  choicesBefore,
+  type DraftQuestion,
+  type DraftSection,
+  draftOf,
+  draftPayload,
+  draftProblem,
+  duplicateQuestion,
+  newOptionValue,
+  newQuestion,
+  newSection,
+  offeredOptions,
+  QUESTION_LENGTH,
+  questionTypes,
+} from "@/lib/forms";
+import { toast } from "@/lib/mascotToast";
+import { Button } from "@/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
+import { Checkbox } from "@/ui/checkbox";
+import { ConfirmDialog } from "@/ui/confirm-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/dialog";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { Field } from "@/ui/field";
+import { Input } from "@/ui/input";
+import { Label } from "@/ui/label";
+import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { cn } from "@/ui/lib/utils";
+import { DefinitionFields } from "@/ui/properties/NewPropertyForm";
+import { RowActionsMenu } from "@/ui/row-actions-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
+import { Skeleton } from "@/ui/skeleton";
+import { StatusMessage } from "@/ui/status-message";
+import { Switch } from "@/ui/switch";
+import { Textarea } from "@/ui/textarea";
+
+type BuilderProps = { form: FormRead };
+
+/** The draft, or the current version until the first edit makes one. */
+export const FormBuilder = ({ form }: BuilderProps) => {
+  const versionId = form.draft_version_id ?? form.current_version_id;
+  const versionQuery = useFormVersion(form.id, versionId);
+  if (versionQuery.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (versionQuery.isError) return <StatusMessage onRetry={() => void versionQuery.refetch()} />;
+  return <Builder form={form} version={versionQuery.data ?? null} />;
+};
+
+/** A list reordered by a drag that ended over another of its items. */
+const moved = <T,>(items: T[], keyOf: (item: T) => string, { active, over }: DragEndEvent) => {
+  if (!over || active.id === over.id) return null;
+  const from = items.findIndex((item) => keyOf(item) === active.id);
+  const to = items.findIndex((item) => keyOf(item) === over.id);
+  return from === -1 || to === -1 ? null : arrayMove(items, from, to);
+};
+
+const Builder = ({ form, version }: BuilderProps & { version: FormVersionRead | null }) => {
+  const { t } = useTranslation(["forms", "common"]);
+  const stored = useMemo(() => draftOf(version?.sections ?? []), [version]);
+  const save = useSaveFormDraft(form.id);
+  // Saved whole on a pause, and held here rather than put back from what the
+  // server answers: a save trims what it is sent.
+  const editor = useDraftSave(stored, (next) => save.mutateAsync(draftPayload(next)), {
+    blocked: (next) => draftProblem(next) !== null,
+  });
+  const { value: sections, change } = editor;
+  const problem = useMemo(() => draftProblem(sections), [sections]);
+  const sensors = useDragSensors({ keyboard: true });
+  const [publishing, setPublishing] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const discard = useDiscardFormDraft(form.id, {
+    onSuccess: () => {
+      editor.reset();
+      setDiscarding(false);
+      toast.success(t("builder.discarded"));
+    },
+  });
+
+  const questionCount = sections.reduce((count, section) => count + section.questions.length, 0);
+  // A draft the server holds, or one on its way there: a Publish empties the
+  // draft, so what was edited before it is no longer a change.
+  const hasChanges =
+    form.draft_version_id !== null || editor.status === "unsaved" || editor.status === "saving";
+  const canDiscard = form.current_version_id !== null && hasChanges;
+  const canPublish =
+    hasChanges && questionCount > 0 && problem === null && editor.status !== "failed";
+
+  const setSection = (index: number, next: DraftSection) =>
+    change(sections.map((section, i) => (i === index ? next : section)));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <DraftState editor={editor} problem={problem} />
+        <div className="flex flex-wrap gap-2">
+          {canDiscard ? (
+            <Button type="button" variant="outline" onClick={() => setDiscarding(true)}>
+              <Undo2 className="h-4 w-4" />
+              {t("builder.discard")}
+            </Button>
+          ) : null}
+          <Button type="button" onClick={() => setPublishing(true)} disabled={!canPublish}>
+            <Send className="h-4 w-4" />
+            {t("publish.action")}
+          </Button>
+        </div>
+      </div>
+
+      {sections.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{t("builder.emptyTitle")}</CardTitle>
+            <CardDescription>{t("builder.emptyBody")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button type="button" onClick={() => change([newSection()])}>
+              <Plus className="h-4 w-4" />
+              {t("builder.addQuestion")}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => {
+            const next = moved(sections, (section) => section.key, event);
+            if (next) change(next);
+          }}
+        >
+          <SortableContext
+            items={sections.map((section) => section.key)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="space-y-4">
+              {sections.map((section, index) => (
+                <SectionEditor
+                  key={section.key}
+                  form={form}
+                  sections={sections}
+                  index={index}
+                  onChange={(next) => setSection(index, next)}
+                  onRemove={
+                    sections.length > 1
+                      ? () => change(sections.filter((_, i) => i !== index))
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      )}
+
+      {sections.length > 0 ? (
+        <Button type="button" variant="outline" onClick={() => change([...sections, newSection()])}>
+          <Plus className="h-4 w-4" />
+          {t("builder.addSection")}
+        </Button>
+      ) : null}
+
+      <PublishDialog
+        open={publishing}
+        onOpenChange={setPublishing}
+        form={form}
+        flush={editor.flush}
+      />
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={t("builder.discardTitle")}
+        description={t("builder.discardDescription", {
+          number: form.current_version_number ?? "",
+        })}
+        confirmLabel={t("builder.discard")}
+        destructive
+        isLoading={discard.isPending}
+        onConfirm={() => {
+          // What is waiting is dropped, and a save already on its way lands
+          // first, so the draft it makes is the one thrown away.
+          editor.reset();
+          void editor.flush().then(() => discard.mutate());
+        }}
+      />
+    </div>
+  );
+};
+
+/** Whether what is on screen is saved, quietly: a line, not a banner. */
+const DraftState = ({
+  editor,
+  problem,
+}: {
+  editor: DraftSave<DraftSection[]>;
+  problem: ReturnType<typeof draftProblem>;
+}) => {
+  const { t } = useTranslation("forms");
+  const text = problem
+    ? t(`builder.problem.${problem}`)
+    : editor.status === "saving"
+      ? t("builder.saving")
+      : editor.status === "failed"
+        ? t("builder.notSaved")
+        : editor.status === "unsaved"
+          ? t("builder.unsaved")
+          : editor.dirty
+            ? t("builder.saved")
+            : null;
+  return (
+    <p className="text-muted-foreground text-sm" aria-live="polite">
+      {text}
+    </p>
+  );
+};
+
+/** The handle a section or a question is dragged by. */
+const DragHandle = ({
+  label,
+  sortable,
+}: {
+  label: string;
+  sortable: Pick<ReturnType<typeof useSortable>, "attributes" | "listeners">;
+}) => (
+  <button
+    type="button"
+    className="mt-2 shrink-0 cursor-grab text-muted-foreground hover:text-foreground"
+    aria-label={label}
+    {...sortable.attributes}
+    {...sortable.listeners}
+  >
+    <GripVertical className="h-4 w-4" />
+  </button>
+);
+
+/** One section: its title and description, what shows it, and its
+ *  questions in order. */
+const SectionEditor = ({
+  form,
+  sections,
+  index,
+  onChange,
+  onRemove,
+}: {
+  form: FormRead;
+  sections: DraftSection[];
+  index: number;
+  onChange: (next: DraftSection) => void;
+  /** Left out for the only section. */
+  onRemove?: () => void;
+}) => {
+  const { t } = useTranslation("forms");
+  const section = sections[index];
+  const sortable = useSortable({ id: section.key });
+  const sensors = useDragSensors({ keyboard: true });
+  const name = section.title || t("builder.sectionNumber", { number: index + 1 });
+  const setQuestion = (at: number, next: DraftQuestion) =>
+    onChange({
+      ...section,
+      questions: section.questions.map((question, i) => (i === at ? next : question)),
+    });
+
+  return (
+    <Card
+      ref={sortable.setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(sortable.transform),
+        transition: sortable.transition,
+      }}
+      className={cn(sortable.isDragging && "opacity-80 shadow-md")}
+    >
+      <CardHeader className="space-y-3">
+        <div className="flex items-start gap-2">
+          <DragHandle label={t("builder.moveSection", { name })} sortable={sortable} />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Input
+              value={section.title}
+              onChange={(event) => onChange({ ...section, title: event.target.value })}
+              placeholder={t("builder.sectionTitlePlaceholder")}
+              aria-label={t("builder.sectionTitle")}
+              maxLength={255}
+              className="font-medium"
+            />
+            <Textarea
+              value={section.description}
+              onChange={(event) => onChange({ ...section, description: event.target.value })}
+              placeholder={t("builder.sectionDescriptionPlaceholder")}
+              aria-label={t("builder.sectionDescription")}
+              rows={2}
+              maxLength={10_000}
+            />
+          </div>
+          <RowActionsMenu subject={name}>
+            {onRemove ? (
+              <DropdownMenuItem onSelect={onRemove} className="text-destructive">
+                <Trash2 className="h-4 w-4" />
+                {t("builder.deleteSection")}
+              </DropdownMenuItem>
+            ) : null}
+          </RowActionsMenu>
+        </div>
+        {index > 0 ? (
+          <ShowWhenEditor
+            section={section}
+            choices={choicesBefore(sections, index)}
+            onChange={(show_when) => onChange({ ...section, show_when })}
+          />
+        ) : null}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => {
+            const next = moved(section.questions, (question) => question.key, event);
+            if (next) onChange({ ...section, questions: next });
+          }}
+        >
+          <SortableContext
+            items={section.questions.map((question) => question.key)}
+            strategy={verticalListSortingStrategy}
+          >
+            {section.questions.map((question, at) => (
+              <QuestionEditor
+                key={question.key}
+                question={question}
+                initiativeId={form.initiative_id}
+                onChange={(next) => setQuestion(at, next)}
+                onDuplicate={() =>
+                  onChange({
+                    ...section,
+                    questions: [
+                      ...section.questions.slice(0, at + 1),
+                      duplicateQuestion(question),
+                      ...section.questions.slice(at + 1),
+                    ],
+                  })
+                }
+                onRemove={() =>
+                  onChange({ ...section, questions: section.questions.filter((_, i) => i !== at) })
+                }
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange({ ...section, questions: [...section.questions, newQuestion()] })}
+        >
+          <Plus className="h-4 w-4" />
+          {t("builder.addQuestion")}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+};
+
+/** "Show this section when": a choice question before it, and the options
+ *  of it that show the section. Always shown unless one is picked. */
+const ShowWhenEditor = ({
+  section,
+  choices,
+  onChange,
+}: {
+  section: DraftSection;
+  choices: DraftQuestion[];
+  onChange: (next: DraftSection["show_when"]) => void;
+}) => {
+  const { t } = useTranslation("forms");
+  const id = useId();
+  if (choices.length === 0) return null;
+  const show = section.show_when;
+  const question = choices.find((choice) => choice.key === show?.question) ?? null;
+  const ALWAYS = "always";
+
+  return (
+    <div className="space-y-3 rounded-md border border-dashed p-3">
+      <Field label={t("builder.showWhen.label")} id={`${id}-question`}>
+        <Select
+          value={question?.key ?? ALWAYS}
+          onValueChange={(value) =>
+            onChange(value === ALWAYS ? null : { question: value, options: [] })
+          }
+        >
+          <SelectTrigger id={`${id}-question`}>
+            <span className="truncate">
+              {question ? question.definition.name : t("builder.showWhen.always")}
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALWAYS}>{t("builder.showWhen.always")}</SelectItem>
+            {choices.map((choice) => (
+              <SelectItem key={choice.key} value={choice.key}>
+                {choice.definition.name || t("builder.untitled")}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {question && show ? (
+        <fieldset className="space-y-2">
+          <legend className="text-muted-foreground text-xs">{t("builder.showWhen.options")}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {offeredOptions(question.definition).map((option) => {
+              const optionId = `${id}-${option.value}`;
+              return (
+                <div key={option.value} className="flex items-center gap-2">
+                  <Checkbox
+                    id={optionId}
+                    checked={show.options.includes(option.value)}
+                    onCheckedChange={(checked) =>
+                      onChange({
+                        ...show,
+                        options:
+                          checked === true
+                            ? [...show.options, option.value]
+                            : show.options.filter((value) => value !== option.value),
+                      })
+                    }
+                  />
+                  <Label htmlFor={optionId} className="font-normal">
+                    {option.label}
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
+    </div>
+  );
+};
+
+/** One question: what it asks, the kind of answer, its options or settings,
+ *  its help, and whether it must be answered. */
+const QuestionEditor = ({
+  question,
+  initiativeId,
+  onChange,
+  onDuplicate,
+  onRemove,
+}: {
+  question: DraftQuestion;
+  initiativeId: number | null;
+  onChange: (next: DraftQuestion) => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+}) => {
+  const { t } = useTranslation("forms");
+  const id = useId();
+  const sortable = useSortable({ id: question.key });
+  const { definition } = question;
+  const name = definition.name || t("builder.untitled");
+
+  return (
+    <div
+      ref={sortable.setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(sortable.transform),
+        transition: sortable.transition,
+      }}
+      className={cn(
+        "space-y-3 rounded-md border bg-background p-3",
+        sortable.isDragging && "opacity-80 shadow-sm"
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <DragHandle label={t("builder.moveQuestion", { name })} sortable={sortable} />
+        <div className="min-w-0 flex-1">
+          <DefinitionFields
+            name={
+              <Field label={t("builder.question")}>
+                <Input
+                  value={definition.name}
+                  onChange={(event) =>
+                    onChange({
+                      ...question,
+                      definition: { ...definition, name: event.target.value },
+                    })
+                  }
+                  placeholder={t("builder.questionPlaceholder")}
+                  maxLength={QUESTION_LENGTH}
+                />
+              </Field>
+            }
+            value={definition}
+            onChange={(next) => onChange({ ...question, definition: next })}
+            types={questionTypes(initiativeId)}
+            optionValue={newOptionValue}
+          />
+        </div>
+        <RowActionsMenu subject={name}>
+          <DropdownMenuItem onSelect={onDuplicate}>
+            <Copy className="h-4 w-4" />
+            {t("builder.duplicate")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onRemove} className="text-destructive">
+            <Trash2 className="h-4 w-4" />
+            {t("builder.delete")}
+          </DropdownMenuItem>
+        </RowActionsMenu>
+      </div>
+
+      <Field label={t("builder.help")}>
+        <Input
+          value={question.help}
+          onChange={(event) => onChange({ ...question, help: event.target.value })}
+          placeholder={t("builder.helpPlaceholder")}
+          maxLength={2000}
+        />
+      </Field>
+      <div className="flex items-center gap-2">
+        <Switch
+          id={`${id}-required`}
+          checked={question.required}
+          onCheckedChange={(required) => onChange({ ...question, required })}
+        />
+        <Label htmlFor={`${id}-required`}>{t("builder.required")}</Label>
+      </div>
+    </div>
+  );
+};
+
+/** "Publish version N": numbers the draft and makes it the version people
+ *  fill in, asking again of earlier respondents where the writer says. */
+const PublishDialog = ({
+  open,
+  onOpenChange,
+  form,
+  flush,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  form: FormRead;
+  flush: () => Promise<boolean>;
+}) => {
+  const { t } = useTranslation("forms");
+  const id = useId();
+  const [askAgain, setAskAgain] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const number = (form.current_version_number ?? 0) + 1;
+  const publish = usePublishForm(form.id, {
+    onSuccess: (published) => {
+      toast.success(t("publish.done", { number: published.version_number ?? number }));
+      setAskAgain(false);
+      onOpenChange(false);
+    },
+  });
+
+  const submit = async () => {
+    setWaiting(true);
+    let saved: boolean;
+    try {
+      saved = await flush();
+    } finally {
+      setWaiting(false);
+    }
+    // A save that failed said so; publishing now would number the draft
+    // without it.
+    if (saved) publish.mutate({ ask_again: askAgain });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("publish.title", { number })}</DialogTitle>
+          <DialogDescription>{t("publish.description")}</DialogDescription>
+        </DialogHeader>
+        {form.current_version_id !== null ? (
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id={`${id}-again`}
+              checked={askAgain}
+              onCheckedChange={(checked) => setAskAgain(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-0.5">
+              <Label htmlFor={`${id}-again`}>{t("publish.askAgain")}</Label>
+              <p className="text-muted-foreground text-xs">{t("publish.askAgainHelp")}</p>
+            </div>
+          </div>
+        ) : null}
+        <DialogFooter
+          submitLabel={t("publish.confirm")}
+          pendingLabel={t("publish.publishing")}
+          pending={waiting || publish.isPending}
+          onSubmit={() => void submit()}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+};

@@ -12,7 +12,11 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { UserViewPreferencesMap } from "@/api/generated/initiativeAPI.schemas";
-import { useViewPreference, writeViewPreference } from "@/hooks/useViewPreference";
+import {
+  useViewPreference,
+  useViewPreferenceMap,
+  writeViewPreference,
+} from "@/hooks/useViewPreference";
 import { type HomeLayout, layoutFits, readHomeLayout } from "@/lib/home/layout";
 import { DEFAULT_HOME_PRESET, presetLayout } from "@/lib/home/presets";
 import {
@@ -171,4 +175,23 @@ export function useHomeViews() {
     remove,
     move,
   };
+}
+
+/** One view's layout, read and saved, for what shows it away from Home: a
+ *  widget popped out of the desktop app. `null` until the preferences are read
+ *  (`isRead`), and once the view is deleted. */
+export function useHomeViewLayout(view: string) {
+  const queryClient = useQueryClient();
+  const { items } = useViewPreferenceMap();
+  const layout = useMemo(() => {
+    if (items === undefined) return null;
+    const views = readHomeViews(items[HOME_VIEWS_KEY]) ?? initialHomeViews("");
+    if (!views.views.some((entry) => entry.id === view)) return null;
+    return readHomeLayout(items[homeViewKey(view)]) ?? presetLayout(DEFAULT_HOME_PRESET);
+  }, [items, view]);
+  const save = useCallback(
+    (next: HomeLayout) => writeViewPreference(queryClient, homeViewKey(view), next),
+    [queryClient, view]
+  );
+  return { layout, isRead: items !== undefined, save };
 }

@@ -8,7 +8,7 @@ download route."""
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import AliasChoices, ConfigDict, Field, computed_field
+from pydantic import AliasChoices, ConfigDict, Field, computed_field, field_validator
 
 from app.core.identity_boundary import PersonId
 from app.models.tenant.data_job import (
@@ -18,6 +18,17 @@ from app.models.tenant.data_job import (
     DataJobStatus,
 )
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.tenant.backup_export import PluginPartState
+
+
+class DataJobPluginPart(SanitizedBaseModel):
+    """A container plug-in's own part of a backup or a restore, as the job's
+    report shows it: whose it is, and where it stands. Nothing else of the
+    part's record is read out."""
+
+    listing_uid: str
+    name: str
+    state: PluginPartState
 
 
 class DataJobRead(SanitizedBaseModel):
@@ -48,6 +59,25 @@ class DataJobRead(SanitizedBaseModel):
     # that an archive was delivered rather than where this deployment keeps
     # its files.
     destination_ref: str | None = Field(default=None, exclude=True)
+    # A backup's or a restore's: each container plug-in's own part.
+    plugin_parts: list[DataJobPluginPart] = []
+
+    @field_validator("plugin_parts", mode="before")
+    @classmethod
+    def _parts(cls, value: Any) -> Any:
+        """The row keeps its parts by id; the payload lists each one's
+        plug-in and state."""
+        if not isinstance(value, dict):
+            return value
+        return [
+            {
+                "listing_uid": entry.get("listing_uid"),
+                "name": entry.get("name") or entry.get("listing_uid"),
+                "state": entry.get("state"),
+            }
+            for entry in value.values()
+            if isinstance(entry, dict)
+        ]
 
     @computed_field  # type: ignore[prop-decorator]
     @property

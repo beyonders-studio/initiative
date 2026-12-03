@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 
+import type { LineAxis } from "@/lib/spreadsheet/axis";
 import { type CellPos, type SheetGrid, usedRange } from "@/lib/spreadsheet/bounds";
 import { type CellValue, colIndexToLetter, keyOf } from "@/lib/spreadsheet/coords";
-import type { LineAxis } from "@/lib/spreadsheet/transform";
 
 /** ``anchor`` is where the selection started, ``focus`` the active cell
  *  (it drives editing, the keyboard and the toolbar's state). ``mode``

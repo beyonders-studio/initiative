@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { SHARED_LAYOUTS } from "@/components/layouts/details";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
+import { useFormsToAsk } from "@/hooks/useForms";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
 import { NO_DEFINITIONS } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
@@ -35,7 +36,11 @@ export const SharedLayoutEditorPage = ({ tool }: { tool: Tool }) => {
   const set = useToolLayouts(target).data;
   const save = useSaveLayouts(target ?? sharedTarget(tool, 0));
   const shared = SHARED_LAYOUTS[tool];
-  const details = useMemo(() => (id === null || !shared ? [] : [shared.detail(id)]), [id, shared]);
+  const forms = useFormsToAsk(id);
+  const details = useMemo(
+    () => (id === null || !shared ? [] : [shared.detail(id, forms)]),
+    [id, shared, forms]
+  );
   const plugins = useLayoutPlugins(id, details[0]?.spec.kind);
   const propertyEnv = usePropertyEnv({ initiativeId: id, enabled: true });
   const { definitions, appendOption, searchMembers } = propertyEnv;

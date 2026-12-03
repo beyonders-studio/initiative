@@ -73,6 +73,7 @@ nav = [
       "en/guides/posts.md",
       "en/guides/wikis.md",
       "en/guides/contacts.md",
+      "en/guides/forms.md",
     ] },
     "en/guides/plugins-and-marketplace.md",
     "en/guides/managing-plugins.md",

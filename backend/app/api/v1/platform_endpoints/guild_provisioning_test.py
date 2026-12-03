@@ -50,31 +50,11 @@ async def _role_exists(engine: AsyncEngine, role: str) -> bool:
         ) == 1
 
 
-async def test_create_guild_provisions_schema_and_role(
+async def test_a_guild_is_provisioned_on_creation_and_kept_until_the_purge(
     client: AsyncClient, session: AsyncSession, engine: AsyncEngine
 ):
-    user = await create_user(session, email="prov-create@example.com")
-    headers = get_auth_headers(user)
-
-    resp = await client.post(
-        "/api/v1/communities/", headers=headers, json={"name": "Prov Guild"}
-    )
-    assert resp.status_code == 201
-    gid = resp.json()["id"]
-    schema = guild_schema_name(gid)
-
-    assert await _schema_exists(engine, schema)
-    assert await _role_exists(engine, guild_role_name(gid))
-    async with engine.connect() as conn:
-        assert (
-            await conn.scalar(text(f"SELECT to_regclass('{schema}.tasks')")) is not None
-        )
-
-
-async def test_delete_guild_keeps_the_schema_until_the_purge(
-    client: AsyncClient, session: AsyncSession, engine: AsyncEngine
-):
-    """Deleting keeps everything; the purge is what destroys it.
+    """Creating a guild provisions its schema and role. Deleting keeps
+    everything; the purge is what destroys it.
 
     The whole point of the retention window is that the community is still
     there to restore, so the schema and role have to survive the delete and go
@@ -86,9 +66,15 @@ async def test_delete_guild_keeps_the_schema_until_the_purge(
     resp = await client.post(
         "/api/v1/communities/", headers=headers, json={"name": "Del Prov"}
     )
+    assert resp.status_code == 201
     gid = resp.json()["id"]
     schema, role = guild_schema_name(gid), guild_role_name(gid)
-    assert await _schema_exists(engine, schema), "precondition: schema provisioned"
+    assert await _schema_exists(engine, schema)
+    assert await _role_exists(engine, role)
+    async with engine.connect() as conn:
+        assert (
+            await conn.scalar(text(f"SELECT to_regclass('{schema}.tasks')")) is not None
+        )
 
     resp = await client.request(
         "DELETE",
@@ -135,40 +121,36 @@ async def test_delete_guild_keeps_the_schema_until_the_purge(
     assert not await _role_exists(engine, role)
 
 
-async def test_create_guild_rolls_back_when_provisioning_fails(
-    client: AsyncClient, session: AsyncSession, monkeypatch
+async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
+    client: AsyncClient, session: AsyncSession, engine: AsyncEngine, monkeypatch
 ):
-    """If provisioning fails, the guild is rolled back (no orphaned row)."""
+    """If provisioning fails, the guild is rolled back (no orphaned row). The
+    purge deletes the guild row FIRST (the guild is gone from the app), then
+    drops the schema. A deprovision failure must NOT fail the purge — the row
+    is already gone — and the schema it leaves is reclaimed on the next pass,
+    while a live guild's schema is left alone."""
 
-    async def boom(*args, **kwargs):
+    async def provisioning_fails(*args, **kwargs):
         raise RuntimeError("provisioning failed")
 
-    # Provisioning + schema seeding now run inside the service helper.
-    monkeypatch.setattr(guilds_endpoint.guilds_service, "seed_guild_content", boom)
-
-    user = await create_user(session, email="rollback@example.com")
+    user = await create_user(session, email="deprov-fail@example.com")
     headers = get_auth_headers(user)
+    seed = guilds_endpoint.guilds_service.seed_guild_content
+    # Provisioning + schema seeding run inside the service helper.
+    monkeypatch.setattr(
+        guilds_endpoint.guilds_service, "seed_guild_content", provisioning_fails
+    )
     resp = await client.post(
         "/api/v1/communities/", headers=headers, json={"name": "Rollback Guild"}
     )
-
     assert resp.status_code == 500
     assert resp.json()["detail"] == "COMMUNITY_PROVISION_FAILED"
     remaining = (
         await session.exec(select(Guild).where(Guild.name == "Rollback Guild"))
     ).all()
     assert remaining == [], "guild row must be rolled back when provisioning fails"
+    monkeypatch.setattr(guilds_endpoint.guilds_service, "seed_guild_content", seed)
 
-
-async def test_purge_succeeds_even_if_deprovision_fails(
-    client: AsyncClient, session: AsyncSession, engine: AsyncEngine, monkeypatch
-):
-    """The guild row is deleted FIRST (the guild is gone from the app), then the
-    schema is dropped. A deprovision failure must NOT fail the purge — the row
-    is already gone — and the schema it leaves is reclaimed on the next pass,
-    while a live guild's schema is left alone."""
-    user = await create_user(session, email="deprov-fail@example.com")
-    headers = get_auth_headers(user)
     resp = await client.post(
         "/api/v1/communities/", headers=headers, json={"name": "Teardown Fail"}
     )

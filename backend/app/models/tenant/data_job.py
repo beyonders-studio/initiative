@@ -161,6 +161,16 @@ class DataJob(CreatedByMixin, table=True):
         default=None, sa_column=Column(ARRAY(Integer), nullable=True)
     )
 
+    # --- a backup's or a restore's ---
+    # The part each plug-in hands over or takes back, by part id: its install,
+    # state, deadline, and the SHA-256 of the token it is handed, never the
+    # token (``app.services.tenant.plugin_parts``). Not a field of
+    # ``DataJobRead``.
+    plugin_parts: dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default="{}"),
+    )
+
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

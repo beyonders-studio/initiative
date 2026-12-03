@@ -1,18 +1,20 @@
 """The platform's sign-in placement rules, written on a provider."""
 
-import pytest
 from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.models.platform.guild import CommunityRole
 from app.models.platform.oidc_claim_mapping import ClaimRuleAuthor, OIDCClaimMapping
 from app.models.platform.user import UserRole
 from app.models.tenant.claim_rule_initiative import ClaimRuleInitiative
 from app.services.platform import rules
 from app.services.tenant.initiatives import get_role_by_name
+from app.testing import emitted
 from app.testing.factories import (
     create_auth_provider,
     create_guild,
+    create_guild_membership,
     create_guild_provider_connection,
     create_initiative,
     create_user,
@@ -56,36 +58,92 @@ async def _accepting(session: AsyncSession, *, accepts: bool = True):
 async def test_an_operator_writes_a_rule_for_a_community_that_accepts(
     client: AsyncClient, session: AsyncSession
 ):
-    _, guild, provider = await _accepting(session)
+    """Placement is for operators and owners. A rule matches a group, a
+    directory or both, and needs one of them; a directory rule needs no group.
+    The community sees a rule written for it, read-only, beside its own, and
+    changes it through neither of its own routes."""
+    owner, guild, provider = await _accepting(session)
+    guild_id, provider_id = guild.id, provider.id
+    await create_guild_membership(
+        session, user=owner, guild=guild, role=CommunityRole.superadmin
+    )
+    seat = get_auth_headers(owner)
     headers = await _headers(session, UserRole.operator)
+
+    member = await _headers(session, UserRole.member)
+    assert (await client.get(f"{BASE}/", headers=member)).status_code == 403
+
+    for match, code in (
+        ({}, "AUTH_PROVIDER_RULE_NEEDS_A_MATCH"),
+        ({"scope_claim": "idp"}, "AUTH_PROVIDER_RULE_SCOPE_HALF_SET"),
+    ):
+        response = await client.post(
+            f"{BASE}/rules",
+            headers=headers,
+            json={"provider_id": provider_id, "community_id": guild_id, **match},
+        )
+        assert response.status_code == 422, match
+        assert response.json()["detail"] == code, match
 
     response = await client.post(
         f"{BASE}/rules",
         headers=headers,
         json={
-            "provider_id": provider.id,
+            "provider_id": provider_id,
             "claim_value": " eng ",
-            "community_id": guild.id,
+            "community_id": guild_id,
             "community_role": "admin",
         },
     )
 
     assert response.status_code == 201, response.text
     body = response.json()
+    rule_id = body["id"]
     assert body["claim_value"] == "eng"
     assert body["community_name"] == "Engineering"
     assert body["applies"] is True
-    row = await session.get(OIDCClaimMapping, body["id"])
+    row = await session.get(OIDCClaimMapping, rule_id)
     assert row is not None and row.author == ClaimRuleAuthor.provider
 
     listed = (await client.get(f"{BASE}/", headers=headers)).json()
-    assert [rule["id"] for rule in listed["rules"]] == [body["id"]]
+    assert [rule["id"] for rule in listed["rules"]] == [rule_id]
     assert listed["placement_everywhere"] is False
+
+    community_rules = f"/api/v1/communities/{guild_id}/auth/rules"
+    seen = await client.get(community_rules, headers=seat)
+    assert seen.status_code == 200, seen.text
+    seen_body = seen.json()
+    assert seen_body["rules"] == []
+    assert [rule["id"] for rule in seen_body["provider_rules"]] == [rule_id]
+    assert seen_body["provider_rules"][0]["applies"] is True
+
+    removed = await client.delete(f"{community_rules}/{rule_id}", headers=seat)
+    assert removed.status_code == 404
+    session.expunge_all()
+    assert (
+        await session.exec(
+            select(OIDCClaimMapping).where(OIDCClaimMapping.id == rule_id)
+        )
+    ).one_or_none() is not None
+
+    response = await client.post(
+        f"{BASE}/rules",
+        headers=headers,
+        json={
+            "provider_id": provider_id,
+            "community_id": guild_id,
+            "scope_claim": "idp",
+            "scope_value": "acme-adfs",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["claim_value"] is None
 
 
 async def test_a_community_that_has_not_accepted_is_refused_until_everywhere(
-    client: AsyncClient, session: AsyncSession
+    client: AsyncClient, session: AsyncSession, capfd
 ):
+    """The switch is the owner's, and turning it on is recorded."""
     _, guild, provider = await _accepting(session, accepts=False)
     operator = await _headers(session, UserRole.operator)
     owner = await _headers(session, UserRole.owner)
@@ -95,34 +153,15 @@ async def test_a_community_that_has_not_accepted_is_refused_until_everywhere(
     assert refused.status_code == 400
     assert refused.json()["detail"] == "AUTH_PROVIDER_PLACEMENT_NOT_ACCEPTED"
 
-    # The switch is the owner's.
     assert (
         await client.put(f"{BASE}/everywhere", headers=operator, json={"enabled": True})
     ).status_code == 403
+    capfd.readouterr()
     turned_on = await client.put(
         f"{BASE}/everywhere", headers=owner, json={"enabled": True}
     )
     assert turned_on.status_code == 200, turned_on.text
     assert (await rules.platform_values(session))["provider_placement_everywhere"]
-
-    written = await client.post(f"{BASE}/rules", headers=operator, json=rule)
-    assert written.status_code == 201, written.text
-    assert written.json()["applies"] is True
-
-
-async def test_turning_everywhere_on_is_recorded(
-    client: AsyncClient, session: AsyncSession, capfd
-):
-    from app.testing import emitted
-
-    owner = await _headers(session, UserRole.owner)
-    capfd.readouterr()
-
-    response = await client.put(
-        f"{BASE}/everywhere", headers=owner, json={"enabled": True}
-    )
-
-    assert response.status_code == 200, response.text
     records = [
         row
         for row in emitted(capfd)
@@ -131,72 +170,34 @@ async def test_turning_everywhere_on_is_recorded(
     assert len(records) == 1
     assert records[0]["detail"] == {"from": False, "to": True}
 
-
-async def test_placement_is_for_operators_and_owners(
-    client: AsyncClient, session: AsyncSession
-):
-    member = await _headers(session, UserRole.member)
-    assert (await client.get(f"{BASE}/", headers=member)).status_code == 403
-
-
-@pytest.mark.parametrize(
-    "match,code",
-    [
-        pytest.param({}, "AUTH_PROVIDER_RULE_NEEDS_A_MATCH", id="nothing to match"),
-        pytest.param(
-            {"scope_claim": "idp"},
-            "AUTH_PROVIDER_RULE_SCOPE_HALF_SET",
-            id="a directory claim without its value",
-        ),
-    ],
-)
-async def test_a_rule_matches_a_group_a_directory_or_both(
-    client: AsyncClient, session: AsyncSession, match: dict, code: str
-):
-    _, guild, provider = await _accepting(session)
-    headers = await _headers(session, UserRole.operator)
-
-    response = await client.post(
-        f"{BASE}/rules",
-        headers=headers,
-        json={"provider_id": provider.id, "community_id": guild.id, **match},
-    )
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == code
-
-
-async def test_a_directory_rule_needs_no_group(
-    client: AsyncClient, session: AsyncSession
-):
-    _, guild, provider = await _accepting(session)
-    headers = await _headers(session, UserRole.operator)
-
-    response = await client.post(
-        f"{BASE}/rules",
-        headers=headers,
-        json={
-            "provider_id": provider.id,
-            "community_id": guild.id,
-            "scope_claim": "idp",
-            "scope_value": "acme-adfs",
-        },
-    )
-
-    assert response.status_code == 201, response.text
-    assert response.json()["claim_value"] is None
+    written = await client.post(f"{BASE}/rules", headers=operator, json=rule)
+    assert written.status_code == 201, written.text
+    assert written.json()["applies"] is True
 
 
 async def test_the_initiative_picker_reads_a_placeable_community_only(
     client: AsyncClient, session: AsyncSession
 ):
+    """The community search says which communities accept, and the picker
+    reads only those."""
     owner, guild, provider = await _accepting(session)
     initiative = await create_initiative(session, guild, owner, name="Roadmap")
     pm_role = await get_role_by_name(
         session, initiative_id=initiative.id, role_name="project_manager"
     )
-    closed = await create_guild(session, creator=owner, name="Elsewhere")
+    closed = await create_guild(session, creator=owner, name="Engine room")
     headers = await _headers(session, UserRole.operator)
+
+    searched = await client.get(
+        f"{BASE}/communities",
+        headers=headers,
+        params={"provider_id": provider.id, "search": "engine"},
+    )
+    assert searched.status_code == 200, searched.text
+    assert {row["name"]: row["placeable"] for row in searched.json()} == {
+        "Engine room": False,
+        "Engineering": True,
+    }
 
     listed = await client.get(
         f"{BASE}/providers/{provider.id}/communities/{guild.id}/initiatives",
@@ -277,75 +278,6 @@ async def test_the_initiative_picker_reads_a_placeable_community_only(
     removed = await client.delete(f"{BASE}/rules/{rule_id}", headers=headers)
     assert removed.status_code == 204, removed.text
     assert await _versions(session, rule_id) == []
-
-
-async def test_the_community_search_says_which_communities_accept(
-    client: AsyncClient, session: AsyncSession
-):
-    owner, _guild, provider = await _accepting(session)
-    await create_guild(session, creator=owner, name="Engine room")
-    headers = await _headers(session, UserRole.operator)
-
-    response = await client.get(
-        f"{BASE}/communities",
-        headers=headers,
-        params={"provider_id": provider.id, "search": "engine"},
-    )
-
-    assert response.status_code == 200, response.text
-    assert {row["name"]: row["placeable"] for row in response.json()} == {
-        "Engine room": False,
-        "Engineering": True,
-    }
-
-
-async def test_each_surface_edits_only_its_own_rules(
-    client: AsyncClient, session: AsyncSession
-):
-    from app.models.platform.guild import CommunityRole
-    from app.testing.factories import create_guild_membership
-
-    seat_holder = await create_user(session)
-    guild = await create_guild(session, creator=seat_holder)
-    await create_guild_membership(
-        session, user=seat_holder, guild=guild, role=CommunityRole.superadmin
-    )
-    seat = get_auth_headers(seat_holder)
-    provider = await create_auth_provider(session, slug="corp")
-    await create_guild_provider_connection(
-        session, guild=guild, provider=provider, accepts_provider_placement=True
-    )
-    operator = await _headers(session, UserRole.operator)
-    created = await client.post(
-        f"{BASE}/rules",
-        headers=operator,
-        json={
-            "provider_id": provider.id,
-            "claim_value": "eng",
-            "community_id": guild.id,
-        },
-    )
-    assert created.status_code == 201, created.text
-    rule_id = created.json()["id"]
-    community_rules = f"/api/v1/communities/{guild.id}/auth/rules"
-
-    # The community sees it, read-only, beside its own.
-    rules = await client.get(community_rules, headers=seat)
-    assert rules.status_code == 200, rules.text
-    body = rules.json()
-    assert body["rules"] == []
-    assert [rule["id"] for rule in body["provider_rules"]] == [rule_id]
-    assert body["provider_rules"][0]["applies"] is True
-
-    # And changes it through neither of its own routes.
-    removed = await client.delete(f"{community_rules}/{rule_id}", headers=seat)
-    assert removed.status_code == 404
-    session.expunge_all()
-    assert (
-        await session.exec(
-            select(OIDCClaimMapping).where(OIDCClaimMapping.id == rule_id)
-        )
-    ).one_or_none() is not None
 
 
 async def test_the_page_lists_every_community_waiting_for_an_answer(

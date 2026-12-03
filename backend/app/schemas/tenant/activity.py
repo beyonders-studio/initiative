@@ -67,6 +67,11 @@ class ActivityEntry(SanitizedBaseModel):
     latest: datetime
     #: What happened, each once.
     verbs: list[Verb]
+    #: What people edited on it, each once: its columns and facets by name,
+    #: ``body`` for its text. The values are its history's, for its editors.
+    fields: list[str]
+    #: Whether the reader can edit it, which reading its history asks.
+    editable: bool = False
     #: The people who did it, latest first, up to three.
     actors: list[UserPublic]
     #: How many people did, the ones named included.

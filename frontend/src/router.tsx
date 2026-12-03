@@ -105,5 +105,8 @@ declare module "@tanstack/react-router" {
      * than the address, so a shared link never carries it.
      */
     viewSource?: ViewSource;
+    /** Open what this entry shows with its version history beside it: an
+     *  activity entry's See changes. */
+    openHistory?: boolean;
   }
 }

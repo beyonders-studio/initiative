@@ -19,8 +19,12 @@ import {
   buildContact,
   buildNotificationPlace,
   buildProject,
+  buildToolPlugin,
+  buildToolRowRead,
   ownerCan,
   readerCan,
+  shelfDefinition,
+  TOOL_PLUGIN_UID,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import i18n from "@/__tests__/helpers/i18n-test";
@@ -232,6 +236,11 @@ describe("the tool index page", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText(copy(tool, "createDescription"))).toBeInTheDocument();
+      // A ready-made one from the tool's shelf, where the marketplace has one.
+      const kind = toolListingKind(tool);
+      const browse = within(dialog).queryByRole("link", { name: "Browse the marketplace" });
+      if (kind) expect(browse).toHaveAttribute("href", `/c/1/marketplace?kind=${kind}`);
+      else expect(browse).not.toBeInTheDocument();
       await userEvent.type(
         within(dialog).getByLabelText(translate("name", { ns: toolCamelPlural(tool) })),
         "Fresh"
@@ -446,6 +455,65 @@ describe("the tool index page's bulk actions", () => {
   });
 });
 
+describe("a tool plug-in's index page", () => {
+  const shelf = `shelf.${TOOL_PLUGIN_UID.toLowerCase()}`;
+
+  it("lists its rows as every tool's cards, newest first, in every tool's views", async () => {
+    const requests: URLSearchParams[] = [];
+    server.use(
+      communityHttp.get("/plugins/", () =>
+        HttpResponse.json({ items: [buildToolPlugin({ definition: shelfDefinition() })] })
+      ),
+      communityHttp.get(`/plugin-tools/${shelf}/`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({
+          items: [
+            buildToolRowRead({
+              kind: shelf,
+              id: 5,
+              initiative_id: INITIATIVE_ID,
+              name: "Novels",
+              fields: { about: "Long ones" },
+            }),
+          ],
+          total_count: 1,
+          page: 1,
+          page_size: 0,
+          has_next: false,
+          has_prev: false,
+        });
+      }),
+      communityHttp.get(`/tools/${shelf}/counts`, () =>
+        HttpResponse.json({ views: { active: 1, archived: 2 }, tag_counts: {}, untagged_count: 0 })
+      )
+    );
+
+    renderPage(() => <ToolIndexPage tool={shelf} fixedInitiativeId={INITIATIVE_ID} canCreate />);
+
+    // The card a built-in tool's row has: its name the heading, the text field
+    // its declared card places the description, the whole card its page.
+    const card = await screen.findByRole("link", { name: /Novels/ });
+    expect(card).toHaveAttribute("href", `/c/1/i/${INITIATIVE_ID}/t/${shelf}/5`);
+    expect(within(card).getByRole("heading", { name: "Novels", level: 3 })).toBeInTheDocument();
+    expect(within(card).getByText("Long ones")).toBeInTheDocument();
+    expect(within(card).queryByText("About")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create Shelf" })).toBeInTheDocument();
+    expect(requests[0]?.get("sort_by")).toBe("updated_at");
+    expect(requests[0]?.get("sort_dir")).toBe("desc");
+    // The archive counted, as every tool's is.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: shared("toolViewFilter.archived") })
+      ).toHaveTextContent("2")
+    );
+
+    // Its list view is the table it declares, its tags view every tool's.
+    await userEvent.click(screen.getByRole("tab", { name: shared("toolbar.viewList") }));
+    expect(await screen.findByRole("columnheader", { name: /About/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: shared("toolbar.viewTags") })).toBeInTheDocument();
+  });
+});
+
 describe("the file index page", () => {
   const files = (key: string) => translate(key, { ns: "files" });
 
@@ -494,14 +562,15 @@ describe("the file index page", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens its table newest first, and remembers another order for the next visit", async () => {
+  it("opens its table in the reader's own order, and remembers another for the next visit", async () => {
     const requests = stubList(Tool.file, [row(Tool.file, { id: 1, name: "Brief" })]);
     const kept = keepViewPreferences(1);
 
+    // No sort asked for: the server lists the files in the order the reader
+    // dragged them into, newest first until they do, as projects are.
     const first = renderIn("list");
     await screen.findByText("Brief");
-    expect(requests.at(-1)?.get("sort_by")).toBe("updated_at");
-    expect(requests.at(-1)?.get("sort_dir")).toBe("desc");
+    expect(requests.at(-1)?.get("sort_by")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: shared("name") }));
     await waitFor(() => expect(requests.at(-1)?.get("sort_by")).toBe("name"));

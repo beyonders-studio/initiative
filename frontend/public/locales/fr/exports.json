@@ -168,7 +168,8 @@
       "contact": "Contact",
       "initiative": "Initiative",
       "community": "Communauté",
-      "dashboard": "Tableau de bord"
+      "dashboard": "Tableau de bord",
+      "form": "Formulaire"
     },
     "download": "Télécharger",
     "empty": "Aucun export pour l’instant."

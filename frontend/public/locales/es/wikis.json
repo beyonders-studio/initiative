@@ -76,7 +76,6 @@
     "widthComfortableHint": "Mantiene el texto en una longitud de línea cómoda de leer.",
     "accent": "Color de acento",
     "accentHint": "Marca este wiki para distinguir dos abiertos a la vez.",
-    "accentNone": "Sin acento",
     "template": "Las páginas nuevas parten de",
     "templateDescription": "Copia el contenido de una página en cada página nueva. Útil para que las entradas mantengan la misma forma.",
     "templateNone": "Una página vacía",

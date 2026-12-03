@@ -17,7 +17,8 @@
       "task": "Tasks",
       "calendar_event": "Events",
       "wiki_page": "Pages",
-      "collection": "Collections"
+      "collection": "Collections",
+      "form_response": "Responses"
     },
     "columns": {
       "in": "In"

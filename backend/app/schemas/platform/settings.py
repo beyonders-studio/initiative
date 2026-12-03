@@ -12,6 +12,7 @@ from app.core.rules import (
 from app.core.user_input_validators import validate_provider_slug
 from app.models.platform.user_dm_settings import DmPolicy
 from app.schemas.base import RawTextStr, SanitizedBaseModel, reject_null
+from app.schemas.color import HexColorStr
 
 
 class AuthProviderOwnerRead(SanitizedBaseModel):
@@ -626,8 +627,9 @@ class InterfaceSettingsResponse(SanitizedBaseModel):
 
 
 class InterfaceSettingsUpdate(SanitizedBaseModel):
-    light_accent_color: str
-    dark_accent_color: str
+    #: Hex alone: the app works its other shades out from each.
+    light_accent_color: HexColorStr
+    dark_accent_color: HexColorStr
     #: Omitted leaves it as it was, so saving a colour does not silently
     #: answer a separate question.
     cookie_consent_enabled: bool | None = None
@@ -683,6 +685,9 @@ class CommunitySettingsResponse(SanitizedBaseModel):
     #: How long a community waits between whole-community exports, in hours;
     #: 0 is no wait.
     community_export_cooldown_hours: int
+    #: How long an item's history is kept, in days, in a community whose plan
+    #: gives no figure of its own.
+    history_days: int
 
 
 class NotificationSettingsResponse(SanitizedBaseModel):
@@ -761,6 +766,9 @@ class CommunitySettingsUpdate(SanitizedBaseModel):
     community_creation_enabled: bool | None = None
     community_creation_daily_limit: int | None = Field(default=None, ge=0, le=1000)
     community_export_cooldown_hours: int | None = Field(default=None, ge=0, le=8760)
+    history_days: int | None = Field(
+        default=None, ge=MIN_GUILD_RETENTION_DAYS, le=MAX_GUILD_RETENTION_DAYS
+    )
 
 
 class EmailSettingsResponse(SanitizedBaseModel):

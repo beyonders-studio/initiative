@@ -87,6 +87,8 @@ _SIDE_EFFECTS: frozenset[str] = frozenset(
     {
         # The change log, written by the capture trigger.
         "event_outbox",
+        # History, written by the same trigger.
+        "revisions",
         # The search index, written by the refresh trigger.
         "search_entries",
         # Queued when a task is assigned, cleared when it is unassigned. A
@@ -97,6 +99,9 @@ _SIDE_EFFECTS: frozenset[str] = frozenset(
         # The files content shows, stored, copied and claimed as a step of
         # saving that content, by the filenames the saved row shows.
         "uploads",
+        # An initiative's pins, written by the trigger that pins a tool as it
+        # is made and unpins one moved elsewhere.
+        "initiative_pins",
     }
 )
 

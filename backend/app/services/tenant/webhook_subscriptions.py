@@ -399,38 +399,53 @@ async def update_subscription(
     guild_id: int,
     payload: WebhookSubscriptionUpdate,
     actor_user_id: int | None = None,
+    install: InstallContext | None = None,
 ) -> WebhookSubscription:
     """Apply a partial update to an existing subscription.
 
     Who may rewrite one is decided by the gates, not here: the UPDATE policy is
     the same ``initiative_access(..., need_write=true)`` that governs the content
     the subscription watches, so someone who can edit an initiative's tasks can
-    edit its webhooks. Authorship is not a gate in this app.
+    edit its webhooks. Authorship is not a gate in this app. An installed plug-in
+    (``install``) reaches only the subscriptions it registered, and what one
+    ends up as is checked against its standing as a new one would be
+    (:func:`assert_install_may_subscribe`).
 
     The row is locked before the merged values are checked, because the check
     spans two columns a patch may touch separately. Validating against a row read
     outside the write lets two complementary patches — one narrowing the events,
     one widening the fields — each pass against state the other is about to
     replace, and commit a pair that matches nothing. Locking makes the second
-    re-read what the first wrote.
+    re-read what the first wrote. ``fields`` sent as ``null`` clears them.
 
     ``actor_user_id`` is the account the caller's session runs as; ``None``
-    writes no audit record, and a patch that moved nothing writes none either.
+    writes no audit record unless ``install`` is the caller, whose record names
+    no person. A patch that moved nothing writes none either.
     """
     subscription = await get_subscription(
         session, subscription_id=subscription_id, guild_id=guild_id, for_update=True
     )
-    await assert_vocabulary(
+    data = payload.model_dump(exclude_unset=True)
+    event_types = (
         payload.event_types
         if payload.event_types is not None
-        else subscription.event_types,
-        payload.fields if payload.fields is not None else subscription.fields,
+        else subscription.event_types
+    )
+    emitters = await assert_vocabulary(
+        event_types,
+        data.get("fields", subscription.fields),
         guild_id=guild_id,
         tools=await session_tools(session),
         for_install=subscription.plugin_install_id is not None,
     )
+    if install is not None:
+        assert_install_may_subscribe(
+            install,
+            event_types=event_types,
+            initiative_id=subscription.initiative_id,
+            emitters=emitters,
+        )
 
-    data = payload.model_dump(exclude_unset=True)
     if "target_url" in data and data["target_url"] is not None:
         data["target_url"] = str(data["target_url"])
 
@@ -442,7 +457,7 @@ async def update_subscription(
     subscription.updated_at = datetime.now(UTC)
 
     session.add(subscription)
-    if actor_user_id is not None:
+    if actor_user_id is not None or install is not None:
         changed = audit_service.changed_fields(
             before, audit_service.snapshot(subscription, _AUDITED_FIELDS)
         )

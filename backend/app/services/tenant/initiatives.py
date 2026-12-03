@@ -4,11 +4,11 @@ import logging
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import case, desc, func, or_
+from sqlalchemy import and_, case, desc, func, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, selectinload
-from sqlmodel import delete, select, update
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
@@ -19,6 +19,7 @@ from app.db.session import routed_context, routed_guild_id, routed_tools
 from app.models.platform.guild import GUILD_ADMIN_ROLES, GuildMembership
 from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
+from app.models.tenant.form import FormResponse
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
@@ -26,6 +27,7 @@ from app.models.tenant.initiative import (
     INITIATIVE_CUSTOM_ROLES,
     INITIATIVE_MEMBER_PREFIX,
     INITIATIVE_TOOL_PREFIX,
+    JOIN_REQUESTS_KEY,
     Initiative,
     InitiativeJoinPolicy,
     InitiativeJoinRequest,
@@ -46,6 +48,8 @@ from app.schemas.tenant.initiative import (
     PluginPermissionRule,
 )
 from app.services import audit as audit_service
+from app.services.tenant import forms as forms_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant.initiative_tools import (
     own_switch,
     switches,
@@ -633,20 +637,6 @@ async def list_directory_entries(
         )
         .exists()
     )
-    # The queue badge, and only for whoever may answer the queue: a manager of
-    # that initiative, or a guild admin who is in it. Everyone else reads a flat
-    # zero instead of a headcount of their peers' knocking, and the CASE means
-    # the count is not computed for them at all.
-    manages = (
-        select(InitiativeMember.user_id)
-        .join(InitiativeRoleModel, InitiativeRoleModel.id == InitiativeMember.role_id)
-        .where(
-            InitiativeMember.initiative_id == Initiative.id,
-            InitiativeMember.user_id == user_id,
-            InitiativeRoleModel.is_manager.is_(True),
-        )
-        .exists()
-    )
     pending_count = (
         select(func.count())
         .select_from(InitiativeJoinRequest)
@@ -656,7 +646,11 @@ async def list_directory_entries(
         )
         .scalar_subquery()
     )
-    may_answer = or_(manages, is_member) if is_guild_admin else manages
+    # The queue badge, for whoever may answer the queue and is in the
+    # initiative (``answer_join_requests``): everyone else reads a flat zero
+    # instead of a headcount of their peers' knocking, and the CASE means the
+    # count is not computed for them at all.
+    may_answer = and_(is_member, Initiative.actions.contains(["answer_join_requests"]))
     pending_queue_size = case((may_answer, pending_count), else_=0)
 
     statement = (
@@ -686,6 +680,7 @@ async def list_directory_entries(
             color=initiative.color,
             join_policy=initiative.join_policy,
             auto_join=initiative.auto_join,
+            join_form_id=initiative.join_form_id,
             member_count=count,
             is_member=member,
             role_display_name=role,
@@ -917,6 +912,7 @@ async def create_join_request(
     initiative: Initiative,
     user_id: int,
     message: str | None = None,
+    response_id: int | None = None,
 ) -> tuple[InitiativeJoinRequest, bool]:
     """Record ``user_id`` knocking on ``initiative``.
 
@@ -940,6 +936,7 @@ async def create_join_request(
         user_id=user_id,
         status=JoinRequestStatus.pending.value,
         message=message,
+        response_id=response_id,
     )
     # Two overlapping knocks both clear the lookup above, and the partial unique
     # index then rejects the loser. The savepoint absorbs that so the loser
@@ -1032,14 +1029,23 @@ async def manager_user_ids(
     *,
     initiative_id: int,
 ) -> list[int]:
-    """Members of ``initiative_id`` holding a manager role — the people who can
-    answer a join request, and therefore the people it notifies."""
+    """Members of ``initiative_id`` who answer its join requests — its
+    managers, and anyone whose role is given the permission — and therefore
+    the people a request notifies."""
+    given = select(InitiativeRule.initiative_role_id).where(
+        InitiativeRule.initiative_id == initiative_id,
+        InitiativeRule.key == JOIN_REQUESTS_KEY,
+        col(InitiativeRule.enabled).is_(True),
+    )
     result = await session.exec(
         select(InitiativeMember.user_id)
         .join(InitiativeRoleModel, InitiativeRoleModel.id == InitiativeMember.role_id)
         .where(
             InitiativeMember.initiative_id == initiative_id,
-            InitiativeRoleModel.is_manager.is_(True),
+            or_(
+                InitiativeRoleModel.is_manager.is_(True),
+                col(InitiativeRoleModel.id).in_(given),
+            ),
         )
     )
     return list(result.all())
@@ -1091,6 +1097,20 @@ async def list_join_requests(
         statement = statement.where(InitiativeJoinRequest.user_id == user_id)
 
     rows = (await session.exec(statement)).all()
+    # Each request's answer to the join form, as the reader may read it.
+    answered = {request.response_id for request, _, _ in rows} - {None}
+    responses = (
+        (
+            await session.exec(
+                select(FormResponse).where(col(FormResponse.id).in_(answered))
+            )
+        ).all()
+        if answered
+        else []
+    )
+    answers = {
+        read.id: read for read in await forms_service.read_responses(session, responses)
+    }
     return [
         InitiativeJoinRequestRead(
             id=request.id,
@@ -1098,6 +1118,9 @@ async def list_join_requests(
             user=UserSummary.model_validate(user),
             status=request.status,
             message=request.message,
+            response=answers.get(request.response_id)  # type: ignore[arg-type]
+            if request.response_id is not None
+            else None,
             created_at=request.created_at,
             resolved_at=request.resolved_at,
             resolved_by=request.resolved_by,
@@ -1183,6 +1206,9 @@ async def create_imported_initiative(
     # had switches names no state for them, and restoring it must not produce
     # an initiative with neither.
     await write_switches(session, initiative.id, switches(tools, routed_tools(session)))
+    await pins_service.write_auto_pins(
+        session, initiative.id, pins_service.default_auto_pins(routed_tools(session))
+    )
 
     roles = await create_builtin_roles(session, initiative_id=initiative.id)
     session.add(

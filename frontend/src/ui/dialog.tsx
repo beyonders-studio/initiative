@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { FieldContext } from "@/ui/field";
+import { usePortalContainer } from "@/ui/lib/portalContainer";
 import { cn } from "@/ui/lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -15,29 +16,44 @@ function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+function DialogPortal({
+  container,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Portal>) {
+  const fallback = usePortalContainer();
+  return (
+    <DialogPrimitive.Portal
+      data-slot="dialog-portal"
+      container={container ?? fallback}
+      {...props}
+    />
+  );
 }
 
 function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-/** The backdrop behind every modal panel: a dialog's, an alert dialog's and a modal sheet's. */
+/**
+ * The backdrop behind every modal panel: a dialog's, an alert dialog's and a
+ * modal sheet's. It fills the window below a title bar the page draws
+ * (`top-app`), and its blur makes it the box the panel inside it is placed in,
+ * so a panel's `inset-0` and `100%` are the backdrop's rather than the window's.
+ */
 const dialogOverlayClassName =
-  "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50 backdrop-blur duration-200 data-[state=closed]:animate-out data-[state=open]:animate-in supports-backdrop-blur:bg-black/60";
+  "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-x-0 top-app bottom-0 z-50 bg-black/50 backdrop-blur duration-200 data-[state=closed]:animate-out data-[state=open]:animate-in supports-backdrop-blur:bg-black/60";
 
 /** A panel's own look wherever it sits. A sheet draws it against an edge of the screen. */
 const dialogSurfaceClassName =
   "z-50 gap-4 bg-background p-6 shadow-lg data-[state=closed]:animate-out data-[state=open]:animate-in";
 
 /**
- * A panel centred in the viewport, as a dialog and an alert dialog draw it: a
- * column no taller than the screen, whose children stack at the dialog's
+ * A panel centred in its backdrop, as a dialog and an alert dialog draw it: a
+ * column no taller than the backdrop, whose children stack at the dialog's
  * width. A dialog taller than that scrolls whole, unless its middle is a
  * `DialogBody`, which scrolls on its own between the header and the footer.
  */
-const dialogContentClassName = `${dialogSurfaceClassName} data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col overflow-y-auto rounded-lg border duration-200 sm:max-w-lg`;
+const dialogContentClassName = `${dialogSurfaceClassName} data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] flex max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col overflow-y-auto rounded-lg border duration-200 sm:max-w-lg`;
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,

@@ -107,15 +107,6 @@
     "data": "Daten",
     "add": "{{widget}} hinzufügen"
   },
-  "timeline": {
-    "collapse": "{{name}} zuklappen",
-    "expand": "{{name}} aufklappen",
-    "label": "Zeitachse",
-    "quarter": "Q{{quarter}}"
-  },
-  "matrix": {
-    "label": "Aktivitäts-Heatmap"
-  },
   "provenance": {
     "title": "Woher diese Daten stammen",
     "source": "Quelle",
@@ -200,20 +191,6 @@
     "lifecycleInclude": "Einbeziehen",
     "lifecycleOnly": "Nur diese"
   },
-  "tableView": {
-    "empty": "Nichts zu tabellieren",
-    "series": "Reihe",
-    "category": "Kategorie",
-    "value": "Wert",
-    "lane": "Zeile",
-    "start": "Beginn",
-    "end": "Ende",
-    "progress": "Fortschritt",
-    "stage": "Stufe",
-    "label": "Bezeichnung",
-    "column": "Spalte",
-    "card": "Karte"
-  },
   "slot": {
     "label": "Bezeichnung",
     "value": "Wert",
@@ -258,10 +235,27 @@
     "buildNew": "Neue Abfrage erstellen",
     "refused": "Diese Kombination lässt sich nicht ausführen. Versuche eine andere Spalte.",
     "field": "Spalte",
-    "fn": "Anzeigen als"
+    "fn": "Anzeigen als",
+    "columnOf": "{{fn}} von {{field}}",
+    "having": "Nur Gruppen, bei denen",
+    "havingHelp": "Gilt für die Anzahlen und Summen jeder Gruppe, etwa Projekte mit mehr als 5 Aufgaben.",
+    "havingEmpty": "Alle Gruppen werden gezeigt.",
+    "sortBy": "Sortieren nach",
+    "defaultOrder": "Standardreihenfolge",
+    "direction": "Richtung",
+    "descending": "Absteigend",
+    "ascending": "Aufsteigend",
+    "limit": "Höchstens zeigen",
+    "everyRowShown": "Alle Zeilen",
+    "aiLabel": "Beschreibe, was dieses Widget zeigen soll",
+    "aiPlaceholder": "Offene Aufgaben pro Person, nach Woche",
+    "aiWrite": "Abfrage schreiben",
+    "aiFailed": "Die KI konnte keine Abfrage schreiben. Versuche es noch einmal.",
+    "aiOvertaken": "Die Abfrage hat sich geändert, während die KI geschrieben hat, deshalb wurde ihre Antwort nicht übernommen. Frag noch einmal, damit sie von der neuen ausgeht."
   },
   "aggregate": {
     "count": "Anzahl",
+    "count_distinct": "Anzahl verschiedener",
     "sum": "Summe",
     "avg": "Durchschnitt",
     "min": "Niedrigster",
@@ -305,5 +299,9 @@
     "initiativeHint": "Alle sehen dieselben Zahlen, mit vollem Lesezugriff auf diese Initiative — unabhängig von ihren eigenen Berechtigungen. Mit Vorsicht verwenden.",
     "notAllowed": "Deine Rolle darf Dashboards nicht als Initiative ausführen. Eine Initiativleitung kann es einschalten oder deiner Rolle erlauben.",
     "notice": "Dieselben Zahlen für alle"
+  },
+  "community": {
+    "title": "Community-Dashboards",
+    "description": "Die eigenen Dashboards der Community. Jede Kachel zählt über die Initiativen hinweg, die du sehen kannst."
   }
 }

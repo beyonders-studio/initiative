@@ -83,11 +83,11 @@ export interface WidgetDataResult {
  * Resolve one widget's binding.
  *
  * `initiativeId` is the dashboard's own — every fetch below is scoped to it, and
- * a binding cannot say otherwise: dashboards are an initiative's tool, so a
- * widget reads that initiative and nothing else. Without an initiative nothing
- * is fetched at all (unbound, not community-wide), and a file fetched by id is
- * held against the initiative afterwards, so an id pointing into another one
- * resolves to absent — the same rendering as a deleted or unshared target.
+ * a binding cannot say otherwise: a widget on an initiative's dashboard reads
+ * that initiative and nothing else. `null` is a dashboard of the whole
+ * community, which holds no data of its own and so reads every initiative its
+ * viewer reaches. While it is not known yet (`undefined`) nothing is fetched at
+ * all, rather than fanning out.
  *
  * A statement is held against it the same way, but at the database rather than
  * afterwards: the initiative goes with the request, and the policies on the
@@ -103,13 +103,14 @@ export interface WidgetDataResult {
  */
 export function useWidgetData(
   binding: WidgetBinding,
-  initiativeId: number | undefined,
+  initiativeId: number | null | undefined,
   dashboardId?: number,
   widgetId?: string
 ): WidgetDataResult {
   const source = binding.source;
   const isPlugin = source === "plugin";
-  const scoped = typeof initiativeId === "number" && Number.isFinite(initiativeId);
+  const scoped =
+    initiativeId === null || (typeof initiativeId === "number" && Number.isFinite(initiativeId));
 
   // The statement is the request: no ids to resolve first. What it does not
   // say is *whose* — a statement names datasets, and the reader belongs to
@@ -148,7 +149,8 @@ export function useWidgetData(
   );
   const sqlQuery = useSqlQuery(
     source === "query" && !placed ? (binding.sql ?? null) : null,
-    scoped ? initiativeId : undefined,
+    scoped ? (initiativeId ?? undefined) : undefined,
+    dashboardId,
     { enabled: scoped && source === "query" && !placed }
   );
   const answering = placed ? widgetQuery : sqlQuery;
@@ -211,7 +213,7 @@ export function useWidgetData(
       refetch,
     });
 
-    // No initiative, no data — fail closed rather than fan out.
+    // Not known yet, no data — fail closed rather than fan out.
     if (!scoped) return unbound();
 
     switch (source) {

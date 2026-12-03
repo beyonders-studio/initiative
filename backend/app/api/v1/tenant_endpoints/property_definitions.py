@@ -23,13 +23,17 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    CurrentUser,
+    GuildContextDep,
     InstallContext,
+    RLSSessionDep,
     plugin_scope_checked,
 )
 from app.core.errors import CodedError
 from app.core.messages import InitiativeMessages, PluginMessages, PropertyMessages
 from app.core.plugin_scopes import tool_resource
 from app.core.tools import KINDS, Tool
+from app.db import post_commit
 from app.db.frozen import row_is_frozen
 from app.models.platform.user import User
 from app.models.tenant.collection import Collection
@@ -40,6 +44,7 @@ from app.models.tenant.metadata import (
 )
 from app.models.tenant.project import Project
 from app.schemas.tenant.property import (
+    MAX_BULK_DEFINITIONS,
     MetadataOwnerKind,
     PropertyDefinitionBulkDelete,
     PropertyDefinitionCreate,
@@ -49,8 +54,10 @@ from app.schemas.tenant.property import (
     PropertyDefinitionRead,
     PropertyDefinitionUpdate,
     PropertyDefinitionUpdateResponse,
+    PropertyDeletePreview,
 )
 from app.services.tenant import metadata as metadata_service
+from app.services.tenant import saved_filters
 from app.services.tenant.names import ensure_name_free
 
 router = APIRouter(route_class=ActorRoute)
@@ -313,6 +320,7 @@ async def _get_definition_or_404(
     stmt = select(MetadataDefinition).where(
         MetadataDefinition.id == definition_id,
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
     result = await session.exec(stmt)
     defn = result.one_or_none()
@@ -418,6 +426,7 @@ async def list_property_definitions(
         col(MetadataDefinition.project_id).is_not_distinct_from(project_id),
         col(MetadataDefinition.collection_id).is_not_distinct_from(collection_id),
         col(MetadataDefinition.install_id).is_(None),
+        col(MetadataDefinition.form_version_id).is_(None),
     )
     if initiative_id is not None:
         stmt = stmt.where(MetadataDefinition.initiative_id == initiative_id)
@@ -514,15 +523,38 @@ async def delete_property_definitions(
     guild_context: PropertyDefinitionsWrite,
 ) -> None:
     """Delete several of the initiative's definitions at once, with every
-    value of each: all of them, or, when any may not be removed as deleting it
-    alone asks, none."""
+    value of each and every saved filter's conditions on each: all of them,
+    or, when any may not be removed as deleting it alone asks, none."""
     definitions = await _definitions_or_404(session, payload.initiative_id, payload.ids)
     await _require_removable(session, definitions, current_user, guild_context)
     await _lock(session, definitions)
     await session.exec(
         delete(MetadataDefinition).where(col(MetadataDefinition.id).in_(payload.ids))
     )
+    await saved_filters.follow(
+        session, payload.initiative_id, dict.fromkeys(payload.ids)
+    )
     await session.commit()
+    await post_commit.settle(session)
+
+
+@router.get("/delete-preview", response_model=PropertyDeletePreview)
+async def preview_property_deletion(
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
+    initiative_id: Annotated[int, Query()],
+    ids: Annotated[list[int], Query(min_length=1, max_length=MAX_BULK_DEFINITIONS)],
+) -> PropertyDeletePreview:
+    """What deleting these definitions of the initiative would change beyond
+    their values: how many saved views filter on them. Asked as deleting them
+    is, so only whoever may delete them is told; it counts other people's
+    views of the community's lists, and names none of them."""
+    definitions = await _definitions_or_404(session, initiative_id, ids)
+    await _require_removable(session, definitions, current_user, guild_context)
+    return PropertyDeletePreview(
+        saved_views=await saved_filters.count_filtering(session, initiative_id, ids)
+    )
 
 
 @router.post("/promote", response_model=PropertyDefinitionRead)
@@ -537,8 +569,10 @@ async def promote_property_definitions(
 
     It is the initiative's metadata of that name and type if there is one, or
     a new one. Its options gain theirs, their values move to it, every layout
-    showing one of them shows it instead, and they are deleted, in one
-    transaction (``metadata_service.promote``). It asks to remove each of them
+    showing one of them shows it instead, every saved filter on one of them
+    filters on it, and they are deleted, in one transaction
+    (``metadata_service.promote``); the filters the request may not write
+    follow once it commits, before it answers. It asks to remove each of them
     as deleting it alone does, and to define the initiative's metadata, as
     making one does; an installed plug-in also needs ``properties:write``.
     """
@@ -551,6 +585,7 @@ async def promote_property_definitions(
     await _lock(session, sources)
     target = await metadata_service.promote(session, sources, name=payload.name)
     await session.commit()
+    await post_commit.settle(session)
     await session.refresh(target)
     return target
 
@@ -708,10 +743,15 @@ async def delete_property_definition(
     current_user: ActorUserDep,
     guild_context: PropertyDefinitionsWrite,
 ) -> None:
-    """Delete a property definition. Cascades to remove all attached values.
-    A project's or a collection's metadata is removed by whoever may define
-    it."""
+    """Delete a property definition. Cascades to remove all attached values,
+    and every saved filter's conditions on it go with it
+    (``saved_filters.follow``). A project's or a collection's metadata is
+    removed by whoever may define it."""
     defn = await _get_definition_or_404(session, definition_id)
     await _require_removable(session, [defn], current_user, guild_context)
+    initiative_id = int(defn.initiative_id or 0)
     await session.delete(defn)
+    await session.flush()
+    await saved_filters.follow(session, initiative_id, {definition_id: None})
     await session.commit()
+    await post_commit.settle(session)

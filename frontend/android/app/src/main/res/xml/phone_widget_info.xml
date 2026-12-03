@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "Initiative" widget. The picker opens when it is placed and, on Android 12 and later,
+     from a long press. Android refreshes it every 30 minutes, its shortest period; the app
+     refreshes it on every sync. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="studio.beyonders.initiative.PhoneWidgetConfigureActivity"
+    android:description="@string/phone_widget_description"
+    android:initialLayout="@layout/phone_widget"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

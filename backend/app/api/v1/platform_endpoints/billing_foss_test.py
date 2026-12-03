@@ -42,53 +42,43 @@ from app.testing import (
 )
 
 
-@pytest.mark.parametrize(
-    "endpoint",
-    ["communities/sync", "statements", "communities/read", "notices", "changes"],
-)
-async def test_unconfigured_endpoints_fail_closed_503(
-    client: AsyncClient, session: AsyncSession, endpoint: str
-):
-    """Every billing endpoint answers 503 (fail closed, retryable) on a
-    self-host — including for a completely unsigned request."""
-    guild = await create_guild(session)
-    response = await client.post(
-        f"/api/v1/billing/{endpoint}",
-        content=json.dumps({"guild_id": guild.id}).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    assert response.status_code == 503
-    assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
-
-
-async def test_partial_configuration_still_fails_closed(
+async def test_billing_absent_fails_closed_and_the_operator_keeps_authority(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
-    """One key without the other is still OFF — no half-open state."""
+    """Every billing endpoint answers 503 (fail closed, retryable) on a
+    self-host, including for a completely unsigned request, and one key
+    without the other is still off: no half-open state. Billing holds no
+    exclusive lock either: on a guild with a tier label and billing audit
+    rows, the operator surface still sets caps and status."""
     from app.core import config as config_module
 
-    monkeypatch.setattr(
-        config_module.settings, "BILLING_STATEMENT_PUBLIC_KEY_PEM", "half"
-    )
-    guild = await create_guild(session)
-    response = await client.post(
-        "/api/v1/billing/communities/sync",
-        content=json.dumps({"guild_id": guild.id}).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    assert response.status_code == 503
-    assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
-
-
-async def test_operator_keeps_full_authority_over_billed_guild(
-    client: AsyncClient, session: AsyncSession
-):
-    """Billing holds no exclusive lock: on a guild with a tier label and
-    billing audit rows, the operator surface still sets caps and status."""
     owner = await create_user(
         session, email="owner-foss-sov@example.com", role=UserRole.owner
     )
     guild = await create_guild(session, creator=owner, tier_name="gold")
+    body = json.dumps({"guild_id": guild.id}).encode()
+
+    for configured in (False, True):
+        if configured:
+            monkeypatch.setattr(
+                config_module.settings, "BILLING_STATEMENT_PUBLIC_KEY_PEM", "half"
+            )
+        for endpoint in (
+            "communities/sync",
+            "statements",
+            "communities/read",
+            "plugin-refs/read",
+            "notices",
+            "changes",
+        ):
+            response = await client.post(
+                f"/api/v1/billing/{endpoint}",
+                content=body,
+                headers={"Content-Type": "application/json"},
+            )
+            assert response.status_code == 503, (configured, endpoint)
+            assert response.json()["detail"] == "BILLING_NOT_CONFIGURED"
+
     await create_guild_membership(
         session, user=owner, guild=guild, role=CommunityRole.admin
     )

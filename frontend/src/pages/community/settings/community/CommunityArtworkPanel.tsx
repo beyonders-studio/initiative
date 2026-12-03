@@ -63,8 +63,10 @@ import { resolveHeaderlessApiUrl } from "@/lib/uploadUrl";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
+import { brandFamily } from "@/ui/host";
 import { ImagePicker } from "@/ui/image-picker";
 import { Label } from "@/ui/label";
+import { colorCss, colorHex } from "@/ui/lib/colors";
 
 /**
  * How much of the preview each fade eats, as a share of its height.
@@ -112,7 +114,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
   // answer lands, assume artwork is on offer: it is the ordinary case, and the
   // server is what actually decides.
   const entitlements = useReadCommunityEntitlements(community.id);
-  const mayUploadBanner = entitlements.data?.banner_image_enabled ?? true;
+  const mayUploadBanner = entitlements.data?.branding_enabled ?? true;
 
   const [prevBanner, setPrevBanner] = useState(community.banner);
   if (prevBanner !== community.banner) {
@@ -150,7 +152,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
   // but it means the common case is right without anyone thinking about it.
   const withReadableText = (color: string) => ({
     color,
-    text_color: readableTextColor(color),
+    text_color: readableTextColor(colorHex(color) ?? ""),
   });
 
   const pickIcon = (file: File) => {
@@ -222,7 +224,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           <div
             className="absolute inset-0"
             style={{
-              backgroundColor: draft.color,
+              backgroundColor: colorCss(draft.color),
               maskImage: PREVIEW_FADE[draft.fade],
               WebkitMaskImage: PREVIEW_FADE[draft.fade],
             }}
@@ -237,7 +239,11 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           </div>
           <span
             className="relative truncate px-4 font-black text-lg sm:text-2xl"
-            style={{ color: draft.text_color, textShadow: readableTextShadow(draft.text_color) }}
+            style={{
+              color: draft.text_color,
+              textShadow: readableTextShadow(draft.text_color),
+              fontFamily: brandFamily("heading"),
+            }}
           >
             {community.name}
           </span>
@@ -276,6 +282,7 @@ export const CommunityArtworkPanel = ({ community }: { community: CommunityRead 
           <Field label={t("communities:settings.artwork.bannerColorLabel")}>
             <ColorPickerPopover
               value={draft.color}
+              alpha
               disabled={save.isPending}
               onChange={(next) => draftLook(withReadableText(next))}
               onChangeComplete={(next) => commitLook(withReadableText(next))}

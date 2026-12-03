@@ -23,6 +23,12 @@
     </style>
 
 
+    <!-- The home-screen widget's picker: a dialog in the system's light or dark theme. -->
+    <style name="PhoneWidgetPicker" parent="Theme.AppCompat.DayNight.Dialog">
+        <item name="windowNoTitle">true</item>
+        <item name="colorAccent">@color/phone_widget_accent</item>
+    </style>
+
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
     </style>

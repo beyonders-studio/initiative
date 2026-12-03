@@ -34,7 +34,9 @@
       "scheduled_other": "reprogramaron",
       "published_one": "publicó",
       "published_other": "publicaron"
-    }
+    },
+    "edited": "Editado: {{fields}}",
+    "seeChanges": "Ver cambios"
   },
   "activityDrawer": {
     "title": "Actividad",
@@ -93,7 +95,8 @@
       "calendars": "Descripción",
       "dashboards": "Origen",
       "posts": "Vista previa",
-      "contacts": "Teléfono o correo"
+      "contacts": "Teléfono o correo",
+      "forms": "Respuestas"
     }
   },
   "detail": {
@@ -121,7 +124,10 @@
       "cad": "CAD",
       "link": "Enlace",
       "other": "Otro"
-    }
+    },
+    "formResponses_one": "{{count}} respuesta",
+    "formResponses_other": "{{count}} respuestas",
+    "formUnpublished": "Sin publicar"
   },
   "recentComments": {
     "noComments": "Aún no hay comentarios",

@@ -111,8 +111,9 @@ const universal = (): FieldDef<ToolRow>[] => [
   },
 ];
 
-/** One declared field: a colour as its swatch, anything else as the kit draws
- *  a property of its kind. */
+/** One declared field: a colour as its swatch, a text as its words (as a
+ *  built-in tool's description reads), anything else as the kit draws a
+ *  property of its kind. */
 const declared = (field: ToolFieldDecl, language: string): FieldDef<ToolRow> => {
   const label = toolText(field.name, language);
   const base = {
@@ -124,6 +125,14 @@ const declared = (field: ToolFieldDecl, language: string): FieldDef<ToolRow> => 
   };
   if (field.kind === "color") {
     return { ...base, render: ColorSwatch, value: (row) => fieldValue(row, field) };
+  }
+  if (field.kind === MetadataType.text) {
+    return {
+      ...base,
+      kind: "excerpt",
+      icon: iconForPropertyType(MetadataType.text),
+      value: (row) => fieldValue(row, field) || null,
+    };
   }
   return {
     ...base,

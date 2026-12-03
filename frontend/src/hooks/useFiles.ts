@@ -16,6 +16,7 @@ import {
   listFiles,
   putVideoThumbnail,
   setFileGrants,
+  updateFile,
   uploadFile,
   uploadFileVersion,
   useListFileVersions,
@@ -24,6 +25,7 @@ import type {
   FileCreate,
   FileListResponse,
   FileRead,
+  FileUpdateContent,
   FileVersionRead,
   ListFilesParams,
   ResourceGrantSchema,
@@ -273,7 +275,7 @@ type UploadFileVersionInput = { fileId: number; file: Blob } & ResumableOptions;
 export const useUploadFileVersion = (
   options?: MutationOpts<FileVersionRead, UploadFileVersionInput>
 ) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("history");
   const communityId = useActiveCommunityId();
   const { onSuccess, onError, onSettled, ...rest } = options ?? {};
 
@@ -293,13 +295,13 @@ export const useUploadFileVersion = (
       void invalidate(q.fileVersions(fileId));
       // Mirror file fields on the file row changed — refresh detail + lists.
       void invalidate(q.file(fileId), q.allFiles());
-      toast.success(t("versions.uploadSuccess"));
+      toast.success(t("upload.uploaded"));
       onSuccess?.(...args);
     },
     onError: (...args) => {
       // Stopped on purpose: nothing went wrong.
       if (!args[1].signal?.aborted)
-        toast.error(getErrorMessage(args[0], "files:versions.uploadError"));
+        toast.error(getErrorMessage(args[0], "history:upload.uploadFailed"));
       onError?.(...args);
     },
     onSettled,
@@ -343,20 +345,36 @@ export const usePutVideoThumbnail = () => {
   });
 };
 
+/** A copy of a file holding `content` as its body: the file duplicated as
+ *  its Duplicate does, then `content` saved into the copy. The caller says
+ *  how it went. */
+export const useCopyFile = () =>
+  useCommunityMutation<
+    { id: number; initiative_id: number | null },
+    { fileId: number; content: FileUpdateContent }
+  >({
+    mutationFn: async (communityId, { fileId, content }) => {
+      const copy = await files.duplicate(communityId, fileId, {});
+      await updateFile(communityId, copy.id, { content });
+      return copy;
+    },
+    invalidate: () => invalidate(q.allFiles()),
+  });
+
 export const useDeleteFileVersion = (
   options?: MutationOpts<void, { fileId: number; versionId: number }>
 ) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation("history");
   return useCommunityMutation<void, { fileId: number; versionId: number }>(
     {
       mutationFn: async (communityId, { fileId, versionId }) => {
         await deleteFileVersion(communityId, fileId, versionId);
       },
       invalidate: (_none, { fileId }) => {
-        toast.success(t("versions.deleteSuccess"));
+        toast.success(t("upload.deleted"));
         return invalidate(q.fileVersions(fileId), q.file(fileId), q.allFiles());
       },
-      errorKey: "files:versions.deleteError",
+      errorKey: "history:upload.deleteFailed",
     },
     options
   );

@@ -41,8 +41,8 @@ def _templated(tool: Tool) -> dict[str, str]:
     return {
         f"list_{tool.plural}": (
             f"List the {many} in a community that the caller can see. Narrow "
-            "with `initiative_id`, `search`, `tag_ids` or `property_filters`; "
-            "follow `has_next` for more pages."
+            "with `initiative_id`, `search`, `tag_ids`, `property_filters` or "
+            "`conditions`; follow `has_next` for more pages."
         ),
         f"read_{tool.value}": f"Read one {one} by id.",
         f"create_{tool.value}": (
@@ -74,6 +74,11 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "with what each publishes about itself. None of their content."
     ),
     "get_initiative": "Read one initiative by id: its settings and which tools it has on.",
+    "list_initiative_pins": (
+        "The tools pinned to an initiative's sidebar, each tool's pins in the "
+        "order the caller keeps that tool's list in. Of one initiative "
+        "(`initiative_id`), or of every initiative the caller reads."
+    ),
     "get_initiative_defaults": (
         "What a community sets for every initiative in it: each tool's switch, "
         "what the built-in member role may do, and whether managers may add "
@@ -105,7 +110,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     # --- Projects and tasks -------------------------------------------------
     "list_projects": (
         "List the projects in a community that the caller can see. Narrow with "
-        "`initiative_id`, `search`, `tag_ids` or `property_filters`; `slim` "
+        "`initiative_id`, `search`, `tag_ids`, `property_filters` or "
+        "`conditions`; `slim` "
         "returns only ids and names, and `writable` only the projects the "
         "caller may add tasks to. Follow `has_next` for more pages."
     ),
@@ -324,6 +330,53 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "Change a wiki page. Only the fields sent change. `is_draft=false` "
         "publishes it. To change its body, send the whole new `content` with "
         "the `content_version` of the read it was made from."
+    ),
+    # --- Forms --------------------------------------------------------------
+    "list_form_versions": (
+        "A form's published versions, newest first, with who published each "
+        "and when; for whoever may edit the form, the unpublished draft above "
+        "them."
+    ),
+    "read_form_version": (
+        "One version of a form: its sections and questions as they were asked, "
+        "each question with its `key` and answer type."
+    ),
+    "list_form_responses": (
+        "A form's responses the caller may read, newest first, each with its "
+        "answers by question and who gave them. Whoever may edit the form reads "
+        "every one; anybody else their own and those about an item they can "
+        "open. Narrow with `version_id`, `mine`, or "
+        "`subject_kind` and `subject_id` for the responses about one item."
+    ),
+    "read_form_response": "Read one response to a form by id, with its answers.",
+    "read_entry_form": (
+        "The community's entry form, the form people answer when they join, "
+        "with how many hours a newcomer has; and, under `owed`, the form the "
+        "caller still owes it and when their time is up."
+    ),
+    "summarize_form": (
+        "How a version of a form was answered across its submitted responses: "
+        "a count for each option of a choice, and how many answered each other "
+        "question. The current version unless `version_id` names another. "
+        "Needs edit access to the form."
+    ),
+    # --- History ------------------------------------------------------------
+    "read_history": (
+        "One item's history, newest first: each change with who made it and "
+        "when, a field's value before and after (`changes`), a person, tag, "
+        "link or property filed on it (`source`, `source_row`), and each save "
+        "of its body (`action` `edited`). Name the item by `kind` (`task`, "
+        "`file`, `wiki_page`, …) and `item_id`; only its editors can read it. "
+        "Follow `next_before` for older changes."
+    ),
+    "read_version_body": (
+        "A document's, spreadsheet's, whiteboard's or wiki page's body as it "
+        "was at one of its saves: a change `read_history` lists with `action` "
+        "`edited`."
+    ),
+    "read_cell_history": (
+        "Each change to one spreadsheet cell, named by `sheet` and `cell` "
+        "(such as `B4`), newest first, with what the cell held after it."
     ),
     # --- Relationships ------------------------------------------------------
     "list_relationships": (

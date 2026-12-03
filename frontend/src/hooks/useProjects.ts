@@ -5,7 +5,6 @@ import type {
   ListMyProjectsParams,
   ListProjectsParams,
   ProjectListResponse,
-  ProjectRead,
   TaskStatusCreate,
   TaskStatusDeleteRequest,
   TaskStatusRead,
@@ -25,10 +24,8 @@ import { getGetLayoutsQueryKey, putLayout } from "@/api/generated/layouts/layout
 import { useListMyProjects } from "@/api/generated/my-tools/my-tools";
 import {
   getListProjectsQueryKey,
-  getReadProjectQueryKey,
   listProjects,
   reorderProjects,
-  updateProject,
 } from "@/api/generated/projects/projects";
 import {
   createTaskStatus,
@@ -51,7 +48,7 @@ import {
 import { invalidate, q, type Spec } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
+import { useCommunityMutation } from "@/hooks/useApiMutation";
 import { instanceTarget } from "@/hooks/useToolLayouts";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { taskPageWithFields } from "@/lib/layouts/tasks";
@@ -175,52 +172,11 @@ export const useReorderProjects = (options?: MutationOpts<void, number[]>) =>
     {
       ...options,
       onSettled: (...args) => {
-        void invalidate(q.allProjects());
+        void invalidate(q.allProjects(), q.initiativePins());
         return options?.onSettled?.(...args);
       },
     }
   );
-
-// ── Pin Mutations ────────────────────────────────────────────────────────────
-
-interface TogglePinArgs {
-  projectId: number;
-  nextState: boolean;
-}
-
-const replaceProjectInList = (
-  prev: ProjectListResponse | undefined,
-  updated: ProjectRead
-): ProjectListResponse | undefined => {
-  if (!prev) return prev;
-  return {
-    ...prev,
-    items: prev.items.map((project) => (project.id === updated.id ? updated : project)),
-  };
-};
-
-export const useToggleProjectPin = (options?: MutationOpts<ProjectRead, TogglePinArgs>) => {
-  const communityId = useActiveCommunityId();
-  const qc = useQueryClient();
-  return useApiMutation<ProjectRead, TogglePinArgs>(
-    {
-      mutationFn: ({ projectId, nextState }) =>
-        updateProject(communityId, projectId, { pinned: nextState }),
-      invalidate: (data) => {
-        // Every cached project list, whatever it was narrowed by — the keys carry
-        // an initiative and a page, so naming them one by one silently misses the
-        // list the reader is actually looking at.
-        qc.setQueriesData<ProjectListResponse>(
-          { queryKey: getListProjectsQueryKey(communityId) },
-          (prev) => replaceProjectInList(prev, data)
-        );
-        qc.setQueryData<ProjectRead>(getReadProjectQueryKey(communityId, data.id), () => data);
-      },
-      errorKey: "projects:pin.error",
-    },
-    options
-  );
-};
 
 // ── Task Status Mutations ───────────────────────────────────────────────────
 

@@ -126,6 +126,29 @@ export function requiredKeysIn(error: unknown): string[] | null {
   return keys ? keys.split("\n") : null;
 }
 
+/** What each refusal until a form is answered is about: an answer to an
+ *  event, or a join or request to join an initiative. */
+const FORM_ASKED_SUBJECTS: Record<string, string> = {
+  FORM_REQUIRED_TO_RSVP: "calendar_event",
+  FORM_JOIN_FORM_UNANSWERED: "initiative",
+};
+
+/**
+ * The form a change was refused for until the person answers it, and what
+ * the answer is about, for a caller that opens it and sends the change again;
+ * null for any other failure.
+ */
+export function formAskedIn(
+  error: unknown
+): { formId: number; subject: { kind: string; id: number } } | null {
+  const kind = FORM_ASKED_SUBJECTS[getErrorCode(error) ?? ""];
+  if (kind === undefined || !isAxiosError(error)) return null;
+  const params = (error.response?.data as { params?: ErrorParams } | undefined)?.params;
+  const formId = Number(params?.form_id);
+  const id = Number(params?.subject_id);
+  return formId > 0 && id > 0 ? { formId, subject: { kind, id } } : null;
+}
+
 /**
  * The backend error code carried in `detail`, if the error has one.
  *
@@ -142,6 +165,24 @@ export function getErrorCode(error: unknown): string | null {
     return codeFromValidationDetail(detail as ValidationDetail[]);
   }
   return typeof detail === "string" ? detail : null;
+}
+
+/**
+ * A plug-in's own words in a refusal, by language: the `message` a vendor check
+ * or a connection's `after_connect` refused with, which the API sends as JSON
+ * in `params`. Empty when it sent none.
+ */
+export function pluginMessageIn(error: unknown): Record<string, string> {
+  if (!isAxiosError(error)) return {};
+  const raw = (error.response?.data as { params?: ErrorParams } | undefined)?.params?.message;
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    // A message that is not JSON is shown as the code's own wording.
+    return {};
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import logging
 import secrets
 from collections.abc import Callable, Mapping, Sequence
@@ -23,10 +24,12 @@ from app.core.errors import CodedError
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.intake import IntakeStream
 from app.core.messages import GuildMessages
+from app.core.palette import PRESET_HEX
 from app.core.rules import (
     OPTION_RULES,
     SURFACE_AI_CONNECTIONS,
     SURFACE_CUSTOM_ROLES,
+    SURFACE_PLATFORM_AI,
     SURFACE_PLUGINS,
     SetBy,
 )
@@ -39,6 +42,7 @@ from app.models.platform.access_grant import AccessGrant, AccessGrantPurpose
 from app.models.platform.guild import (
     BANNER_TEXT_COLORS,
     DEFAULT_BANNER,
+    DEFAULT_BANNER_COLOR,
     DEFAULT_BANNER_TEXT_COLOR,
     GUILD_ADMIN_ROLES,
     LIVE_STATUS_VALUES,
@@ -62,6 +66,7 @@ from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.guest_invite_grant import GuestInviteGrant
 from app.models.tenant.guild_setting import GuildSetting
 from app.models.tenant.resource_grant import ResourceAccessLevel
+from app.schemas.color import stored_color
 from app.schemas.platform.guild import CommunityInviteGrant
 from app.services import audit as audit_service
 from app.services.auth import addresses
@@ -165,7 +170,7 @@ ADMISSION_REFUSALS: tuple[type[CodedError], ...] = (
 
 
 class BannerColorError(CodedError):
-    """Raised when a banner colour is not a ``#rrggbb`` value."""
+    """Raised when a banner colour is not one the app keeps."""
 
 
 class SupportIntakeMissingError(CodedError):
@@ -340,7 +345,7 @@ async def get_primary_guild(session: AsyncSession) -> Guild:
 
 async def get_primary_guild_id(session: AsyncSession) -> int:
     guild = await get_primary_guild(session)
-    return guild.id  # ty: ignore[invalid-return-type]
+    return guild.id  # ty: ignore[invalid-explicit-return]
 
 
 async def get_guild(session: AsyncSession, guild_id: int) -> Guild:
@@ -496,6 +501,16 @@ async def ensure_membership(
         enroll_new_member_in_auto_join_initiatives(
             session, guild_id=guild_id, user_id=user_id, role=role
         )
+    if role is CommunityRole.member:
+        # A community with an entry form gives a newcomer a window to answer
+        # it; its sweep finds out whether this one has, and when that ends.
+        from app.services import sweep_timers
+        from app.services.tenant import entry_forms
+
+        async def arm_entry_form() -> None:
+            await sweep_timers.arm_in(entry_forms.KIND, [guild_id])
+
+        post_commit.after_commit(session, arm_entry_form)
     return membership
 
 
@@ -1255,63 +1270,47 @@ async def provision_new_guild(
     return guild
 
 
-#: The characters a hex colour is made of, checked one at a time. An explicit
-#: set rather than a pattern: the value ends up inside a style attribute, and
-#: "which characters are allowed" should be readable as exactly that.
-_HEX_DIGITS = frozenset("0123456789abcdef")
-
-
 def normalize_banner_text_color(value: str | None) -> str:
-    """One of :data:`BANNER_TEXT_COLORS`. Anything else raises.
+    """One of :data:`BANNER_TEXT_COLORS`; ``None`` or empty, the default.
+    Anything else raises.
 
     Banner text is not a free choice, here or in the UI that sets it: the fill
     behind it is the guild's to pick and its artwork can be anything, so the
     words stay readable only by sitting at one end of the scale or the other.
     """
-    candidate = normalize_banner_color(value, fallback=DEFAULT_BANNER_TEXT_COLOR)
+    candidate = (value or "").strip().lower() or DEFAULT_BANNER_TEXT_COLOR
     if candidate not in BANNER_TEXT_COLORS:
         raise BannerColorError(GuildMessages.BANNER_TEXT_COLOR_INVALID)
     return candidate
 
 
-def normalize_banner_color(value: str | None, *, fallback: str) -> str:
-    """``#rrggbb`` lowercased. Never None — a banner always has its colours.
+def normalize_banner_color(value: str | None) -> str:
+    """The banner's fill as hex, which may be see-through: a preset is kept as
+    its light value, since the banner is drawn outside the community too.
+    Anything else raises.
 
-    ``None`` and an empty string both mean "back to the default", which is what
-    a reset sends. A trailing alpha byte is dropped rather than refused: the
-    shared colour picker can emit ``#rrggbbaa``, and a banner is a fill with
-    nothing behind it for alpha to mean anything against.
+    A banner always has a fill: no color, which is what a reset sends, is the
+    default one.
     """
-    if value is None:
-        return fallback
-    candidate = value.strip().lower()
-    if not candidate:
-        return fallback
-    if len(candidate) == 9:
-        candidate = candidate[:7]
-    if (
-        len(candidate) != 7
-        or candidate[0] != "#"
-        or any(character not in _HEX_DIGITS for character in candidate[1:])
-    ):
-        raise BannerColorError(GuildMessages.BANNER_COLOR_INVALID)
-    return candidate
+    try:
+        color = stored_color(value, alpha=True)
+    except ValueError:
+        raise BannerColorError(GuildMessages.BANNER_COLOR_INVALID) from None
+    return PRESET_HEX.get(color or "", color) or DEFAULT_BANNER_COLOR
 
 
 def normalize_banner(values: Mapping[str, str] | None) -> dict[str, str]:
     """The whole banner, canonical. ``None`` is a reset to the default.
 
-    A banner is never colourless and never without a layout, so there is
-    nothing here for "empty" to mean — every key comes back. The layout values
+    A banner is never colourless and never without a layout: an empty colour
+    is the default one, and every key comes back. The layout values
     arrive already inside their vocabularies (the request schema types them as
     the enums), leaving the colours to normalize.
     """
     if values is None:
         return dict(DEFAULT_BANNER)
     return {
-        "color": normalize_banner_color(
-            values.get("color"), fallback=DEFAULT_BANNER["color"]
-        ),
+        "color": normalize_banner_color(values.get("color")),
         "text_color": normalize_banner_text_color(values.get("text_color")),
         "text_align": values.get("text_align") or DEFAULT_BANNER["text_align"],
         "fade": values.get("fade") or DEFAULT_BANNER["fade"],
@@ -1341,12 +1340,15 @@ async def update_guild(
     max_users_provided: bool = False,
     max_guests: int | None = None,
     max_guests_provided: bool = False,
+    history_days: int | None = None,
+    history_days_provided: bool = False,
     auth_options: list[CommunityAuthOption] | None = None,
-    banner_image_enabled: bool | None = None,
+    branding_enabled: bool | None = None,
     support_enabled: bool | None = None,
     ai_connections_open: bool | None = None,
     plugins_open: bool | None = None,
     custom_roles_open: bool | None = None,
+    platform_ai_open: bool | None = None,
 ) -> Guild:
     guild = await get_guild(session, guild_id=guild_id)
     updated = False
@@ -1423,12 +1425,14 @@ async def update_guild(
         max_storage_bytes_provided
         or max_users_provided
         or max_guests_provided
+        or history_days_provided
         or auth_options is not None
-        or banner_image_enabled is not None
+        or branding_enabled is not None
         or support_enabled is not None
         or ai_connections_open is not None
         or plugins_open is not None
         or custom_roles_open is not None
+        or platform_ai_open is not None
     ):
         plan = await rules.community_values(session, [guild_id])
         changes: dict[str, Any] = {}
@@ -1438,6 +1442,8 @@ async def update_guild(
             changes["max_users"] = max_users
         if max_guests_provided:
             changes["max_guests"] = max_guests
+        if history_days_provided:
+            changes["history_days"] = history_days
         # An explicit ``null`` is meaningless for an entitlement (unlike the
         # caps, where null resets to unlimited), so guard on ``is not None`` and
         # treat null/omitted alike as a no-op — mirroring how the operator
@@ -1450,8 +1456,8 @@ async def update_guild(
         if auth_options is not None:
             for option, key in OPTION_RULES.items():
                 changes[key] = option in auth_options
-        if banner_image_enabled is not None:
-            changes["banner_image"] = banner_image_enabled
+        if branding_enabled is not None:
+            changes["branding"] = branding_enabled
         if support_enabled is not None:
             # Switching it on offers the community's members a form. Where the
             # deployment has bound no support stream, that form has nowhere to
@@ -1476,10 +1482,21 @@ async def update_guild(
             changes[SURFACE_PLUGINS] = plugins_open
         if custom_roles_open is not None:
             changes[SURFACE_CUSTOM_ROLES] = custom_roles_open
+        if platform_ai_open is not None:
+            changes[SURFACE_PLATFORM_AI] = platform_ai_open
         # The deployment's rows: a community's own seat never writes these.
         for key, value in changes.items():
             await rules.put(
                 session, key, value, guild_id=guild_id, set_by=SetBy.deployment
+            )
+        if history_days_provided:
+            # Its expiry visit answers when its oldest history passes the
+            # window, so a moved window is answered once it is committed.
+            from app.db.post_commit import after_commit
+            from app.services import sweep_timers
+
+            after_commit(
+                session, functools.partial(sweep_timers.arm_in, "expiry", [guild_id])
             )
         await session.flush()
         # The plan is on every member's community list: each one reads it again.
@@ -2414,6 +2431,16 @@ async def _live_invite(
         if await pitches.is_pitch(session, invite.guild_id):
             raise GuildInviteError(GuildMessages.INVITE_NOT_FOUND)
     return invite
+
+
+async def invite_admits(session: AsyncSession, *, code: str) -> bool:
+    """Whether ``code`` names an invite that can still be redeemed, which is
+    what opens a closed deployment's registration."""
+    try:
+        await _live_invite(session, code=code)
+    except GuildInviteError:
+        return False
+    return True
 
 
 async def invite_awaiting_address(

@@ -29,8 +29,8 @@ class LoginProvidersResponse(SanitizedBaseModel):
 
     providers: list[LoginProviderEntry]
     # Guild-addressed listings only: the guild's display name for its login
-    # page. Set exactly when the listing is non-empty, so a guild without
-    # login-ready providers stays indistinguishable from an unknown id.
+    # page, set when the listing is non-empty and the guild is listed in the
+    # directory. A private guild's listing is nameless, like an unknown id's.
     community_name: str | None = Field(
         default=None, validation_alias=AliasChoices("community_name", "guild_name")
     )
@@ -128,7 +128,8 @@ class SignedInSessionInfo(SanitizedBaseModel):
 
     ``id`` is the session, ``None`` for a message device with no live sign-in;
     ``message_device_id`` is the key store, where there is one. ``device`` marks
-    a session the phone or desktop app opened. ``label`` is the name a device
+    a session the phone or desktop app opened, and ``widgets`` one whose
+    home-screen widgets read with a key of their own. ``label`` is the name a device
     signed in with, or else derived from the user agent (``core.user_agents``). ``is_current`` marks the
     session doing the asking, which the list shows rather than offers to end.
     """
@@ -138,6 +139,7 @@ class SignedInSessionInfo(SanitizedBaseModel):
     id: uuid.UUID | None
     message_device_id: uuid.UUID | None
     device: bool
+    widgets: bool
     label: str | None
     kind: ClientKind
     ip: str | None
@@ -165,7 +167,7 @@ class UploadTokenResponse(SanitizedBaseModel):
 
 
 class UsernameSuggestionsResponse(SanitizedBaseModel):
-    """Name parts nobody holds yet, best first."""
+    """Name parts that can still be handed out, best first."""
 
     suggestions: list[str]
 

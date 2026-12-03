@@ -8,13 +8,12 @@ only what changed. How depends on the editor whose state it is:
 
 - a file or wiki page is the Lexical editor's, which only the editor itself
   maps (:mod:`app.services.editor_engine`);
+- a spreadsheet is a ``sheets`` map of sheet containers whose rows, columns
+  and formulas go by id, which the editor's own code maps
+  (``lib/spreadsheet/workbookDoc.ts``, through the same engine);
 - a whiteboard is an Excalidraw scene, one entry per element in
-  ``excalidraw.elements`` (``whiteboardRoom.ts``);
-- a spreadsheet is a ``sheets`` map of sheet containers
-  (``spreadsheet/workbookDoc.ts``).
-
-The last two are plain Yjs maps, which ``pycrdt`` reads and writes as the
-browser's Yjs does, so they need no editor.
+  ``excalidraw.elements`` (``whiteboardRoom.ts``), a plain Yjs map, which
+  ``pycrdt`` reads and writes as the browser's Yjs does.
 """
 
 from __future__ import annotations
@@ -44,13 +43,24 @@ class BodyState(Protocol):
         writing anything into it does not, and the content is the body."""
         ...
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         """The content ``state`` reads as, or ``None`` when it holds no body
-        to read."""
+        to read. A document reads as it stands, without the suggestions its
+        editors are making, unless ``suggestions`` asks for them."""
         ...
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
-        """The Yjs update that makes ``state`` read as ``content``."""
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
+        """The Yjs update that makes ``state`` read as ``content``. A document
+        keeps the suggestions in the blocks ``content`` leaves alone, unless it
+        ``replaces_suggestions``: a version put back from history."""
+        ...
+
+    async def settled(self, state: bytes) -> bytes | None:
+        """The update that drops what ``state`` holds and no reader can see,
+        for when nobody is editing it any more; ``None`` when there is none
+        to make."""
         ...
 
 
@@ -91,6 +101,26 @@ def _read(state: bytes) -> Doc:
     return doc
 
 
+def holds_suggestions(value: Any) -> bool:
+    """Whether a document's JSON marks any suggestion, which its saved content
+    never holds (``frontend/src/ui/editor/suggestions/settled.ts``)."""
+    if isinstance(value, dict):
+        state = value.get("$")
+        if isinstance(state, dict) and "suggestion" in state:
+            return True
+        return any(holds_suggestions(child) for child in value.get("children") or ())
+    return False
+
+
+async def saved_content(body: BodyState, state: bytes | None, content: dict) -> dict:
+    """The content to save beside ``state`` for a write of ``content``: a
+    document as it stands, its suggestions left out, where ``content`` holds
+    any; else ``content`` as written."""
+    if state is None or not holds_suggestions(content.get("root")):
+        return content
+    return await body.render(state) or content
+
+
 def _editor_state(content: Any) -> dict | None:
     """``content`` as the editor can start from it, or ``None`` for an empty
     file. A body nobody has written is stored as ``{}``, or as a root with
@@ -108,11 +138,18 @@ class _Lexical:
         # The editor reads any state as a document, an empty one included.
         return True
 
-    async def render(self, state: bytes) -> dict | None:
-        return await editor_engine.render(state)
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
+        return await editor_engine.render(state, suggestions=suggestions)
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
-        return await editor_engine.apply(state, content)
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
+        return await editor_engine.apply(
+            state, content, replaces_suggestions=replaces_suggestions
+        )
+
+    async def settled(self, state: bytes) -> bytes | None:
+        return None
 
 
 #: Where a whiteboard's scene lives: one entry per element, keyed by id, as
@@ -184,7 +221,7 @@ class _Whiteboard:
         # this layout, so the room makes one from the content beside it.
         return _read(state).get(_SCENE_MAP, type=Map).get(_LAYOUT_KEY) == _LAYOUT
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         doc = _read(state)
         meta = doc.get(_SCENE_MAP, type=Map)
         if meta.get(_LAYOUT_KEY) != _LAYOUT:
@@ -211,7 +248,9 @@ class _Whiteboard:
             {"elements": elements, "appState": app_state, "files": files}
         )
 
-    async def apply(self, state: bytes, content: dict) -> bytes:
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
         def write(doc: Doc) -> None:
             meta = doc.get(_SCENE_MAP, type=Map)
             if _LEGACY_SCENE_KEY in meta:
@@ -245,31 +284,24 @@ class _Whiteboard:
 
         return _written(state, write)
 
+    async def settled(self, state: bytes) -> bytes | None:
+        # A deleted element is kept on purpose: editors order against it.
+        return None
+
 
 _SHEETS = "sheets"
-_META = "meta"
-#: A sheet's maps of entries, named as the v3 content names them.
-_PARTS = ("cells", "columns", "rows", "cellStyles")
-#: What a sheet's ``meta`` map holds, and where in the content each one is.
-_META_FIELDS = (
-    ("name", ("name",)),
-    ("rows", ("dimensions", "rows")),
-    ("cols", ("dimensions", "cols")),
-    ("frozenRows", ("frozen", "rows")),
-    ("frozenCols", ("frozen", "cols")),
-)
-
-
-def _number(value: Any, fallback: int) -> Any:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return _js(value)
-    return fallback
+#: Where a spreadsheet's layout version is kept, and the one with rows and
+#: columns by id (``lib/spreadsheet/workbookDoc.ts``).
+_WORKBOOK = "workbook"
+_SHEET_FORMAT = 2
 
 
 class _Spreadsheet:
-    """Each sheet is a container of five maps, one entry per cell or format, so
-    a write changes the entries that differ and leaves the rest — and anybody
-    editing them — alone."""
+    """Rows and columns are ids in the document and formulas point at them by
+    id, while the content is by position with A1 formulas; only the editor's
+    own code maps one to the other (``lib/spreadsheet/workbookDoc.ts``), so the
+    server runs it, as it does a document's. Writes change only the entries
+    that differ, and leave anybody editing the rest alone."""
 
     @staticmethod
     def _normalized(content: Any) -> dict:
@@ -287,101 +319,39 @@ class _Spreadsheet:
         except FileContentError:
             logger.warning("A spreadsheet's stored content is not a workbook")
             workbook = self._normalized(None)
-        return await self.apply(b"", workbook)
+        return await editor_engine.bootstrap(workbook, sheet=True)
 
     def holds_body(self, state: bytes) -> bool:
-        return len(_read(state).get(_SHEETS, type=Map)) > 0
+        # One in the layout from before ids holds a body the room converts.
+        doc = _read(state)
+        return (
+            len(doc.get(_SHEETS, type=Map)) > 0
+            and doc.get(_WORKBOOK, type=Map).get("format") == _SHEET_FORMAT
+        )
 
-    async def render(self, state: bytes) -> dict | None:
+    async def render(self, state: bytes, *, suggestions: bool = False) -> dict | None:
         from app.services.tenant.files import FileContentError
 
-        doc = _read(state)
-        sheets: list[tuple[Any, str, dict]] = []
-        for sheet_id, container in doc.get(_SHEETS, type=Map).items():
-            if isinstance(container, Map):
-                sheets.append(self._sheet(sheet_id, container))
-        if not sheets:
+        content = await editor_engine.render(state, sheet=True)
+        if content is None:
             return None
-        # Tab order, ties broken by id, as the editor lists them.
-        sheets.sort(key=lambda sheet: (sheet[0], sheet[1]))
         try:
-            return self._normalized(
-                {
-                    "schema_version": 3,
-                    "kind": "spreadsheet",
-                    "sheets": [sheet for _, _, sheet in sheets],
-                }
-            )
+            return self._normalized(content)
         except FileContentError:
             logger.warning("A spreadsheet's live state is not a workbook")
             return None
 
-    @staticmethod
-    def _sheet(sheet_id: str, container: Map) -> tuple[Any, str, dict]:
-        def part(key: str) -> dict:
-            value = container.get(key)
-            return dict(value.items()) if isinstance(value, Map) else {}
+    async def apply(
+        self, state: bytes, content: dict, *, replaces_suggestions: bool = False
+    ) -> bytes:
+        return await editor_engine.apply(state, content, sheet=True)
 
-        meta = part(_META)
-        order = meta.get("order")
-        sheet: dict[str, Any] = {
-            "name": meta.get("name"),
-            "dimensions": {
-                "rows": _number(meta.get("rows"), 100),
-                "cols": _number(meta.get("cols"), 26),
-            },
-            "frozen": {
-                "rows": _number(meta.get("frozenRows"), 0),
-                "cols": _number(meta.get("frozenCols"), 0),
-            },
-            "cells": {
-                key: _js(value)
-                for key, value in part("cells").items()
-                if value is None or isinstance(value, (str, int, float, bool))
-            },
-        }
-        for key in ("columns", "rows", "cellStyles"):
-            sheet[key] = {
-                index: _js(value)
-                for index, value in part(key).items()
-                if isinstance(value, dict)
-            }
-        sheet["id"] = sheet_id
-        if meta.get("hidden") is True:
-            sheet["hidden"] = True
-        position = order if isinstance(order, (int, float)) else float("inf")
-        return position, sheet_id, sheet
-
-    async def apply(self, state: bytes, content: dict) -> bytes:
-        def write(doc: Doc) -> None:
-            root = doc.get(_SHEETS, type=Map)
-            wanted = [sheet["id"] for sheet in content["sheets"]]
-            for sheet_id in [key for key in root if key not in wanted]:
-                del root[sheet_id]
-            for order, sheet in enumerate(content["sheets"]):
-                container = root.get(sheet["id"])
-                if not isinstance(container, Map):
-                    container = root[sheet["id"]] = Map()
-                for key in (_META, *_PARTS):
-                    if not isinstance(container.get(key), Map):
-                        container[key] = Map()
-                meta = {key: _dig(sheet, path) for key, path in _META_FIELDS}
-                meta["order"] = order
-                # Absent rather than false for a shown sheet, as the editor
-                # writes it.
-                if sheet.get("hidden") is True:
-                    meta["hidden"] = True
-                _sync(container[_META], meta)
-                for key in _PARTS:
-                    _sync(container[key], sheet[key])
-
-        return _written(state, write)
-
-
-def _dig(content: dict, path: tuple[str, ...]) -> Any:
-    for key in path:
-        content = content[key]
-    return content
+    async def settled(self, state: bytes) -> bytes | None:
+        # Cells typed into a row or column that somebody deleted meanwhile wait
+        # unseen while an undo could still bring the line back; with everyone
+        # gone, nothing can, and writing the workbook as it reads drops them.
+        content = await self.render(state)
+        return None if content is None else await self.apply(state, content)
 
 
 def _sync(target: Map, wanted: dict) -> None:
@@ -392,6 +362,15 @@ def _sync(target: Map, wanted: dict) -> None:
     for key, value in wanted.items():
         if key not in target or not _same(target[key], value):
             target[key] = value
+
+
+def cell_of(doc: Doc, sheet_id: str, cell: str) -> Any:
+    """What one cell of a spreadsheet's Yjs document holds, as its content
+    reads it: ``None`` for an empty cell, or one holding no plain value."""
+    container = doc.get(_SHEETS, type=Map).get(sheet_id)
+    cells = container.get("cells") if isinstance(container, Map) else None
+    value = cells.get(cell) if isinstance(cells, Map) else None
+    return _js(value) if isinstance(value, (str, int, float, bool)) else None
 
 
 LEXICAL: BodyState = _Lexical()

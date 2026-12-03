@@ -46,6 +46,7 @@ from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
 from app.models.tenant.calendar_event import CalendarEvent
 from app.models.tenant.collection import Collection
+from app.models.tenant.form import FormResponse
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task
@@ -62,6 +63,7 @@ from app.services.tenant import collections as collections_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant import (
     named_people,
@@ -137,6 +139,11 @@ RESOURCE_ACCESS: dict[Tool, ResourceAccessConfig] = {
         Tool.contact,
         contacts_service.get_contact,
         hydrated_loader=contacts_service.get_contact_hydrated,
+    ),
+    Tool.form: ResourceAccessConfig(
+        Tool.form,
+        forms_service.get_form,
+        hydrated_loader=forms_service.get_form_hydrated,
     ),
 }
 
@@ -483,6 +490,8 @@ SUB_TOOLS: dict[type, SubTool] = {
         copy_resets={"yjs_state": None, "yjs_updated_at": None},
     ),
     Collection: SubTool(collections_service.get_collection, name="name"),
+    #: A response is called by its id, as its row says (``_display_field``).
+    FormResponse: SubTool(forms_service.load_response, name="id"),
 }
 
 

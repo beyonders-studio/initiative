@@ -83,7 +83,7 @@ const stubConfig = (billing: { url: string } | null, extra: Record<string, unkno
   http.get("/api/v1/config", () =>
     HttpResponse.json({
       captcha: null,
-      billing: billing ? { ...billing, operator_handoff: false } : null,
+      billing,
       max_upload_bytes: 1024,
       community_directory_enabled: false,
       community_age_gate_enabled: true,
@@ -496,7 +496,7 @@ const stubChangelog = () =>
   http.get("/api/v1/changelog", ({ request }) => {
     const version = new URL(request.url).searchParams.get("version");
     return HttpResponse.json({
-      entries: version ? RELEASES.filter((entry) => entry.version === version) : RELEASES,
+      items: version ? RELEASES.filter((entry) => entry.version === version) : RELEASES,
     });
   });
 
@@ -525,6 +525,45 @@ describe("WhatsNewPage", () => {
       })
     ).toBeInTheDocument();
     expect(within(earlier).getByText("Search finds archived wikis")).toBeInTheDocument();
+  });
+
+  it("shows older posts a page at a time, until the last", async () => {
+    const releases = Array.from({ length: 13 }, (_, index) => ({
+      version: `0.50.${12 - index}`,
+      date: "2026-09-01",
+      changes: "### Fixed\n\n- **Something small.**",
+    }));
+    const asked: Array<{ page: string | null; page_size: string | null }> = [];
+    server.use(
+      http.get("/api/v1/changelog", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push({ page: params.get("page"), page_size: params.get("page_size") });
+        const page = Number(params.get("page"));
+        const size = Number(params.get("page_size"));
+        return HttpResponse.json({
+          items: releases.slice((page - 1) * size, page * size),
+          page,
+          has_next: page * size < releases.length,
+        });
+      })
+    );
+    renderPage(WhatsNewPage, signedOut);
+
+    fireEvent.click(await screen.findByRole("button", { name: landing.whatsNew.older }));
+
+    const earlier = screen.getByRole("region", { name: landing.whatsNew.earlier });
+    expect(
+      await within(earlier).findByRole("heading", {
+        level: 3,
+        name: landing.whatsNew.postTitle.replace("{{version}}", "0.50.0"),
+      })
+    ).toBeInTheDocument();
+    expect(within(earlier).getAllByRole("article")).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: landing.whatsNew.older })).toBeNull();
+    expect(asked).toEqual([
+      { page: "1", page_size: "10" },
+      { page: "2", page_size: "10" },
+    ]);
   });
 
   it("says so when the changelog can't be read", async () => {

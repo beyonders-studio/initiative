@@ -60,6 +60,9 @@ class KindMessages:
     CREATE_PERMISSION_REQUIRED = "CREATE_PERMISSION_REQUIRED"
     #: The initiative has this tool switched off.
     TOOL_NOT_ENABLED = "TOOL_NOT_ENABLED"
+    #: The community has not installed the plug-in that holds its own rows of
+    #: this tool (``ToolSpec.community_rows``).
+    COMMUNITY_PLUGIN_REQUIRED = "COMMUNITY_PLUGIN_REQUIRED"
     #: A temporary access grant reaches content, not who may see it.
     GRANT_CANNOT_MANAGE_MEMBERS = "GRANT_CANNOT_MANAGE_MEMBERS"
     #: Sharing was addressed to somebody whose role does not reach the tool.
@@ -312,8 +315,13 @@ class GuildMessages:
     BANNER_COLOR_INVALID = "BANNER_COLOR_INVALID"
     # Banner text is black or white; nothing between the two is offered.
     BANNER_TEXT_COLOR_INVALID = "BANNER_TEXT_COLOR_INVALID"
-    # Banner artwork is not part of what this guild has; the colour is.
-    BANNER_IMAGE_NOT_ENTITLED = "BANNER_IMAGE_NOT_ENTITLED"
+    # Branding (banner artwork, brand colors and fonts) is not part of what
+    # this community has; the banner colour is.
+    BRANDING_NOT_ENTITLED = "BRANDING_NOT_ENTITLED"
+    # A brand font is a woff2, woff, ttf or otf file, or the one a role has.
+    BRAND_FONT_INVALID = "BRAND_FONT_INVALID"
+    # A brand font file is at most 2 MB: every member downloads it.
+    BRAND_FONT_TOO_LARGE = "BRAND_FONT_TOO_LARGE"
     # The deployment has taken this setting away from the community.
     COMMUNITY_SURFACE_CLOSED = "COMMUNITY_SURFACE_CLOSED"
     # The deployment sets this rule for the community.
@@ -399,6 +407,10 @@ class InitiativeMessages:
     CUSTOM_ROLES_OFF = "INITIATIVE_CUSTOM_ROLES_OFF"
     # A tool switch or role permission names a tool the community does not have.
     TOOL_UNKNOWN = "INITIATIVE_TOOL_UNKNOWN"
+    # A pin names a tool that lives in another initiative, or in none.
+    PIN_OTHER_INITIATIVE = "INITIATIVE_PIN_OTHER_INITIATIVE"
+    # A template is not listed in the sidebar.
+    PIN_TEMPLATE = "INITIATIVE_PIN_TEMPLATE"
     # Only the community's admins set what every initiative starts from.
     DEFAULTS_ADMIN_ONLY = "INITIATIVE_DEFAULTS_ADMIN_ONLY"
     # A PAM grant confers content read/write for a window; a membership row
@@ -656,6 +668,9 @@ class CommentMessages:
     NOT_SAID_TO_A_FILER = "COMMENT_NOT_SAID_TO_A_FILER"
     #: A reply is said to whoever its parent was said to.
     AUDIENCE_MISMATCH = "COMMENT_AUDIENCE_MISMATCH"
+    #: A comment said to a document's editors is about one of its suggestions,
+    #: and only such a comment names one.
+    NOT_ON_A_SUGGESTION = "COMMENT_NOT_ON_A_SUGGESTION"
 
 
 class SharingMessages:
@@ -973,6 +988,11 @@ class UserMessages:
     API_KEY_RESOURCE_INVALID = "USER_API_KEY_RESOURCE_INVALID"
     #: A key that names one resource reads that resource's feed and nothing else.
     API_KEY_RESOURCE_ONLY = "USER_API_KEY_RESOURCE_ONLY"
+    #: A device's key is made by the phone app, for the install it runs as.
+    API_KEY_DEVICE_ONLY = "USER_API_KEY_DEVICE_ONLY"
+    #: The deployment keeps notifications off phones, or says nothing in them,
+    #: and phone widgets follow it.
+    PHONE_WIDGETS_OFF = "USER_PHONE_WIDGETS_OFF"
     USERNAME_ALREADY_CHOSEN = "USERNAME_ALREADY_CHOSEN"
     #: The date given puts this account under the minimum age for the parts of
     #: the platform that are open to people they have not met.
@@ -1100,6 +1120,9 @@ class ImportEngineMessages:
     #: A tool plug-in's content restored into a new initiative its plug-in
     #: could not be placed in.
     IMPORT_TOOL_NOT_PLACED = "IMPORT_TOOL_NOT_PLACED"
+    #: A plug-in a backup used that the community does not have and the
+    #: restore was not asked to install, so what it kept was left out.
+    IMPORT_PLUGIN_NOT_INSTALLED = "IMPORT_PLUGIN_NOT_INSTALLED"
     #: A zip that does not hold exactly one export at its top level.
     IMPORT_ARCHIVE_NO_ENVELOPE = "IMPORT_ARCHIVE_NO_ENVELOPE"
     #: An export of a different tool than the one it was imported from.
@@ -1242,10 +1265,6 @@ class AnnouncementMessages:
 
 
 class CalendarMessages:
-    # A guild calendar lives inside the calendar plug-in, which is what reaches it
-    # and what its removal takes with it. Without the plug-in there is nowhere to
-    # put one.
-    GUILD_PLUGIN_REQUIRED = "CALENDAR_COMMUNITY_PLUGIN_REQUIRED"
     # An installed plug-in creates a calendar in an initiative; a guild calendar
     # is recorded on the calendar plug-in's install, which is the community's own
     # configuration.
@@ -1253,9 +1272,6 @@ class CalendarMessages:
 
 
 class ContactMessages:
-    # A community contact lives inside the community contacts plug-in, which is
-    # what reaches it and what its removal takes with it.
-    PLUGIN_REQUIRED = "CONTACT_COMMUNITY_PLUGIN_REQUIRED"
     # A plug-in on a token narrowed to one initiative creates a contact in an
     # initiative; a community one takes a token that is not narrowed.
     PLUGIN_INITIATIVE_REQUIRED = "CONTACT_PLUGIN_INITIATIVE_REQUIRED"
@@ -1265,6 +1281,57 @@ class ContactMessages:
     PHONE_INVALID = "CONTACT_PHONE_INVALID"
     # A website is an http or https address.
     WEBSITE_INVALID = "CONTACT_WEBSITE_INVALID"
+
+
+class FormMessages:
+    # A form has nothing published to fill in yet.
+    NOT_PUBLISHED = "FORM_NOT_PUBLISHED"
+    # Publish with no draft, or a draft with no questions.
+    NO_DRAFT = "FORM_NO_DRAFT"
+    EMPTY_DRAFT = "FORM_EMPTY_DRAFT"
+    # No such version of the form, or the draft for a reader who may not
+    # write the form.
+    VERSION_NOT_FOUND = "FORM_VERSION_NOT_FOUND"
+    # Editing from a version that is not one of the form's published ones.
+    VERSION_NOT_PUBLISHED = "FORM_VERSION_NOT_PUBLISHED"
+    # The draft's questions, beyond what one version holds.
+    TOO_MANY_QUESTIONS = "FORM_TOO_MANY_QUESTIONS"
+    # Two questions, or two sections, share a key.
+    DUPLICATE_KEY = "FORM_DUPLICATE_KEY"
+    # A section shown on an answer names a question that is not a choice
+    # question in a section before it, or options that question lacks.
+    SHOW_WHEN_INVALID = "FORM_SHOW_WHEN_INVALID"
+    # A question asks for a kind of answer a form cannot hold.
+    QUESTION_TYPE_INVALID = "FORM_QUESTION_TYPE_INVALID"
+    # The person has answered this version already, and the form takes one
+    # response from each.
+    ALREADY_ANSWERED = "FORM_ALREADY_ANSWERED"
+    # Submit, while a required question is empty.
+    REQUIRED_UNANSWERED = "FORM_REQUIRED_UNANSWERED"
+    # Only its respondent changes a response.
+    RESPONDENT_ONLY = "FORM_RESPONDENT_ONLY"
+    # Sending back a response that is still a draft.
+    NOT_SUBMITTED = "FORM_RESPONSE_NOT_SUBMITTED"
+    # Changing a submitted response, on a form that doesn't let people edit
+    # after submitting: a writer sends it back first.
+    SUBMITTED = "FORM_RESPONSE_SUBMITTED"
+    # A response about something its respondent can't read, or about an
+    # initiative this form is not the join form of.
+    SUBJECT_INVALID = "FORM_SUBJECT_INVALID"
+    # Joining, or asking to join, before answering the initiative's join form;
+    # names the form and the initiative.
+    JOIN_FORM_UNANSWERED = "FORM_JOIN_FORM_UNANSWERED"
+    # A form asked on the way in (an initiative's join form, the community's
+    # entry form) is a published community form everyone can open.
+    ASKED_FORM_INVALID = "FORM_ASKED_FORM_INVALID"
+    # Auto-join asks nothing, so it is never beside a join form.
+    AUTO_JOIN_WITH_FORM = "FORM_AUTO_JOIN_WITH_FORM"
+    # Going, or maybe going, to an event that depends on a form the person has
+    # not answered; names the form.
+    REQUIRED_TO_RSVP = "FORM_REQUIRED_TO_RSVP"
+    # A plug-in on a token narrowed to one initiative creates a form in an
+    # initiative; a community one takes a token that is not narrowed.
+    PLUGIN_INITIATIVE_REQUIRED = "FORM_PLUGIN_INITIATIVE_REQUIRED"
 
 
 class CalendarEventMessages:
@@ -1769,6 +1836,26 @@ class PluginHubMessages:
     TARGET_NOT_PLACED = "target_not_placed"
 
 
+class PluginPartMessages:
+    """Codes for a plug-in handing its part of a backup over, or reading it
+    back for a restore (``tenant_endpoints/plugin_parts.py``)."""
+
+    #: No such part, or the token is not this part's, has expired, is for the
+    #: other direction, or its install is not live in the community.
+    NOT_FOUND = "PLUGIN_PART_NOT_FOUND"
+    #: The part was uploaded already, or is no longer taking one.
+    ALREADY_UPLOADED = "PLUGIN_PART_ALREADY_UPLOADED"
+    #: The part is over the backup's upload limit.
+    TOO_LARGE = "PLUGIN_PART_TOO_LARGE"
+    #: The upload's format name or schema version is missing or malformed.
+    INVALID_HEADERS = "PLUGIN_PART_INVALID_HEADERS"
+    #: The restore's report is not ``{"status": "done" | "failed"}`` with a
+    #: detail of at most 500 characters.
+    INVALID_REPORT = "PLUGIN_PART_INVALID_REPORT"
+    #: The restore was reported already.
+    ALREADY_REPORTED = "PLUGIN_PART_ALREADY_REPORTED"
+
+
 class PluginDataMessages:
     """Codes for the widget data proxy.
 
@@ -1827,15 +1914,16 @@ class PluginChannelMessages:
     outside what the pinned manifest declared.
     """
 
-    # --- entitlements and usage ---
+    # --- entitlements and credits ---
     #: This deployment holds no entitlement statement for the install's
     #: community and listing.
     NO_ENTITLEMENT = "NO_ENTITLEMENT"
-    #: The meter is not one the listing's terms let this plug-in report: every
-    #: meter, on a deployment whose listings carry no terms.
+    #: The install's listing may not spend the community's credits: only a
+    #: listing the package marks mandatory may, which is none on a deployment
+    #: whose listings carry no terms.
+    CREDITS_NOT_ALLOWED = "CREDITS_NOT_ALLOWED"
+    #: The meter is not one the listing's terms rate.
     METER_NOT_ALLOWED = "METER_NOT_ALLOWED"
-    #: The total is lower than the one already reported for that period.
-    USAGE_TOTAL_DECREASED = "USAGE_TOTAL_DECREASED"
 
     # --- the install being addressed ---
     #: No install of this plug-in in that guild — never installed, uninstalled, or
@@ -1911,6 +1999,8 @@ class AIMessages:
     #: The provider answered with an error or a reply that could not be read.
     PROVIDER_ERROR = "AI_PROVIDER_ERROR"
     DOCUMENT_EMPTY = "AI_DOCUMENT_EMPTY"
+    #: The two versions a summary of changes compares read the same.
+    NOTHING_CHANGED = "AI_NOTHING_CHANGED"
     #: The connection names a model its provider does not list.
     MODEL_NOT_FOUND = "AI_MODEL_NOT_FOUND"
     #: The connection names no model yet.
@@ -1919,12 +2009,16 @@ class AIMessages:
     BUSY = "AI_BUSY"
     #: The provider account has run out of credit or has a payment problem.
     OUT_OF_CREDIT = "AI_OUT_OF_CREDIT"
+    #: The community's credits don't cover the request.
+    NO_CREDITS = "AI_NO_CREDITS"
     #: A spend limit set on the provider account stopped the request.
     SPEND_LIMIT_REACHED = "AI_SPEND_LIMIT_REACHED"
     #: The provider kept refusing for too many requests.
     RATE_LIMITED = "AI_RATE_LIMITED"
     #: A selection too long for writing help to take at once.
     SELECTION_TOO_LONG = "AI_SELECTION_TOO_LONG"
+    #: The provider stopped the answer before it was done, out of room.
+    ANSWER_CUT_SHORT = "AI_ANSWER_CUT_SHORT"
 
 
 class NativeMessages:
@@ -1991,6 +2085,16 @@ class BillingMessages:
     #: ``iss``, every claim present with its type, and a signature by the
     #: statement key.
     INVALID_STATEMENT = "BILLING_INVALID_STATEMENT"
+    #: A statement whose ``sub`` is not the name the listing's plug-in has for
+    #: the community it names. Nothing is stored.
+    STATEMENT_SUBJECT_MISMATCH = "BILLING_STATEMENT_SUBJECT_MISMATCH"
+    #: A listing no plug-in registration on this deployment speaks for, so no
+    #: plug-in has a name for any community under it.
+    LISTING_UNKNOWN = "BILLING_LISTING_UNKNOWN"
+    #: The plug-in has no name for the community yet and may not be given one
+    #: now: the community is erasing the plug-in's data, or is being purged.
+    #: Asking again once an erase has finished is answered.
+    PLUGIN_REF_REFUSED = "BILLING_PLUGIN_REF_REFUSED"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.
     ITEM_FAILED = "BILLING_ITEM_FAILED"
@@ -2098,6 +2202,13 @@ class ViewPreferenceMessages:
     #: A view of a community's list is kept in that community, not with the
     #: account.
     VIEW_KEPT_IN_THE_COMMUNITY = "VIEW_KEPT_IN_THE_COMMUNITY"
+
+
+class HistoryMessages:
+    """An item's history."""
+
+    #: The item has no such revision, or none its reader may see.
+    REVISION_NOT_FOUND = "REVISION_NOT_FOUND"
 
 
 class CustomRoleMessages:

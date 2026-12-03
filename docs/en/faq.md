@@ -28,7 +28,7 @@ If you'd rather not run a server, Initiative Cloud is the paid version we host f
 
 Everything in the app you run is, under the AGPL-3.0: the server, the web app, and the phone and desktop apps.
 
-The [plug-in SDK](https://github.com/beyonders-studio/initiative-plugin-sdk) and the [plug-in registry](https://github.com/beyonders-studio/initiative-developer), which includes a GitHub plug-in to start your own from, are under the MIT license, in case you want to build a plug-in of your own.
+The [plug-in SDK](https://github.com/beyonders-studio/initiative-plugin-sdk) and the [plug-in registry](https://github.com/beyonders-studio/initiative-developer), which includes a GitHub plug-in to start your own from, are under the MIT license, in case you want to build a plug-in of your own. The [developer site](https://beyonders-studio.github.io/initiative/developers/plugins/) walks you through it.
 
 ### Can I add tools that aren't built in?
 

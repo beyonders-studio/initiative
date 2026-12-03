@@ -57,5 +57,6 @@ export const POST_LAYOUT = detailLayoutSpec({
   kind: "post",
   shipped: POST_DETAIL_REGIONS,
   fieldParts: ["field", "properties"],
-  requiredParts: [],
+  // A form is answered about the notice.
+  requiredParts: ["form"],
 });

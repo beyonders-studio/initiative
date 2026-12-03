@@ -138,7 +138,7 @@ class ProjectExportComment(SanitizedBaseModel):
     Matching the handle does **not** transfer authorship. A comment is
     first-person speech, and an envelope is text the importer supplies, so an
     imported comment is attributed to the person doing the import with the
-    original author named in it. See ``project_import._comment_body``.
+    original author named in it. See ``import_engine.comments``.
     """
 
     author_handle: str | None = None
@@ -243,9 +243,10 @@ class ProjectExportLayout(SanitizedBaseModel):
     Its rows are named by their place in this envelope, counting from 1: a
     status id is the status's place in ``task_statuses``, a task type's its
     place in ``task_types``, and ``property:<n>`` the n-th of
-    ``property_definitions``. People, tags and
-    plug-ins are the community's, so a layout carries none of them; the
-    plug-ins placed where it is imported show on it as they arrive.
+    ``property_definitions``. People, tags and plug-ins are the community's,
+    so each is named by its place in the envelope's ``layout_people``,
+    ``layout_tags`` and ``layout_plugins``; the plug-ins placed where it is
+    imported show on it as they arrive.
     """
 
     kind: str
@@ -303,6 +304,13 @@ class ProjectExportEnvelope(_EnvelopeBase):
     # The layouts it changed from the shipped ones; a project drawn as shipped
     # has none.
     layouts: list[ProjectExportLayout]
+    #: The community's tags, people and plug-ins the layouts name, each by
+    #: its place here counting from 1: a tag by name, a person by handle, a
+    #: plug-in by its listing (``layout_community``). Absent from an export
+    #: taken before they were carried, whose layouts name none of them.
+    layout_tags: list[str] = []
+    layout_people: list[str] = []
+    layout_plugins: list[str] = []
 
     @field_validator("layouts")
     @classmethod

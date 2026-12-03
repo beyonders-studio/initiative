@@ -55,6 +55,16 @@ describe("TagBadge", () => {
     const remove = container.querySelector("button");
     expect(remove?.className).toContain("shrink-0");
   });
+
+  it("draws a preset by its theme's color, and no color as a muted badge", () => {
+    const { container, rerender } = render(<TagBadge tag={{ id: 1, name: "a", color: "blue" }} />);
+    const badge = container.firstElementChild as HTMLElement;
+    expect(badge.style.backgroundColor).toBe("var(--preset-blue)");
+
+    rerender(<TagBadge tag={{ id: 1, name: "a", color: "" }} />);
+    expect(badge.style.backgroundColor).toBe("");
+    expect(badge.className).toContain("bg-muted");
+  });
 });
 
 describe("TagBadgeList", () => {

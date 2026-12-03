@@ -111,5 +111,17 @@
     "websitesLabel": "Website {{n}} label",
     "partOf": "Organization",
     "metadata": "Metadata: {{name}}"
+  },
+  "forms": {
+    "respondent": "Respondent",
+    "version": "Version",
+    "submittedAt": "Submitted",
+    "state": "Status",
+    "states": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "superseded": "No longer counts",
+      "archived": "Archived"
+    }
   }
 }

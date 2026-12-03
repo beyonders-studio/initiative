@@ -70,6 +70,7 @@ from app.api.v1.tenant_endpoints import (
     ai_settings,
     archive,
     attachments,
+    brand,
     calendar_entries,
     calendar_events,
     calendars,
@@ -77,23 +78,30 @@ from app.api.v1.tenant_endpoints import (
     collections,
     comments,
     contacts,
+    credits,
     custom_roles,
     dashboards,
     data_jobs,
+    entry_form,
     events,
     evidence,
     exports,
     field_catalog,
     files,
+    forms,
     guild_plugins,
+    history,
     holds,
     imports,
+    initiative_pins,
     initiatives,
     me_tools,
     me_trash,
     moderation,
     personal_items,
+    phone_widgets,
     plugin_data,
+    plugin_parts,
     plugin_tools,
     posts,
     projects,
@@ -129,6 +137,7 @@ from app.api.v1.tenant_endpoints import (
     search as guild_search,
 )
 from app.core.tools import Tool
+from app.services.tenant import plugin_parts as plugin_parts_service
 
 api_router = APIRouter()
 
@@ -330,6 +339,10 @@ guild_router.include_router(
     ai_settings.router, prefix="/settings", tags=["ai-settings"]
 )
 guild_router.include_router(ai.router, prefix="/ai", tags=["ai"])
+# Ahead of the initiatives' routes by id, so ``/initiatives/pins`` is the list.
+guild_router.include_router(
+    initiative_pins.router, prefix="/initiatives", tags=["initiatives"]
+)
 guild_router.include_router(
     initiatives.router, prefix="/initiatives", tags=["initiatives"]
 )
@@ -353,6 +366,11 @@ guild_router.include_router(exports.router, prefix="/exports", tags=["exports"])
 guild_router.include_router(demo.community_router, prefix="/demo", tags=["demo"])
 guild_router.include_router(demo.sales_router, prefix="/demo", tags=["demo"])
 guild_router.include_router(imports.router, prefix="/imports", tags=["imports"])
+# A container plug-in's part of a backup or a restore, reached with the part's
+# own token rather than a person's session.
+guild_router.include_router(
+    plugin_parts.router, prefix=f"/{plugin_parts_service.PARTS_PATH}"
+)
 guild_router.include_router(resumable_uploads.router, prefix="/resumable-uploads")
 
 guild_router.include_router(calendars.router, **_tool_mount(Tool.calendar))
@@ -361,6 +379,10 @@ guild_router.include_router(posts.router, **_tool_mount(Tool.post))
 guild_router.include_router(wikis.router, **_tool_mount(Tool.wiki))
 guild_router.include_router(wikis.pages_router, tags=_tool_mount(Tool.wiki)["tags"])
 guild_router.include_router(contacts.router, **_tool_mount(Tool.contact))
+guild_router.include_router(forms.router, **_tool_mount(Tool.form))
+guild_router.include_router(entry_form.router, prefix="/entry-form", tags=["forms"])
+guild_router.include_router(brand.router, prefix="/brand", tags=["communities"])
+guild_router.include_router(forms.responses_router, tags=_tool_mount(Tool.form)["tags"])
 # Every tool plug-in's tool and items, by kind (tenant_endpoints/plugin_tools.py).
 guild_router.include_router(
     plugin_tools.router, prefix="/plugin-tools", tags=["plugin-tools"]
@@ -394,6 +416,7 @@ guild_router.include_router(
     resource_grants.router, prefix="/resource-grants", tags=["resource-grants"]
 )
 guild_router.include_router(storage.router, prefix="/storage", tags=["storage"])
+guild_router.include_router(credits.router, prefix="/credits", tags=["credits"])
 guild_router.include_router(
     custom_roles.router, prefix="/custom-roles", tags=["custom-roles"]
 )
@@ -425,6 +448,8 @@ guild_router.include_router(trash.router, prefix="/trash", tags=["trash"])
 # No prefix: the two routes are /archive/{kind}/{id} and /unarchive/{kind}/{id},
 # one pair for every archivable kind (see tenant_endpoints/archive.py).
 guild_router.include_router(archive.router, tags=["archive"])
+# An item's history: /history/{kind}/{id}, one pair for every kind.
+guild_router.include_router(history.router, prefix="/history", tags=["history"])
 # Guild member management (guild-admin). The signed-in account's own routes are
 # under /me below; users.router keeps the routes about other people.
 guild_router.include_router(users.guild_router, prefix="/users", tags=["users"])
@@ -462,6 +487,7 @@ me_router.include_router(tickets.me_router, tags=["tickets"])
 me_router.include_router(me_tools.me_router, tags=["my-tools"])
 me_router.include_router(personal_items.me_router, tags=["personal-items"])
 me_router.include_router(calendar_entries.me_router, tags=["calendar-entries"])
+me_router.include_router(phone_widgets.me_router, tags=["phone-widgets"])
 me_router.include_router(me_trash.me_router, tags=["trash"])
 me_router.include_router(notification_prefs.me_router, tags=["notifications"])
 me_router.include_router(people.me_router, tags=["people"])

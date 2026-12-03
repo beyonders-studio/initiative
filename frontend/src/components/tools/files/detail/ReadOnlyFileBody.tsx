@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { Suspense, useMemo } from "react";
 
 import type { FileRead } from "@/api/generated/initiativeAPI.schemas";
+import type { CellTints } from "@/components/tools/history/bodies";
 import { useCollaboration } from "@/hooks/useCollaboration";
 
 import { fileBody } from "./fileBodies";
@@ -20,7 +21,17 @@ export const isWideFile = (file: FileRead | undefined) =>
  * at the file's own address, so the body joins no room and its edits go
  * nowhere.
  */
-export const ReadOnlyFileBody = ({ file, className }: { file: FileRead; className?: string }) => {
+export const ReadOnlyFileBody = ({
+  file,
+  className,
+  marks,
+}: {
+  file: FileRead;
+  className?: string;
+  /** A spreadsheet's cells tinted where they changed, in the colour of
+   *  whoever changed them: a version of it, as its history shows it. */
+  marks?: CellTints | null;
+}) => {
   // What the file page holds for a body that joins no room.
   const collaboration = useCollaboration({ socketPath: null, enabled: false });
   const { Body, saved } = fileBody(file.file_type);
@@ -46,6 +57,7 @@ export const ReadOnlyFileBody = ({ file, className }: { file: FileRead; classNam
         className={className}
         compact
         onChange={ignore}
+        marks={marks}
       />
     </Suspense>
   );

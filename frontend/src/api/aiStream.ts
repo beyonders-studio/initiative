@@ -16,12 +16,14 @@ const succeeded = (status: number | undefined) =>
  * Send ``request`` and hand each line of the answer to ``onEvent`` as it is
  * written. A refusal reads as any request's would: its body is JSON by the
  * time the shared interceptors see it, so a sign-in step it asks for opens,
- * and {@link getErrorMessage} finds its code.
+ * and {@link getErrorMessage} finds its code. ``fresh`` asks for a new
+ * answer where the server would tell one it kept.
  */
 export const readAIStream = async (
   request: AIStreamRequest,
   signal: AbortSignal,
-  onEvent: (event: AIStreamEvent) => void
+  onEvent: (event: AIStreamEvent) => void,
+  fresh = false
 ): Promise<void> => {
   // A retried request, after a session renewal say, is read from its start.
   let attempt: XMLHttpRequest | undefined;
@@ -40,6 +42,7 @@ export const readAIStream = async (
   const answer = await request(
     {
       responseType: "text",
+      headers: fresh ? { "Cache-Control": "no-cache" } : undefined,
       transformResponse: (data: unknown, _headers, status) => {
         if (succeeded(status) || typeof data !== "string") return data;
         try {

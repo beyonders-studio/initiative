@@ -2,33 +2,36 @@ import { Link } from "@tanstack/react-router";
 import {
   Blocks,
   CircleChevronRight,
+  ExternalLink,
   type LucideIcon,
   MoreVertical,
   Settings,
   ShieldAlert,
 } from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
   CommunityPluginRead,
+  InitiativePinRead,
   InitiativeRead,
-  ProjectRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
+import { PinIcon, pinSettingsRoute, pinTarget } from "@/components/sidebar/pinnedTool";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/sidebar/sidebar";
 import { CreateLink, ToolCreateButton } from "@/components/tools/ToolCreateButton";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { communityPath } from "@/lib/communityUrl";
+import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { initiativePluginPath } from "@/lib/pluginSurfaces";
+import type { RecentKey } from "@/lib/recentRoute";
 import { getItem, setItem } from "@/lib/storage";
 import { installedTools, toolPluginListRoute, toolText } from "@/lib/toolPlugins";
 import {
   initiativeRoute,
   SIDEBAR_TOOLS,
   TOOL_ICONS,
-  toolDetailRoute,
   toolListRoute,
   toolNavLabelKey,
 } from "@/lib/tools";
@@ -46,8 +49,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 export interface InitiativeSectionProps {
   initiative: InitiativeRead;
-  projects: ProjectRead[];
-  activeProjectId: number | null;
+  /** The tools the initiative pins, in its order, that the reader can open. */
+  pins: InitiativePinRead[];
+  /** The tool the address names, which its pin shows as open. */
+  activeTool: RecentKey | null;
   /** Per-tool sidebar counts. Every in-app list tool shows one — the rows all
    *  present the same way; a hand-off (embedded) tool has no list to count. */
   /** One count per tool. Required keys, not `Partial`: a tool left out of
@@ -64,14 +69,14 @@ export interface InitiativeSectionProps {
 export const InitiativeSection = memo(
   ({
     initiative,
-    projects,
-    activeProjectId,
+    pins,
+    activeTool,
     counts,
     plugins,
     activeCommunityId,
     collapseKey,
   }: InitiativeSectionProps) => {
-    const { t, i18n } = useTranslation(["nav", "plugins"]);
+    const { t, i18n } = useTranslation(["nav", "plugins", "initiatives"]);
     // The same signal the community rail carries, one level in and then one
     // more: a dot on the initiative, and on the tool inside it.
     const unread = useUnreadTree();
@@ -137,6 +142,110 @@ export const InitiativeSection = memo(
         ),
       });
 
+    // Each tool's pins, beneath its own row, in the initiative's order: the
+    // same for everyone in it, less what the reader cannot open. Drawn the way
+    // a project under the projects row always was.
+    const pinsByKind = useMemo(() => {
+      const map = new Map<string, InitiativePinRead[]>();
+      for (const pin of pins) {
+        const list = map.get(pin.entity_type) ?? [];
+        list.push(pin);
+        map.set(pin.entity_type, list);
+      }
+      return map;
+    }, [pins]);
+
+    /** One pinned tool's row. */
+    const pinRow = (pin: InitiativePinRead) => {
+      const target = pinTarget(pin);
+      const settings = pinSettingsRoute(pin);
+      return (
+        <SidebarMenuItem key={`${pin.entity_type}:${pin.entity_id}`}>
+          <div className="group/project flex w-full min-w-0 items-center gap-1">
+            <SidebarMenuButton
+              asChild
+              size="sm"
+              className="min-w-0 flex-1"
+              isActive={
+                !target.external &&
+                activeTool?.entityType === pin.entity_type &&
+                activeTool.entityId === pin.entity_id
+              }
+            >
+              {target.external ? (
+                <a
+                  href={target.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("initiatives:pins.opensInNewTab", { name: pin.name })}
+                  className="flex min-w-0 items-center gap-2"
+                >
+                  <PinIcon pin={pin} />
+                  <span className="min-w-0 flex-1 truncate">{pin.name}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </a>
+              ) : (
+                <Link to={target.href} className="flex min-w-0 items-center gap-2">
+                  <PinIcon pin={pin} />
+                  <span className="min-w-0 flex-1 truncate">{pin.name}</span>
+                </Link>
+              )}
+            </SidebarMenuButton>
+            {settings && (
+              <>
+                {/* Desktop: Show hover-reveal settings button */}
+                <Tooltip delayDuration={300}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="hidden h-6 w-0 shrink-0 overflow-hidden p-0 opacity-0 transition-all group-hover/project:w-6 group-hover/project:opacity-100 motion-reduce:transition-none md:flex"
+                      asChild
+                    >
+                      <Link to={settings} aria-label={t("toolSettings")}>
+                        <Settings className="h-3 w-3" />
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    <p>{t("toolSettings")}</p>
+                  </TooltipContent>
+                </Tooltip>
+
+                {/* Mobile: Show three-dot menu. modal={false}: a modal
+                    dropdown nested in the non-modal mobile sidebar
+                    drawer dismisses the drawer on open (matches the
+                    user-footer dropdown). */}
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 shrink-0 md:hidden"
+                      aria-label={t("toolActions")}
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem asChild>
+                      <Link to={settings}>
+                        <Settings className="h-4 w-4" />
+                        {t("toolSettings")}
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+          </div>
+        </SidebarMenuItem>
+      );
+    };
+
+    /** The pins under one tool's row. */
+    const pinRows = (kind: string) => (pinsByKind.get(kind) ?? []).map(pinRow);
+
     // Plug-ins offering this reader a surface inside *this* initiative, as the
     // server computed it for them.
     const pluginRows = plugins
@@ -196,7 +305,7 @@ export const InitiativeSection = memo(
               >
                 <CircleChevronRight
                   className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")}
-                  style={{ color: initiative.color || undefined }}
+                  style={{ color: resolveInitiativeColor(initiative.color) }}
                 />
               </Button>
             </CollapsibleTrigger>
@@ -272,7 +381,7 @@ export const InitiativeSection = memo(
         {isOpen && (
           <CollapsibleContent
             className="ml-3 space-y-0.5 border-l"
-            style={{ borderColor: initiative.color || undefined }}
+            style={{ borderColor: resolveInitiativeColor(initiative.color) }}
             forceMount
           >
             <SidebarMenu>
@@ -319,14 +428,21 @@ export const InitiativeSection = memo(
               ))}
 
               {/* One row per tool, in SIDEBAR_TOOLS order, then the tools the
-                  community's plug-ins declare, and projects last, so the
-                  project list expands directly beneath their row. */}
-              {builtInTools.filter((tool) => tool !== Tool.project).map(toolRow)}
+                  community's plug-ins declare, and projects last; each with
+                  the tools of its kind the initiative pins beneath it. */}
+              {builtInTools
+                .filter((tool) => tool !== Tool.project)
+                .map((tool) => (
+                  <Fragment key={tool}>
+                    {toolRow(tool)}
+                    {pinRows(tool)}
+                  </Fragment>
+                ))}
 
               {pluginTools.map((tool) => {
                 const to = toolPluginListRoute(initiative.id, tool.kind);
                 const instance = tool.tables.get(tool.kind);
-                return toolRowOf({
+                const row = toolRowOf({
                   kind: tool.kind,
                   Icon: tool.icon,
                   label: toolText(tool.name, i18n.language),
@@ -343,89 +459,20 @@ export const InitiativeSection = memo(
                       />
                     ) : null,
                 });
+                return (
+                  <Fragment key={tool.kind}>
+                    {row}
+                    {pinRows(tool.kind)}
+                  </Fragment>
+                );
               })}
 
-              {showTool(Tool.project) && toolRow(Tool.project)}
-
-              {/* Projects List */}
-              {showTool(Tool.project) &&
-                projects.map((project) => (
-                  <SidebarMenuItem key={project.id}>
-                    <div className="group/project flex w-full min-w-0 items-center gap-1">
-                      <SidebarMenuButton
-                        asChild
-                        size="sm"
-                        className="min-w-0 flex-1"
-                        isActive={project.id === activeProjectId}
-                      >
-                        <Link
-                          to={gp(toolDetailRoute(Tool.project, initiative.id, project.id))}
-                          className="flex min-w-0 items-center gap-2"
-                        >
-                          {project.icon ? (
-                            <span className="shrink-0 text-base">{project.icon}</span>
-                          ) : null}
-                          <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                      {project.can.edit && (
-                        <>
-                          {/* Desktop: Show hover-reveal settings button */}
-                          <Tooltip delayDuration={300}>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="hidden h-6 w-0 shrink-0 overflow-hidden p-0 opacity-0 transition-all group-hover/project:w-6 group-hover/project:opacity-100 motion-reduce:transition-none md:flex"
-                                asChild
-                              >
-                                <Link
-                                  to={gp(
-                                    `${toolDetailRoute(Tool.project, initiative.id, project.id)}/settings`
-                                  )}
-                                >
-                                  <Settings className="h-3 w-3" />
-                                </Link>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>{t("projectSettings")}</p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          {/* Mobile: Show three-dot menu. modal={false}: a modal
-                              dropdown nested in the non-modal mobile sidebar
-                              drawer dismisses the drawer on open (matches the
-                              user-footer dropdown). */}
-                          <DropdownMenu modal={false}>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-6 shrink-0 md:hidden"
-                                aria-label={t("projectActions")}
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
-                              <DropdownMenuItem asChild>
-                                <Link
-                                  to={gp(
-                                    `${toolDetailRoute(Tool.project, initiative.id, project.id)}/settings`
-                                  )}
-                                >
-                                  <Settings className="h-4 w-4" />
-                                  {t("projectSettings")}
-                                </Link>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </>
-                      )}
-                    </div>
-                  </SidebarMenuItem>
-                ))}
+              {showTool(Tool.project) && (
+                <>
+                  {toolRow(Tool.project)}
+                  {pinRows(Tool.project)}
+                </>
+              )}
             </SidebarMenu>
           </CollapsibleContent>
         )}

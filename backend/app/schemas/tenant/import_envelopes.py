@@ -22,6 +22,7 @@ from pydantic import ConfigDict, Field, model_validator
 
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool, tool_envelope_type
+from app.models.tenant.form import FormAnswersPer
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.wiki import WikiPageOrder, WikiReadingWidth
 from app.schemas.base import SanitizedBaseModel
@@ -31,6 +32,11 @@ from app.schemas.tenant.contact import (
     ContactEmail,
     ContactPhone,
     ContactWebsite,
+)
+from app.schemas.tenant.form import (
+    DESCRIPTION_LENGTH,
+    MAX_QUESTIONS,
+    FormDraftUpdate,
 )
 
 CURRENT_SCHEMA_VERSION = 1
@@ -51,6 +57,7 @@ DashboardEnvelopeType: Any = envelope_literal(Tool.dashboard)
 PostEnvelopeType: Any = envelope_literal(Tool.post)
 ContactEnvelopeType: Any = envelope_literal(Tool.contact)
 CalendarEnvelopeType: Any = envelope_literal(Tool.calendar)
+FormEnvelopeType: Any = envelope_literal(Tool.form)
 
 
 class _EnvelopeBase(SanitizedBaseModel):
@@ -137,9 +144,19 @@ class InstalledToolRow(SanitizedBaseModel):
 
 class InstalledToolEnvelope(_EnvelopeBase, InstalledToolRow):
     """An installed tool's row and everything under it: ``initiative-<kind>``,
-    the kind being the community's."""
+    the kind being the community's.
+
+    Its item tables' layouts name the initiative's properties by place in
+    ``layout_properties`` (each as a project's definitions are written) and
+    the community's tags, people and plug-ins by place in ``layout_tags``,
+    ``layout_people`` and ``layout_plugins`` (``layout_community``). Absent
+    from an export taken before they were carried."""
 
     type: str
+    layout_properties: list[dict[str, Any]] = []
+    layout_tags: list[str] = []
+    layout_people: list[str] = []
+    layout_plugins: list[str] = []
 
 
 class FileEnvelope(_EnvelopeBase):
@@ -427,6 +444,10 @@ class EventEnvelopeItem(SanitizedBaseModel):
     # RRULE lines.
     recurrence: str | None = None
     recurrence_shift: int = 0
+    #: Whether anyone who can read it may answer it, or only those on its
+    #: list. Absent from an export taken before it was carried: open, as a new
+    #: event is.
+    rsvp_open: bool = True
     attendees: list[EventEnvelopeAttendee] = []
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
@@ -451,6 +472,82 @@ class CalendarEnvelope(_EnvelopeBase):
     tags: list[str] = []
     properties: list[EnvelopePropertyValue] = []
     events: list[EventEnvelopeItem] = []
+
+
+class FormEnvelopeVersion(FormDraftUpdate):
+    """One published version of a form: its number, when it was published,
+    and its sections as the builder saves a draft, each question with what it
+    asks written in full. The import writes it through the builder's own save
+    (``forms.save_draft``), which holds it to the builder's rules, since a
+    file is not a trusted source."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    version_number: int = Field(ge=1)
+    published_at: str | None = None
+
+
+class FormEnvelopeResponse(SanitizedBaseModel):
+    """One person's answers to one version, named by its number.
+
+    The respondent crosses as a handle, like every person in an envelope, and
+    the name to show when nobody answers to it, and what it is about as a ref,
+    as a link's far end is. Each answer is keyed by its question's ``key`` and
+    written in the flat encoding a property value takes. ``submitted_at`` is
+    absent on a draft.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version_number: int = Field(ge=1)
+    respondent_handle: str | None = None
+    respondent_name: str | None = None
+    #: What the response is about, by the ref it had where it was exported
+    #: (``task:12``, ``initiative:3``).
+    subject_ref: str | None = Field(default=None, max_length=64)
+    submitted_at: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    archived_at: str | None = None
+    answers: dict[str, EnvelopePropertyValue] = Field(
+        default_factory=dict, max_length=MAX_QUESTIONS
+    )
+    tags: list[str] = []
+    properties: list[EnvelopePropertyValue] = []
+    #: What the response was called where it came from — ``form_response:7``
+    #: — for what the job carries about it, and links to it, to find it by.
+    external_ref: str | None = None
+
+
+class FormEnvelope(_EnvelopeBase):
+    """A form: what it says, its published versions in number order, and the
+    responses to them. Its draft stays behind, as an unfinished page does.
+
+    Held to the rules a form's create holds it to, since a file is not a
+    trusted source; ``counts_from_version`` is kept as it was.
+    """
+
+    type: FormEnvelopeType
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=DESCRIPTION_LENGTH)
+    one_per_person: bool = True
+    edit_after_submit: bool = False
+    answers_per: FormAnswersPer = FormAnswersPer.item
+    counts_from_version: int = Field(default=1, ge=1)
+    tags: list[str] = []
+    properties: list[EnvelopePropertyValue] = []
+    versions: list[FormEnvelopeVersion] = []
+    responses: list[FormEnvelopeResponse] = []
+
+    @model_validator(mode="after")
+    def _responses_answer_versions(self) -> FormEnvelope:
+        numbers = [version.version_number for version in self.versions]
+        carried = set(numbers)
+        if numbers != sorted(carried):
+            raise ValueError("versions are not in number order, or repeat a number")
+        if any(r.version_number not in carried for r in self.responses):
+            raise ValueError("a response answers a version the form does not carry")
+        return self
 
 
 def tool_envelope(tool: Tool) -> type[_EnvelopeBase]:

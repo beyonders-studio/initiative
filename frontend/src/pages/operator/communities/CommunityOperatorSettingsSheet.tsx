@@ -31,7 +31,7 @@ import {
 } from "@/api/generated/settings/settings";
 import { PluginSummaryFigures } from "@/components/communities/PluginSummaryCards";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
-import { useAppConfig } from "@/hooks/useAppConfig";
+import { useAuth } from "@/hooks/useAuth";
 import { useServerForm } from "@/hooks/useServerForm";
 import {
   useAgreeCommunityNarrowing,
@@ -89,6 +89,7 @@ export const CommunityOperatorSettingsSheet = ({
   open,
   onOpenChange,
   supportBound,
+  billingManagesPlans,
 }: {
   community: PlatformCommunityStorageRead | null;
   open: boolean;
@@ -98,10 +99,12 @@ export const CommunityOperatorSettingsSheet = ({
    *  meaningful once something is bound to receive them — the deployment's
    *  binding, one for every community, served beside the list. */
   supportBound: boolean;
+  /** Whether the billing service sets each community's plan, served beside
+   *  the list like `supportBound`. */
+  billingManagesPlans: boolean;
 }) => {
   const { t } = useTranslation("settings");
-  const { billing } = useAppConfig();
-  const planIsBillings = billing?.manages_plans ?? false;
+  const { user } = useAuth();
 
   // The drafts follow whichever community the sheet was opened for, and show
   // what is stored once a save lands — a normalised value ("10.0" -> "10")
@@ -112,6 +115,7 @@ export const CommunityOperatorSettingsSheet = ({
       storage: bytesToGbInput(loaded?.max_storage_bytes ?? null),
       users: userLimitToInput(loaded?.max_users ?? null),
       guests: userLimitToInput(loaded?.max_guests ?? null),
+      history: userLimitToInput(loaded?.history_days ?? null),
     }),
     [open, community?.id]
   );
@@ -170,6 +174,17 @@ export const CommunityOperatorSettingsSheet = ({
     commitCap({ max_guests: limit }, sent, "guests");
   };
 
+  // Blank leaves the server's figure, as an unset cap leaves no limit.
+  const commitHistory = () => {
+    const sent = form.values;
+    const { limit, invalid } = parseUserLimitInput(sent.history);
+    if (invalid || limit === (community.history_days ?? null)) {
+      form.reset({ history: sent.history });
+      return;
+    }
+    commitCap({ history_days: limit }, sent, "history");
+  };
+
   const options = community.auth_options ?? [];
   const toggleOption = (option: CommunityAuthOption, checked: boolean) =>
     patch({
@@ -183,7 +198,7 @@ export const CommunityOperatorSettingsSheet = ({
   const deleted = community.status === CommunityStatus.deleted;
   // What locks the plan's own controls: a community on its way out, or a plan
   // that billing sets.
-  const planLocked = deleted || planIsBillings;
+  const planLocked = deleted || billingManagesPlans;
   const purgeDate = formatDate(community.purge_at);
 
   return (
@@ -214,12 +229,12 @@ export const CommunityOperatorSettingsSheet = ({
             </SettingsSection>
           ) : null}
 
-          {planIsBillings && !deleted ? (
+          {billingManagesPlans && !deleted ? (
             <div className="space-y-3 rounded-md border bg-muted/40 p-4">
               <p className="text-sm">{t("communities.sheet.setInBilling")}</p>
               {/* The operator console changes a plan, which the row says this
                   reader may do; the support console is in the table. */}
-              {billing?.operator_handoff &&
+              {user?.can_open_billing &&
               opensBillingHere() &&
               community.allowed_actions.includes(CommunityAction.billing_operator) ? (
                 <BillingConsoleButton community={community} console="operator" size="sm">
@@ -295,6 +310,26 @@ export const CommunityOperatorSettingsSheet = ({
                 </span>
               </div>
             </SettingsRow>
+            <SettingsRow
+              label={t("communities.sheet.historyLabel")}
+              description={t("communities.sheet.historyHelp")}
+            >
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                className="w-32"
+                value={form.values.history}
+                onChange={(event) => form.set({ history: event.target.value })}
+                onBlur={commitHistory}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                placeholder={t("communities.sheet.historyPlaceholder")}
+                disabled={update.isPending || planLocked}
+              />
+            </SettingsRow>
           </SettingsSection>
 
           {deleted ? null : (
@@ -340,12 +375,12 @@ export const CommunityOperatorSettingsSheet = ({
 
           <SettingsSection plain title={t("communities.sheet.features")}>
             <SettingsRow
-              label={t("communities.sheet.bannerLabel")}
-              description={t("communities.sheet.bannerHelp")}
+              label={t("communities.sheet.brandingLabel")}
+              description={t("communities.sheet.brandingHelp")}
             >
               <Switch
-                checked={community.banner_image_enabled}
-                onCheckedChange={(checked) => patch({ banner_image_enabled: Boolean(checked) })}
+                checked={community.branding_enabled}
+                onCheckedChange={(checked) => patch({ branding_enabled: Boolean(checked) })}
                 disabled={update.isPending || planLocked}
               />
             </SettingsRow>
@@ -375,6 +410,16 @@ export const CommunityOperatorSettingsSheet = ({
               <Switch
                 checked={community.ai_connections_open}
                 onCheckedChange={(checked) => patch({ ai_connections_open: Boolean(checked) })}
+                disabled={update.isPending || planLocked}
+              />
+            </SettingsRow>
+            <SettingsRow
+              label={t("communities.sheet.platformAILabel")}
+              description={t("communities.sheet.platformAIHelp")}
+            >
+              <Switch
+                checked={community.platform_ai_open}
+                onCheckedChange={(checked) => patch({ platform_ai_open: Boolean(checked) })}
                 disabled={update.isPending || planLocked}
               />
             </SettingsRow>

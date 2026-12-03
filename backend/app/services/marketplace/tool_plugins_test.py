@@ -3,6 +3,7 @@
 Every key becomes a table or column name once a community installs the tool,
 so a refusal here is the deployment's own check, not the publisher's."""
 
+import re
 from collections.abc import Callable
 
 import pytest
@@ -33,6 +34,19 @@ def test_counters_registers_as_declared():
     assert stored["tool"] == counters_tool_manifest()["tool"]
     # A republish stores the same document.
     assert _normalize(stored) == stored
+    # Its kinds are its keys and its uid.
+    assert tool_kinds(stored, listing_uid=COUNTERS_UID) == [
+        "counter_group.tsjvtcm0s7gv2x",
+        "counter.tsjvtcm0s7gv2x",
+    ]
+
+    # A term nobody declared is dropped.
+    body = counters_tool_manifest()
+    body["tool"]["layout"] = {"columns": 3}
+    body["tool"]["items"][0]["fields"][1]["width"] = 4
+    stored = _normalize(body)
+    assert "layout" not in stored["tool"]
+    assert "width" not in stored["tool"]["items"][0]["fields"][1]
 
 
 def test_a_layout_names_the_table_s_fields_and_every_row_s():
@@ -50,23 +64,6 @@ def test_a_layout_names_the_table_s_fields_and_every_row_s():
     _layouts(body)["lists"].append({**_list(body), "kind": "masonry"})
     stored = _normalize(body)
     assert _layouts(stored) == _layouts(body)
-
-
-def test_its_kinds_are_its_keys_and_its_uid():
-    stored = _normalize(counters_tool_manifest())
-    assert tool_kinds(stored, listing_uid=COUNTERS_UID) == [
-        "counter_group.tsjvtcm0s7gv2x",
-        "counter.tsjvtcm0s7gv2x",
-    ]
-
-
-def test_a_term_nobody_declared_is_dropped():
-    body = counters_tool_manifest()
-    body["tool"]["layout"] = {"columns": 3}
-    body["tool"]["items"][0]["fields"][1]["width"] = 4
-    stored = _normalize(body)
-    assert "layout" not in stored["tool"]
-    assert "width" not in stored["tool"]["items"][0]["fields"][1]
 
 
 def _set(path: Callable[[dict], dict], key: str, value) -> Callable[[dict], None]:
@@ -346,8 +343,8 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         _checks({"field": "initial_count", "at_least": {"field": "step"}}),
         "defaults do not hold",
     ),
-    "a colour default that is not #rrggbb": (
-        lambda body: _field(body, "color").__setitem__("default", "red"),
+    "a colour default that is not a colour": (
+        lambda body: _field(body, "color").__setitem__("default", "puce"),
         "not a value",
     ),
     "a date default that does not exist": (
@@ -406,6 +403,10 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         lambda body: _tool(body)["actions"][0].__setitem__("on", "ghost"),
         "neither the tool's key",
     ),
+    "an action with an icon not drawn": (
+        lambda body: _tool(body)["actions"][0].__setitem__("icon", "sparkles"),
+        "icon",
+    ),
     "an action asking for another table's field": (
         lambda body: next(
             action for action in _tool(body)["actions"] if action["id"] == "reset_all"
@@ -453,9 +454,9 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         lambda body: _layouts(body)["lists"].append(dict(_list(body))),
         "a different kind",
     ),
-    "four lists": (
-        lambda body: _layouts(body)["lists"].extend([_list(body)] * 2),
-        "more than 3",
+    "five lists": (
+        lambda body: _layouts(body)["lists"].extend([_list(body)] * 3),
+        "more than 4",
     ),
     "a card tinted by a number": (
         lambda body: _list(body)["card"].__setitem__("props", {"tint": "min"}),
@@ -586,16 +587,20 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
 }
 
 
-@pytest.mark.parametrize("change", list(REFUSALS), ids=list(REFUSALS))
-def test_what_the_sdk_refuses_is_refused_here(change):
-    mutate, problem = REFUSALS[change]
-    body = counters_tool_manifest()
-    mutate(body)
-    with pytest.raises(ListingDefinitionError, match=problem):
-        _normalize(body)
+def test_what_the_sdk_refuses_is_refused_here():
+    missed = {}
+    for change, (mutate, problem) in REFUSALS.items():
+        body = counters_tool_manifest()
+        mutate(body)
+        try:
+            _normalize(body)
+        except ListingDefinitionError as error:
+            if re.search(problem, str(error)) is None:
+                missed[change] = str(error)
+        else:
+            missed[change] = "accepted"
+    assert not missed, missed
 
-
-def test_only_a_tool_plugin_declares_a_tool():
     with pytest.raises(ListingDefinitionError, match="only a tool plug-in"):
         normalize_listing_definition(
             "plugin",

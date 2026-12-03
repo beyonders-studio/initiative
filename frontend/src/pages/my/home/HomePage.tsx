@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import { invalidate, q } from "@/api/query-keys";
 import { type HomeLayoutChoice, HomeLayoutsDialog } from "@/components/home/HomeLayoutsDialog";
+import { HomeWidgetSettingsDialog } from "@/components/home/HomeWidgetSettingsDialog";
 import { HomeActionsContext } from "@/components/home/homeActions";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import { useAuth } from "@/hooks/useAuth";
 import { useHomeViews } from "@/hooks/useHomeViews";
 import { useMyDecorations } from "@/hooks/useUsers";
-import type { HomeWidget, HomeWidgetOptions } from "@/lib/home/layout";
 import {
   addWidget,
   applyGrid,
@@ -23,16 +23,10 @@ import {
 } from "@/lib/home/layout";
 import { presetLayout } from "@/lib/home/presets";
 import { HOME_WIDGET_TYPES, type HomeWidgetType } from "@/lib/home/widgetTypes";
+import { popOut } from "@/lib/homePopOuts";
 import { decorationSrc, resolveDecoration } from "@/lib/profileDecorations";
 import { Button } from "@/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 import {
   Empty,
   EmptyContent,
@@ -51,46 +45,6 @@ import { HomeBannerDialog } from "./HomeBannerDialog";
 import { HomeCanvas } from "./HomeCanvas";
 import { HomeViewBanner } from "./HomeViewBanner";
 import { HomeViewTabs } from "./HomeViewTabs";
-
-interface HomeWidgetSettingsDialogProps {
-  widget: HomeWidget | null;
-  onClose: () => void;
-  onChange: (id: string, options: HomeWidgetOptions) => void;
-}
-
-function HomeWidgetSettingsDialog({ widget, onClose, onChange }: HomeWidgetSettingsDialogProps) {
-  const { t } = useTranslation(["home", "common"]);
-  const Settings = widget ? HOME_WIDGETS[widget.type].Settings : undefined;
-
-  return (
-    <Dialog
-      open={widget !== null && Settings !== undefined}
-      onOpenChange={(open) => !open && onClose()}
-    >
-      {/* The widget's own form is the whole description. */}
-      <DialogContent aria-describedby={undefined}>
-        {widget && Settings ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>
-                {t("settingsDialog.title", { title: t(`widgets.${widget.type}.title`) })}
-              </DialogTitle>
-            </DialogHeader>
-            <Settings
-              options={widget.options ?? {}}
-              onChange={(options) => onChange(widget.id, options)}
-            />
-            <DialogFooter>
-              <Button type="button" onClick={onClose}>
-                {t("common:done")}
-              </Button>
-            </DialogFooter>
-          </>
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 interface AddHomeWidgetDialogProps {
   open: boolean;
@@ -161,7 +115,8 @@ export const HomePage = () => {
   const [choosingBanner, setChoosingBanner] = useState(false);
   const { user } = useAuth();
   const [region, setRegion] = useState<HTMLDivElement | null>(null);
-  // The grid needs room for two widgets side by side; narrower, they stack.
+  // Whether the canvas is a grid or a stack, for the hint on arranging it:
+  // the canvas fills this region and stacks below the same width.
   const wide = atLeast(useRegionWidthClass(region), "md");
 
   const handleRefresh = useCallback(async () => {
@@ -328,11 +283,11 @@ export const HomePage = () => {
                   key={home.activeId}
                   layout={layout}
                   editing={editing}
-                  wide={wide}
                   onArrange={(placed) => updateLayout((current) => applyGrid(current, placed))}
                   onMove={(id, step) => updateLayout((current) => moveWidget(current, id, step))}
                   onRemove={(id) => updateLayout((current) => removeWidget(current, id))}
                   onConfigure={setConfiguring}
+                  onPopOut={(id) => popOut(home.activeId, id)}
                   onOptionsChange={(id, options) =>
                     updateLayout((current) => setWidgetOptions(current, id, options))
                   }

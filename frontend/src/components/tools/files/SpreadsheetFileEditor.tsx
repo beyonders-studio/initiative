@@ -1,7 +1,16 @@
 import type { ProviderAwareness } from "@lexical/yjs";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2 } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { History, Loader2 } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import * as Y from "yjs";
 
@@ -35,9 +44,12 @@ import {
 } from "@/components/tools/files/spreadsheet/useSpreadsheetSelection";
 import { useSpreadsheetSheets } from "@/components/tools/files/spreadsheet/useSpreadsheetSheets";
 import { useSpreadsheetStructure } from "@/components/tools/files/spreadsheet/useSpreadsheetStructure";
+import type { CellTints } from "@/components/tools/history/bodies";
+import type { CellRef } from "@/components/tools/history/CellHistory";
 import { matchHistoryShortcut } from "@/hooks/useYjsHistory";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
+import { followLine, type LineMover } from "@/lib/spreadsheet/axis";
 import { MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   parseSpreadsheetContent,
@@ -45,6 +57,7 @@ import {
   type SpreadsheetSheetContent,
 } from "@/lib/spreadsheet/content";
 import {
+  type CellRange,
   type CellValue,
   colIndexToLetter,
   keyOf,
@@ -53,6 +66,7 @@ import {
   rangeContains,
 } from "@/lib/spreadsheet/coords";
 import { createEvaluator, type EvaluatorSheet, isFormula } from "@/lib/spreadsheet/formula";
+import { showFormula } from "@/lib/spreadsheet/formula-refs";
 import {
   MAX_SHEETS,
   type SheetId,
@@ -62,11 +76,19 @@ import {
 } from "@/lib/spreadsheet/sheets";
 import {
   formatCellValue,
+  formatStoredValue,
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
-  styleToCss,
 } from "@/lib/spreadsheet/styles";
+import { workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
+import { styleToCss } from "@/ui/cell-format";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/ui/context-menu";
 import { cn } from "@/ui/lib/utils";
 
 export type { SpreadsheetContent };
@@ -100,7 +122,36 @@ interface SpreadsheetFileEditorProps {
   awareness?: ProviderAwareness | null;
   /** Local user (id + display name) for awareness state. */
   currentUser?: { id: number; name: string } | null;
+  /** The colour each cell that changed is tinted, by sheet id and cell key:
+   *  a version of the workbook as its history shows it. */
+  marks?: CellTints | null;
+  /** Opens a cell's history; where given, a cell's own menu offers it. */
+  onCellHistory?: (cell: CellRef) => void;
 }
+
+/** A cell's own menu, for a grid that offers one: its history. Without it,
+ *  right-clicking a cell does what the browser does. */
+const CellMenu = ({
+  onCellHistory,
+  children,
+}: {
+  onCellHistory?: () => void;
+  children: ReactNode;
+}) => {
+  const { t } = useTranslation("history");
+  if (!onCellHistory) return children;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={onCellHistory}>
+          <History className="h-4 w-4" />
+          {t("cell.action")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+};
 
 const GROW_THRESHOLD = 5;
 const ROW_GROWTH_STEP = 50;
@@ -128,6 +179,8 @@ export const SpreadsheetFileEditor = ({
   onImportFile,
   awareness = null,
   currentUser = null,
+  marks = null,
+  onCellHistory,
 }: SpreadsheetFileEditorProps) => {
   const { t } = useTranslation(["files", "common"]);
 
@@ -157,7 +210,7 @@ export const SpreadsheetFileEditor = ({
     // it earlier would push the stale REST snapshot into the live room.
     seedAllowed: yDoc === null || isSynced,
   });
-  const { sheets, cellsBySheet, version: workbookVersion } = workbook;
+  const { sheets, views, cellsBySheet, version: workbookVersion } = workbook;
 
   // The sheet on screen. Tracked by id and re-resolved against the live
   // list so a peer deleting the active sheet lands us on a real one rather
@@ -174,18 +227,27 @@ export const SpreadsheetFileEditor = ({
       : (visibleSheets(sheets)[0] ?? (sheets[0] as SheetMeta | undefined));
   const activeSheetId = activeSheet?.id ?? null;
 
-  const cells = (activeSheetId ? cellsBySheet.get(activeSheetId) : undefined) ?? EMPTY_CELLS;
+  const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
+  const cells = activeView?.cells ?? EMPTY_CELLS;
 
-  const { dimensions, setCell, setCellOn, setDimensions, bulkUpdate, bulkUpdateOn, replaceAll } =
-    useSpreadsheetCells({
-      yDoc: docForData,
-      sheetId: activeSheetId,
-      version: workbookVersion,
-    });
+  const { dimensions, setCell, setDimensions, bulkUpdate, setInputsOn } = useSpreadsheetCells({
+    yDoc: docForData,
+    sheetId: activeSheetId,
+    views,
+  });
+  // The number format a cell shows its value in, on any sheet: an edit can
+  // be on a sheet other than the one on screen.
+  const formatAt = useCallback(
+    (sheetId: SheetId, row: number, col: number) => {
+      const view = views.get(sheetId);
+      return view ? resolveCellFormat(row, col, view.formatting) : undefined;
+    },
+    [views]
+  );
   const formatting = useSpreadsheetFormatting({
     yDoc: docForData,
     sheetId: activeSheetId,
-    version: workbookVersion,
+    view: activeView,
   });
   const history = useSpreadsheetHistory(docForData);
   // Stable callbacks (memoized in the hook, keyed on the doc) — depend
@@ -222,26 +284,18 @@ export const SpreadsheetFileEditor = ({
     rowHeightRef.current = rowHeight;
   }, [colWidth, rowHeight]);
 
-  // Auto-grow dimensions when the cell map writes past the canvas.
-  // Local-only — each peer converges on the same size from the shared
-  // cell map without a Y.Map round-trip per write.
+  // Auto-grow dimensions when the cells reach past the canvas. Local-only —
+  // each peer converges on the same size from the shared cells without a
+  // round-trip per write.
+  const extentRows = activeView?.extent.rows ?? 0;
+  const extentCols = activeView?.extent.cols ?? 0;
   useEffect(() => {
-    let maxRow = -1;
-    let maxCol = -1;
-    for (const key of cells.keys()) {
-      const colon = key.indexOf(":");
-      if (colon < 0) continue;
-      const r = Number(key.slice(0, colon));
-      const c = Number(key.slice(colon + 1));
-      if (r > maxRow) maxRow = r;
-      if (c > maxCol) maxCol = c;
-    }
-    const nextRows = Math.min(Math.max(maxRow + 1, dimensions.rows), MAX_ROWS);
-    const nextCols = Math.min(Math.max(maxCol + 1, dimensions.cols), MAX_COLS);
+    const nextRows = Math.min(Math.max(extentRows, dimensions.rows), MAX_ROWS);
+    const nextCols = Math.min(Math.max(extentCols, dimensions.cols), MAX_COLS);
     if (nextRows !== dimensions.rows || nextCols !== dimensions.cols) {
       setDimensions({ rows: nextRows, cols: nextCols });
     }
-  }, [cells, dimensions, setDimensions]);
+  }, [extentRows, extentCols, dimensions, setDimensions]);
 
   // Formula evaluator bound to the current workbook snapshot. Rebuilt
   // whenever any sheet's cells change (local edit, remote peer write, and
@@ -254,15 +308,16 @@ export const SpreadsheetFileEditor = ({
       id: sheet.id,
       name: sheet.name,
       cells: cellsBySheet.get(sheet.id) ?? EMPTY_CELLS,
+      cached: views.get(sheet.id)?.cached,
     }));
     return createEvaluator({
       sheets: evaluatorSheets,
       activeSheetId: activeSheetId ?? "",
     });
-  }, [sheets, cellsBySheet, activeSheetId]);
+  }, [sheets, cellsBySheet, views, activeSheetId]);
 
-  // Emit the JSON snapshot to the parent on every change so the
-  // existing autosave hook can PATCH ``file.content``. Captured in
+  // Emit the JSON snapshot to the parent on every change to a local doc so
+  // the existing autosave hook can PATCH ``file.content``. Captured in
   // a ref so callers can pass an inline arrow without thrashing this
   // effect into a setState loop.
   const onContentChangeRef = useRef(onContentChange);
@@ -291,9 +346,12 @@ export const SpreadsheetFileEditor = ({
       skipFirstEmitRef.current = false;
       return;
     }
+    // A shared document is saved by its room, which renders the content
+    // itself: nobody's browser has to serialise the workbook on each edit.
+    if (yDoc !== null) return;
     if (snapshotTimerRef.current !== null) clearTimeout(snapshotTimerRef.current);
     snapshotTimerRef.current = setTimeout(emitSnapshot, SNAPSHOT_DEBOUNCE_MS);
-  }, [workbookVersion, emitSnapshot]);
+  }, [workbookVersion, emitSnapshot, yDoc]);
   // A snapshot still waiting when the editor goes away would strand the
   // last edit, so it goes out immediately instead.
   useEffect(
@@ -400,9 +458,10 @@ export const SpreadsheetFileEditor = ({
     [formatting.columns]
   );
 
+  const merges = formatting.merges;
   const grid = useMemo(
-    () => sheetGrid({ bounds: dimensions, isRowHidden, isColHidden }),
-    [dimensions, isRowHidden, isColHidden]
+    () => sheetGrid({ bounds: dimensions, isRowHidden, isColHidden, merges }),
+    [dimensions, isRowHidden, isColHidden, merges]
   );
 
   // What actually gets drawn. A hidden line still has a place in the
@@ -472,7 +531,43 @@ export const SpreadsheetFileEditor = ({
     [grid, rowVirtualizer, colVirtualizer, sheets, setSel, focusGrid]
   );
 
-  const fill = useSpreadsheetFill({ readOnly, cells, dimensions, selBox, setSel, bulkUpdate });
+  const fill = useSpreadsheetFill({
+    readOnly,
+    cells,
+    dimensions,
+    selBox,
+    setSel,
+    bulkUpdate,
+    formatting,
+  });
+
+  // Merging keeps the top-left cell's value, as other spreadsheets do: the
+  // cells a block covers aren't drawn, so whatever they held would only hide.
+  const mergeSelection = useCallback(
+    (merge: boolean) => {
+      if (readOnly) return;
+      const block = selBox;
+      formatting.batch(() => {
+        formatting.setMerged(block, merge);
+        if (!merge) return;
+        // Only the cells holding a value are visited, however large the block.
+        bulkUpdate((draft) => {
+          for (const key of draft.keys()) {
+            const at = parseKey(key);
+            if (at && rangeContains(block, at[0], at[1]) && key !== keyOf(block.r1, block.c1)) {
+              draft.delete(key);
+            }
+          }
+        });
+      });
+      setSel({
+        anchor: { row: block.r1, col: block.c1 },
+        focus: { row: block.r1, col: block.c1 },
+        mode: "range",
+      });
+    },
+    [readOnly, selBox, formatting, bulkUpdate, setSel]
+  );
 
   const { peerSelectionsByCell } = useSpreadsheetAwareness({
     awareness,
@@ -495,9 +590,9 @@ export const SpreadsheetFileEditor = ({
     selBox,
     setSel,
     grid,
-    setCell,
-    bulkUpdate,
-    bulkUpdateOn,
+    colWidth,
+    rowHeight,
+    setInputsOn,
   });
   const { clip, dropClip, dropCut } = clipboard;
 
@@ -507,6 +602,7 @@ export const SpreadsheetFileEditor = ({
     beginEdit,
     commitEdit,
     cancelEdit,
+    follow: editingFollow,
     leaveSheet,
     pointMouseDown,
     pointMouseEnter,
@@ -524,7 +620,8 @@ export const SpreadsheetFileEditor = ({
     grid,
     focus: sel.focus,
     selectCell,
-    setCellOn,
+    setInputsOn,
+    formatAt,
     showSheet: setRequestedSheetId,
     scrollCellIntoView,
     focusGrid,
@@ -595,8 +692,8 @@ export const SpreadsheetFileEditor = ({
     cells,
     focus: sel.focus,
     selectCell,
-    setCell,
-    bulkUpdate,
+    sheetId: activeSheetId,
+    setInputsOn,
   });
   const { setOpen: setFindOpen } = find;
   const closeFind = useCallback(() => {
@@ -710,22 +807,90 @@ export const SpreadsheetFileEditor = ({
     useSpreadsheetStructure({
       readOnly,
       doc: docForData,
-      sheets,
-      cellsBySheet,
       activeSheet,
       cells,
-      dimensions,
       formatting,
-      replaceAll,
-      bulkUpdate,
-      bulkUpdateOn,
       grid,
       setSel,
       dropClip,
     });
 
+  // The cursor, an open edit, a pending cut and a fill drag point at cells,
+  // not positions: when lines are added, moved or deleted — here or by a
+  // collaborator — each moves with its cells, before anything is drawn.
+  const followedViewsRef = useRef(views);
+  const followEdit = editingFollow;
+  const followClip = clipboard.follow;
+  const followFill = fill.follow;
+  useLayoutEffect(() => {
+    const before = followedViewsRef.current;
+    followedViewsRef.current = views;
+    const moverFor = (sheetId: SheetId): LineMover | null => {
+      const was = before.get(sheetId);
+      const now = views.get(sheetId);
+      if (!was || !now || (was.rowAxis === now.rowAxis && was.colAxis === now.colAxis)) {
+        return null;
+      }
+      return {
+        to: (pos) => ({
+          row: followLine(was.rowAxis, now.rowAxis, pos.row),
+          col: followLine(was.colAxis, now.colAxis, pos.col),
+        }),
+        exactly: (pos) => {
+          const row = now.rowAxis.positionOf(was.rowAxis.idAt(pos.row));
+          const col = now.colAxis.positionOf(was.colAxis.idAt(pos.col));
+          return row === null || col === null ? null : { row, col };
+        },
+      };
+    };
+    const here = activeSheetId ? moverFor(activeSheetId) : null;
+    if (here) {
+      setSel((p) => {
+        const anchor = here.to(p.anchor);
+        const focus = here.to(p.focus);
+        const same =
+          anchor.row === p.anchor.row &&
+          anchor.col === p.anchor.col &&
+          focus.row === p.focus.row &&
+          focus.col === p.focus.col;
+        return same ? p : { ...p, anchor, focus };
+      });
+      followFill(here.to);
+    }
+    followEdit(moverFor);
+    followClip(moverFor);
+  }, [views, activeSheetId, setSel, followEdit, followClip, followFill]);
+
   const totalGridWidth = colVirtualizer.getTotalSize();
   const totalGridHeight = rowVirtualizer.getTotalSize();
+
+  // A merged block whose top-left cell lies outside the lines drawn still
+  // shows the part of it that is in view, drawn from that cell: in the body,
+  // and in the frozen rows or columns, whose own lines are always drawn.
+  const rowStart = (row: number) => rowVirtualizer.measurementsCache[row]?.start ?? 0;
+  const colStart = (col: number) => colVirtualizer.measurementsCache[col]?.start ?? 0;
+  const offView = (where: "body" | "rows" | "cols"): CellRange[] => {
+    const reaches = (lines: typeof visibleRows, from: number, to: number) =>
+      lines.length > 0 && to >= lines[0].index && from <= lines[lines.length - 1].index;
+    const drawn = (lines: typeof visibleRows, at: number) =>
+      lines.some((line) => line.index === at);
+    return grid.blocks.filter((block) => {
+      const inFrozenRows = block.r1 < frozenRows;
+      const inFrozenCols = block.c1 < frozenCols;
+      const rows =
+        where === "rows" ? inFrozenRows : !inFrozenRows && reaches(visibleRows, block.r1, block.r2);
+      const cols =
+        where === "cols" ? inFrozenCols : !inFrozenCols && reaches(visibleCols, block.c1, block.c2);
+      const anchorOff =
+        (where !== "rows" && !drawn(visibleRows, block.r1)) ||
+        (where !== "cols" && !drawn(visibleCols, block.c1));
+      return rows && cols && anchorOff;
+    });
+  };
+
+  // The cell a cell's menu was opened on, which it acts on: inside a
+  // selection, right-clicking leaves the selection's focus where it was.
+  const menuCell = useRef<{ row: number; col: number } | null>(null);
 
   // The cells' event handlers, rebuilt every render so they read current
   // state. Cells call them through ``cellHandlers``, whose identity never
@@ -747,6 +912,13 @@ export const SpreadsheetFileEditor = ({
       if (selectingRef.current === "range") selectCell(r, c, true);
     },
     doubleClick: (r, c) => beginEdit(r, c),
+    // Right-click doesn't go through mousedown, so the cell a menu acts on is
+    // chosen here, unless it is inside the selection already.
+    contextMenu: (r, c) => {
+      menuCell.current = { row: r, col: c };
+      focusGrid();
+      if (!isInSel(r, c)) selectCell(r, c);
+    },
     toggleBoolean: (r, c) => {
       const value = cells.get(keyOf(r, c));
       if (readOnly || typeof value !== "boolean") return;
@@ -765,6 +937,7 @@ export const SpreadsheetFileEditor = ({
       mouseDown: (r, c, e) => cellHandlersRef.current?.mouseDown(r, c, e),
       mouseEnter: (r, c, e) => cellHandlersRef.current?.mouseEnter(r, c, e),
       doubleClick: (r, c) => cellHandlersRef.current?.doubleClick(r, c),
+      contextMenu: (r, c) => cellHandlersRef.current?.contextMenu(r, c),
       toggleBoolean: (r, c) => cellHandlersRef.current?.toggleBoolean(r, c),
       draftChange: (text) => cellHandlersRef.current?.draftChange(text),
       editingKeyDown: (e) => cellHandlersRef.current?.editingKeyDown(e),
@@ -780,6 +953,16 @@ export const SpreadsheetFileEditor = ({
   const fillPreview = fill.preview;
   const renderCell = useCallback(
     (r: number, c: number, left: number, top: number) => {
+      // A merged block is drawn once, from its top-left cell, over the cells
+      // it covers.
+      const block = grid.blockAt(r, c);
+      if (block && (block.r1 !== r || block.c1 !== c)) return null;
+      let width = colWidth(c);
+      let height = rowHeight(r);
+      if (block) {
+        for (let i = block.c1 + 1; i <= block.c2; i++) width += isColHidden(i) ? 0 : colWidth(i);
+        for (let i = block.r1 + 1; i <= block.r2; i++) height += isRowHidden(i) ? 0 : rowHeight(i);
+      }
       const isActive = sel.focus.row === r && sel.focus.col === c;
       const isEditing =
         editing?.sheetId === activeSheetId && editing?.row === r && editing?.col === c;
@@ -798,7 +981,9 @@ export const SpreadsheetFileEditor = ({
           ? error
           : resolved == null
             ? ""
-            : formatCellValue(resolved, numberFormat);
+            : evaluated
+              ? formatCellValue(resolved, numberFormat)
+              : formatStoredValue(resolved, numberFormat);
       const isBoolean = typeof value === "boolean" && !numberFormat;
       const peer = peerSelectionsByCell.get(keyOf(r, c));
       const inCut =
@@ -807,6 +992,9 @@ export const SpreadsheetFileEditor = ({
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";
+      // What changed in it, tinted in the colour of whoever changed it.
+      const tint = activeSheetId ? marks?.[activeSheetId]?.[keyOf(r, c)] : undefined;
+      if (tint) cellCss.backgroundColor = tint;
       // The fill handle sits on the bottom-right corner of a cell-range
       // selection; the preview tint covers the live drag extent.
       const isFillCorner =
@@ -821,8 +1009,8 @@ export const SpreadsheetFileEditor = ({
           col={c}
           left={left}
           top={top}
-          width={colWidth(c)}
-          height={rowHeight(r)}
+          width={width}
+          height={height}
           cellCss={cellCss}
           isActive={isActive}
           inSelection={isInSel(r, c)}
@@ -843,6 +1031,7 @@ export const SpreadsheetFileEditor = ({
     },
     [
       cells,
+      activeView,
       evaluator,
       formatting,
       sel.focus,
@@ -862,15 +1051,24 @@ export const SpreadsheetFileEditor = ({
       colWidth,
       rowHeight,
       cellHandlers,
+      marks,
+      grid,
+      isColHidden,
+      isRowHidden,
     ]
   );
 
   // The formula bar shows the focus cell's raw value (its formula/value as
   // stored, not the computed result) until an edit puts the draft there.
+  // A date shows as the date, the way it is edited.
   const formulaBarValue = useMemo(() => {
-    const raw = cells.get(keyOf(sel.focus.row, sel.focus.col));
-    return raw == null ? "" : String(raw);
-  }, [cells, sel.focus.row, sel.focus.col]);
+    const { row, col } = sel.focus;
+    const raw = cells.get(keyOf(row, col));
+    if (raw == null) return "";
+    const date =
+      typeof raw === "number" && resolveCellFormat(row, col, formatting)?.type === "date";
+    return date ? formatCellValue(raw, { type: "date", pattern: "iso" }) : String(raw);
+  }, [cells, sel.focus, formatting]);
 
   // --- sheet tabs ---------------------------------------------------------
 
@@ -1062,6 +1260,7 @@ export const SpreadsheetFileEditor = ({
           onRedo={history.redo}
           canUndo={history.canUndo}
           canRedo={history.canRedo}
+          onMerge={mergeSelection}
         />
       </div>
 
@@ -1097,175 +1296,214 @@ export const SpreadsheetFileEditor = ({
         />
       )}
 
-      {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
-      <div
-        ref={containerRef}
-        role="grid"
-        tabIndex={0}
-        aria-label={fileTitle}
-        aria-rowcount={dimensions.rows}
-        aria-colcount={dimensions.cols}
-        onKeyDown={handleKeyDown}
-        // An edit's input handles its own clipboard.
-        onPaste={editing ? undefined : clipboard.paste}
-        onCopy={editing ? undefined : clipboard.copy}
-        className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
+      <CellMenu
+        onCellHistory={
+          onCellHistory && activeSheetId && activeView
+            ? () => {
+                const { row, col } = menuCell.current ?? sel.focus;
+                // The cell's history is its own, wherever its row and column
+                // have moved; a formula it held reads as the sheet reads now.
+                const formulas = workbookFormulas(docForData)(activeSheetId);
+                onCellHistory({
+                  sheet: activeSheetId,
+                  cell: `${activeView.rowAxis.idAt(row)}:${activeView.colAxis.idAt(col)}`,
+                  label: `${colIndexToLetter(col)}${row + 1}`,
+                  show: (value) =>
+                    String(typeof value === "string" ? showFormula(value, formulas) : value),
+                });
+              }
+            : undefined
+        }
       >
+        {/* biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics */}
         <div
-          style={{
-            width: ROW_HEADER_WIDTH + totalGridWidth,
-            height: COL_HEADER_HEIGHT + totalGridHeight,
-            position: "relative",
-          }}
+          ref={containerRef}
+          role="grid"
+          tabIndex={0}
+          aria-label={fileTitle}
+          aria-rowcount={dimensions.rows}
+          aria-colcount={dimensions.cols}
+          onKeyDown={handleKeyDown}
+          // An edit's input handles its own clipboard.
+          onPaste={editing ? undefined : clipboard.paste}
+          onCopy={editing ? undefined : clipboard.copy}
+          className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
         >
-          {/* Column-header strip — sticky top keeps letters glued while
-              scrolling vertically. */}
           <div
-            className="sticky top-0 z-20 bg-muted"
             style={{
-              left: 0,
-              height: COL_HEADER_HEIGHT,
               width: ROW_HEADER_WIDTH + totalGridWidth,
+              height: COL_HEADER_HEIGHT + totalGridHeight,
+              position: "relative",
             }}
           >
+            {/* Column-header strip — sticky top keeps letters glued while
+                scrolling vertically. */}
             <div
-              className="sticky top-0 left-0 z-30 border-border border-r border-b bg-muted"
-              style={{ width: ROW_HEADER_WIDTH, height: COL_HEADER_HEIGHT }}
-            />
-            {visibleCols.map((col) => (
-              <LineHeader
-                key={`colh-${col.index}`}
-                axis="col"
-                index={col.index}
-                start={col.start}
-                size={col.size}
-                active={headerActive("col", col.index)}
-                readOnly={readOnly}
-                band={lineBand("col", col.index)}
-                canUnhide={hasHidden("col")}
-                actions={headerActions}
-              />
-            ))}
-          </div>
-
-          {/* Frozen panes use CSS ``position: sticky`` (compositor-driven)
-              instead of per-frame JS repositioning, so they no longer lag a
-              render behind the scroll. Each band is a zero-size sticky
-              positioning context placed in flow right after the column header
-              (natural top = COL_HEADER_HEIGHT, so it pins there); an opaque
-              backing rect masks the body cells scrolling underneath. Only the
-              axis that should stay frozen gets a sticky inset — the other axis
-              has no inset and scrolls naturally with the body. */}
-
-          {/* Frozen rows band — pinned vertically (sticky top), scrolls
-              horizontally with the body. */}
-          {frozenRows > 0 && (
-            <div
-              className="sticky"
-              style={{ top: COL_HEADER_HEIGHT, width: 0, height: 0, zIndex: 6 }}
-            >
-              <div
-                className="absolute bg-background"
-                style={{
-                  left: ROW_HEADER_WIDTH,
-                  top: 0,
-                  width: totalGridWidth,
-                  height: frozenBandHeight,
-                }}
-              />
-              {visibleCols.map((col) =>
-                col.index < frozenCols
-                  ? null
-                  : Array.from({ length: frozenRows }, (_, r) =>
-                      isRowHidden(r)
-                        ? null
-                        : renderCell(r, col.index, ROW_HEADER_WIDTH + col.start, prefixRow[r])
-                    )
-              )}
-            </div>
-          )}
-
-          {/* Frozen cols band — pinned horizontally (sticky left), scrolls
-              vertically with the body. */}
-          {frozenCols > 0 && (
-            <div
-              className="sticky"
-              style={{ left: ROW_HEADER_WIDTH, width: 0, height: 0, zIndex: 5 }}
-            >
-              <div
-                className="absolute bg-background"
-                style={{ left: 0, top: 0, width: frozenBandWidth, height: totalGridHeight }}
-              />
-              {visibleRows.map((row) =>
-                row.index < frozenRows
-                  ? null
-                  : Array.from({ length: frozenCols }, (_, c) =>
-                      isColHidden(c) ? null : renderCell(row.index, c, prefixCol[c], row.start)
-                    )
-              )}
-            </div>
-          )}
-
-          {/* Frozen corner — pinned on both axes. */}
-          {frozenRows > 0 && frozenCols > 0 && (
-            <div
-              className="sticky"
+              className="sticky top-0 z-20 bg-muted"
               style={{
-                top: COL_HEADER_HEIGHT,
-                left: ROW_HEADER_WIDTH,
-                width: 0,
-                height: 0,
-                zIndex: 7,
+                left: 0,
+                height: COL_HEADER_HEIGHT,
+                width: ROW_HEADER_WIDTH + totalGridWidth,
               }}
             >
               <div
-                className="absolute bg-background"
-                style={{ left: 0, top: 0, width: frozenBandWidth, height: frozenBandHeight }}
+                className="sticky top-0 left-0 z-30 border-border border-r border-b bg-muted"
+                style={{ width: ROW_HEADER_WIDTH, height: COL_HEADER_HEIGHT }}
               />
-              {Array.from({ length: frozenRows }, (_, r) =>
-                Array.from({ length: frozenCols }, (_, c) =>
-                  renderCell(r, c, prefixCol[c], prefixRow[r])
-                )
-              )}
+              {visibleCols.map((col) => (
+                <LineHeader
+                  key={`colh-${col.index}`}
+                  axis="col"
+                  index={col.index}
+                  start={col.start}
+                  size={col.size}
+                  active={headerActive("col", col.index)}
+                  readOnly={readOnly}
+                  band={lineBand("col", col.index)}
+                  canUnhide={hasHidden("col")}
+                  actions={headerActions}
+                />
+              ))}
             </div>
-          )}
 
-          {/* Row-header strip — sticky left keeps numbers glued while
-              scrolling horizontally. */}
-          <div
-            className="sticky left-0 z-10 bg-muted"
-            style={{ width: ROW_HEADER_WIDTH, height: totalGridHeight }}
-          >
-            {visibleRows.map((row) => (
-              <LineHeader
-                key={`rowh-${row.index}`}
-                axis="row"
-                index={row.index}
-                start={row.start}
-                size={row.size}
-                active={headerActive("row", row.index)}
-                readOnly={readOnly}
-                band={lineBand("row", row.index)}
-                canUnhide={hasHidden("row")}
-                actions={headerActions}
-              />
-            ))}
+            {/* Frozen panes use CSS ``position: sticky`` (compositor-driven)
+                instead of per-frame JS repositioning, so they no longer lag a
+                render behind the scroll. Each band is a zero-size sticky
+                positioning context placed in flow right after the column header
+                (natural top = COL_HEADER_HEIGHT, so it pins there); an opaque
+                backing rect masks the body cells scrolling underneath. Only the
+                axis that should stay frozen gets a sticky inset — the other axis
+                has no inset and scrolls naturally with the body. */}
+
+            {/* Frozen rows band — pinned vertically (sticky top), scrolls
+                horizontally with the body. */}
+            {frozenRows > 0 && (
+              <div
+                className="sticky"
+                style={{ top: COL_HEADER_HEIGHT, width: 0, height: 0, zIndex: 6 }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{
+                    left: ROW_HEADER_WIDTH,
+                    top: 0,
+                    width: totalGridWidth,
+                    height: frozenBandHeight,
+                  }}
+                />
+                {visibleCols.map((col) =>
+                  col.index < frozenCols
+                    ? null
+                    : Array.from({ length: frozenRows }, (_, r) =>
+                        isRowHidden(r)
+                          ? null
+                          : renderCell(r, col.index, ROW_HEADER_WIDTH + col.start, prefixRow[r])
+                      )
+                )}
+                {offView("rows").map((block) =>
+                  renderCell(
+                    block.r1,
+                    block.c1,
+                    ROW_HEADER_WIDTH + colStart(block.c1),
+                    prefixRow[block.r1]
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Frozen cols band — pinned horizontally (sticky left), scrolls
+                vertically with the body. */}
+            {frozenCols > 0 && (
+              <div
+                className="sticky"
+                style={{ left: ROW_HEADER_WIDTH, width: 0, height: 0, zIndex: 5 }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{ left: 0, top: 0, width: frozenBandWidth, height: totalGridHeight }}
+                />
+                {visibleRows.map((row) =>
+                  row.index < frozenRows
+                    ? null
+                    : Array.from({ length: frozenCols }, (_, c) =>
+                        isColHidden(c) ? null : renderCell(row.index, c, prefixCol[c], row.start)
+                      )
+                )}
+                {offView("cols").map((block) =>
+                  renderCell(block.r1, block.c1, prefixCol[block.c1], rowStart(block.r1))
+                )}
+              </div>
+            )}
+
+            {/* Frozen corner — pinned on both axes. */}
+            {frozenRows > 0 && frozenCols > 0 && (
+              <div
+                className="sticky"
+                style={{
+                  top: COL_HEADER_HEIGHT,
+                  left: ROW_HEADER_WIDTH,
+                  width: 0,
+                  height: 0,
+                  zIndex: 7,
+                }}
+              >
+                <div
+                  className="absolute bg-background"
+                  style={{ left: 0, top: 0, width: frozenBandWidth, height: frozenBandHeight }}
+                />
+                {Array.from({ length: frozenRows }, (_, r) =>
+                  Array.from({ length: frozenCols }, (_, c) =>
+                    renderCell(r, c, prefixCol[c], prefixRow[r])
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Row-header strip — sticky left keeps numbers glued while
+                scrolling horizontally. */}
+            <div
+              className="sticky left-0 z-10 bg-muted"
+              style={{ width: ROW_HEADER_WIDTH, height: totalGridHeight }}
+            >
+              {visibleRows.map((row) => (
+                <LineHeader
+                  key={`rowh-${row.index}`}
+                  axis="row"
+                  index={row.index}
+                  start={row.start}
+                  size={row.size}
+                  active={headerActive("row", row.index)}
+                  readOnly={readOnly}
+                  band={lineBand("row", row.index)}
+                  canUnhide={hasHidden("row")}
+                  actions={headerActions}
+                />
+              ))}
+            </div>
+
+            {/* Body cells (excludes anything covered by a frozen band). */}
+            {visibleRows.map((row) =>
+              visibleCols.map((col) => {
+                if (row.index < frozenRows || col.index < frozenCols) return null;
+                return renderCell(
+                  row.index,
+                  col.index,
+                  ROW_HEADER_WIDTH + col.start,
+                  COL_HEADER_HEIGHT + row.start
+                );
+              })
+            )}
+            {offView("body").map((block) =>
+              renderCell(
+                block.r1,
+                block.c1,
+                ROW_HEADER_WIDTH + colStart(block.c1),
+                COL_HEADER_HEIGHT + rowStart(block.r1)
+              )
+            )}
           </div>
-
-          {/* Body cells (excludes anything covered by a frozen band). */}
-          {visibleRows.map((row) =>
-            visibleCols.map((col) => {
-              if (row.index < frozenRows || col.index < frozenCols) return null;
-              return renderCell(
-                row.index,
-                col.index,
-                ROW_HEADER_WIDTH + col.start,
-                COL_HEADER_HEIGHT + row.start
-              );
-            })
-          )}
         </div>
-      </div>
+      </CellMenu>
 
       <SpreadsheetSheetTabs
         sheets={sheets}

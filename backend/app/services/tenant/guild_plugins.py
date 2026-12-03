@@ -25,9 +25,8 @@ configuration, which lives on the install row, in its secret values
 **Artifacts are what the install owns.** An install may produce more than
 one thing; what it produced is every guild-level row whose owner grant names
 it, read as `[{"type": …, "id": …}]`, and removal walks that through
-:data:`ARTIFACT_HANDLERS`. Every tool a plug-in may mount has a handler — asserted
-by a test rather than left to be noticed the day an uninstall quietly leaves a
-row behind.
+:data:`ARTIFACT_HANDLERS`, which is derived from the tool records, so every tool
+a plug-in may mount has a handler.
 """
 
 from __future__ import annotations
@@ -39,22 +38,23 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
-from app.core.messages import GuildPluginMessages
+from app.core.errors import CodedError
+from app.core.messages import GuildMessages, GuildPluginMessages
 from app.core.plugin_scopes import ordered_scopes, plugin_scope, plugin_scope_target
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.db.session import routed_guild_id
+from app.models.platform.guild import community_surface
 from app.models.platform.marketplace import MarketplaceListing
-from app.models.tenant._mixins import ActorKind
-from app.models.tenant.calendar import Calendar
-from app.models.tenant.contact import Contact
+from app.models.tenant._mixins import ActorKind, tool_models
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.initiative import Initiative
@@ -107,8 +107,10 @@ __all__ = [
     "has_initiative_surfaces",
     "holds_permission",
     "initiative_surface_ids",
+    "install_listing",
     "install_plugin",
     "install_public_id",
+    "installable_listing",
     "installed_plugin_ids",
     "is_placed",
     "item_openability",
@@ -120,7 +122,10 @@ __all__ = [
     "placements_by_install",
     "plugin_artifacts",
     "plugin_callers",
+    "provision_tool",
     "record_config_change",
+    "require_grantable",
+    "require_installable_kind",
     "set_granted_scopes",
     "set_placed_initiatives",
     "set_plugin_callers",
@@ -151,33 +156,40 @@ class ArtifactHandler:
     create: Callable[..., Awaitable[None]] | None = None
 
 
-async def _create_calendar(
-    session: AsyncSession, *, plugin: GuildPlugin, name: str, guild_id: int
-) -> None:
-    calendar = Calendar(
-        # No initiative: this belongs to the guild. Its grants decide who reads
-        # and writes what it holds, exactly as for an initiative calendar.
-        initiative_id=None,
-        created_by=plugin.created_by,
-        created_by_kind=plugin.created_by_kind,
-        name=name,
-    )
-    session.add(calendar)
-    await session.flush()
-    # Shared with the guild from the start — a plug-in nobody can see is not
-    # useful, and narrowing it afterwards is one edit to its sharing.
-    await ownership_service.give_to_install(
-        session,
-        Tool.calendar,
-        calendar,
-        install_id=plugin.id,
-        guild_id=guild_id,
-        grants=initiative_readable(),
-    )
+def _first_row(tool: Tool) -> Callable[..., Awaitable[None]]:
+    """Making the first of ``tool``'s community rows, named after the install
+    (``CommunityRows.made_on_install``)."""
+
+    async def create(
+        session: AsyncSession, *, plugin: GuildPlugin, name: str, guild_id: int
+    ) -> None:
+        model: Any = tool_models()[tool.plural]
+        row = model(
+            # No initiative: this belongs to the guild. Its grants decide who
+            # reads and writes what it holds, exactly as for an initiative's.
+            initiative_id=None,
+            created_by=plugin.created_by,
+            created_by_kind=plugin.created_by_kind,
+            name=name,
+        )
+        session.add(row)
+        await session.flush()
+        # Shared with the guild from the start — a plug-in nobody can see is
+        # not useful, and narrowing it afterwards is one edit to its sharing.
+        await ownership_service.give_to_install(
+            session,
+            tool,
+            row,
+            install_id=plugin.id,
+            guild_id=guild_id,
+            grants=initiative_readable(),
+        )
+
+    return create
 
 
-def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
-    """Removal that sends one of ``model``'s rows to the trash."""
+def _trash(tool: Tool) -> Callable[..., Awaitable[None]]:
+    """Removal that sends one of ``tool``'s rows to the trash."""
 
     async def remove(
         session: AsyncSession,
@@ -186,6 +198,7 @@ def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
         deleted_by_user_id: int | None,
         retention_days: int | None,
     ) -> None:
+        model: Any = tool_models()[tool.plural]
         row = (await session.exec(select(model).where(model.id == artifact_id))).first()
         if row is None:
             return
@@ -199,15 +212,16 @@ def _trash(model: type[Calendar | Contact]) -> Callable[..., Awaitable[None]]:
     return remove
 
 
-#: One entry per tool a plug-in may mount at guild scope, keyed by the artifact
-#: type (which is the tool's own name). ``guild_plugins_test`` asserts this covers
-#: every entry in ``MOUNTABLE_TOOLS``, so a tool added to the manifest
-#: vocabulary cannot ship without a way to unmake what it created.
+#: One entry per tool a plug-in may mount at guild scope — every tool whose rows
+#: may belong to the whole community (``ToolSpec.community_rows``) — keyed by
+#: the artifact type, which is the tool's own name.
 ARTIFACT_HANDLERS: dict[str, ArtifactHandler] = {
-    Tool.calendar.value: ArtifactHandler(
-        create=_create_calendar, remove=_trash(Calendar)
-    ),
-    Tool.contact.value: ArtifactHandler(remove=_trash(Contact)),
+    tool.value: ArtifactHandler(
+        remove=_trash(tool),
+        create=_first_row(tool) if rows.made_on_install else None,
+    )
+    for tool in Tool
+    if (rows := tool.spec.community_rows) is not None
 }
 
 
@@ -345,6 +359,23 @@ async def find_mounting_plugin(
     return None
 
 
+async def community_holder(
+    session: AsyncSession, guild_context: GuildContext, tool: Tool | ToolRecord
+) -> GuildPlugin:
+    """The install a new community row of ``tool`` goes into, once the person
+    asking may put one there: they hold the tool's community surface, and the
+    community has the plug-in that mounts the tool."""
+    if not guild_context.holds_surface(community_surface(tool)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+        )
+    plugin = await find_mounting_plugin(session, tool=tool.value)
+    if plugin is None:
+        raise tool.community_plugin_required()
+    return plugin
+
+
 async def create_plugin_artifacts(
     session: AsyncSession, plugin: GuildPlugin, *, guild_id: int
 ) -> None:
@@ -477,6 +508,229 @@ async def install_plugin(
         )
     plugin_entitlements.after_install(session, guild_id, listing_uid)
     return plugin
+
+
+def require_installable_kind(definition: dict) -> None:
+    """Two separate refusals, because they are two different mistakes.
+
+    A listing that is not a plug-in at all is one answer; a plug-in of a *kind*
+    this build cannot mount is another. Every kind the vocabulary declares is
+    mountable today, so the second refusal is the guard for a kind added ahead
+    of the machinery that serves it — reaching the installer with one would
+    answer a clear refusal with a 500.
+    """
+    from app.services.marketplace.definitions import (
+        GUILD_INSTALLABLE_PLUGIN_KINDS,
+        PLUGIN_KINDS,
+    )
+
+    plugin_kind = definition.get("plugin_kind")
+    if plugin_kind not in PLUGIN_KINDS:
+        raise CodedError(GuildPluginMessages.NOT_A_PLUGIN, 409)
+    if plugin_kind not in GUILD_INSTALLABLE_PLUGIN_KINDS:
+        raise CodedError(GuildPluginMessages.KIND_NOT_INSTALLABLE, 409)
+
+
+async def require_grantable(
+    session: AsyncSession, granted: set[str], definition: dict, listing_uid: str
+) -> None:
+    """Refuse a grant the manifest does not request, the ceiling does not allow,
+    or that uses a plug-in the community does not have. ``listing_uid`` is the
+    listing the definition is a version of, which names a declarative plug-in's
+    registration.
+
+    The one check every write of a grant makes: setting the scopes, installing
+    with them, and consenting to a version's new ones.
+    """
+    if not granted <= set(requested_scopes(definition)):
+        raise CodedError(GuildPluginMessages.SCOPE_NOT_REQUESTED, 422)
+    registration = await registration_lookup.registration_for_definition(
+        definition, listing_uid=listing_uid
+    )
+    ceiling = set(registration.scope_ceiling) if registration is not None else set()
+    if not granted <= ceiling:
+        raise CodedError(GuildPluginMessages.SCOPE_ABOVE_CEILING, 422)
+    installed = await installed_plugin_ids(session)
+    if any(
+        (target := plugin_scope_target(scope)) is not None and target not in installed
+        for scope in granted
+    ):
+        raise CodedError(GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED, 422)
+
+
+async def installable_listing(
+    session: AsyncSession, listing_uid: str, *, guild_id: int
+) -> tuple[MarketplaceListing, Any]:
+    """The listing a community would install as a plug-in, and the version it
+    would pin, or the refusal: one its marketplace does not offer
+    (:func:`~app.services.marketplace.installs.resolve_listing_install`), one
+    its plan does not entitle it to, or a kind this build cannot mount."""
+    from app.services.marketplace.installs import resolve_listing_install
+
+    listing, version = await resolve_listing_install(
+        session, listing_uid, kind="plugin"
+    )
+    if await plugin_entitlements.entitlement_blocks(guild_id, listing.uid, session):
+        raise CodedError(GuildPluginMessages.ENTITLEMENT_REQUIRED, 409)
+    require_installable_kind(version.definition)
+    return listing, version
+
+
+async def install_listing(
+    session: AsyncSession,
+    listing_uid: str,
+    *,
+    guild_id: int,
+    actor_user_id: int,
+    name: str | None = None,
+    granted_scopes: Collection[str] = (),
+    allowed_callers: Collection[int] | None = (),
+    placements: Collection[int] | str | None = None,
+) -> GuildPlugin:
+    """Install a listing as the community's plug-in, on a session routed as
+    its seat writing: what the marketplace's install button does. Committed.
+
+    The listing is resolved and held to the community's plan
+    (:func:`installable_listing`); everything stored comes from the catalog
+    row and from what the install creates here. One install per listing: a
+    tool plug-in the community uninstalled is still here until its window
+    ends, and installing it again calls the deletion off; any other install of
+    the listing is refused. ``granted_scopes`` (checked as
+    :func:`require_grantable` checks them), ``allowed_callers`` and
+    ``placements`` (``"all"`` is every initiative that exists now) land with
+    the install in one transaction. A tool plug-in's tables are made once it
+    has committed (:func:`provision_tool`).
+
+    Raises :class:`~app.core.errors.CodedError` for anything refused, before
+    the install exists.
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services.marketplace.installs import count_install
+    from app.services.tenant import plugin_schedules
+
+    listing, version = await installable_listing(
+        session, listing_uid, guild_id=guild_id
+    )
+    existing = (
+        await session.exec(
+            select(GuildPlugin).where(GuildPlugin.listing_uid == listing.uid)
+        )
+    ).first()
+    if existing is not None:
+        if is_tool_plugin(existing.definition):
+            await lock_install(session, int(existing.id or 0))
+            if await plugin_installs.reinstall_tool(
+                guild_id, existing, actor_user_id=actor_user_id
+            ):
+                await session.commit()
+                return existing
+        raise CodedError(GuildPluginMessages.ALREADY_INSTALLED, 409)
+
+    definition = dict(version.definition)
+    granted = set(granted_scopes)
+    await require_grantable(session, granted, definition, listing.uid)
+    try:
+        plugin = await install_plugin(
+            session,
+            listing_uid=listing.uid,
+            listing_version=version.version,
+            definition=definition,
+            guild_id=guild_id,
+            name=(name or definition.get("default_name") or listing.name).strip(),
+            actor_user_id=actor_user_id,
+            granted_scopes=sorted(granted),
+            allowed_callers=allowed_callers,
+        )
+        if placements:
+            await set_placed_initiatives(
+                session,
+                plugin,
+                None
+                if placements == "all"
+                else {int(initiative_id) for initiative_id in placements},
+            )
+        await session.commit()
+    except ErasePendingError as exc:
+        await session.rollback()
+        raise CodedError(GuildPluginMessages.ERASE_PENDING, 409) from exc
+    except PlacementError as exc:
+        await session.rollback()
+        raise CodedError(GuildPluginMessages.PLACEMENT_INVALID, 422) from exc
+    except IntegrityError as exc:
+        # The look-up above and this insert are not one atomic step, so two
+        # installs arriving together both get past it. The unique constraint
+        # is what actually holds — at the flush inside the install or at the
+        # commit — and this turns losing that race into the same answer the
+        # look-up gives.
+        await session.rollback()
+        raise CodedError(GuildPluginMessages.ALREADY_INSTALLED, 409) from exc
+    if is_tool_plugin(definition):
+        # The install holds no lock the provisioning waits on once it has
+        # committed, so its tables are made now, before anything reads it.
+        await provision_tool(session, plugin)
+    await session.refresh(plugin)
+    await assign_settings(session, plugin, guild_id=guild_id)
+    await plugin_schedules.reconcile(guild_id, int(plugin.id or 0), plugin.definition)
+    await count_install(guild_id, listing.id)
+    return plugin
+
+
+async def provision_tool(
+    session: AsyncSession,
+    plugin: GuildPlugin,
+    *,
+    previous: tuple[str, dict[str, Any]] | None = None,
+    drop: str = "",
+) -> None:
+    """Make a tool plug-in's tables as its version declares them and render
+    its community's rules, once the install or its new version has
+    committed, then switch its tool on in every initiative: rows its
+    community's rules admit once they are rendered with it. Until then a new
+    install's tool is off everywhere, and after, it is there only where the
+    install is placed. ``drop`` is what a new major version
+    stops declaring, which the seat confirmed
+    (:func:`~app.db.plugin_tools.drop_ddl`). Where any of it fails, the
+    install is taken back, and the community rendered again, so no install
+    stands without the tables its version declares. A new version is put
+    back on ``previous`` (its version and definition) only where its tables
+    were not brought up to it: once they were, a field it dropped is gone,
+    so it stays."""
+    from app.db.schema_provisioning import provision_community_tools
+    from app.services.marketplace.tool_plugins import tool_kinds
+    from app.services.tenant import initiative_tools
+
+    guild_id, plugin_id, uid = routed_guild_id(session), plugin.id, plugin.listing_uid
+    kinds = tool_kinds(plugin.definition, listing_uid=uid)
+    provisioned = False
+    try:
+        tools = await provision_community_tools(guild_id, drop=drop)
+        provisioned = True
+        await initiative_tools.write_installed_tools(session, tools)
+        await session.commit()
+    except Exception as exc:
+        if provisioned and previous is not None:
+            logger.exception(
+                "tool plug-in %s: rows for its new version in guild %s",
+                plugin_id,
+                guild_id,
+            )
+            await session.rollback()
+            return
+        logger.exception("tool plug-in %s: provisioning guild %s", plugin_id, guild_id)
+        await session.rollback()
+        if previous is None:
+            # Another request may have written rules for it once it was rendered.
+            await initiative_tools.forget_tool(session, kinds)
+            await session.exec(delete(GuildPlugin).where(GuildPlugin.id == plugin_id))
+        else:
+            plugin.listing_version, plugin.definition = previous
+            session.add(plugin)
+        await session.commit()
+        await provision_community_tools(
+            guild_id, uninstalled=uid if previous is None else None
+        )
+        raise CodedError(GuildPluginMessages.TOOL_NOT_PROVISIONED, 500) from exc
 
 
 async def uninstall_plugin(

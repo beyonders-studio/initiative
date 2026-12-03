@@ -21,7 +21,14 @@ A request is one of:
 - ``{"op": "sheet", "content": <spreadsheet content>, "range": <A1 range or
   null>}``, answered ``{"columns", "rows", "sheets"}``: the range as a
   dashboard statement reads it, or ``{"refused", "sheets"}`` naming what the
-  range got wrong.
+  range got wrong;
+- ``{"op": "sheet_values", "content": <spreadsheet content>, "only": <sheet
+  index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
+  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key.
+
+``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
+a spreadsheet: its Yjs state and its saved content (``render`` answers
+``{"content": null}`` for a state holding no workbook).
 
 A request the editor refuses is answered ``{"error"}``; one that runs out of
 heap also carries ``"replace": true``, and the worker exits.
@@ -41,6 +48,22 @@ from py_mini_racer import JSEvalException, JSOOMException, MiniRacer
 def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
     """What one request answers: a state, a document, or an error."""
     try:
+        if request.get("sheet") and request["op"] in ("bootstrap", "apply"):
+            written = engine.call(
+                "serverEditor.sheetWrite",
+                base64.b64decode(request["state"]).hex()
+                if "state" in request
+                else None,
+                json.dumps(request["content"]),
+                request["client"],
+            )
+            key = "update" if "state" in request else "state"
+            return {key: base64.b64encode(bytes.fromhex(written)).decode("ascii")}
+        if request.get("sheet") and request["op"] == "render":
+            rendered = engine.call(
+                "serverEditor.sheetRender", base64.b64decode(request["state"]).hex()
+            )
+            return {"content": json.loads(rendered)}
         if request["op"] == "bootstrap":
             content = request.get("content")
             state = engine.call(
@@ -55,11 +78,15 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                 base64.b64decode(request["state"]).hex(),
                 json.dumps(request["content"]),
                 request["client"],
+                bool(request.get("replaces")),
             )
             return {"update": base64.b64encode(bytes.fromhex(update)).decode("ascii")}
         if request["op"] == "render":
             state = base64.b64decode(request["state"]).hex()
-            return {"content": json.loads(engine.call("serverEditor.render", state))}
+            rendered = engine.call(
+                "serverEditor.render", state, bool(request.get("suggestions"))
+            )
+            return {"content": json.loads(rendered)}
         if request["op"] == "markdown":
             return {
                 "content": json.loads(
@@ -78,6 +105,16 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                     request["range"],
                 )
             )
+        if request["op"] == "sheet_values":
+            return {
+                "sheets": json.loads(
+                    engine.call(
+                        "serverEditor.sheetValues",
+                        json.dumps(request["content"]),
+                        request.get("only"),
+                    )
+                )
+            }
         return {"error": f"no such operation: {request['op']}"}
     except JSOOMException:
         return {"error": "the editor ran out of memory", "replace": True}

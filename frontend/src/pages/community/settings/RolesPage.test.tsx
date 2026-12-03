@@ -71,7 +71,7 @@ describe("RolesPage", () => {
     // Guests are off unless the deployment turns them on.
     expect(screen.queryByText("Guest")).not.toBeInTheDocument();
     const { dialog, offered } = await fillNewRole(user);
-    expect(offered).toHaveLength(6);
+    expect(offered).toHaveLength(8);
     await user.click(within(dialog).getByRole("button", { name: "Add role" }));
 
     await waitFor(() =>
@@ -85,6 +85,8 @@ describe("RolesPage", () => {
             "members",
             "community_calendars",
             "community_contacts",
+            "community_dashboards",
+            "community_forms",
             "usage",
           ],
         },

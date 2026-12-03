@@ -385,6 +385,10 @@ async def _execute(session: AsyncSession, job: DataJob, *, guild_id: int) -> dic
                     fetched=job.source == atlassian_job.SOURCE,
                     anchor=datetime.fromisoformat(anchor) if anchor else None,
                     join=(job.params or {}).get("join"),
+                    restore_community=(job.params or {}).get("restore_community")
+                    is True,
+                    install_plugins=(job.params or {}).get("install_plugins"),
+                    job_id=job.id,
                 )
         return backup_result.model_dump(mode="json")
 

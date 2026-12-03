@@ -122,18 +122,11 @@ async def community_holder(session: AsyncSession, guild_context: ActorContext) -
             )
         holder = guild_context.community_contacts_install
     else:
-        if not guild_context.holds_surface(AdminSurface.community_contacts):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
+        holder = (
+            await guild_plugins_service.community_holder(
+                session, guild_context, Tool.contact
             )
-        plugin = await guild_plugins_service.find_mounting_plugin(
-            session, tool=Tool.contact.value
-        )
-        holder = plugin.id if plugin is not None else None
+        ).id
     if holder is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=ContactMessages.PLUGIN_REQUIRED,
-        )
+        raise Tool.contact.community_plugin_required()
     return holder

@@ -19,8 +19,10 @@ from app.schemas.base import (
     TitleStr,
     reject_null,
 )
+from app.schemas.color import ColorStr
 from app.schemas.platform.user import UserSummary
 from app.schemas.query import PageMeta
+from app.schemas.tenant.form import FormResponseRead
 
 if TYPE_CHECKING:  # pragma: no cover
     from app.core.tool_set import ToolSet
@@ -31,8 +33,6 @@ if TYPE_CHECKING:  # pragma: no cover
         InitiativeRoleModel,
     )
 
-
-HEX_COLOR_PATTERN = r"^#(?:[0-9a-fA-F]{3}){1,2}$"
 
 #: A join request's note is a sentence or two for the managers reading the
 #: queue, not a file — so it is capped well below the 8 KB plain-text
@@ -57,11 +57,12 @@ class InitiativeListScope(str, Enum):
 class InitiativeBase(SanitizedBaseModel):
     name: str
     description: RichMentionStr | None = None
-    color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    color: str | None = None
 
 
 class InitiativeCreate(InitiativeBase):
     name: TitleStr
+    color: ColorStr = None
     #: Each tool's switch, by kind: a built-in tool's, or a tool plug-in's
     #: the community installed. A tool left out starts as its record says
     #: (``ToolSpec.on_by_default``).
@@ -74,7 +75,8 @@ class InitiativeCreate(InitiativeBase):
 class InitiativeUpdate(SanitizedBaseModel):
     name: TitleStr | None = None
     description: RichMentionStr | None = None
-    color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    #: Null or empty takes the color off.
+    color: ColorStr = None
     # Settable by whoever may already update the initiative (managers, guild
     # admins).
     join_policy: InitiativeJoinPolicy | None = None
@@ -83,9 +85,17 @@ class InitiativeUpdate(SanitizedBaseModel):
     auto_join: bool | None = None
     # Settable by whoever may already update the initiative.
     keep_content_in: bool | None = None
+    #: The community form somebody answers to join, or to ask to join; null
+    #: for none. Settable by whoever may already update the initiative, to a
+    #: community form they can open.
+    join_form_id: int | None = None
     #: The tools to switch, by kind; a tool left out stays as it is.
     #: Settable by whoever may already update the initiative.
     tools: dict[str, bool] = Field(default_factory=dict)
+    #: Whether a new one of each tool is pinned to the sidebar as it is made,
+    #: by kind; a tool left out stays as it is. Settable by whoever may
+    #: already update the initiative.
+    auto_pin: dict[str, bool] = Field(default_factory=dict)
 
     _required = reject_null("name", "join_policy", "auto_join", "keep_content_in")
 
@@ -292,6 +302,9 @@ class InitiativeCan(SanitizedBaseModel):
     #: Read who is in it: its members, the community's admin and a grantee,
     #: not a guest given items in it.
     roster: bool = False
+    #: Answer its join requests and read the join form's answers they carry:
+    #: whoever manages it, or a role given the permission.
+    answer_join_requests: bool = False
     #: The tools the caller may open here, by kind: a built-in tool's, or a
     #: tool plug-in's the community installed.
     view: list[str] = Field(default_factory=list)
@@ -321,6 +334,8 @@ class InitiativeRead(InitiativeBase):
     # RLS — it governs how a membership row comes to exist, nothing more.
     join_policy: InitiativeJoinPolicy = InitiativeJoinPolicy.private
     auto_join: bool = False
+    #: The community form somebody answers to join or to ask to join.
+    join_form_id: int | None = None
     #: Nothing in it is exported on its own or copied to another initiative.
     keep_content_in: bool = False
     created_at: datetime
@@ -330,6 +345,9 @@ class InitiativeRead(InitiativeBase):
     #: its switch whether or not its install is placed here; its placement
     #: says where it can be used.
     tools: dict[str, bool] = Field(default_factory=dict)
+    #: Whether a new one of each of the community's tools is pinned to the
+    #: initiative's sidebar as it is made, by kind.
+    auto_pin: dict[str, bool] = Field(default_factory=dict)
     can: InitiativeCan = Field(default_factory=InitiativeCan)
     member_count: int = 0
     #: The caller's role here, when they are a member.
@@ -360,6 +378,8 @@ class InitiativeDirectoryEntry(SanitizedBaseModel):
     # member anyway. It is what lets a guild's admin see, from the list they
     # would pick from, whether arrivals currently land anywhere at all.
     auto_join: bool = False
+    #: The community form somebody answers before joining or asking to join.
+    join_form_id: int | None = None
     member_count: int = 0
     is_member: bool = False
     #: The caller's role here, when they are a member.
@@ -399,6 +419,9 @@ class InitiativeJoinRequestRead(SanitizedBaseModel):
     user: UserSummary
     status: JoinRequestStatus
     message: str | None = None
+    #: Their response to the initiative's join form, when it asks one, with
+    #: its answers: the form it answers may since have changed.
+    response: FormResponseRead | None = None
     created_at: datetime
     resolved_at: datetime | None = None
     resolved_by: int | None = None
@@ -526,6 +549,7 @@ def initiative_can(initiative: Initiative) -> InitiativeCan:
         manage="manage" in held,
         moderate="moderate" in held,
         roster="roster" in held,
+        answer_join_requests="answer_join_requests" in held,
         view=_kinds(initiative.actions, "view"),
         create=_kinds(initiative.actions, "create"),
     )
@@ -540,6 +564,7 @@ def serialize_initiative(
     # Here rather than at the top: the switches read the standing's module,
     # which reads these schemas.
     from app.services.tenant.initiative_tools import switch
+    from app.services.tenant.pins import auto_pins
 
     return InitiativeRead(
         id=initiative.id,
@@ -552,6 +577,7 @@ def serialize_initiative(
             initiative, "join_policy", InitiativeJoinPolicy.private.value
         ),
         auto_join=getattr(initiative, "auto_join", False),
+        join_form_id=initiative.join_form_id,
         keep_content_in=initiative.keep_content_in,
         created_at=initiative.created_at,
         updated_at=initiative.updated_at,
@@ -559,6 +585,7 @@ def serialize_initiative(
         member_count=initiative.member_count,
         role_display_name=initiative.role_display_name,
         tools={t.kind: switch(context, initiative, t) for t in context.tools},
+        auto_pin=auto_pins(initiative, tuple(context.tools)),
     )
 
 

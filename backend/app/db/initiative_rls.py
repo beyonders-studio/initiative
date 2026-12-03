@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from sqlalchemy import ForeignKey, Table
@@ -44,7 +44,9 @@ from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
     INSTALL_METADATA_KIND,
     ITEM_KINDS,
+    KIND_BY_TABLE,
     LAYOUT_INSTANCE_TABLES,
+    OWNED_METADATA_TARGETS,
     PROPERTY_TARGETS,
     Tool,
 )
@@ -53,15 +55,16 @@ from app.db.authorization import (
     IN_POLICY,
     POLICY_SETTINGS_ADMIN,
     STANDING,
-    community_surface,
     in_body,
+    managed_write,
     plugin_narrowed,
     plugin_scope,
     sql_values,
 )
 from app.db.presence import present, present_to_member
-from app.models.platform.guild import AdminSurface
+from app.models.platform.guild import AdminSurface, community_surface
 from app.models.tenant.batched_notice import BatchedNoticeKind
+from app.models.tenant.comment import CommentAudience
 
 #: The legs a policy reads, off this statement's standing.
 _P = IN_POLICY
@@ -728,6 +731,15 @@ def comment_parents(tools: ToolSet) -> dict[str, CommentParent]:
 COMMENT_PARENTS: dict[str, CommentParent] = comment_parents(BUILTIN_TOOLS)
 
 
+def _or(flag: WriteFlag, condition: str) -> WriteFlag:
+    """``flag``, or else ``condition``: asked of every row it holds for."""
+    if flag is True:
+        return True
+    if flag is False:
+        return f"({condition})"
+    return f"({flag} OR {condition})"
+
+
 def _entity_call(kind: str, entity_id: str, write: WriteFlag, share: WriteFlag) -> str:
     return (
         f"{ENTITY_ACCESS_FN}({kind}, {entity_id}, "
@@ -743,12 +755,21 @@ def comments_path(tools: ToolSet) -> InitiativePath:
     task is gated by the same arm an edge to that task is. Membership and
     sharing ride in the one call; a comment is a response, so the renderer
     passes read for the sharing flag on every command (``DAC_WRITE_COMMANDS``).
+    A comment said to the subject's editors (a suggestion's conversation)
+    asks what editing the subject asks, on every command.
     """
 
     parents = comment_parents(tools).values()
+    editors = f"'{CommentAudience.editors.value}'"
 
     def folded(t: str, w: WriteFlag, sw: WriteFlag) -> str:
-        return _entity_call(f"{t}.subject_type", f"{t}.subject_id", w, sw)
+        said_to_editors = f"{t}.audience = {editors}"
+        return _entity_call(
+            f"{t}.subject_type",
+            f"{t}.subject_id",
+            _or(w, said_to_editors),
+            _or(sw, said_to_editors),
+        )
 
     def locate(r: str) -> str:
         arms = " ".join(
@@ -1053,6 +1074,115 @@ $entity_initiative$;
 """
 
 
+#: The item kinds an installed plug-in's field is shown on, for the change
+#: capture of its values.
+PLUGIN_FIELD_SHOWN_ON_FN = "plugin_field_shown_on"
+
+
+def render_plugin_field_shown_on_fn() -> str:
+    """The kinds a definition an installed plug-in keeps is shown on, as the
+    reader sees it; NULL for a definition no plug-in keeps, and for one the
+    reader cannot see. A value's change capture asks it of every value
+    written, so it is a ``plpgsql`` function, which keeps its plan for the
+    session, run as the caller like :func:`render_entity_access_fn`.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {PLUGIN_FIELD_SHOWN_ON_FN}(p_property_id integer)
+    RETURNS text[]
+    LANGUAGE plpgsql STABLE
+    AS $plugin_field_shown_on$
+BEGIN
+    RETURN (SELECT md.shown_on FROM metadata_definitions md
+            WHERE md.id = p_property_id AND md.install_id IS NOT NULL);
+END;
+$plugin_field_shown_on$;
+"""
+
+
+#: What a change to a value reports as, by who owns its definition, for the
+#: change capture.
+VALUE_FACET_FN = "value_facet"
+
+#: Removes a definition's values before the definition itself.
+DEFINITION_VALUES_FIRST_FN = "fn_definition_values_first"
+
+
+def render_value_facet_fn() -> str:
+    """The label a change to a value of definition ``p_property_id`` reports
+    under: ``plugin_values`` for one an installed plug-in keeps and shows,
+    ``metadata`` for a project's, a collection's or a form version's, and
+    ``properties`` for the initiative's, as for one the reader cannot see. A
+    value's change capture asks it of every value written, so it is a
+    ``plpgsql`` function, which keeps its plan for the session, run as the
+    caller like :func:`render_plugin_field_shown_on_fn`.
+
+    A definition's values go with it, and a cascade would remove them after
+    it, when nothing is left to say who owned them. So deleting a definition
+    removes its values first, while it is still there to answer; the cascade
+    then finds none left.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {VALUE_FACET_FN}(p_property_id integer)
+    RETURNS text
+    LANGUAGE plpgsql STABLE
+    AS $value_facet$
+BEGIN
+    RETURN COALESCE((
+        SELECT CASE
+            WHEN md.install_id IS NOT NULL AND md.shown_on IS NOT NULL
+                THEN 'plugin_values'
+            WHEN num_nonnulls(md.project_id, md.collection_id, md.form_version_id) > 0
+                THEN 'metadata'
+        END
+        FROM metadata_definitions md WHERE md.id = p_property_id
+    ), 'properties');
+END;
+$value_facet$;
+
+CREATE OR REPLACE FUNCTION {DEFINITION_VALUES_FIRST_FN}() RETURNS trigger
+    LANGUAGE plpgsql AS $values_first$
+BEGIN
+    DELETE FROM metadata_values WHERE property_id = OLD.id;
+    RETURN OLD;
+END;
+$values_first$;
+
+CREATE OR REPLACE TRIGGER tr_metadata_definitions_values_first
+    BEFORE DELETE ON metadata_definitions FOR EACH ROW
+    EXECUTE FUNCTION {DEFINITION_VALUES_FIRST_FN}();
+"""
+
+
+#: Whether the writer may answer a form's question on a response.
+FORM_ANSWER_OPEN_FN = "form_answer_open"
+
+
+def render_form_answer_open_fn() -> str:
+    """Whether the writer may answer the question of version ``p_version_id``
+    on response ``p_response_id``: the response is to that version and is
+    theirs, while it is a draft or its form lets people edit after
+    submitting, or an import is restoring it. Every write policy of a value
+    asks it of the one row written, so it is a ``plpgsql`` function, run as
+    the caller like :func:`render_entity_access_fn`, rather than a lookup
+    parsed into each of them.
+    """
+    return f"""
+CREATE OR REPLACE FUNCTION {FORM_ANSWER_OPEN_FN}(p_response_id integer, p_version_id integer)
+    RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $form_answer_open$
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM form_responses fr
+        WHERE fr.id = p_response_id AND fr.form_version_id = p_version_id
+          AND ((fr.respondent_id = {gucs.USER_ID}
+                AND (fr.submitted_at IS NULL OR EXISTS (SELECT 1 FROM forms f
+                     WHERE f.id = fr.form_id AND f.edit_after_submit)))
+               OR ({gucs.IMPORTING}) IS TRUE));
+END;
+$form_answer_open$;
+"""
+
+
 #: The item a change counts for, for every reader of the change log that asks.
 CONTENT_ITEM_FN = "content_item_of"
 
@@ -1084,6 +1214,84 @@ CREATE OR REPLACE FUNCTION {CONTENT_ITEM_FN}(p_type text, p_id integer, p_parent
     ORDER BY c.depth
     LIMIT 1
 $content_item_of$;
+"""
+
+
+#: Whether the reader may read a revision (:func:`render_revision_readable_fn`).
+REVISION_READABLE_FN = "revision_readable"
+
+
+def filed_tables(tools: ToolSet) -> tuple[str, ...]:
+    """The tables whose rows are filed on an item rather than being one, and
+    whose changes are its history: what a revision keeps a row of."""
+    kinds = set(tools.kind_tables.values())
+    return tuple(
+        table
+        for table in sorted(paths_for(tools))
+        if table not in kinds and history_rule(table) is not False
+    )
+
+
+def render_revision_readable_fn(tools: ToolSet) -> str:
+    """Who may read a revision: whoever passes all three of
+
+    1. editing its item now: ``entity_access`` at write, which asks inside the
+       item's own table, so trash, holds and drafts decide there first;
+    2. reaching where the change was made: the change log's own predicate
+       over the initiative and tool the trigger stamped, so an item that moved
+       does not take what it said before into its new place;
+    3. reading the row it kept, for a row filed on the item: that table's own
+       read rule, asked of the row as it stood, one arm per table of
+       :func:`filed_tables`. A table read more narrowly than its item (a link,
+       a property value) needs nothing written for its history, and one added
+       later is covered as it is added. A row kept under a source this render
+       does not know reads as nothing.
+
+    Rendered from ``INITIATIVE_PATHS`` like every policy. ``plpgsql``, run as
+    the caller, like :func:`render_entity_access_fn`.
+    """
+    paths = paths_for(tools)
+    stamped = named_tool_path(tools).predicate("rv", False)
+    tool = _named_tool_gate("rv", False, tools)
+    arms = "\n".join(
+        f"        WHEN '{table}' THEN\n"
+        f"            RETURN EXISTS (SELECT 1 FROM"
+        f" jsonb_populate_record(NULL::{table}, p_row) fr"
+        f" WHERE {paths[table].predicate('fr', False)});"
+        for table in filed_tables(tools)
+    )
+    body = in_body(
+        f"""    IF NOT {ENTITY_ACCESS_FN}(p_item_kind, p_item_id, true, true, {STANDING}) THEN
+        RETURN false;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM (
+            SELECT p_initiative_id AS initiative_id, p_dac_tool AS dac_tool,
+                   p_dac_id AS dac_id
+        ) rv WHERE {stamped} AND {tool}
+    ) THEN
+        RETURN false;
+    END IF;
+    IF p_row IS NULL THEN
+        RETURN true;
+    END IF;
+    CASE p_source
+{arms}
+        ELSE
+            RETURN false;
+    END CASE;"""
+    )
+    return f"""
+CREATE OR REPLACE FUNCTION {REVISION_READABLE_FN}(
+    p_item_kind text, p_item_id integer, p_initiative_id integer,
+    p_dac_tool text, p_dac_id integer, p_source text, p_row jsonb, p_st standing
+) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $revision_readable$
+BEGIN
+{body}
+END;
+$revision_readable$;
 """
 
 
@@ -1127,6 +1335,10 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
       community's admin reaches it too (as the item is purged), and whoever
       can read the item reads it where its definition is shown on the item's
       kind.
+    * a form version (a question): an answer, on a response to that version,
+      written by the response's respondent alone, while it is a draft or its
+      form lets people edit after submitting, or by an import restoring it
+      (:data:`FORM_ANSWER_OPEN_FN`). Whoever reads the response reads it.
 
     The system engine reaches every value.
     """
@@ -1160,6 +1372,10 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"{t}.entity_type = 'task' AND EXISTS (SELECT 1 FROM tasks tk "
             f"WHERE tk.id = {t}.entity_id AND tk.project_id = md.project_id)"
         )
+        answer = (
+            f"{t}.entity_type = 'form_response'"
+            f" AND {FORM_ANSWER_OPEN_FN}({t}.entity_id, md.form_version_id)"
+        )
         # One call asks of the item what its owner's values take: an edit of
         # it, and of a plug-in's, only that it can be read.
         unowned = "md.install_id IS NULL"
@@ -1173,6 +1389,7 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
             f"WHERE md.id = {t}.property_id AND ({unowned} OR {own}"
             f" OR ({_P.admin} AND NOT {on_install})) AND (CASE"
             f" WHEN md.collection_id IS NOT NULL THEN ({field})"
+            f" WHEN md.form_version_id IS NOT NULL THEN ({answer})"
             f" WHEN {on_install} THEN NOT {unowned} AND {t}.entity_id = md.install_id"
             f" ELSE {item} AND (NOT {unowned} OR (CASE WHEN md.project_id IS NOT NULL"
             f" THEN {on_task} ELSE md.initiative_id = {held} END)) END)))"
@@ -1183,26 +1400,6 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
         initiative_expr=lambda r: (
             f"{ENTITY_INITIATIVE_FN}({r}.entity_type, {r}.entity_id)"
         ),
-    )
-
-
-def _administration(surface: AdminSurface) -> str:
-    """Who administers ``surface``: its holder, a settings rung writing beside
-    a read_write grant, or the system engine."""
-    return (
-        f"({_P.system} OR {_P.holds(surface)}"
-        f" OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write}))"
-    )
-
-
-def managed_write(initiative_expr: str) -> str:
-    """Who changes what an initiative is set up with: its managers by the
-    standing, or the community's administration of its initiatives. The
-    structural initiative tables' ``managed_*`` policies, and a shared page's
-    views."""
-    return (
-        f"({_administration(AdminSurface.initiatives)} OR ({_P.this_guild}"
-        f" AND ({initiative_expr}) = ANY ({_P.field('manager_initiatives')})))"
     )
 
 
@@ -1230,6 +1427,36 @@ def layout_holder(t: str, tools: ToolSet) -> str:
         f"WHEN '{item}' THEN '{parent}'" for item, parent in tools.item_parents.items()
     )
     return f"(CASE {t}.tool {arms} ELSE {t}.tool END)"
+
+
+def initiative_pins_path(tools: ToolSet) -> InitiativePath:
+    """A pin is read by whoever can read the tool it names, in the pin's own
+    initiative: :data:`ENTITY_ACCESS_FN` asks the tool's own entry, sharing
+    included, so a pin shows nothing the tool would not. It is written as the
+    initiative's setup is (:func:`managed_write`), for a tool of that
+    initiative the writer can read, or by the trigger that pins a new tool
+    and unpins a moved one (``app.db.pins``).
+    """
+
+    def build(t: str, w: bool) -> str:
+        reads = (
+            f"({_access(f'{t}.initiative_id', False)}"
+            f" AND {_entity_call(f'{t}.entity_type', f'{t}.entity_id', False, False)})"
+        )
+        if not w:
+            return reads
+        here = (
+            f"{ENTITY_INITIATIVE_FN}({t}.entity_type, {t}.entity_id)"
+            f" = {t}.initiative_id"
+        )
+        return (
+            f"({_P.system} OR pg_trigger_depth() > 0"
+            f" OR ({managed_write(f'{t}.initiative_id')} AND {reads} AND {here}))"
+        )
+
+    return InitiativePath(
+        predicate=build, initiative_expr=lambda r: f"{r}.initiative_id"
+    )
 
 
 def tool_layouts_path(tools: ToolSet) -> InitiativePath:
@@ -1520,8 +1747,30 @@ def _unstamped_leg(t: str, kind_column: str, id_column: str, tools: ToolSet) -> 
     return f"({t}.dac_tool IS NOT NULL OR {reached})"
 
 
+#: Item tables not every reader of their tool reads: each row is reached as
+#: itself, its own RESTRICTIVE read deciding (``app.db.guild_ddl``), and a row
+#: about one, in the search index or the change log, is reached as that row is.
+OWN_READ_TABLES: frozenset[str] = frozenset({"form_responses"})
+
+
+def _own_read_leg(t: str, kind_column: str, id_column: str, *, by_table: bool) -> str:
+    """A search entry or a change about a row of :data:`OWN_READ_TABLES` is
+    reached as that row is; the system engine reaches every one, a change
+    about a row that is gone included. ``by_table`` names the row by its table
+    (the change log) rather than its kind (the index)."""
+    tables = {
+        (table if by_table else KIND_BY_TABLE[table].value): table
+        for table in sorted(OWN_READ_TABLES)
+    }
+    reached = _reached_as_its_row(t, kind_column, id_column, tables)
+    return f"({_P.system} OR {reached})"
+
+
 def named_tool_path(
-    tools: ToolSet, entity: tuple[str, str] | None = None
+    tools: ToolSet,
+    entity: tuple[str, str] | None = None,
+    *,
+    table_named: tuple[str, str] | None = None,
 ) -> InitiativePath:
     """A row about content, reached exactly like the content it describes: the
     search index, and the change log.
@@ -1539,7 +1788,9 @@ def named_tool_path(
 
     ``entity`` names the columns an entry names its thing by, for the index:
     an entry about a kind no sharing governs, or a comment on one, is reached
-    as that row is.
+    as that row is. ``table_named`` names the columns a change names its row
+    by, as its table, for the change log. Either way an entry about a row of
+    :data:`OWN_READ_TABLES` is reached as that row is.
     """
 
     def predicate(t: str, w: bool) -> str:
@@ -1548,9 +1799,13 @@ def named_tool_path(
             f"THEN true "
             f"ELSE {_access(f'{t}.initiative_id', w)} END)"
         )
+        if table_named is not None:
+            own = _own_read_leg(t, *table_named, by_table=True)
+            return f"({gate} AND {own})"
         if entity is None:
             return gate
-        return f"({gate} AND {_unstamped_leg(t, *entity, tools)})"
+        own = _own_read_leg(t, *entity, by_table=False)
+        return f"({gate} AND {_unstamped_leg(t, *entity, tools)} AND {own})"
 
     return InitiativePath(
         predicate=predicate,
@@ -1559,6 +1814,24 @@ def named_tool_path(
         # tool governs an entry differs per row, so the two that name a tool are
         # a CASE over it rather than a rendered constant.
         dac=DacPath(predicate=lambda t, c, w: _named_tool_gate(t, w, tools)),
+    )
+
+
+def revisions_path(tools: ToolSet) -> InitiativePath:
+    """A revision is read by whoever :data:`REVISION_READABLE_FN` admits, for
+    every command, so naming a version is for the same people; inserting is
+    the trigger's (``guild_ddl._WRITTEN_BY``). One call, so the table's
+    policies stay a few hundred bytes on every connection that writes
+    content, which opens this table through the trigger."""
+
+    def predicate(t: str, w: bool) -> str:
+        return (
+            f"{REVISION_READABLE_FN}({t}.item_kind, {t}.item_id, {t}.initiative_id,"
+            f" {t}.dac_tool, {t}.dac_id, {t}.source, {t}.source_row, {STANDING})"
+        )
+
+    return InitiativePath(
+        predicate=predicate, initiative_expr=lambda r: f"{r}.initiative_id"
     )
 
 
@@ -1584,6 +1857,7 @@ def uploads_path() -> InitiativePath:
 #: The built-in tools the paths written by hand name.
 _PROJECTS = BUILTIN_TOOLS.by_kind[Tool.project.value]
 _POSTS = BUILTIN_TOOLS.by_kind[Tool.post.value]
+_FORMS = BUILTIN_TOOLS.by_kind[Tool.form.value]
 #: Collections are part of Files.
 _FILES = BUILTIN_TOOLS.by_kind[Tool.file.value]
 
@@ -1648,16 +1922,33 @@ def metadata_definitions_path() -> InitiativePath:
       alone writes it besides the system engine. It belongs to no
       initiative, and anybody in the community reads it, as they read which
       plug-ins are installed.
+    * A form version's (a question): read by whoever reads the version, and
+      written as the version is, by whoever may write the form.
+
+    The owner's sharing is asked of :data:`ENTITY_ACCESS_FN`, which reads the
+    project or the form as the writer does: one call each, where the leg
+    written out would be parsed into every write policy of the table.
     """
     project = via(_PROJECTS, "project_id")
-    sharing = _dac_via(_PROJECTS, "project_id")
+    question = via_item(_FORMS, "form_versions", "form_version_id")
 
-    def project_sharing(t: str, c: str, w: bool) -> str | None:
-        # Reading is the project's own SELECT policy, reached by the walk
-        # above; only a write asks the project's sharing.
+    def owner_sharing(t: str, c: str, w: bool) -> str | None:
+        # Reading is the project's or the version's own SELECT policy, reached
+        # by the walk above; only a write asks the owner's sharing.
         if c == "SELECT":
             return None
-        return f"({t}.project_id IS NULL OR {sharing.predicate(t, c, w)})"
+
+        def shared(kind: str, owner: str) -> str:
+            return f"{ENTITY_ACCESS_FN}('{kind}', {owner}, false, {_sql_bool(w)}, {STANDING})"
+
+        form = (
+            f"(SELECT fv.form_id FROM form_versions fv"
+            f" WHERE fv.id = {t}.form_version_id)"
+        )
+        return (
+            f"({t}.project_id IS NULL OR {shared(_PROJECTS.kind, f'{t}.project_id')})"
+            f" AND ({t}.form_version_id IS NULL OR {shared(_FORMS.kind, form)})"
+        )
 
     def predicate(t: str, w: bool) -> str:
         seen = f"EXISTS (SELECT 1 FROM collections c WHERE c.id = {t}.collection_id)"
@@ -1672,15 +1963,18 @@ def metadata_definitions_path() -> InitiativePath:
         return (
             f"(CASE WHEN {t}.install_id IS NOT NULL THEN {plugin}"
             f" WHEN {t}.project_id IS NOT NULL THEN {project.predicate(t, w)}"
+            f" WHEN {t}.form_version_id IS NOT NULL THEN {question.predicate(t, w)}"
             f" ELSE ({_access(f'{t}.initiative_id', w)}"
             f" AND ({t}.collection_id IS NULL OR {seen})) END)"
         )
 
     return InitiativePath(
         predicate=predicate,
-        initiative_expr=lambda r: f"{r}.initiative_id",
+        initiative_expr=lambda r: (
+            f"COALESCE({r}.initiative_id, {question.initiative_expr(r)})"
+        ),
         parents=_no_parents,
-        dac=DacPath(predicate=project_sharing),
+        dac=DacPath(predicate=owner_sharing),
     )
 
 
@@ -1805,7 +2099,13 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         # system, so a subscription's reach is still the scope it names (see
         # outbox_poller's module docstring). Writing is the capture trigger's alone
         # (app.db.guild_ddl._WRITTEN_BY).
-        "event_outbox": named_tool_path(tools),
+        "event_outbox": named_tool_path(
+            tools, table_named=("resource_type", "resource_id")
+        ),
+        # An item's history, read by whoever can edit the item now, could reach
+        # where each change was made, and can read what it names. Written by
+        # the capture trigger (app.db.guild_ddl._WRITTEN_BY).
+        "revisions": revisions_path(tools),
         # The events installed plug-ins emit, scoped by the initiative an event names
         # like the change log beside it. Written by the system engine alone
         # (app.db.guild_ddl._WRITTEN_BY) and read by the poller.
@@ -1852,6 +2152,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "metadata_values": metadata_values_path(tools),
         # An initiative's views of one tool instance, or of a shared page.
         "tool_layouts": tool_layouts_path(tools),
+        "initiative_pins": initiative_pins_path(tools),
         "comments": comments_path(tools),
         # Polymorphic over what it is on; gated by that thing's own path.
         "reactions": reactions_path(tools),
@@ -1979,6 +2280,9 @@ DAC_WRITE_COMMANDS: dict[str, frozenset[str]] = {
     "calendar_event_attendees": frozenset(),
     # One occurrence's answer, the same gesture as the attendee row's.
     "calendar_event_answers": frozenset(),
+    # Filling a form in is answering it, not editing it: reading the form is
+    # enough, and the table's own policies narrow who reaches which response.
+    "form_responses": frozenset(),
     # A record that this reader was reminded, written where the reminder is
     # sent. Being told about an event is a reader's business, not a change to
     # the calendar.
@@ -2086,6 +2390,12 @@ class ReportsAs:
     #: names a field before any row exists, so the vocabulary has to be known without
     #: evaluating anything. Empty where ``facet`` is the whole answer.
     facet_values: frozenset[str] = frozenset()
+    #: The resource types a label of ``facet_values`` can name, where that is
+    #: fewer than ``resource_types``: a value's ``metadata`` is on only the
+    #: kinds that carry an owner's metadata. A label not here names them all.
+    facet_resources: Mapping[str, frozenset[str]] = field(
+        default_factory=dict, compare=False
+    )
     #: Row expression yielding the initiative THIS report is scoped to, where
     #: the table's own answer is not the one this report wants. A table
     #: reporting against two different resources answers this twice. The parent
@@ -2232,30 +2542,32 @@ def relationships_report_on_both_ends() -> tuple[ReportsAs, ...]:
 
 def values_report_on_their_target(kinds: Iterable[str], facet: str) -> ReportsAs:
     """A value kept on a ``(entity_type, entity_id)`` pair — a property value,
-    a plug-in's value — is a facet OF what it is on: report it there.
-
-    Whatever that thing itself reports as: a task's values as the task, a
-    property definition's as its initiative. The subscriber re-reads it, and its read carries
-    the current values. A pair naming none of ``kinds`` resolves to nothing,
-    and the row is skipped.
+    a plug-in's value — is a facet OF what it is on: report it there, as that
+    thing itself. The subscriber re-reads it, and its read carries the current
+    values. A pair naming none of ``kinds`` resolves to nothing, and the row is
+    skipped, as is one on a thing the writer cannot see: asked of
+    :data:`ENTITY_ACCESS_FN`, which keeps its plan for the session, since the
+    capture asks it of every value written.
     """
     tables = {target: entity_tables(BUILTIN_TOOLS)[target] for target in kinds}
-    reports = {target: _reported_as(table) for target, table in tables.items()}
+    for target, table in tables.items():
+        resource, id_expr = _reported_as(table)
+        if (resource, id_expr("pv")) != (table, "pv.id"):
+            raise ValueError(f"{target} reports as {resource}, not as itself")
     type_arms = " ".join(
-        f"WHEN '{target}' THEN '{resource}'"
-        for target, (resource, _) in reports.items()
+        f"WHEN '{target}' THEN '{table}'" for target, table in tables.items()
     )
+    listed = ", ".join(f"'{target}'" for target in tables)
 
     def id_of(r: str) -> str:
-        arms = " ".join(
-            f"WHEN '{target}' THEN (SELECT {id_expr('pv')} "
-            f"FROM {tables[target]} pv WHERE pv.id = {r}.entity_id)"
-            for target, (_, id_expr) in reports.items()
+        return (
+            f"(CASE WHEN {r}.entity_type IN ({listed}) AND {ENTITY_ACCESS_FN}("
+            f"{r}.entity_type, {r}.entity_id, false, false, {STANDING})"
+            f" THEN {r}.entity_id END)"
         )
-        return f"(CASE {r}.entity_type {arms} END)"
 
     return ReportsAs(
-        resource_types=frozenset(resource for resource, _ in reports.values()),
+        resource_types=frozenset(tables.values()),
         id_expr=id_of,
         facet=facet,
         type_expr=lambda r: f"(CASE {r}.entity_type {type_arms} END)",
@@ -2351,12 +2663,18 @@ class Emit:
     #: of the table's writes never call the capture function. For a table
     #: whose rows only some readers are shown.
     when: RowLocator | None = None
+    #: Whether a change here is history of the item it counts for
+    #: (``app.models.tenant.revision``): False for one about the item rather
+    #: than in it, or a row expression for a table only some of whose rows
+    #: are. See :func:`history_rule` for the tables that never are.
+    history: bool | RowLocator = True
 
 
 #: table -> how it deviates. Anything absent takes the derived default.
 EVENT_SOURCES: dict[str, Emit | Silent] = {
     # -- Silent ------------------------------------------------------------
     "event_outbox": Silent("the log cannot log itself"),
+    "revisions": Silent("history of the content it records"),
     "plugin_event_outbox": Silent("delivered by the poller as events of its own"),
     # What one member did with their own UI, not a change to the initiative's
     # content, so every subscription would pay for pure noise.
@@ -2400,6 +2718,12 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         initiative=lambda r: f"{r}.initiative_id",
         reports_as=reports_as("initiatives", "initiative_id", "roles"),
     ),
+    # A pin is part of how the initiative is laid out: its list changes for
+    # everyone who reads the initiative.
+    "initiative_pins": Emit(
+        reports_as=reports_as("initiatives", "initiative_id", "pins"),
+        history=False,
+    ),
     # -- Guild-wide: no initiative at all -----------------------------------
     # The row carries a NULL initiative_id, which the access function reads as
     # "the initiative gate has nothing to decide" and admits for any guild
@@ -2430,9 +2754,10 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "task_statuses": Emit(reports_as=reports_as("projects", "project_id", "statuses")),
     "task_types": Emit(reports_as=reports_as("projects", "project_id", "types")),
     # A property definition is read in its initiative's list, not at an
-    # address of its own, so a change to one reports as that initiative; a
-    # project's or a collection's metadata is read with its owner, and
-    # reports as it. A plug-in's is its manifest's, and reports as nothing.
+    # address of its own, so a change to one reports as that initiative's
+    # ``properties``; a project's or a collection's metadata is read with its
+    # owner, and reports as its ``metadata``. A plug-in's is its manifest's,
+    # and reports as nothing.
     "metadata_definitions": Emit(
         reports_as=ReportsAs(
             resource_types=frozenset({"initiatives", "projects", "collections"}),
@@ -2445,16 +2770,31 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
                 f" WHEN {r}.collection_id IS NOT NULL THEN 'collections'"
                 " ELSE 'initiatives' END)"
             ),
+            facet_expr=lambda r: (
+                f"(CASE WHEN num_nonnulls({r}.project_id, {r}.collection_id) > 0"
+                " THEN 'metadata' ELSE 'properties' END)"
+            ),
+            facet_values=frozenset({"properties", "metadata"}),
+            facet_resources={
+                "properties": frozenset({"initiatives"}),
+                "metadata": frozenset({"projects", "collections"}),
+            },
         )
     ),
     # A layout is read in its instance's set, or its initiative's for a shared
-    # tool, so a change reports as that.
-    "tool_layouts": Emit(reports_as=layouts_report_on_their_target),
+    # tool, so a change reports as that. How a thing is shown is not what it
+    # says, so it is no part of its history.
+    "tool_layouts": Emit(reports_as=layouts_report_on_their_target, history=False),
     # An answer is read with the event it answers, as its attendees are.
     "calendar_event_answers": Emit(
         reports_as=reports_as("calendar_events", "calendar_event_id", "answers")
     ),
     "file_versions": Emit(reports_as=reports_as("files", "file_id", "versions")),
+    # A form's versions are read with the form, and are its own record of the
+    # questions it asked (the Versions tab), so they are no part of its history.
+    "form_versions": Emit(
+        reports_as=reports_as("forms", "form_id", "versions"), history=False
+    ),
     # A file going into a collection or out of one changes the collection's
     # list, and is news about the file too: which file, which collection, and
     # which way, the collection in the file's chain.
@@ -2474,7 +2814,8 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     # A draft page is read only by the wiki's writers, so like an unpublished
     # notice it is not news until it is finished.
     "wiki_pages": Emit(quiet_when=lambda r: f"{r}.is_draft"),
-    "resource_grants": Emit(reports_as=grants_report_on_their_resource),
+    # Who may reach a thing is not what it says: no part of its history.
+    "resource_grants": Emit(reports_as=grants_report_on_their_resource, history=False),
     "post_polls": Emit(reports_as=reports_as("posts", "post_id", "poll")),
     "post_poll_options": Emit(reports_as=poll_options_report_on_their_post()),
     # A vote is the one gesture whose author is the private half of it — a poll
@@ -2507,28 +2848,53 @@ def event_source(table: str) -> Emit:
     return source if isinstance(source, Emit) else Emit()
 
 
+def history_rule(table: str) -> bool | RowLocator:
+    """Whether ``table``'s changes write revisions, or the row expression
+    saying which of its rows do.
+
+    History keeps what the change log reports, with values, so a silent table
+    writes none, and neither does one whose events name no actor. Nor does a
+    table a reader writes without editing the item (a comment, a reaction, an
+    answer, a read): what somebody did about an item is not what it says.
+    """
+    if isinstance(EVENT_SOURCES.get(table), Silent):
+        return False
+    source = event_source(table)
+    if source.anonymous or not dac_asks_at_write(table, "UPDATE"):
+        return False
+    return source.history
+
+
 # Registered after the registry it reads: an edge reports against whatever its
 # endpoints report against, so it can only be built once every endpoint's own
-# entry above exists.
-EVENT_SOURCES["relationships"] = Emit(reports_as=relationships_report_on_both_ends())
+# entry above exists. A link a body's save wrote, from a mention or a wikilink
+# in it, restates the body, so it is no part of the history beside it.
+EVENT_SOURCES["relationships"] = Emit(
+    reports_as=relationships_report_on_both_ends(),
+    history=lambda r: f"{r}.provenance <> {_FROM_CONTENT}",
+)
 # The same, for whatever a metadata value is on; an install's values on itself
-# name no item, and are skipped. A plug-in's values report as ``plugin_values``,
-# which is no news about the item (``activity_feed.QUIET_FACETS``), and one no
-# reader is shown is the plug-in's own and changes nothing a reader sees.
+# name no item, and are skipped. A value reports by who owns its definition
+# (:func:`render_value_facet_fn`): the initiative's as ``properties``, a
+# project's, a collection's or a form version's as ``metadata``, on the kinds
+# that carry those, and a plug-in's as ``plugin_values``, which is no news
+# about the item (``activity_feed.QUIET_FACETS``); one no reader is shown is
+# the plug-in's own and changes nothing a reader sees.
 EVENT_SOURCES["metadata_values"] = Emit(
     quiet_when=lambda r: (
-        "EXISTS (SELECT 1 FROM metadata_definitions md "
-        f"WHERE md.id = {r}.property_id AND md.install_id IS NOT NULL"
-        f" AND NOT {r}.entity_type = ANY (md.shown_on))"
+        f"COALESCE(NOT {r}.entity_type = ANY "
+        f"({PLUGIN_FIELD_SHOWN_ON_FN}({r}.property_id)), false)"
     ),
     reports_as=replace(
         values_report_on_their_target(PROPERTY_TARGETS, "properties"),
-        facet_expr=lambda r: (
-            "(CASE WHEN EXISTS (SELECT 1 FROM metadata_definitions md "
-            f"WHERE md.id = {r}.property_id AND md.install_id IS NOT NULL)"
-            " THEN 'plugin_values' ELSE 'properties' END)"
-        ),
-        facet_values=frozenset({"properties", "plugin_values"}),
+        facet_expr=lambda r: f"{VALUE_FACET_FN}({r}.property_id)",
+        facet_values=frozenset({"properties", "metadata", "plugin_values"}),
+        facet_resources={
+            "metadata": frozenset(
+                entity_tables(BUILTIN_TOOLS)[target]
+                for target in OWNED_METADATA_TARGETS
+            )
+        },
     ),
 )
 

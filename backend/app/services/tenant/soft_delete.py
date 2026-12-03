@@ -41,6 +41,7 @@ from sqlalchemy.orm import undefer
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.audit_events import AuditEventType
 from app.core.clock import utcnow
 from app.core.tool_set import ToolSet
 from app.db import gucs
@@ -62,6 +63,7 @@ from app.services.tenant.lifecycle_tree import (
     Level,
     cascade_children,
     delete_rows,
+    record_lifecycle,
     set_columns,
     subtree_levels,
 )
@@ -235,6 +237,7 @@ async def soft_delete_entity(
     for level in reversed(levels):
         await _write_level(session, level, values, park=True)
     _settle_collections(session, levels, "left_files")
+    await record_lifecycle(session, AuditEventType.CONTENT_TRASHED, [entity])
 
 
 def _settle_collections(
@@ -277,6 +280,7 @@ async def restore_entity(
     for level in levels:
         await _write_level(session, level, cleared)
     _settle_collections(session, levels, "restored_files")
+    await record_lifecycle(session, AuditEventType.CONTENT_RESTORED, [entity])
 
 
 async def _purge_references(
@@ -300,8 +304,10 @@ async def _purge_references(
         engagement_levels,
         metadata,
         personal_items,
+        pins,
         reactions,
         relationships,
+        revisions,
         tool_layouts,
     )
 
@@ -331,6 +337,7 @@ async def _purge_references(
         if (content := content_kinds.get(name)) is not None:
             await personal_items.purge_for_entities(session, content, ids)
             await engagement_levels.purge_for_entities(session, content, ids)
+            await pins.purge_for_entities(session, content, ids)
             # A queued line about it would point at nothing.
             await session.exec(
                 delete(BatchedNotice).where(
@@ -353,6 +360,11 @@ async def _purge_references(
                 .where(said_on(kind, ids))
                 .execution_options(synchronize_session=False)
             )
+    # Their history last: everything above that removes a row filed on one of
+    # them records that change on it, and it goes too.
+    for table, ids in doomed.items():
+        if ids and (content := content_kinds.get(table.name)) is not None:
+            await revisions.purge_for_entities(session, content, ids)
 
 
 #: The tables whose rows the purge hooks read, not just their ids, with the

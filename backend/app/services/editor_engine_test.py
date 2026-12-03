@@ -177,6 +177,32 @@ async def test_an_applied_edit_reads_back_as_written():
     assert _without_defaults(rendered) == _without_defaults(edited)
 
 
+def _list(*words: str) -> dict:
+    return {
+        "type": "list",
+        "listType": "bullet",
+        "start": 1,
+        "tag": "ul",
+        "children": [
+            {"type": "listitem", "value": n, "children": [_text(w)], **_ELEMENT}
+            for n, w in enumerate(words, start=1)
+        ],
+        **_ELEMENT,
+    }
+
+
+async def test_a_list_whose_items_all_change_reads_back_as_written():
+    """No item is kept and one is added, so the list is emptied on the way to
+    its new items."""
+    state = await editor_engine.bootstrap(_document(_list("a", "b")))
+    rewritten = _document(_list("x", "y", "z"))
+
+    update = await editor_engine.apply(state, rewritten)
+
+    rendered = await editor_engine.render(_merged(state, update))
+    assert _without_defaults(rendered) == _without_defaults(rewritten)
+
+
 async def test_an_edited_caption_reads_back_as_written():
     """A caption is part of the image, not a document of its own: written into
     a state, it is there when the state is read."""
@@ -266,3 +292,113 @@ async def test_an_edit_the_editor_refuses_is_an_error():
         await editor_engine.apply(
             state, _document({"type": "no-such-node", "version": 1})
         )
+
+
+def _suggested(text: str, kind: str) -> dict:
+    """Words someone suggested adding or taking away."""
+    suggestion = {"id": kind, "kind": kind, "by": 7, "at": "2026-12-01T00:00:00Z"}
+    return {**_text(text), "$": {"suggestion": suggestion}}
+
+
+SUGGESTED = _document(
+    _paragraph(_text("The "), _suggested("big ", "insert"), _text("cat")),
+    _paragraph(_text("sat "), _suggested("down", "delete")),
+)
+
+
+async def test_content_reads_as_the_document_stands():
+    """The content a state saves leaves out the suggestions in it, which its
+    history still reads."""
+    state = await editor_engine.bootstrap(SUGGESTED)
+
+    assert _without_defaults(await editor_engine.render(state)) == _without_defaults(
+        _document(_paragraph(_text("The cat")), _paragraph(_text("sat down")))
+    )
+    assert _without_defaults(
+        await editor_engine.render(state, suggestions=True)
+    ) == _without_defaults(SUGGESTED)
+
+
+def _listed() -> dict:
+    """SUGGESTED's words as the items of a list."""
+    listed = _list("", "")
+    for item, block in zip(listed["children"], SUGGESTED["root"]["children"]):
+        item["children"] = block["children"]
+    return _document(listed)
+
+
+@pytest.mark.parametrize(
+    ("document", "rewritten"),
+    [(SUGGESTED, (1,)), (_listed(), (0, 1))],
+    ids=["a block", "an item of a list"],
+)
+async def test_a_write_keeps_the_suggestions_in_blocks_it_leaves_alone(
+    document, rewritten
+):
+    """A write made from the content changes the block it rewrites and
+    nothing else, the suggestions in the other block included, however deep
+    the block sits."""
+    state = await editor_engine.bootstrap(document)
+    written = await editor_engine.render(state)
+    expected = copy.deepcopy(document)
+    for root in (written, expected):
+        block = root["root"]
+        for index in rewritten:
+            block = block["children"][index]
+        block["children"] = [_text("stood up")]
+
+    update = await editor_engine.apply(state, written)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(expected)
+
+
+async def test_a_version_put_back_replaces_the_suggestions_too():
+    """A version from before anybody suggested anything reads as it did, the
+    suggestions made since gone with the rest of what changed."""
+    state = await editor_engine.bootstrap(SUGGESTED)
+    earlier = _document(_paragraph(_text("The cat")), _paragraph(_text("sat down")))
+
+    update = await editor_engine.apply(state, earlier, replaces_suggestions=True)
+
+    rendered = await editor_engine.render(_merged(state, update), suggestions=True)
+    assert _without_defaults(rendered) == _without_defaults(earlier)
+
+
+def test_a_workbooks_formulas_read_as_the_grid_shows_them():
+    """By sheet: a value, an error, a reference across sheets, and the value
+    the workbook's own app computed where the grid does not know the
+    function. Only the sheet asked for is read when one is."""
+    content = {
+        "schema_version": 3,
+        "kind": "spreadsheet",
+        "sheets": [
+            {
+                "id": "s1",
+                "name": "Sums",
+                "cells": {
+                    "0:0": 2,
+                    "0:1": "=A1*3",
+                    "0:2": "=1/0",
+                    "0:3": "=Data!A1+A1",
+                    "0:4": "=XLOOKUP(1,A1:A2,B1:B2)",
+                    "0:5": "=NOSUCHTHING()",
+                    "0:6": "'=A1",
+                },
+                "cached": {"0:4": "found"},
+            },
+            {"id": "s2", "name": "Data", "cells": {"0:0": 5, "1:0": "=A1"}},
+        ],
+    }
+
+    assert editor_engine.sheet_values(content) == [
+        {
+            "0:1": {"value": 6},
+            "0:2": {"error": "#DIV/0!"},
+            "0:3": {"value": 7},
+            "0:4": {"value": "found"},
+            "0:5": {"error": "#NAME?"},
+        },
+        {"1:0": {"value": 5}},
+    ]
+    assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]

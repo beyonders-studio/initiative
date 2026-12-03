@@ -11,12 +11,12 @@
 import { describe, expect, it } from "vitest";
 
 import { WidgetType } from "@/api/generated/initiativeAPI.schemas";
+import { validateScene } from "@/ui/scene/validateScene";
 
 import { BUILTIN_WIDGET_TYPES, builtinWidgetSource } from "./registry";
 import { renderInSandbox } from "./runtime/sandbox";
 import { sampleFor } from "./sampleData";
 import { resolveMapping } from "./shape";
-import { validateScene } from "./validateScene";
 
 describe("built-in widget registry", () => {
   it("covers exactly the widget types the backend declares", () => {

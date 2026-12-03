@@ -50,6 +50,9 @@ void i18n
     // must render without waiting on a namespace of their own.
     ns: ["common", "errors", "ui"],
     partialBundledLanguages: true,
+    // An empty translation renders nothing (French has no am/pm), rather than
+    // falling back to English.
+    returnEmptyString: true,
     interpolation: {
       escapeValue: false,
     },

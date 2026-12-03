@@ -14,12 +14,12 @@ import type {
   PropertySummary,
   ResourceGrantSchema,
   TagSummary,
-  Tool,
   ToolCan,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { ExportExtraAction, ExportFormatOption } from "@/components/exports/ExportButton";
 import type { ExportContentSeed } from "@/components/exports/ExportWizard";
 import type { GrantsChange } from "@/hooks/toolHooks";
+import type { InstalledTool, ToolFieldDecl, ToolTable } from "@/lib/toolPlugins";
 
 /**
  * The slice of a tool's read schema its settings need. Every tool — counter
@@ -71,8 +71,19 @@ export interface ToolMutation<TVars> {
   isPending: boolean;
 }
 
+/** A tool plug-in's own row's settings: its tool, the table of its rows, and
+ *  the field the details' description edits (`describingField`), if any. */
+export interface SettingsPlugin {
+  tool: InstalledTool;
+  table: ToolTable;
+  description: ToolFieldDecl | null;
+}
+
 export interface ToolSettingsContextValue {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string;
+  /** Set for a tool plug-in's own row. */
+  plugin?: SettingsPlugin;
   /** Always loaded: the layout renders no section until the entity is in hand. */
   entity: ToolSettingsEntity;
   /**

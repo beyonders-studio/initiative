@@ -43,6 +43,7 @@ from app.services import data_jobs
 from app.services.data_jobs import JobOutcome
 from app.services.export import engine as export_engine
 from app.services.export import limits as export_limits
+from app.services.export import plugins as export_plugins
 from app.services.import_engine import atlassian
 from app.services.import_engine.atlassian import throttled
 from app.services.platform import accounts as accounts_service
@@ -272,6 +273,11 @@ async def _execute(
 
     request = await data_jobs.while_beating(
         build(), heartbeat, every=atlassian.HEARTBEAT_SECONDS
+    )
+    # A backup's container plug-ins hand their own parts over, on the job's
+    # own session: the build's is the creator's, and reads.
+    request = await export_plugins.hand_over(
+        session, guild_id=guild_id, job=job, request=request, heartbeat=heartbeat
     )
 
     assert job.id is not None

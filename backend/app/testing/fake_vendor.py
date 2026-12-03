@@ -122,9 +122,10 @@ def declarative_plugin(public_id: str) -> dict[str, Any]:
 
 def declarative_github(public_id: str) -> dict[str, Any]:
     """:func:`declarative_plugin` as GitHub's is: its community connection is an
-    installation, found among the person's own by ``after_connect`` and
-    checked by ``health``, and the vendor's deliveries become its
-    ``issue-opened`` event and the installation's state."""
+    installation, the person's own answered by ``after_connect`` as choices
+    (or the one the install page returned) and checked by ``health``, and the
+    vendor's deliveries become its ``issue-opened`` event and the
+    installation's state."""
     plugin = declarative_plugin(public_id)
     issue_opened = f"plugin.{public_id}.issue-opened"
     plugin["vendor"] = {
@@ -173,12 +174,18 @@ def declarative_github(public_id: str) -> dict[str, Any]:
                         },
                     },
                     "map": (
-                        "($i := response.body[$string(id) = $$.params.installation_id][0];"
+                        "($one := function($i) {"
                         ' {"values": {"owner": $i.account.login,'
                         ' "installation_id": $string($i.id)},'
-                        ' "account_label": $i.account.login})'
+                        ' "account_label": $i.account.login}};'
+                        " $exists($$.params.installation_id)"
+                        " ? $one(response.body[$string(id) = $$.params.installation_id][0])"
+                        ' : {"choices": [response.body.$one($)]})'
                     ),
-                    "refuse_when": "$not($exists(result.values.installation_id))",
+                    "refuse_when": (
+                        "$not($exists(result.values.installation_id)"
+                        " or $exists(result.choices))"
+                    ),
                     "code": "not-your-installation",
                 },
             },
@@ -278,7 +285,8 @@ class FakeVendor:
     expires_in: int = 28800
     #: The vendor refuses every refresh.
     refuse_refresh: bool = False
-    #: What the plug-in's after_connect hook answers.
+    #: What the plug-in's after_connect hook answers, or a function of the
+    #: call's body that says.
     after_connect_answer: Any = field(
         default_factory=lambda: {
             "values": {"login": "alice"},
@@ -398,7 +406,10 @@ class FakeVendor:
                 return httpx2.Response(self.hook_status)
             if name == "revoke":
                 return httpx2.Response(204)
-            return httpx2.Response(200, json=self.after_connect_answer)
+            answer = self.after_connect_answer
+            if callable(answer):
+                answer = answer(self.hooks[-1][1])
+            return httpx2.Response(200, json=answer)
         return httpx2.Response(404)
 
     def _api(self, request: httpx2.Request, host: str) -> httpx2.Response:

@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from jwt.algorithms import OKPAlgorithm
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -79,6 +79,7 @@ from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.data_job import DataJob, DataJobDirection
 from app.models.tenant.file import File
+from app.models.tenant.form import Form, FormResponse, FormVersion
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
@@ -337,7 +338,7 @@ _PLAN_FIELDS = {
     "max_storage_bytes": "max_storage_bytes",
     "max_users": "max_users",
     "max_guests": "max_guests",
-    "banner_image_enabled": "banner_image",
+    "branding_enabled": "branding",
     "support_enabled": "help_requests",
 }
 
@@ -1596,7 +1597,7 @@ async def create_listing_with_terms(
     public_id: str,
     access: str,
     mandatory: bool = False,
-    meters: Sequence[str] = (),
+    meters: Mapping[str, float] | None = None,
     **overrides: Any,
 ) -> MarketplaceListing:
     """A plug-in listing as the registry carries one a package names terms for.
@@ -1615,7 +1616,7 @@ async def create_listing_with_terms(
     listing.source = "registry"
     listing.access = access
     listing.mandatory = mandatory
-    listing.meters = list(meters)
+    listing.meters = dict(meters or {})
     session.add(listing)
     await session.commit()
     await session.refresh(listing)
@@ -2134,6 +2135,7 @@ async def create_comment(
     dashboard: Dashboard | None = None,
     post: Post | None = None,
     contact: Contact | None = None,
+    form: Form | None = None,
     collection: Collection | None = None,
     content: str = "A test comment",
     commit: bool = True,
@@ -2152,6 +2154,7 @@ async def create_comment(
         Tool.post.value: post,
         Tool.wiki.value: wiki,
         Tool.contact.value: contact,
+        Tool.form.value: form,
     }
     # Keyed by the enum rather than by string literals, and checked against it:
     # a new tool that has no keyword here fails on the first test that comments
@@ -2710,6 +2713,175 @@ async def create_contact(
     return contact
 
 
+async def create_form(
+    session: AsyncSession,
+    initiative: Initiative,
+    creator: User,
+    *,
+    name: str | None = None,
+    commit: bool = True,
+    **overrides: Any,
+) -> Form:
+    """Create a test form in ``initiative``, with nothing published yet.
+
+    Mirrors the create endpoint's default sharing: the creator owns it and
+    every initiative member can read, and so fill in, it.
+    """
+    await route_session_to_guild(session, guild_of(initiative))
+
+    defaults = {
+        "initiative_id": initiative.id,
+        "created_by": creator.id,
+        "created_by_kind": ActorKind.member,
+        "name": name or f"Form {datetime.now(UTC).timestamp()}",
+    }
+    form = Form(**{**defaults, **overrides})
+    session.add(form)
+
+    if commit:
+        await session.commit()
+        await session.refresh(form)
+
+        await create_resource_grant(
+            session,
+            form,
+            level=ResourceAccessLevel.owner,
+            user=creator,
+            commit=False,
+        )
+        await create_resource_grant(session, form, all_initiative_members=True)
+
+    return form
+
+
+#: The question a version asks when a test names none.
+_ONE_QUESTION: tuple[dict[str, Any], ...] = (
+    {"name": "Your answer", "type": MetadataType.text},
+)
+
+
+async def create_form_version(
+    session: AsyncSession,
+    form: Form,
+    creator: User,
+    *,
+    questions: Sequence[Mapping[str, Any]] = _ONE_QUESTION,
+    published: bool = True,
+    show_when: Mapping[str, Any] | None = None,
+) -> FormVersion:
+    """Create a version of ``form`` asking ``questions``, published with the
+    next number unless ``published`` is false (then it is the draft).
+
+    Each question is ``{"name", "type"}`` and optionally ``"required"``,
+    ``"options"`` (``[{"value", "label"}]``), ``"help"`` and ``"key"``; they
+    sit in one section, or two when ``show_when`` (``{"question": <key>,
+    "options": [...]}``) shows the second on an answer, holding the last
+    question.
+    """
+    await route_session_to_guild(session, guild_of(form))
+    version = FormVersion(form_id=form.id, created_by=creator.id, questions=[])
+    version.created_by_kind = ActorKind.member
+    session.add(version)
+    await session.flush()
+    asked = []
+    for position, spec in enumerate(questions):
+        definition = MetadataDefinition(
+            form_version_id=version.id,
+            initiative_id=None,
+            name=spec["name"],
+            type=spec["type"],
+            options=spec.get("options"),
+            position=position,
+            created_by=creator.id,
+            created_by_kind=ActorKind.member,
+        )
+        session.add(definition)
+        await session.flush()
+        asked.append(
+            {
+                "key": spec.get("key", f"q{position + 1}"),
+                "property_id": definition.id,
+                "required": spec.get("required", False),
+                "help": spec.get("help", ""),
+            }
+        )
+    first, shown = (asked[:-1], asked[-1:]) if show_when else (asked, [])
+    version.questions = [{"key": "s1", "questions": first}]
+    if show_when:
+        version.questions.append(
+            {"key": "s2", "show_when": dict(show_when), "questions": shown}
+        )
+    if published:
+        highest = (
+            await session.exec(
+                select(func.max(FormVersion.version_number)).where(
+                    FormVersion.form_id == form.id
+                )
+            )
+        ).one()
+        version.version_number = (highest or 0) + 1
+        version.published_at = datetime.now(UTC)
+        version.published_by = creator.id
+    session.add(version)
+    await session.commit()
+    await session.refresh(version)
+    return version
+
+
+async def create_form_response(
+    session: AsyncSession,
+    form: Form,
+    respondent: User,
+    *,
+    version: FormVersion | None = None,
+    answers: Mapping[int, Any] | None = None,
+    submitted: bool = True,
+    **overrides: Any,
+) -> FormResponse:
+    """Create ``respondent``'s response to ``version`` of ``form`` (its
+    newest published one, made with one text question if it has none), with
+    ``answers`` by question id, submitted unless ``submitted`` is false."""
+    from app.services.tenant.metadata import _validate_value_for_type
+
+    await route_session_to_guild(session, guild_of(form))
+    if version is None:
+        version = (
+            await session.exec(
+                select(FormVersion)
+                .where(
+                    FormVersion.form_id == form.id,
+                    col(FormVersion.published_at).is_not(None),
+                )
+                .order_by(col(FormVersion.version_number).desc())
+            )
+        ).first() or await create_form_version(session, form, respondent)
+    response = FormResponse(
+        form_id=form.id,
+        form_version_id=version.id,
+        respondent_id=respondent.id,
+        submitted_at=datetime.now(UTC) if submitted else None,
+        created_by=respondent.id,
+        created_by_kind=ActorKind.member,
+        **overrides,
+    )
+    session.add(response)
+    await session.flush()
+    for property_id, value in (answers or {}).items():
+        definition = await session.get(MetadataDefinition, property_id)
+        assert definition is not None
+        session.add(
+            MetadataValue(
+                entity_type="form_response",
+                entity_id=response.id,
+                property_id=property_id,
+                **_validate_value_for_type(definition, value),
+            )
+        )
+    await session.commit()
+    await session.refresh(response)
+    return response
+
+
 # One arm per Tool, so a test that needs "an instance of every tool" derives it
 # from the enum instead of restating the list. The completeness check runs at
 # import time: a new Tool member fails here once, with a message naming it,
@@ -2723,6 +2895,7 @@ TOOL_FACTORIES: dict[Tool, Any] = {
     Tool.post: create_post,
     Tool.wiki: create_wiki,
     Tool.contact: create_contact,
+    Tool.form: create_form,
 }
 
 if set(TOOL_FACTORIES) != set(Tool):
@@ -2766,6 +2939,7 @@ CHILD_FACTORIES: dict[str, Any] = {
     # A collection is in Files rather than in one file: its tool row is the
     # file it starts with.
     "collection": _collection_holding,
+    "form_response": create_form_response,
 }
 
 if set(CHILD_FACTORIES) != set(CHILD_KINDS):

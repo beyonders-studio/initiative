@@ -21,6 +21,7 @@ import { useCommunities } from "@/hooks/useCommunities";
 import { useRecentlyChangedTools } from "@/hooks/useMyTools";
 import { useRecents } from "@/hooks/usePersonalItems";
 import { communityPath } from "@/lib/communityUrl";
+import type { HomeWidgetOptions } from "@/lib/home/layout";
 import { renderRecentIcon } from "@/lib/recentIcon";
 import { recentRoute } from "@/lib/recentRoute";
 import { TOOL_ICONS, toolNavLabelKey, toolRouteSegment } from "@/lib/tools";
@@ -31,7 +32,7 @@ import { StatusMessage } from "@/ui/status-message";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 
 import { ToolsSetting, toolsOf } from "./toolFilter";
-import type { HomeWidgetProps, HomeWidgetSettingsProps } from "./types";
+import type { HomeWidgetProps, HomeWidgetSettingsProps, PhoneWidgetQuery } from "./types";
 
 type Mode = "viewed" | "changed";
 
@@ -251,3 +252,9 @@ export const RecentSettings = ({ options, onChange }: HomeWidgetSettingsProps) =
     />
   );
 };
+
+/** On a phone, the same list of the same kinds of tool. */
+export const recentPhone = (options: HomeWidgetOptions): PhoneWidgetQuery => ({
+  mode: modeOf(options),
+  tools: toolsOf(options),
+});

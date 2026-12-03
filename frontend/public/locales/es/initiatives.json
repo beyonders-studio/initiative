@@ -19,7 +19,9 @@
     "queueDescription": "Personas que pidieron unirse a esta iniciativa. Aprobar las añade como miembros.",
     "approved": "{{name}} se unió a la iniciativa.",
     "denied": "Se rechazó la solicitud de {{name}}.",
-    "resolveError": "No se puede responder a esta solicitud en este momento."
+    "resolveError": "No se puede responder a esta solicitud en este momento.",
+    "answers": "Sus respuestas",
+    "empty": "Nadie está esperando para unirse."
   },
   "manage": {
     "description": "Todas las iniciativas de esta comunidad y quién las dirige. Haz a alguien gestor de proyecto para ponerlo al frente de una; hazte gestor tú para trabajar en ella desde tu propia barra lateral.",
@@ -74,7 +76,8 @@
     "dashboards": "Paneles",
     "posts": "Publicaciones",
     "wikis": "Wikis",
-    "contacts": "Contactos"
+    "contacts": "Contactos",
+    "forms": "Formularios"
   },
   "settings": {
     "title": "Configuración de la iniciativa",
@@ -116,7 +119,8 @@
       "notRetroactive": "Las personas que ya están en la comunidad no se añaden: pueden unirse a esta iniciativa por su cuenta desde el directorio de la comunidad.",
       "requiresOpen": "La incorporación automática requiere la política «Cualquiera puede unirse» de arriba. Una iniciativa a la que nadie puede entrar por su cuenta no debería inscribir a nadie automáticamente: quien la abandonara no podría volver a entrar.",
       "lockedNote": "Un administrador de la comunidad activó la incorporación automática en esta iniciativa, así que debe seguir abierta a todo el mundo. Pide a un administrador que la desactive antes de cambiar esto.",
-      "turnedOff": "La incorporación automática está desactivada: solo está disponible mientras cualquiera pueda unirse."
+      "turnedOff": "La incorporación automática está desactivada: solo está disponible mientras cualquiera pueda unirse.",
+      "withForm": "Unirse pide un formulario, y la incorporación automática no pide nada. Quita el formulario para unirse para activarla."
     },
     "keepContentIn": {
       "title": "Mantener el contenido en esta iniciativa",
@@ -202,7 +206,8 @@
       "dashboards": "Paneles",
       "posts": "Publicaciones",
       "wikis": "Wikis",
-      "contacts": "Contactos"
+      "contacts": "Contactos",
+      "forms": "Formularios"
     },
     "permissions": {
       "viewFiles": "Ver archivos",
@@ -221,9 +226,12 @@
       "createWikis": "Crear wikis",
       "viewContacts": "Ver contactos",
       "createContacts": "Crear contactos",
+      "viewForms": "Ver formularios",
+      "createForms": "Crear formularios",
       "viewTool": "Ver {{tool}}",
       "createTool": "Crear en {{tool}}",
-      "dashboards_run_as_initiative": "Ejecutar paneles como Iniciativa"
+      "dashboards_run_as_initiative": "Ejecutar paneles como Iniciativa",
+      "join_requests_resolve": "Responder solicitudes para unirse"
     },
     "handleColumn": "Identificador",
     "toolAudience": {
@@ -253,9 +261,27 @@
       "noProjects": "Esta iniciativa aún no tiene proyectos."
     },
     "fixedOn": "Activado",
-    "fixedOff": "Desactivado"
+    "fixedOff": "Desactivado",
+    "joinForm": {
+      "label": "Formulario para unirse",
+      "help": "La gente lo responde antes de unirse o de pedir unirse.",
+      "withAutoJoin": "La incorporación automática no pide ningún formulario. Desactívala para elegir uno."
+    }
   },
   "advancedTools": "Herramientas",
+  "pins": {
+    "title": "Fijados",
+    "description": "Lo que esta iniciativa muestra en la barra lateral de todos, debajo de cada herramienta. Cada persona solo ve lo que puede abrir, en el orden en que tiene la lista de esa herramienta.",
+    "empty": "Todavía no hay nada fijado.",
+    "addPlaceholder": "Fijar una herramienta de esta iniciativa",
+    "unpin": "Quitar {{name}}",
+    "opensInNewTab": "{{name}} (se abre en una pestaña nueva)",
+    "pinError": "No se pudo fijar esa herramienta.",
+    "unpinError": "No se pudo quitar esa herramienta.",
+    "saveError": "No se pudieron guardar las herramientas fijadas.",
+    "autoPinOn": "Los nuevos se fijan en la barra lateral. Haz clic para dejar de hacerlo.",
+    "autoPinOff": "Fijar los nuevos en la barra lateral"
+  },
   "advancedToolsDescription": "Elige de qué se compone esta iniciativa. Los proyectos y los archivos vienen activados; el resto lo añades tú.",
   "calendarsFeature": "Calendario",
   "calendarsFeatureDescription": "Cosas que ocurren a una hora. Confirmaciones, recordatorios y un sitio donde mirar antes de que alguien pregunte si es este jueves.",
@@ -299,6 +325,8 @@
   "wikisFeatureDescription": "Páginas que se enlazan entre sí. Manuales, referencias, eso que todo el mundo pregunta una y otra vez.",
   "contactsFeature": "Contactos",
   "contactsFeatureDescription": "Las personas y empresas para las que o con las que trabajáis: el cliente, el local, el proveedor, a un toque de una llamada.",
+  "formsFeature": "Formularios",
+  "formsFeatureDescription": "Preguntas que la gente responde: una solicitud de alguien de fuera del equipo, una inscripción, una aprobación, guardadas con el formulario.",
   "communityDefaults": {
     "title": "Reglas para todas las iniciativas",
     "description": "Cada iniciativa decide sus herramientas y lo que pueden hacer sus miembros. Una regla aquí lo decide para todas, y sus responsables la ven como definida. Los responsables y moderadores siempre pueden hacerlo todo.",
@@ -309,6 +337,7 @@
     "items": {
       "calendars": "eventos",
       "contacts": "contactos",
+      "forms": "formularios",
       "dashboards": "paneles",
       "files": "archivos",
       "posts": "publicaciones",

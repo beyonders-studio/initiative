@@ -18,7 +18,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
-  ContentKind,
   PropertySummary,
   PropertyValuesSetRequest,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -46,9 +45,9 @@ export interface FieldSaveKind<I, P> {
   readKey: (communityId: number, id: number) => QueryKey;
   /** Sends a patch, answering with the item as the server now holds it. */
   patch: (communityId: number, id: number, patch: P) => Promise<Partial<I>>;
-  /** Where its properties are set; none for a kind whose rows hold none, which
-   *  nothing then sets them on. */
-  properties?: ContentKind;
+  /** Where its properties are set, by kind, a tool plug-in's included; none
+   *  for a kind whose rows hold none, which nothing then sets them on. */
+  properties?: string;
   /** Sets its properties where they are not set as a target's: a file's
    *  values of a collection's metadata, which are the collection's. */
   setProperties?: (
@@ -76,6 +75,9 @@ export interface FieldSaveOptions<I, P> {
   sending?: (edit: ItemEdit<I, P>) => void;
   /** Runs when an edit is saved, by Save or by Retry. */
   onSaved?: (edit: ItemEdit<I, P>) => void;
+  /** Runs when an edit is not saved, with why: for a save drawn under no
+   *  field, which says so itself. */
+  onFailed?: (error: unknown, edit: ItemEdit<I, P>) => void;
   /** Whether the answer is another item, which the page moves to (one date
    *  of a repeating event made its own): it is not written over this one. */
   movedTo?: (written: Partial<I>) => boolean;
@@ -332,6 +334,7 @@ export const useItemFieldSave = <I, P>(
       saved = true;
     } catch (failed) {
       setError(failed);
+      options.onFailed?.(failed, edit);
     }
     sending.current -= 1;
     if (sending.current === 0) setState(saved ? "saved" : "error");

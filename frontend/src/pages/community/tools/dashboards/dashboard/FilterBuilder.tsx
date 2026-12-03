@@ -60,13 +60,15 @@ export interface FilterBuilderProps {
   value: FilterNode[];
   onChange: (next: FilterNode[]) => void;
   /** The dashboard's initiative — every option list below is its own. */
-  initiativeId: number;
+  initiativeId: number | null;
   /** What a row may be read against: the fields of what is being filtered. */
   fields: readonly FilterFieldSpec[];
   /** What a new statement leaves out until its author says otherwise. */
   defaults: readonly FilterLeaf[];
   /** Whether the fields are still on their way. */
   loading: boolean;
+  /** What it says with nothing in it, when that is not "every row". */
+  emptyText?: string;
 }
 
 /** The value control a field starts empty at: a list for a picker that takes
@@ -187,6 +189,7 @@ export function FilterBuilder({
   fields,
   defaults,
   loading,
+  emptyText,
 }: FilterBuilderProps) {
   const { t } = useTranslation(["dashboards", "tasks", "common"]);
 
@@ -195,22 +198,27 @@ export function FilterBuilder({
   // something they could not have found in the app anyway.
   const projects = useProjects({ slim: true, ...toolViewParams(Tool.project, "active") });
   const tags = useTags();
-  const properties = useProperties({ initiativeId });
+  const properties = useProperties({ initiativeId: initiativeId ?? undefined });
 
   const switchId = useId();
 
   const options = useMemo(
     () => ({
+      // A community dashboard reads every initiative its viewer reaches, so it
+      // filters by any of their projects.
       project: (projects.data?.items ?? [])
-        .filter((project) => project.initiative_id === initiativeId)
+        .filter((project) => initiativeId === null || project.initiative_id === initiativeId)
         .map((project) => ({ value: String(project.id), label: project.name })),
       tag: (tags.data ?? []).map((tag) => ({ value: String(tag.id), label: tag.name })),
       property: (properties.data ?? []).map((property) => ({
         value: String(property.id),
         label: property.name,
       })),
-      // People are searched on the server, among the initiative's members.
-      members: { type: "initiative", initiativeId } satisfies MemberScope,
+      // People are searched on the server, among the initiative's members, or
+      // the community's for a community dashboard.
+      members: (initiativeId === null
+        ? { type: "community" }
+        : { type: "initiative", initiativeId }) satisfies MemberScope,
     }),
     [projects.data, tags.data, properties.data, initiativeId]
   );
@@ -291,7 +299,9 @@ export function FilterBuilder({
       )}
 
       {rows.length === 0 && lifecycle.every((choice) => choice === "include") && (
-        <p className="text-muted-foreground text-xs">{t("dashboards:filterBuilder.empty")}</p>
+        <p className="text-muted-foreground text-xs">
+          {emptyText ?? t("dashboards:filterBuilder.empty")}
+        </p>
       )}
 
       {rows.length > 1 && (
@@ -713,6 +723,7 @@ function ValueControl({
   return (
     <Input
       className="h-8"
+      type={spec?.kind === "number" ? "number" : undefined}
       value={typeof leaf.value === "string" ? leaf.value : ""}
       placeholder={t("dashboards:filterBuilder.chooseValue")}
       onChange={(event) => onChange(event.target.value)}

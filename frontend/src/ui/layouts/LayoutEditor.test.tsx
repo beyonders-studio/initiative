@@ -75,7 +75,7 @@ const TASK_TYPE = {
   starting_values: null,
 };
 const PROJECT = { id: 1, initiativeId: 1, statuses: STATUSES, types: [TASK_TYPE] };
-const CALENDAR_DETAILS = [eventDetail(1)];
+const CALENDAR_DETAILS = [eventDetail(1, [])];
 const CALENDAR_PRESETS = calendarPresets([], {
   appendOption: async () => ({ value: "", label: "" }),
   searchMembers: async () => [],
@@ -92,7 +92,7 @@ const useProjectLayouts = () => {
     const project = { ...PROJECT, properties };
     return {
       lists: taskLists(project),
-      details: taskDetails(project),
+      details: taskDetails(project, []),
       presets: taskPresets(project),
     };
   }, [properties]);

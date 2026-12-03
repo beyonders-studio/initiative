@@ -79,6 +79,10 @@
       "skipped_one": "L'exportateur a laissé {{count}} élément hors de cette sauvegarde",
       "skipped_other": "L'exportateur a laissé {{count}} éléments hors de cette sauvegarde",
       "unknownTypes": "Les types de contenu inconnus seront ignorés : {{types}}",
+      "pluginsTitle": "Plug-ins utilisés",
+      "pluginsHint": "Les plug-ins cochés sont d'abord installés ici, comme depuis la place de marché. Le contenu d'un plug-in non coché est laissé de côté.",
+      "pluginInstalled": "Déjà installé",
+      "pluginUnavailable": "Ne peut pas être installé ici",
       "note": "Chaque initiative de la sauvegarde est créée à neuf — rien d'existant n'est modifié. L'import s'exécute en arrière-plan."
     },
     "people": {
@@ -107,7 +111,18 @@
       "nothing": "Rien n'a été importé.",
       "failedRows_one": "{{count}} ligne a été laissée de côté :",
       "failedRows_other": "{{count}} lignes ont été laissées de côté :",
-      "failedRow": "Ligne {{row}} · {{field}}"
+      "failedRow": "Ligne {{row}} · {{field}}",
+      "pluginParts": "Ce que chaque plug-in garde lui-même :",
+      "pluginPart": {
+        "pending": "en attente du plug-in",
+        "done": "restauré par le plug-in",
+        "failed": "échec",
+        "not_taken": "ignoré par le plug-in",
+        "included": "dans la sauvegarde",
+        "empty": "n'avait rien à garder",
+        "too_large": "trop volumineux pour la sauvegarde",
+        "kept_by_publisher": "gardé par son éditeur"
+      }
     },
     "atlassian": {
       "connect": {
@@ -305,7 +320,9 @@
       "initiative-wiki": "Wiki",
       "initiative-contact": "Contact",
       "initiative-dashboard": "Tableau de bord",
-      "contacts-csv": "Contacts depuis un tableur"
+      "initiative-plugin": "Plug-in",
+      "contacts-csv": "Contacts depuis un tableur",
+      "initiative-form": "Formulaire"
     },
     "cancel": "Annuler",
     "viewReport": "Voir le rapport",

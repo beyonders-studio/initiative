@@ -1,0 +1,16 @@
+{
+  "uid": "ZKQQPS55B56CWQ",
+  "public_id": "core.community-forms",
+  "kind": "plugin",
+  "name": "Community forms",
+  "publisher": "Initiative",
+  "description": "Forms for the whole community: requests to a team, and what people answer on the way in.",
+  "long_description": "An initiative's forms are for the people in it. Community forms are for everyone in the community, so someone who is not in a team can still send it a request.\n\n- Every member can fill them in; each form's sharing can narrow that\n- The people who handle a form read every response, and turn one into a task or an event in their own initiative\n- Questions of every kind, sections shown on an answer, drafts, and published versions\n- Community admins add them, or anyone given the Community forms job",
+  "avatar_url": "/marketplace/core-community-forms.svg",
+  "images": [],
+  "version": "1.0.0",
+  "definition": {
+    "plugin_kind": "tool_instance",
+    "tool": "form"
+  }
+}

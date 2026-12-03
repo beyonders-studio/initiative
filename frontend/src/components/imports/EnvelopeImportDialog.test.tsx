@@ -23,6 +23,7 @@ const initiative = buildInitiative({
     manage: false,
     moderate: false,
     roster: true,
+    answer_join_requests: false,
     view: [],
     create: [Tool.dashboard, Tool.file, Tool.project, Tool.wiki],
   },

@@ -14,6 +14,7 @@ cut from their merge.
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
+from sqlalchemy import not_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -72,6 +73,8 @@ async def member_guild_ids(
     ``/c/{community_id}`` refuses that caller, so an aggregate cannot be the
     way its content is read instead.
     A key limited to one guild reaches that guild alone, for the same reason.
+    A device's key, which a phone's home-screen widgets read with, reaches no
+    guild whose notifications may not reach a phone or say what they are about.
 
     ``guests=False`` leaves out the guilds the user is a guest of, for a reader
     of what a guild offers its members rather than of what was shared with
@@ -91,6 +94,17 @@ async def member_guild_ids(
             rules.community_rule_sql(
                 Guild.id, "api_keys", user_id=GuildMembership.user_id
             )
+        )
+    if recorded.device_key:
+        # A home-screen widget shows what a notification would carry to the
+        # same phone, so it follows the community's answer for notifications:
+        # where they may not reach a phone, or may not say what they are
+        # about, the widget shows nothing of the community.
+        conditions.append(
+            rules.community_rule_sql(Guild.id, "allow_push_notifications")
+        )
+        conditions.append(
+            not_(rules.community_rule_sql(Guild.id, "redact_notification_content"))
         )
     pinned = recorded.api_key_guild_id
     if pinned is not None:

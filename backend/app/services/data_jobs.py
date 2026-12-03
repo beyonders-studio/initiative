@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import DateTime, Text, and_, cast, func, literal_column, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -387,6 +387,50 @@ def holds_file() -> Any:
     )
 
 
+#: A plug-in's part (``plugin_parts``) still waiting on its plug-in, or
+#: holding a file in storage, and the deadline of each.
+_PARTS_HELD = (
+    '\'$.* ? (@.state == "pending" || @.file_ref != null'
+    " || @.id_map_ref != null)'::jsonpath"
+)
+_PARTS_HELD_UNTIL = (
+    '\'$.* ? (@.state == "pending" || @.file_ref != null'
+    " || @.id_map_ref != null).expires_at'::jsonpath"
+)
+
+
+def holds_parts() -> Any:
+    """Rows whose job is over and still has a plug-in's part waiting, or
+    holding a file: a backup's, whose parts are in its archive or never
+    will be, and a restore's, until each part's deadline."""
+    return and_(
+        col(DataJob.status).in_(IMPORT_OVER),
+        func.jsonb_path_exists(DataJob.plugin_parts, literal_column(_PARTS_HELD)),
+    )
+
+
+def parts_due() -> Any:
+    """When the community's jobs next have parts to close: now for a backup
+    that is over, and the soonest deadline of a restore's parts."""
+    held_until = select(
+        func.jsonb_path_query(DataJob.plugin_parts, literal_column(_PARTS_HELD_UNTIL))
+        .op("#>>", return_type=Text)(literal_column("'{}'"))
+        .label("at")
+    ).where(DataJob.direction == DataJobDirection.import_, holds_parts())
+    deadlines = held_until.subquery()
+    return select(
+        func.least(
+            select(func.now())
+            .where(DataJob.direction == DataJobDirection.export, holds_parts())
+            .limit(1)
+            .scalar_subquery(),
+            select(
+                func.min(cast(deadlines.c.at, DateTime(timezone=True)))
+            ).scalar_subquery(),
+        )
+    )
+
+
 async def expire_files(session: AsyncSession, guild_id: int) -> None:
     """Delete the community's job files past ``expires_at`` (through the
     storage backend, so local FS and S3 behave identically) and mark their
@@ -394,11 +438,24 @@ async def expire_files(session: AsyncSession, guild_id: int) -> None:
     Terminal imports keep their (small) result reports, and any secret an
     import that is over still holds is cleared.
 
+    A plug-in's part is closed once its job is over (``plugin_parts.
+    close_parts``): every part of a backup, whose archive holds them, and a
+    restore's past its deadline, a part still waiting then failing. What
+    each held in storage is deleted.
+
     Visited in every community whose schema exists, whatever its status: a
     read-only or suspended community's files expire like anyone's. On a demo
     deployment a pitch's newest backup is kept: it is what its links copy."""
     from app.services.storage import get_guild_storage
+    from app.services.tenant import plugin_parts
 
+    for job in list(await session.exec(select(DataJob).where(holds_parts()))):
+        await plugin_parts.close_parts(
+            session,
+            guild_id=guild_id,
+            job=job,
+            every=job.direction == DataJobDirection.export,
+        )
     now = datetime.now(UTC)
     jobs = list(
         await session.exec(

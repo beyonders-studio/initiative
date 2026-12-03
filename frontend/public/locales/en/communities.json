@@ -162,6 +162,21 @@
       "resetColor": "Reset to default",
       "textLight": "Light",
       "textDark": "Dark"
+    },
+    "brand": {
+      "title": "Brand",
+      "description": "Your colors and fonts come first in every color picker and font menu in this community, and the community home sets its titles in the Heading font and the rest of its text in the Body font.",
+      "colors": "Colors",
+      "fonts": "Fonts",
+      "remove": "Remove {{role}}",
+      "fontNone": "Pick a font",
+      "upload": "Upload a font",
+      "uploadHint": "A .woff2, .woff, .ttf or .otf file of up to 2 MB. Upload a variable font to get every weight from one file.",
+      "fontName": "{{role}} font name",
+      "notIncluded": "Branding isn't included on this community's plan, so its brand stays as it is. Any font it has can still be removed.",
+      "saved": "Brand saved",
+      "failed": "Couldn't save the brand.",
+      "loadFailed": "Couldn't load the brand."
     }
   },
   "users": {
@@ -508,6 +523,18 @@
     "selfHosted": "Self-hosted",
     "upgrade": "Upgrade",
     "manageBilling": "Manage billing"
+  },
+  "creditsPanel": {
+    "title": "Credits",
+    "thisMonth": "Used this month",
+    "extras": "Extra credits",
+    "extrasLeft": "{{left}} left",
+    "bySpender": "Used this month by",
+    "platform": "AI",
+    "unlistedPlugin": "A plug-in no longer listed",
+    "credits_one": "{{formatted}} credit",
+    "credits_other": "{{formatted}} credits",
+    "unavailable": "Unavailable right now"
   },
   "billingPanel": {
     "title": "Plan",

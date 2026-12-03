@@ -1,9 +1,10 @@
-"""Guild-owned AI connections (guild config mode).
+"""Guild-owned AI connections.
 
-Used when ``ai_config_mode == "community"``: a guild admin configures the
-guild's AI providers here (guild schema). Guild-level table (guild-wide
-config, schema-boundary protected). ``base_url`` is validated public-only —
-a guild admin can never persist a private/internal target.
+The seat configures the guild's own AI providers here (guild schema), while
+the deployment lets it (``surface.ai_connections``); they serve the guild
+ahead of the operator's. Guild-level table (guild-wide config,
+schema-boundary protected). ``base_url`` is validated public-only — a guild
+admin can never persist a private/internal target.
 
 A connection's shared key is in ``guild_ai_connection_keys``, which the seat
 and the system engine read. A trigger keeps ``has_api_key`` in step with it,

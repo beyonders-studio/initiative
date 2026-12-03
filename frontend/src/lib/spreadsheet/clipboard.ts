@@ -27,6 +27,7 @@
  * applies the returned writes inside its own transaction.
  */
 
+import { MAX_COLS } from "@/lib/spreadsheet/bounds";
 import {
   type CellRange,
   type CellValue,
@@ -59,9 +60,7 @@ export interface Clip {
   cells: Record<string, CellValue>;
   /** Per-cell formatting under the same offset keys. */
   styles: Record<string, CellFmt>;
-  /** Merged spans inside the block, in offset coordinates. Always empty
-   *  today; merges are a declared future feature and this is where they
-   *  will travel. */
+  /** Merged blocks inside the block, in offset coordinates. */
   merges: CellRange[];
   /** Exactly what was written to the OS clipboard. A paste uses it to tell
    *  whether the clipboard still holds this block. */
@@ -87,26 +86,199 @@ const offsetKey = (row: number, col: number, origin: CellRange): string =>
   keyOf(row - origin.r1, col - origin.c1);
 
 /** Serialize a rectangle to TSV of displayed values — the convention every
- *  other spreadsheet writes and reads. */
+ *  other spreadsheet writes and reads. A value holding a tab, a line break
+ *  or a quote is quoted, its quotes doubled, so it stays one cell. */
 export const rangeToTsv = (range: CellRange, display: ClipReader["display"]): string => {
   const lines: string[] = [];
   for (let r = range.r1; r <= range.r2; r++) {
     const cols: string[] = [];
     for (let c = range.c1; c <= range.c2; c++) {
       const value = display(r, c);
-      cols.push(value == null ? "" : String(value));
+      const text = value == null ? "" : String(value);
+      cols.push(/[\t\n\r"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
     }
     lines.push(cols.join("\t"));
   }
   return lines.join("\n");
 };
 
+/** How a block reads as HTML: what each cell shows, its look as CSS
+ *  declarations, the span of a merged block it starts (``null`` for a cell a
+ *  block covers), and the size of each line. */
+export interface HtmlReader {
+  display: ClipReader["display"];
+  css: (row: number, col: number) => string;
+  span: (row: number, col: number) => { rows: number; cols: number } | null;
+  width: (col: number) => number;
+  height: (row: number) => number;
+}
+
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** A cell's text as HTML shows it: a line break as ``<br>``, and a space
+ *  HTML would fold into the one before it, or drop from a line's end, as a
+ *  non-breaking one. */
+const htmlText = (text: string): string =>
+  escapeHtml(text)
+    .replace(/^ | $| (?= )/gm, "&nbsp;")
+    .replace(/\r\n|\r|\n/g, "<br>");
+
+/** A block as an HTML table, the way spreadsheets and documents put a range
+ *  on the clipboard for each other: each cell's look inline, merged blocks as
+ *  spans, and the columns' widths and rows' heights. */
+export const rangeToHtml = (range: CellRange, read: HtmlReader): string => {
+  const cols: string[] = [];
+  for (let c = range.c1; c <= range.c2; c++) cols.push(`<col style="width:${read.width(c)}px">`);
+  const rows: string[] = [];
+  for (let r = range.r1; r <= range.r2; r++) {
+    const tds: string[] = [];
+    for (let c = range.c1; c <= range.c2; c++) {
+      const span = read.span(r, c);
+      if (!span) continue;
+      const value = read.display(r, c);
+      const spans =
+        (span.rows > 1 ? ` rowspan="${span.rows}"` : "") +
+        (span.cols > 1 ? ` colspan="${span.cols}"` : "");
+      const css = read.css(r, c);
+      tds.push(
+        `<td${spans}${css ? ` style="${escapeHtml(css)}"` : ""}>${htmlText(value == null ? "" : String(value))}</td>`
+      );
+    }
+    rows.push(`<tr style="height:${read.height(r)}px">${tds.join("")}</tr>`);
+  }
+  return `<table><colgroup>${cols.join("")}</colgroup><tbody>${rows.join("")}</tbody></table>`;
+};
+
+/** One cell of a table read from clipboard HTML: where it sits in the grid
+ *  the table makes, what it says, its look as CSS declarations, and how many
+ *  rows and columns it spans. */
+export interface HtmlCell {
+  row: number;
+  col: number;
+  text: string;
+  css: string;
+  rows: number;
+  cols: number;
+}
+
+/** Inline CSS for what a tag means on its own. */
+const TAG_CSS: Record<string, string> = {
+  B: "font-weight:700",
+  STRONG: "font-weight:700",
+  I: "font-style:italic",
+  EM: "font-style:italic",
+  U: "text-decoration:underline",
+  S: "text-decoration:line-through",
+  STRIKE: "text-decoration:line-through",
+  DEL: "text-decoration:line-through",
+};
+
+const BLOCKS = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6"]);
+
+/** A cell's text as it reads: a ``<br>`` or a new paragraph starts a new
+ *  line, and runs of whitespace in the markup are one space. A
+ *  non-breaking space is kept, for the caller to read as a space. */
+const cellText = (node: Node): string => {
+  let out = "";
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      out += (child.textContent ?? "").replace(/[ \t\n\r\f]+/g, " ");
+    } else if (child.nodeName === "BR") {
+      out += "\n";
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const inner = cellText(child);
+      out += BLOCKS.has(child.nodeName) && out && !out.endsWith("\n") ? `\n${inner}` : inner;
+    }
+  }
+  return out;
+};
+
+/** The look of whatever wraps all of a cell's text, outermost first: a
+ *  document puts a cell's bold or colour on the text inside it rather than
+ *  on the cell. */
+const wrapperCss = (td: Element): string[] => {
+  const out: string[] = [];
+  let at: Element = td;
+  for (;;) {
+    const elements = Array.from(at.children);
+    const loose = Array.from(at.childNodes).some(
+      (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== ""
+    );
+    if (elements.length !== 1 || loose) return out;
+    at = elements[0];
+    out.push(TAG_CSS[at.nodeName] ?? "", at.getAttribute("style") ?? "");
+  }
+};
+
+/**
+ * The first table in clipboard HTML, as a grid: Excel, Google Sheets,
+ * LibreOffice and documents all put a range on the clipboard this way.
+ * Excel styles its cells by class from a ``<style>`` block, the others
+ * inline, and a document on the text inside, so a cell's CSS is its
+ * classes', then its own, then its text's. A span reaches no further than
+ * the table's rows or the sheet's columns. ``null`` when there is no table.
+ */
+export const readHtmlTable = (
+  html: string
+): { cells: HtmlCell[]; rows: number; cols: number } | null => {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const table = page.querySelector("table");
+  if (!table) return null;
+  const classes = new Map<string, string>();
+  for (const style of page.querySelectorAll("style")) {
+    for (const [, name, body] of (style.textContent ?? "").matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) {
+      classes.set(name, body.trim());
+    }
+  }
+  const cells: HtmlCell[] = [];
+  // For each column, the first row below the spans from earlier rows that
+  // cover it.
+  const coveredTo: number[] = [];
+  let rows = 0;
+  let cols = 0;
+  const trs = Array.from(table.rows);
+  trs.forEach((tr, row) => {
+    let col = 0;
+    for (const td of Array.from(tr.cells)) {
+      while ((coveredTo[col] ?? 0) > row) col++;
+      const rowSpan = Math.max(1, Math.min(td.rowSpan || 1, trs.length - row));
+      const colSpan = Math.max(1, Math.min(td.colSpan || 1, MAX_COLS - col));
+      for (let c = col; c < col + colSpan; c++) {
+        coveredTo[c] = Math.max(coveredTo[c] ?? 0, row + rowSpan);
+      }
+      const fromClasses = Array.from(td.classList)
+        .map((name) => classes.get(name) ?? "")
+        .filter(Boolean);
+      cells.push({
+        row,
+        col,
+        text: cellText(td)
+          .replace(/ *\n */g, "\n")
+          .replace(/^[ \n]+|[ \n]+$/g, "")
+          .replaceAll("\u00a0", " "),
+        css: [...fromClasses, td.getAttribute("style") ?? "", ...wrapperCss(td)]
+          .filter(Boolean)
+          .join(";"),
+        rows: rowSpan,
+        cols: colSpan,
+      });
+      col += colSpan;
+      cols = Math.max(cols, col);
+      rows = Math.max(rows, row + rowSpan);
+    }
+  });
+  return { cells, rows, cols };
+};
+
 export const clipFromSelection = (
   mode: ClipMode,
-  source: { sheetId: SheetId; sheetName: string; range: CellRange },
+  source: { sheetId: SheetId; sheetName: string; range: CellRange; merges?: readonly CellRange[] },
   read: ClipReader
 ): Clip => {
   const { range } = source;
+  const inside = (m: CellRange) =>
+    m.r1 >= range.r1 && m.r2 <= range.r2 && m.c1 >= range.c1 && m.c2 <= range.c2;
   const cells: Record<string, CellValue> = {};
   const styles: Record<string, CellFmt> = {};
   for (let r = range.r1; r <= range.r2; r++) {
@@ -125,7 +297,12 @@ export const clipFromSelection = (
     origin: range,
     cells,
     styles,
-    merges: [],
+    merges: (source.merges ?? []).filter(inside).map((m) => ({
+      r1: m.r1 - range.r1,
+      c1: m.c1 - range.c1,
+      r2: m.r2 - range.r1,
+      c2: m.c2 - range.c1,
+    })),
     text: rangeToTsv(range, read.display),
   };
 };
@@ -141,9 +318,8 @@ export interface Placement {
   clear: string[];
   /** The rectangle the block now occupies on the target sheet. */
   target: CellRange;
-  /** Structural changes the paste implies. Always empty today; merges
-   *  land here. */
-  structure: never[];
+  /** The block's merged blocks, where they land. */
+  merges: CellRange[];
 }
 
 /**
@@ -200,7 +376,12 @@ export const placeClip = (
     styles,
     clear,
     target: { r1: at.row, c1: at.col, r2: at.row + rows - 1, c2: at.col + cols - 1 },
-    structure: [],
+    merges: clip.merges.map((m) => ({
+      r1: m.r1 + at.row,
+      c1: m.c1 + at.col,
+      r2: m.r2 + at.row,
+      c2: m.c2 + at.col,
+    })),
   };
 };
 

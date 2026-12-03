@@ -52,6 +52,9 @@ class ToolRecord(ToolRefusals):
     view_permission: str
     #: The role key gating creating it.
     create_permission: str
+    #: Its auto-pin in each initiative, an ``initiative_rules`` row with no
+    #: role.
+    pin_key: str
     #: The resource its plug-in scopes name.
     scope: str
 
@@ -234,6 +237,7 @@ def _builtin(tool: Tool) -> ToolRecord:
         children=tuple(kind for kind in KINDS.values() if kind.parent is tool),
         view_permission=tool.view_permission,
         create_permission=tool.create_permission,
+        pin_key=tool.pin_key,
         scope=tool.scope,
     )
 

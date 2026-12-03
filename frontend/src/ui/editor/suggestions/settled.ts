@@ -1,0 +1,71 @@
+/**
+ * A document's saved JSON as it stands: every suggestion in it left out.
+ *
+ * What the server saves as a body's content, which search, exports, AI,
+ * plug-ins and everything else outside the live editor read, so none of
+ * them ever meets a suggestion. Works on the JSON alone, as they do.
+ */
+
+import { parseSuggestion } from "./suggestion";
+
+export interface SerializedNode {
+  type: string;
+  children?: SerializedNode[];
+  text?: string;
+  format?: number | string;
+  $?: Record<string, unknown>;
+}
+
+export const suggestionIn = (node: SerializedNode) => parseSuggestion(node.$?.suggestion);
+
+/** Whether anything under `node` is suggested. */
+export const holdsSuggestions = (node: SerializedNode): boolean =>
+  suggestionIn(node) !== null || (node.children ?? []).some(holdsSuggestions);
+
+/** `node` without its suggestion. */
+function unmarked(node: SerializedNode): SerializedNode {
+  const { $: state, ...rest } = node;
+  if (state === undefined) return rest;
+  const { suggestion: _, ...others } = state;
+  return Object.keys(others).length > 0 ? { ...rest, $: others } : rest;
+}
+
+/** Whether two runs of words read alike but for their words, as the editor
+ *  merges them. */
+const mergeable = (a: SerializedNode, b: SerializedNode) =>
+  a.type === "text" &&
+  b.type === "text" &&
+  JSON.stringify({ ...a, text: "" }) === JSON.stringify({ ...b, text: "" });
+
+function settleChildren(children: SerializedNode[]): SerializedNode[] {
+  const settled: SerializedNode[] = [];
+  for (const child of children) {
+    const suggestion = suggestionIn(child);
+    if (suggestion?.kind === "insert") continue;
+    const node = unmarked(child);
+    if (suggestion?.was !== undefined) node.format = suggestion.was;
+    if (node.children) node.children = settleChildren(node.children);
+    const previous = settled[settled.length - 1];
+    if (suggestion?.kind === "split" && previous?.children && node.children) {
+      // A paragraph that was never broken off.
+      settled[settled.length - 1] = {
+        ...previous,
+        children: settleChildren([...previous.children, ...node.children]),
+      };
+    } else if (previous && mergeable(previous, node)) {
+      settled[settled.length - 1] = { ...previous, text: `${previous.text}${node.text}` };
+    } else {
+      settled.push(node);
+    }
+  }
+  return settled;
+}
+
+/** `node` as it stands: insertions left out, deletions kept as words, formats
+ *  as they were, and paragraph breaks where they were. One that holds no
+ *  suggestion comes back as it is. */
+export function settled<T extends SerializedNode>(node: T): T {
+  if (!holdsSuggestions(node)) return node;
+  const [only] = settleChildren([node]);
+  return only as T;
+}

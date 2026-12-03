@@ -26,7 +26,18 @@ import operator
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Table, case, exists, func, null, or_, select, true
+from sqlalchemy import (
+    Table,
+    and_,
+    case,
+    exists,
+    func,
+    literal_column,
+    null,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.sql.elements import ColumnElement
 
 if TYPE_CHECKING:
@@ -61,6 +72,112 @@ def _project_has_work_left(projects: Table) -> ColumnElement:
     )
 
 
+#: The waiting end of an edge, as the SQL of its kind and its id: what a rule
+#: that depends on who is waiting reads (:data:`OPEN_FOR`).
+Near = tuple[ColumnElement, ColumnElement]
+
+
+#: What a person answers a form for on their own behalf: their RSVP to an
+#: event, their joining an initiative. Anything else that waits on a form
+#: answered for each item waits on anybody's answer about it.
+ANSWERED_BY_EACH = ("calendar_event", "initiative")
+
+
+def asks(forms: Table) -> ColumnElement:
+    """Whether the form asks anything: it is published, and neither archived
+    nor in the trash. A form that asks nothing holds nothing up."""
+    from sqlmodel import SQLModel
+
+    versions = SQLModel.metadata.tables["form_versions"]
+    return and_(
+        forms.c["archived_at"].is_(None),
+        forms.c["deleted_at"].is_(None),
+        exists(
+            select(1)
+            .select_from(versions)
+            .where(
+                versions.c["form_id"] == forms.c["id"],
+                versions.c["published_at"].is_not(None),
+            )
+            .correlate_except(versions)
+        ),
+    )
+
+
+def counting(forms: Table, responses: Table) -> tuple[ColumnElement, ...]:
+    """A response that answers the form: submitted, not in the trash, and to a
+    version that still counts."""
+    from sqlmodel import SQLModel
+
+    versions = SQLModel.metadata.tables["form_versions"]
+    return (
+        responses.c["form_id"] == forms.c["id"],
+        responses.c["submitted_at"].is_not(None),
+        responses.c["deleted_at"].is_(None),
+        exists(
+            select(1)
+            .select_from(versions)
+            .where(
+                versions.c["id"] == responses.c["form_version_id"],
+                versions.c["version_number"] >= forms.c["counts_from_version"],
+            )
+            .correlate_except(versions)
+        ),
+    )
+
+
+def _form_unanswered(forms: Table, near: Near | None) -> ColumnElement:
+    """A form stands in the way until it is answered, as its **Answers**
+    setting says: once by the reader, for a form answered once per person;
+    about the waiting thing, for a form answered for each item, by the reader
+    where they answer it for themselves (:data:`ANSWERED_BY_EACH`) and by
+    anybody otherwise. Only a response :func:`counting` answers it, and a form
+    that :func:`asks` nothing has no answer. Without a waiting end to read, a
+    form answered for each item has none either.
+
+    Responses are read as the reader may read them, and one about a thing is
+    read by whoever reads that thing.
+    """
+    from sqlmodel import SQLModel
+
+    from app.db import gucs
+
+    responses = SQLModel.metadata.tables["form_responses"]
+    answer = counting(forms, responses)
+    by_reader = responses.c["respondent_id"] == literal_column(str(gucs.USER_ID))
+
+    def unanswered(*where: ColumnElement) -> ColumnElement:
+        # Each lookup reads only the responses: the form, and the edge whose
+        # waiting end ``near`` names, are the enclosing query's rows.
+        return ~exists(
+            select(1)
+            .select_from(responses)
+            .where(*answer, *where)
+            .correlate_except(responses)
+        )
+
+    per_person = (forms.c["answers_per"] == "person", unanswered(by_reader))
+    if near is None:
+        return case((~asks(forms), null()), per_person, else_=null())
+    about = (
+        responses.c["subject_kind"] == near[0],
+        responses.c["subject_id"] == near[1],
+    )
+    return case(
+        (~asks(forms), null()),
+        per_person,
+        (near[0].in_(ANSWERED_BY_EACH), unanswered(*about, by_reader)),
+        else_=unanswered(*about),
+    )
+
+
+#: Table name -> "this row is still outstanding" for whatever is waiting on it,
+#: for a kind whose answer depends on that (``near``, or None where nothing
+#: names the waiting end).
+OPEN_FOR: dict[str, Callable[[Table, Near | None], ColumnElement]] = {
+    "forms": _form_unanswered,
+}
+
 #: Table name -> "this row is still outstanding". Keyed by table rather than by
 #: :class:`SearchEntityType` to match how ``reference_targets`` and
 #: ``INITIATIVE_PATHS`` address a kind.
@@ -78,6 +195,8 @@ OPEN_WHEN: dict[str, Callable[[Table], ColumnElement]] = {
     ),
     # A project finishes when the work in it does — see the function.
     "projects": _project_has_work_left,
+    # A response stands in the way until it is submitted.
+    "form_responses": lambda t: t.c["submitted_at"].is_(None),
 }
 
 
@@ -124,8 +243,11 @@ def _declared(table: Table) -> ColumnElement | None:
     return column > func.now()
 
 
-def open_expr(table: Table) -> ColumnElement:
-    """This kind's "still outstanding" reading, or NULL where it has none."""
+def open_expr(table: Table, near: Near | None = None) -> ColumnElement:
+    """This kind's "still outstanding" reading, for what is waiting on it
+    when ``near`` names that, or NULL where it has none."""
+    if (waits := OPEN_FOR.get(table.name)) is not None:
+        return waits(table, near)
     rule = OPEN_WHEN.get(table.name)
     if rule is not None:
         return rule(table)
@@ -133,10 +255,12 @@ def open_expr(table: Table) -> ColumnElement:
     return null() if declared is None else declared
 
 
-def blocking_kinds(tools: ToolSet) -> list[tuple[str, Table, ColumnElement]]:
+def blocking_kinds(
+    tools: ToolSet, near: Near | None = None
+) -> list[tuple[str, Table, ColumnElement]]:
     """Every kind that can hold something up in a community with ``tools``:
     how an edge names it, its table, and the reading of "still outstanding"
-    over that table.
+    over that table, for the waiting end ``near`` names.
 
     Derived from :data:`OPEN_WHEN` and the installed tools' declarations, so
     a kind gains a blocker count the moment it gains a rule and nothing else
@@ -147,9 +271,10 @@ def blocking_kinds(tools: ToolSet) -> list[tuple[str, Table, ColumnElement]]:
     from app.db.search_index import search_sources
 
     sources = search_sources(tools)
-    tables = [SQLModel.metadata.tables[name] for name in OPEN_WHEN] + [
+    tables = [SQLModel.metadata.tables[name] for name in (*OPEN_FOR, *OPEN_WHEN)] + [
         table for table in tools.installed_tables if _declared(table) is not None
     ]
     return [
-        (sources[table.name].entity_type, table, open_expr(table)) for table in tables
+        (sources[table.name].entity_type, table, open_expr(table, near))
+        for table in tables
     ]

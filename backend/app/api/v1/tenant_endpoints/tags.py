@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Table, func, literal, union_all
+from sqlalchemy import Table, Text, cast, func, literal, union_all
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import selectinload, undefer
 from sqlmodel import select
@@ -118,11 +118,12 @@ async def list_tags(
 @router.post("/", response_model=TagRead, status_code=status.HTTP_201_CREATED)
 async def create_tag(
     tag_in: TagCreate,
-    session: RLSSessionDep,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    guild_context: GuildContextDep,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: TagsWrite,
 ) -> TagRead:
-    """Create a new tag in the current guild."""
+    """Create a new tag in the current guild. Its name is the community's
+    alone: one already taken is refused, whatever its case."""
     await ensure_name_free(
         session, Tag.name, tag_in.name, detail=TagMessages.NAME_ALREADY_EXISTS
     )
@@ -454,7 +455,8 @@ async def get_tag_entities(
         )
     else:
         model = spec.entity
-        label = getattr(model, model.display_field())
+        # As the trash reads it: a response is called by its id.
+        label = cast(getattr(model, model.display_field()), Text).label("title")
         if KINDS[kind].standalone:
             # In no one instance of a tool: it names none.
             tool, chain, parent = None, (), model

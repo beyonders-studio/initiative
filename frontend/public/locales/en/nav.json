@@ -23,8 +23,8 @@
   "initiativeActions": "Initiative actions",
   "createFile": "Create file",
   "createProject": "Create Project",
-  "projectSettings": "Project Settings",
-  "projectActions": "Project actions",
+  "toolSettings": "Settings",
+  "toolActions": "Actions",
   "files": "Files",
   "projects": "Projects",
   "collapseInitiative": "Collapse initiative",
@@ -73,7 +73,9 @@
   "wikis": "Wikis",
   "createWiki": "New Wiki",
   "contacts": "Contacts",
+  "forms": "Forms",
   "createContact": "New Contact",
+  "createForm": "New Form",
   "sidebar": {
     "resize": "Drag to resize the sidebar"
   },

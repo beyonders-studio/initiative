@@ -4,6 +4,7 @@ import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  ContentKind,
   type PostRead,
   type ResourceGrantSchema,
   Tool,
@@ -24,6 +25,7 @@ import {
   PollEditor,
   pollDraftToWrite,
 } from "@/components/tools/posts/PollEditor";
+import { useAddWithForms } from "@/hooks/useForms";
 import { useCreatePost } from "@/hooks/usePosts";
 import { useProperties } from "@/hooks/useProperties";
 import { sharedTarget } from "@/hooks/useToolLayouts";
@@ -69,7 +71,28 @@ export const CreatePostDialog = ({
   onOpenChange,
   initiativeId,
   onSuccess,
-}: CreatePostDialogProps) => {
+}: CreatePostDialogProps) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="sm:max-w-2xl">
+      <Writing
+        initiativeId={initiativeId}
+        onPosted={(post) => {
+          onOpenChange(false);
+          onSuccess?.(post);
+        }}
+      />
+    </DialogContent>
+  </Dialog>
+);
+
+// Drawn only while the dialog is open, so each opening starts blank.
+const Writing = ({
+  initiativeId,
+  onPosted,
+}: {
+  initiativeId: number;
+  onPosted: (post: PostRead) => void;
+}) => {
   const { t } = useTranslation(["posts", "common", "access", "layouts"]);
   const [name, setName] = useState("");
   const [body, setBody] = useState<SerializedEditorState | null>(null);
@@ -83,30 +106,46 @@ export const CreatePostDialog = ({
   const [poll, setPoll] = useState<PollDraft | null>(null);
   // What the initiative's posts page requires of a notice, asked for here
   // because nothing else in this form sets it.
-  const required = useRequiredKeys(open ? sharedTarget(Tool.post, initiativeId) : null, "post");
-  const definitions = useProperties({ initiativeId, enabled: open }).data;
+  const required = useRequiredKeys(sharedTarget(Tool.post, initiativeId), "post");
+  const definitions = useProperties({ initiativeId }).data;
   const [values, setValues] = useState(EMPTY_REQUIRED);
   const missing = missingIn(required.keys, values, definitions);
 
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (!open) {
-      setName("");
-      setBody(null);
-      setGrants([...DEFAULT_GRANTS]);
-      setScheduledFor("");
-      setPoll(null);
-      setValues(EMPTY_REQUIRED);
+  const create = useCreatePost();
+  // The forms its page requires are answered about it once it is made. One
+  // that fails is said, and the dialog stays open with everything in it:
+  // posting again finishes the notice already made.
+  const { add: addWithForms, made } = useAddWithForms<PostRead>();
+  // Once it is made only its forms are left to answer: what it says is as
+  // it was posted.
+  const locked = made !== null;
+  const [posting, setPosting] = useState(false);
+  const post = async () => {
+    setPosting(true);
+    try {
+      onPosted(
+        await addWithForms(
+          () =>
+            create.mutateAsync({
+              name: name.trim(),
+              initiative_id: initiativeId,
+              body: { ...body },
+              grants,
+              scheduled_for: fromLocalDateTimeInput(scheduledFor),
+              poll: poll ? pollDraftToWrite(poll) : null,
+              tag_ids: values.tags.map((tag) => tag.id),
+              properties: valuesOf(values),
+            }),
+          values.forms,
+          (made) => ({ kind: ContentKind.post, id: made.id })
+        )
+      );
+    } catch {
+      // What failed has said so.
+    } finally {
+      setPosting(false);
     }
-  }
-
-  const create = useCreatePost({
-    onSuccess: (post) => {
-      onOpenChange(false);
-      onSuccess?.(post);
-    },
-  });
+  };
 
   // A half-written poll blocks the post rather than being quietly dropped:
   // somebody who started one meant to ask something.
@@ -121,25 +160,18 @@ export const CreatePostDialog = ({
   // unwritten post inside it. Ask first — but only while there is something to
   // lose, and never once the post has been created.
   const isDirty =
-    open &&
-    !create.isPending &&
-    (name.trim().length > 0 || body !== null || scheduledFor !== "" || poll !== null);
-  // `enableBeforeUnload` is not optional in practice: the router defaults it to
-  // TRUE and never consults `shouldBlockFn` for a reload, so a mounted blocker
-  // prompts "Changes you made may not be saved" on every refresh. This dialog
-  // is rendered by the board whether it is open or not, which made that every
-  // refresh of the board.
+    !posting && (name.trim().length > 0 || body !== null || scheduledFor !== "" || poll !== null);
   const blocker = host.useBlocker(() => isDirty);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{t("createPost")}</DialogTitle>
-          <DialogDescription>{t("noPostsDescription")}</DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("createPost")}</DialogTitle>
+        <DialogDescription>{t("noPostsDescription")}</DialogDescription>
+      </DialogHeader>
 
-        <div className="space-y-4">
+      <div className="space-y-4">
+        <fieldset className="space-y-4" disabled={locked}>
           <Field label={t("name")}>
             <Input
               value={name}
@@ -161,20 +193,24 @@ export const CreatePostDialog = ({
                   supportsEntityMentions
                   variant="post"
                   maxLength={MAX_POST_TEXT_CHARS}
+                  readOnly={locked}
                 />
               </Suspense>
             </div>
           </div>
+        </fieldset>
 
-          <RequiredValues
-            keys={required.keys}
-            definitions={definitions ?? []}
-            draft={values}
-            onChange={setValues}
-            initiativeId={initiativeId}
-            idPrefix="create-post"
-          />
+        <RequiredValues
+          keys={required.keys}
+          definitions={definitions ?? []}
+          draft={values}
+          onChange={setValues}
+          initiativeId={initiativeId}
+          idPrefix="create-post"
+          locked={locked}
+        />
 
+        <fieldset className="space-y-4" disabled={locked}>
           <div className="space-y-2">
             {poll === null ? (
               <Button
@@ -206,32 +242,21 @@ export const CreatePostDialog = ({
           </Field>
 
           <CreateAccessSection initiativeId={initiativeId} grants={grants} onChange={setGrants} />
-        </div>
+        </fieldset>
+      </div>
 
-        <DialogFooter
-          className="items-center"
-          submitLabel={scheduledFor ? t("schedule.submit") : t("createPost")}
-          pendingLabel={t("creating")}
-          pending={create.isPending}
-          disabled={!canSubmit}
-          onSubmit={() =>
-            create.mutate({
-              name: name.trim(),
-              initiative_id: initiativeId,
-              body: { ...body },
-              grants,
-              scheduled_for: fromLocalDateTimeInput(scheduledFor),
-              poll: poll ? pollDraftToWrite(poll) : null,
-              tag_ids: values.tags.map((tag) => tag.id),
-              properties: valuesOf(values),
-            })
-          }
-        >
-          {missing.length > 0 ? (
-            <p className="text-muted-foreground text-xs">{t("layouts:required.toAdd")}</p>
-          ) : null}
-        </DialogFooter>
-      </DialogContent>
+      <DialogFooter
+        className="items-center"
+        submitLabel={scheduledFor ? t("schedule.submit") : t("createPost")}
+        pendingLabel={t("creating")}
+        pending={posting}
+        disabled={!canSubmit}
+        onSubmit={() => void post()}
+      >
+        {missing.length > 0 ? (
+          <p className="text-muted-foreground text-xs">{t("layouts:required.toAdd")}</p>
+        ) : null}
+      </DialogFooter>
 
       <ConfirmDialog
         open={blocker.blocked}
@@ -245,6 +270,6 @@ export const CreatePostDialog = ({
         onConfirm={() => blocker.proceed()}
         destructive
       />
-    </Dialog>
+    </>
   );
 };

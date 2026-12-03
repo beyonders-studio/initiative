@@ -212,6 +212,24 @@ async def commit_version(
         raise
 
 
+async def show_version(session: AsyncSession, parent: Any, version_id: int) -> None:
+    """Make one of ``parent``'s versions the one it shows again, keeping the
+    versions after it: restoring an earlier version. Under the lock a deletion
+    takes, so the version it names is still there when it is shown; only the
+    id is read, so what the caller has already changed on ``parent`` stays."""
+    model = type(parent)
+    await session.exec(select(model.id).where(model.id == parent.id).with_for_update())
+    versions = await versions_newest_first(session, parent)
+    target = next((v for v in versions if v.id == version_id), None)
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=CommonMessages.VERSION_NOT_FOUND,
+        )
+    if parent.current_version_id != target.id:
+        _make_current(parent, target)
+
+
 async def delete_version(session: AsyncSession, parent: Any, version_id: int) -> Any:
     """Delete one of ``parent``'s versions and return it; the caller commits,
     then calls :func:`release_files`. Deleting the current version makes the

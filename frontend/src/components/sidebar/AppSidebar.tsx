@@ -13,8 +13,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ProjectRead } from "@/api/generated/initiativeAPI.schemas";
-import { AdminSurface, Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { InitiativePinRead } from "@/api/generated/initiativeAPI.schemas";
+import { AdminSurface, type Tool } from "@/api/generated/initiativeAPI.schemas";
 import { CommunitySidebar } from "@/components/communities/CommunitySidebar";
 import { DIRECTORY_SECTION_ID } from "@/components/communityHome/InitiativeDirectory";
 import { InitiativeMark } from "@/components/icons/InitiativeMark";
@@ -25,9 +25,9 @@ import { useCommunities } from "@/hooks/useCommunities";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { liveInitiatives } from "@/hooks/useInitiativeAccess";
+import { usePinsByInitiative } from "@/hooks/useInitiativePins";
 import { useInitiativeDirectory, useInitiatives } from "@/hooks/useInitiatives";
 import { useCommunityBookmarks } from "@/hooks/usePersonalItems";
-import { useProjects } from "@/hooks/useProjects";
 import { useTags } from "@/hooks/useTags";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { communityPath } from "@/lib/communityUrl";
@@ -35,7 +35,7 @@ import { canAccessOperatorDashboard, canManagePlatformConfig } from "@/lib/permi
 import { renderRecentIcon } from "@/lib/recentIcon";
 import { getActiveRecentKey, recentRoute } from "@/lib/recentRoute";
 import { getItem, setItem } from "@/lib/storage";
-import { TOOLS, toolViewParams } from "@/lib/tools";
+import { TOOLS } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 import { ScrollArea } from "@/ui/scroll-area";
@@ -63,6 +63,10 @@ import {
 } from "./sidebar";
 import { TagBrowser } from "./TagBrowser";
 import { WikiSidebarContent } from "./WikiSidebarContent";
+
+/** An initiative that pins nothing, the same array every render, so its
+ *  memoized section is not drawn again for a new empty list. */
+const NO_PINS: InitiativePinRead[] = [];
 
 export const AppSidebar = () => {
   const { user, logout, refreshUser } = useAuth();
@@ -104,13 +108,6 @@ export const AppSidebar = () => {
   const isDirectoryRoute = pathname === "/communities" || pathname.startsWith("/communities/");
   const showDirectorySidebar = isDirectoryRoute && (communityDirectoryEnabled || configLoading);
 
-  // Which project row to highlight. A project is addressed inside its
-  // initiative, so the pattern has to carry that segment too.
-  const activeProjectId = useMemo(() => {
-    const match = pathname.match(/^\/c\/\d+\/i\/\d+\/projects\/(\d+)/);
-    return match ? parseInt(match[1], 10) : null;
-  }, [pathname]);
-
   // The wiki the reader is inside, and the page they are on. A wiki takes the
   // sidebar over the way My Messages does — a wiki is a list of pages and then
   // one of them, which is two levels in a column with room for one.
@@ -150,15 +147,13 @@ export const AppSidebar = () => {
     staleTime: 60_000,
   });
 
-  // The slim projection carries everything a row reads (id, name, icon,
-  // initiative, archived state, `can`) without the per-project summaries.
-  const projectsQuery = useProjects(
-    { slim: true, ...toolViewParams(Tool.project, "active") },
-    {
-      enabled: communityTreeEnabled,
-      staleTime: 60_000,
-    }
-  );
+  // What each initiative pins, the same list for everyone in it: one query for
+  // every initiative, each list in its order, without what the reader cannot
+  // open or what is archived.
+  const pinsByInitiative = usePinsByInitiative({
+    enabled: communityTreeEnabled,
+    staleTime: 60_000,
+  });
 
   // The reader's bookmarks here, every kind of tool, newest first.
   const bookmarksQuery = useCommunityBookmarks(null, {
@@ -175,29 +170,14 @@ export const AppSidebar = () => {
     staleTime: 60_000,
   });
 
-  // One tool's badge per initiative, in the registry's terms. Projects count
-  // the list that expands directly beneath that row rather than the server's
-  // total, so the badge and the rows under it agree.
-  const countsFor = (initiativeId: number, projectCount: number): Record<Tool, number> => {
+  // One tool's badge per initiative, in the registry's terms.
+  const countsFor = (initiativeId: number): Record<Tool, number> => {
     const counts = {} as Record<Tool, number>;
     for (const tool of TOOLS) {
       counts[tool] = toolCounts[tool].counts.get(initiativeId) ?? 0;
     }
-    counts[Tool.project] = projectCount;
     return counts;
   };
-
-  const projectsByInitiative = useMemo(() => {
-    const map = new Map<number, ProjectRead[]>();
-    const projects = projectsQuery.data?.items ?? [];
-    projects.forEach((project) => {
-      if (project.archived_at === null) {
-        const existing = map.get(project.initiative_id) ?? [];
-        map.set(project.initiative_id, [...existing, project]);
-      }
-    });
-    return map;
-  }, [projectsQuery.data]);
 
   const visibleInitiatives = useMemo(
     () => liveInitiatives(Array.isArray(initiativesQuery.data) ? initiativesQuery.data : []),
@@ -468,21 +448,18 @@ export const AppSidebar = () => {
                               </div>
                             ) : (
                               <div className="space-y-1">
-                                {visibleInitiatives.map((initiative) => {
-                                  const projects = projectsByInitiative.get(initiative.id) ?? [];
-                                  return (
-                                    <InitiativeSection
-                                      key={initiative.id}
-                                      initiative={initiative}
-                                      projects={projects}
-                                      activeProjectId={activeProjectId}
-                                      plugins={initiativePlugins}
-                                      counts={countsFor(initiative.id, projects.length)}
-                                      activeCommunityId={activeCommunityId}
-                                      collapseKey={initiativeCollapseKey}
-                                    />
-                                  );
-                                })}
+                                {visibleInitiatives.map((initiative) => (
+                                  <InitiativeSection
+                                    key={initiative.id}
+                                    initiative={initiative}
+                                    pins={pinsByInitiative.get(initiative.id) ?? NO_PINS}
+                                    activeTool={activeTool}
+                                    plugins={initiativePlugins}
+                                    counts={countsFor(initiative.id)}
+                                    activeCommunityId={activeCommunityId}
+                                    collapseKey={initiativeCollapseKey}
+                                  />
+                                ))}
                               </div>
                             )}
 

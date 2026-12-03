@@ -5,6 +5,11 @@ import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  buildForm,
+  buildFormQuestion,
+  buildFormResponse,
+  buildFormSection,
+  buildFormVersion,
   buildProjectTaskStatus,
   buildTag,
   buildTaskType,
@@ -15,7 +20,13 @@ import {
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import type { TaskRead, TaskTypeRead, TaskUpdate } from "@/api/generated/initiativeAPI.schemas";
+import {
+  type FormResponseWrite,
+  MetadataType,
+  type TaskRead,
+  type TaskTypeRead,
+  type TaskUpdate,
+} from "@/api/generated/initiativeAPI.schemas";
 import { blankTask, TASK_DETAIL } from "@/lib/layouts/taskLayout";
 import type { Written } from "@/ui/layouts/editing";
 
@@ -155,6 +166,69 @@ describe("adding a task", () => {
         expect.objectContaining({ fields: expect.objectContaining({ tag_ids: [7] }) })
       )
     );
+  });
+
+  it("asks a form its type's page requires, and answers it about the task once made", async () => {
+    const type = buildTaskType({ id: 1, name: "Release" });
+    const answered: FormResponseWrite[] = [];
+    const question = buildFormQuestion({
+      required: true,
+      definition: { id: 701, name: "Rollback plan", type: MetadataType.text },
+    });
+    server.use(
+      communityHttp.get("/layouts/", () =>
+        HttpResponse.json(
+          buildToolLayoutSet({
+            layouts: [
+              {
+                kind: "task",
+                task_type_id: type.id,
+                task_type_name: type.name,
+                definition: { main: [{ type: "form", props: { form: 7, required: true } }] },
+                updated_at: "2026-10-01T12:00:00.000Z",
+              },
+            ],
+          })
+        )
+      ),
+      communityHttp.get("/forms/:formId", () =>
+        HttpResponse.json(buildForm({ id: 7, name: "Release checklist", current_version_id: 70 }))
+      ),
+      communityHttp.get("/forms/:formId/versions/:versionId", () =>
+        HttpResponse.json(
+          buildFormVersion({
+            id: 70,
+            form_id: 7,
+            sections: [buildFormSection({ questions: [question] })],
+          })
+        )
+      ),
+      communityHttp.post("/forms/:formId/responses", async ({ request }) => {
+        answered.push((await request.json()) as FormResponseWrite);
+        return HttpResponse.json(buildFormResponse({ form_id: 7, form_version_id: 70 }), {
+          status: 201,
+        });
+      })
+    );
+    const create = vi.fn(async () => ({ id: 5 }));
+    renderPage(() => <AddingTask types={[type]} create={create} laidOut />);
+    const user = userEvent.setup();
+
+    const form = await screen.findByRole("region", { name: "Release checklist" });
+    const add = screen.getByRole("button", { name: "Create task" });
+    expect(add).toBeDisabled();
+    await user.type(await within(form).findByRole("textbox", { name: "Rollback plan" }), "Revert");
+    await waitFor(() => expect(add).toBeEnabled());
+    await user.click(add);
+
+    await waitFor(() => expect(answered).toHaveLength(1));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(answered[0]).toEqual({
+      answers: [{ property_id: 701, value: "Revert" }],
+      removed: [],
+      submit: true,
+      subject: { kind: "task", id: 5 },
+    });
   });
 
   it("takes a checklist a type requires, written before the task exists", async () => {

@@ -107,12 +107,16 @@
     "duplicate": {
       "title": "Duplizieren",
       "description": "Erstelle eine Kopie mit allem, was darin ist, in dieser oder einer anderen Initiative, in der du es anlegen darfst.",
+      "communityDescription": "Eine Kopie mit allem, was darin ist, in der Community oder in einer Initiative erstellen, in der du sie anlegen kannst.",
       "action": "Duplizieren",
       "dialogTitle": "„{{name}}“ duplizieren",
       "initiative": "Initiative",
+      "destination": "Kopieren nach",
+      "wholeCommunity": "Die ganze Community",
       "defaultName": "{{name}} (Kopie)",
       "duplicating": "Wird dupliziert…",
       "duplicated": "Nach {{initiative}} kopiert",
+      "duplicatedCommunity": "In die Community kopiert",
       "error": "Die Kopie konnte nicht erstellt werden."
     },
     "template": {
@@ -291,6 +295,14 @@
     "add": "Lesezeichen setzen",
     "remove": "Lesezeichen entfernen"
   },
+  "pin": {
+    "add": "An die Seitenleiste anheften",
+    "remove": "Von der Seitenleiste lösen"
+  },
+  "reorder": {
+    "label": "Neu anordnen",
+    "error": "Das konnte nicht verschoben werden."
+  },
   "subscribe": {
     "add": "Abonnieren",
     "remove": "Abo beenden"
@@ -359,6 +371,11 @@
       "this": "diesen Kontakt",
       "plural": "Kontakte"
     },
+    "form": {
+      "name": "Formular",
+      "this": "dieses Formular",
+      "plural": "Formulare"
+    },
     "task": {
       "name": "Aufgabe",
       "this": "diese Aufgabe",
@@ -383,6 +400,11 @@
       "name": "Sammlung",
       "this": "diese Sammlung",
       "plural": "Sammlungen"
+    },
+    "form_response": {
+      "name": "Antwort",
+      "this": "diese Antwort",
+      "plural": "Antworten"
     }
   },
   "joinRequests": {

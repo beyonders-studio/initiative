@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback } from "react";
 import type * as Y from "yjs";
 
+import type { CellSpan } from "@/lib/spreadsheet/content";
+import type { CellRange } from "@/lib/spreadsheet/coords";
+import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
 import {
   type CellFmt,
-  type CellStyle,
   type ColumnFmt,
-  MAX_FROZEN,
   type NumberFormat,
   type RowFmt,
   type SpreadsheetFormatting,
@@ -14,37 +15,24 @@ import {
   sanitizeColumnFmt,
   sanitizeRowFmt,
 } from "@/lib/spreadsheet/styles";
-
-import { SPREADSHEET_ORIGINS } from "./origins";
 import {
-  META_FROZEN_COLS,
-  META_FROZEN_ROWS,
-  SHEET_CELLSTYLES,
-  SHEET_COLUMNS,
-  SHEET_META,
-  SHEET_ROWS,
-  sheetContainer,
-  sheetPart,
-} from "./workbookDoc";
+  type FormatPart,
+  type SheetView,
+  writeFormats,
+  writeFrozen,
+  writeMerge,
+} from "@/lib/spreadsheet/workbookDoc";
+import type { CellStyle } from "@/ui/cell-format";
 
 /**
- * Collaborative store for one sheet's formatting structures (schema v2's
- * model, now per sheet): per-column, per-row, and per-cell style/format
- * plus the frozen-pane hint.
+ * One sheet's formatting, by position: per-column, per-row and per-cell
+ * style and number format, the frozen panes and the merged blocks. Reads come
+ * from the sheet's view (``useSpreadsheetSheets``); writes go to the entries
+ * of the lines there now.
  *
  * Parallel to — deliberately not merged into — ``useSpreadsheetCells.ts``.
  * Cells are a hot path of scalar writes; formatting is bursty struct
- * writes. The two share the same ``yDoc``, the same sheet container, and
- * the same transaction discipline.
- *
- * Within a sheet's container:
- *   - ``columns`` / ``rows`` / ``cellStyles`` are same-named ``Y.Map``s;
- *     each value is a small plain JSON object replaced wholesale (no nested
- *     Y types — formatting entries are tiny and never deep-mutated,
- *     mirroring how ``cells`` stores scalars).
- *   - ``frozen`` lives in the sheet's ``meta`` map under ``"frozenRows"`` /
- *     ``"frozenCols"`` (sibling to the dimension keys
- *     ``useSpreadsheetCells`` owns).
+ * writes. Each entry is a small plain JSON object replaced wholesale.
  *
  * Mutators do a **read-merge-write** inside one ``yDoc.transact`` so a
  * concurrent edit to a *different* field of the same column/row isn't
@@ -59,16 +47,14 @@ export interface SpreadsheetFormattingStore extends SpreadsheetFormatting {
   updateRow: (row: number, patch: RowPatch | null) => void;
   updateCell: (row: number, col: number, patch: CellPatch | null) => void;
   setFrozen: (next: { rows: number; cols: number }) => void;
+  /** Merged blocks, by their top-left cell. */
+  merges: Record<string, CellSpan>;
+  /** Merge a block's cells into one, or unmerge every block it overlaps. */
+  setMerged: (range: CellRange, merged: boolean) => void;
   /** Run several mutators as one collaborative transaction / undo step.
    *  The per-mutator ``transact`` calls flatten into this outer one, so
    *  applying a style to a whole selection is a single broadcast. */
   batch: (fn: () => void) => void;
-  /** Replace every formatting structure atomically (structural transform,
-   *  sort, import). When collaborating this writes inside whatever
-   *  transaction is already open, so the caller can wrap it together with
-   *  the cell replace in a single ``yDoc.transact`` and peers never see a
-   *  torn state. */
-  replaceAll: (next: SpreadsheetFormatting) => void;
 }
 
 export interface ColumnPatch {
@@ -86,27 +72,6 @@ export interface CellPatch {
   format?: NumberFormat | null;
   style?: Partial<CellStyle>;
 }
-
-type FmtRecord<T> = Record<string, T>;
-
-const yMapToRecord = <T>(yMap: Y.Map<unknown> | null): FmtRecord<T> => {
-  const out: FmtRecord<T> = {};
-  yMap?.forEach((value, key) => {
-    if (value && typeof value === "object") out[key] = value as T;
-  });
-  return out;
-};
-
-const readFrozen = (yMeta: Y.Map<unknown> | null): { rows: number; cols: number } => {
-  const r = yMeta?.get(META_FROZEN_ROWS);
-  const c = yMeta?.get(META_FROZEN_COLS);
-  return {
-    rows: typeof r === "number" && Number.isInteger(r) && r >= 0 ? r : 0,
-    cols: typeof c === "number" && Number.isInteger(c) && c >= 0 ? c : 0,
-  };
-};
-
-const clampFrozen = (value: number): number => Math.max(0, Math.min(Math.trunc(value), MAX_FROZEN));
 
 /** Shallow-merge a style patch; ``undefined`` values remove their key. */
 const mergeStyle = (
@@ -164,174 +129,87 @@ const applyCellPatch = (prev: CellFmt | undefined, patch: CellPatch): CellFmt | 
 };
 
 interface UseSpreadsheetFormattingArgs {
-  yDoc: Y.Doc | null;
+  yDoc: Y.Doc;
   /** The sheet on screen, or ``null`` before the workbook is bootstrapped. */
   sheetId: SheetId | null;
-  /** Bumped by the workbook store on any change; re-resolves the Y.Maps
-   *  after a sheet is added. */
-  version: number;
+  view: SheetView | undefined;
 }
+
+const NO_MERGES: Record<string, CellSpan> = {};
+
+const NO_FORMATTING: SpreadsheetFormatting = {
+  columns: {},
+  rows: {},
+  cellStyles: {},
+  frozen: { rows: 0, cols: 0 },
+};
 
 export const useSpreadsheetFormatting = ({
   yDoc,
   sheetId,
-  version,
+  view,
 }: UseSpreadsheetFormattingArgs): SpreadsheetFormattingStore => {
-  // ``version`` is in the dependency list on purpose: adding a sheet
-  // creates its Y.Maps, and this memo has to re-resolve them.
-  const maps = useMemo(() => {
-    const container = sheetContainer(yDoc, sheetId);
-    return {
-      columns: sheetPart(container, SHEET_COLUMNS),
-      rows: sheetPart(container, SHEET_ROWS),
-      cellStyles: sheetPart(container, SHEET_CELLSTYLES),
-      meta: sheetPart(container, SHEET_META),
-    };
-  }, [yDoc, sheetId, version]);
-  const { columns: yColumns, rows: yRows, cellStyles: yCellStyles, meta: yMeta } = maps;
+  const formatting = view?.formatting ?? NO_FORMATTING;
+  const merges = view?.merges ?? NO_MERGES;
 
-  const [columns, setColumns] = useState<FmtRecord<ColumnFmt>>(() => yMapToRecord(yColumns));
-  const [rows, setRows] = useState<FmtRecord<RowFmt>>(() => yMapToRecord(yRows));
-  const [cellStyles, setCellStyles] = useState<FmtRecord<CellFmt>>(() => yMapToRecord(yCellStyles));
-  const [frozen, setFrozenState] = useState(() => readFrozen(yMeta));
-
-  // Observers — rebuild a fresh Record (new identity) on every committed
-  // change so consumers that depend on these references re-render exactly
-  // when something actually changed. Each also re-reads on attach, which is
-  // what re-points the mirror after a sheet switch.
-  useEffect(() => {
-    setColumns(yMapToRecord(yColumns));
-    if (!yColumns) return;
-    const handler = () => setColumns(yMapToRecord(yColumns));
-    yColumns.observe(handler);
-    return () => yColumns.unobserve(handler);
-  }, [yColumns]);
-  useEffect(() => {
-    setRows(yMapToRecord(yRows));
-    if (!yRows) return;
-    const handler = () => setRows(yMapToRecord(yRows));
-    yRows.observe(handler);
-    return () => yRows.unobserve(handler);
-  }, [yRows]);
-  useEffect(() => {
-    setCellStyles(yMapToRecord(yCellStyles));
-    if (!yCellStyles) return;
-    const handler = () => setCellStyles(yMapToRecord(yCellStyles));
-    yCellStyles.observe(handler);
-    return () => yCellStyles.unobserve(handler);
-  }, [yCellStyles]);
-  useEffect(() => {
-    setFrozenState(readFrozen(yMeta));
-    if (!yMeta) return;
-    const handler = () =>
-      setFrozenState((prev) => {
-        const next = readFrozen(yMeta);
-        return next.rows === prev.rows && next.cols === prev.cols ? prev : next;
-      });
-    yMeta.observe(handler);
-    return () => yMeta.unobserve(handler);
-  }, [yMeta]);
+  const write = useCallback(
+    (part: FormatPart, at: string, next: (prev: unknown) => unknown) => {
+      if (sheetId) writeFormats(yDoc, sheetId, part, [at], next, SPREADSHEET_ORIGINS.FMT_EDIT);
+    },
+    [yDoc, sheetId]
+  );
 
   const updateColumn = useCallback(
-    (col: number, patch: ColumnPatch | null) => {
-      if (!yDoc || !yColumns) return;
-      const key = String(col);
-      yDoc.transact(() => {
-        if (patch === null) {
-          yColumns.delete(key);
-          return;
-        }
-        const next = applyColumnPatch(yColumns.get(key) as ColumnFmt, patch);
-        if (next) yColumns.set(key, next);
-        else yColumns.delete(key);
-      }, SPREADSHEET_ORIGINS.FMT_EDIT);
-    },
-    [yDoc, yColumns]
+    (col: number, patch: ColumnPatch | null) =>
+      write("columns", String(col), (prev) =>
+        patch === null ? undefined : applyColumnPatch(prev as ColumnFmt | undefined, patch)
+      ),
+    [write]
   );
 
   const updateRow = useCallback(
-    (row: number, patch: RowPatch | null) => {
-      if (!yDoc || !yRows) return;
-      const key = String(row);
-      yDoc.transact(() => {
-        if (patch === null) {
-          yRows.delete(key);
-          return;
-        }
-        const next = applyRowPatch(yRows.get(key) as RowFmt, patch);
-        if (next) yRows.set(key, next);
-        else yRows.delete(key);
-      }, SPREADSHEET_ORIGINS.FMT_EDIT);
-    },
-    [yDoc, yRows]
+    (row: number, patch: RowPatch | null) =>
+      write("rows", String(row), (prev) =>
+        patch === null ? undefined : applyRowPatch(prev as RowFmt | undefined, patch)
+      ),
+    [write]
   );
 
   const updateCell = useCallback(
-    (row: number, col: number, patch: CellPatch | null) => {
-      if (!yDoc || !yCellStyles) return;
-      const key = `${row}:${col}`;
-      yDoc.transact(() => {
-        if (patch === null) {
-          yCellStyles.delete(key);
-          return;
-        }
-        const next = applyCellPatch(yCellStyles.get(key) as CellFmt, patch);
-        if (next) yCellStyles.set(key, next);
-        else yCellStyles.delete(key);
-      }, SPREADSHEET_ORIGINS.FMT_EDIT);
-    },
-    [yDoc, yCellStyles]
+    (row: number, col: number, patch: CellPatch | null) =>
+      write("cellStyles", `${row}:${col}`, (prev) =>
+        patch === null ? undefined : applyCellPatch(prev as CellFmt | undefined, patch)
+      ),
+    [write]
   );
 
   const setFrozen = useCallback(
     (next: { rows: number; cols: number }) => {
-      if (!yDoc || !yMeta) return;
-      yDoc.transact(() => {
-        yMeta.set(META_FROZEN_ROWS, clampFrozen(next.rows));
-        yMeta.set(META_FROZEN_COLS, clampFrozen(next.cols));
-      }, SPREADSHEET_ORIGINS.FMT_EDIT);
+      if (sheetId) writeFrozen(yDoc, sheetId, next, SPREADSHEET_ORIGINS.FMT_EDIT);
     },
-    [yDoc, yMeta]
+    [yDoc, sheetId]
+  );
+
+  const setMerged = useCallback(
+    (range: CellRange, merged: boolean) => {
+      if (sheetId) writeMerge(yDoc, sheetId, range, merged, SPREADSHEET_ORIGINS.FMT_EDIT);
+    },
+    [yDoc, sheetId]
   );
 
   const batch = useCallback(
-    (fn: () => void) => {
-      if (yDoc) yDoc.transact(fn, SPREADSHEET_ORIGINS.FMT_BATCH);
-      else fn();
-    },
+    (fn: () => void) => yDoc.transact(fn, SPREADSHEET_ORIGINS.FMT_BATCH),
     [yDoc]
   );
 
-  const replaceAll = useCallback(
-    (next: SpreadsheetFormatting) => {
-      if (!yDoc || !yColumns || !yRows || !yCellStyles || !yMeta) return;
-      // Nested ``transact`` is flattened by Yjs into whatever transaction is
-      // already open, so the editor can wrap this and the cell replaceAll in
-      // one outer transact for atomicity.
-      yDoc.transact(() => {
-        for (const k of Array.from(yColumns.keys())) yColumns.delete(k);
-        for (const k of Array.from(yRows.keys())) yRows.delete(k);
-        for (const k of Array.from(yCellStyles.keys())) yCellStyles.delete(k);
-        for (const [k, v] of Object.entries(next.columns)) yColumns.set(k, v);
-        for (const [k, v] of Object.entries(next.rows)) yRows.set(k, v);
-        for (const [k, v] of Object.entries(next.cellStyles)) yCellStyles.set(k, v);
-        yMeta.set(META_FROZEN_ROWS, clampFrozen(next.frozen.rows));
-        yMeta.set(META_FROZEN_COLS, clampFrozen(next.frozen.cols));
-      }, SPREADSHEET_ORIGINS.FMT_REPLACE_ALL);
-    },
-    [yDoc, yColumns, yRows, yCellStyles, yMeta]
-  );
-
   return {
-    columns,
-    rows,
-    cellStyles,
-    frozen,
+    ...formatting,
+    merges,
     updateColumn,
     updateRow,
     updateCell,
     setFrozen,
+    setMerged,
     batch,
-    replaceAll,
   };
 };

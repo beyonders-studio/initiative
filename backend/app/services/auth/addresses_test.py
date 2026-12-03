@@ -398,16 +398,16 @@ async def test_losing_a_race_to_insert_an_address_resolves_to_the_winner(
             return None
         return await real_by_hash(sess, digest)
 
-    monkeypatch.setattr(addresses, "_by_hash", _first_lookup_sees_nothing)
-    landed = await addresses.ensure_address(
-        session,
-        user_id=user_id,
-        email="raced@example.com",
-        source=addresses.SOURCE_OIDC,
-        verified=True,
-        provider_id=provider_id,
-    )
-    monkeypatch.undo()
+    with monkeypatch.context() as racing:
+        racing.setattr(addresses, "_by_hash", _first_lookup_sees_nothing)
+        landed = await addresses.ensure_address(
+            session,
+            user_id=user_id,
+            email="raced@example.com",
+            source=addresses.SOURCE_OIDC,
+            verified=True,
+            provider_id=provider_id,
+        )
     await session.commit()
 
     assert landed is not None

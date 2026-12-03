@@ -60,3 +60,22 @@ def test_a_quarantined_test_runs_only_when_asked_for(pytester: pytest.Pytester):
     overdue = pytester.runpytest(*plugin, "--quarantined")
     assert overdue.ret == pytest.ExitCode.USAGE_ERROR
     overdue.stderr.fnmatch_lines(["*test_old.py::test_old (#2, 2026-01-01)"])
+
+
+def test_the_shards_run_every_test_once(pytester: pytest.Pytester):
+    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function")
+    pytester.makepyfile(
+        "\n".join(f"def test_{n}(): pass" for n in range(20))
+        + "\n\nimport pytest\n\n@pytest.mark.parametrize('x', range(10))\n"
+        "def test_cases(x): pass\n"
+    )
+    plugin = ("-p", "app.testing.run_options")
+
+    ran = [
+        pytester.runpytest(*plugin, f"--shard={k}/2").parseoutcomes()["passed"]
+        for k in (1, 2)
+    ]
+    assert sum(ran) == 30
+    assert all(ran), ran
+    refused = pytester.runpytest(*plugin, "--shard=3/2")
+    assert refused.ret == pytest.ExitCode.USAGE_ERROR

@@ -45,6 +45,10 @@ import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateAc
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TagBadgeList } from "@/components/tags/TagBadge";
 import { BookmarkButton } from "@/components/tools/BookmarkButton";
+import {
+  BrowseMarketplaceButton,
+  BrowseMarketplaceMenuItem,
+} from "@/components/tools/BrowseMarketplaceButton";
 import { CreateToolDialog } from "@/components/tools/CreateToolDialog";
 import { ContactCard, ContactMark } from "@/components/tools/contacts/ContactCard";
 import { CreateContactDialog } from "@/components/tools/contacts/CreateContactDialog";
@@ -52,6 +56,7 @@ import { CreateFileDialog } from "@/components/tools/files/CreateFileDialog";
 import { AddToCollectionButton } from "@/components/tools/files/collections/AddToCollectionButton";
 import { CollectionFilterField } from "@/components/tools/files/collections/CollectionFilterField";
 import { useFileColumns } from "@/components/tools/files/fileColumns";
+import { PinButton } from "@/components/tools/PinButton";
 import {
   readToolListFilters,
   SearchTagFields,
@@ -79,6 +84,7 @@ import { useReorderProjects } from "@/hooks/useProjects";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { useTagTreeSelection } from "@/hooks/useTagTreeSelection";
 import { useToolCounts } from "@/hooks/useToolCounts";
+import { useReorderTool } from "@/hooks/useToolOrder";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
 import {
@@ -106,6 +112,7 @@ import {
 import { useContactColumns } from "@/pages/community/tools/contacts/contactColumns";
 import { DashboardCard } from "@/pages/community/tools/dashboards/DashboardCard";
 import { FileCard } from "@/pages/community/tools/files/FileCard";
+import { FormCard } from "@/pages/community/tools/forms/FormCard";
 import { CreateProjectDialog } from "@/pages/community/tools/projects/CreateProjectDialog";
 import { ProjectCard } from "@/pages/community/tools/projects/ProjectCard";
 import { useProjectColumns } from "@/pages/community/tools/projects/projectColumns";
@@ -127,10 +134,9 @@ import { PaginationBar } from "@/ui/pagination-bar";
 import { parsePropertyFilters } from "@/ui/properties/PropertyFilter";
 import { StatusMessage } from "@/ui/status-message";
 
-import { BrowseMarketplaceButton, BrowseMarketplaceMenuItem } from "./BrowseMarketplaceButton";
 import { SelectableGridItem } from "./SelectableGridItem";
 import { TagBrowseLayout } from "./TagBrowseLayout";
-import { SortableCards } from "./ToolIndexSortable";
+import { SortableCards, ToolIndexDragHandle } from "./ToolIndexSortable";
 import { TABLE_SORT_FIELDS, ToolIndexTable, toolTableStorageKey } from "./ToolIndexTable";
 
 // ---------------------------------------------------------------------------
@@ -229,9 +235,10 @@ export type ToolIndexEntry = {
   /** A create dialog of the tool's own, for a tool made from more than a name. */
   CreateDialog?: ComponentType<ToolIndexCreateDialogProps>;
   /**
-   * The tool has rows of the community's own, which a community plug-in holds:
-   * listed with no initiative (`fixedInitiativeId` null), and made by this
-   * dialog, which is handed none.
+   * The dialog that makes the community's own rows, which a community plug-in
+   * holds and which are listed with no initiative (`fixedInitiativeId` null),
+   * for a tool made from more than a name. It is handed no initiative. Without
+   * one the community's rows are named like any other.
    */
   community?: { CreateDialog: ComponentType<Omit<ToolIndexCreateDialogProps, "initiativeId">> };
   /** Files dropped anywhere on the list open the create dialog holding the
@@ -415,6 +422,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     fileDrop: { label: "dropToUpload" },
     // The rows are files, which is what these columns read.
     table: { useColumns: useFileColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
+    reorder: { useReorder: () => useReorderTool(Tool.file) },
     untagged: true,
     FilterField: CollectionFilterField,
     BulkActions: ({ initiativeId, rows, onDone }) => (
@@ -439,6 +447,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noDashboards",
       emptyBody: "noDashboardsDescription",
     },
+    reorder: { useReorder: () => useReorderTool(Tool.dashboard) },
   },
 
   [Tool.contact]: {
@@ -464,6 +473,19 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
     csvImport: { label: "importCsv" },
     // The rows are contacts, which is what these columns read.
     table: { useColumns: useContactColumns as unknown as () => AppColumnDef<ToolIndexRow>[] },
+    reorder: { useReorder: () => useReorderTool(Tool.contact) },
+  },
+
+  [Tool.form]: {
+    useList: makeRows(TOOL_HOOKS[Tool.form].useList, (form) => <FormCard form={form} />),
+    text: {
+      create: "newForm",
+      createDescription: "createDescription",
+      noMatches: "filters.noMatchingForms",
+      emptyTitle: "noForms",
+      emptyBody: "noFormsDescription",
+    },
+    reorder: { useReorder: () => useReorderTool(Tool.form) },
   },
 
   [Tool.wiki]: {
@@ -475,6 +497,7 @@ const TOOL_INDEX: Record<Tool, ToolIndexEntry | ToolIndexOwnPage> = {
       emptyTitle: "noWikis",
       emptyBody: "noWikisDescription",
     },
+    reorder: { useReorder: () => useReorderTool(Tool.wiki) },
   },
 };
 
@@ -570,8 +593,8 @@ const toolListViewSpec = (
   defaults: {
     filters: {},
     ...NO_PART_VIEW,
-    // A tool plug-in's rows and a reader's own order open in their order.
-    sorting: entry.reorder || entry.laidOut ? [] : entry.byName ? BY_NAME : NEWEST_FIRST,
+    // A reader's own order opens in that order.
+    sorting: entry.reorder ? [] : entry.byName ? BY_NAME : NEWEST_FIRST,
   },
   carryOver: (_items, account) => {
     if (!isBuiltInTool(tool)) return null;
@@ -667,10 +690,15 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // drawn as cards or rows.
   const community = fixedInitiativeId === null;
   const kept = isLayout(listView.layout) ? listView.layout : defaultLayout;
-  const layout: ToolIndexLayout = plugin || (community && kept === "tags") ? defaultLayout : kept;
+  const layout: ToolIndexLayout = community && kept === "tags" ? defaultLayout : kept;
   const setLayout = listView.rememberLayout;
-  // A tool plug-in's lists, as its initiative laid them out.
-  const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, listView);
+  // A tool plug-in's lists, as its initiative laid them out: its cards are
+  // drawn as every tool's, and a table it declares is its list view.
+  const laid = useToolLists(plugin?.table ?? null, fixedInitiativeId ?? 0, null, {
+    ...listView,
+    layout: layout === "list" ? "table" : "grid",
+  });
+  const pluginTable = plugin && layout === "list" && laid.list?.kind === "table" ? laid.list : null;
   const tagTree = useTagTreeSelection(layout === "tags");
 
   // The order a reader picks in a tool's table outlives the visit, and is the
@@ -714,8 +742,8 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         : {}),
     },
     // Counted across the community's initiatives, which the community's own
-    // rows are not, for the built-in tools.
-    { enabled: !community && !plugin }
+    // rows are not.
+    { enabled: !community }
   );
 
   // A page past the end (its rows deleted, a link to one that is gone) has
@@ -840,22 +868,34 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
       ? "grid grid-cols-fill-36/4 gap-4"
       : "grid grid-cols-fill-36/5 gap-4"
     : "grid grid-cols-fill-60/3 gap-4";
-  // The list's own marks on a card's top corner, outside the card's link: the
-  // bookmark (unless the card draws its own), and the unread dot in the corner
-  // itself.
+  // The list's own marks on a card's top corner, outside the card's link, as
+  // a project card draws its own: the pin, the bookmark and the drag handle
+  // (unless the card draws them itself), and the unread dot in the corner.
+  const cornerSize = entry.tiles ? "sm" : "md";
   const cardOf = (row: ToolIndexRow) => (
     <div className="relative">
       {row.card}
       {entry.cardHasBookmark ? null : (
-        <BookmarkButton
-          tool={builtIn}
-          entityId={row.id}
-          name={row.name}
-          initiativeId={row.initiative_id}
-          iconSize="sm"
-          suppressNavigation
-          className="absolute top-4 right-6 z-10 bg-card/80 backdrop-blur-sm"
-        />
+        <div className="absolute top-3 right-7 z-10 flex items-center gap-1 rounded-md bg-card/80 backdrop-blur-sm">
+          {view === "templates" ? null : (
+            <PinButton
+              tool={builtIn}
+              entityId={row.id}
+              initiativeId={row.initiative_id}
+              iconSize={cornerSize}
+              suppressNavigation
+            />
+          )}
+          <BookmarkButton
+            tool={builtIn}
+            entityId={row.id}
+            name={row.name}
+            initiativeId={row.initiative_id}
+            iconSize={cornerSize}
+            suppressNavigation
+          />
+          <ToolIndexDragHandle label={t("common:reorder.label")} iconSize={cornerSize} />
+        </div>
       )}
       {unread.hasResource(communityId, tool, row.id) ? (
         <UnreadDot className="absolute top-3 right-3" />
@@ -901,6 +941,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
           <div className="flex items-center gap-2">
             <ToolViewFilter
               tool={tool}
+              icon={plugin?.tool.icon}
               value={view}
               counts={countsQuery.data?.views}
               onChange={setView}
@@ -921,27 +962,21 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             </Button>
           ) : null
         }
-        view={
-          plugin
-            ? laid.view
-            : {
-                value: layout,
-                onChange: (next) => {
-                  setLayout(next);
-                  setPage(1);
-                },
-                options: [
-                  { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
-                  { value: "list", label: t("common:toolbar.viewList"), icon: List },
-                  ...(community
-                    ? []
-                    : [
-                        { value: "tags" as const, label: t("common:toolbar.viewTags"), icon: Tags },
-                      ]),
-                ],
-                label: t("common:toolbar.view"),
-              }
-        }
+        view={{
+          value: layout,
+          onChange: (next) => {
+            setLayout(next);
+            setPage(1);
+          },
+          options: [
+            { value: "grid", label: t("common:toolbar.viewGrid"), icon: LayoutGrid },
+            { value: "list", label: t("common:toolbar.viewList"), icon: List },
+            ...(community
+              ? []
+              : [{ value: "tags" as const, label: t("common:toolbar.viewTags"), icon: Tags }]),
+          ],
+          label: t("common:toolbar.view"),
+        }}
         menuItems={
           plugin ? (
             laid.menuItem
@@ -960,9 +995,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         }
         onEnterSelection={
           // A tool plug-in's table picks no rows.
-          !selection.active && list.rows.length > 0 && laid.list?.kind !== "table"
-            ? selection.enter
-            : undefined
+          !selection.active && list.rows.length > 0 && !pluginTable ? selection.enter : undefined
         }
       />
       {importAction.dialog}
@@ -1031,12 +1064,12 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               ) : null
             }
           />
-          {plugin ? (
-            laid.list && fixedInitiativeId !== null ? (
+          {plugin && pluginTable ? (
+            fixedInitiativeId !== null ? (
               <ToolRows
                 tool={plugin.tool}
                 table={plugin.table}
-                list={laid.list}
+                list={pluginTable}
                 // The rows a tool plug-in's entry lists are its rows.
                 rows={list.rows as (ToolIndexRow & ToolRow)[]}
                 initiativeId={fixedInitiativeId}
@@ -1073,6 +1106,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
               initiativeId={fixedInitiativeId}
               rows={list.rows}
               useColumns={entry.table.useColumns}
+              pinnable={view !== "templates"}
               selection={selection}
               sorting={tableState.sorting}
               onSortingChange={(next) => {
@@ -1094,7 +1128,11 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
                   >
                     <div className="flex items-center hover:bg-accent/50">
                       <Link
-                        to={gp(toolDetailRoute(builtIn, row.initiative_id, row.id))}
+                        to={gp(
+                          plugin
+                            ? toolPluginRowRoute(row.initiative_id ?? 0, tool, row.id)
+                            : toolDetailRoute(builtIn, row.initiative_id, row.id)
+                        )}
                         className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
                       >
                         {row.mark ?? (
@@ -1196,7 +1234,16 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
             onSuccess={openCreated}
             initialFile={droppedFile}
           />
-        ) : null
+        ) : (
+          <CreateToolDialog
+            open={createOpen}
+            onOpenChange={handleCreateOpenChange}
+            tool={builtIn}
+            text={{ ...entry.text, ns }}
+            communityScope
+            onSuccess={openCreated}
+          />
+        )
       ) : entry.CreateDialog ? (
         <entry.CreateDialog
           open={createOpen}

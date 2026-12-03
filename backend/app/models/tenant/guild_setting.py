@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import ConfigDict
-from sqlalchemy import Column, DateTime, Integer
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field
 
 from app.models.tenant._mixins import CreatedByMixin
@@ -26,4 +28,37 @@ class GuildSetting(CreatedByMixin, table=True):
     retention_days: int | None = Field(
         default=90,
         sa_column=Column(Integer, nullable=True, server_default="90"),
+    )
+
+    # The community form somebody answers on joining. A member who joined
+    # after it was set and has not answered when the window ends is removed,
+    # and may join again.
+    entry_form_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey(
+                "forms.id",
+                ondelete="SET NULL",
+                use_alter=True,
+                name="guild_settings_entry_form_id_fkey",
+            ),
+            nullable=True,
+        ),
+    )
+    #: How long a newcomer has to answer it, in hours.
+    entry_form_window_hours: int = Field(
+        default=24,
+        sa_column=Column(Integer, nullable=False, server_default="24"),
+    )
+    #: When the entry form was set: only people who joined after it are asked.
+    entry_form_set_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    #: The community's brand (``app.schemas.tenant.brand``): its colors by
+    #: role, and its fonts by role, each one the font menu offers or an
+    #: uploaded file. Replaced whole.
+    brand: dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )

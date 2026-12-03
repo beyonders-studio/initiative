@@ -1,6 +1,13 @@
 import type { PersonalItemRead, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { communityPath } from "@/lib/communityUrl";
-import { showsActivity, TOOLS, toolDetailRoute, toolRouteSegment } from "@/lib/tools";
+import { isToolPluginKind, toolPluginRowRoute } from "@/lib/toolPlugins";
+import {
+  isBuiltInTool,
+  showsActivity,
+  TOOLS,
+  toolDetailRoute,
+  toolRouteSegment,
+} from "@/lib/tools";
 
 export type RecentKey = {
   entityType: PersonalItemRead["entity_type"];
@@ -24,7 +31,9 @@ export type RecentKey = {
 export function recentRoute(item: PersonalItemRead): string {
   return communityPath(
     item.community_id,
-    toolDetailRoute(item.entity_type as Tool, item.initiative_id, item.entity_id)
+    isToolPluginKind(item.entity_type) && item.initiative_id !== null
+      ? toolPluginRowRoute(item.initiative_id, item.entity_type, item.entity_id)
+      : toolDetailRoute(item.entity_type as Tool, item.initiative_id, item.entity_id)
   );
 }
 
@@ -41,10 +50,12 @@ function parseId(segment: string | undefined): number | null {
  * Parse the current location pathname into a ``RecentKey`` so the tabs bar can
  * highlight the active tab. Returns null when no entity detail page is open.
  *
- * Two shapes, because a tool entity is addressed inside its initiative but a
- * community-level one (only calendars have any) is not:
+ * Three shapes, because a tool entity is addressed inside its initiative but a
+ * community-level one (only calendars have any) is not, and a tool plug-in's
+ * row by its kind:
  *   /c/{communityId}/i/{initiativeId}/{toolSegment}/{entityId}/…
  *   /c/{communityId}/{toolSegment}/{entityId}/…
+ *   /c/{communityId}/i/{initiativeId}/t/{kind}/{entityId}/…
  */
 export function getActiveRecentKey(pathname: string): RecentKey | null {
   const parts = pathname.split("/");
@@ -60,10 +71,14 @@ export function getActiveRecentKey(pathname: string): RecentKey | null {
   if (nested && initiativeId == null) {
     return null;
   }
+  const plugin = nested && parts[5] === "t" && isToolPluginKind(parts[6] ?? "");
   const toolSegment = nested ? parts[5] : parts[3];
-  const entityId = parseId(nested ? parts[6] : parts[4]);
+  const entityId = parseId(plugin ? parts[7] : nested ? parts[6] : parts[4]);
   if (entityId == null) {
     return null;
+  }
+  if (plugin) {
+    return { entityType: parts[6] as string, entityId, communityId, initiativeId };
   }
   for (const tool of TOOLS) {
     if (toolRouteSegment(tool) === toolSegment) {
@@ -103,8 +118,9 @@ export type ActivityScope =
 export function activityScope(pathname: string): ActivityScope | null {
   const open = getActiveRecentKey(pathname);
   if (open) {
-    const tool = open.entityType as Tool;
-    return showsActivity(tool) ? { tool, toolId: open.entityId } : null;
+    // The feed narrows to a built-in tool alone.
+    const tool = open.entityType;
+    return isBuiltInTool(tool) && showsActivity(tool) ? { tool, toolId: open.entityId } : null;
   }
   const parts = pathname.replace(/\/$/, "").split("/");
   const initiativeId = parts[3] === "i" && parts.length === 5 ? parseId(parts[4]) : null;

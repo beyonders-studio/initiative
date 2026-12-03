@@ -22,7 +22,7 @@ from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr, reject_nu
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan, ToolState
 from app.schemas.tenant.created_by import CreatedByRead
-from app.schemas.tenant.property import CurrencyCode
+from app.schemas.tenant.property import CurrencyCode, PropertySummary
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
 from app.schemas.tenant.tag import TagSummary
 
@@ -108,6 +108,9 @@ class PluginToolRowRead(ToolState[ToolCan], CreatedByRead):
     #: Who the tool's row is shared with; an item answers to its tool's.
     grants: list[ResourceGrantSchema] = Field(default_factory=list)
     tags: list[TagSummary] = Field(default_factory=list)
+    #: The values it holds of the initiative's properties, and those plug-ins
+    #: show on it, as any tool's read carries them.
+    properties: list[PropertySummary] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     #: What its card shows of what is under it, when a list was asked for
@@ -187,6 +190,8 @@ class PluginToolActionRead(SanitizedBaseModel):
     params: list[str] = Field(default_factory=list)
     #: What to ask before it runs, where it asks.
     confirm: LocalizedText | None = None
+    #: The icon drawn before its name, one of the tool icons.
+    icon: str | None = None
 
 
 class PluginToolRead(SanitizedBaseModel):

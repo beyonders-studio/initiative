@@ -110,7 +110,8 @@ export const FILE_LAYOUT = detailLayoutSpec({
   kind: "file",
   shipped: FILE_DETAIL_REGIONS,
   fieldParts: ["field", "properties"],
-  requiredParts: [],
+  // A form is answered about the file.
+  requiredParts: ["form"],
   knows: {
     ...FILE_DETAIL_REGIONS,
     side: Object.keys(FILE_FIELDS)

@@ -313,10 +313,15 @@ PURGING = Guc("app.purging", Kind.BOOL)
 #:
 #: Retiring a task type moves its tasks to another type the same way.
 #:
-#: Raised by the status-column and task-type routes with
-#: ``app.db.session.raise_flag``, inside
-#: the transaction that moves the tasks and after every check that should still
-#: be able to refuse. It lasts one transaction.
+#: Deleting or merging a property does it to the filters naming the property:
+#: an archived list's presets and a trashed document's embedded task lists
+#: lose their conditions on it, or name what it was merged into, so one brought
+#: back filters on what still exists (``app.services.tenant.saved_filters``).
+#:
+#: Raised by the status-column, task-type and property routes with
+#: ``app.db.session.raise_flag``, inside the transaction that does the moving
+#: and after every check that should still be able to refuse, and by the
+#: system pass that finishes a property's filters. It lasts one transaction.
 RESTRUCTURING = Guc("app.restructuring", Kind.BOOL)
 
 

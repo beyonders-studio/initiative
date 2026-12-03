@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { HOME_GRID_COLUMNS, readHomeLayout } from "./layout";
+import { GRID_COLUMNS } from "@/lib/widgets/definition";
+
+import { readHomeLayout } from "./layout";
 import { DEFAULT_HOME_PRESET, HOME_PRESET_IDS, presetLayout } from "./presets";
 
 describe.each(HOME_PRESET_IDS)("the %s starting layout", (id) => {
@@ -17,7 +19,7 @@ describe.each(HOME_PRESET_IDS)("the %s starting layout", (id) => {
   it("puts no widget on top of another, or past the edge", () => {
     const cells = new Set<string>();
     for (const { grid } of layout.widgets) {
-      expect(grid.x + grid.w).toBeLessThanOrEqual(HOME_GRID_COLUMNS);
+      expect(grid.x + grid.w).toBeLessThanOrEqual(GRID_COLUMNS);
       for (let x = grid.x; x < grid.x + grid.w; x++) {
         for (let y = grid.y; y < grid.y + grid.h; y++) {
           const cell = `${x},${y}`;

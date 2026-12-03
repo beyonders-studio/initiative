@@ -19,7 +19,9 @@
     "queueDescription": "Personen, die um Beitritt zu dieser Initiative gebeten haben. Eine Zusage fügt sie als Mitglied hinzu.",
     "approved": "{{name}} ist der Initiative beigetreten.",
     "denied": "Die Anfrage von {{name}} wurde abgelehnt.",
-    "resolveError": "Die Anfrage kann derzeit nicht beantwortet werden."
+    "resolveError": "Die Anfrage kann derzeit nicht beantwortet werden.",
+    "answers": "Ihre Antworten",
+    "empty": "Niemand wartet auf den Beitritt."
   },
   "manage": {
     "description": "Alle Initiativen dieser Community und wer sie leitet. Mache jemanden zum Projektmanager, um ihm eine Initiative zu übertragen; mache dich selbst dazu, um von deiner eigenen Seitenleiste aus darin zu arbeiten.",
@@ -74,7 +76,8 @@
     "dashboards": "Dashboards",
     "posts": "Beiträge",
     "wikis": "Wikis",
-    "contacts": "Kontakte"
+    "contacts": "Kontakte",
+    "forms": "Formulare"
   },
   "settings": {
     "title": "Initiative-Einstellungen",
@@ -116,7 +119,8 @@
       "notRetroactive": "Personen, die bereits in der Community sind, werden nicht hinzugefügt — sie können dieser Initiative selbst über das Community-Verzeichnis beitreten.",
       "requiresOpen": "Automatischer Beitritt erfordert oben die Richtlinie „Alle können beitreten“. Einer Initiative, der niemand von sich aus beitreten kann, sollte niemand automatisch zugeordnet werden — wer sie verlässt, käme nie wieder hinein.",
       "lockedNote": "Ein Community-Admin hat den automatischen Beitritt für diese Initiative aktiviert, deshalb muss sie für alle offen bleiben. Bitte einen Admin, den automatischen Beitritt zuerst zu deaktivieren.",
-      "turnedOff": "Automatischer Beitritt ist aus — er ist nur möglich, solange alle beitreten können."
+      "turnedOff": "Automatischer Beitritt ist aus — er ist nur möglich, solange alle beitreten können.",
+      "withForm": "Der Beitritt fragt ein Formular ab, der automatische Beitritt fragt nichts. Setze das Beitrittsformular auf „Keines“, um ihn einzuschalten."
     },
     "keepContentIn": {
       "title": "Inhalte in dieser Initiative behalten",
@@ -202,7 +206,8 @@
       "dashboards": "Dashboards",
       "posts": "Beiträge",
       "wikis": "Wikis",
-      "contacts": "Kontakte"
+      "contacts": "Kontakte",
+      "forms": "Formulare"
     },
     "permissions": {
       "viewFiles": "Dateien anzeigen",
@@ -221,9 +226,12 @@
       "createWikis": "Wikis erstellen",
       "viewContacts": "Kontakte ansehen",
       "createContacts": "Kontakte erstellen",
+      "viewForms": "Formulare ansehen",
+      "createForms": "Formulare erstellen",
       "viewTool": "{{tool}} anzeigen",
       "createTool": "In {{tool}} erstellen",
-      "dashboards_run_as_initiative": "Dashboards als Initiative ausführen"
+      "dashboards_run_as_initiative": "Dashboards als Initiative ausführen",
+      "join_requests_resolve": "Beitrittsanfragen beantworten"
     },
     "handleColumn": "Handle",
     "toolAudience": {
@@ -253,9 +261,27 @@
       "noProjects": "Diese Initiative hat noch keine Projekte."
     },
     "fixedOn": "An",
-    "fixedOff": "Aus"
+    "fixedOff": "Aus",
+    "joinForm": {
+      "label": "Beitrittsformular",
+      "help": "Leute beantworten es, bevor sie beitreten oder um Beitritt bitten.",
+      "withAutoJoin": "Der automatische Beitritt fragt kein Formular ab. Schalte ihn aus, um eines zu wählen."
+    }
   },
   "advancedTools": "Werkzeuge",
+  "pins": {
+    "title": "Angeheftet",
+    "description": "Was diese Initiative in der Seitenleiste aller unter jedem Werkzeug anzeigt. Jede Person sieht nur, was sie öffnen kann, in der Reihenfolge, in der sie die Liste dieses Werkzeugs hält.",
+    "empty": "Noch nichts angeheftet.",
+    "addPlaceholder": "Ein Werkzeug dieser Initiative anheften",
+    "unpin": "{{name}} lösen",
+    "opensInNewTab": "{{name}} (öffnet in einem neuen Tab)",
+    "pinError": "Das Werkzeug konnte nicht angeheftet werden.",
+    "unpinError": "Das Werkzeug konnte nicht gelöst werden.",
+    "saveError": "Die angehefteten Werkzeuge konnten nicht gespeichert werden.",
+    "autoPinOn": "Neue werden an die Seitenleiste angeheftet. Klicken zum Beenden.",
+    "autoPinOff": "Neue an die Seitenleiste anheften"
+  },
   "advancedToolsDescription": "Wähle, woraus diese Initiative besteht. Projekte und Dateien sind von Anfang an aktiv; den Rest fügst du selbst hinzu.",
   "calendarsFeature": "Kalender",
   "calendarsFeatureDescription": "Dinge, die zu einer Zeit stattfinden. Zusagen, Erinnerungen und ein Ort zum Nachsehen, bevor jemand fragt, ob das diesen Donnerstag ist.",
@@ -299,6 +325,8 @@
   "wikisFeatureDescription": "Seiten, die aufeinander verweisen. Handbücher, Nachschlagewerke, das eine Thema, nach dem alle immer fragen.",
   "contactsFeature": "Kontakte",
   "contactsFeatureDescription": "Die Menschen und Firmen, für die oder mit denen ihr arbeitet: die Kundin, der Veranstaltungsort, der Lieferant, einen Tipp vom Anruf entfernt.",
+  "formsFeature": "Formulare",
+  "formsFeatureDescription": "Fragen, die Leute beantworten: eine Anfrage von außerhalb des Teams, eine Anmeldung, eine Freigabe, aufbewahrt beim Formular.",
   "communityDefaults": {
     "title": "Regeln für jede Initiative",
     "description": "Jede Initiative entscheidet selbst über ihre Tools und darüber, was ihre Mitglieder tun können. Eine Regel hier entscheidet es für alle, und deren Manager sehen sie als festgelegt. Manager und Moderatoren können immer alles.",
@@ -309,6 +337,7 @@
     "items": {
       "calendars": "Termine",
       "contacts": "Kontakte",
+      "forms": "Formulare",
       "dashboards": "Dashboards",
       "files": "Dateien",
       "posts": "Beiträge",

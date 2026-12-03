@@ -34,7 +34,6 @@ from app.core.task_types import LAYOUT_SHAPES, MAX_TASK_TYPES
 from app.core.tools import TYPED_DETAILS, Tool
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
-from app.models.tenant.comment import Comment
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.project import Project
@@ -47,15 +46,15 @@ from app.models.tenant.task import (
 )
 from app.schemas.recurrence import validate_task_recurrence
 from app.schemas.tenant.project_export import (
-    ProjectExportComment,
     ProjectExportEnvelope,
     ProjectExportTag,
     ProjectExportTask,
 )
 from app.schemas.tenant.task import mint_checklist_item_id
 from app.schemas.tenant.task_type import TaskTypeStartingValues
+from app.services.import_engine.archive_stamps import stamp_archives
+from app.services.import_engine.comments import ImportedComment, write_comments
 from app.services.import_engine.common import (
-    handle_key,
     load_initiative_member_handles,
     unique_name_in_initiative,
 )
@@ -77,13 +76,13 @@ from app.services.import_engine.people import (
     initiative_member_id,
 )
 from app.services.import_engine.references import (
-    has_source_references,
     note_or_settle,
 )
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import task_completion
 from app.services.tenant import task_types as task_types_service
 from app.services.tenant import tool_layouts as tool_layouts_service
+from app.services.tenant.layout_community import CommunityNames, placed_community
 from app.services.tenant.named_people import Governing
 from app.services.tenant.task_statuses import defaults_for_category
 
@@ -129,13 +128,17 @@ async def import_project(
         icon=envelope.project.icon,
         description=envelope.project.description,
         is_template=envelope.project.is_template,
-        archived_at=envelope.project.archived_at,
         start_date=envelope.project.start_date,
         end_date=envelope.project.end_date,
         initiative_id=target_initiative.id,
     )
     session.add(project)
     await session.flush()  # populate project.id
+    # Archived content takes no writes, so the stamps go on once everything
+    # under them is written: by the job, or at the end here outside one.
+    archives = context.archives if context is not None else []
+    if envelope.project.archived_at is not None:
+        archives.append((Tool.project.value, project.id, envelope.project.archived_at))
 
     await grant_ownership(
         session,
@@ -235,6 +238,7 @@ async def import_project(
             named_handle_sink=named_handles,
             series_ids=series_ids,
             context=context,
+            archives=archives,
         )
         assignee_match_count += matched
         comment_count += comments_made
@@ -259,6 +263,14 @@ async def import_project(
                 if declared.type == MetadataType.user_reference
             ),
             types=type_by_place.get,
+            # The tags, people and plug-ins it names, by name, as they are
+            # here.
+            **await placed_community(
+                session,
+                CommunityNames.of(envelope),
+                people=context.people if context is not None else None,
+                member_handles=initiative_member_handles,
+            ),
         )
         target = tool_layouts_service.Target(
             Tool.project, project.id, target_initiative.id
@@ -282,6 +294,7 @@ async def import_project(
                 )
                 for layout in envelope.layouts
             ),
+            context=context,
         )
         await guild_plugins_service.show_placed_on(session, target)
     # One pass lets in everyone the project now names, assignees and person
@@ -292,8 +305,11 @@ async def import_project(
         session,
         Governing.of(Tool.project, project),
         initiative_id=target_initiative.id,
+        sharing_carried=context is not None and context.sharing_carried,
     )
     unmatched_handles.update(named_handles[user_id] for user_id in gone)
+    if context is None:
+        await stamp_archives(session, archives)
 
     return EnvelopeImportResult(
         entity_id=project.id,
@@ -346,7 +362,7 @@ async def _restore_types(
         created = await task_types_service.ensure_default_types(
             session, project_id, locale=importer.locale
         )
-        return {t.name.lower(): t.id for t in created}  # ty: ignore[invalid-return-type] — persisted rows, ids are set
+        return {t.name.lower(): t.id for t in created}  # ty: ignore[invalid-explicit-return] — persisted rows, ids are set
     rows: list[TaskType] = []
     seen: set[str] = set()
     for entry in sorted(envelope.task_types, key=lambda t: t.position)[:MAX_TASK_TYPES]:
@@ -373,7 +389,7 @@ async def _restore_types(
     task_types_service.ensure_one_default(rows)
     session.add_all(rows)
     await session.flush()
-    return {t.name.lower(): t.id for t in rows}  # ty: ignore[invalid-return-type] — persisted rows, ids are set
+    return {t.name.lower(): t.id for t in rows}  # ty: ignore[invalid-explicit-return] — persisted rows, ids are set
 
 
 async def _import_task(
@@ -395,9 +411,11 @@ async def _import_task(
     named_handle_sink: dict[int, str],
     series_ids: dict[int, int],
     context: ImportContext | None = None,
+    archives: list[tuple[str, int, datetime]],
 ) -> tuple[int, int]:
     """Insert one task, its checklist, tags, assignees, property values and
-    comments. Returns (assignees matched & linked, comments written).
+    comments. Returns (assignees matched & linked, comments written). Its
+    archive stamp is added to ``archives``, to go on once it is written.
     """
     status_id = status_name_to_id.get(envelope_task.status_name) or default_status_id
 
@@ -441,7 +459,6 @@ async def _import_task(
         recurrence_occurrence_count=envelope_task.recurrence_occurrence_count,
         recurrence_limit=envelope_task.recurrence_limit,
         position=envelope_task.position,
-        archived_at=envelope_task.archived_at,
         completed_at=envelope_task.completed_at,
         created_by=importer_id,
         created_by_kind=ActorKind.member,
@@ -470,6 +487,10 @@ async def _import_task(
     )
     session.add(task)
     await session.flush()
+    if envelope_task.archived_at is not None:
+        archives.append(
+            (SearchEntityType.task.value, task.id, envelope_task.archived_at)
+        )
     # A series is named by its first task here, so the ones after it join it.
     if envelope_task.series is not None:
         task.series_id = series_ids.setdefault(envelope_task.series, task.id)
@@ -576,54 +597,27 @@ async def _import_task(
                 envelope_task.external_ref, link.type, link.target_external_ref
             )
 
-    # A reply hangs under the comment it answers. The envelope lists comments
-    # oldest first, so a parent is written before its replies; only a comment
-    # something answers is flushed for its id. A reply whose parent did not
-    # come across (restricted at the source, or empty) stands on its own.
-    answered = {
-        c.reply_to_ref for c in envelope_task.comments if c.reply_to_ref is not None
-    }
-    written: dict[str, int] = {}
-    comment_count = 0
-    for envelope_comment in envelope_task.comments:
-        body = (envelope_comment.body or "").strip()
-        if not body:
-            continue
-        author_id, source_name = _comment_author(
-            envelope_comment,
-            context=context,
-            initiative_member_handles=initiative_member_handles,
-            importer_id=importer_id,
-        )
-        comment = Comment(
-            subject_type="task",
-            subject_id=task.id,
-            content=place_markdown_mentions(
-                body,
-                envelope_comment.mention_handles,
-                context=context,
-                initiative_member_handles=initiative_member_handles,
-            ),
-            created_by=author_id,
-            created_by_kind=ActorKind.member,
-            imported_author_name=source_name,
-            parent_comment_id=written.get(envelope_comment.reply_to_ref or ""),
-            created_at=envelope_comment.created_at or datetime.now(UTC),
-        )
-        session.add(comment)
-        if context is not None and links_to_pages(comment.content):
-            await session.flush()
-            context.links.note_body(SearchEntityType.comment, comment.id)
-        if has_source_references(comment.content):
-            await session.flush()
-            comment.content = note_or_settle(
-                context, SearchEntityType.comment, comment.id, comment.content
+    # What was said on it, as every imported thread is written.
+    comment_count = await write_comments(
+        session,
+        subject_type="task",
+        subject_id=task.id,
+        comments=(
+            ImportedComment(
+                body=c.body,
+                author_handle=c.author_handle,
+                author_name=c.author_name,
+                created_at=c.created_at,
+                external_ref=c.external_ref,
+                reply_to_ref=c.reply_to_ref,
+                mention_handles=c.mention_handles,
             )
-        ref = envelope_comment.external_ref
-        if ref is not None and ref in answered and ref not in written:
-            await session.flush()
-            written[ref] = comment.id  # ty: ignore[invalid-assignment] — persisted row, id is set
-        comment_count += 1
+            for c in envelope_task.comments
+        ),
+        context=context,
+        member_handles=initiative_member_handles,
+        importer_id=importer_id,
+    )
 
     return len(seen_user_ids), comment_count
 
@@ -640,45 +634,3 @@ def _timestamps(envelope_task: ProjectExportTask) -> dict[str, datetime]:
     if envelope_task.updated_at is not None:
         stamps["updated_at"] = envelope_task.updated_at
     return stamps
-
-
-def _comment_author(
-    envelope_comment: ProjectExportComment,
-    *,
-    context: ImportContext | None,
-    initiative_member_handles: dict[str, int],
-    importer_id: int,
-) -> tuple[int, str | None]:
-    """Who this comment belongs to here, and whose name to show if nobody.
-
-    Three answers, in the order they are worth anything:
-
-    1. **The account a person mapped this handle to**, in the import wizard's
-       people step. This is the only thing that moves authorship, and it moves
-       it because somebody read the name and said who it was.
-    2. **A member of the target initiative whose handle is the same string.**
-       Exact only, and only inside the initiative the comment is landing in —
-       a handle is one identifier, and a restore into the community it came
-       from is the case this covers.
-    3. **Nobody.** The row names the import that wrote it, because every
-       guild-content row names what wrote it, and the source's own answer
-       rides beside it as ``imported_author_name`` — a name, not an account,
-       so the comment shows no avatar and links to no profile.
-
-    What is deliberately missing is a fourth: a near match. A display name
-    that looks similar is how one person's words end up under another
-    person's face, and telling those two apart is the whole reason the
-    wizard asks.
-    """
-    handle = envelope_comment.author_handle
-    mapped = context.people.user_id(handle) if context is not None else None
-    if mapped is not None:
-        return mapped, None
-    if handle:
-        member = initiative_member_handles.get(handle_key(handle))
-        if member is not None:
-            return member, None
-    source_name = (
-        envelope_comment.author_name or envelope_comment.author_handle or ""
-    ).strip()
-    return importer_id, source_name[:200] or None

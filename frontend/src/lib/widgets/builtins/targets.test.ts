@@ -8,11 +8,12 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { MetricNode, ProgressNode, SeriesNode } from "@/ui/scene/sceneSpec";
+import { validateScene } from "@/ui/scene/validateScene";
+
 import type { CellValue, TabularData } from "../dataShapes";
 import { builtinWidgetSource } from "../registry";
 import { renderInSandbox } from "../runtime/sandbox";
-import type { MetricNode, ProgressNode, SeriesNode } from "../sceneSpec";
-import { validateScene } from "../validateScene";
 
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
 

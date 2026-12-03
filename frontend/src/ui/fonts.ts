@@ -1,0 +1,57 @@
+// The open fonts drawn where a device lacks the one a font names. Each file
+// downloads only when text set in it is drawn.
+import "@fontsource-variable/arimo/wght.css";
+import "@fontsource-variable/arimo/wght-italic.css";
+import "@fontsource/cousine/400.css";
+import "@fontsource/cousine/400-italic.css";
+import "@fontsource/cousine/700.css";
+import "@fontsource/cousine/700-italic.css";
+import "@fontsource-variable/gelasio/wght.css";
+import "@fontsource-variable/gelasio/wght-italic.css";
+import "@fontsource/tinos/400.css";
+import "@fontsource/tinos/400-italic.css";
+import "@fontsource/tinos/700.css";
+import "@fontsource/tinos/700-italic.css";
+
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+
+/** A typeface text can be set in: the name it goes by, and the CSS
+ *  `font-family` that draws it. */
+export interface Font {
+  name: string;
+  family: string;
+}
+
+/**
+ * The typefaces documents and spreadsheets offer besides the app's own.
+ *
+ * Each is drawn by the device's own copy where it has one, as Windows, macOS
+ * and iOS do. Elsewhere four are drawn by an open font the app ships with the
+ * same letter widths, so a line breaks in the same place on every device;
+ * Trebuchet MS and Verdana have no such font and take the device's sans-serif.
+ */
+export const FONTS: readonly Font[] = [
+  { name: "Arial", family: 'Arial, "Arimo Variable", sans-serif' },
+  { name: "Courier New", family: '"Courier New", Cousine, monospace' },
+  { name: "Georgia", family: 'Georgia, "Gelasio Variable", serif' },
+  { name: "Times New Roman", family: '"Times New Roman", Tinos, serif' },
+  { name: "Trebuchet MS", family: '"Trebuchet MS", sans-serif' },
+  { name: "Verdana", family: "Verdana, sans-serif" },
+];
+
+/** The font a `font-family` value names first, unquoted: `Arial` for
+ *  `Arial, sans-serif`, and a bare name for itself. */
+export const fontName = (family: string): string =>
+  family
+    .split(",")[0]
+    .trim()
+    .replace(/^["']|["']$/g, "");
+
+/** The offered font a `font-family` value or a font's name stands for. */
+export const fontOf = (family: string): Font | undefined => {
+  const name = fontName(family);
+  return FONTS.find((font) => font.name === name);
+};
+
+export const brandRoleOf = (family: string): BrandFontRole | undefined =>
+  BRAND_FONT_ROLES.find((role) => brandFamily(role) === family);

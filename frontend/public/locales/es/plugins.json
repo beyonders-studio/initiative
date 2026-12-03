@@ -1,5 +1,8 @@
 {
   "title": "Complementos",
+  "help": {
+    "open": "Ayuda con {{name}}"
+  },
   "add": "Añadir un complemento",
   "none": "Aún no hay complementos.",
   "error": "Algo ha fallado con ese complemento.",
@@ -107,7 +110,7 @@
     "memberSet": "Un administrador de la comunidad ya la ha configurado.",
     "memberNotSet": "Un administrador de la comunidad todavía tiene que configurarla.",
     "platformExplainer": "El operador de este servidor conectó esto para todas las comunidades, así que está listo para usarse aquí. Solo él puede cambiarlo o desconectarlo.",
-    "communityFlowExplainer": "Esta se concede en el proveedor en lugar de escribirse. Al conectar se abre su página de instalación, donde eliges la cuenta y qué puede ver este complemento.",
+    "communityFlowExplainer": "Esta se concede en el proveedor en lugar de escribirse. Al conectar inicias sesión allí para conectar una cuenta que controlas. Si ninguna tiene la app todavía, se abre su página de instalación para configurar una.",
     "personalExplainer": "Esta te identifica a ti, así que cada miembro conecta su propia cuenta. Nadie más ve la tuya.",
     "connect": "Conectar",
     "reconnect": "Volver a conectar",
@@ -116,6 +119,9 @@
     "connectOpened": "Termina de conectar en la pestaña que se acaba de abrir.",
     "connectUnavailable": "Este complemento aún no está configurado en este servidor, así que no hay dónde iniciar sesión.",
     "connectedAs": "Conectada como {{account}}",
+    "accessHint": "Permisos que conceder",
+    "copyScopes": "Copiar todos",
+    "scopesCopied": "Permisos copiados.",
     "blocked": "Un administrador de la comunidad te ha impedido conectar esto.",
     "status": {
       "pending": "Pendiente de terminar",
@@ -252,6 +258,14 @@
       "title": "Termina en la app",
       "body": "Esta conexión se empezó en la app de Initiative, así que solo la app puede terminarla. Vuelve a conectar desde la app."
     },
+    "choose": {
+      "title": "Elige una cuenta",
+      "body": "Aquí puedes conectar más de una cuenta. Elige la que debe usar esta conexión."
+    },
+    "install": {
+      "title": "Instálala primero",
+      "body": "Ninguna de tus cuentas tiene la app todavía. Instálala en la página del otro servicio para terminar de conectar."
+    },
     "closeTab": "Puedes cerrar esta pestaña."
   },
   "scopes": {
@@ -301,6 +315,10 @@
       "contacts": {
         "read": "Leer contactos",
         "write": "Leer y cambiar contactos"
+      },
+      "forms": {
+        "read": "Leer formularios y sus respuestas",
+        "write": "Leer y cambiar formularios y sus respuestas"
       },
       "comments": {
         "read": "Leer comentarios",
@@ -358,12 +376,12 @@
       "createdBy": "Añadido por",
       "updatedAt": "Último cambio"
     },
-    "create": "Crear: {{name}}",
+    "create": "Crear {{name}}",
     "loadError": "No se han podido cargar.",
     "installsLoadError": "No se pudieron cargar las herramientas de esta comunidad.",
     "empty": "Aún no hay nada aquí.",
     "emptyBody": "Añade el primero para empezar.",
-    "createFirst": "Añadir el primero",
+    "createFirst": "Crear {{name}}",
     "noMatches": "Nada aquí coincide con tus filtros.",
     "notFound": "Esto no está aquí",
     "notFoundBody": "Puede que se haya eliminado, o que la herramienta a la que pertenece no esté instalada en esta comunidad.",
@@ -393,10 +411,27 @@
       "lists": {
         "grid": "Cada uno como una tarjeta, en filas parejas.",
         "masonry": "Cada uno como una tarjeta, cada una tan alta como es.",
-        "table": "Cada uno como una fila, con sus campos en columnas."
+        "table": "Cada uno como una fila, con sus campos en columnas.",
+        "rows": "Cada uno como una tarjeta, uno debajo de otro."
       }
     },
-    "accessSettings": "Configuración de acceso"
+    "accessSettings": "Configuración de acceso",
+    "item": {
+      "add": "Añadir {{name}}",
+      "edit": "Editar {{name}}",
+      "remove": "Quitar {{name}}",
+      "removeConfirm": "{{name}} irá a la papelera, con todo lo que tiene debajo.",
+      "more": "Más acciones",
+      "dragToReorder": "Arrastra para reordenar",
+      "fullScreen": "Abrir a pantalla completa"
+    },
+    "page": {
+      "sort": "Ordenar",
+      "dragOrder": "Orden propio",
+      "showAs": "Ver como {{view}}",
+      "emptyTitle": "Aún no hay nada en {{name}}",
+      "emptyBody": "Añade el primero para empezar."
+    }
   },
   "filters": {
     "searchLabel": "Nombre o texto",

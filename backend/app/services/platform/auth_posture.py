@@ -32,6 +32,7 @@ leaves it set, so it applies again when the option comes back.
 
 from __future__ import annotations
 
+import functools
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -515,8 +516,19 @@ async def _everyone_rereads_their_account(
     account_stream.queue_signal_to_everyone(ctx.system)
 
 
-async def _ai_mode_moved(ctx: RuleContext, before: Any, after: Any) -> None:
-    # Every worker reads the version beside the mode and reloads the
+async def _history_window_moved(ctx: RuleContext, before: Any, after: Any) -> None:
+    # Each community's expiry visit answers when its oldest history passes
+    # its window; a window moved answers anew, so every one is visited once
+    # the new figure is committed.
+    from app.db.post_commit import after_commit
+    from app.services import sweep_timers
+
+    ids = (await ctx.system.exec(select(Guild.id))).all()
+    after_commit(ctx.session, functools.partial(sweep_timers.arm_in, "expiry", ids))
+
+
+async def _ai_switched(ctx: RuleContext, before: Any, after: Any) -> None:
+    # Every worker reads the version beside the switch and reloads the
     # operator's connections when it moves.
     from app.services import ai_settings
 
@@ -856,7 +868,7 @@ PLATFORM_RULES: dict[str, Rule] = {
         _platform("cookie_consent_enabled", "cookie_consent"),
         # Read once, when an account is made, so changing it moves nobody.
         _platform("default_dm_policy", "community"),
-        _platform("ai_config_mode", "ai_mode", follow_up=_ai_mode_moved),
+        _platform("ai_enabled", "ai", follow_up=_ai_switched),
         _platform("community_directory_enabled", "community"),
         _platform("community_age_gate_enabled", "community"),
         _platform("direct_messages_enabled", "community"),
@@ -883,6 +895,9 @@ PLATFORM_RULES: dict[str, Rule] = {
         # Counted from each community's last export, so changing it moves the
         # date for one already waiting.
         _platform("community_export_cooldown_hours", "community"),
+        # Counted from each change's time: every community's next expiry visit
+        # is brought forward to answer for the new window.
+        _platform("history_days", "community", follow_up=_history_window_moved),
         _platform("breached_password_check_enabled", "passwords"),
     )
 }
@@ -907,6 +922,7 @@ COMMUNITY_RULES: dict[str, Rule] = {
         _community("redact_notification_content", "notifications"),
         _community("allow_engagement_ranking", "engagement_ranking"),
         _community("allow_ai", "ai", follow_up=_community_connections_off),
+        _community("use_platform_ai", "ai"),
         # The longest a guest may stay. It bounds the guests made or extended
         # after it changes, and no others.
         _community("guest_max_days", "guests"),

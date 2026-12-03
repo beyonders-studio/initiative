@@ -1,4 +1,4 @@
-import { Check, Lock, TriangleAlert } from "lucide-react";
+import { Check, Lock, Pin, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -59,6 +59,10 @@ export interface ToolsSectionProps {
   onGrantToEveryone?: (tool: string) => void;
   /** The switches the community set for every initiative: shown, not changed. */
   setByCommunity?: Partial<Record<string, boolean>>;
+  /** Whether a new one of each tool is pinned to the sidebar as it is made, by
+   *  kind. With `onToggleAutoPin`, each enabled card carries a pin to change it. */
+  autoPin?: Partial<Record<string, boolean>>;
+  onToggleAutoPin?: (tool: string, value: boolean) => void;
 }
 
 interface ToolPickerCardProps {
@@ -75,6 +79,10 @@ interface ToolPickerCardProps {
   /** Rendered under the card, OUTSIDE the toggle. The audience line carries
    *  its own buttons, and a button inside a button is invalid HTML. */
   audience?: ReactNode;
+  /** Whether a new one is pinned to the sidebar as it is made. With
+   *  `onPinnedChange`, the card carries a pin beside its tick to change it. */
+  pinned?: boolean;
+  onPinnedChange?: (value: boolean) => void;
 }
 
 /**
@@ -95,14 +103,21 @@ export const ToolPickerCard = ({
   disabled,
   fixed = false,
   audience,
+  pinned = false,
+  onPinnedChange,
 }: ToolPickerCardProps) => (
   <div
     data-slot="tool-card"
     className={cn(
-      "flex flex-col gap-2 rounded-lg border p-3 transition-colors",
+      "relative flex flex-col gap-2 rounded-lg border p-3 transition-colors",
       checked ? "border-primary bg-primary/5" : "hover:bg-accent"
     )}
   >
+    {/* Beside the tick, outside the switch: a button inside a button is
+        invalid HTML. Only on a tool that is on, which is all it can pin. */}
+    {checked && onPinnedChange ? (
+      <AutoPinButton pinned={pinned} disabled={disabled} onChange={onPinnedChange} />
+    ) : null}
     <button
       type="button"
       role="switch"
@@ -118,7 +133,9 @@ export const ToolPickerCard = ({
     >
       <span className="flex items-center gap-2">
         <IconTile icon={tool.icon} active={checked} />
-        <span className="flex-1 font-medium text-sm">{title}</span>
+        <span className={cn("flex-1 font-medium text-sm", checked && onPinnedChange && "pr-8")}>
+          {title}
+        </span>
         {fixed ? (
           <Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         ) : (
@@ -139,6 +156,36 @@ export const ToolPickerCard = ({
     {audience}
   </div>
 );
+
+/** Whether new ones of a tool are pinned to the sidebar as they are made. */
+const AutoPinButton = ({
+  pinned,
+  disabled,
+  onChange,
+}: {
+  pinned: boolean;
+  disabled: boolean;
+  onChange: (value: boolean) => void;
+}) => {
+  const { t } = useTranslation("initiatives");
+  const label = pinned ? t("pins.autoPinOn") : t("pins.autoPinOff");
+  return (
+    <button
+      type="button"
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={() => onChange(!pinned)}
+      className={cn(
+        "absolute top-4 right-9 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+        pinned && "text-primary"
+      )}
+    >
+      <Pin className="size-4" fill={pinned ? "currentColor" : "none"} aria-hidden />
+    </button>
+  );
+};
 
 /**
  * Who can see this tool now that it is on — the half of the answer the master
@@ -225,6 +272,8 @@ export const ToolsSection = ({
   onManageRoles,
   onGrantToEveryone,
   setByCommunity = {},
+  autoPin,
+  onToggleAutoPin,
 }: ToolsSectionProps) => {
   const { t } = useTranslation("initiatives");
   const disabled = !canManage || isSaving;
@@ -257,6 +306,8 @@ export const ToolsSection = ({
             onCheckedChange={(value) => onToggle(kind, value)}
             disabled={disabled}
             fixed={fixed}
+            pinned={Boolean(autoPin?.[kind])}
+            onPinnedChange={onToggleAutoPin ? (value) => onToggleAutoPin(kind, value) : undefined}
             audience={
               fixed ? (
                 <p className="border-t pt-2 text-muted-foreground text-xs">

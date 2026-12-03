@@ -23,7 +23,15 @@ from typing import Any
 
 from app.services.worker_pool import Pool, PoolError
 
-__all__ = ["EditorError", "apply", "bootstrap", "render", "sheet_range", "shutdown"]
+__all__ = [
+    "EditorError",
+    "apply",
+    "bootstrap",
+    "render",
+    "sheet_range",
+    "sheet_values",
+    "shutdown",
+]
 
 _BACKEND = Path(__file__).resolve().parents[2]
 #: Where the editor's server build is: copied beside the backend in the image,
@@ -84,10 +92,9 @@ def shutdown() -> None:
         pool.shutdown()
 
 
-async def _ask(request: dict[str, Any]) -> dict[str, Any]:
+def _answer(request: dict[str, Any]) -> dict[str, Any]:
     try:
-        pool = _the_pool()
-        reply = await asyncio.to_thread(pool.ask, request)
+        reply = _the_pool().ask(request)
     except PoolError as exc:
         raise EditorError(str(exc)) from exc
     if "error" in reply:
@@ -95,19 +102,39 @@ async def _ask(request: dict[str, Any]) -> dict[str, Any]:
     return reply
 
 
-async def bootstrap(content: dict | None) -> bytes:
+async def _ask(request: dict[str, Any]) -> dict[str, Any]:
+    return await asyncio.to_thread(_answer, request)
+
+
+async def bootstrap(content: dict | None, *, sheet: bool = False) -> bytes:
     """A document's Yjs state, from its editor JSON, or the state of an empty
-    document when it has none. Written as a Yjs client of its own."""
+    document when it has none; with ``sheet``, a spreadsheet's, from its saved
+    content. Written as a Yjs client of its own."""
     reply = await _ask(
-        {"op": "bootstrap", "content": content, "client": secrets.randbits(32)}
+        {
+            "op": "bootstrap",
+            "content": content,
+            "client": secrets.randbits(32),
+            "sheet": sheet,
+        }
     )
     return base64.b64decode(reply["state"])
 
 
-async def render(state: bytes) -> dict:
-    """The editor JSON a Yjs state reads as."""
+async def render(
+    state: bytes, *, suggestions: bool = False, sheet: bool = False
+) -> Any:
+    """The editor JSON a Yjs state reads as: as it stands, every suggestion in
+    it left out, or, with ``suggestions``, as the live editor holds it. With
+    ``sheet``, a spreadsheet's saved content, or ``None`` where the state
+    holds no workbook."""
     reply = await _ask(
-        {"op": "render", "state": base64.b64encode(state).decode("ascii")}
+        {
+            "op": "render",
+            "state": base64.b64encode(state).decode("ascii"),
+            "suggestions": suggestions,
+            "sheet": sheet,
+        }
     )
     return reply["content"]
 
@@ -119,15 +146,26 @@ async def from_markdown(text: str, *, plain: bool = False) -> dict:
     return reply["content"]
 
 
-async def apply(state: bytes, content: dict) -> bytes:
+async def apply(
+    state: bytes,
+    content: dict,
+    *,
+    replaces_suggestions: bool = False,
+    sheet: bool = False,
+) -> bytes:
     """The Yjs update that makes ``state`` read as ``content``, rewriting only
-    what changed. Written as a Yjs client of its own."""
+    what changed. Written as a Yjs client of its own. A block ``content``
+    leaves alone keeps the suggestions in it, unless it
+    ``replaces_suggestions``, as a version put back from history does. With
+    ``sheet``, a spreadsheet's state and saved content."""
     reply = await _ask(
         {
             "op": "apply",
             "state": base64.b64encode(state).decode("ascii"),
             "content": content,
             "client": secrets.randbits(32),
+            "replaces": replaces_suggestions,
+            "sheet": sheet,
         }
     )
     return base64.b64decode(reply["update"])
@@ -138,3 +176,13 @@ async def sheet_range(content: dict, range_: str | None) -> dict:
     ``{"columns", "rows", "sheets"}``, or ``{"refused", "sheets"}`` naming what
     the range got wrong (``lib/spreadsheet/range.ts``)."""
     return await _ask({"op": "sheet", "content": content, "range": range_})
+
+
+def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, Any]]:
+    """What each formula cell of a spreadsheet's stored content shows, as the
+    grid shows it: per sheet, in the content's order, ``{"value"}`` or
+    ``{"error"}`` by ``"r:c"`` key, with the value the workbook's own app last
+    computed where the grid does not know a function. ``only`` is the index
+    of the one sheet whose cells are wanted. Blocks: for a caller already off
+    the event loop, as a renderer is."""
+    return _answer({"op": "sheet_values", "content": content, "only": only})["sheets"]

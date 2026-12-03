@@ -1,6 +1,5 @@
 """The guild's top seat: who gets it, and who Postgres lets write as it."""
 
-import pytest
 from httpx2 import AsyncClient
 from sqlalchemy import func, text
 from sqlalchemy.exc import DBAPIError
@@ -19,88 +18,20 @@ from app.testing.factories import (
 )
 
 
-async def test_the_seat_is_read_from_postgres_not_from_the_enum(
-    session: AsyncSession,
+async def test_the_seat_holds_billing_and_writes_as_itself_alone(
+    client: AsyncClient, session: AsyncSession, role_session, monkeypatch
 ):
-    """The app asks ``public.guild_superadmin`` rather than comparing a Python
+    """What a community pays for goes with its sign-in, not with running it.
+
+    Postgres refuses the seat's write to anyone but the seat, with no endpoint
+    in front of it. Both members are routed into the guild exactly as a
+    request would be, and the same INSERT is attempted as each. Twice over:
+    the seat holder's ordinary routing is refused like the admin's — holding
+    the seat is not using it — and the same person on the seat's own route
+    writes.
+
+    The app asks ``public.guild_superadmin`` rather than comparing a Python
     value, so the endpoint and the policies cannot drift apart."""
-    guild = await create_guild(session)
-    seat = await create_user(session)
-    admin = await create_user(session)
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.admin
-    )
-    await session.commit()
-
-    for user, expected in ((seat, True), (admin, False)):
-        await set_rls_context(session, Platform(user_id=int(user.id)))
-        held = (
-            await session.exec(
-                select(func.guild_superadmin(int(guild.id), int(user.id)))
-            )
-        ).one()
-        assert held is expected
-
-
-async def test_postgres_refuses_the_write_to_anyone_but_the_seat(
-    session: AsyncSession, role_session
-):
-    """The rule stands on its own, with no endpoint in front of it.
-
-    Both members are routed into the guild exactly as a request would be, and
-    the same INSERT is attempted as each. Twice over: the seat holder's
-    ordinary routing is refused like the admin's — holding the seat is not
-    using it — and the same person on the seat's own route writes.
-    """
-    guild = await create_guild(session)
-    seat = await create_user(session)
-    admin = await create_user(session)
-    await create_guild_membership(
-        session, user=seat, guild=guild, role=CommunityRole.superadmin
-    )
-    await create_guild_membership(
-        session, user=admin, guild=guild, role=CommunityRole.admin
-    )
-    await session.commit()
-
-    insert = text(
-        "INSERT INTO public.community_rules (guild_id, key, enabled, updated_at) "
-        "VALUES (:g, 'allow_ai', false, now())"
-    )
-    # The request path's own login role, not the superuser the setup above
-    # runs as — this is the boundary under test.
-    writer = await role_session("app_user")
-
-    await route_as(writer, user_id=int(admin.id), guild_id=int(guild.id))
-    with pytest.raises(DBAPIError):
-        await writer.exec(insert.bindparams(g=int(guild.id)))
-    await writer.rollback()
-
-    # The seat holder, on the routing an ordinary request gets.
-    await route_as(writer, user_id=int(seat.id), guild_id=int(guild.id))
-    with pytest.raises(DBAPIError):
-        await writer.exec(insert.bindparams(g=int(guild.id)))
-    await writer.rollback()
-
-    # And on the one the configuration routes ask for.
-    await route_as(writer, user_id=int(seat.id), guild_id=int(guild.id), seat=True)
-    await writer.exec(insert.bindparams(g=int(guild.id)))
-    await writer.rollback()
-
-    # Asking is not enough either: the admin gets the ordinary routing back.
-    await route_as(writer, user_id=int(admin.id), guild_id=int(guild.id), seat=True)
-    with pytest.raises(DBAPIError):
-        await writer.exec(insert.bindparams(g=int(guild.id)))
-    await writer.rollback()
-
-
-async def test_billing_is_the_seats_too(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
-    """What a community pays for goes with its sign-in, not with running it."""
     # A deployment with no portal answers 404 before it asks who is calling,
     # so there has to be one for the question to be reached at all.
     from app.core.config import settings
@@ -116,9 +47,10 @@ async def test_billing_is_the_seats_too(
         session, user=admin, guild=guild, role=CommunityRole.admin
     )
     await session.commit()
+    guild_id, seat_id, admin_id = int(guild.id), int(seat.id), int(admin.id)
 
     refused = await client.post(
-        f"/api/v1/communities/{guild.id}/billing/handoff",
+        f"/api/v1/communities/{guild_id}/billing/handoff",
         headers=get_auth_headers(admin),
     )
     assert refused.status_code == 403
@@ -127,10 +59,44 @@ async def test_billing_is_the_seats_too(
     # The seat gets past the gate; whether a portal is configured is the
     # deployment's business and the next thing the endpoint checks.
     allowed = await client.post(
-        f"/api/v1/communities/{guild.id}/billing/handoff",
+        f"/api/v1/communities/{guild_id}/billing/handoff",
         headers=get_auth_headers(seat),
     )
     assert allowed.status_code != 403, allowed.text
+
+    insert = text(
+        "INSERT INTO public.community_rules (guild_id, key, enabled, updated_at) "
+        "VALUES (:g, 'allow_ai', false, now())"
+    ).bindparams(g=guild_id)
+    # The request path's own login role, not the superuser the setup above
+    # runs as — this is the boundary under test.
+    writer = await role_session("app_user")
+    for who, user_id, on_the_seats_route, writes in (
+        ("the admin", admin_id, False, False),
+        # The seat holder, on the routing an ordinary request gets.
+        ("the seat", seat_id, False, False),
+        # And on the one the configuration routes ask for.
+        ("the seat", seat_id, True, True),
+        # Asking is not enough either: the admin gets the ordinary routing back.
+        ("the admin", admin_id, True, False),
+    ):
+        await route_as(
+            writer, user_id=user_id, guild_id=guild_id, seat=on_the_seats_route
+        )
+        try:
+            await writer.exec(insert)
+            wrote = True
+        except DBAPIError:
+            wrote = False
+        await writer.rollback()
+        assert wrote is writes, (who, on_the_seats_route)
+
+    for user_id, expected in ((seat_id, True), (admin_id, False)):
+        await set_rls_context(session, Platform(user_id=user_id))
+        held = (
+            await session.exec(select(func.guild_superadmin(guild_id, user_id)))
+        ).one()
+        assert held is expected, user_id
 
 
 async def test_the_seat_deletes_the_community_and_then_itself(

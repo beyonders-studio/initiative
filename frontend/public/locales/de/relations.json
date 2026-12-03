@@ -117,6 +117,8 @@
     "wiki": "Dieses Wiki",
     "wiki_page": "Diese Seite",
     "contact": "Dieser Kontakt",
+    "form": "Dieses Formular",
+    "form_response": "Diese Antwort",
     "collection": "Diese Sammlung"
   },
   "blockers": {
@@ -130,5 +132,7 @@
   "empty_post": "Noch nichts verknüpft. Verknüpfe das Projekt, das hier angekündigt wird, oder die Datei dahinter.",
   "empty_wiki_page": "Noch nichts verknüpft. Erwähne diese Seite mit [[ von irgendwo – dann erscheint sie hier.",
   "empty_contact": "Noch nichts verknüpft. Verknüpfe die Aufgabe für sie, den Termin, bei dem sie dabei sind, oder ihren Vertrag.",
+  "empty_form": "Noch nichts verknüpft. Verknüpfe die Arbeit, um die dieses Formular bittet, oder die Seite, die es erklärt.",
+  "empty_form_response": "Noch nichts verknüpft. Verknüpfe die Aufgabe, den Termin oder die Seite, die aus dieser Antwort entstanden ist.",
   "empty_collection": "Noch nichts verknüpft. Verknüpfe das Projekt, für das diese Dateien sind."
 }

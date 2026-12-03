@@ -59,6 +59,7 @@
   "roomy": "Roomy",
   "wrap": "Wrap onto more lines",
   "ownWidth": "Keep each part's own width",
+  "centered": "Center each part",
   "muted": "Muted text",
   "titleHelp": "Every task shows its title, which opens it.",
   "holdsTitle": "It holds the title, which every task shows, so it stays.",
@@ -126,6 +127,7 @@
     "calendar": "Calendar",
     "masonry": "Masonry",
     "grid": "Grid",
+    "rows": "Rows",
     "timeline": "Timeline"
   },
   "noEvents": "This initiative has no events this year. Add one to see its detail here.",
@@ -300,5 +302,7 @@
     "retypeTitle": "What the {{type}} page asks for",
     "moveTitle": "What {{project}} asks for"
   },
-  "moreOptions": "More options"
+  "moreOptions": "More options",
+  "forms": "Forms",
+  "unreadableForm": "A form you can't open"
 }

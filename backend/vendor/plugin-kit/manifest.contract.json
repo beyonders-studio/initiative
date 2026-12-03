@@ -132,6 +132,8 @@
       "wikis:write",
       "contacts:read",
       "contacts:write",
+      "forms:read",
+      "forms:write",
       "comments:read",
       "comments:write",
       "relationships:read",
@@ -234,6 +236,7 @@
       "palette",
       "puzzle",
       "receipt",
+      "rotate-ccw",
       "shield",
       "shopping-cart",
       "star",
@@ -290,6 +293,7 @@
     "toolListKind": [
       "grid",
       "masonry",
+      "rows",
       "table"
     ],
     "toolDetailPart": [
@@ -564,6 +568,10 @@
         },
         "label": {
           "ref": "localizedText"
+        },
+        "description": {
+          "ref": "localizedText",
+          "description": "A line under the label."
         },
         "options": {
           "type": "array",
@@ -1113,7 +1121,7 @@
         "install_url": {
           "type": "string",
           "maxLength": "urlLength",
-          "description": "Static connections only. The vendor's install page, for a connection an organization installs: the person installs first, the vendor returns to the setup address with the installation's id, and one authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "Static connections only. The vendor's install page, for a connection an organization installs. The person signs in first, and after_connect runs with no installation_id: it answers the installations the person controls as choices, and the install page opens when there are none. The vendor then returns to the setup address with the installation's id, and one more authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
         },
         "after_connect": {
           "anyOf": [
@@ -1125,7 +1133,7 @@
             }
           ],
           "default": false,
-          "description": "What runs once the code is exchanged, with the fresh access token, to learn the connection's managed values and an account label, or to refuse it. A container plug-in sets true, and Initiative calls its after_connect hook; a declarative plug-in gives the call and its mapping."
+          "description": "What runs once the code is exchanged, with the fresh access token, to learn the connection's managed values and an account label, the accounts the person picks from, or to refuse it. A container plug-in sets true, and Initiative calls its after_connect hook; a declarative plug-in gives the call and its mapping."
         },
         "revoke": {
           "enum": "revokeMethod",
@@ -2514,6 +2522,10 @@
         "confirm": {
           "ref": "localizedText",
           "description": "A question Initiative asks before running it. Absent: it runs at once."
+        },
+        "icon": {
+          "enum": "toolIcon",
+          "description": "The icon drawn before its name, from the list Initiative draws. Absent: its name alone."
         }
       },
       "additionalProperties": false
@@ -2605,7 +2617,7 @@
     },
     "toolListLayout": {
       "type": "object",
-      "description": "One way a table's rows are listed: as a 'grid' of cards or a 'masonry' wall of them, each drawn as its 'card' says, or as a 'table', a column per field in 'columns'. At most {layoutNodes} parts and columns together, nested at most {layoutDepth} deep.",
+      "description": "One way a table's rows are listed: as a 'grid' of cards, a 'masonry' wall of them or 'rows' of them one under another, each as wide as the list, each drawn as its 'card' says, or as a 'table', a column per field in 'columns'. At most {layoutNodes} parts and columns together, nested at most {layoutDepth} deep.",
       "required": [
         "kind"
       ],
@@ -2615,7 +2627,7 @@
         },
         "card": {
           "ref": "layoutCard",
-          "description": "What a grid's or a masonry wall's card shows of a row. Theirs only, and required on one."
+          "description": "What a grid's, a masonry wall's or a rows list's card shows of a row. Theirs only, and required on one."
         },
         "columns": {
           "type": "array",
@@ -2662,7 +2674,8 @@
               "kind": {
                 "enum": [
                   "grid",
-                  "masonry"
+                  "masonry",
+                  "rows"
                 ]
               }
             },
@@ -2901,9 +2914,10 @@
         },
         "align": {
           "enum": [
-            "start"
+            "start",
+            "center"
           ],
-          "description": "Its parts keep their own width rather than filling the column."
+          "description": "Its parts keep their own width rather than filling the column: 'start' along its start, 'center' centered in it, their text centered too."
         },
         "tone": {
           "enum": [
@@ -2959,7 +2973,7 @@
     },
     "layoutItems": {
       "type": "object",
-      "description": "The row's first items of one item table, in their own order, each drawn small with the fields 'fields' names.",
+      "description": "The row's first items of one item table, in their own order, each a small tile with the fields 'fields' names: the first as its caption, the rest large beneath it, each its value alone.",
       "required": [
         "type",
         "props"
@@ -2993,7 +3007,7 @@
           "items": {
             "ref": "toolKey"
           },
-          "description": "The item's fields each shows, in order, at most {previewFields}, each at most once: ones it declares, or ones every row has ('toolLayoutField'). Each is drawn as the item table's first list draws it."
+          "description": "The item's fields each shows, in order, at most {previewFields}, each at most once: ones it declares, or ones every row has ('toolLayoutField')."
         },
         "limit": {
           "type": "integer",
@@ -4001,7 +4015,7 @@
         },
         "map": {
           "ref": "expression",
-          "description": "The connection's managed values and its account label, from 'response' (the last call's answer) and 'steps': {\"values\": {\u2026}, \"account_label\": \"\u2026\"}."
+          "description": "The connection's managed values and its account label, from 'response' (the last call's answer) and 'steps': {\"values\": {\u2026}, \"account_label\": \"\u2026\"}; or the accounts the person picks from, each such an answer: {\"choices\": [{\"values\": {\u2026}, \"account_label\": \"\u2026\"}, \u2026]}."
         },
         "refuse_when": {
           "ref": "expression",
@@ -4393,7 +4407,7 @@
           "minLength": 1,
           "maxLength": "helpLength"
         },
-        "description": "Help with the plug-in, keyed by language tag: markdown of at most {helpLength} characters in each language. Initiative shows it behind a '?' on the headers of the plug-in's parts and on its settings, in the reader's language, or failing that in any."
+        "description": "Help with the plug-in, keyed by language tag: markdown of at most {helpLength} characters in each language. Initiative shows it behind a '?' where the plug-in's connections are set up, on the last step of adding it and in its settings, in the reader's language, or failing that in any."
       }
     }
   }

@@ -59,6 +59,7 @@
   "roomy": "Amplio",
   "wrap": "Pasar a varias líneas",
   "ownWidth": "Mantener el ancho de cada parte",
+  "centered": "Centrar cada parte",
   "muted": "Texto atenuado",
   "titleHelp": "Cada tarea muestra su título, que la abre.",
   "holdsTitle": "Contiene el título, que cada tarea muestra, así que se queda.",
@@ -126,6 +127,7 @@
     "calendar": "Calendario",
     "masonry": "Mosaico",
     "grid": "Cuadrícula",
+    "rows": "Filas",
     "timeline": "Cronología"
   },
   "noEvents": "Esta iniciativa no tiene eventos este año. Añade uno para ver su detalle aquí.",
@@ -300,5 +302,7 @@
     "retypeTitle": "Lo que pide la página {{type}}",
     "moveTitle": "Lo que pide {{project}}"
   },
-  "moreOptions": "Más opciones"
+  "moreOptions": "Más opciones",
+  "forms": "Formularios",
+  "unreadableForm": "Un formulario que no puedes abrir"
 }

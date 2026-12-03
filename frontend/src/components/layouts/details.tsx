@@ -19,6 +19,7 @@ import {
   type TaskTypeRead,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
+import records from "@/api/generated/tools.json";
 import { useScopePrompt } from "@/components/recurrence/OccurrenceScopeDialog";
 import { TaskFilters } from "@/components/tasks/TaskFilters";
 import { TaskStatusPriorityFilters } from "@/components/tasks/TaskStatusPriorityFilters";
@@ -42,6 +43,7 @@ import { Button } from "@/ui/button";
 import { type DetailKind, DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import type { EditableDetail } from "@/ui/layouts/LayoutEditor";
+import type { PickerForm } from "@/ui/layouts/LayoutOutline";
 import { editablePresets } from "@/ui/layouts/LayoutPresets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { PropertyFilter } from "@/ui/properties/PropertyFilter";
@@ -49,6 +51,11 @@ import type { PropertyInputProps } from "@/ui/properties/PropertyInput";
 
 import { TaskSortPicker } from "./TaskSortPicker";
 import type { LayoutProject } from "./taskLists";
+
+/** The forms a detail of `kind` can ask about its item: those given, where
+ *  the backend lays out a form part on that kind of page. */
+const formsOn = (kind: string, forms: PickerForm[]) =>
+  (records.detail_parts as Record<string, string[]>)[kind]?.includes("form") ? forms : undefined;
 
 /** A detail's words, kept under `key` in the layouts namespace. */
 const wordsOf = (key: string): EditableDetail["words"] => ({
@@ -236,8 +243,9 @@ const PostPreview = ({ initiativeId, tree }: { initiativeId: number; tree: Layou
 };
 
 /** A project's task pages, one per task type, in the types' order, each
- *  drawn as its type's shape until it is changed. */
-export const taskDetails = (project: LayoutProject): EditableDetail[] =>
+ *  drawn as its type's shape until it is changed, given the `forms` a page
+ *  could ask. */
+export const taskDetails = (project: LayoutProject, forms: PickerForm[]): EditableDetail[] =>
   project.types.map((type) => ({
     spec: taskLayoutFor(type.layout_preset),
     taskTypeId: type.id,
@@ -253,14 +261,17 @@ export const taskDetails = (project: LayoutProject): EditableDetail[] =>
     fields: (definitions, plugins) =>
       TASK_DETAIL.fields([...project.properties, ...definitions], plugins),
     preview: (tree) => <TaskPreview project={project} type={type} tree={tree} />,
+    forms: formsOn(TASK_DETAIL.spec.kind, forms),
   }));
 
-/** The initiative calendar's event detail. */
-export const eventDetail = (initiativeId: number): EditableDetail => ({
+/** The initiative calendar's event detail, which every event in it shares,
+ *  given the `forms` its page could ask. */
+export const eventDetail = (initiativeId: number, forms: PickerForm[]): EditableDetail => ({
   spec: EVENT_DETAIL.spec,
   words: wordsOf("eventDetail"),
   fields: EVENT_DETAIL.fields,
   preview: (tree) => <EventPreview initiativeId={initiativeId} tree={tree} />,
+  forms: formsOn(EVENT_DETAIL.spec.kind, forms),
 });
 
 /** A file's page in a collection drawn where the collection opens it: a
@@ -302,11 +313,13 @@ const FilePreview = ({
 };
 
 /** A file opened from a collection, drawn with `first`, the first of its
- *  files, once they are `loaded`. Its fields are the collection's lists'. */
+ *  files, once they are `loaded`, given the `forms` its page could ask. Its
+ *  fields are the collection's lists'. */
 export const fileDetail = (
   collection: CollectionRead,
   first: CollectionFileSummary | undefined,
-  loaded: boolean
+  loaded: boolean,
+  forms: PickerForm[]
 ): EditableDetail => ({
   spec: FILE_DETAIL.spec,
   words: wordsOf("fileDetail"),
@@ -314,14 +327,17 @@ export const fileDetail = (
   preview: (tree) => (
     <FilePreview collection={collection} file={first} loaded={loaded} tree={tree} />
   ),
+  forms: formsOn(FILE_DETAIL.spec.kind, forms),
 });
 
-/** The initiative's notice detail, which every notice in it shares. */
-export const postDetail = (initiativeId: number): EditableDetail => ({
+/** The initiative's notice detail, which every notice in it shares, given
+ *  the `forms` its page could ask. */
+export const postDetail = (initiativeId: number, forms: PickerForm[]): EditableDetail => ({
   spec: POST_DETAIL.spec,
   words: wordsOf("postDetail"),
   fields: POST_DETAIL.fields,
   preview: (tree) => <PostPreview initiativeId={initiativeId} tree={tree} />,
+  forms: formsOn(POST_DETAIL.spec.kind, forms),
 });
 
 /** A project's lists' presets: its tasks' filters, and a table's sort. */
@@ -379,11 +395,15 @@ export const calendarPresets = (
   });
 
 /** What each tool the whole initiative shares lays out: its item's detail,
- *  and the presets its list offers where it has one. */
+ *  given the forms its page could ask, and the presets its list offers where
+ *  it has one. */
 export const SHARED_LAYOUTS: Partial<
   Record<
     Tool,
-    { detail: (initiativeId: number) => EditableDetail; presets?: typeof calendarPresets }
+    {
+      detail: (initiativeId: number, forms: PickerForm[]) => EditableDetail;
+      presets?: typeof calendarPresets;
+    }
   >
 > = {
   [Tool.calendar]: { detail: eventDetail, presets: calendarPresets },

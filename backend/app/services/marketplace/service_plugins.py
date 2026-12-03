@@ -1244,6 +1244,9 @@ def _connection(
         field = _field(
             entry, types=FIELD_TYPES, allow_managed=True, what=f"{what} field"
         )
+        description = localized_text(entry.get("description"), MAX_TEXT_LENGTH)
+        if description is not None:
+            field["description"] = description
         if field["key"] in seen:
             fail(f"{what}: two fields share the key {field['key']!r}")
         if field["key"] in RESERVED_TOKEN_KEYS:

@@ -243,7 +243,21 @@ class TestWritingArmsTheTimer:
         assert (row.outcome, row.attempts) == ("delivered", 1)
 
     async def test_a_rollback_writes_and_arms_nothing(self, session):
-        _user, guild, _install = await _setup(session)
+        _user, guild, install = await _setup(session)
+
+        # Only a community hook is written, or an answered one sent.
+        with pytest.raises(community_hooks.UnknownCommunityHookError):
+            await _deliver(guild.id, hook="after_connect")
+        assert await _hooks(session, guild.id) == []
+        with pytest.raises(community_hooks.UnknownCommunityHookError):
+            await community_hooks.call_now(
+                "erase",
+                public_id=PUBLIC_ID,
+                base_url="https://hooked.example.test",
+                guild_id=guild.id,
+                install_id=install.id,
+                body={},
+            )
 
         async with cohorts.system_session(guild.id) as routed:
             await set_rls_context(routed, SystemGuild(guild.id))
@@ -262,24 +276,6 @@ class TestWritingArmsTheTimer:
             await routed.commit()
         assert [row.hook for row in await _hooks(session, guild.id)] == ["erase"]
         assert await _timers(session, guild.id) == 1
-
-    async def test_only_a_community_hook_is_written_or_an_answered_one_sent(
-        self, session
-    ):
-        _user, guild, install = await _setup(session)
-
-        with pytest.raises(community_hooks.UnknownCommunityHookError):
-            await _deliver(guild.id, hook="after_connect")
-        assert await _hooks(session, guild.id) == []
-        with pytest.raises(community_hooks.UnknownCommunityHookError):
-            await community_hooks.call_now(
-                "erase",
-                public_id=PUBLIC_ID,
-                base_url="https://hooked.example.test",
-                guild_id=guild.id,
-                install_id=install.id,
-                body={},
-            )
 
     async def test_an_erase_reaches_names_whose_registration_is_gone(
         self, session, monkeypatch
@@ -705,6 +701,39 @@ class TestErasing:
         )
         assert emitted(capfd, AuditEventType.PLUGIN_ERASE_ABANDONED) == []
 
+    async def test_an_answered_erase_tells_billing_the_plugins_name_is_gone(
+        self, session, monkeypatch
+    ):
+        """In the transaction that drops the names: billing's name for the
+        community, and the listing whose statements it signed with the
+        plug-in's. A second erase, with nothing left to drop, tells nothing."""
+        from app.models.platform.identity_ref import IdentityEntity as Entity
+        from app.services.platform.identity_refs import billing_ref
+        from app.testing.billing_boundary import change_rows, served_changes
+        from app.testing.billing_managed import billing_manages_plans
+
+        _user, guild, _install = await _setup(session)
+        guild_id = guild.id
+        community = await billing_ref(Entity.guild, guild_id)
+        await plugin_refs.ensure_plugin_guild_ref(
+            guild_id=guild_id, public_id=PUBLIC_ID
+        )
+        _answering(monkeypatch, hooked=[204])
+
+        async with billing_manages_plans(session):
+            for _ in range(2):
+                await _deliver(guild_id, hook="erase")
+                await _visit(guild_id)
+            rows = await change_rows(session, guild_id, kinds=("plugin.forgotten",))
+            served, _ = await served_changes()
+
+        assert rows == [("plugin.forgotten", {"listing_uid": LISTING_UID})]
+        assert [
+            (c["community_ref"], c["listing_uid"])
+            for c in served
+            if c["kind"] == "plugin.forgotten" and c["community_ref"] == community
+        ] == [(community, LISTING_UID)]
+
     async def test_an_erase_is_finished_and_its_names_dropped_together(
         self, session, monkeypatch
     ):
@@ -785,7 +814,11 @@ class TestErasing:
             plugin_refs._cache_key(guild.id, first.id, IdentityEntity.user, user.id)
         ] = (before, float("inf"))
 
-        await plugin_refs.drop_plugin_refs(guild_id=guild.id, public_id=PUBLIC_ID)
+        async with cohorts.system_session(guild.id) as system:
+            await plugin_refs.forget_plugin(
+                system, guild_id=guild.id, public_id=PUBLIC_ID
+            )
+            await system.commit()
         after = await plugin_refs.ensure_plugin_ref(
             guild_id=guild.id, public_id=PUBLIC_ID, user_id=user.id
         )

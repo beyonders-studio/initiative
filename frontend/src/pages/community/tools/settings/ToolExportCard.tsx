@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { EntitiesExportButton } from "@/components/exports/BulkExportButton";
 import { TOOL_EXPORT_FORMATS } from "@/components/exports/formats";
 import { exportFilenameStem } from "@/lib/exportDownload";
-import { toolEnvelopeType, toolKebabSingular } from "@/lib/tools";
+import { isBuiltInTool, toolEnvelopeType, toolKebabSingular } from "@/lib/tools";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 
 import { useToolSettings } from "./ToolSettingsContext";
@@ -24,18 +24,28 @@ export const ToolExportCard = () => {
   const { t } = useTranslation(["common", "exports"]);
   const { tool, entity, exportOptions } = useToolSettings();
 
-  const baseFormats = exportOptions?.formats ?? TOOL_EXPORT_FORMATS[tool] ?? [];
+  // A tool plug-in's formats come with its settings, as a file's do.
+  const builtIn = isBuiltInTool(tool) ? tool : null;
+  const baseFormats =
+    exportOptions?.formats ?? (builtIn ? TOOL_EXPORT_FORMATS[builtIn] : undefined) ?? [];
   if (!entity.can.export || baseFormats.length === 0) {
     return null;
   }
 
-  const stem = exportFilenameStem(entity.name, toolKebabSingular(tool));
-  // The importable envelope keeps the name the importer answers to.
-  const formats = baseFormats.map((option) =>
-    option.format === "json" && !option.filenameStem
-      ? { ...option, filenameStem: `${stem}.${toolEnvelopeType(tool)}` }
-      : option
+  // A tool plug-in's rows are named by their table's key, as its bulk export
+  // names them.
+  const stem = exportFilenameStem(
+    entity.name,
+    builtIn ? toolKebabSingular(builtIn) : tool.split(".")[0]
   );
+  // The importable envelope keeps the name the importer answers to.
+  const formats = builtIn
+    ? baseFormats.map((option) =>
+        option.format === "json" && !option.filenameStem
+          ? { ...option, filenameStem: `${stem}.${toolEnvelopeType(builtIn)}` }
+          : option
+      )
+    : baseFormats;
 
   return (
     <Card>

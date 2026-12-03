@@ -28,17 +28,6 @@
   "checklist": "Liste de contrôle",
   "clearFormatting": "Effacer la mise en forme",
   "collapseCallout": "Replier l'encadré",
-  "colorBlack": "Noir",
-  "colorBlue": "Bleu",
-  "colorDefault": "Par défaut",
-  "colorGray": "Gris",
-  "colorGreen": "Vert",
-  "colorNone": "Aucune",
-  "colorOrange": "Orange",
-  "colorPink": "Rose",
-  "colorPurple": "Violet",
-  "colorRed": "Rouge",
-  "colorYellow": "Jaune",
   "columnsLayout": "Disposition en colonnes",
   "deleteColumn": "Supprimer la colonne",
   "deleteRow": "Supprimer la ligne",
@@ -52,8 +41,11 @@
   "embed": "Intégrer",
   "embedContent": "Intégrer {{contentName}}",
   "expandCallout": "Déplier l'encadré",
+  "font": "Police",
+  "fontDefault": "Par défaut",
   "fontSize": "Taille de police",
   "format": "Format",
+  "formatCells": "Mettre en forme les cellules",
   "horizontalRule": "Règle horizontale",
   "image": "Image",
   "indent": "Augmenter le retrait",
@@ -311,5 +303,32 @@
     "clearEditor": "Vider l'éditeur",
     "clearEditorConfirm": "Voulez-vous vraiment vider l'éditeur ?",
     "treeView": "Vue arborescente"
+  },
+  "suggestions": {
+    "mode": "Mode : {{mode}}",
+    "modes": {
+      "editing": "Modification",
+      "suggesting": "Suggestion",
+      "viewing": "Lecture"
+    },
+    "hints": {
+      "editing": "Modifier le document directement",
+      "suggesting": "Vos modifications deviennent des suggestions",
+      "viewing": "Le lire sans pouvoir écrire"
+    },
+    "needsLive": "Activez la modification en direct pour suggérer",
+    "show": "Afficher les suggestions",
+    "acceptAll": "Tout accepter",
+    "rejectAll": "Tout refuser",
+    "accept": "Accepter",
+    "reject": "Refuser",
+    "add": "Ajouter « {{words}} »",
+    "delete": "Supprimer « {{words}} »",
+    "replace": "Remplacer « {{deleted}} » par « {{inserted}} »",
+    "formatOn": "Format : {{formats}}",
+    "formatOff": "Retirer le format : {{formats}}",
+    "newParagraph": "Nouveau paragraphe",
+    "joinParagraphs": "Joindre les paragraphes",
+    "margin": "Suggestions"
   }
 }

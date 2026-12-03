@@ -25,6 +25,10 @@ export interface WidgetGrid {
   h: number;
 }
 
+/** Top to bottom, then left to right: the order a narrow canvas stacks widgets in. */
+export const readingOrder = <W extends { grid: WidgetGrid }>(widgets: readonly W[]): W[] =>
+  [...widgets].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x);
+
 export interface DefinitionWidget {
   id: string;
   type: string;
@@ -231,7 +235,7 @@ export const applyLayout = (
  * Comparing canonically is what lets the editor recognize its own work in the
  * server's copy and stop drawing the local one.
  */
-export const canonicalJson = (value: unknown): string =>
+const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, raw) => {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const record = raw as Record<string, unknown>;

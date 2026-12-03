@@ -138,9 +138,46 @@
     "previous": "Diapositiva anterior",
     "next": "Diapositiva siguiente"
   },
+  "brandRole": {
+    "primary": "Principal",
+    "secondary": "Secundario",
+    "accent": "Acento",
+    "heading": "Título",
+    "body": "Cuerpo"
+  },
   "colorPicker": {
     "pick": "Elegir un color",
-    "mode": "Modo"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Muestras",
+    "custom": "Personalizado",
+    "colors": "Colores",
+    "recent": "Recientes",
+    "none": "Sin color",
+    "field": "Saturación y brillo",
+    "fieldValue": "Saturación {{saturation}} %, brillo {{brightness}} %",
+    "hue": "Tono",
+    "alpha": "Opacidad",
+    "value": "Valor del color",
+    "format": "Formato del valor",
+    "eyedropper": "Tomar un color de la pantalla",
+    "presets": {
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Púrpura",
+      "pink": "Rosa",
+      "gray": "Gris",
+      "teal": "Verde azulado",
+      "indigo": "Índigo",
+      "brown": "Marrón",
+      "amber": "Ámbar",
+      "lime": "Lima",
+      "cyan": "Cian",
+      "contrast": "Blanco y negro",
+      "rose": "Carmín"
+    }
   },
   "iconPicker": {
     "search": "Buscar un icono…",
@@ -291,5 +328,66 @@
         "12": "Diciembre"
       }
     }
+  },
+  "scene": {
+    "table": {
+      "empty": "Nada que tabular",
+      "series": "Serie",
+      "category": "Categoría",
+      "value": "Valor",
+      "lane": "Fila",
+      "start": "Empieza",
+      "end": "Termina",
+      "progress": "Progreso",
+      "stage": "Etapa",
+      "label": "Etiqueta",
+      "column": "Columna",
+      "card": "Tarjeta"
+    },
+    "matrix": {
+      "label": "Mapa de calor de actividad"
+    },
+    "timeline": {
+      "collapse": "Plegar {{name}}",
+      "expand": "Desplegar {{name}}",
+      "label": "Línea de tiempo",
+      "quarter": "T{{quarter}}"
+    },
+    "due": "Vence",
+    "today": "Hoy",
+    "list": {
+      "more_one": "{{count}} más",
+      "more_other": "{{count}} más"
+    }
+  },
+  "cellFormat": {
+    "colors": "Colores",
+    "textColor": "Color del texto",
+    "fill": "Color de relleno",
+    "alignment": "Alineación del texto",
+    "alignLeft": "Alinear a la izquierda",
+    "alignCenter": "Centrar",
+    "alignRight": "Alinear a la derecha",
+    "valignment": "Alineación vertical",
+    "alignTop": "Alinear arriba",
+    "alignMiddle": "Alinear al medio",
+    "alignBottom": "Alinear abajo",
+    "fontSize": "Tamaño de fuente",
+    "borders": "Bordes",
+    "borderStyle": "Estilo de borde",
+    "borderColor": "Color de borde",
+    "borderAll": "Todos los bordes",
+    "borderOuter": "Borde exterior",
+    "borderTop": "Borde superior",
+    "borderRight": "Borde derecho",
+    "borderBottom": "Borde inferior",
+    "borderLeft": "Borde izquierdo",
+    "borderNone": "Sin borde",
+    "borderThin": "Fino",
+    "borderMedium": "Medio",
+    "borderThick": "Grueso",
+    "borderDashed": "Discontinuo",
+    "borderDotted": "Punteado",
+    "borderDouble": "Doble"
   }
 }

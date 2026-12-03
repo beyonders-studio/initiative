@@ -33,13 +33,13 @@ def _merged(*updates: bytes) -> bytes:
     return bytes(doc.get_update())
 
 
-async def test_a_spreadsheet_reads_back_as_it_was_written() -> None:
-    assert await SPREADSHEET.render(await SPREADSHEET.bootstrap(WORKBOOK)) == WORKBOOK
-
-
-async def test_a_spreadsheet_write_leaves_a_cell_somebody_else_edited() -> None:
+async def test_a_spreadsheet_reads_back_and_leaves_a_cell_somebody_else_edited() -> (
+    None
+):
     """Only the entries that differ are written, so an edit made meanwhile to
     another cell survives the merge."""
+    assert await SPREADSHEET.render(await SPREADSHEET.bootstrap(WORKBOOK)) == WORKBOOK
+
     base = await SPREADSHEET.bootstrap(WORKBOOK)
     tab = Doc()
     tab.apply_update(base)
@@ -63,18 +63,50 @@ async def test_a_spreadsheet_write_leaves_a_cell_somebody_else_edited() -> None:
     assert cells["0:0"] == "Mortgage" and cells["5:5"] == "theirs"
 
 
-async def test_a_whiteboard_reads_back_as_it_was_drawn() -> None:
-    scene = {
-        "elements": [{"id": "a", "type": "rectangle", "x": 10, "y": 2.5}],
-        "appState": {"viewBackgroundColor": "#ffffff"},
-        "files": {},
+async def test_a_spreadsheet_from_before_ids_is_read_converted_and_settled() -> None:
+    """A state in the positional layout (A1 formulas, a frozen count) reads as
+    it did and holds no body in today's, so the room writes it again; an entry
+    no browser should have written is left out of the content rather than
+    stopping it saving; and once everybody has gone, a cell typed into a row
+    deleted meanwhile is dropped."""
+    old = Doc()
+    sheet = old.get("sheets", type=Map)["s1"] = Map()
+    sheet["meta"] = Map({"name": "Budget", "order": 0, "frozenRows": 1})
+    sheet["cells"] = Map({"0:0": "=SUM(B1:B3)", "2:1": 4, "not a key": "x"})
+    state = bytes(old.get_update())
+
+    assert SPREADSHEET.holds_body(state) is False
+    read = await SPREADSHEET.render(state)
+    assert read is not None
+    assert read["sheets"][0]["cells"] == {"0:0": "=SUM(B1:B3)", "2:1": 4}
+    assert read["sheets"][0]["frozen"] == {"rows": 1, "cols": 0}
+
+    converted = _merged(state, await SPREADSHEET.apply(state, read))
+    assert SPREADSHEET.holds_body(converted) is True
+    assert await SPREADSHEET.render(converted) == read
+    doc = Doc()
+    doc.apply_update(converted)
+    assert "`" in doc.get("sheets", type=Map)["s1"]["cells"]["0:0"]
+
+    # Row 3 (id "2") deleted, and a cell typed into it by someone who had
+    # not seen the delete yet.
+    before = doc.get_state()
+    doc.get("sheets", type=Map)["s1"]["rowOrder"]["2"] = {
+        "key": "10002V",
+        "deleted": True,
     }
+    doc.get("sheets", type=Map)["s1"]["cells"]["2:0"] = "late"
+    edited = _merged(converted, bytes(doc.get_update(before)))
+    rendered = await SPREADSHEET.render(edited)
+    assert rendered is not None
+    assert rendered["sheets"][0]["cells"] == {"0:0": "=SUM(B1:B2)"}
 
-    state = await WHITEBOARD.bootstrap(scene)
-
-    assert await WHITEBOARD.render(state) == scene
-    assert WHITEBOARD.holds_body(state) is True
-    assert WHITEBOARD.holds_body(bytes(Doc().get_update())) is False
+    settled = await SPREADSHEET.settled(edited)
+    assert settled is not None
+    after = Doc()
+    after.apply_update(_merged(edited, settled))
+    assert "2:0" not in after.get("sheets", type=Map)["s1"]["cells"]
+    assert await SPREADSHEET.render(_merged(edited, settled)) == rendered
 
 
 def _element(element_id: str, version: int = 1, **fields: object) -> dict:
@@ -99,9 +131,42 @@ def _held(state: bytes, element_id: str) -> dict:
     return doc.get("excalidraw.elements", type=Map)[element_id]
 
 
-async def test_a_whiteboard_write_leaves_an_element_somebody_else_drew() -> None:
-    """Each element is its own entry, so drawing one meanwhile survives a
-    write that changes another."""
+async def test_a_whiteboard_reads_back_as_it_was_drawn() -> None:
+    """Including a state from before the element layout, which held the whole
+    scene as one string: it holds no body in the element layout, still reads as
+    its scene, and a write moves it over."""
+    drawn = {
+        "elements": [{"id": "a", "type": "rectangle", "x": 10, "y": 2.5}],
+        "appState": {"viewBackgroundColor": "#ffffff"},
+        "files": {},
+    }
+    state = await WHITEBOARD.bootstrap(drawn)
+    assert await WHITEBOARD.render(state) == drawn
+    assert WHITEBOARD.holds_body(state) is True
+    assert WHITEBOARD.holds_body(bytes(Doc().get_update())) is False
+
+    scene = _scene(_element("a"))
+    legacy = Doc()
+    legacy.get("excalidraw", type=Map)["scene"] = json.dumps(scene)
+    state = bytes(legacy.get_update())
+
+    assert WHITEBOARD.holds_body(state) is False
+    assert await WHITEBOARD.render(state) == scene
+
+    converted = _merged(state, await WHITEBOARD.apply(state, scene))
+
+    assert WHITEBOARD.holds_body(converted) is True
+    assert await WHITEBOARD.render(converted) == scene
+    doc = Doc()
+    doc.apply_update(converted)
+    assert "scene" not in doc.get("excalidraw", type=Map)
+
+
+async def test_a_whiteboard_write_is_kept_per_element() -> None:
+    """Each element is its own entry, so drawing one meanwhile survives a write
+    that changes another; an element the content leaves out is kept deleted at a
+    version the editors take over theirs; and content holding an older copy,
+    such as a restored version, is written as newer than what they hold."""
     base = await WHITEBOARD.bootstrap(_scene(_element("a")))
     tab = Doc()
     tab.apply_update(base)
@@ -120,51 +185,18 @@ async def test_a_whiteboard_write_leaves_an_element_somebody_else_drew() -> None
         ("b", None),
     ]
 
-
-async def test_a_whiteboard_write_deletes_by_tombstone() -> None:
-    """An element the content leaves out is kept deleted, at a version the
-    editors take over the copy they hold, and reads as absent."""
     base = await WHITEBOARD.bootstrap(_scene(_element("a", version=4), _element("b")))
-
     state = _merged(base, await WHITEBOARD.apply(base, _scene(_element("b"))))
-
     held = _held(state, "a")
     assert held["isDeleted"] is True and held["version"] == 5
     rendered = await WHITEBOARD.render(state)
     assert rendered is not None
     assert [e["id"] for e in rendered["elements"]] == ["b"]
 
-
-async def test_a_whiteboard_write_moves_an_older_element_past_the_held_one() -> None:
-    """Content holding an older copy of an element, such as a restored
-    version, is written as newer than what the editors hold, or they would
-    keep their own."""
     base = await WHITEBOARD.bootstrap(_scene(_element("a", version=9, x=1)))
-
     state = _merged(base, await WHITEBOARD.apply(base, _scene(_element("a", x=2))))
-
     held = _held(state, "a")
     assert held["x"] == 2 and held["version"] == 10
-
-
-async def test_a_whiteboard_from_before_the_element_layout_is_converted() -> None:
-    """A state that held the whole scene as one string holds no body in the
-    element layout, still reads as its scene, and a write moves it over."""
-    scene = _scene(_element("a"))
-    legacy = Doc()
-    legacy.get("excalidraw", type=Map)["scene"] = json.dumps(scene)
-    state = bytes(legacy.get_update())
-
-    assert WHITEBOARD.holds_body(state) is False
-    assert await WHITEBOARD.render(state) == scene
-
-    converted = _merged(state, await WHITEBOARD.apply(state, scene))
-
-    assert WHITEBOARD.holds_body(converted) is True
-    assert await WHITEBOARD.render(converted) == scene
-    doc = Doc()
-    doc.apply_update(converted)
-    assert "scene" not in doc.get("excalidraw", type=Map)
 
 
 async def test_a_rendering_keeps_a_mention_by_id_with_no_name() -> None:

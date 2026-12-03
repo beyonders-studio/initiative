@@ -33,7 +33,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
 #: Length of a listing uid. Crockford base32 at 14 characters is short enough to
@@ -51,8 +51,8 @@ ACCESS_ENTITLED = "entitled"
 
 #: The two shapes a listing's package terms take, and the shape of none.
 LISTING_TERMS_CHECK = (
-    "(access IS NULL AND NOT mandatory AND cardinality(meters) = 0)"
-    " OR (access = 'entitled' AND NOT mandatory AND cardinality(meters) = 0)"
+    "(access IS NULL AND NOT mandatory AND meters = '{}'::jsonb)"
+    " OR (access = 'entitled' AND NOT mandatory AND meters = '{}'::jsonb)"
     " OR (access = 'open' AND mandatory)"
 )
 
@@ -171,16 +171,16 @@ class MarketplaceListing(SQLModel, table=True):
     # verified under the root shipped in the image. ``access`` is who may
     # install it: ``open`` (anyone) or ``entitled`` (a community holding an
     # active entitlement statement); NULL for every listing no package names,
-    # which is every listing from any other source. ``meters`` are the usage
-    # counters its plug-in may report, and ``mandatory`` makes it part of every
-    # community. Only two shapes exist: ``entitled`` with neither, or ``open``
-    # and mandatory, which may meter.
+    # which is every listing from any other source. ``meters`` are what its
+    # plug-in may spend credits on, each with its credits per unit, and
+    # ``mandatory`` makes it part of every community. Only two shapes exist:
+    # ``entitled`` with neither, or ``open`` and mandatory, which may meter.
     access: str | None = Field(
         default=None, sa_column=Column(String(16), nullable=True)
     )
-    meters: list[str] = Field(
-        default_factory=list,
-        sa_column=Column(ARRAY(Text), nullable=False, server_default=text("'{}'")),
+    meters: dict[str, float] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )
     mandatory: bool = Field(
         default=False,

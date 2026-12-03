@@ -27,7 +27,9 @@ What changes:
 * **Dates become offsets.** Every date an item plans with is moved so that the
   earliest one falls on :data:`DATE_ANCHOR`. Installing moves them again, to
   the start date the installer picks, so a sprint template lands on next
-  Monday rather than on the day its publisher happened to plan it.
+  Monday rather than on the day its publisher happened to plan it. A tool
+  whose listings keep their dates (a calendar's, whose holidays are on their
+  own days) is neither anchored nor moved; ``tool_listings`` decides which.
 
 Everything here is a pure function of the envelope, and applying it twice
 changes nothing — the catalog compares a re-published version against what it
@@ -241,6 +243,14 @@ def _strip_nothing(env: dict[str, Any]) -> None:
     which does, is dropped by the dashboard's own canonical form.)"""
 
 
+def _strip_form(env: dict[str, Any]) -> None:
+    """A form's questions go; who answered it, and what, stay behind."""
+    env["responses"] = []
+    for version in env.get("versions") or []:
+        if isinstance(version, dict):
+            version["published_at"] = None
+
+
 _STRIPPERS: dict[Tool, Callable[[dict[str, Any]], None]] = {
     Tool.project: _strip_project,
     Tool.file: _strip_file,
@@ -249,6 +259,7 @@ _STRIPPERS: dict[Tool, Callable[[dict[str, Any]], None]] = {
     Tool.post: _strip_post,
     Tool.wiki: _strip_wiki,
     Tool.contact: _strip_nothing,
+    Tool.form: _strip_form,
 }
 
 
@@ -328,6 +339,11 @@ def _date_slots(tool: Tool, env: dict[str, Any]) -> list[tuple[dict[str, Any], s
                     (event, "original_start"),
                 ]
                 slots += _recurrence_slot(event)
+    elif tool is Tool.form:
+        # A date somebody answered plans with that date, as a property does.
+        for response in env.get("responses") or []:
+            if isinstance(response, dict) and isinstance(response.get("answers"), dict):
+                slots += _property_date_slots(response["answers"].values())
     # A date-typed property plans with its date, on whatever carries it.
     for owner, key in _property_lists(env):
         slots += _property_date_slots(owner[key])
@@ -362,6 +378,18 @@ def _history_slots(tool: Tool, env: dict[str, Any]) -> list[tuple[dict[str, Any]
                     (page, "created_at"),
                     (page, "updated_at"),
                     *_comment_slots(page),
+                ]
+    elif tool is Tool.form:
+        for version in env.get("versions") or []:
+            if isinstance(version, dict):
+                slots.append((version, "published_at"))
+        for response in env.get("responses") or []:
+            if isinstance(response, dict):
+                slots += [
+                    (response, "submitted_at"),
+                    (response, "created_at"),
+                    (response, "updated_at"),
+                    (response, "archived_at"),
                 ]
     return slots
 

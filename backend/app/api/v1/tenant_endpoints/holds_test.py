@@ -80,35 +80,114 @@ async def _moderator(session, guild, level: str = "moderate", role: str = "moder
 
 
 async def test_a_held_comment_reads_as_absent_to_the_whole_community(
-    client, session, scene, operations
+    client, session, scene, operations, monkeypatch
 ):
-    owner_admin = scene["mod"]
-    response = await _hold(client, owner_admin, "comment", scene["comment"].id)
+    """A hold needs a moderator (403), a legal basis for illegal content (400)
+    and a target the reader can see (404). A held comment is absent from the
+    thread for the moderator and its author; a reply to it stays. The hold
+    opens a case in the operations community and blocks deleting the
+    community. A moderate grantee reads the comment and lists the hold; read
+    and read_write grantees and the community do not. A hold standing 30 days
+    is noted on its case once, and a note that failed is retried."""
+    mod, member, guild = scene["mod"], scene["member"], scene["guild"]
+    comment, task = scene["comment"], scene["task"]
+
+    refused = await _hold(client, member, "comment", comment.id)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == HoldMessages.NOT_ALLOWED
+    lawless = await _hold(client, mod, "comment", comment.id, reason="illegal_content")
+    assert lawless.status_code == 400
+    assert lawless.json()["detail"] == HoldMessages.LEGAL_BASIS_REQUIRED
+    assert (await _hold(client, mod, "comment", 999_999)).status_code == 404
+
+    reply = await create_comment(
+        session, mod.user, task=task, parent_comment_id=comment.id
+    )
+    await set_rls_context(session, Unattributed())
+    response = await _hold(client, mod, "comment", comment.id)
     assert response.status_code == 201, response.text
 
-    # The moderator who held it can't see it either, nor can the author.
-    for actor in (scene["mod"], scene["member"]):
-        assert scene["comment"].id not in {
-            c["id"] for c in await _thread(client, actor, scene["task"].id)
+    for actor in (mod, member):
+        assert comment.id not in {
+            c["id"] for c in await _thread(client, actor, task.id)
         }
+    thread = await _thread(client, member, task.id)
+    assert [(c["id"], c["parent_comment_id"]) for c in thread] == [
+        (reply.id, comment.id)
+    ]
 
-    await _system(session, scene["guild"].id)
-    held = (
-        await session.exec(select(Comment).where(Comment.id == scene["comment"].id))
-    ).one()
+    await _system(session, guild.id)
+    held = (await session.exec(select(Comment).where(Comment.id == comment.id))).one()
     assert held.held_at is not None
     (hold,) = (await session.exec(select(ContentHold))).all()
     assert hold.placed_via == "community"
-    assert hold.case_task_id is not None
+    case_task_id = hold.case_task_id
+    assert case_task_id is not None
     await set_rls_context(session, Unattributed())
-
-    # It opened a moderation case in the operations community.
     await _system(session, operations["guild"].id)
     case = (await session.exec(select(IntakeCase))).one()
-    assert case.task_id == hold.case_task_id
-    assert case.dedupe_key == (
-        f"hold:{scene['guild'].id}:comment:{scene['comment'].id}"
+    assert case.task_id == case_task_id
+    assert case.dedupe_key == f"hold:{guild.id}:comment:{comment.id}"
+    await set_rls_context(session, Unattributed())
+
+    with pytest.raises(HoldsInForce):
+        await refuse_while_held(guild.id)
+
+    path = f"/api/v1/c/{guild.id}/comments/"
+    params = {"subject_type": "task", "subject_id": task.id}
+    moderator = await _moderator(session, guild)
+    seen = await client.get(path, params=params, headers=get_auth_headers(moderator))
+    assert comment.id in {c["id"] for c in seen.json()["comments"]}
+    holds = await client.get(
+        f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
     )
+    (listed,) = holds.json()
+    assert listed["target_id"] == comment.id
+    for level in ("read", "read_write"):
+        other = await _moderator(session, guild, level, role="support")
+        seen = await client.get(path, params=params, headers=get_auth_headers(other))
+        assert comment.id not in {c["id"] for c in seen.json()["comments"]}
+        holds = await client.get(
+            f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(other)
+        )
+        # Refused rather than empty: told they lack the grant, not that
+        # nothing is held.
+        assert holds.status_code == 403
+    # The community reads none of the platform's record.
+    holds = await client.get(mod.g("/holds"), headers=mod.headers)
+    assert holds.status_code == 403
+    assert holds.json()["detail"] == HoldMessages.NOT_ALLOWED
+
+    await set_rls_context(session, Unattributed())
+    await _system(session, guild.id)
+    hold = (await session.exec(select(ContentHold))).one()
+    hold.placed_at = datetime.now(UTC) - timedelta(days=31)
+    session.add(hold)
+    await session.commit()
+
+    async def unwritten(*args, **kwargs):
+        return False
+
+    noted = holds_service._note_on_case
+    # Set back by hand: undoing the fixture's monkeypatch would undo the
+    # suite's own patches with it.
+    monkeypatch.setattr(holds_service, "_note_on_case", unwritten)
+    await _system(session, guild.id)
+    assert await holds_service.remind_due(session, guild.id) == 0
+    monkeypatch.setattr(holds_service, "_note_on_case", noted)
+    await _system(session, guild.id)
+    assert await holds_service.remind_due(session, guild.id) == 1
+    await _system(session, guild.id)
+    assert await holds_service.remind_due(session, guild.id) == 0
+
+    await _system(session, operations["guild"].id)
+    notes = (
+        await session.exec(
+            select(Comment.system_kind).where(said_on("task", case_task_id))
+        )
+    ).all()
+    assert "hold_reminder" in notes
+    assert "hold_placed" in notes
 
 
 async def test_settling_a_report_as_held_hands_it_over_hidden(
@@ -164,32 +243,6 @@ async def test_settling_a_report_as_held_hands_it_over_hidden(
     assert hold.legal_basis == "privacy"
 
 
-async def test_a_reply_to_a_held_comment_stays_under_a_placeholder(
-    client, session, scene, operations
-):
-    reply = await create_comment(
-        session,
-        scene["mod"].user,
-        task=scene["task"],
-        parent_comment_id=scene["comment"].id,
-    )
-    await set_rls_context(session, Unattributed())
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
-
-    thread = await _thread(client, scene["member"], scene["task"].id)
-    assert [(c["id"], c["parent_comment_id"]) for c in thread] == [
-        (reply.id, scene["comment"].id)
-    ]
-
-
-async def test_holding_needs_a_moderator(client, scene, operations):
-    response = await _hold(client, scene["member"], "comment", scene["comment"].id)
-    assert response.status_code == 403
-    assert response.json()["detail"] == HoldMessages.NOT_ALLOWED
-
-
 async def test_with_nowhere_to_send_it_nothing_is_held(client, session, scene):
     response = await _hold(client, scene["mod"], "comment", scene["comment"].id)
     assert response.status_code == 503
@@ -199,34 +252,24 @@ async def test_with_nowhere_to_send_it_nothing_is_held(client, session, scene):
     }
 
 
-async def test_illegal_content_names_its_law(client, scene, operations):
-    response = await _hold(
-        client, scene["mod"], "comment", scene["comment"].id, reason="illegal_content"
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == HoldMessages.LEGAL_BASIS_REQUIRED
-
-
-async def test_what_the_reader_cant_see_cant_be_held(client, scene, operations):
-    response = await _hold(client, scene["mod"], "comment", 999_999)
-    assert response.status_code == 404
-
-
-async def test_holding_a_task_holds_its_comments_and_takes_it_out_of_search(
-    client, session, scene, operations
+async def test_a_held_task_holds_its_comments_and_outlasts_the_trash(
+    client, session, acting_user, scene, operations
 ):
+    """Holding a task holds its comments and removes it from search. The
+    community can't change or delete it; trashing its project leaves it in
+    place, and purging the project is 409."""
     task = scene["task"]
+    owner = await acting_user(
+        guild_role=CommunityRole.admin,
+        guild=scene["guild"],
+        initiative=scene["initiative"],
+    )
+    indexed = text(
+        "SELECT count(*) FROM search_entries WHERE entity_type = 'task'"
+        " AND entity_id = :id"
+    )
     await _system(session, scene["guild"].id)
-    indexed = (
-        await session.exec(
-            text(
-                "SELECT count(*) FROM search_entries WHERE entity_type = 'task'"
-                " AND entity_id = :id"
-            ),
-            params={"id": task.id},
-        )
-    ).scalar()
-    assert indexed
+    assert (await session.exec(indexed, params={"id": task.id})).scalar()
     await set_rls_context(session, Unattributed())
 
     assert (await _hold(client, scene["mod"], "task", task.id)).status_code == 201
@@ -240,58 +283,34 @@ async def test_holding_a_task_holds_its_comments_and_takes_it_out_of_search(
         await session.exec(select(Comment).where(Comment.id == scene["comment"].id))
     ).one()
     assert comment.held_at is not None
-    assert (
-        await session.exec(
-            text(
-                "SELECT count(*) FROM search_entries WHERE entity_type = 'task'"
-                " AND entity_id = :id"
-            ),
-            params={"id": task.id},
-        )
-    ).scalar() == 0
+    assert (await session.exec(indexed, params={"id": task.id})).scalar() == 0
+    await set_rls_context(session, Unattributed())
 
-
-async def test_the_community_cant_change_or_delete_held_content(
-    client, session, scene, operations
-):
-    admin = scene["mod"]
-    assert (await _hold(client, admin, "task", scene["task"].id)).status_code == 201
     renamed = await client.patch(
-        admin.g(f"/tasks/{scene['task'].id}"),
+        scene["mod"].g(f"/tasks/{task.id}"),
         json={"title": "x"},
-        headers=admin.headers,
+        headers=scene["mod"].headers,
     )
     assert renamed.status_code == 404
     deleted = await client.delete(
-        admin.g(f"/tasks/{scene['task'].id}"), headers=admin.headers
+        scene["mod"].g(f"/tasks/{task.id}"), headers=scene["mod"].headers
     )
     assert deleted.status_code == 404
 
-
-async def test_trashing_what_holds_it_leaves_it_and_purging_waits(
-    client, session, acting_user, scene, operations
-):
-    owner = await acting_user(
-        guild_role=CommunityRole.admin,
-        guild=scene["guild"],
-        initiative=scene["initiative"],
-    )
-    project_id = scene["task"].project_id
-    assert (await _hold(client, owner, "task", scene["task"].id)).status_code == 201
-
+    project_id = task.project_id
     trashed = await client.delete(
         owner.g(f"/projects/{project_id}"), headers=owner.headers
     )
     assert trashed.status_code in (200, 204), trashed.text
     await _system(session, scene["guild"].id)
-    task = (
+    kept = (
         await session.exec(
             select(Task)
-            .where(Task.id == scene["task"].id)
+            .where(Task.id == task.id)
             .execution_options(include_deleted=True)
         )
     ).one()
-    assert task.deleted_at is None and task.held_at is not None
+    assert kept.deleted_at is None and kept.held_at is not None
     await set_rls_context(session, Unattributed())
 
     purged = await client.delete(
@@ -300,53 +319,7 @@ async def test_trashing_what_holds_it_leaves_it_and_purging_waits(
     assert purged.status_code == 409
 
 
-async def test_a_community_whose_content_is_held_is_not_destroyed(
-    client, session, scene, operations
-):
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
-    with pytest.raises(HoldsInForce):
-        await refuse_while_held(scene["guild"].id)
-
-
 # -- The platform -------------------------------------------------------------
-
-
-async def test_a_moderate_grantee_reads_what_is_held_and_others_dont(
-    client, session, scene, operations
-):
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
-    guild = scene["guild"]
-    path = f"/api/v1/c/{guild.id}/comments/"
-    params = {"subject_type": "task", "subject_id": scene["task"].id}
-
-    moderator = await _moderator(session, guild)
-    seen = await client.get(path, params=params, headers=get_auth_headers(moderator))
-    assert scene["comment"].id in {c["id"] for c in seen.json()["comments"]}
-    holds = await client.get(
-        f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
-    )
-    (listed,) = holds.json()
-    assert listed["target_id"] == scene["comment"].id
-
-    for level in ("read", "read_write"):
-        other = await _moderator(session, guild, level, role="support")
-        seen = await client.get(path, params=params, headers=get_auth_headers(other))
-        assert scene["comment"].id not in {c["id"] for c in seen.json()["comments"]}
-        holds = await client.get(
-            f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(other)
-        )
-        # Refused rather than empty: told they lack the grant, not that
-        # nothing is held.
-        assert holds.status_code == 403
-
-    # The community reads none of the platform's record.
-    holds = await client.get(scene["mod"].g("/holds"), headers=scene["mod"].headers)
-    assert holds.status_code == 403
-    assert holds.json()["detail"] == HoldMessages.NOT_ALLOWED
 
 
 async def _platform_hold(client, moderator, guild, target_type: str, target_id: int):
@@ -378,27 +351,27 @@ async def _release(client, moderator, guild, hold_id: int, outcome: str):
     )
 
 
-async def test_a_collection_can_be_held(client, session, scene, operations):
-    owner = scene["mod"]
-    file = await create_file(session, scene["initiative"], owner.user)
+async def test_a_platform_hold_releases_only_its_own_content(
+    client, session, scene, operations
+):
+    """The platform holds a collection. Releasing one hold leaves content
+    another hold covers held. A moderator demoted to member lists no holds
+    and releases none."""
+    guild = scene["guild"]
+    file = await create_file(session, scene["initiative"], scene["mod"].user)
     collection = await create_collection(
-        session, scene["initiative"], owner.user, files=[file]
+        session, scene["initiative"], scene["mod"].user, files=[file]
     )
     await set_rls_context(session, Unattributed())
-    moderator = await _moderator(session, scene["guild"])
-    await _platform_hold(client, moderator, scene["guild"], "collection", collection.id)
-    await _system(session, scene["guild"].id)
+    moderator = await _moderator(session, guild)
+    await _platform_hold(client, moderator, guild, "collection", collection.id)
+    await _system(session, guild.id)
     held = (
         await session.exec(select(Collection).where(Collection.id == collection.id))
     ).one()
     assert held.held_at is not None
+    await set_rls_context(session, Unattributed())
 
-
-async def test_releasing_one_hold_never_releases_anothers_content(
-    client, session, scene, operations
-):
-    guild = scene["guild"]
-    moderator = await _moderator(session, guild)
     comment_hold = await _platform_hold(
         client, moderator, guild, "comment", scene["comment"].id
     )
@@ -421,16 +394,7 @@ async def test_releasing_one_hold_never_releases_anothers_content(
     ).one()
     assert comment.held_at is not None
     assert comment.hold_id == task_hold.id
-
-
-async def test_a_moderator_no_longer_moderating_reads_nothing_held(
-    client, session, scene, operations
-):
-    guild = scene["guild"]
-    moderator = await _moderator(session, guild)
-    hold = await _platform_hold(
-        client, moderator, guild, "comment", scene["comment"].id
-    )
+    task_hold_id = task_hold.id
 
     await set_rls_context(session, Unattributed())
     moderator.role = "member"
@@ -442,100 +406,91 @@ async def test_a_moderator_no_longer_moderating_reads_nothing_held(
     )
     assert holds.status_code == 403
     # The grant itself no longer counts, so the community is out of reach.
-    released = await _release(client, moderator, guild, hold["id"], "purge")
+    released = await _release(client, moderator, guild, task_hold_id, "purge")
     assert released.status_code == 403
 
 
-async def test_a_reminder_that_could_not_be_noted_is_tried_again(
-    client, session, scene, operations, monkeypatch
-):
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
-    guild_id = scene["guild"].id
-    await _system(session, guild_id)
-    hold = (await session.exec(select(ContentHold))).one()
-    hold.placed_at = datetime.now(UTC) - timedelta(days=31)
-    session.add(hold)
-    await session.commit()
-
-    async def unwritten(*args, **kwargs):
-        return False
-
-    noted = holds_service._note_on_case
-    # Set back by hand: undoing the fixture's monkeypatch would undo the
-    # suite's own patches with it.
-    monkeypatch.setattr(holds_service, "_note_on_case", unwritten)
-    await _system(session, guild_id)
-    assert await holds_service.remind_due(session, guild_id) == 0
-    monkeypatch.setattr(holds_service, "_note_on_case", noted)
-    await _system(session, guild_id)
-    assert await holds_service.remind_due(session, guild_id) == 1
-
-
-@pytest.mark.parametrize("outcome", ["restore", "remove", "purge"])
-async def test_the_platform_releases_a_hold(
-    client, session, scene, operations, outcome
-):
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
+async def test_the_platform_releases_a_hold(client, session, scene, operations):
+    """For each release outcome on a comment the community held: the
+    community's release is 404; the platform restores the comment, removes it
+    to a moderator's tombstone, or purges it."""
     guild = scene["guild"]
+    held = {"restore": scene["comment"]}
+    for outcome in ("remove", "purge"):
+        held[outcome] = await create_comment(
+            session, scene["member"].user, task=scene["task"]
+        )
+    await set_rls_context(session, Unattributed())
     moderator = await _moderator(session, guild)
-    (listed,) = (
-        await client.get(
-            f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
+
+    for outcome, comment in held.items():
+        placed = await _hold(client, scene["mod"], "comment", comment.id)
+        assert placed.status_code == 201, (outcome, placed.text)
+        listed = next(
+            h
+            for h in (
+                await client.get(
+                    f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
+                )
+            ).json()
+            if h["target_type"] == "comment" and h["target_id"] == comment.id
         )
-    ).json()
 
-    # The community can't release it.
-    refused = await client.post(
-        scene["mod"].g(f"/holds/{listed['id']}/release"),
-        json={"outcome": outcome},
-        headers=scene["mod"].headers,
-    )
-    assert refused.status_code == 404
-
-    released = await client.post(
-        f"/api/v1/c/{guild.id}/holds/{listed['id']}/release",
-        json={"outcome": outcome},
-        headers=get_auth_headers(moderator),
-    )
-    assert released.status_code == 200, released.text
-    assert released.json()["release_outcome"] == outcome
-
-    thread = {
-        c["id"]: c for c in await _thread(client, scene["member"], scene["task"].id)
-    }
-    if outcome == "purge":
-        assert scene["comment"].id not in thread
-    else:
-        # Removed, it is a moderator's tombstone where it was.
-        shown = thread[scene["comment"].id]
-        assert (shown["removed"] is not None) is (outcome == "remove")
-        if outcome == "remove":
-            assert shown["removed"] == {"by": "moderator", "reason": "illegal"}
-            assert shown["content"] == ""
-    await _system(session, guild.id)
-    row = (
-        await session.exec(
-            select(Comment)
-            .where(Comment.id == scene["comment"].id)
-            .execution_options(include_deleted=True)
+        refused = await client.post(
+            scene["mod"].g(f"/holds/{listed['id']}/release"),
+            json={"outcome": outcome},
+            headers=scene["mod"].headers,
         )
-    ).first()
-    if outcome == "purge":
-        assert row is None
-    else:
-        assert row is not None and row.held_at is None and row.deleted_at is None
-        assert (row.removed_at is not None) is (outcome == "remove")
+        assert refused.status_code == 404, outcome
+
+        released = await _release(client, moderator, guild, listed["id"], outcome)
+        assert released.status_code == 200, (outcome, released.text)
+        assert released.json()["release_outcome"] == outcome
+
+        thread = {
+            c["id"]: c for c in await _thread(client, scene["member"], scene["task"].id)
+        }
+        if outcome == "purge":
+            assert comment.id not in thread
+        else:
+            # Removed, it is a moderator's tombstone where it was.
+            shown = thread[comment.id]
+            assert (shown["removed"] is not None) is (outcome == "remove"), outcome
+            if outcome == "remove":
+                assert shown["removed"] == {"by": "moderator", "reason": "illegal"}
+                assert shown["content"] == ""
+        await _system(session, guild.id)
+        row = (
+            await session.exec(
+                select(Comment)
+                .where(Comment.id == comment.id)
+                .execution_options(include_deleted=True)
+            )
+        ).first()
+        if outcome == "purge":
+            assert row is None
+        else:
+            assert row is not None and row.held_at is None and row.deleted_at is None
+            assert (row.removed_at is not None) is (outcome == "remove"), outcome
+        await set_rls_context(session, Unattributed())
 
 
-async def test_a_platform_moderator_holds_against_a_case(
+async def test_a_platform_hold_is_worked_on_a_case_about_its_community(
     client, session, scene, operations
 ):
+    """A platform hold names an existing case or opens its own, and after a
+    release the target can be held again under that case. A hold names a case
+    about this community or about none yet, which it then sets to this
+    community; a case about another community is 400."""
+    from app.core.intake import IntakeStream
+    from app.services.platform.intake import CaseRefs, open_case
+    from app.services.tenant.cases import _subject
+    from app.testing import create_guild
+
     guild = scene["guild"]
     moderator = await _moderator(session, guild)
+    holds_url = f"/api/v1/c/{guild.id}/holds"
+    headers = get_auth_headers(moderator)
     body = {
         "target_type": "comment",
         "target_id": scene["comment"].id,
@@ -544,23 +499,15 @@ async def test_a_platform_moderator_holds_against_a_case(
         "note": "Ref 42/2026",
     }
     unknown = await client.post(
-        f"/api/v1/c/{guild.id}/holds",
-        json={**body, "case_task_id": 999_999},
-        headers=get_auth_headers(moderator),
+        holds_url, json={**body, "case_task_id": 999_999}, headers=headers
     )
     assert unknown.status_code == 404
     assert unknown.json()["detail"] == HoldMessages.CASE_NOT_FOUND
 
     # Without one named, the hold opens its own.
-    response = await client.post(
-        f"/api/v1/c/{guild.id}/holds", json=body, headers=get_auth_headers(moderator)
-    )
+    response = await client.post(holds_url, json=body, headers=headers)
     assert response.status_code == 201, response.text
-    (listed,) = (
-        await client.get(
-            f"/api/v1/c/{guild.id}/holds", headers=get_auth_headers(moderator)
-        )
-    ).json()
+    (listed,) = (await client.get(holds_url, headers=headers)).json()
     assert listed["placed_via"] == "platform"
     assert listed["case_task_id"] is not None
     assert listed["note"] == "Ref 42/2026"
@@ -568,64 +515,17 @@ async def test_a_platform_moderator_holds_against_a_case(
 
     # Released, it can be held again under the case it was worked on.
     await client.post(
-        f"/api/v1/c/{guild.id}/holds/{listed['id']}/release",
+        f"{holds_url}/{listed['id']}/release",
         json={"outcome": "restore"},
-        headers=get_auth_headers(moderator),
+        headers=headers,
     )
     again = await client.post(
-        f"/api/v1/c/{guild.id}/holds",
+        holds_url,
         json={**body, "case_task_id": listed["case_task_id"]},
-        headers=get_auth_headers(moderator),
+        headers=headers,
     )
     assert again.status_code == 201, again.text
 
-
-async def test_a_hold_standing_30_days_is_noted_on_its_case(
-    client, session, scene, operations
-):
-    assert (
-        await _hold(client, scene["mod"], "comment", scene["comment"].id)
-    ).status_code == 201
-    guild_id = scene["guild"].id
-    await _system(session, guild_id)
-    hold = (await session.exec(select(ContentHold))).one()
-    hold.placed_at = datetime.now(UTC) - timedelta(days=31)
-    session.add(hold)
-    await session.commit()
-
-    await _system(session, guild_id)
-    assert await holds_service.remind_due(session, guild_id) == 1
-    await _system(session, guild_id)
-    assert await holds_service.remind_due(session, guild_id) == 0
-
-    await _system(session, operations["guild"].id)
-    notes = (
-        await session.exec(
-            select(Comment.system_kind).where(said_on("task", hold.case_task_id))
-        )
-    ).all()
-    assert "hold_reminder" in notes
-    assert "hold_placed" in notes
-
-
-async def test_a_platform_hold_settles_the_community_its_case_is_about(
-    client, session, scene, operations
-):
-    """A case's holds sit in the community it is about, which is where the
-    keeping of its files looks for them: a hold names a case about this
-    community, or one about none yet, which it then names."""
-    from app.core.intake import IntakeStream
-    from app.services.platform.intake import CaseRefs, open_case
-    from app.services.tenant.cases import _subject
-    from app.testing import create_guild
-
-    guild = scene["guild"]
-    moderator = await _moderator(session, guild)
-    body = {
-        "target_type": "comment",
-        "target_id": scene["comment"].id,
-        "reason": "legal_request",
-    }
     other = await create_guild(session)
     elsewhere = await open_case(
         IntakeStream.moderation,
@@ -634,19 +534,22 @@ async def test_a_platform_hold_settles_the_community_its_case_is_about(
     )
     unnamed = await open_case(IntakeStream.moderation, title="About nowhere yet")
     assert elsewhere is not None and unnamed is not None
-
+    on_the_task = {
+        "target_type": "task",
+        "target_id": scene["task"].id,
+        "reason": "legal_request",
+    }
     refused = await client.post(
-        f"/api/v1/c/{guild.id}/holds",
-        json={**body, "case_task_id": elsewhere.task_id},
-        headers=get_auth_headers(moderator),
+        holds_url,
+        json={**on_the_task, "case_task_id": elsewhere.task_id},
+        headers=headers,
     )
     assert refused.status_code == 400, refused.text
     assert refused.json()["detail"] == HoldMessages.CASE_OTHER_COMMUNITY
-
     held = await client.post(
-        f"/api/v1/c/{guild.id}/holds",
-        json={**body, "case_task_id": unnamed.task_id},
-        headers=get_auth_headers(moderator),
+        holds_url,
+        json={**on_the_task, "case_task_id": unnamed.task_id},
+        headers=headers,
     )
     assert held.status_code == 201, held.text
     await set_rls_context(session, SystemGuild(operations["guild"].id))

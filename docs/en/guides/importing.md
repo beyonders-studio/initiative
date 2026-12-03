@@ -83,7 +83,29 @@ A backup is the file Initiative makes when you export a community or an initiati
 4. Choose the backup's .zip file.
 5. Check what's in it, then select **Upload backup**.
 6. Read **Review what will be imported**: each initiative in the backup and the name it will arrive under.
-7. If the button says **Next**, select it and check who each person in the backup is here.
-8. Select **Start import**.
+7. Under **Plug-ins it used**, untick any plug-in you don't want installed here.
+8. If the button says **Next**, select it and check who each person in the backup is here.
+9. Select **Start import**.
 
 Every initiative in the backup is created fresh, beside what you already have; nothing existing is changed. The import runs in the background, and the report says how many things came across, which failed and which were skipped.
+
+What comes back with each item:
+
+- **Who can open it.** Each item is shared as it was: with the same people, the same initiative roles, or everyone in the initiative. Each person is the one you chose for them in step 8, or someone here with the same handle; anyone else, and any role the initiative doesn't have, is left off. Nobody gets access they didn't have. Sharing with plug-ins isn't restored; share with a plug-in here again if it needs the item.
+- **Who wrote it and when**, what was said on it and the reactions to it, the links between items, and whether it was archived. A person you matched in the people step gets their own posts, comments and reactions back. Anyone else's comments show their name from the backup.
+- **The initiative's members and roles**, with when each person joined, for everyone you matched in step 8 or who has the same handle here.
+- **The community's own calendars, contacts and dashboards**, if this community has the plug-ins that hold them.
+- **What its plug-ins kept**: a tool plug-in's things, the values a plug-in put on tasks and other items, and where each plug-in was placed and what each role could do with it, in the initiatives the import makes.
+- **The community's tags**, in their colours, used or not. A tag this community already has keeps its own colour.
+
+Your community's own settings stay as they are: its name, description, pictures, who may join and its sign-in rules. Its members and roles aren't changed either.
+
+### The plug-ins a backup used
+
+The review lists every plug-in the backup used. A plug-in this community already has is ticked and grayed out: what it kept goes back into it, and its own settings stay as they are. Any other plug-in is ticked whenever this community's marketplace offers it, and installing it works just like installing it from the marketplace, so one your community's plan doesn't include is skipped and the report says why. A plug-in the marketplace doesn't offer here can't be ticked, and the reason sits beside its name.
+
+Untick a plug-in and it isn't installed, so whatever it kept is left out of the import and listed as skipped in the report.
+
+A plug-in comes back the way the marketplace installs one, with nothing connected. A backup carries no passwords or keys, so connect it again in its settings, and grant it what it asks for there.
+
+A plug-in from the Initiative project that keeps its data on its own service, such as Hoard, put that data in the backup. Once the import finishes, Initiative hands it back to the plug-in, which writes it into this community. The report lists each of these plug-ins as waiting until the plug-in says it's restored. If it hasn't within a day, it's listed as failed. A plug-in from another publisher keeps its data on that publisher's service, so a backup holds what it kept in Initiative and nothing more.

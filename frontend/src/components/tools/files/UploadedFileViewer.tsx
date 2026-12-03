@@ -1,42 +1,21 @@
-import {
-  Download,
-  ExternalLink,
-  FileText,
-  History,
-  Loader2,
-  Pencil,
-  Trash2,
-  Upload,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { Download, ExternalLink, FileText, Loader2, Pencil, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Document, Page, pdfjs } from "react-pdf";
 
-import { FileKind, FileType, type FileVersionRead } from "@/api/generated/initiativeAPI.schemas";
+import { FileKind, FileType } from "@/api/generated/initiativeAPI.schemas";
 import { Markdown } from "@/components/markdown/Markdown";
-import {
-  useConvertFile,
-  useDeleteFileVersion,
-  useFileVersions,
-  usePutVideoThumbnail,
-  useUploadFileVersion,
-} from "@/hooks/useFiles";
+import { useConvertFile, useFileVersions, usePutVideoThumbnail } from "@/hooks/useFiles";
 import { resolveFileDownloadUrl, resolveFileVersionDownloadUrl } from "@/lib/uploadUrl";
 import { drawVideoFrame } from "@/lib/videoFrame";
-import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { FILE_TYPE_KINDS } from "@/ui/lib/fileTypes";
 import { formatBytes, getFileExtension, getFileTypeLabel } from "@/ui/lib/fileUtils";
-import { numberFormat } from "@/ui/lib/intl";
-import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 import { Lightbox } from "@/ui/lightbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -65,10 +44,11 @@ interface UploadedFileViewerProps {
   contentType?: string | null;
   originalFilename?: string | null;
   fileSize?: number | null;
-  /** Whether the current user can upload a new version (write or owner). */
+  /** Whether the current user can change the file (write or owner). */
   canEdit?: boolean;
-  /** Whether the current user owns the file (can delete versions). */
-  canDeleteVersions?: boolean;
+  /** The version to show: an older one, chosen in its version history; the
+   *  current one when left out. */
+  versionId?: number | null;
   /** The current version's thumbnail. A video without one is given a frame
    *  of itself when somebody who can edit it opens it. */
   thumbnailUrl?: string | null;
@@ -91,16 +71,6 @@ const CONVERT_NOTES = {
   [FileType.txt]: "convert.toDocument.text",
 } as const;
 
-/**
- * Live "Version N · M ago" label for one version row. A component (not an inline
- * hook) so `useRelativeTime` can run per row inside the versions map.
- */
-const VersionLabel = ({ number, createdAt }: { number: number; createdAt: string }) => {
-  const { t } = useTranslation(["files", "common"]);
-  const relative = useRelativeTime(createdAt);
-  return <>{t("versions.versionLabel", { number, date: relative })}</>;
-};
-
 export const UploadedFileViewer = ({
   fileId,
   communityId,
@@ -109,21 +79,16 @@ export const UploadedFileViewer = ({
   originalFilename,
   fileSize,
   canEdit = false,
-  canDeleteVersions = false,
+  versionId = null,
   thumbnailUrl = null,
   fileType,
   convertsTo = null,
 }: UploadedFileViewerProps) => {
-  const { t, i18n } = useTranslation(["files", "common"]);
-  const percent = numberFormat(i18n.resolvedLanguage ?? i18n.language, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  });
+  const { t } = useTranslation(["files", "common"]);
 
-  // ── Version history ─────────────────────────────────────────────────────
+  // ── Its versions ────────────────────────────────────────────────────────
+  // Its history uploads, deletes and puts back versions; this shows one.
   const { data: versions } = useFileVersions(fileId);
-  const uploadVersion = useUploadFileVersion();
-  const deleteVersion = useDeleteFileVersion();
   const { mutate: putVideoThumbnail } = usePutVideoThumbnail();
   const convert = useConvertFile({ onSuccess: () => setConvertOpen(false) });
   const [convertOpen, setConvertOpen] = useState(false);
@@ -131,22 +96,12 @@ export const UploadedFileViewer = ({
     fileType && fileType in CONVERT_NOTES
       ? CONVERT_NOTES[fileType as keyof typeof CONVERT_NOTES]
       : undefined;
-  const versionInputRef = useRef<HTMLInputElement>(null);
-  // How much of a new version has arrived, and how to stop it on leaving.
-  const [versionSent, setVersionSent] = useState(0);
-  const sendingVersion = useRef<AbortController | null>(null);
-  useEffect(() => () => sendingVersion.current?.abort(), []);
-  const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  const [versionPendingDelete, setVersionPendingDelete] = useState<FileVersionRead | null>(null);
-
   const currentVersion = useMemo(() => versions?.find((v) => v.is_current) ?? null, [versions]);
   const selectedVersion = useMemo(() => {
-    if (selectedVersionId == null) return currentVersion;
-    return versions?.find((v) => v.id === selectedVersionId) ?? currentVersion;
-  }, [versions, selectedVersionId, currentVersion]);
+    if (versionId == null) return currentVersion;
+    return versions?.find((v) => v.id === versionId) ?? currentVersion;
+  }, [versions, versionId, currentVersion]);
   const isViewingCurrent = selectedVersion == null || selectedVersion.is_current;
-  const hasMultipleVersions = (versions?.length ?? 0) > 1;
 
   // Always render via the version-specific URL once the version is known —
   // including the current version. The version id lives in the path, so when a
@@ -268,51 +223,6 @@ export const UploadedFileViewer = ({
     window.open(inlineUrl, "_blank", "noopener,noreferrer");
   };
 
-  const handleVersionFileSelected = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    sendingVersion.current = new AbortController();
-    setVersionSent(0);
-    uploadVersion.mutate(
-      {
-        fileId,
-        file,
-        signal: sendingVersion.current.signal,
-        onProgress: (arrived, total) => setVersionSent(total ? arrived / total : 1),
-      },
-      {
-        // Show the newly uploaded (now current) version.
-        onSuccess: () => {
-          setSelectedVersionId(null);
-          setVersionsOpen(false);
-        },
-      }
-    );
-  };
-
-  const handleSelectVersion = (version: FileVersionRead) => {
-    setSelectedVersionId(version.is_current ? null : version.id);
-    setVersionsOpen(false);
-  };
-
-  const handleConfirmDeleteVersion = () => {
-    if (!versionPendingDelete) return;
-    const deletedId = versionPendingDelete.id;
-    deleteVersion.mutate(
-      { fileId, versionId: deletedId },
-      {
-        onSuccess: () => {
-          // If the version being viewed was deleted, fall back to current.
-          if (selectedVersionId === deletedId) {
-            setSelectedVersionId(null);
-          }
-          setVersionPendingDelete(null);
-        },
-      }
-    );
-  };
-
   const onDocumentLoadSuccess = async (pdf: PDFDocumentProxy) => {
     measuredPdfRef.current = pdf;
     setNumPages(pdf.numPages);
@@ -376,89 +286,6 @@ export const UploadedFileViewer = ({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {versions && versions.length > 0 && (
-            <Popover open={versionsOpen} onOpenChange={setVersionsOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant={isViewingCurrent ? "outline" : "secondary"}
-                  size="sm"
-                  aria-label={t("versions.label")}
-                >
-                  {uploadVersion.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <History className="h-4 w-4" />
-                  )}
-                  {t("versions.label")}
-                  {versions.length > 1 && (
-                    <Badge variant="secondary" className="px-1.5">
-                      {versions.length}
-                    </Badge>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 p-0">
-                <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-                  <span className="font-medium text-sm">{t("versions.label")}</span>
-                  {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7"
-                      onClick={() => versionInputRef.current?.click()}
-                      pending={uploadVersion.isPending}
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      {uploadVersion.isPending
-                        ? t("create.uploadingProgress", { percent: percent.format(versionSent) })
-                        : t("versions.uploadNew")}
-                    </Button>
-                  )}
-                </div>
-                <div className="max-h-72 overflow-y-auto py-1">
-                  {versions.map((v) => {
-                    const isSelected = selectedVersion?.id === v.id;
-                    return (
-                      <div
-                        key={v.id}
-                        className={cn(
-                          "flex items-center gap-1 px-1.5",
-                          isSelected && "bg-accent/60"
-                        )}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectVersion(v)}
-                          className="flex flex-1 items-center gap-2 rounded px-1.5 py-1.5 text-left text-sm hover:bg-accent"
-                        >
-                          <span className="flex-1 truncate">
-                            <VersionLabel number={v.version_number} createdAt={v.created_at} />
-                          </span>
-                          {v.is_current && (
-                            <Badge variant="outline" className="shrink-0">
-                              {t("versions.current")}
-                            </Badge>
-                          )}
-                        </button>
-                        {canDeleteVersions && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                            onClick={() => setVersionPendingDelete(v)}
-                            disabled={!hasMultipleVersions || deleteVersion.isPending}
-                            aria-label={t("versions.deleteVersion")}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
           {canEdit && convertsTo && isViewingCurrent && (
             <Button size="sm" onClick={() => setConvertOpen(true)}>
               <Pencil className="h-4 w-4" />
@@ -492,29 +319,6 @@ export const UploadedFileViewer = ({
           {t(canEdit ? "versions.viewingOldCanEdit" : "versions.viewingOld")}
         </div>
       )}
-      <input
-        ref={versionInputRef}
-        type="file"
-        className="hidden"
-        onChange={handleVersionFileSelected}
-      />
-      <ConfirmDialog
-        open={versionPendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setVersionPendingDelete(null);
-        }}
-        title={t("versions.deleteVersion")}
-        description={
-          versionPendingDelete
-            ? t("versions.deleteConfirm", { number: versionPendingDelete.version_number })
-            : undefined
-        }
-        confirmLabel={t("versions.deleteVersion")}
-        onConfirm={handleConfirmDeleteVersion}
-        isLoading={deleteVersion.isPending}
-        destructive
-      />
-
       <div
         className="w-full min-w-0 overflow-hidden rounded-lg border bg-card"
         style={baseWidth ? { maxWidth: baseWidth } : undefined}

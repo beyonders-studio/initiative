@@ -27,6 +27,14 @@ export {
   resetCounter as resetDmCounter,
 } from "./dm.factory";
 export { buildFileSummary, resetCounter as resetFileCounter } from "./file.factory";
+export {
+  buildForm,
+  buildFormQuestion,
+  buildFormResponse,
+  buildFormSection,
+  buildFormVersion,
+  resetCounter as resetFormCounter,
+} from "./form.factory";
 export { buildIdea, buildIdeaStatus, resetCounter as resetIdeaCounter } from "./idea.factory";
 export {
   buildInitiative,
@@ -72,6 +80,7 @@ export {
   buildRecentWikiItem,
   resetRecentCounter,
 } from "./recent.factory";
+export { buildRevision, resetCounter as resetRevisionCounter } from "./revision.factory";
 export {
   buildSearchHit,
   buildSearchResults,
@@ -100,7 +109,6 @@ export {
 export { buildSavedLayoutSet, buildToolLayoutSet } from "./toolLayout.factory";
 export {
   buildToolPlugin,
-  buildToolRow,
   buildToolRowRead,
   resetCounter as resetToolPluginCounter,
   shelfDefinition,
@@ -126,6 +134,7 @@ import { resetCounter as resetContactCounter } from "./contact.factory";
 import { resetCounter as resetDataJobCounter } from "./dataJob.factory";
 import { resetCounter as resetDmCounter } from "./dm.factory";
 import { resetCounter as resetFileCounter } from "./file.factory";
+import { resetCounter as resetFormCounter } from "./form.factory";
 import { resetCounter as resetIdeaCounter } from "./idea.factory";
 import { resetCounter as resetInitiativeCounter } from "./initiative.factory";
 import { resetCounter as resetMarketplaceCounter } from "./marketplace.factory";
@@ -134,6 +143,7 @@ import { resetCounter as resetPostCounter } from "./post.factory";
 import { resetCounter as resetProjectCounter } from "./project.factory";
 import { resetCounter as resetPropertyCounter } from "./properties";
 import { resetRecentCounter } from "./recent.factory";
+import { resetCounter as resetRevisionCounter } from "./revision.factory";
 import { resetCounter as resetSearchCounter } from "./search.factory";
 import { resetCounter as resetShareRequestCounter } from "./shareRequest.factory";
 import { resetCounter as resetTagCounter } from "./tag.factory";
@@ -169,9 +179,11 @@ export function resetFactories(): void {
   resetCollectionCounter();
   resetWikiCounter();
   resetContactCounter();
+  resetFormCounter();
   resetCalendarEventCounter();
   resetShareRequestCounter();
   resetTrashCounter();
   resetIdeaCounter();
   resetToolPluginCounter();
+  resetRevisionCounter();
 }

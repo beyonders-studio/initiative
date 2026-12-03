@@ -44,8 +44,7 @@ from fastapi import (
     Request,
     status,
 )
-from sqlalchemy import delete, func, union
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, union
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -71,14 +70,12 @@ from app.core.messages import (
     InitiativeMessages,
     MarketplaceMessages,
 )
-from app.core.plugin_scopes import plugin_scope_target
 from app.core.rate_limit import limiter
 from app.core.rules import SURFACE_PLUGINS
 from app.db import post_commit
 from app.db.guild_standing import GuildContext
 from app.db.plugin_tools import drop_ddl
 from app.db.query import build_paginated_response, paginated_query
-from app.db.schema_provisioning import provision_community_tools
 from app.db.session import routed_guild_id
 from app.models.platform.guild import GuildMembership
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -119,25 +116,19 @@ from app.services.marketplace import (
     registration_lookup,
 )
 from app.services.marketplace import plugin_installs as plugin_installs_service
-from app.services.marketplace.definitions import (
-    GUILD_INSTALLABLE_PLUGIN_KINDS,
-    PLUGIN_KINDS,
-)
 from app.services.marketplace.installs import (
-    count_install,
     resolve_listing_install,
 )
-from app.services.marketplace.tool_plugins import is_tool_plugin, tool_kinds
+from app.services.marketplace.tool_plugins import is_tool_plugin
 from app.services.membership import initiative_scope_clause
 from app.services.platform import billing_ping
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import initiative_tools, plugin_age
+from app.services.tenant import plugin_age
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connection_flows as flows_service
 from app.services.tenant import plugin_connections as connections_service
 from app.services.tenant import plugin_handoff as handoff_service
 from app.services.tenant import plugin_member_consents as consents_service
-from app.services.tenant import plugin_schedules as plugin_schedules_service
 from app.services.tenant import plugin_updates as plugin_updates_service
 from app.services.tenant.connection_flow_state import ConnectingApp
 from app.services.tenant.plugin_age import AgeViewer
@@ -251,42 +242,6 @@ async def _plugin_names(
     return await guild_plugins_service.plugin_scope_names(session, scopes)
 
 
-async def _require_grantable(
-    session: AsyncSession, granted: set[str], definition: dict, listing_uid: str
-) -> None:
-    """Refuse a grant the manifest does not request, the ceiling does not allow,
-    or that uses a plug-in the community does not have. ``listing_uid`` is the
-    listing the definition is a version of, which names a declarative plug-in's
-    registration.
-
-    The one check every write of a grant makes: setting the scopes, installing
-    with them, and consenting to a version's new ones.
-    """
-    if not granted <= set(guild_plugins_service.requested_scopes(definition)):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=GuildPluginMessages.SCOPE_NOT_REQUESTED,
-        )
-    registration = await registration_lookup.registration_for_definition(
-        definition, listing_uid=listing_uid
-    )
-    ceiling = set(registration.scope_ceiling) if registration is not None else set()
-    if not granted <= ceiling:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=GuildPluginMessages.SCOPE_ABOVE_CEILING,
-        )
-    installed = await guild_plugins_service.installed_plugin_ids(session)
-    if any(
-        (target := plugin_scope_target(scope)) is not None and target not in installed
-        for scope in granted
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=GuildPluginMessages.SCOPE_TARGET_NOT_INSTALLED,
-        )
-
-
 async def _load(
     session: RLSSessionDep, plugin_id: int, *, for_update: bool = False
 ) -> GuildPlugin:
@@ -323,28 +278,6 @@ async def _load(
     return plugin
 
 
-def _require_installable_kind(definition: dict) -> None:
-    """Two separate refusals, because they are two different mistakes.
-
-    A listing that is not a plug-in at all is one answer; a plug-in of a *kind* this
-    build cannot mount is another. Every kind the vocabulary declares is
-    mountable today, so the second refusal is the guard for a kind added ahead
-    of the machinery that serves it — reaching the installer with one would
-    answer a clear refusal with a 500.
-    """
-    plugin_kind = definition.get("plugin_kind")
-    if plugin_kind not in PLUGIN_KINDS:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.NOT_A_PLUGIN,
-        )
-    if plugin_kind not in GUILD_INSTALLABLE_PLUGIN_KINDS:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.KIND_NOT_INSTALLABLE,
-        )
-
-
 async def _require_removable(plugin: GuildPlugin, guild_id: int) -> None:
     """Refuse to remove or turn off a plug-in the deployment provides.
 
@@ -363,62 +296,6 @@ async def _require_removable(plugin: GuildPlugin, guild_id: int) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=GuildPluginMessages.MANDATORY,
         )
-
-
-async def _provision_tool(
-    session: AsyncSession,
-    plugin: GuildPlugin,
-    *,
-    previous: tuple[str, dict[str, Any]] | None = None,
-    drop: str = "",
-) -> None:
-    """Make a tool plug-in's tables as its version declares them and render
-    its community's rules, once the install or its new version has
-    committed, then switch its tool on in every initiative: rows its
-    community's rules admit once they are rendered with it. Until then a new
-    install's tool is off everywhere, and after, it is there only where the
-    install is placed. ``drop`` is what a new major version
-    stops declaring, which the seat confirmed
-    (:func:`~app.db.plugin_tools.drop_ddl`). Where any of it fails, the
-    install is taken back, and the community rendered again, so no install
-    stands without the tables its version declares. A new version is put
-    back on ``previous`` (its version and definition) only where its tables
-    were not brought up to it: once they were, a field it dropped is gone,
-    so it stays."""
-    guild_id, plugin_id, uid = routed_guild_id(session), plugin.id, plugin.listing_uid
-    kinds = tool_kinds(plugin.definition, listing_uid=uid)
-    provisioned = False
-    try:
-        tools = await provision_community_tools(guild_id, drop=drop)
-        provisioned = True
-        await initiative_tools.write_installed_tools(session, tools)
-        await session.commit()
-    except Exception as exc:
-        if provisioned and previous is not None:
-            logger.exception(
-                "tool plug-in %s: rows for its new version in guild %s",
-                plugin_id,
-                guild_id,
-            )
-            await session.rollback()
-            return
-        logger.exception("tool plug-in %s: provisioning guild %s", plugin_id, guild_id)
-        await session.rollback()
-        if previous is None:
-            # Another request may have written rules for it once it was rendered.
-            await initiative_tools.forget_tool(session, kinds)
-            await session.exec(delete(GuildPlugin).where(GuildPlugin.id == plugin_id))
-        else:
-            plugin.listing_version, plugin.definition = previous
-            session.add(plugin)
-        await session.commit()
-        await provision_community_tools(
-            guild_id, uninstalled=uid if previous is None else None
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=GuildPluginMessages.TOOL_NOT_PROVISIONED,
-        ) from exc
 
 
 def _connection_or_404(plugin: GuildPlugin, connection_id: str) -> dict:
@@ -668,100 +545,17 @@ async def install_community_plugin(
     initiative that exists now). Who uses it there is each initiative's roles'
     answer. Anything refused is refused before the install exists.
     """
-    listing, version = await resolve_listing_install(
-        session, payload.listing_uid, kind="plugin"
+    plugin = await guild_plugins_service.install_listing(
+        session,
+        payload.listing_uid,
+        guild_id=guild_context.guild_id,
+        actor_user_id=current_user.id,
+        name=payload.name,
+        granted_scopes=payload.granted_scopes,
+        allowed_callers=payload.callers,
+        placements=payload.placements,
     )
-    if await plugin_entitlements.entitlement_blocks(
-        guild_context.guild_id, listing.uid, session
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.ENTITLEMENT_REQUIRED,
-        )
-
-    existing = (
-        await session.exec(
-            select(GuildPlugin).where(GuildPlugin.listing_uid == listing.uid)
-        )
-    ).first()
-    if existing is not None:
-        # A tool plug-in the community uninstalled is still here until its
-        # window ends: installing it again calls the deletion off.
-        if is_tool_plugin(existing.definition):
-            await guild_plugins_service.lock_install(session, existing.id)
-            if await plugin_installs_service.reinstall_tool(
-                guild_context.guild_id, existing, actor_user_id=current_user.id
-            ):
-                await session.commit()
-                return await _read(session, existing, guild_context, viewer)
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.ALREADY_INSTALLED,
-        )
-
-    definition = dict(version.definition)
-    _require_installable_kind(definition)
-    granted = set(payload.granted_scopes)
-    await _require_grantable(session, granted, definition, listing.uid)
-
-    name = (payload.name or definition.get("default_name") or listing.name).strip()
-    try:
-        plugin = await guild_plugins_service.install_plugin(
-            session,
-            listing_uid=listing.uid,
-            listing_version=version.version,
-            definition=definition,
-            guild_id=guild_context.guild_id,
-            name=name,
-            actor_user_id=current_user.id,
-            granted_scopes=sorted(granted),
-            allowed_callers=payload.callers,
-        )
-        if payload.placements:
-            await guild_plugins_service.set_placed_initiatives(
-                session,
-                plugin,
-                None if payload.placements == "all" else set(payload.placements),
-            )
-        await session.commit()
-    except guild_plugins_service.ErasePendingError as exc:
-        await session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.ERASE_PENDING,
-        ) from exc
-    except guild_plugins_service.PlacementError as exc:
-        await session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=GuildPluginMessages.PLACEMENT_INVALID,
-        ) from exc
-    except IntegrityError as exc:
-        # The look-up above and this insert are not one atomic step, so two
-        # installs arriving together both get past it. The unique constraint is
-        # what actually holds — at the flush inside the install or at the commit
-        # — and this turns losing that race into the same answer the look-up
-        # gives.
-        await session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=GuildPluginMessages.ALREADY_INSTALLED,
-        ) from exc
-    if is_tool_plugin(definition):
-        # The install holds no lock the provisioning waits on once it has
-        # committed, so its tables are made now, before anything reads it.
-        await _provision_tool(session, plugin)
-    await session.refresh(plugin)
-    await guild_plugins_service.assign_settings(
-        session, plugin, guild_id=guild_context.guild_id
-    )
-    await plugin_schedules_service.reconcile(
-        guild_context.guild_id, plugin.id, plugin.definition
-    )
-
-    installed = await _read(session, plugin, guild_context, viewer)
-    await count_install(guild_context.guild_id, listing.id)
-    return installed
+    return await _read(session, plugin, guild_context, viewer)
 
 
 @router.post(
@@ -821,7 +615,7 @@ async def upgrade_community_plugin(
         )
 
     definition = dict(version.definition)
-    _require_installable_kind(definition)
+    guild_plugins_service.require_installable_kind(definition)
 
     registration = await registration_lookup.registration_for_definition(
         definition, listing_uid=plugin.listing_uid
@@ -863,7 +657,9 @@ async def upgrade_community_plugin(
             },
         )
     add_scopes = set(payload.add_scopes) if payload is not None else set()
-    await _require_grantable(session, add_scopes, definition, plugin.listing_uid)
+    await guild_plugins_service.require_grantable(
+        session, add_scopes, definition, plugin.listing_uid
+    )
 
     previous_version = plugin.listing_version
     previous_definition = plugin.definition
@@ -903,7 +699,7 @@ async def upgrade_community_plugin(
     )
     await session.commit()
     if asks.tool is not None:
-        await _provision_tool(
+        await guild_plugins_service.provision_tool(
             session,
             plugin,
             previous=(previous_version, previous_definition),
@@ -1257,7 +1053,9 @@ async def put_community_plugin_scopes(
     plugin = await _load(session, plugin_id, for_update=True)
 
     granted = set(payload.granted)
-    await _require_grantable(session, granted, plugin.definition, plugin.listing_uid)
+    await guild_plugins_service.require_grantable(
+        session, granted, plugin.definition, plugin.listing_uid
+    )
     await guild_plugins_service.set_granted_scopes(
         session,
         plugin,

@@ -28,14 +28,14 @@ import {
   TriangleAlert,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ChangelogEntry, IdeaRead } from "@/api/generated/initiativeAPI.schemas";
 import { Markdown } from "@/components/markdown/Markdown";
 import { useShippedIdeas } from "@/hooks/useIdeas";
 import { useServer } from "@/hooks/useServer";
-import { useChangelog } from "@/hooks/useSettings";
+import { useChangelog, useChangelogPages } from "@/hooks/useSettings";
 import { ThemeContext } from "@/hooks/useTheme";
 import { isCloudOrigin } from "@/lib/cloud";
 import { DOCS_URL, REPO_URL } from "@/lib/links";
@@ -484,9 +484,9 @@ const ShippedSuggestions = ({ shipped }: { shipped: IdeaRead[] }) => {
 
 export const WhatsNewPage = () => {
   const { t } = useTranslation("landing");
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  const { data, isLoading, isError, isFetching, refetch } = useChangelog({ limit });
-  const entries = data?.entries ?? [];
+  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useChangelogPages(PAGE_SIZE);
+  const entries = data?.pages.flatMap((page) => page.items) ?? [];
   const [latest, ...earlier] = entries;
   usePageMeta(t("whatsNew.metaTitle"), t("whatsNew.description"));
 
@@ -524,13 +524,12 @@ export const WhatsNewPage = () => {
                 </ul>
               </section>
             ) : null}
-            {/* A full page means there may be more behind it. */}
-            {entries.length === limit ? (
+            {hasNextPage ? (
               <div className="mt-8 text-center">
                 <Button
                   variant="outline"
-                  onClick={() => setLimit((value) => value + PAGE_SIZE)}
-                  disabled={isFetching}
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
                 >
                   {t("whatsNew.older")}
                 </Button>
@@ -547,7 +546,7 @@ export const WhatsNewPostPage = () => {
   const { t } = useTranslation("landing");
   const { version } = useParams({ strict: false }) as { version: string };
   const { data, isLoading, isError, refetch } = useChangelog({ version });
-  const entry = data?.entries[0];
+  const entry = data?.items[0];
   const formatDate = useReleaseDate();
   const title = t("whatsNew.postTitle", { version });
   const sections = entry ? sectionsOf(entry.changes) : [];

@@ -134,11 +134,13 @@ One thing blocks deleting an account: holding a community's only superadmin seat
 | **Members** | How many people may belong. Guests take no seat. | No limit |
 | **Guests** | How many [guests](../sharing/guests.md) it may have at once. `0` takes no new guests, and those already in stay until their time ends. | No limit |
 | **Storage limit** | How much it may store, in gigabytes. See [per-community storage limits](object-storage.md#per-community-storage-limits). | No limit |
+| **History kept (days)** | How long it keeps each item's [version history](../guides/tools.md#version-history). Blank keeps the server's figure. See [How long item history is kept](configuration.md#how-long-item-history-is-kept). | The server's figure |
 | **Its own sign-in** | See [Letting a community use a provider](single-sign-on.md#letting-a-community-use-a-provider). | Off |
 | **Its own security standard** | Lets its admins refuse personal API keys and make members sign in again every 12 hours. | Off |
-| **Banner artwork** | Lets it upload a banner image. Off, it picks a color, and a banner already uploaded keeps showing. | On |
+| **Branding** | Lets it upload a banner image and set [brand colors and fonts](../guides/running-a-community.md#set-your-brand-colors-and-fonts). Off, it picks a banner color, and what it already set keeps showing. | On |
 | **Help requests** | Lets its members send a help request to your support project. Off, **Ask for help** opens the FAQ instead. It can only be switched on once a support project is set up (see [The operations community](operations-community.md)). | Off |
-| **Its own AI connections** | Lets it set up AI providers of its own. Off, the ones it has are kept and not used. | On |
+| **Its own AI connections** | Lets it set up AI providers of its own, which serve it ahead of yours. Off, the ones it has are kept and not used. See [AI features](../account/ai-features.md#who-switches-ai-on). | Off |
+| **Platform AI** | Offers it the AI connections you set up under **Platform Settings › Integrations**. Its superadmin can turn them off for the community. | On |
 | **Its own plug-ins** | Lets it install and configure plug-ins. Off, the ones it has keep running as they are. | On |
 | **Custom roles** | Lets its admins define roles that give people part of running the community. Off, the roles it has keep applying. | On |
 

@@ -105,8 +105,9 @@ from app.services.tenant.collaboration import (
     collaboration_manager,
     content_version,
     current_content,
+    keep_after_commit,
+    saved_state,
     versioned,
-    written_into,
 )
 from app.services.tenant.names import ensure_name_free
 from app.services.tenant.relationships import Endpoint
@@ -755,6 +756,7 @@ async def update_file(
     )
     updated = False
     update_data = file_in.model_dump(exclude_unset=True)
+    replaces_suggestions = update_data.pop("replaces_suggestions", False)
     removed_upload_urls: set[str] = set()
     released: set[str] = set()
     previous_featured_url = file.featured_image_url
@@ -801,7 +803,12 @@ async def update_file(
         live_content = files_service.normalize_file_content(
             update_data["content"], file_type=file.file_type
         )
-        if not await room.write(live_content, version, user_id=guild_context.user_id):
+        if not await room.write(
+            live_content,
+            version,
+            user_id=guild_context.user_id,
+            replaces_suggestions=replaces_suggestions,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=CommonMessages.CONTENT_CHANGED,
@@ -832,7 +839,23 @@ async def update_file(
         body = body_states.for_kind(file.file_type)
         if body is not None:
             await session.refresh(file, ["yjs_state"])
-            file.yjs_state = await written_into(body, file.yjs_state, file.content)
+            file.yjs_state = await saved_state(
+                body,
+                file.yjs_state,
+                file.content,
+                replaces_suggestions=replaces_suggestions,
+            )
+            file.content = await body_states.saved_content(
+                body, file.yjs_state, file.content
+            )
+            if file.yjs_state is not None:
+                keep_after_commit(
+                    session,
+                    guild_context.guild_id,
+                    SearchEntityType.file.value,
+                    file.id,
+                    file.yjs_state,
+                )
         else:
             file.yjs_state = None
         content_updated = True
@@ -846,6 +869,17 @@ async def update_file(
 
     if "is_template" in update_data:
         file.is_template = bool(update_data["is_template"])
+        updated = True
+
+    if "current_version_id" in update_data:
+        if not is_stored(file.file_type):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=FileMessages.NOT_AN_UPLOADED_FILE,
+            )
+        await file_versions.show_version(
+            session, file, update_data["current_version_id"]
+        )
         updated = True
 
     if updated:
@@ -924,6 +958,7 @@ async def generate_summary(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
 ) -> ai_generation.AIStreamResponse:
     """A summary of a file, streamed as it is written.
 
@@ -942,15 +977,6 @@ async def generate_summary(
     content = await current_content(
         guild_context.guild_id, SearchEntityType.file.value, file.id, file.content
     )
-    await ai_generation.record_request(
-        session,
-        user=current_user,
-        guild_id=guild_context.guild_id,
-        purpose="summary",
-        target_type="file",
-        target_id=file.id,
-        initiative_id=file.initiative_id,
-    )
     return ai_generation.AIStreamResponse(
         await ai_generation.summarize(
             session,
@@ -958,6 +984,10 @@ async def generate_summary(
             guild_context.guild_id,
             title=file.name,
             content=content,
+            target_type="file",
+            target_id=file.id,
+            initiative_id=file.initiative_id,
+            fresh=fresh,
         )
     )
 

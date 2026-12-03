@@ -31,7 +31,7 @@ const stubDeployment = () =>
     http.get("/api/v1/config", () =>
       HttpResponse.json({
         captcha: null,
-        billing: deployment.billing ? { url: PORTAL, operator_handoff: false } : null,
+        billing: deployment.billing ? { url: PORTAL } : null,
         max_upload_bytes: 1024,
         community_directory_enabled: deployment.directory,
         community_age_gate_enabled: true,

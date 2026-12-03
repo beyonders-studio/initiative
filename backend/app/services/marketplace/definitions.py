@@ -164,11 +164,12 @@ GUILD_INSTALLABLE_PLUGIN_KINDS: frozenset[str] = frozenset(
     {"tool_instance", "service", "tool"}
 )
 
-#: Tools a plug-in may mount at guild scope. A tool qualifies when its content is
-#: meaningful without an initiative — a calendar of the guild's own events is,
-#: and so is the guild's address book; a dashboard, which binds to one
-#: initiative's data, is not (and is not planned to be).
-MOUNTABLE_TOOLS: frozenset[str] = frozenset({"calendar", "contact"})
+#: Tools a plug-in may mount at guild scope: every tool whose rows may belong to
+#: the whole community (``ToolSpec.community_rows``) — the guild's own calendars,
+#: its address book, its dashboards.
+MOUNTABLE_TOOLS: frozenset[str] = frozenset(
+    tool.value for tool in Tool if tool.spec.community_rows
+)
 
 
 class PluginTag(StrEnum):

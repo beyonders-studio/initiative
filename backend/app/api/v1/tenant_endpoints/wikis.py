@@ -75,8 +75,9 @@ from app.services.tenant.collaboration import (
     collaboration_manager,
     content_version,
     current_content,
+    keep_after_commit,
+    saved_state,
     versioned,
-    written_into,
 )
 
 router = APIRouter(route_class=ActorRoute)
@@ -230,7 +231,7 @@ async def update_wiki(
         if field in data and data[field] is not None:
             setattr(wiki, field, data[field])
     if "accent_color" in data:
-        wiki.accent_color = (data["accent_color"] or "").strip() or None
+        wiki.accent_color = data["accent_color"]
 
     if data:
         wiki.updated_at = datetime.now(UTC)
@@ -511,21 +512,13 @@ async def summarize_wiki_page(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
     guild_context: GuildContextDep,
+    fresh: ai_generation.FreshDep,
 ) -> ai_generation.AIStreamResponse:
     """A summary of a page, streamed as it is written. Requires read access
     to the page."""
     page = await resource_access.load_child(session, WikiPage, page_id)
     content = await current_content(
         guild_context.guild_id, SearchEntityType.wiki_page.value, page.id, page.content
-    )
-    await ai_generation.record_request(
-        session,
-        user=current_user,
-        guild_id=guild_context.guild_id,
-        purpose="summary",
-        target_type="wiki_page",
-        target_id=page.id,
-        initiative_id=page.wiki.initiative_id,
     )
     return ai_generation.AIStreamResponse(
         await ai_generation.summarize(
@@ -534,6 +527,10 @@ async def summarize_wiki_page(
             guild_context.guild_id,
             title=page.title,
             content=content,
+            target_type="wiki_page",
+            target_id=page.id,
+            initiative_id=page.wiki.initiative_id,
+            fresh=fresh,
         )
     )
 
@@ -578,6 +575,7 @@ async def update_wiki_page(
 ) -> WikiPageRead:
     page = await resource_access.load_child(session, WikiPage, page_id, access="write")
     data = page_in.model_dump(exclude_unset=True)
+    replaces_suggestions = data.pop("replaces_suggestions", False)
     content_updated = "content" in data and data["content"] is not None
     room = (
         collaboration_manager.live_room(
@@ -622,7 +620,10 @@ async def update_wiki_page(
         # The writer read what the session holds now: the change goes into
         # it, reaches the open editors, and is saved with their edits.
         if not await room.write(
-            data["content"], version, user_id=guild_context.user_id
+            data["content"],
+            version,
+            user_id=guild_context.user_id,
+            replaces_suggestions=replaces_suggestions,
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -634,9 +635,23 @@ async def update_wiki_page(
         # No room is live, so this edit is the newest thing about the page:
         # its stored Yjs state has it written in, and the next session opens
         # on it.
-        page.yjs_state = await written_into(
+        page.yjs_state = await saved_state(
+            body_states.LEXICAL,
+            page.yjs_state,
+            page.content,
+            replaces_suggestions=replaces_suggestions,
+        )
+        page.content = await body_states.saved_content(
             body_states.LEXICAL, page.yjs_state, page.content
         )
+        if page.yjs_state is not None:
+            keep_after_commit(
+                session,
+                guild_context.guild_id,
+                SearchEntityType.wiki_page.value,
+                page.id,
+                page.yjs_state,
+            )
 
     if data:
         page.updated_at = datetime.now(UTC)

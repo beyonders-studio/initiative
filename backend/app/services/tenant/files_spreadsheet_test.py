@@ -14,7 +14,10 @@ from typing import Any
 
 import pytest
 
-from app.services.tenant.files_spreadsheet import normalize_spreadsheet_content
+from app.services.tenant.files_spreadsheet import (
+    FileContentError,
+    normalize_spreadsheet_content,
+)
 
 FIXTURE = (
     Path(__file__).parents[4]
@@ -68,10 +71,12 @@ def test_schema_fixture_survives_normalization() -> None:
     assert sorted(path for path in _leaf_paths(sheet) if path not in kept) == []
 
 
-def test_hidden_false_is_not_stored() -> None:
-    """Only the flag being set means anything: ``true`` stays on its line,
-    and ``false`` leaves nothing behind rather than filling every saved
-    workbook with noise."""
+def test_only_a_set_hidden_flag_is_stored_and_one_sheet_stays_on_show() -> None:
+    """Only the flag being set means anything: ``true`` stays on its line, and
+    ``false`` leaves nothing behind rather than filling every saved workbook
+    with noise. Every sheet hidden leaves nothing to render, and xlsx cannot
+    express it at all, so the first sheet is shown regardless of what the
+    payload asked for."""
     normalized = normalize_spreadsheet_content(
         {
             "schema_version": 3,
@@ -95,11 +100,6 @@ def test_hidden_false_is_not_stored() -> None:
     assert sheet["columns"] == {"1": {"width": 90}, "4": {"hidden": True}}
     assert sheet["rows"] == {"9": {"hidden": True, "height": 30}}
 
-
-def test_a_workbook_keeps_one_sheet_on_show() -> None:
-    """Every sheet hidden leaves nothing to render, and xlsx cannot express
-    it at all — openpyxl refuses to write such a file. The first sheet is
-    shown regardless of what the payload asked for."""
     normalized = normalize_spreadsheet_content(
         {
             "schema_version": 3,
@@ -112,3 +112,111 @@ def test_a_workbook_keeps_one_sheet_on_show() -> None:
     )
     states = [sheet.get("hidden") for sheet in normalized["sheets"]]
     assert states == [None, True]
+
+
+def test_a_font_is_kept_only_as_a_name_the_grid_can_quote() -> None:
+    names = {
+        "0": "Georgia",
+        "1": 'Arial", red',
+        "2": "Back\\slash",
+        "3": "Line\nbreak",
+        "4": "   ",
+        "5": "x" * 65,
+    }
+    normalized = normalize_spreadsheet_content(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {
+                    "id": "s1",
+                    "name": "S",
+                    "cells": {},
+                    "columns": {
+                        key: {"width": 90, "style": {"fontFamily": name}}
+                        for key, name in names.items()
+                    },
+                }
+            ],
+        }
+    )
+    columns = normalized["sheets"][0]["columns"]
+    assert {key: column.get("style") for key, column in columns.items()} == {
+        "0": {"fontFamily": "Georgia"},
+        **{key: None for key in "12345"},
+    }
+
+
+def _sheet(**fields: Any) -> dict:
+    """One sheet of a workbook built from ``fields``, normalized."""
+    return normalize_spreadsheet_content(
+        {"schema_version": 3, "kind": "spreadsheet", "sheets": [{"id": "s1", **fields}]}
+    )["sheets"][0]
+
+
+def test_merges_keep_whole_blocks_inside_the_grid_the_first_of_any_overlap_wins():
+    sheet = _sheet(
+        merges={
+            "0:0": {"rows": 2, "cols": 2},
+            # Overlaps the block above, which comes first.
+            "1:1": {"rows": 2, "cols": 2},
+            "00:5": {"rows": 1, "cols": 3},
+            # One cell is no merge; nor is a block past the grid's edge.
+            "4:4": {"rows": 1, "cols": 1},
+            "9:999": {"rows": 1, "cols": 2},
+            "99999:0": {"rows": 2, "cols": 1},
+            "7:0": {"rows": True, "cols": 2},
+            "8:0": {"rows": 2},
+            "bad": {"rows": 2, "cols": 2},
+            # Starts below the first block, beside the overlap that was dropped.
+            "2:0": {"rows": 1, "cols": 2},
+            "3:2": {"rows": 2, "cols": 1},
+        }
+    )
+    assert sheet["merges"] == {
+        "0:0": {"rows": 2, "cols": 2},
+        "0:5": {"rows": 1, "cols": 3},
+        "2:0": {"rows": 1, "cols": 2},
+        "3:2": {"rows": 2, "cols": 1},
+    }
+    # A sheet with none stores none.
+    assert "merges" not in _sheet(merges={})
+    with pytest.raises(FileContentError):
+        _sheet(merges=[])
+
+
+def test_a_cached_value_is_kept_only_for_a_formula():
+    sheet = _sheet(
+        cells={
+            "0:0": "=XLOOKUP(1,B1:B2,C1:C2)",
+            "0:1": 3,
+            "0:2": "'=1+1",
+            "1:0": "=A1",
+        },
+        cached={"0:0": "hit", "0:1": 3, "0:2": 2, "01:0": True, "2:0": 1, "9:9": [1]},
+    )
+    assert sheet["cached"] == {"0:0": "hit", "1:0": True}
+    assert "cached" not in _sheet(cells={"0:0": 1}, cached={"0:0": 1})
+
+
+def test_sheet_names_are_told_apart_as_the_browser_tells_them_apart():
+    """``sheetNameKey`` lower-cases; case folding would also make ``ß`` and
+    ``ss`` one name, which the browser keeps as two."""
+    normalized = normalize_spreadsheet_content(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {"name": "Straße"},
+                {"name": "STRASSE"},
+                {"name": "strasse"},
+                {"name": "﻿Data　 Two"},
+            ],
+        }
+    )
+    assert [sheet["name"] for sheet in normalized["sheets"]] == [
+        "Straße",
+        "STRASSE",
+        "strasse 2",
+        "Data Two",
+    ]

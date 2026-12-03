@@ -34,16 +34,16 @@ keep in step. :mod:`app.api.v1.tenant_endpoints.tool_grants` reads it.
 # have to be real objects for FastAPI to read them.
 
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from functools import cache, partial
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
-from sqlalchemy import and_, any_, func, literal, select, union_all
+from sqlalchemy import and_, any_, false, func, literal, select, union_all
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -62,26 +62,36 @@ from app.api.v1.tenant_endpoints import calendars as calendars_endpoints
 from app.api.v1.tenant_endpoints import contacts as contacts_endpoints
 from app.api.v1.tenant_endpoints import dashboards as dashboards_endpoints
 from app.api.v1.tenant_endpoints import files as files_endpoints
+from app.api.v1.tenant_endpoints import forms as forms_endpoints
 from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
 from app.core.file_types import FileKind, FileType
+from app.core.identity_boundary import PersonId, filter_people
 from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
 from app.core.tools import Tool
-from app.db.query import build_paginated_response
+from app.db.query import (
+    apply_filters,
+    build_filter_clause,
+    build_paginated_response,
+    iter_leaf_conditions,
+    parse_conditions,
+)
 from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.contact import Contact
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.file import File
+from app.models.tenant.form import Form
 from app.models.tenant.personal_item import PersonalItem
 from app.models.tenant.post import Post
 from app.models.tenant.project import Project
 from app.models.tenant.wiki import Wiki
 from app.schemas.kinds import require_kind
+from app.schemas.query import FilterOp
 from app.schemas.tenant.calendar import (
     CalendarListResponse,
     CalendarRead,
@@ -107,6 +117,7 @@ from app.schemas.tenant.file import (
     FileListResponse,
     FileRead,
 )
+from app.schemas.tenant.form import FormListResponse, FormRead, FormSummary
 from app.schemas.tenant.initiative import (
     ToolCountsByInitiativeResponse,
     ToolCountsResponse,
@@ -120,6 +131,8 @@ from app.schemas.tenant.wiki import (
     WikiRead,
     WikiSummary,
 )
+from app.services import fields as fields_registry
+from app.services.fields.spec import FieldSpec
 from app.services.permissions import Action
 from app.services.tenant import archive as archive_service
 from app.services.tenant import calendars as calendars_service
@@ -128,6 +141,7 @@ from app.services.tenant import comments as comments_service
 from app.services.tenant import contacts as contacts_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import files as files_service
+from app.services.tenant import forms as forms_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import posts as posts_service
 from app.services.tenant import tags as tags_service
@@ -206,7 +220,17 @@ def search_param(description: str | None = _ROW_SEARCH_DESCRIPTION) -> ListParam
     return ListParam("search", str | None, Query(default=None, description=description))
 
 
-def sort_by_param(description: str | None = _TOOL_SORT_DESCRIPTION) -> ListParam:
+def sort_by_param(
+    description: str = _TOOL_SORT_DESCRIPTION, *, columns: bool = True
+) -> ListParam:
+    """A list's order. A tool's own list also takes every column its
+    conditions take that orders (:func:`condition_fields`); ``columns=False``
+    is for a list that orders by its named keys alone."""
+    if columns:
+        description = (
+            f"{description} Also any column this list's conditions take that "
+            "orders, such as a date."
+        )
     return ListParam(
         "sort_by", str | None, Query(default=None, description=description)
     )
@@ -243,6 +267,26 @@ def _property_filters() -> ListParam:
                 '`[{"property_id": 12, "op": "eq", "value": "live"}]`. '
                 f"Maximum {metadata_service.MAX_PROPERTY_FILTERS} "
                 "conditions per request."
+            ),
+        ),
+    )
+
+
+def _conditions() -> ListParam:
+    """Every tool's list narrows by its own columns too, the ones it returns
+    (:func:`condition_fields`) — ALL-of, as the task list's conditions are."""
+    return ListParam(
+        "conditions",
+        str | None,
+        Query(
+            default=None,
+            description=(
+                "JSON list of filter conditions on the columns this list "
+                "returns, AND-ed together. Each object: "
+                '{"field": "<column>", "op": "<operator>", "value": <val>}. '
+                'An object with a "conditions" key is an AND/OR group: '
+                '{"logic": "or", "conditions": [...]}. A column the list does '
+                "not return, or an operator its type does not take, is refused."
             ),
         ),
     )
@@ -332,6 +376,27 @@ def list_filter_model(tool: Tool) -> type[BaseModel]:
     )
 
 
+def _list_item(tool: Tool) -> type[BaseModel]:
+    """The model each row of one tool's list is served as."""
+    (item,) = get_args(TOOL_LISTS[tool].response_model.model_fields["items"].annotation)
+    return item
+
+
+@cache
+def condition_fields(tool: Tool) -> dict[str, FieldSpec]:
+    """What one tool's list may be narrowed by in ``conditions``, and ordered
+    by: the columns of the tool's dataset (``app.services.fields``) that its
+    list returns, each with the operators its type takes and ordering where
+    it orders. Derived, so a column the list starts returning is one its
+    conditions take."""
+    returned = _list_item(tool).model_fields
+    return {
+        spec.name: spec
+        for spec in fields_registry.dataset(tool.plural).fields
+        if spec.column is not None and spec.filterable and spec.name in returned
+    }
+
+
 def _list_filters(model: type[BaseModel], raw: str | None) -> dict[str, Any]:
     """The list filters a request sent as JSON, checked against the tool's
     list's ``model``; the ones it left out are not narrowing."""
@@ -393,12 +458,10 @@ class ToolListSpec:
     grants_note: str | None = None
     #: async (spec, req) -> the whole WHERE. Defaults to the shared set.
     conditions: Callable[..., Awaitable[list]] | None = None
-    #: Rows belonging to the guild rather than to an initiative
-    #: (``ToolSpec.community_rows``).
-    guild_level_rows: bool = False
     #: Send a reader whose page has fallen off the end back to the first one.
     clamp_page: bool = False
-    #: Sort fields this tool offers beyond the shared three.
+    #: Sort fields this tool offers beyond the shared three and the columns
+    #: its conditions take.
     extra_sort_fields: dict[str, Any] | None = None
     #: (req) -> statement transform applied before ORDER BY reads it.
     refine: Callable[[ListRequest], Callable[[Any], Any]] | None = None
@@ -429,16 +492,69 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
             initiative_id=values.get("initiative_id"),
             search=values.get("search"),
             tag_ids=values.get("tag_ids"),
-            guild_level_rows=spec.guild_level_rows,
         ),
         archive_service.archive_filter_clause(spec.model, values.get("archived")),
     ]
 
 
+def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
+    """The WHERE a list's ``conditions`` add, parsed and applied as the task
+    list's are, on :func:`condition_fields`. A field the list does not take,
+    or an operator its type does not, is a 400. An installed plug-in names a
+    person by its own reference, as it does in every field typed as one."""
+    raw = req.values.get("conditions")
+    if not raw:
+        return []
+    fields = condition_fields(spec.tool)
+    ops = {name: field.ops for name, field in fields.items()}
+    try:
+        parsed = parse_conditions(raw)
+        for leaf in iter_leaf_conditions(parsed):
+            if leaf.op not in ops.get(leaf.field, ()):
+                raise ValueError(f"the list does not take {leaf.field} {leaf.op}")
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=QueryMessages.INVALID_CONDITIONS,
+        )
+    if req.user is None:
+        served = _list_item(spec.tool).model_fields
+        for leaf in iter_leaf_conditions(parsed):
+            annotation = served[leaf.field].annotation
+            if leaf.op is not FilterOp.is_null and PersonId in (
+                annotation,
+                *get_args(annotation),
+            ):
+                leaf.value = filter_people(leaf.value)
+    # The list's WHERE is a list of clauses, so the filters are read back off
+    # the statement they narrow.
+    narrowed = apply_filters(
+        select(spec.model.id),
+        spec.model,
+        parsed,
+        allowed_fields={
+            name: _matching(field.column) for name, field in fields.items()
+        },
+        allowed_ops=ops,
+    ).whereclause
+    return [] if narrowed is None else [narrowed]
+
+
+def _matching(column: Any) -> Callable[[FilterOp, Any], Any]:
+    """One column's clause for a condition: an empty ``in_`` matches no row."""
+
+    def clause(op: FilterOp, value: Any) -> Any:
+        if op is FilterOp.in_ and not value:
+            return false()
+        return build_filter_clause(column, op, value)
+
+    return clause
+
+
 async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     """The WHERE one tool's list answers ``req`` with — what an export of the
-    tool narrows by, too. Every tool carries properties, so every list
-    narrows by them the same way."""
+    tool narrows by, too. Every tool carries properties and its own columns,
+    so every list narrows by them the same way."""
     return [
         *await (spec.conditions or _default_conditions)(spec, req),
         *await metadata_service.property_filter_clauses(
@@ -446,6 +562,7 @@ async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
             spec.tool.value,
             req.values.get("property_filters"),
         ),
+        *_condition_clauses(spec, req),
     ]
 
 
@@ -539,28 +656,80 @@ async def _project_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     return conditions
 
 
-def _project_refine(req: ListRequest) -> Callable[[Any], Any]:
-    """Join each reader's own manual positions, which the default order reads.
+def _reader_refine(
+    tool: Tool, model: Any
+) -> Callable[[ListRequest], Callable[[Any], Any]]:
+    """Join each reader's own manual positions in ``tool``'s list, which its
+    default order reads (:func:`_reader_order`).
 
-    An installed plug-in keeps no positions of its own, so its list is left as it
-    is and ordered by id (:func:`_project_order`)."""
-    if req.user_id is None:
-        return lambda statement: statement
-    return lambda statement: statement.outerjoin(
-        PersonalItem,
-        and_(
-            col(PersonalItem.entity_type) == Tool.project.value,
-            col(PersonalItem.entity_id) == Project.id,
-            col(PersonalItem.user_id) == req.user_id,
-        ),
+    An installed plug-in keeps no positions of its own, so its list is left as
+    it is and ordered by the tool's own order alone."""
+
+    def refine(req: ListRequest) -> Callable[[Any], Any]:
+        if req.user_id is None:
+            return lambda statement: statement
+        return lambda statement: statement.outerjoin(
+            PersonalItem,
+            and_(
+                col(PersonalItem.entity_type) == tool.value,
+                col(PersonalItem.entity_id) == model.id,
+                col(PersonalItem.user_id) == req.user_id,
+            ),
+        )
+
+    return refine
+
+
+def _reader_order(*columns: Any) -> Callable[[ListRequest], list]:
+    """The reader's own manual order, where they dragged one, then the tool's
+    own; the tool's own alone for a plug-in."""
+
+    def order(req: ListRequest) -> list:
+        if req.user_id is None:
+            return list(columns)
+        return [col(PersonalItem.sort_order).asc().nulls_last(), *columns]
+
+    return order
+
+
+#: The tools whose list reads the reader's own order. A notice's feed keeps
+#: its own, newest first with what is pinned to its top.
+READER_ORDERED: frozenset[Tool] = frozenset(
+    {
+        Tool.project,
+        Tool.file,
+        Tool.calendar,
+        Tool.dashboard,
+        Tool.wiki,
+        Tool.contact,
+        Tool.form,
+    }
+)
+
+
+async def reader_order(
+    session: AsyncSession,
+    guild_context: ActorContext,
+    tool: Tool,
+    ids: Sequence[int] | None = None,
+) -> list[int]:
+    """The reader's order of ``tool``'s live rows, as its list shows them with
+    no sort asked for: of ``ids``, or of every row on the list. What the
+    reader cannot see is left out."""
+    spec = TOOL_LISTS[tool]
+    request = ListRequest(
+        session=session,
+        user=None,
+        guild_context=guild_context,
+        values=dict(spec.views.get("active", {})),
     )
-
-
-def _project_order(req: ListRequest) -> list:
-    """The reader's own manual order, then id; by id alone for a plug-in."""
-    if req.user_id is None:
-        return [Project.id.asc()]
-    return [col(PersonalItem.sort_order).asc().nulls_last(), Project.id.asc()]
+    statement = select(spec.model.id).where(*await list_conditions(spec, request))
+    if ids is not None:
+        statement = statement.where(col(spec.model.id).in_(list(ids)))
+    if spec.refine is not None:
+        statement = spec.refine(request)(statement)
+    statement = statement.order_by(*spec.default_order(request))
+    return list((await session.exec(statement)).scalars().all())
 
 
 async def _serialize_projects(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
@@ -676,6 +845,17 @@ async def _serialize_contacts(spec: ToolListSpec, req: ListRequest, rows: list) 
     return items
 
 
+_form_summaries = _summaries(FormSummary)
+
+
+async def _serialize_forms(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
+    """The ordinary page, with what each reader sees of each form beside its
+    row read for the page at once."""
+    items = await _form_summaries(spec, req, rows)
+    fields = await forms_service.reader_fields(req.session, rows, req.user_id)
+    return [item.model_copy(update=fields.get(item.id, {})) for item in items]
+
+
 async def _serialize_posts(spec: ToolListSpec, req: ListRequest, rows: list) -> list:
     # One grouped query each for the page, so a board of twenty asks a handful
     # of times rather than forty.
@@ -704,10 +884,10 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         ),
         # No sort asked for keeps the per-user manual order the projects page
         # drags into place; a sort replaces it for this request only.
-        default_order=_project_order,
+        default_order=_reader_order(Project.id.asc()),
         serialize=_serialize_projects,
         conditions=_project_conditions,
-        refine=_project_refine,
+        refine=_reader_refine(Tool.project, Project),
         clamp_page=True,
         views=TEMPLATE_VIEWS,
         params=(
@@ -749,6 +929,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.project),
             _property_filters(),
+            _conditions(),
             page_param(),
             page_size_param(0, ge=0, le=100),
         ),
@@ -760,18 +941,17 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=File,
         response_model=FileListResponse,
         loader_options=_loads(files_service.list_loader_options),
-        default_order=_order(File.updated_at.desc(), File.id.desc()),
+        default_order=_reader_order(File.updated_at.desc(), File.id.desc()),
+        refine=_reader_refine(Tool.file, File),
         serialize=_serialize_files,
         conditions=_file_conditions,
         views=TEMPLATE_VIEWS,
-        # The one tool that also sorts by when a row was written — a file
-        # list is a filing cabinet, and "newest first" is how you read one.
-        extra_sort_fields={"created_at": File.created_at},
         params=(
             _initiative_id(),
             search_param(description=None),
             _tag_ids(Tool.file, description="Filter by tag IDs"),
             _property_filters(),
+            _conditions(),
             ListParam(
                 "untagged",
                 bool | None,
@@ -816,12 +996,10 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Calendar,
         response_model=CalendarListResponse,
         loader_options=_loads(calendars_service.calendar_loader_options),
-        default_order=_order(Calendar.name.asc(), Calendar.id.asc()),
+        default_order=_reader_order(Calendar.name.asc(), Calendar.id.asc()),
+        refine=_reader_refine(Tool.calendar, Calendar),
         serialize=_summaries(CalendarSummary),
         conditions=_community_conditions,
-        # A calendar may belong to the guild rather than to an initiative: the
-        # plug-in holds it, and no initiative's switch has anything to say about it.
-        guild_level_rows=True,
         params=(
             _initiative_id(),
             _COMMUNITY_SCOPE,
@@ -830,6 +1008,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.calendar),
             _property_filters(),
+            _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=1, le=200),
@@ -859,21 +1038,32 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Dashboard,
         response_model=DashboardListResponse,
         loader_options=_loads(dashboards_service.dashboard_loader_options),
-        default_order=_order(Dashboard.name.asc(), Dashboard.id.asc()),
+        default_order=_reader_order(Dashboard.name.asc(), Dashboard.id.asc()),
+        refine=_reader_refine(Tool.dashboard, Dashboard),
         serialize=_summaries(DashboardSummary, preview=_dashboard_previews),
+        conditions=_community_conditions,
         params=(
             _initiative_id(),
+            _COMMUNITY_SCOPE,
             search_param(),
             sort_by_param(),
             sort_dir_param(),
             _tag_ids(Tool.dashboard),
             _property_filters(),
+            _conditions(),
             _archived(),
             _include_preview(),
             page_param(),
             page_size_param(100, ge=1, le=200),
         ),
-        list_doc="List dashboards visible to the current user (guild admins see all).",
+        list_doc=(
+            "List dashboards visible to the current user (guild admins see "
+            "all).\n"
+            "\n"
+            "``scope=community`` narrows to the community's own dashboards, the "
+            "ones the\n"
+            "dashboards plug-in holds, belonging to no initiative."
+        ),
     ),
     Tool.post: ToolListSpec(
         tool=Tool.post,
@@ -899,6 +1089,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.post),
             _property_filters(),
+            _conditions(),
             _archived(),
             ListParam(
                 "unread",
@@ -952,7 +1143,8 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Wiki,
         response_model=WikiListResponse,
         loader_options=_loads(wikis_service.list_loader_options),
-        default_order=_order(Wiki.updated_at.desc(), Wiki.id.desc()),
+        default_order=_reader_order(Wiki.updated_at.desc(), Wiki.id.desc()),
+        refine=_reader_refine(Tool.wiki, Wiki),
         serialize=_summaries(WikiSummary),
         params=(
             _initiative_id(),
@@ -966,6 +1158,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.wiki),
             _property_filters(),
+            _conditions(),
             _archived(),
             page_param(),
             page_size_param(100, ge=0, le=500),
@@ -979,12 +1172,10 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
         model=Contact,
         response_model=ContactListResponse,
         loader_options=_loads(contacts_service.list_loader_options),
-        default_order=_order(Contact.name.asc(), Contact.id.asc()),
+        default_order=_reader_order(Contact.name.asc(), Contact.id.asc()),
+        refine=_reader_refine(Tool.contact, Contact),
         serialize=_serialize_contacts,
         conditions=_contact_conditions,
-        # A contact may belong to the community rather than to an initiative:
-        # the plug-in holds it, as it does a community calendar.
-        guild_level_rows=True,
         params=(
             _initiative_id(),
             _COMMUNITY_SCOPE,
@@ -998,6 +1189,7 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             sort_dir_param(),
             _tag_ids(Tool.contact),
             _property_filters(),
+            _conditions(),
             _archived(),
             ListParam(
                 "is_organization",
@@ -1016,6 +1208,43 @@ TOOL_LISTS: dict[Tool, ToolListSpec] = {
             "``scope=community`` narrows to the community's own contacts, the "
             "ones the\n"
             "community contacts plug-in holds, belonging to no initiative."
+        ),
+    ),
+    Tool.form: ToolListSpec(
+        tool=Tool.form,
+        read_model=FormRead,
+        read_row=forms_endpoints.read_after_write,
+        model=Form,
+        response_model=FormListResponse,
+        loader_options=_loads(forms_service.list_loader_options),
+        default_order=_reader_order(Form.name.asc(), Form.id.asc()),
+        refine=_reader_refine(Tool.form, Form),
+        serialize=_serialize_forms,
+        conditions=_community_conditions,
+        params=(
+            _initiative_id(),
+            _COMMUNITY_SCOPE,
+            search_param(
+                "Full-text match over the form's name and introduction, through "
+                "the same index the search page reads."
+            ),
+            sort_by_param(
+                "Order by one of: name, initiative, updated_at. Omit for by name."
+            ),
+            sort_dir_param(),
+            _tag_ids(Tool.form),
+            _property_filters(),
+            _conditions(),
+            _archived(),
+            page_param(),
+            page_size_param(100, ge=0, le=500),
+        ),
+        list_doc=(
+            "List forms visible to the current user (guild admins see all).\n"
+            "\n"
+            "``scope=community`` narrows to the community's own forms, the ones "
+            "the\n"
+            "community forms plug-in holds, belonging to no initiative."
         ),
     ),
 }
@@ -1165,7 +1394,14 @@ async def _list(spec: ToolListSpec, request: ListRequest) -> Any:
         default_order=spec.default_order(request),
         page=values["page"],
         page_size=values["page_size"],
-        extra_sort_fields=spec.extra_sort_fields,
+        extra_sort_fields={
+            **{
+                name: field.column
+                for name, field in condition_fields(spec.tool).items()
+                if field.sortable
+            },
+            **(spec.extra_sort_fields or {}),
+        },
         refine=spec.refine(request) if spec.refine else None,
         clamp=spec.clamp_page,
     )
@@ -1407,7 +1643,7 @@ def _collection_files(collection_id: int) -> ToolListSpec:
             )
         ),
         default_order=_order(added_at.desc(), File.id.desc()),
-        extra_sort_fields={"created_at": File.created_at, "added_at": added_at},
+        extra_sort_fields={"added_at": added_at},
     )
 
 

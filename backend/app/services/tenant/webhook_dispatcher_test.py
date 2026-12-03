@@ -8,26 +8,25 @@ import hmac
 from app.services.tenant.webhook_dispatcher import _sign
 
 
-def test_the_signature_is_an_hmac_of_the_timestamp_and_body():
+async def test_a_delivery_is_signed_and_judged_by_its_status_within_its_deadline(
+    monkeypatch,
+):
     """The receiver recomputes HMAC-SHA256 over ``timestamp.body`` with the
-    shared secret, so the timestamp and every byte of the body are signed."""
-    expected = hmac.new(b"topsecret", b'1748000000.{"a":1}', hashlib.sha256)
+    shared secret, so the timestamp and every byte of the body are signed. A
+    receiver that never finishes answering counts as a failed delivery, left for
+    a later pass; one that accepts with a long answer is accepted."""
+    import asyncio
 
+    from app.services.safe_http import ResponseTooLargeError
+    from app.services.tenant import webhook_dispatcher
+
+    expected = hmac.new(b"topsecret", b'1748000000.{"a":1}', hashlib.sha256)
     assert _sign("topsecret", "1748000000", b'{"a":1}') == (
         f"sha256={expected.hexdigest()}"
     )
     assert _sign("topsecret", "1748000001", b'{"a":1}') != _sign(
         "topsecret", "1748000000", b'{"a":1}'
     )
-
-
-async def test_a_delivery_is_judged_by_its_status_within_its_deadline(monkeypatch):
-    """A receiver that never finishes answering counts as a failed delivery,
-    left for a later pass; one that accepts with a long answer is accepted."""
-    import asyncio
-
-    from app.services.safe_http import ResponseTooLargeError
-    from app.services.tenant import webhook_dispatcher
 
     async def _stalled(*_args, **_kwargs):
         await asyncio.sleep(60)

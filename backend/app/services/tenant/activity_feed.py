@@ -44,17 +44,35 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Integer, Text, bindparam, text
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    Integer,
+    Text,
+    bindparam,
+    func,
+    literal,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
+from app.db.authorization import standing_arg
+from app.db.event_capture import ORDER_COLUMNS
+from app.db.frozen import LIFECYCLE_COLUMNS
 from app.db.initiative_rls import CONTENT_KIND_TABLES
 from app.db.session import routed_tools
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.search_entry import SearchEntry
 from app.services.tenant.change_log import RETENTION
+from app.services.tenant.collaborative_resources import (
+    YJS_STATE_COLUMN,
+    YJS_UPDATED_COLUMN,
+    registered_types,
+    resource_for,
+)
 from app.services.tenant.engagement_levels import boosted
 from app.services.tenant.personal_items import naming
 
@@ -120,6 +138,25 @@ QUIET_FACETS: tuple[str, ...] = (
 
 #: The columns that say a task or an event was rescheduled.
 _SCHEDULE_COLUMNS = ("start_date", "due_date", "start_at")
+
+#: What an edit changed that an entry does not name: what a quiet change
+#: moves, where a row sits in a list, and the archive's and the trash's, which
+#: say no more than "edited".
+_UNNAMED = (*QUIET_FACETS, *ORDER_COLUMNS, *LIFECYCLE_COLUMNS)
+
+#: What an entry names an item's text as, whichever column keeps it.
+BODY = "body"
+
+
+def _body_columns() -> frozenset[str]:
+    """The columns a collaborative body is kept in."""
+    return frozenset(
+        {
+            YJS_STATE_COLUMN,
+            YJS_UPDATED_COLUMN,
+            *(resource_for(kind).content_column for kind in registered_types()),
+        }
+    )
 
 
 def _verb() -> str:
@@ -191,7 +228,7 @@ def _statement(tools: list[str] | None) -> Any:
     ),
     attributed AS (
         SELECT item.kind, item.id, o.actor_user_id AS actor,
-               o.actor_install_id AS install, o.occurred_at,
+               o.actor_install_id AS install, o.occurred_at, o.changed,
                {_verb()} AS verb
         FROM changes o
         CROSS JOIN LATERAL content_item_of(o.resource_type, o.resource_id, o.parents)
@@ -220,6 +257,12 @@ def _statement(tools: list[str] | None) -> Any:
              WHERE a.kind = i.kind AND a.id = i.id
                AND a.actor IS DISTINCT FROM :reader AND a.verb IS NOT NULL)
                AS verbs,
+           (SELECT array_agg(DISTINCT f ORDER BY f) FROM attributed a
+             CROSS JOIN LATERAL unnest(a.changed) AS f
+             WHERE a.kind = i.kind AND a.id = i.id
+               AND a.actor IS DISTINCT FROM :reader
+               AND a.verb = '{Verb.edited.value}' AND f <> ALL (:unnamed))
+               AS fields,
            (SELECT array_agg(a.verb || ':' || coalesce(a.actor::text, '')
                              || ':' || coalesce(a.install::text, '')
                              ORDER BY a.occurred_at DESC)
@@ -260,6 +303,7 @@ def _statement(tools: list[str] | None) -> Any:
         bindparam("quiet", type_=ARRAY(Text)),
         bindparam("schedule_columns", type_=ARRAY(Text)),
         bindparam("item_tables", type_=ARRAY(Text)),
+        bindparam("unnamed", type_=ARRAY(Text)),
     )
     if tools is None:
         return text(sql).bindparams(*shared, bindparam("txns", type_=ARRAY(BigInteger)))
@@ -284,6 +328,9 @@ class FeedEntry:
     tool_title: str | None
     latest: datetime
     verbs: list[str]
+    #: What people edited on it, each once: its columns and facets by name,
+    #: :data:`BODY` for its text.
+    fields: list[str]
     actors: list[MemberProfile]
     actor_count: int
 
@@ -315,11 +362,13 @@ async def readable_tools(
 
 def verb_params() -> dict[str, Any]:
     """What :func:`_verb` and the quiet filter read: the facets that are no
-    news, the columns that reschedule, the tables an item is."""
+    news, the columns that reschedule, the tables an item is, and what an
+    entry does not name."""
     return {
         "quiet": list(QUIET_FACETS),
         "schedule_columns": list(_SCHEDULE_COLUMNS),
         "item_tables": sorted(CONTENT_KIND_TABLES.values()),
+        "unnamed": list(_UNNAMED),
     }
 
 
@@ -452,6 +501,7 @@ async def feed(
         if people_ids
         else {}
     )
+    body = _body_columns()
     return [
         FeedEntry(
             entity_type=row["entity_type"],
@@ -464,8 +514,34 @@ async def feed(
             tool_title=row["tool_title"],
             latest=row["latest"],
             verbs=list(row["verbs"] or []),
+            fields=sorted(
+                {BODY if name in body else name for name in row["fields"] or ()}
+            ),
             actors=[people[a] for a in row["actors"] if a in people],
             actor_count=row["actor_count"],
         )
         for row in shown
     ], len(ranked) > start + page_size
+
+
+async def editable(
+    session: AsyncSession, entries: list[FeedEntry]
+) -> set[tuple[str, int]]:
+    """The entries, of those given, the reader can edit, as ``(kind, id)``:
+    the ones whose history they can read."""
+    if not entries:
+        return set()
+    pairs = (
+        func.unnest(
+            literal([entry.entity_type for entry in entries], ARRAY(Text)),
+            literal([entry.entity_id for entry in entries], ARRAY(Integer)),
+        )
+        .table_valued("kind", "id")
+        .render_derived()
+    )
+    rows = await session.exec(
+        select(pairs.c.kind, pairs.c.id).where(
+            func.entity_access(pairs.c.kind, pairs.c.id, True, True, standing_arg())
+        )
+    )
+    return {(kind, entity_id) for kind, entity_id in rows.all()}

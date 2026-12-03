@@ -17,7 +17,7 @@ import re
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import select
+from sqlmodel import col, select
 
 from app.core.file_types import FileType
 from app.core.tool_set import BUILTIN_TOOLS
@@ -99,14 +99,16 @@ def _read_asks_the_install(policies, table: str, seen: frozenset[str] = frozense
     )
 
 
-@pytest.mark.parametrize("command", ["SELECT", "INSERT", "UPDATE", "DELETE"])
-def test_every_table_a_plugin_reaches_asks_the_install(command):
+def test_every_table_a_plugin_reaches_asks_the_install():
     """Each command on each table the plug-in role is granted carries the leg in
     its own policies. A child's read is the one exception: it is an EXISTS
-    into its parent, and that parent's own read asks."""
+    into its parent, and that parent's own read asks. The refused tables
+    refuse every command. And the plug-in policies are restrictive: they
+    narrow what the table's own policies admit, and admit nothing."""
     policies = _policies()
     missing = [
-        table
+        (table, command)
+        for command in ("SELECT", "INSERT", "UPDATE", "DELETE")
         for table in sorted(PLUGIN_TABLE_ACCESS)
         if not (
             _read_asks_the_install(policies, table)
@@ -114,19 +116,13 @@ def test_every_table_a_plugin_reaches_asks_the_install(command):
             else _asks_the_install(policies, table, command)
         )
     ]
-    assert missing == [], f"{command} asks nothing of an install on {missing}"
+    assert missing == [], f"asks nothing of an install on {missing}"
 
-
-def test_the_refused_tables_refuse_every_command():
-    policies = _policies()
     for table in sorted(PLUGIN_REFUSED_TABLES):
         assert table not in PLUGIN_TABLE_ACCESS, table
         for command in ("SELECT", "INSERT", "UPDATE", "DELETE"):
             assert _asks_the_install(policies, table, command), (table, command)
 
-
-def test_the_plugin_policies_are_restrictive():
-    """They narrow what the table's own policies admit, and admit nothing."""
     found: dict[str, set[str]] = {}
     for name, table, kind, _command, _body in _POLICY.findall(
         render_guild_rls_ddl(BUILTIN_TOOLS)
@@ -170,9 +166,17 @@ async def _rename(s, file_id: int, name: str) -> int:
 # ---------------------------------------------------------------------------
 
 
-async def test_a_file_is_read_with_read_and_changed_with_write(
+async def test_a_file_answers_to_the_installs_scope_and_its_grants(
     session, acting_user, role_session
 ):
+    """A file is read with read and changed with write, whatever a grant naming
+    the install says; a member's own write grant still answers for them. A
+    private file is the install's once a grant names it. Creating asks the
+    scope of what is created, and the database writes the owner row naming
+    the install and nobody else — and none naming an install for a person.
+    Every grant row an install's request inserts directly is refused: an
+    owner row naming itself on a file it can read, owned or not, and any row
+    on a file it has just made."""
     install = await _install(
         session, acting_user, role_session, granted=["files:write"]
     )
@@ -185,9 +189,23 @@ async def test_a_file_is_read_with_read_and_changed_with_write(
         plugin_install_id=install.plugin.id,
         level=ResourceAccessLevel.write,
     )
+    private = await create_file(session, install.a, install.seat.user, name="Private")
+    owned = await create_file(session, install.a, install.seat.user)
+    await create_resource_grant(session, owned, all_initiative_members=True)
+    unowned = await create_file(session, install.a, install.seat.user)
+    await create_resource_grant(session, unowned, all_initiative_members=True)
+    await route_session_to_guild(session, install.guild.id)
+    await session.exec(
+        text(
+            "DELETE FROM resource_grants WHERE resource_type = 'file' "
+            "AND resource_id = :id AND level = 'owner'"
+        ).bindparams(id=unowned.id)
+    )
+    await session.commit()
+    shared = select(File.name).where(col(File.id).in_([file.id, private.id]))
 
     reader, _ = await _route(role_session, install, ["files:read"])
-    assert (await reader.exec(select(File.name))).all() == ["Shared"]
+    assert (await reader.exec(shared)).all() == ["Shared"]
     assert await _rename(reader, file.id, "Changed by a reader") == 0
     await reader.rollback()
 
@@ -195,44 +213,24 @@ async def test_a_file_is_read_with_read_and_changed_with_write(
     assert await _rename(writer, file.id, "Changed by a writer") == 1
     await writer.rollback()
 
-    # A member's own write grant still answers for them.
-    member = await _member(acting_user, install)
-    await create_resource_grant(
-        session, file, user=member.user, level=ResourceAccessLevel.write
-    )
-    person = await _as_person(role_session, member, install)
-    assert (await person.exec(select(File.name))).all() == ["Shared"]
-    assert await _rename(person, file.id, "Changed by a member") == 1
-    await person.rollback()
-
-
-async def test_a_private_file_is_the_installs_once_a_grant_names_it(
-    session, acting_user, role_session
-):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    private = await create_file(session, install.a, install.seat.user, name="Private")
-
-    s, _ = await _route(role_session, install, ["files:read"])
-    assert (await s.exec(select(File.name))).all() == []
-    await s.rollback()
-
     await create_resource_grant(
         session,
         private,
         plugin_install_id=install.plugin.id,
         level=ResourceAccessLevel.read,
     )
-    s, _ = await _route(role_session, install, ["files:read"])
-    assert (await s.exec(select(File.name))).all() == ["Private"]
-    await s.rollback()
+    reader, _ = await _route(role_session, install, ["files:read"])
+    assert sorted((await reader.exec(shared)).all()) == ["Private", "Shared"]
+    await reader.rollback()
 
-
-async def test_creating_asks_the_scope_of_what_is_created(
-    session, acting_user, role_session
-):
-    install = await _install(
-        session, acting_user, role_session, granted=["files:write"]
+    member = await _member(acting_user, install)
+    await create_resource_grant(
+        session, file, user=member.user, level=ResourceAccessLevel.write
     )
+    person = await _as_person(role_session, member, install)
+    assert (await person.exec(shared)).all() == ["Shared"]
+    assert await _rename(person, file.id, "Changed by a member") == 1
+    await person.rollback()
 
     s, _ = await _route(role_session, install, ["files:write"])
     s.add(Project(initiative_id=install.a.id, name="Not the plug-in's to make"))
@@ -248,7 +246,6 @@ async def test_creating_asks_the_scope_of_what_is_created(
     )
     s.add(made)
     await s.flush()
-    # The database wrote the owner row, naming the install and nobody else.
     grants = (
         await s.exec(
             select(ResourceGrant).where(
@@ -265,13 +262,6 @@ async def test_creating_asks_the_scope_of_what_is_created(
     ]
     await s.rollback()
 
-
-async def test_a_person_creating_a_file_gets_no_install_grant(
-    session, acting_user, role_session
-):
-    install = await _install(
-        session, acting_user, role_session, granted=["files:write"]
-    )
     person = await _as_person(role_session, install.seat, install)
     made = File(
         initiative_id=install.a.id,
@@ -293,84 +283,122 @@ async def test_a_person_creating_a_file_gets_no_install_grant(
     ]
     await person.rollback()
 
+    written = []
+    for target in ("owned", "unowned", "its_own", "for_a_person"):
+        s, _ = await _route(role_session, install, ["files:write"])
+        if target in ("owned", "unowned"):
+            row = ResourceGrant(
+                resource_type=Tool.file.value,
+                resource_id=(owned if target == "owned" else unowned).id,
+                plugin_install_id=install.plugin.id,
+                level=ResourceAccessLevel.owner,
+                initiative_id=install.a.id,
+            )
+        else:
+            made = File(
+                initiative_id=install.a.id,
+                name="Made by the plug-in",
+                file_type=FileType.lexical,
+            )
+            s.add(made)
+            await s.flush()
+            row = ResourceGrant(
+                resource_type=Tool.file.value,
+                resource_id=made.id,
+                level=ResourceAccessLevel.read,
+                initiative_id=install.a.id,
+                **(
+                    {"all_initiative_members": True}
+                    if target == "its_own"
+                    else {"user_id": install.seat.user.id}
+                ),
+            )
+        s.add(row)
+        try:
+            await s.flush()
+        except DBAPIError as exc:
+            assert "row-level security" in str(exc), (target, exc)
+        else:
+            written.append(target)
+        await s.rollback()
+    assert not written, written
 
-@pytest.mark.parametrize("target", ["owned", "unowned", "its_own", "for_a_person"])
-async def test_an_install_writes_no_grant_itself(
-    session, acting_user, role_session, target
-):
-    """Every grant row an install's request inserts directly is refused: an
-    owner row naming itself on a file it can read, owned or not, and any
-    row on a file it has just made."""
-    install = await _install(
-        session, acting_user, role_session, granted=["files:write"]
-    )
-    owned = await create_file(session, install.a, install.seat.user)
-    await create_resource_grant(session, owned, all_initiative_members=True)
-    unowned = await create_file(session, install.a, install.seat.user)
-    await create_resource_grant(session, unowned, all_initiative_members=True)
+
+async def _subscription(session, install, *, plugin_install_id, url: str) -> None:
     await route_session_to_guild(session, install.guild.id)
     await session.exec(
         text(
-            "DELETE FROM resource_grants WHERE resource_type = 'file' "
-            "AND resource_id = :id AND level = 'owner'"
-        ).bindparams(id=unowned.id)
+            "INSERT INTO webhook_subscriptions (initiative_id, plugin_install_id,"
+            " target_url, hmac_secret, event_types, created_at, updated_at)"
+            " VALUES (:i, :a, :u, 's3cret', ARRAY['files.created'],"
+            " now(), now())"
+        ).bindparams(i=install.a.id, a=plugin_install_id, u=url)
     )
     await session.commit()
 
-    s, _ = await _route(role_session, install, ["files:write"])
-    if target in ("owned", "unowned"):
-        resource_id = (owned if target == "owned" else unowned).id
-        row = ResourceGrant(
-            resource_type=Tool.file.value,
-            resource_id=resource_id,
-            plugin_install_id=install.plugin.id,
-            level=ResourceAccessLevel.owner,
-            initiative_id=install.a.id,
-        )
-    else:
-        made = File(
-            initiative_id=install.a.id,
-            name="Made by the plug-in",
-            file_type=FileType.lexical,
-        )
-        s.add(made)
-        await s.flush()
-        row = ResourceGrant(
-            resource_type=Tool.file.value,
-            resource_id=made.id,
-            level=ResourceAccessLevel.read,
-            initiative_id=install.a.id,
-            **(
-                {"all_initiative_members": True}
-                if target == "its_own"
-                else {"user_id": install.seat.user.id}
-            ),
-        )
-    s.add(row)
-    with pytest.raises(DBAPIError, match="row-level security"):
-        await s.flush()
-    await s.rollback()
 
+async def test_each_surface_asks_its_own_scope(session, acting_user, role_session):
+    """A token narrowed to one initiative reaches nothing of the community as
+    a whole. Comments, tags and the roster each ask their own scope — the
+    roster is read with members:read and never written — and a member's
+    read or write through the same policies is left as it was. An install
+    sees only its own subscriptions, and reaches the timer marks only
+    through its writes. Every tool table writes an install's owner row.
 
-async def test_a_narrowed_token_reaches_nothing_of_the_community_as_a_whole(
-    session, acting_user, role_session
-):
+    A community contact goes to the community contacts install: the
+    standing names that install, and the database gives a contact an
+    install makes outside any initiative to it, shared with every member to
+    read. With no such install it is refused, and the install writes no such
+    row itself."""
     install = await _install(
-        session, acting_user, role_session, granted=["calendars:read"]
+        session,
+        acting_user,
+        role_session,
+        granted=[
+            "calendars:read",
+            "members:read",
+            "files:read",
+            "comments:write",
+            "tags:write",
+            "contacts:write",
+        ],
     )
+    member = await _member(acting_user, install)
     calendar = await create_calendar(
         session, install.a, install.seat.user, name="Community", initiative_id=None
     )
     await create_calendar_event(session, calendar, install.seat.user, title="Picnic")
+    file = await create_file(session, install.a, install.seat.user)
+    await create_resource_grant(session, file, all_initiative_members=True)
+    await create_comment(session, install.seat.user, file=file, content="First")
+    await create_tag(session, install.guild, name="urgent")
+    await _subscription(
+        session,
+        install,
+        plugin_install_id=install.plugin.id,
+        url="https://app.test/own",
+    )
+    await _subscription(
+        session, install, plugin_install_id=None, url="https://member.test/theirs"
+    )
+
+    rows = await session.exec(
+        text(
+            "SELECT c.relname FROM pg_trigger t "
+            "JOIN pg_class c ON c.oid = t.tgrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = :schema AND NOT t.tgisinternal "
+            "AND t.tgfoid = 'public.fn_install_owns_what_it_creates()'::regprocedure"
+        ).bindparams(schema=f"guild_{install.guild.id}")
+    )
+    assert set(rows.all()) >= {(tool.plural,) for tool in Tool}
 
     calendars = select(Calendar.name).where(Calendar.id == calendar.id)
     events = select(CalendarEvent.title).where(CalendarEvent.calendar_id == calendar.id)
-
     whole, _ = await _route(role_session, install, ["calendars:read"])
     assert (await whole.exec(calendars)).all() == ["Community"]
     assert (await whole.exec(events)).all() == ["Picnic"]
     await whole.rollback()
-
     narrowed, _ = await _route(
         role_session, install, ["calendars:read"], initiative_id=install.a.id
     )
@@ -378,17 +406,86 @@ async def test_a_narrowed_token_reaches_nothing_of_the_community_as_a_whole(
     assert (await narrowed.exec(events)).all() == []
     await narrowed.rollback()
 
-
-async def test_a_community_contact_goes_to_the_community_contacts_install(
-    session, acting_user, role_session
-):
-    """The standing names the community contacts plug-in's install, and the
-    database gives a contact an install makes outside any initiative to it,
-    shared with every member to read. With no such install it is refused, and
-    the install writes no such row itself."""
-    install = await _install(
-        session, acting_user, role_session, granted=["contacts:write"]
+    s, _ = await _route(role_session, install, ["files:read"])
+    assert (await s.exec(select(Comment.content))).all() == []
+    assert (await s.exec(select(Tag.name))).all() == []
+    assert (await s.exec(select(InitiativeMember.user_id))).all() == []
+    urls = (await s.exec(text("SELECT target_url FROM webhook_subscriptions"))).all()
+    assert [row[0] for row in urls] == ["https://app.test/own"]
+    changed = await s.exec(
+        text(
+            "UPDATE webhook_subscriptions SET active = false WHERE plugin_install_id IS NULL"
+        )
     )
+    assert changed.rowcount == 0
+    await s.rollback()
+
+    s, _ = await _route(role_session, install, ["files:read", "comments:read"])
+    assert (await s.exec(select(Comment.content))).all() == ["First"]
+    s.add(Comment(content="From a reader", subject_type="file", subject_id=file.id))
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await s.flush()
+    await s.rollback()
+
+    s, _ = await _route(role_session, install, ["files:read", "comments:write"])
+    s.add(Comment(content="From the plug-in", subject_type="file", subject_id=file.id))
+    await s.flush()
+    assert set((await s.exec(select(Comment.content))).all()) == {
+        "First",
+        "From the plug-in",
+    }
+    await s.rollback()
+
+    s, _ = await _route(role_session, install, ["tags:read"])
+    assert "urgent" in (await s.exec(select(Tag.name))).all()
+    s.add(Tag(name="from-a-reader"))
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await s.flush()
+    await s.rollback()
+
+    s, _ = await _route(role_session, install, ["tags:write"])
+    s.add(Tag(name="from-the-plug-in"))
+    await s.flush()
+    await s.rollback()
+
+    s, _ = await _route(role_session, install, ["members:read"])
+    assert (
+        install.seat.user.id in (await s.exec(select(InitiativeMember.user_id))).all()
+    )
+    with pytest.raises(DBAPIError):
+        await s.exec(
+            text("DELETE FROM initiative_members WHERE user_id = :u").bindparams(
+                u=install.seat.user.id
+            )
+        )
+    await s.rollback()
+
+    person = await _as_person(role_session, member, install)
+    assert (await person.exec(select(Comment.content))).all() == ["First"]
+    assert "urgent" in (await person.exec(select(Tag.name))).all()
+    person.add(
+        Comment(content="From a member", subject_type="file", subject_id=file.id)
+    )
+    await person.flush()
+    await person.rollback()
+
+    await route_session_to_guild(session, install.guild.id)
+    await session.exec(text("DELETE FROM timer_marks"))
+    await session.commit()
+    s, _ = await _route(role_session, install, ["tags:write"])
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await s.exec(
+            text("INSERT INTO timer_marks (kind, due_at) VALUES ('reconcile', now())")
+        )
+    await s.rollback()
+    s, _ = await _route(role_session, install, ["tags:write"])
+    s.add(Tag(name="arms-a-timer"))
+    await s.flush()
+    assert (await s.exec(text("SELECT kind FROM timer_marks"))).all() == []
+    await s.commit()
+    await route_session_to_guild(session, install.guild.id)
+    marks = (await session.exec(text("SELECT kind FROM timer_marks"))).all()
+    assert marks != []
 
     s, context = await _route(role_session, install, ["contacts:write"])
     assert context.community_contacts_install is None
@@ -443,193 +540,3 @@ async def test_a_community_contact_goes_to_the_community_contacts_install(
         (ResourceAccessLevel.owner, holder.id, None, False),
         (ResourceAccessLevel.read, None, None, True),
     }
-
-
-# ---------------------------------------------------------------------------
-# The surfaces that span tools
-# ---------------------------------------------------------------------------
-
-
-async def test_comments_ask_the_comments_scope(session, acting_user, role_session):
-    install = await _install(
-        session,
-        acting_user,
-        role_session,
-        granted=["files:read", "comments:write"],
-    )
-    file = await create_file(session, install.a, install.seat.user)
-    await create_resource_grant(session, file, all_initiative_members=True)
-    await create_comment(session, install.seat.user, file=file, content="First")
-
-    s, _ = await _route(role_session, install, ["files:read"])
-    assert (await s.exec(select(Comment.content))).all() == []
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["files:read", "comments:read"])
-    assert (await s.exec(select(Comment.content))).all() == ["First"]
-    s.add(Comment(content="From a reader", subject_type="file", subject_id=file.id))
-    with pytest.raises(DBAPIError, match="row-level security"):
-        await s.flush()
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["files:read", "comments:write"])
-    s.add(Comment(content="From the plug-in", subject_type="file", subject_id=file.id))
-    await s.flush()
-    assert set((await s.exec(select(Comment.content))).all()) == {
-        "First",
-        "From the plug-in",
-    }
-    await s.rollback()
-
-    member = await _member(acting_user, install)
-    person = await _as_person(role_session, member, install)
-    assert (await person.exec(select(Comment.content))).all() == ["First"]
-    person.add(
-        Comment(content="From a member", subject_type="file", subject_id=file.id)
-    )
-    await person.flush()
-    await person.rollback()
-
-
-async def test_tags_ask_the_tags_scope(session, acting_user, role_session):
-    install = await _install(
-        session,
-        acting_user,
-        role_session,
-        granted=["tags:write", "files:read"],
-    )
-    await create_tag(session, install.guild, name="urgent")
-
-    s, _ = await _route(role_session, install, ["files:read"])
-    assert (await s.exec(select(Tag.name))).all() == []
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["tags:read"])
-    assert "urgent" in (await s.exec(select(Tag.name))).all()
-    s.add(Tag(name="from-a-reader"))
-    with pytest.raises(DBAPIError, match="row-level security"):
-        await s.flush()
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["tags:write"])
-    s.add(Tag(name="from-the-plug-in"))
-    await s.flush()
-    await s.rollback()
-
-    member = await _member(acting_user, install)
-    person = await _as_person(role_session, member, install)
-    assert "urgent" in (await person.exec(select(Tag.name))).all()
-    await person.rollback()
-
-
-# ---------------------------------------------------------------------------
-# Structure and subscriptions
-# ---------------------------------------------------------------------------
-
-
-async def test_the_roster_is_read_with_members_read_and_never_written(
-    session, acting_user, role_session
-):
-    install = await _install(
-        session,
-        acting_user,
-        role_session,
-        granted=["members:read", "files:read"],
-    )
-
-    s, _ = await _route(role_session, install, ["files:read"])
-    assert (await s.exec(select(InitiativeMember.user_id))).all() == []
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["members:read"])
-    assert (
-        install.seat.user.id in (await s.exec(select(InitiativeMember.user_id))).all()
-    )
-    with pytest.raises(DBAPIError):
-        await s.exec(
-            text("DELETE FROM initiative_members WHERE user_id = :u").bindparams(
-                u=install.seat.user.id
-            )
-        )
-    await s.rollback()
-
-
-async def _subscription(session, install, *, plugin_install_id, url: str) -> None:
-    await route_session_to_guild(session, install.guild.id)
-    await session.exec(
-        text(
-            "INSERT INTO webhook_subscriptions (initiative_id, plugin_install_id,"
-            " target_url, hmac_secret, event_types, created_at, updated_at)"
-            " VALUES (:i, :a, :u, 's3cret', ARRAY['files.created'],"
-            " now(), now())"
-        ).bindparams(i=install.a.id, a=plugin_install_id, u=url)
-    )
-    await session.commit()
-
-
-async def test_an_install_sees_only_its_own_subscriptions(
-    session, acting_user, role_session
-):
-    install = await _install(session, acting_user, role_session, granted=["files:read"])
-    await _subscription(
-        session,
-        install,
-        plugin_install_id=install.plugin.id,
-        url="https://app.test/own",
-    )
-    await _subscription(
-        session, install, plugin_install_id=None, url="https://member.test/theirs"
-    )
-
-    s, _ = await _route(role_session, install, ["files:read"])
-    urls = (await s.exec(text("SELECT target_url FROM webhook_subscriptions"))).all()
-    assert [row[0] for row in urls] == ["https://app.test/own"]
-    changed = await s.exec(
-        text(
-            "UPDATE webhook_subscriptions SET active = false WHERE plugin_install_id IS NULL"
-        )
-    )
-    assert changed.rowcount == 0
-    await s.rollback()
-
-
-async def test_an_install_reaches_the_timer_marks_only_through_its_writes(
-    session, acting_user, role_session
-):
-    install = await _install(session, acting_user, role_session, granted=["tags:write"])
-    await route_session_to_guild(session, install.guild.id)
-    await session.exec(text("DELETE FROM timer_marks"))
-    await session.commit()
-
-    s, _ = await _route(role_session, install, ["tags:write"])
-    with pytest.raises(DBAPIError, match="row-level security"):
-        await s.exec(
-            text("INSERT INTO timer_marks (kind, due_at) VALUES ('reconcile', now())")
-        )
-    await s.rollback()
-
-    s, _ = await _route(role_session, install, ["tags:write"])
-    s.add(Tag(name="arms-a-timer"))
-    await s.flush()
-    assert (await s.exec(text("SELECT kind FROM timer_marks"))).all() == []
-    await s.commit()
-
-    await route_session_to_guild(session, install.guild.id)
-    marks = (await session.exec(text("SELECT kind FROM timer_marks"))).all()
-    assert marks != []
-
-
-async def test_every_tool_table_writes_an_installs_owner_row(session, acting_user):
-    """The trigger list is stated in its migration; the catalog is what a new
-    tool has to match."""
-    a = await acting_user(guild_role=CommunityRole.admin)
-    rows = await session.exec(
-        text(
-            "SELECT c.relname FROM pg_trigger t "
-            "JOIN pg_class c ON c.oid = t.tgrelid "
-            "JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE n.nspname = :schema AND NOT t.tgisinternal "
-            "AND t.tgfoid = 'public.fn_install_owns_what_it_creates()'::regprocedure"
-        ).bindparams(schema=f"guild_{a.guild.id}")
-    )
-    assert set(rows.all()) >= {(tool.plural,) for tool in Tool}

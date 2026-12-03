@@ -2,12 +2,12 @@ import { Bookmark } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { useIsBookmarked, useToggleBookmark } from "@/hooks/usePersonalItems";
 import { cn } from "@/ui/lib/utils";
 
 interface BookmarkButtonProps {
-  tool: Tool;
+  /** A built-in tool, or a tool plug-in's kind. */
+  tool: string;
   entityId: number;
   /** What the sidebar shows for it until the server's answer arrives. */
   name?: string;

@@ -44,6 +44,7 @@ from fastmcp.server.providers.openapi import MCPType, RouteMap
 from fastmcp.tools.base import ToolResult
 from fastmcp.utilities.openapi.models import HTTPRoute
 
+from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, condition_fields
 from app.core.config import PROJECT_NAME
 from app.core.tools import Tool
 from app.mcp_descriptions import describe as describe_tool
@@ -85,6 +86,9 @@ READ_TAGS = (
     "tools",
     # Every tool plug-in's tool and items, by kind.
     "plugin-tools",
+    # An item's history: who changed what, from what to what, and its body at
+    # any save. Its routes answer only the item's editors, as in the app.
+    "history",
 )
 
 # Curated writes: author and edit, across every tool.
@@ -369,13 +373,18 @@ async def _forward_authorization(request: httpx.Request) -> None:
 # list compiles its filters through — so a model is not left guessing at
 # ``<column>`` and reading the 400. Which dataset a tool's ``conditions`` filter
 # is not something its route says, so the tools that take one are named here;
-# ``mcp_server_test`` fails for one that is not.
+# ``mcp_server_test`` fails for one that is not. Every tool's own list, and a
+# collection's files, which are the Files list's, filter the tool's dataset on
+# the columns the list returns (``tool_lists.condition_fields``).
 _FILTER_DATASETS: dict[str, str] = {
     "list_tasks": "tasks",
     "list_task_groups": "tasks",
     "list_my_tasks": "tasks",
     "list_calendar_entries": "tasks",
     "list_my_calendar_entries": "tasks",
+    **{f"list_{tool.plural}": tool.plural for tool in TOOL_LISTS},
+    "list_collection_files": Tool.file.plural,
+    "get_collection_files_timeline": Tool.file.plural,
 }
 
 # Fields the app's filter controls don't offer but a caller of these tools
@@ -405,11 +414,18 @@ def _conditions_description(dataset_name: str | None) -> str:
     """``conditions``, described for one dataset — or by shape alone."""
     if dataset_name is None:
         return _CONDITIONS_SHAPE
+    spec = fields_registry.dataset(dataset_name)
+    # A tool's own list takes the columns it returns.
+    listed = (
+        condition_fields(spec.tool)
+        if spec.tool in TOOL_LISTS and spec.name == spec.tool.plural
+        else None
+    )
     lines = [
         _field_line(field["name"], field["ops"], field["options"])
-        for field in fields_registry.describe(fields_registry.dataset(dataset_name))
+        for field in fields_registry.describe(spec)
+        if listed is None or field["name"] in listed
     ]
-    spec = fields_registry.dataset(dataset_name)
     for name in _EXTRA_FILTER_FIELDS.get(dataset_name, ()):
         lines.append(
             _field_line(name, sorted(op.value for op in spec.by_name[name].ops), [])
@@ -420,6 +436,10 @@ def _conditions_description(dataset_name: str | None) -> str:
             " A property or metadata: "
             '{"field": "property_values", "op": "eq", "value": '
             '{"property_id": <id>, "value": <value>}}.'
+        )
+    if listed is not None:
+        return text + (
+            ' Example: [{"field": "updated_at", "op": "gte", "value": "2026-01-01"}]'
         )
     return text + ' Example: [{"field": "project_id", "op": "eq", "value": 12}]'
 

@@ -63,9 +63,10 @@ def loaded_room(
     return room
 
 
-async def test_a_room_is_addressed_by_guild_and_kind() -> None:
+async def test_a_room_is_addressed_by_guild_and_kind_and_read_once() -> None:
     """File 5 in another guild and wiki page 5 in the same one are other
-    rooms: retiring one leaves them alone."""
+    rooms: retiring one leaves them alone. Two callers on the same new room
+    make one read between them, and a later arrival does not read again."""
     manager = CollaborationManager()
     manager._rooms[(1, DOC, 5)] = loaded_room(1, 5)
     manager._rooms[(2, DOC, 5)] = loaded_room(2, 5)
@@ -80,54 +81,30 @@ async def test_a_room_is_addressed_by_guild_and_kind() -> None:
     assert await manager.invalidate_room_if_empty(2, DOC, 5) is True
     assert set(manager._rooms) == {(1, PAGE, 5)}
 
-
-async def test_loading_one_room_does_not_stall_another() -> None:
-    """The registry lock is not held across the read.
-
-    A slow file in one guild must not hold up a room in another, which is
-    what a lock held across I/O would do.
-    """
-    manager = CollaborationManager()
-    slow = SlowSession(delay=0.2)
-    quick = SlowSession(delay=0.0)
-
-    async def open_slow():
-        await manager.get_or_create_room(1, DOC, 5, slow)
-
-    slow_task = asyncio.create_task(open_slow())
-    await asyncio.sleep(0.01)  # let it get as far as the read
-
-    # While that one is still reading, another room opens and returns.
-    await asyncio.wait_for(manager.get_or_create_room(2, DOC, 9, quick), timeout=0.1)
-
-    await slow_task
-    assert set(manager._rooms) == {(1, DOC, 5), (2, DOC, 9)}
-
-
-async def test_a_room_is_read_once_however_many_arrive_together() -> None:
-    """Two callers on the same new room make one read between them."""
-    manager = CollaborationManager()
     session = SlowSession(delay=0.05)
-
     first, second = await asyncio.gather(
         manager.get_or_create_room(1, DOC, 5, session),
         manager.get_or_create_room(1, DOC, 5, session),
     )
-
     assert first is second
     assert session.reads == 1
-    # And a later arrival does not read again.
     await manager.get_or_create_room(1, DOC, 5, session)
     assert session.reads == 1
 
 
-async def test_a_room_being_read_in_is_not_collected_as_idle() -> None:
-    """An unread room is empty because nobody has arrived, not because they left."""
+async def test_a_room_being_read_in_stalls_nothing_and_is_not_idle() -> None:
+    """The registry lock is not held across the read, so a slow file in one
+    guild does not hold up a room in another. An unread room is empty because
+    nobody has arrived, not because they left, so it is not collected."""
     manager = CollaborationManager()
     slow = SlowSession(delay=0.2)
+    quick = SlowSession(delay=0.0)
 
     opening = asyncio.create_task(manager.get_or_create_room(1, DOC, 5, slow))
-    await asyncio.sleep(0.01)
+    await asyncio.sleep(0.01)  # let it get as far as the read
+
+    # While that one is still reading, another room opens and returns.
+    await asyncio.wait_for(manager.get_or_create_room(2, DOC, 9, quick), timeout=0.1)
 
     await manager.remove_room(1, DOC, 5)
     assert await manager.invalidate_room_if_empty(1, DOC, 5) is False
@@ -135,6 +112,7 @@ async def test_a_room_being_read_in_is_not_collected_as_idle() -> None:
 
     room = await opening
     assert room is manager._rooms.get((1, DOC, 5))
+    assert set(manager._rooms) == {(1, DOC, 5), (2, DOC, 9)}
 
     # Once it has been read in, an empty room is collectable as before.
     assert await manager.invalidate_room_if_empty(1, DOC, 5) is True
@@ -174,52 +152,54 @@ def authority(monkeypatch):
     return fake
 
 
-async def test_two_tabs_of_one_account_are_one_collaborator(authority) -> None:
-    """The roster is about people; delivery is about connections."""
-    authority.add(1, 5, member(7, name="Ada"))
-    authority.add(1, 5, member(7, name="Ada"))
-    authority.add(1, 5, member(9, name="Grace"))
-
-    roster = room_roster(1, DOC, 5)
-
-    assert sorted(entry["user_id"] for entry in roster) == [7, 9]
-
-
-async def test_a_reader_who_opens_a_writable_tab_can_write(authority) -> None:
+async def test_the_roster_is_of_people_and_delivery_of_connections(
+    authority,
+) -> None:
+    """Two tabs of one account are one collaborator, who can write if any tab
+    can, and is still here while one of their tabs remains."""
     authority.add(1, 5, member(7, can_write=False))
     authority.add(1, 5, member(7, can_write=True))
+    authority.add(1, 5, member(9, name="Grace"))
 
-    assert room_roster(1, DOC, 5)[0]["can_write"] is True
+    roster = {entry["user_id"]: entry for entry in room_roster(1, DOC, 5)}
+
+    assert sorted(roster) == [7, 9]
+    assert roster[7]["can_write"] is True
+    assert user_has_connection(1, DOC, 5, 7) is True
+    assert user_has_connection(1, DOC, 5, 11) is False
 
 
-async def test_a_room_is_kept_while_any_connection_is_in_it(authority) -> None:
-    """A room is retired on its connections, one per socket — so one tab
-    closing leaves a room that another tab is still holding."""
+async def test_a_room_is_kept_while_anybody_holds_it_or_it_owes_a_save(
+    authority,
+) -> None:
+    """A room is retired on its connections, one per socket, so one tab
+    closing leaves a room another tab is still holding. A connection is handed
+    its room before it reaches the register, and the room is held across that
+    gap. Nothing is dropped while it still owes the database something. The
+    sweep and external invalidation hold the same line as retirement."""
     manager = CollaborationManager()
-    manager._rooms[(1, DOC, 5)] = loaded_room(1, 5)
+    occupied, joining, unsaved = loaded_room(1, 5), loaded_room(1, 6), loaded_room(1, 7)
+    manager._rooms[(1, DOC, 5)] = occupied
+    manager._rooms[(1, DOC, 6)] = joining
     authority.add(1, 5, member(7))
+    joining.hold()
 
-    await manager.remove_room(1, DOC, 5)
-    assert manager._rooms.get((1, DOC, 5)) is not None
+    await manager.persist_dirty_rooms()
+    assert set(manager._rooms) == {(1, DOC, 5), (1, DOC, 6)}
 
-    assert await manager.invalidate_room_if_empty(1, DOC, 5) is False
-    assert manager._rooms.get((1, DOC, 5)) is not None
+    manager._rooms[(1, DOC, 7)] = unsaved
+    unsaved.apply_update(_an_update())
+    for room in (occupied, joining, unsaved):
+        key = (1, DOC, room.resource_id)
+        await manager.remove_room(*key)
+        assert manager._rooms.get(key) is room, key
+        assert await manager.invalidate_room_if_empty(*key) is False, key
+        assert manager._rooms.get(key) is room, key
+    assert unsaved.detached is False
 
-
-async def test_a_room_with_unsaved_work_is_not_retired(authority) -> None:
-    """Nothing is dropped while it still owes the database something."""
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.apply_update(_an_update())
-
-    await manager.remove_room(1, DOC, 5)
-
-    assert manager._rooms.get((1, DOC, 5)) is room
-    assert room.detached is False
-    # External invalidation holds the same line as retirement.
-    assert await manager.invalidate_room_if_empty(1, DOC, 5) is False
-    assert manager._rooms.get((1, DOC, 5)) is room
+    joining.release()
+    await manager.remove_room(1, DOC, 6)
+    assert manager._rooms.get((1, DOC, 6)) is None
 
 
 # ── persistence ──────────────────────────────────────────────────────────────
@@ -252,176 +232,43 @@ class RecordingSession:
         self.rollbacks += 1
 
 
-async def test_a_write_that_reaches_no_row_leaves_the_room_unsaved() -> None:
-    """A save that matched nothing is not a save.
-
-    A room reports itself clean on the strength of rows actually written, so
-    a write that reached none leaves it owing the same work.
-    """
+async def test_a_room_is_clean_only_on_what_was_written(monkeypatch) -> None:
+    """A save that matched no row is not a save. The revision saved is the one
+    that was serialized, so an edit during a write survives it, and an edit
+    landing while a sweep reads the row is the room's own, and is written. A
+    sweep and a disconnect reaching one room take its write lock in turn. A
+    save keeps the writers of what it holds: whoever writes while it is being
+    stored is the next save's, and so are its own if it keeps no history."""
     manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.apply_update(_an_update())
+    unmatched = loaded_room(1, 5)
+    manager._rooms[(1, DOC, 5)] = unmatched
+    unmatched.apply_update(_an_update())
+    await manager._write_room(unmatched, RecordingSession(rowcount=0))
+    assert unmatched.is_dirty is True
 
-    await manager._write_room(room, RecordingSession(rowcount=0))
+    in_flight = loaded_room(1, 6)
+    revision, _state = in_flight.snapshot()
+    in_flight.apply_update(_an_update())  # lands while the write is in flight
+    in_flight.mark_persisted(revision)
+    assert in_flight.is_dirty is True
 
-    assert room.is_dirty is True
-
-
-async def test_an_edit_during_a_write_survives_it() -> None:
-    """The revision saved is the one that was serialized, not whatever is
-    current when the commit returns."""
-    room = loaded_room(1, 5)
-    revision, _state = room.snapshot()
-    room.apply_update(_an_update())  # lands while the write is in flight
-    room.mark_persisted(revision)
-
-    assert room.is_dirty is True
-
-
-async def test_an_edit_while_a_sweep_reads_the_row_is_written() -> None:
-    """A sweep of a room with nothing to write waits on the database first;
-    an edit landing in that wait is the room's own, and is written."""
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
+    swept = loaded_room(1, 7)
+    manager._rooms[(1, DOC, 7)] = swept
 
     class EditedMeanwhile(RecordingSession):
         async def exec(self, statement):
             if not self.statements:
-                room.apply_update(_an_update())
+                swept.apply_update(_an_update())
             return await super().exec(statement)
 
     reading = EditedMeanwhile()
-    await manager._write_room(room, reading)
-
+    await manager._write_room(swept, reading)
     assert len(reading.statements) == 2  # the read, then the write
-    assert room.is_dirty is False
+    assert swept.is_dirty is False
 
-
-async def test_an_unchanged_room_is_not_rewritten(monkeypatch) -> None:
-    """Idle files cost nothing to keep open."""
-    manager = CollaborationManager()
-    clean = loaded_room(1, 5)
-    dirty = loaded_room(1, 6)
-    dirty.apply_update(_an_update())
-    manager._rooms[(1, DOC, 5)] = clean
-    manager._rooms[(1, DOC, 6)] = dirty
-
-    written: list[int] = []
-
-    async def fake_save(room):
-        written.append(room.resource_id)
-        room.mark_persisted(room._revision)
-
-    monkeypatch.setattr(manager, "save", fake_save)
-
-    assert await manager.persist_dirty_rooms() == 1
-    assert written == [6]
-    # Nobody is in either, and both are saved: the sweep retires them.
-    assert manager._rooms == {}
-
-
-async def test_the_sweep_keeps_a_room_somebody_is_in(authority, monkeypatch) -> None:
-    manager = CollaborationManager()
-    occupied, arriving = loaded_room(1, 5), loaded_room(1, 6)
-    manager._rooms[(1, DOC, 5)] = occupied
-    manager._rooms[(1, DOC, 6)] = arriving
-    authority.add(1, 5, member(7))
-    arriving.hold()
-
-    await manager.persist_dirty_rooms()
-
-    assert set(manager._rooms) == {(1, DOC, 5), (1, DOC, 6)}
-
-
-async def test_leaving_saves_then_retires_an_empty_room(monkeypatch) -> None:
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.apply_update(_an_update())
-    saved: list[int] = []
-
-    async def fake_save(saving):
-        saved.append(saving.resource_id)
-        saving.mark_persisted(saving._revision)
-
-    monkeypatch.setattr(manager, "save", fake_save)
-
-    await manager.leave(1, DOC, 5)
-
-    assert saved == [5]
-    assert manager._rooms == {}
-
-
-async def test_a_failed_save_on_leaving_keeps_the_room_for_the_sweep(
-    monkeypatch,
-) -> None:
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.apply_update(_an_update())
-
-    async def failing_save(_room):
-        raise RuntimeError("database away")
-
-    monkeypatch.setattr(manager, "save", failing_save)
-
-    await manager.leave(1, DOC, 5)
-
-    assert manager._rooms.get((1, DOC, 5)) is room
-
-
-def _an_update() -> bytes:
-    """A real Yjs update, so the room's document genuinely moves."""
-    from pycrdt import Doc, Map
-
-    doc = Doc()
-    doc["cells"] = Map()
-    doc["cells"]["A1"] = "value"
-    return bytes(doc.get_update())
-
-
-async def test_a_person_is_still_here_while_one_of_their_tabs_remains(
-    authority,
-) -> None:
-    authority.add(1, 5, member(7))
-
-    assert user_has_connection(1, DOC, 5, 7) is True
-    assert user_has_connection(1, DOC, 5, 9) is False
-
-
-async def test_a_room_being_joined_is_not_retired(authority) -> None:
-    """A connection is handed its room before it reaches the register.
-
-    The room is held across that gap, so the last connection leaving during it
-    retires nothing.
-    """
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.hold()
-
-    await manager.remove_room(1, DOC, 5)
-    assert manager._rooms.get((1, DOC, 5)) is room
-    assert await manager.invalidate_room_if_empty(1, DOC, 5) is False
-
-    room.release()
-    await manager.remove_room(1, DOC, 5)
-    assert manager._rooms.get((1, DOC, 5)) is None
-
-
-async def test_two_writes_of_one_room_do_not_interleave() -> None:
-    """A sweep and a disconnect can reach one room together.
-
-    They take the room's write lock in turn, so the row ends up holding the
-    later snapshot rather than whichever commit returns last.
-    """
-    manager = CollaborationManager()
-    room = loaded_room(1, 5)
-    manager._rooms[(1, DOC, 5)] = room
-    room.apply_update(_an_update())
-
+    contended = loaded_room(1, 8)
+    manager._rooms[(1, DOC, 8)] = contended
+    contended.apply_update(_an_update())
     concurrent: list[int] = []
     active = {"n": 0}
 
@@ -440,9 +287,78 @@ async def test_two_writes_of_one_room_do_not_interleave() -> None:
             return None
 
     await asyncio.gather(
-        manager._write_room(room, SlowWriteSession()),
-        manager._write_room(room, SlowWriteSession()),
+        manager._write_room(contended, SlowWriteSession()),
+        manager._write_room(contended, SlowWriteSession()),
     )
-
     assert max(concurrent) == 1
-    assert room.is_dirty is False
+    assert contended.is_dirty is False
+
+    storing = CollaborationManager()
+    room = loaded_room(1, 5)
+    room.apply_update(_an_update(), user_id=1)
+    outcome = {"kept": True, "writer": 2}
+
+    async def store(*_args, **_kwargs) -> bool:
+        room.apply_update(_an_update(), user_id=outcome["writer"])
+        return bool(outcome["kept"])
+
+    monkeypatch.setattr(storing, "_store", store)
+    await storing._write_room(room, RecordingSession())
+    assert room.editors == {2}
+
+    outcome.update(kept=False, writer=3)
+    await storing._write_room(room, RecordingSession())
+    assert room.editors == {2, 3}
+
+
+async def test_the_sweep_and_leaving_save_then_retire(monkeypatch) -> None:
+    """Idle files cost nothing to keep open: an unchanged room is not
+    rewritten. Leaving saves, then retires an empty room; a save that fails on
+    leaving keeps the room for the sweep."""
+    manager = CollaborationManager()
+    clean = loaded_room(1, 5)
+    dirty = loaded_room(1, 6)
+    dirty.apply_update(_an_update())
+    manager._rooms[(1, DOC, 5)] = clean
+    manager._rooms[(1, DOC, 6)] = dirty
+    written: list[int] = []
+
+    async def fake_save(room):
+        written.append(room.resource_id)
+        room.mark_persisted(room._revision)
+
+    monkeypatch.setattr(manager, "save", fake_save)
+
+    assert await manager.persist_dirty_rooms() == 1
+    assert written == [6]
+    # Nobody is in either, and both are saved: the sweep retires them.
+    assert manager._rooms == {}
+
+    leaving = loaded_room(1, 5)
+    manager._rooms[(1, DOC, 5)] = leaving
+    leaving.apply_update(_an_update())
+    await manager.leave(1, DOC, 5)
+    assert written == [6, 5]
+    assert manager._rooms == {}
+
+    failing = CollaborationManager()
+    kept = loaded_room(1, 5)
+    failing._rooms[(1, DOC, 5)] = kept
+    kept.apply_update(_an_update())
+
+    async def failing_save(_room):
+        raise RuntimeError("database away")
+
+    monkeypatch.setattr(failing, "save", failing_save)
+    await failing.leave(1, DOC, 5)
+    assert failing._rooms.get((1, DOC, 5)) is kept
+
+
+def _an_update() -> bytes:
+    """A real Yjs update, so the room's document genuinely moves."""
+    from pycrdt import Doc, Map
+
+    doc = Doc()
+    doc["cells"] = Map()
+    doc["cells"]["A1"] = "value"
+    return bytes(doc.get_update())

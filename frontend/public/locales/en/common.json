@@ -107,12 +107,16 @@
     "duplicate": {
       "title": "Duplicate",
       "description": "Make a copy with everything inside it, in this initiative or another one where you can create it.",
+      "communityDescription": "Make a copy with everything inside it, in the community or an initiative where you can create it.",
       "action": "Duplicate",
       "dialogTitle": "Duplicate “{{name}}”",
       "initiative": "Initiative",
+      "destination": "Copy to",
+      "wholeCommunity": "The whole community",
       "defaultName": "{{name}} (Copy)",
       "duplicating": "Duplicating…",
       "duplicated": "Copied to {{initiative}}",
+      "duplicatedCommunity": "Copied to the community",
       "error": "The copy could not be made."
     },
     "template": {
@@ -291,6 +295,14 @@
     "add": "Bookmark",
     "remove": "Remove bookmark"
   },
+  "pin": {
+    "add": "Pin to the sidebar",
+    "remove": "Unpin from the sidebar"
+  },
+  "reorder": {
+    "label": "Reorder",
+    "error": "Couldn't move that."
+  },
   "subscribe": {
     "add": "Subscribe",
     "remove": "Unsubscribe"
@@ -359,6 +371,11 @@
       "this": "this contact",
       "plural": "contacts"
     },
+    "form": {
+      "name": "Form",
+      "this": "this form",
+      "plural": "forms"
+    },
     "task": {
       "name": "Task",
       "this": "this task",
@@ -383,6 +400,11 @@
       "name": "Collection",
       "this": "this collection",
       "plural": "collections"
+    },
+    "form_response": {
+      "name": "Response",
+      "this": "this response",
+      "plural": "responses"
     }
   },
   "joinRequests": {

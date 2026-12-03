@@ -1,4 +1,4 @@
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 
 import {
   clearProviderDefault,
@@ -79,7 +79,11 @@ import {
   useReadCommunityNarrowings,
   useReadCommunitySettings,
 } from "@/api/generated/settings/settings";
-import { useGetChangelog } from "@/api/generated/version/version";
+import {
+  getChangelog,
+  getGetChangelogQueryKey,
+  useGetChangelog,
+} from "@/api/generated/version/version";
 import { invalidate, q } from "@/api/query-keys";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { queryClient } from "@/lib/queryClient";
@@ -167,6 +171,16 @@ export const useChangelog = (
 ) => {
   return useGetChangelog(params, { query: options });
 };
+
+/** The changelog newest first, `pageSize` entries at a time. */
+export const useChangelogPages = (pageSize: number) =>
+  useInfiniteQuery({
+    queryKey: getGetChangelogQueryKey({ page_size: pageSize }),
+    queryFn: ({ pageParam, signal }) =>
+      getChangelog({ page: pageParam, page_size: pageSize }, undefined, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last: ChangelogResponse) => (last.has_next ? last.page + 1 : undefined),
+  });
 
 // ── Settings Mutations ──────────────────────────────────────────────────────
 

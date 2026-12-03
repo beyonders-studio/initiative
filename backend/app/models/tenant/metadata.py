@@ -80,6 +80,11 @@ PERSON_TYPES: frozenset[MetadataType] = frozenset(
     {MetadataType.user_reference, MetadataType.signature}
 )
 
+#: The types whose definitions hold options a value picks from.
+CHOICE_TYPES: frozenset[MetadataType] = frozenset(
+    {MetadataType.select, MetadataType.multi_select}
+)
+
 #: The types only a plug-in's definitions take.
 PLUGIN_ONLY_TYPES: frozenset[MetadataType] = frozenset(
     {MetadataType.link, MetadataType.badge, MetadataType.json}
@@ -102,9 +107,12 @@ class MetadataDefinition(CreatedByMixin, table=True):
     * ``install_id`` — an installed plug-in's metadata, declared by its
       manifest rather than typed in, one per ``key`` the install keeps. It
       belongs to no initiative, and goes when the plug-in is uninstalled.
+    * ``form_version_id`` — a question of that version of a form, its values
+      the answers on the version's responses. It is read and written through
+      the form, names no initiative of its own, and goes with its version.
 
-    ``initiative_id`` is the initiative of every owner but a plug-in, and the
-    project's or collection's key carries it.
+    ``initiative_id`` is the initiative of every owner but a plug-in and a
+    form version, and the project's or collection's key carries it.
     """
 
     __tablename__ = "metadata_definitions"
@@ -132,11 +140,12 @@ class MetadataDefinition(CreatedByMixin, table=True):
             name="ck_metadata_definitions_counter",
         ),
         CheckConstraint(
-            "num_nonnulls(project_id, collection_id, install_id) <= 1",
+            "num_nonnulls(project_id, collection_id, install_id, form_version_id) <= 1",
             name="ck_metadata_definitions_one_owner",
         ),
         CheckConstraint(
-            "(install_id IS NULL) = (initiative_id IS NOT NULL)"
+            "(install_id IS NULL AND form_version_id IS NULL)"
+            " = (initiative_id IS NOT NULL)"
             " AND (install_id IS NULL) = (key IS NULL)",
             name="ck_metadata_definitions_plugin",
         ),
@@ -167,6 +176,15 @@ class MetadataDefinition(CreatedByMixin, table=True):
         sa_column=Column(
             Integer,
             ForeignKey("guild_plugins.id", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    form_version_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("form_versions.id", ondelete="CASCADE"),
             nullable=True,
             index=True,
         ),

@@ -20,7 +20,7 @@ from app.core.tools import Tool
 pytestmark = pytest.mark.always
 
 
-def test_trash_listing_covers_every_soft_delete_model():
+def test_every_soft_delete_model_is_in_the_trash_and_every_role_answers_every_key():
     # Every soft-deletable model must be listable in the trash can, else a trashed
     # row of that type is invisible (and unrestorable) to the user.
     from app.api.v1.tenant_endpoints.trash import ENTITY_REGISTRY
@@ -29,8 +29,6 @@ def test_trash_listing_covers_every_soft_delete_model():
     listed = {table.name for table, _name_field in ENTITY_REGISTRY.values()}
     assert set(SOFT_DELETE_TABLES) <= listed
 
-
-def test_every_builtin_role_answers_for_every_permission_key():
     # The per-role tables are written out by hand, one entry per key. A tool
     # added to the enum gives every built-in role two more keys to answer for,
     # and a role that is missing one fails here.
@@ -38,24 +36,6 @@ def test_every_builtin_role_answers_for_every_permission_key():
 
     for role_permissions in BUILTIN_ROLE_PERMISSIONS.values():
         assert set(role_permissions) == set(PermissionKey)
-
-
-def test_every_tool_has_one_record():
-    """A tool is its tables plus one record, declared in enum order; what the
-    record says about layouts and archiving names kinds that exist."""
-    from app.core.tools import KINDS, TOOL_SPECS
-
-    assert list(TOOL_SPECS) == list(Tool)
-    for tool, spec in TOOL_SPECS.items():
-        assert KINDS[tool.value].code == spec.code
-        if spec.layouts is not None and spec.layouts.detail is not None:
-            assert spec.layouts.detail in KINDS, tool.value
-        if spec.export_formats is not None:
-            assert len(set(spec.export_formats)) == len(spec.export_formats)
-    for kind in KINDS.values():
-        # Only what lives inside a tool says whether it takes comments or is
-        # archived; every tool does both.
-        assert kind.parent is not None or not (kind.commentable or kind.archivable)
 
 
 #: Every code ever given out, by the kind it was given to. A stored node id keeps
@@ -75,6 +55,8 @@ _ASSIGNED_CODES = {
     "collection": 17,
     "user": 18,
     "contact": 19,
+    "form": 20,
+    "form_response": 21,
 }
 
 #: Codes whose kinds were removed: 7 and 8 the libraries', 11 and 12 the queues',
@@ -83,13 +65,36 @@ _ASSIGNED_CODES = {
 _RETIRED_CODES = frozenset({3, 4, 7, 8, 11, 12})
 
 
-def test_no_kind_code_ever_moves_or_is_reused():
-    """A kind keeps the code it was first given, and a code once given out, to
-    a kind that still exists or one that is gone, is never given to another.
-    Boot writes the database's codes from ``KINDS``, so only this ledger holds
-    the codes rows were already written with."""
+def test_every_kind_keeps_its_code_and_lives_where_its_sharing_says():
+    """A tool is its tables plus one record, declared in enum order; what the
+    record says about layouts and archiving names kinds that exist.
+
+    Codes are the high bits of every stored node id. A kind keeps the code it
+    was first given, and a code once given out, to a kind that still exists or
+    one that is gone, is never given to another: changing one silently
+    re-encodes a kind, and nothing errors. Boot writes the database's codes
+    from ``KINDS``, so only the ledger holds the codes rows were already
+    written with. The person's code comes from the same sequence.
+
+    A kind inside a tool names the tool whose sharing the policies already
+    gate it by; one in no one instance of its tool has no sharing to be gated
+    by. A kind inside a tool that takes comments names a tool to answer for it
+    and a real column to reach it by, or answers for itself."""
+    from app.core.tools import KINDS, TOOL_SPECS
+
+    assert list(TOOL_SPECS) == list(Tool)
+    for tool, spec in TOOL_SPECS.items():
+        assert KINDS[tool.value].code == spec.code
+        if spec.layouts is not None and spec.layouts.detail is not None:
+            assert spec.layouts.detail in KINDS, tool.value
+        if spec.export_formats is not None:
+            assert len(set(spec.export_formats)) == len(spec.export_formats)
+    for kind in KINDS.values():
+        # Only what lives inside a tool says whether it takes comments or is
+        # archived; every tool does both.
+        assert kind.parent is not None or not (kind.commentable or kind.archivable)
+
     from app.core.relationships import PERSON
-    from app.core.tools import KINDS
     from app.models.platform.plugin_kind_code import FIRST_PLUGIN_KIND_CODE
 
     ledger = list(_ASSIGNED_CODES.values())
@@ -109,19 +114,6 @@ def test_no_kind_code_ever_moves_or_is_reused():
             assert code not in in_use, f"{name}'s code {code} was reused"
     assert not _RETIRED_CODES & in_use
 
-
-def test_kinds_keep_their_codes_and_live_where_their_sharing_says():
-    """Codes are the high bits of every stored node id.
-
-    Changing one silently re-encodes a kind: rows written before keep the old
-    value, rows after get the new one, and nothing errors. This is the test that
-    holds that rule, because the database cannot. The person's code comes
-    from the same sequence. A kind inside a tool names the tool whose sharing
-    the policies already gate it by; one in no one instance of its tool has no
-    sharing to be gated by.
-    """
-    from app.core.relationships import PERSON
-    from app.core.tools import KINDS
     from app.db.initiative_rls import governing_path
 
     codes = [kind.code for kind in (*KINDS.values(), PERSON)]
@@ -136,34 +128,32 @@ def test_kinds_keep_their_codes_and_live_where_their_sharing_says():
                 ((kind.parent_column, kind.parent.plural),),
             ), kind.value
 
-
-def test_every_commentable_kind_inside_a_tool_is_gated_like_one():
     # The extras are the kinds inside a tool that say they take comments. Each
     # names a tool to answer for it, and a real column to reach it by — that is
     # what makes a thread on something that is not a tool gated like one — or
     # answers for itself, as a kind no sharing governs does.
     from sqlalchemy import inspect as sa_inspect
 
-    from app.core.tools import CHILD_KINDS, KINDS
+    from app.core.tools import CHILD_KINDS
     from app.db.initiative_rls import COMMENT_PARENTS
     from app.services.tenant.comments import EXTRA_COMMENT_TARGETS
 
     extras = {k for k in CHILD_KINDS if KINDS[k].commentable}
     assert set(EXTRA_COMMENT_TARGETS) == extras
-    for kind, extra in EXTRA_COMMENT_TARGETS.items():
-        parent = COMMENT_PARENTS[kind]
+    for child, extra in EXTRA_COMMENT_TARGETS.items():
+        parent = COMMENT_PARENTS[child]
         if parent.governed_by is None:
-            assert KINDS[extra.kind].standalone, kind
+            assert KINDS[extra.kind].standalone, child
             continue
-        assert parent.tool_fk is not None, kind
+        assert parent.tool_fk is not None, child
         extra_columns = {
             c.name for c in sa_inspect(extra.model).persist_selectable.columns
         }
-        assert parent.tool_fk in extra_columns, kind
-        assert extra.title_field in extra_columns, kind
+        assert parent.tool_fk in extra_columns, child
+        assert extra.title_field in extra_columns, child
 
 
-def test_every_tool_row_is_written_without_returning():
+def test_every_tool_model_carries_the_shared_surface():
     # A tool row is written before anything has been shared with anybody, so it
     # cannot be read back in the statement that writes it — the sharing policy
     # is what a RETURNING clause would be answered by, and at that instant the
@@ -178,168 +168,24 @@ def test_every_tool_row_is_written_without_returning():
         table = SQLModel.metadata.tables[tool.plural]
         assert table.implicit_returning is False, tool
 
-
-def test_every_tool_records_where_it_came_from():
     # Every tool has a marketplace, and installing a listing imports a copy
     # that records the listing it came from. A tool whose table lacks the pair
     # would install with nowhere to put it.
-    import app.db.base  # noqa: F401  (populates the metadata)
     from app.models.tenant._mixins import ListingProvenanceMixin, tool_models
 
     models = tool_models()
     for tool in Tool:
         assert issubclass(models[tool.plural], ListingProvenanceMixin), tool
 
-
-def test_every_tool_carries_the_comment_switch():
     # Every tool can turn its own thread off, and the generic route that sets
-    # it takes the Tool enum as its path param. A new tool that forgets the
-    # mixin fails here.
-    from app.main import app
+    # it takes the Tool enum as its path param (``test_every_tool_mounts_its_
+    # routes``). A new tool that forgets the mixin fails here.
     from app.models.tenant._mixins import CommentsToggleMixin
     from app.services.tenant.comments import TOOL_COMMENT_TARGETS
 
     for tool, target in TOOL_COMMENT_TARGETS.items():
         assert issubclass(target.model, CommentsToggleMixin), tool
 
-    routes = {getattr(route, "path", "") for route in iter_route_contexts(app.routes)}
-    assert any(path.endswith("/tools/{tool}/{tool_id}/comments") for path in routes)
-
-
-def test_every_tool_read_schema_reports_the_comment_switch():
-    # The frontend hides a thread by reading this flag off the entity it has
-    # already loaded, so every tool's detail response must carry it. Read from
-    # the served OpenAPI schema — the response models the routes actually
-    # return — rather than a hand-kept list of schema classes.
-    import re
-
-    from app.main import app
-
-    schema = app.openapi()
-    for tool in Tool:
-        pattern = re.compile(
-            r"^/api/v1/c/\{community_id\}/"
-            + re.escape(tool.route_segment)
-            + r"/\{\w+\}$"
-        )
-        detail = next(
-            (
-                path
-                for path, ops in schema["paths"].items()
-                if pattern.match(path) and "get" in ops
-            ),
-            None,
-        )
-        assert detail is not None, tool
-        ref = schema["paths"][detail]["get"]["responses"]["200"]["content"][
-            "application/json"
-        ]["schema"]["$ref"]
-        model = schema["components"]["schemas"][ref.rsplit("/", 1)[-1]]
-        assert "comments_enabled" in model["properties"], tool
-
-
-def test_the_generic_tool_tags_route_is_the_only_tool_set_tags_surface():
-    # ONE generic route serves every tool in the community's tool set — its
-    # {tool} path param is any kind the set holds, a tool plug-in's included,
-    # so a new tool is covered with no new endpoint. The content-level extras
-    # (tasks, events) take ``tag_ids`` on their own PATCH; the exact equality
-    # means a re-added set-tags route fails here.
-    from app.main import app
-
-    spec = app.openapi()
-    put_tag_paths = {
-        path
-        for path, item in spec["paths"].items()
-        if "put" in item and path.endswith("/tags")
-    }
-    generic = "/api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags"
-    assert put_tag_paths == {generic}
-
-    tool_param = next(
-        p for p in spec["paths"][generic]["put"]["parameters"] if p["name"] == "tool"
-    )
-    # A string, not the Tool enum: an installed tool's kind is no member of it.
-    assert tool_param["schema"]["type"] == "string"
-    assert "enum" not in tool_param["schema"]
-
-
-def test_every_tool_mounts_its_list_route():
-    # A tool's guild-wide list is mounted from TOOL_LISTS for every tool
-    # (tenant_endpoints/tool_lists.py), which also feeds the one sidebar-counts
-    # route. The operation id is asserted too: it is the generated
-    # frontend client's function name, so a tool that loses its list — or
-    # gains a hand-written copy somewhere else — fails here rather than
-    # silently changing the client.
-    from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS
-    from app.main import app
-
-    assert set(TOOL_LISTS) == set(Tool)
-
-    spec = app.openapi()
-    for tool in Tool:
-        segment = tool.route_segment
-        listing = spec["paths"][f"/api/v1/c/{{community_id}}/{segment}/"]["get"]
-        assert listing["operationId"] == f"list_{tool.plural}", tool
-        # Every tool is taggable, so every list narrows by tag.
-        assert "tag_ids" in {p["name"] for p in listing["parameters"]}, tool
-
-
-def test_every_tool_mounts_the_grants_route():
-    # Sharing is one route, mounted from the resource-access registry for every
-    # tool (tenant_endpoints/tool_grants.py). The exact equality means a tool
-    # that loses it — or a hand-written copy added back somewhere else — fails
-    # here. The operation id is asserted too: it is the generated frontend
-    # client's function name.
-    from app.api.resource_access import RESOURCE_ACCESS
-    from app.main import app
-
-    spec = app.openapi()
-    mounted = {path for path in spec["paths"] if path.endswith("/grants")}
-    expected = {
-        f"/api/v1/c/{{community_id}}/{tool.route_segment}"
-        f"/{{{RESOURCE_ACCESS[tool].path_param}}}/grants"
-        for tool in Tool
-    }
-    assert mounted == expected
-
-    for tool in Tool:
-        path = (
-            f"/api/v1/c/{{community_id}}/{tool.route_segment}"
-            f"/{{{RESOURCE_ACCESS[tool].path_param}}}/grants"
-        )
-        item = spec["paths"][path]
-        assert set(item) == {"put"}, tool
-        assert item["put"]["operationId"] == f"set_{tool.value}_grants", tool
-
-
-def test_every_tool_mounts_its_cross_guild_list_route():
-    # The My Tools page's list is one route, mounted from MY_TOOL_LISTS for
-    # every tool (tenant_endpoints/me_tools.py). Projects, files and
-    # calendars each carried a hand-written copy of it until this registry took
-    # them over, so the count is asserted as well as the presence: a tool that
-    # loses its list, or grows a second one anywhere else under /me, fails here
-    # rather than silently changing the client. The operation id is the
-    # generated frontend client's function name.
-    from app.api.v1.tenant_endpoints.me_tools import MY_TOOL_LISTS
-    from app.main import app
-
-    assert set(MY_TOOL_LISTS) == set(Tool)
-
-    spec = app.openapi()
-    operation_ids = [
-        operation["operationId"]
-        for item in spec["paths"].values()
-        for operation in item.values()
-    ]
-    for tool in Tool:
-        path = f"/api/v1/me/{tool.route_segment}"
-        listing = spec["paths"][path]["get"]
-        name = f"list_my_{tool.plural}"
-        assert listing["operationId"] == name, tool
-        assert operation_ids.count(name) == 1, tool
-
-
-def test_tool_models_spell_the_shared_columns_the_same():
     # The facts every tool table carries spell the same on each of them: one
     # display column called `name` (files said `title` until 0191), and
     # the shared scope/author/lifecycle columns under their canonical names.
@@ -371,9 +217,135 @@ def test_tool_models_spell_the_shared_columns_the_same():
         assert model.display_field() == "name", tool.value
 
 
-def test_each_export_adapter_serves_its_tools_formats():
-    """Each serves the formats its record names, in the record's order; a tool
-    whose formats depend on each row names none, and its adapter answers."""
+def test_every_tool_mounts_its_routes():
+    """The routes every tool mounts, read off the served app rather than a
+    hand-kept list. The operation ids are the generated frontend client's
+    function names, so a tool that loses a route, or gains a hand-written copy
+    elsewhere, fails here rather than silently changing the client."""
+    # The frontend hides a thread by reading this flag off the entity it has
+    # already loaded, so every tool's detail response must carry it. Read from
+    # the served OpenAPI schema — the response models the routes actually
+    # return — rather than a hand-kept list of schema classes.
+    import re
+
+    from app.main import app
+
+    spec = app.openapi()
+    routes = {getattr(route, "path", "") for route in iter_route_contexts(app.routes)}
+    assert any(path.endswith("/tools/{tool}/{tool_id}/comments") for path in routes)
+    for tool in Tool:
+        pattern = re.compile(
+            r"^/api/v1/c/\{community_id\}/"
+            + re.escape(tool.route_segment)
+            + r"/\{\w+\}$"
+        )
+        detail = next(
+            (
+                path
+                for path, ops in spec["paths"].items()
+                if pattern.match(path) and "get" in ops
+            ),
+            None,
+        )
+        assert detail is not None, tool
+        ref = spec["paths"][detail]["get"]["responses"]["200"]["content"][
+            "application/json"
+        ]["schema"]["$ref"]
+        model = spec["components"]["schemas"][ref.rsplit("/", 1)[-1]]
+        assert "comments_enabled" in model["properties"], tool
+
+    # ONE generic route serves every tool in the community's tool set — its
+    # {tool} path param is any kind the set holds, a tool plug-in's included,
+    # so a new tool is covered with no new endpoint. The content-level extras
+    # (tasks, events) take ``tag_ids`` on their own PATCH; the exact equality
+    # means a re-added set-tags route fails here.
+    put_tag_paths = {
+        path
+        for path, item in spec["paths"].items()
+        if "put" in item and path.endswith("/tags")
+    }
+    generic = "/api/v1/c/{community_id}/tools/{tool}/{tool_id}/tags"
+    assert put_tag_paths == {generic}
+
+    tool_param = next(
+        p for p in spec["paths"][generic]["put"]["parameters"] if p["name"] == "tool"
+    )
+    # A string, not the Tool enum: an installed tool's kind is no member of it.
+    assert tool_param["schema"]["type"] == "string"
+    assert "enum" not in tool_param["schema"]
+
+    # A tool's guild-wide list is mounted from TOOL_LISTS for every tool
+    # (tenant_endpoints/tool_lists.py), which also feeds the one sidebar-counts
+    # route. The operation id is asserted too: it is the generated
+    # frontend client's function name, so a tool that loses its list — or
+    # gains a hand-written copy somewhere else — fails here rather than
+    # silently changing the client.
+    from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS
+
+    assert set(TOOL_LISTS) == set(Tool)
+
+    for tool in Tool:
+        segment = tool.route_segment
+        listing = spec["paths"][f"/api/v1/c/{{community_id}}/{segment}/"]["get"]
+        assert listing["operationId"] == f"list_{tool.plural}", tool
+        # Every tool is taggable, so every list narrows by tag.
+        assert "tag_ids" in {p["name"] for p in listing["parameters"]}, tool
+
+    # Sharing is one route, mounted from the resource-access registry for every
+    # tool (tenant_endpoints/tool_grants.py). The exact equality means a tool
+    # that loses it — or a hand-written copy added back somewhere else — fails
+    # here. The operation id is asserted too: it is the generated frontend
+    # client's function name.
+    from app.api.resource_access import RESOURCE_ACCESS
+
+    mounted = {path for path in spec["paths"] if path.endswith("/grants")}
+    expected = {
+        f"/api/v1/c/{{community_id}}/{tool.route_segment}"
+        f"/{{{RESOURCE_ACCESS[tool].path_param}}}/grants"
+        for tool in Tool
+    }
+    assert mounted == expected
+
+    for tool in Tool:
+        path = (
+            f"/api/v1/c/{{community_id}}/{tool.route_segment}"
+            f"/{{{RESOURCE_ACCESS[tool].path_param}}}/grants"
+        )
+        item = spec["paths"][path]
+        assert set(item) == {"put"}, tool
+        assert item["put"]["operationId"] == f"set_{tool.value}_grants", tool
+
+    # The My Tools page's list is one route, mounted from MY_TOOL_LISTS for
+    # every tool (tenant_endpoints/me_tools.py). Projects, files and
+    # calendars each carried a hand-written copy of it until this registry took
+    # them over, so the count is asserted as well as the presence: a tool that
+    # loses its list, or grows a second one anywhere else under /me, fails here
+    # rather than silently changing the client. The operation id is the
+    # generated frontend client's function name.
+    from app.api.v1.tenant_endpoints.me_tools import MY_TOOL_LISTS
+
+    assert set(MY_TOOL_LISTS) == set(Tool)
+
+    operation_ids = [
+        operation["operationId"]
+        for item in spec["paths"].values()
+        for operation in item.values()
+    ]
+    for tool in Tool:
+        path = f"/api/v1/me/{tool.route_segment}"
+        listing = spec["paths"][path]["get"]
+        name = f"list_my_{tool.plural}"
+        assert listing["operationId"] == name, tool
+        assert operation_ids.count(name) == 1, tool
+
+
+def test_each_export_adapter_and_envelope_answers_to_its_tool():
+    """Each adapter serves the formats its tool's record names, in the record's
+    order; a tool whose formats depend on each row names none, and its adapter
+    answers. Each portable tool's envelope schema holds its ``type`` to the
+    tool's ``tool_envelope_type``, and every envelope schema is one tool's, or
+    every tool plug-in's: the export writes a tool's envelope from that schema,
+    and the importer reads it back with it."""
     from app.core.tools import BULK_EXPORT_TOOLS, tool_export_source
     from app.services.export.adapters import ADAPTERS
 
@@ -383,15 +355,9 @@ def test_each_export_adapter_serves_its_tools_formats():
         if tool.spec.export_formats is not None:
             assert formats == tool.spec.export_formats, tool.value
 
-
-def test_envelope_schemas_answer_to_the_tool_envelope_types():
-    """Each portable tool's envelope schema holds its ``type`` to the tool's
-    ``tool_envelope_type``, and every envelope schema is one tool's, or every
-    tool plug-in's: the export writes a tool's envelope from that schema, and
-    the importer reads it back with it."""
     from typing import get_args
 
-    from app.core.tools import BULK_EXPORT_TOOLS, tool_envelope_type
+    from app.core.tools import tool_envelope_type
     from app.schemas.tenant.import_envelopes import (
         InstalledToolEnvelope,
         _EnvelopeBase,

@@ -16,17 +16,19 @@ from pydantic import (
 from app.core.currencies import CURRENCY_CODES
 from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
-from app.models.tenant.metadata import PLUGIN_ONLY_TYPES, MetadataType
+from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.color import ColorStr
+from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.platform.user import PluginPerson
 
 # Cap on the number of property predicates accepted by list endpoints.
 # Bounds the per-request subquery count against the value table.
 MAX_PROPERTY_FILTERS = 5
+#: How many definitions one request deletes, merges or previews deleting.
+MAX_BULK_DEFINITIONS = 100
 
 _SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_\-]*$"
-_HEX_COLOR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
-_SELECT_TYPES = {MetadataType.select, MetadataType.multi_select}
 
 if TYPE_CHECKING:
     # Built below from the ISO list at runtime; to a type checker, a str enum.
@@ -43,7 +45,7 @@ class PropertyOption(SanitizedBaseModel):
 
     value: str = Field(..., min_length=1, max_length=64, pattern=_SLUG_PATTERN)
     label: str = Field(..., min_length=1, max_length=100)
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
 
 
 class CounterLook(StrEnum):
@@ -81,7 +83,7 @@ class PropertyDefinitionBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: MetadataType
     position: float = 0.0
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
     options: list[PropertyOption] | None = None
     #: The currency a money property's amounts are in; required for one, and
     #: dropped for every other type.
@@ -101,7 +103,7 @@ class PropertyDefinitionBase(SanitizedBaseModel):
     def _validate_options(self) -> PropertyDefinitionBase:
         if self.type in PLUGIN_ONLY_TYPES:
             raise ValueError("only a plug-in's metadata is of this type")
-        if self.type in _SELECT_TYPES:
+        if self.type in CHOICE_TYPES:
             if not self.options:
                 raise ValueError(PropertyMessages.OPTIONS_REQUIRED)
             slugs = [opt.value for opt in self.options]
@@ -150,7 +152,7 @@ class PropertyDefinitionUpdate(SanitizedBaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     position: float | None = None
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
     options: list[PropertyOption] | None = None
     #: A money property's currency. Its amounts stay as they are: nothing is
     #: converted.
@@ -230,7 +232,18 @@ class PropertyDefinitionBulkDelete(SanitizedBaseModel):
     """Definitions of one initiative to delete together, or none of them."""
 
     initiative_id: int
-    ids: list[int] = Field(..., min_length=1, max_length=100)
+    ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
+
+
+class PropertyDeletePreview(SanitizedBaseModel):
+    """What deleting some definitions would change beyond their values."""
+
+    #: How many saved views filter on one of them, and lose those filters:
+    #: the presets of the initiative's lists, the task lists embedded in its
+    #: documents the reader can open, and every view anybody in the community
+    #: keeps of one of its lists. A number only: which views they are, and
+    #: whose, is not said.
+    saved_views: int
 
 
 class PropertyDefinitionPromote(SanitizedBaseModel):
@@ -238,7 +251,7 @@ class PropertyDefinitionPromote(SanitizedBaseModel):
     collections, merged into one of its metadata, named ``name``."""
 
     initiative_id: int
-    ids: list[int] = Field(..., min_length=1, max_length=100)
+    ids: list[int] = Field(..., min_length=1, max_length=MAX_BULK_DEFINITIONS)
     name: str = Field(..., min_length=1, max_length=100)
 
     @field_validator("name")
@@ -324,6 +337,14 @@ class PropertyValuesSetRequest(SanitizedBaseModel):
         if len(changed) != len(set(changed)) or written.intersection(changed):
             raise ValueError("a property changes or steps once, and alone")
         return self
+
+
+class PropertyValuesBulkSetRequest(PropertyValuesSetRequest):
+    """Payload for ``PUT /properties/{target}/bulk``: what
+    ``PUT /properties/{target}/{entity_id}`` takes, written to every one of
+    many things of one kind, or to none of them."""
+
+    entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
 
 
 class PropertiesOnCreate(SanitizedBaseModel):

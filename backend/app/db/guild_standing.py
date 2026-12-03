@@ -54,7 +54,7 @@ from app.core.plugin_scopes import (
     STANDING_SCOPES,
     InstallLevel,
 )
-from app.core.rules import SetBy
+from app.core.rules import COMMUNITY_RULES, SetBy
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.tools import Tool
 from app.db import gucs
@@ -72,7 +72,6 @@ from app.models.platform.guild import (
     CommunityStatus,
 )
 from app.models.platform.identity_ref import (
-    REF_GRACE_PERIOD,
     REF_MAX_LENGTH,
     IdentityEntity,
     IdentityPurpose,
@@ -124,6 +123,13 @@ _ADMIN_RUNGS: tuple[CommunityRole, ...] = tuple(
 _ADMIN_RUNGS_SQL = sql_values(rung.value for rung in _ADMIN_RUNGS)
 #: ``app.held_surfaces`` for the admin rung: every surface.
 _EVERY_SURFACE = ",".join(surface.value for surface in AdminSurface)
+#: The deployment's surface keys (``app.core.rules``) and whether each is open
+#: while no row says otherwise, as SQL ``VALUES`` rows.
+_SURFACE_DEFAULTS = ", ".join(
+    f"('{key}', {str(rule.default).lower()})"
+    for key, rule in sorted(COMMUNITY_RULES.items())
+    if rule.surface
+)
 #: The highest rung held wins, so the ladder is walked from the top.
 _SETTINGS_RUNG_CASE = "\n".join(
     f"               WHEN bool_or(rung = '{rung.value}') THEN '{rung.value}'"
@@ -536,14 +542,16 @@ _PERSON_STANDING: dict[gucs.Guc, _Expr] = {
     gucs.GUEST_ITEM_INITIATIVES: """COALESCE((
       SELECT string_agg(it.initiative_id::text, ',') FROM my_items it
     ), '')""",
+    # Each surface as the deployment's row says, else as its default.
     gucs.CLOSED_SURFACES: f"""COALESCE((
-      SELECT string_agg(r.key, ',' ORDER BY r.key)
-      FROM public.community_rules r
-      WHERE r.guild_id = {gucs.ROUTED_GUILD_ID}
+      SELECT string_agg(s.key, ',' ORDER BY s.key)
+      FROM (VALUES {_SURFACE_DEFAULTS}) AS s(key, open)
+      LEFT JOIN public.community_rules r
+        ON r.guild_id = {gucs.ROUTED_GUILD_ID}
         AND r.user_id IS NULL
         AND r.set_by = '{SetBy.deployment.value}'
-        AND r.key LIKE 'surface.%'
-        AND NOT r.enabled
+        AND r.key = s.key
+      WHERE NOT COALESCE(r.enabled, s.open)
     ), '')""",
     gucs.GUILD_AUTH_OK: """   (SELECT public.guild_auth_satisfied()::text)""",
     # The community's content is frozen, or this member is timed out in it.
@@ -600,8 +608,6 @@ _IN_INSTALL_SECTOR = (
     f" AND r.sector_guild_id = {gucs.GUILD_ID}"
     f" AND r.sector_plugin = {gucs.TOKEN_CLIENT_ID}"
 )
-#: How long a replaced reference keeps resolving, as an interval.
-_GRACE_INTERVAL = f"interval '{int(REF_GRACE_PERIOD.total_seconds())} seconds'"
 
 
 def _tool_permission_values(tools: ToolSet) -> str:
@@ -818,9 +824,8 @@ _INSTALL_STANDING: dict[gucs.Guc, _Expr] = {
 #: as ``{ref: [entity_type, entity_id, member]}``, where ``member`` says
 #: whether a person is a member of the community — the profiles an install
 #: reads are its members' — which is who a mention the request writes may
-#: name. A replaced reference still
-#: resolves for its grace window, as ``identity_refs.resolve_ref`` has it. The
-#: array chooses which rows are looked up; the sector is the routing's.
+#: name. The array chooses which rows are looked up; the sector is the
+#: routing's.
 def install_standing_sql(tools: ToolSet) -> str:
     """The install statement of a community with ``tools``."""
     return f"""
@@ -981,7 +986,6 @@ SELECT
     WHERE {_IN_INSTALL_SECTOR}
       AND r.entity_type = '{IdentityEntity.guild.value}'
       AND r.entity_id = {gucs.GUILD_ID}
-      AND r.retired_at IS NULL
       AND EXISTS (SELECT 1 FROM install)
   ) AS guild_ref,
   COALESCE((
@@ -997,7 +1001,6 @@ SELECT
       FROM public.identity_refs r
       WHERE r.ref = ANY(CAST(:named_refs AS text[]))
         AND {_IN_INSTALL_SECTOR}
-        AND (r.retired_at IS NULL OR r.retired_at > now() - {_GRACE_INTERVAL})
         AND EXISTS (SELECT 1 FROM install)
     ), '{{}}'::jsonb) AS named_refs
 """

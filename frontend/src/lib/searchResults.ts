@@ -12,6 +12,7 @@
 
 import {
   CalendarClock,
+  ClipboardCheck,
   FileText,
   type LucideIcon,
   MessageSquare,
@@ -25,6 +26,7 @@ import { COLLECTION_ICON } from "@/lib/collections";
 import {
   collectionRoute,
   eventRoute,
+  formResponseRoute,
   TOOL_ICONS,
   taskRoute,
   toolDetailRoute,
@@ -72,6 +74,8 @@ const TOOL_CHILDREN: Partial<Record<SearchEntityType, ToolChild>> = {
     icon: FileText,
     path: wikiPageRoute,
   },
+  // A response is read inside the form it answers.
+  [SearchEntityType.form_response]: { icon: ClipboardCheck, path: formResponseRoute },
   // A comment is read on the thing it is on, so it goes there. Its own id
   // addresses nothing: there is no page for one comment.
   [SearchEntityType.comment]: {

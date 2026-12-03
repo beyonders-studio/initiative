@@ -6,6 +6,7 @@ of the answer.
 """
 
 import json
+from collections import OrderedDict
 from unittest.mock import patch
 
 import httpx2
@@ -27,6 +28,19 @@ class _Task:
 
 class _User:
     locale = "en"
+
+
+@pytest.fixture(autouse=True)
+def recorded(monkeypatch) -> list[dict]:
+    """What was recorded as sent; and no answer kept by another test."""
+    told: list[dict] = []
+
+    async def record_request(session, **kwargs):
+        told.append(kwargs)
+
+    monkeypatch.setattr(ai_generation, "record_request", record_request)
+    monkeypatch.setattr(ai_generation, "_kept", OrderedDict())
+    return told
 
 
 def _resolving_to(monkeypatch, **overrides) -> list[tuple]:
@@ -101,16 +115,23 @@ async def test_a_checklist_is_asked_for_as_json_and_tidied(monkeypatch):
         return_value=[(2, 0, 0, "", ("93.184.216.34", 0))],
     ):
         steps, told = await ai_generation.generate_checklist(None, _User(), 1, _Task())
+        answer = {"description": "Done."}
+        await ai_generation.generate_description(None, _User(), 1, _Task())
 
     assert steps[0] == "Book the hall"
     assert len(steps) == 2 and steps[1].endswith("...")
     assert told is context
-    system, data = (m["content"] for m in sent[0]["messages"])
-    assert '{"items":' in system
-    # The instructions come first and stay the same; the task follows them.
-    assert data == f"<context>{context.data}</context>"
+    (system, data), (_, described) = (
+        [m["content"] for m in body["messages"]] for body in sent
+    )
+    # The instructions and the task come first, the same for every job about
+    # it, so a provider can read them from its cache; what to write follows.
+    assert system == sent[1]["messages"][0]["content"]
+    assert data.startswith(f"<context>{context.data}</context>\n")
+    assert described.startswith(f"<context>{context.data}</context>\n")
+    assert '{"items":' in data and '{"description":' in described
     # The connection answered, so it is well.
-    assert health == [(ConnectionScope.community, 3, 1, None)]
+    assert health == [(ConnectionScope.community, 3, 1, None)] * 2
 
 
 @pytest.mark.parametrize(
@@ -143,15 +164,26 @@ def _streaming(monkeypatch, *pieces: str, then: str | None = None) -> list[tuple
     return asked
 
 
-async def _summary(monkeypatch, markdown: str) -> list[dict]:
+async def _summary(monkeypatch, markdown: str, fresh: bool = False) -> list[dict]:
     monkeypatch.setattr(ai_generation, "editor_markdown", lambda *a, **k: markdown)
     lines = await ai_generation.summarize(
-        None, _User(), 1, title="Notes", content={"root": {}}
+        None,
+        _User(),
+        1,
+        title="Notes",
+        content={"root": {}},
+        target_type="file",
+        target_id=5,
+        initiative_id=2,
+        fresh=fresh,
     )
     return [json.loads(line) async for line in lines]
 
 
-async def test_a_summary_streams_as_it_is_written(monkeypatch):
+async def test_a_summary_streams_as_it_is_written_and_is_kept(monkeypatch, recorded):
+    """Asked again of the same document on the same connection, it is told
+    again with nothing sent or recorded; asked fresh, or of another
+    connection or another server behind it, it is written again."""
     health = _resolving_to(monkeypatch)
     asked = _streaming(monkeypatch, "A ", "summary")
 
@@ -159,8 +191,19 @@ async def test_a_summary_streams_as_it_is_written(monkeypatch):
         {"text": "A "},
         {"text": "summary"},
     ]
-    assert "The rota" in asked[0][1]
+    assert "The rota" in asked[0].ask
     assert health == [(ConnectionScope.community, 3, 1, None)]
+    assert [r["purpose"] for r in recorded] == ["summary"]
+
+    assert await _summary(monkeypatch, "The rota") == [{"text": "A summary"}]
+    assert (len(asked), len(recorded), len(health)) == (1, 1, 1)
+
+    await _summary(monkeypatch, "The rota", fresh=True)
+    _resolving_to(monkeypatch, connection_id=4)
+    await _summary(monkeypatch, "The rota")
+    _resolving_to(monkeypatch, connection_id=4, base_url="https://other.example/v1")
+    await _summary(monkeypatch, "The rota")
+    assert len(asked) == 4
 
 
 async def test_a_long_document_is_summarized_as_far_as_it_fits(monkeypatch):
@@ -172,9 +215,9 @@ async def test_a_long_document_is_summarized_as_far_as_it_fits(monkeypatch):
 
     # It ends where the first paragraph does, a third of the way in.
     assert lines == [{"cut": {"percent": 36}}, {"text": "Short"}]
-    system, data = asked[0]
-    assert "Only the beginning" in system
-    assert "b" not in data.split("<content>")[1]
+    data = asked[0].ask
+    assert "Only the beginning" in data.split("</file>")[1]
+    assert "b" not in data.split("<content>")[1].split("</content>")[0]
 
 
 async def test_a_failure_says_why_before_or_part_way(monkeypatch):
@@ -192,6 +235,10 @@ async def test_a_failure_says_why_before_or_part_way(monkeypatch):
         {"error": AIMessages.RATE_LIMITED},
     ]
     assert [code for *_, code in health] == [AIMessages.RATE_LIMITED] * 2
+    # Neither was kept: asked again, it is sent again.
+    asked = _streaming(monkeypatch, "Whole.")
+    assert await _summary(monkeypatch, "The rota") == [{"text": "Whole."}]
+    assert len(asked) == 1
 
 
 async def test_an_empty_document_is_not_sent(monkeypatch):
@@ -202,16 +249,10 @@ async def test_an_empty_document_is_not_sent(monkeypatch):
 
 
 async def test_writing_help_sends_the_selection_whole_and_trims_around_it(
-    monkeypatch,
+    monkeypatch, recorded
 ):
     _resolving_to(monkeypatch)
     asked = _streaming(monkeypatch, "Shorter.")
-    recorded: list[dict] = []
-
-    async def record_request(session, **kwargs):
-        recorded.append(kwargs)
-
-    monkeypatch.setattr(ai_generation, "record_request", record_request)
     monkeypatch.setattr(ai_generation, "_WRITING_BUDGET", 5)
 
     def write(text: str):
@@ -227,7 +268,7 @@ async def test_writing_help_sends_the_selection_whole_and_trims_around_it(
     assert [json.loads(line) async for line in lines] == [{"text": "Shorter."}]
     # Twenty characters, less the selection's eight, shared from either side
     # of it: the six nearest it on each.
-    data = asked[0][1]
+    data = asked[0].ask
     assert "\nThe rota\n" in data
     assert "\nefore&gt;\n</before>" in data and "<after>\n&lt;start\n" in data
     assert recorded == [
@@ -239,3 +280,53 @@ async def test_writing_help_sends_the_selection_whole_and_trims_around_it(
         await write("x" * 21)
     assert refused.value.code == AIMessages.SELECTION_TOO_LONG
     assert len(recorded) == 1
+
+
+async def test_a_summary_of_changes_sends_only_their_difference(monkeypatch, recorded):
+    """The lines that changed, with a few around them, and who saved the
+    versions between; two versions that read the same send nothing."""
+    _resolving_to(monkeypatch)
+    asked = _streaming(monkeypatch, "Step two changed.")
+    monkeypatch.setattr(ai_generation, "editor_markdown", lambda c, **k: c["md"])
+
+    async def names(session, ids):
+        return {7: "Sam", 8: "Alex"}
+
+    monkeypatch.setattr(ai_generation, "names", names)
+    steps = "\n".join(f"Step {n}" for n in range(1, 10))
+
+    async def changes(after: str) -> list[dict]:
+        lines = await ai_generation.summarize_changes(
+            None,
+            _User(),
+            1,
+            before={"md": steps},
+            after={"md": after},
+            editors=[8, 7],
+            target_type="file",
+            target_id=5,
+            initiative_id=2,
+        )
+        return [json.loads(line) async for line in lines]
+
+    assert await changes(steps.replace("Step 5", "Step five")) == [
+        {"text": "Step two changed."}
+    ]
+    data = asked[0].ask
+    assert "<editors>Alex, Sam</editors>" in data
+    assert "\n-Step 5\n+Step five\n" in data
+    # Two lines either side of the change, and nothing further off.
+    assert " Step 3" in data and " Step 7" in data
+    assert "Step 1" not in data and "Step 9" not in data
+    assert recorded[0] == {
+        "user": recorded[0]["user"],
+        "guild_id": 1,
+        "purpose": "change_summary",
+        "target_type": "file",
+        "target_id": 5,
+        "initiative_id": 2,
+    }
+
+    with pytest.raises(AIRequestError) as refused:
+        await changes(steps)
+    assert refused.value.code == AIMessages.NOTHING_CHANGED

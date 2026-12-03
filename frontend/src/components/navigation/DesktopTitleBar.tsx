@@ -128,8 +128,8 @@ const ShareButton = () => {
  * The desktop app's title bar, which the window leaves to the page: the app's
  * name, then the update it is waiting on, Share, Reload and Help, with the computer's own
  * window buttons drawn at its end. The bar drags the window and a double click
- * maximizes it. Everything under it is sized by `--title-bar-height` (`h-app`,
- * `min-h-app`, `max-h-app`).
+ * maximizes it. Everything under it, pop-ups included, is placed and sized by
+ * `--title-bar-height` (`top-app`, `h-app`, `min-h-app`, `max-h-app`).
  *
  * It renders on every page, the web included, so it reads only the preloaded
  * `common` namespace; its buttons' translations load inside a boundary.

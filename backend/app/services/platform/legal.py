@@ -218,6 +218,10 @@ async def get_document(
 ) -> FetchedDocument:
     """One document's bytes, straight from the portal.
 
+    Only a document the cached index names is asked for: any other slug is a
+    document that does not exist (``KeyError``), and an index that cannot be
+    read at all leaves nothing to ask for (:class:`LegalPortalUnavailable`).
+
     Not cached here: the portal serves it with a content ETag and no freshness
     lifetime, which the caller forwards, so the reader's own browser does the
     caching and a corrected policy still reaches them on their next look.
@@ -226,13 +230,10 @@ async def get_document(
         raise LegalPortalUnavailable("no billing portal is configured")
     if not slug or not set(slug) <= _SLUG_CHARACTERS:
         raise KeyError(slug)
-    try:
-        indexed = {document.slug: document for document in await get_index()}
-    except LegalPortalUnavailable:
-        indexed = {}
-    if slug in indexed and indexed[slug].url is not None:
-        # Hosted elsewhere: the reader follows its link, and the portal has
-        # no text for it.
+    indexed = {document.slug: document for document in await get_index()}
+    if slug not in indexed or indexed[slug].url is not None:
+        # Not in the index, or hosted elsewhere: the reader follows its link,
+        # and the portal has no text for it.
         raise KeyError(slug)
     headers = {"Accept": "text/markdown, text/plain"}
     if if_none_match:

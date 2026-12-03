@@ -1,0 +1,231 @@
+{
+  "title": "Formularios",
+  "newForm": "Nuevo formulario",
+  "createDescription": "Preguntas que la gente responde: una solicitud, una inscripción, una aprobación.",
+  "creating": "Creando...",
+  "initiative": "Iniciativa",
+  "selectInitiative": "Seleccionar iniciativa",
+  "name": "Nombre",
+  "namePlaceholder": "Solicitud de sala, Inscripción de voluntarios...",
+  "description": "Introducción",
+  "descriptionPlaceholder": "Para qué es este formulario y quién debe rellenarlo.",
+  "noForms": "Aún no hay formularios",
+  "noFormsDescription": "Pide lo que necesita el trabajo: una solicitud de alguien de fuera del equipo, una inscripción para un evento, una aprobación antes de que algo salga. Cada respuesta se guarda con el formulario.",
+  "createFirst": "Añadir el primer formulario",
+  "error": "Algo salió mal",
+  "notFound": "Formulario no encontrado",
+  "notFoundDescription": "El formulario que buscas no existe o se ha eliminado.",
+  "noAccess": "Acceso denegado",
+  "noAccessDescription": "No tienes permiso para ver este formulario.",
+  "backToForms": "Volver a Formularios",
+  "filters": {
+    "searchLabel": "Nombre",
+    "searchForms": "Buscar formularios...",
+    "noMatchingForms": "Ningún formulario coincide con tus filtros."
+  },
+  "card": {
+    "unpublished": "Sin publicar",
+    "responses_one": "{{count}} respuesta",
+    "responses_other": "{{count}} respuestas",
+    "answered": "Respondido",
+    "toAnswer": "Por responder"
+  },
+  "chest": {
+    "version": "Versión",
+    "responses": "Respuestas"
+  },
+  "details": {
+    "saved": "Formulario guardado"
+  },
+  "tabs": {
+    "fill": "Rellenar",
+    "responses": "Respuestas",
+    "summary": "Resumen",
+    "edit": "Editar",
+    "versions": "Versiones"
+  },
+  "states": {
+    "draft": "Borrador",
+    "submitted": "Enviada",
+    "stale": "Ya no cuenta",
+    "archived": "Archivada"
+  },
+  "fill": {
+    "title": "Rellenar",
+    "unpublished": "Este formulario aún no tiene nada que rellenar.",
+    "unpublishedWriter": "Este formulario aún no tiene nada que rellenar. Escribe sus preguntas en Editar y luego publícalas.",
+    "toBuilder": "Escribir las preguntas",
+    "archived": "Este formulario está archivado y no acepta respuestas nuevas.",
+    "required": "Obligatoria",
+    "missing_one": "Falta {{count}} pregunta obligatoria por responder",
+    "missing_other": "Faltan {{count}} preguntas obligatorias por responder",
+    "saveDraft": "Guardar borrador",
+    "submit": "Enviar",
+    "save": "Guardar cambios",
+    "edit": "Editar",
+    "answerAgain": "Responder de nuevo",
+    "submittedOn": "Respondiste el {{date}}.",
+    "draftSaved": "Borrador guardado",
+    "submitted": "Respuestas enviadas",
+    "saved": "Respuestas guardadas",
+    "error": "Tus respuestas no se guardaron",
+    "earlier": "Tus otras respuestas",
+    "earlierLine": "Versión {{version}}, {{date}}"
+  },
+  "answers": {
+    "none": "Sin respuesta"
+  },
+  "responses": {
+    "respondent": "Quién responde",
+    "version": "Versión",
+    "state": "Estado",
+    "submitted": "Enviada",
+    "notSubmitted": "Sin enviar",
+    "count_one": "{{count}} respuesta",
+    "count_other": "{{count}} respuestas",
+    "empty": "Nadie ha respondido aún a esta versión.",
+    "unpublished": "Las respuestas llegan en cuanto el formulario se publica."
+  },
+  "summary": {
+    "total_one": "Contado a partir de {{count}} respuesta enviada",
+    "total_other": "Contado a partir de {{count}} respuestas enviadas",
+    "answered_one": "{{count}} de {{total}} respondida",
+    "answered_other": "{{count}} de {{total}} respondidas",
+    "optionCount": "{{count}} · {{percent}}",
+    "checked": "Marcada",
+    "unchecked": "Sin marcar"
+  },
+  "builder": {
+    "addQuestion": "Añadir pregunta",
+    "addSection": "Añadir sección",
+    "emptyTitle": "Aún no hay preguntas",
+    "emptyBody": "Añade la primera pregunta. Cada una pide un tipo de respuesta: texto, una fecha, una opción, una persona, un archivo, una firma.",
+    "sectionNumber": "Sección {{number}}",
+    "sectionTitle": "Título de la sección",
+    "sectionTitlePlaceholder": "Título de la sección",
+    "sectionDescription": "Descripción de la sección",
+    "sectionDescriptionPlaceholder": "De qué trata esta sección (opcional)",
+    "deleteSection": "Eliminar sección",
+    "moveSection": "Mover {{name}}",
+    "moveQuestion": "Mover {{name}}",
+    "question": "Pregunta",
+    "questionPlaceholder": "¿Qué quieres saber?",
+    "help": "Texto de ayuda",
+    "helpPlaceholder": "Se muestra bajo la pregunta (opcional)",
+    "required": "Obligatoria",
+    "duplicate": "Duplicar",
+    "delete": "Eliminar",
+    "untitled": "Pregunta sin título",
+    "showWhen": {
+      "label": "Mostrar esta sección cuando",
+      "always": "Siempre visible",
+      "options": "se responde con"
+    },
+    "saving": "Guardando...",
+    "saved": "Cambios guardados",
+    "unsaved": "Cambios aún sin guardar",
+    "notSaved": "Cambios sin guardar. Se envían de nuevo con tu próximo cambio.",
+    "problem": {
+      "unwritten": "Escribe cada pregunta para guardar tus cambios.",
+      "noOptions": "Da una opción a cada selección para guardar tus cambios.",
+      "counter": "Corrige los ajustes de cada contador para guardar tus cambios."
+    },
+    "saveError": "Tus cambios no se guardaron",
+    "discard": "Descartar cambios",
+    "discardTitle": "¿Descartar tus cambios?",
+    "discardDescription": "El formulario vuelve a la versión {{number}} tal como se publicó.",
+    "discarded": "Cambios descartados",
+    "discardError": "Tus cambios no se descartaron"
+  },
+  "settings": {
+    "title": "Cómo acepta respuestas",
+    "answers": {
+      "label": "Respuestas",
+      "item": {
+        "label": "Para cada elemento",
+        "help": "Cada tarea, evento o iniciativa que necesita este formulario tiene sus propias respuestas."
+      },
+      "person": {
+        "label": "Una vez por persona",
+        "help": "Cada persona responde una vez, y cuenta en todos los sitios donde se necesita este formulario."
+      }
+    },
+    "onePerPerson": {
+      "label": "Una respuesta por persona",
+      "help": "Cada persona responde una vez a cada versión."
+    },
+    "editAfterSubmit": {
+      "label": "Se puede editar después de enviar",
+      "help": "La gente puede cambiar sus respuestas después de enviarlas."
+    }
+  },
+  "publish": {
+    "action": "Publicar",
+    "title": "Publicar la versión {{number}}",
+    "description": "La gente rellena la versión más reciente. Las respuestas ya dadas conservan el texto al que respondieron.",
+    "askAgain": "Pedir a quienes respondieron versiones anteriores que respondan de nuevo",
+    "askAgainHelp": "Sus respuestas anteriores dejan de contar en todos los sitios donde se necesita este formulario.",
+    "confirm": "Publicar",
+    "publishing": "Publicando...",
+    "done": "Versión {{number}} publicada",
+    "error": "El formulario no se publicó"
+  },
+  "versions": {
+    "name": "Versión {{number}}",
+    "currentName": "Versión {{number}} (actual)",
+    "current": "Actual",
+    "pick": "Versión",
+    "responses_one": "{{count}} respuesta",
+    "responses_other": "{{count}} respuestas",
+    "open": "Abrir",
+    "editFrom": "Editar a partir de esta versión",
+    "editFromDone": "Editando a partir de esta versión",
+    "editFromError": "El borrador no se empezó",
+    "replaceTitle": "¿Editar a partir de la versión {{number}}?",
+    "replaceDescription": "Tus cambios aún sin publicar se sustituyen por las preguntas de esta versión.",
+    "draft": "Hay cambios que aún no se han publicado.",
+    "openDraft": "Abrir en Editar",
+    "empty": "Aún no hay nada publicado. Escribe las preguntas en Editar y luego publícalas.",
+    "shownWhen": "Se muestra con algunas respuestas a {{question}}"
+  },
+  "response": {
+    "title": "Respuesta a {{name}}",
+    "submittedOn": "Enviada el {{date}}",
+    "reopen": "Devolver para corregir",
+    "reopened": "Devuelta como borrador",
+    "reopenError": "La respuesta no se devolvió",
+    "archive": "Archivar",
+    "unarchive": "Desarchivar",
+    "archived": "Respuesta archivada",
+    "unarchived": "Respuesta desarchivada",
+    "backToForm": "Volver al formulario",
+    "notFound": "Respuesta no encontrada",
+    "notFoundDescription": "La respuesta que buscas no existe o se ha eliminado.",
+    "noAccess": "Acceso denegado",
+    "noAccessDescription": "No tienes permiso para ver esta respuesta.",
+    "tags": "Etiquetas"
+  },
+  "community": {
+    "title": "Formularios de la comunidad",
+    "description": "Los formularios propios de la comunidad: lo que la gente responde al entrar, o para pedir algo a un equipo del que no forma parte."
+  },
+  "pick": {
+    "none": "Ninguno",
+    "unreadable": "Un formulario que no puedes abrir"
+  },
+  "entry": {
+    "title": "Formulario de entrada",
+    "description": "Quienes llegan lo responden al unirse. Quien se unió después de fijarlo y no ha respondido cuando se le acaba el tiempo sale de la comunidad, y puede volver a unirse. A quienes ya estaban en la comunidad nunca se les pregunta.",
+    "form": "Formulario",
+    "hours": "Tiempo para responder",
+    "hoursHint": "En horas, de 1 a 720.",
+    "saved": "Formulario de entrada guardado",
+    "error": "El formulario de entrada no se guardó",
+    "due": "Responde antes del {{date}}. Si para entonces no has respondido, sales de la comunidad, y puedes volver a unirte.",
+    "leave": "Salir de la comunidad"
+  },
+  "part": {
+    "fillIn": "Rellenar",
+    "unreadable": "Un formulario que no puedes abrir"
+  }
+}

@@ -23,14 +23,18 @@ service layer validates against.
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field
+from pydantic import ConfigDict, Field, StringConstraints
 
 from app.core.tools import METADATA_TARGETS
-from app.schemas.base import RawTextStr, SanitizedBaseModel
+from app.models.tenant.credits import KEY_MAX_LENGTH, MAX_METERS, METER_PATTERN
+from app.schemas.base import DecimalNumber, RawTextStr, SanitizedBaseModel
 
 __all__ = [
+    "CreditSpendRead",
+    "CreditSpendRequest",
+    "InstallationCreditsRead",
     "MetadataTarget",
     "PluginConnectionRead",
     "PluginConnectionToken",
@@ -213,19 +217,60 @@ class PluginEntitlementRead(SanitizedBaseModel):
     statement: RawTextStr
 
 
-class PluginUsageReport(SanitizedBaseModel):
-    """A period's cumulative total for one meter, as the plug-in counted it."""
+#: The most one spend may count of one meter.
+MAX_UNITS = 1_000_000
+
+MeterName = Annotated[
+    str, StringConstraints(min_length=1, max_length=64, pattern=METER_PATTERN)
+]
+
+
+class InstallationCreditsRead(SanitizedBaseModel):
+    """Where the install's community stands with its credits, and what this
+    listing's work costs."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    #: The community's status: work that spends starts only while ``active``.
+    status: str
+    #: Whether the statement billing holds for this install is active.
+    statement_active: bool
+    #: The plan's monthly credits: ``None`` is unlimited.
+    allowance: int | None
+    #: What this month has drawn from the allowance, exact to a tenth, as are
+    #: the extras left and what remains.
+    used: DecimalNumber
+    extras_left: DecimalNumber
+    #: What is left to spend: ``None`` while the allowance is unlimited.
+    remaining: DecimalNumber | None
+    #: This listing's credits per unit of each meter.
+    rates: dict[str, float]
+
+
+class CreditSpendRequest(SanitizedBaseModel):
+    """Work done, in the meters the listing's terms name. The same ``key``
+    again is the same spend."""
 
     model_config = ConfigDict(extra="forbid")
 
-    quantity: int = Field(ge=0, le=2**63 - 1, strict=True)
-    #: When the total was counted.
-    as_of: AwareDatetime
+    key: str = Field(min_length=1, max_length=KEY_MAX_LENGTH)
+    units: dict[MeterName, Annotated[int, Field(ge=0, le=MAX_UNITS, strict=True)]] = (
+        Field(min_length=1, max_length=MAX_METERS)
+    )
 
 
-class PluginUsageRead(SanitizedBaseModel):
-    """The total held for one meter and period after a report."""
+class CreditSpendRead(SanitizedBaseModel):
+    """What a spend came to, what covered it, and what is left after it,
+    each exact to a tenth; and the community's status and the install's
+    statement, as :class:`InstallationCreditsRead` answers them."""
 
-    meter: str
-    period: str
-    quantity: int
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    credits: DecimalNumber
+    from_allowance: DecimalNumber
+    from_extras: DecimalNumber
+    #: What neither the allowance nor the extras covered.
+    uncovered: DecimalNumber
+    remaining: DecimalNumber | None
+    status: str
+    statement_active: bool

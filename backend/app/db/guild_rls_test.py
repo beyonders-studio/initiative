@@ -440,6 +440,7 @@ _NO_SINGLE_PARENT = {
     "search_entries": "names its tool in dac_tool",
     "tool_layouts": "any viewable tool, per row, or its initiative for a shared tool",
     "share_requests": "any shareable tool, per row: read by the requester and whoever shares it",
+    "initiative_pins": "any tool, per row: read through entity_access, written by the initiative's managers",
     # One tool, two parents: a link must clear the gate on BOTH files, so
     # there is no single row to authorize against.
     # Two parents of any kind: an edge clears the gate on each end through
@@ -447,6 +448,7 @@ _NO_SINGLE_PARENT = {
     "relationships": "source and target must both clear it, whatever they are",
     # No sharing leg at all — see the registry for each.
     "event_outbox": "names its tool in dac_tool",
+    "revisions": "its item through entity_access, and the tool it was in by dac_tool",
     "plugin_event_outbox": "the events plug-ins emit are no tool's own table",
     "metadata_definitions": "initiative, project or collection configuration, or a plug-in's, not a tool's content",
     "resource_grants": "sharing itself; resource_access reads this table",

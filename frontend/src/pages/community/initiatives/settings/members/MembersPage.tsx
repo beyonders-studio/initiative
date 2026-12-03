@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 import type { InitiativeRoleRead, UserSummary } from "@/api/generated/initiativeAPI.schemas";
@@ -43,6 +43,8 @@ import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { DataTable } from "@/ui/data-table";
 import type { AppColumnDef } from "@/ui/lib/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+
+import { JoinRequestAnswers } from "./JoinRequestAnswers";
 
 interface RemoveInitiativeMemberDialogProps {
   initiativeId: number;
@@ -102,6 +104,41 @@ const RemoveInitiativeMemberDialog = ({
   );
 };
 
+/**
+ * The initiative's join requests, each with what it answered on the join form,
+ * and Approve and Deny: for its managers, and for anyone whose role answers
+ * them. `empty` is what a page with nothing else on it says while nobody is
+ * waiting.
+ */
+const JoinRequests = ({ initiativeId, empty }: { initiativeId: number; empty?: ReactNode }) => {
+  const { t } = useTranslation(["initiatives", "common"]);
+  const joinRequests = useInitiativeJoinRequests(initiativeId);
+  const resolveRequest = useResolveJoinRequest({
+    onSuccess: (request) => {
+      const name = getUserDisplayName(request.user, t("common:joinRequests.unknownRequester"));
+      toast.success(
+        request.status === JoinRequestStatus.approved
+          ? t("joinRequests.approved", { name })
+          : t("joinRequests.denied", { name })
+      );
+    },
+  });
+  return (
+    <JoinRequestQueue
+      description={t("joinRequests.queueDescription")}
+      queue={joinRequests}
+      answeringId={resolveRequest.isPending ? resolveRequest.variables?.requestId : undefined}
+      onAnswer={(request, approved) =>
+        resolveRequest.mutate({ initiativeId, requestId: request.id, approved })
+      }
+      answers={(request) =>
+        request.response ? <JoinRequestAnswers response={request.response} /> : null
+      }
+      empty={empty}
+    />
+  );
+};
+
 const COMMUNITY_SCOPE: MemberSearchScope = { type: "community" };
 const NONE: never[] = [];
 
@@ -117,6 +154,9 @@ interface InitiativeSettingsMembersTabProps {
   onChangeAutoJoin: (next: boolean) => void;
   /** Auto-join is the community admin's to set, even among initiative managers. */
   canManageAutoJoin: boolean;
+  /** The community form joining asks, if any. */
+  joinFormId: number | null;
+  onChangeJoinForm: (next: number | null) => void;
   /** A policy or auto-join save is in flight. */
   isSavingJoinPolicy: boolean;
   activeCommunityId: number | undefined;
@@ -136,6 +176,8 @@ const InitiativeSettingsMembersTab = ({
   autoJoin,
   onChangeAutoJoin,
   canManageAutoJoin,
+  joinFormId,
+  onChangeJoinForm,
   isSavingJoinPolicy,
   activeCommunityId,
   selectedUserId,
@@ -230,20 +272,6 @@ const InitiativeSettingsMembersTab = ({
     { onSuccess: () => toast.success(t("settings.roleUpdated")) },
     "initiatives:settings.roleUpdateError"
   );
-
-  const joinRequests = useInitiativeJoinRequests(initiativeId, undefined, {
-    enabled: canManageMembers,
-  });
-  const resolveRequest = useResolveJoinRequest({
-    onSuccess: (request) => {
-      const name = getUserDisplayName(request.user, t("common:joinRequests.unknownRequester"));
-      toast.success(
-        request.status === JoinRequestStatus.approved
-          ? t("joinRequests.approved", { name })
-          : t("joinRequests.denied", { name })
-      );
-    },
-  });
 
   const handleAddMember = () => {
     if (!selectedUserId || !effectiveRoleId) {
@@ -397,18 +425,8 @@ const InitiativeSettingsMembersTab = ({
   return (
     <div className="space-y-6">
       {/* Requests come before the roster: they are the roster's inbox, and
-          answering one is the same act as adding a member by hand. Manager-only,
-          matching who may answer them. */}
-      {canManageMembers ? (
-        <JoinRequestQueue
-          description={t("joinRequests.queueDescription")}
-          queue={joinRequests}
-          answeringId={resolveRequest.isPending ? resolveRequest.variables?.requestId : undefined}
-          onAnswer={(request, approved) =>
-            resolveRequest.mutate({ initiativeId, requestId: request.id, approved })
-          }
-        />
-      ) : null}
+          answering one is the same act as adding a member by hand. */}
+      <JoinRequests initiativeId={initiativeId} />
       {/* The door, above the people who came through it. It saves on change —
           it is a single setting, not a field of a form with a Save button. */}
       <JoinPolicySection
@@ -420,6 +438,7 @@ const InitiativeSettingsMembersTab = ({
         // Absent for a manager who is not a community admin: the server refuses the
         // field from them, so the control is not offered rather than shown inert.
         onChangeAutoJoin={canManageAutoJoin ? onChangeAutoJoin : undefined}
+        joinForm={{ value: joinFormId, onChange: onChangeJoinForm }}
       />
       <SettingsSection
         title={t("settings.membersTitle")}
@@ -498,7 +517,8 @@ const InitiativeSettingsMembersTab = ({
 export const MembersPage = () => {
   const { t } = useTranslation(["initiatives", "common"]);
   const { activeCommunity } = useCommunities();
-  const { initiativeId, initiative, canManageMembers, isCommunityAdmin } = useInitiativeSettings();
+  const { initiativeId, initiative, canManageMembers, answersJoinRequests, isCommunityAdmin } =
+    useInitiativeSettings();
   const rolesQuery = useInitiativeRoles(initiativeId || null);
 
   const [selectedUserId, setSelectedUserId] = useState("");
@@ -547,12 +567,26 @@ export const MembersPage = () => {
     updateInitiative.mutate({ initiativeId, data: { auto_join: next } });
   };
 
-  if (!canManageMembers) {
+  const handleChangeJoinForm = (next: number | null) => {
+    updateInitiative.mutate({ initiativeId, data: { join_form_id: next } });
+  };
+
+  if (!canManageMembers && !answersJoinRequests) {
     return <SettingsPermissionRequired scope="initiative" />;
   }
 
   if (!initiative) {
     return null;
+  }
+
+  // A role given the permission answers the requests, and runs nothing else.
+  if (!canManageMembers) {
+    return (
+      <JoinRequests
+        initiativeId={initiativeId}
+        empty={<p className="text-muted-foreground text-sm">{t("joinRequests.empty")}</p>}
+      />
+    );
   }
 
   return (
@@ -566,6 +600,8 @@ export const MembersPage = () => {
         autoJoin={initiative.auto_join}
         onChangeAutoJoin={handleChangeAutoJoin}
         canManageAutoJoin={isCommunityAdmin}
+        joinFormId={initiative.join_form_id}
+        onChangeJoinForm={handleChangeJoinForm}
         isSavingJoinPolicy={updateInitiative.isPending}
         activeCommunityId={activeCommunity?.id}
         selectedUserId={selectedUserId}

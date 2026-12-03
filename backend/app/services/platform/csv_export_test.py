@@ -12,8 +12,6 @@ from __future__ import annotations
 import csv
 import io
 
-import pytest
-
 from app.services.platform import csv_export
 
 
@@ -27,9 +25,8 @@ def _parse(body: bytes) -> list[list[str]]:
 _FORMULA = 'HYPERLINK("http://evil","x")'
 
 
-@pytest.mark.parametrize(
-    "cell,written",
-    [
+def test_build_csv_neutralizes_only_a_leading_formula_trigger() -> None:
+    cases = [
         # A cell starting with any trigger character is prefixed with a quote.
         *(
             (f"{t}{_FORMULA}", f"'{t}{_FORMULA}")
@@ -51,22 +48,19 @@ _FORMULA = 'HYPERLINK("http://evil","x")'
             )
         ),
         # Non-string cells are stringified without spurious quoting, and None
-        # is an empty cell rather than 'None'.
+        # is an empty cell rather than 'None'. A number is never quoted,
+        # whatever its sign: it is data a spreadsheet reads as a number.
         (42, "42"),
+        (-5, "-5"),
+        (-0.25, "-0.25"),
         (True, "True"),
         (None, ""),
-    ],
-)
-def test_build_csv_neutralizes_only_a_leading_formula_trigger(cell, written) -> None:
-    body = csv_export.build_csv(["value"], [[cell]])
+    ]
+    for cell, written in cases:
+        got = _parse(csv_export.build_csv(["value"], [[cell]]))[1][0]
+        assert got == written, (cell, got)
 
-    assert _parse(body)[1][0] == written
-
-
-def test_build_csv_neutralizes_header_cells() -> None:
-    """Headers flow through the same neutralization as data cells."""
-    body = csv_export.build_csv(["=evil"], [["safe"]])
-    rows = _parse(body)
-
+    # Headers flow through the same neutralization as data cells.
+    rows = _parse(csv_export.build_csv(["=evil"], [["safe"]]))
     assert rows[0][0] == "'=evil"
     assert rows[1][0] == "safe"

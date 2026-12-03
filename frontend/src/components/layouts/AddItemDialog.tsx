@@ -2,10 +2,17 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { useTranslation } from "react-i18next";
 
 import type { GetLayoutsParams } from "@/api/generated/initiativeAPI.schemas";
+import { useAddWithForms } from "@/hooks/useForms";
 import { useOwnedDefinitions } from "@/hooks/useProperties";
 import { useSetItemLinks } from "@/hooks/useRelationships";
 import { useToolLayouts } from "@/hooks/useToolLayouts";
-import { AddingLinks, type InitiativeDetail } from "@/lib/layouts/initiativeExtension";
+import { ASKS_NOTHING, type FormDraft, formDraftDone } from "@/lib/forms";
+import {
+  AddingForms,
+  AddingLinks,
+  type InitiativeDetail,
+  itemSubject,
+} from "@/lib/layouts/initiativeExtension";
 import type { LinkedRef } from "@/lib/relationships";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
@@ -18,7 +25,12 @@ import {
   DialogTitle,
 } from "@/ui/dialog";
 import { type DetailItem, DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
-import { missingRequired, requiredKeys, type StoredRegions } from "@/ui/layouts/detailLayout";
+import {
+  formOfKey,
+  missingRequired,
+  requiredKeys,
+  type StoredRegions,
+} from "@/ui/layouts/detailLayout";
 import { ItemDraftContext, useItemDraft, type Written } from "@/ui/layouts/editing";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
 import { cn } from "@/ui/lib/utils";
@@ -47,8 +59,9 @@ type AddItemProps<I extends DetailItem, C, P, R extends { id: number }> = {
 
 /**
  * Adding an item, drawn as its kind's layout lays it out with each field's own
- * editor. Nothing is saved until Add, which makes it from everything changed
- * and then writes the links picked; closing the dialog drops it all.
+ * editor, and the questions of each form its page requires. Nothing is saved
+ * until Add, which makes it from everything changed, then answers those forms
+ * about it and writes the links picked; closing the dialog drops it all.
  */
 export const AddItemDialog = <I extends DetailItem, C, P, R extends { id: number }>({
   open,
@@ -100,6 +113,7 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
 }: AddItemProps<I, C, P, R> & { changed: RefObject<boolean> }) => {
   const { t } = useTranslation(["common", "layouts"]);
   const [links, setLinks] = useState<LinkedRef[]>([]);
+  const [forms, setForms] = useState<ReadonlyMap<number, FormDraft>>(() => new Map());
   const [adding, setAdding] = useState(false);
   const { item, holding, latest, draft, written } = useItemDraft<I, P>(blank, {
     onEdit: () => {
@@ -115,35 +129,31 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
     owner: home.owner,
     enabled: home.initiativeId !== null,
   }).data;
-  // What its layout requires that it leaves empty, which Add waits for.
-  const missingOf = (it: I) =>
-    missingRequired(
-      requiredKeys(layout as StoredRegions | null),
+  // What its layout requires that it leaves empty, which Add waits for: its
+  // fields, and the forms it requires whose questions are still to answer.
+  const required = requiredKeys(layout as StoredRegions | null);
+  const missingOf = (it: I) => [
+    ...missingRequired(
+      required,
       (key) => detail.filled?.(it, key, latest.current.fields) ?? true,
       home.initiativeId === null ? [] : definitions
-    );
+    ),
+    ...required.filter((key) => {
+      const formId = formOfKey(key);
+      return formId !== null && !formDraftDone(forms.get(formId));
+    }),
+  ];
   const missing = missingOf(item);
   const target = home.links.target;
   const setLinksOn = useSetItemLinks(home.canOpen.tool, home.canOpen.id);
-  // The item this sitting made, whose links did not all land: Add again
-  // finishes it rather than making a second. And the links last asked for,
-  // which a retry writes against.
-  const made = useRef<R | null>(null);
+  const { add: addWithForms, made: added } = useAddWithForms<R>();
+  // Once it is made only its forms are left to answer: its own fields read
+  // as they were sent.
+  const shown: typeof detail = added
+    ? { ...detail, home: (each, at) => ({ ...detail.home(each, at), readOnly: true }) }
+    : detail;
+  // The links last asked for, which Add pressed again writes against.
   const asked = useRef<LinkedRef[]>([]);
-
-  const finish = async (item: R) => {
-    if (target && (links.length > 0 || asked.current.length > 0)) {
-      const previous = asked.current;
-      asked.current = links;
-      await setLinksOn.mutateAsync({
-        item: { type: target.type, id: item.id },
-        links,
-        previous,
-        force: previous.length > 0,
-      });
-    }
-    onAdded(item);
-  };
 
   const add = async () => {
     const { item: now, holding: held } = latest.current;
@@ -151,17 +161,33 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
       return;
     setAdding(true);
     try {
-      if (made.current === null) {
-        // A new item was written over nothing, so it names no base.
-        const { fields, ...rest } = written();
-        made.current = await create({
-          ...rest,
-          fields: Object.fromEntries(
-            Object.entries(fields).filter(([key]) => !key.endsWith("_base"))
-          ) as Partial<P>,
+      const made = await addWithForms(
+        () => {
+          // A new item was written over nothing, so it names no base.
+          const { fields, ...rest } = written();
+          return create({
+            ...rest,
+            fields: Object.fromEntries(
+              Object.entries(fields).filter(([key]) => !key.endsWith("_base"))
+            ) as Partial<P>,
+          });
+        },
+        // The forms the page it was made on requires, of those answered
+        // here: a change of type leaves the last type's behind.
+        new Map([...forms].filter(([formId]) => required.some((key) => formOfKey(key) === formId))),
+        (item) => ({ ...itemSubject(home), id: item.id })
+      );
+      if (target && (links.length > 0 || asked.current.length > 0)) {
+        const previous = asked.current;
+        asked.current = links;
+        await setLinksOn.mutateAsync({
+          item: { type: target.type, id: made.id },
+          links,
+          previous,
+          force: previous.length > 0,
         });
       }
-      await finish(made.current);
+      onAdded(made);
     } catch {
       // What failed has said so; everything changed is still here to try again.
     } finally {
@@ -184,6 +210,19 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
     }),
     [links, changed]
   );
+  const answering = useMemo(
+    () => ({
+      drafts: forms,
+      onChange: (formId: number, draft: FormDraft) => {
+        // Reading its questions is not a change; an answer is.
+        if (draft !== ASKS_NOTHING && Object.keys(draft.answers).length > 0) {
+          changed.current = true;
+        }
+        setForms((current) => new Map(current).set(formId, draft));
+      },
+    }),
+    [forms, changed]
+  );
 
   return (
     <>
@@ -194,12 +233,14 @@ const Adding = <I extends DetailItem, C, P, R extends { id: number }>({
       <ItemDraftContext.Provider value={draft}>
         {before?.(item)}
         <AddingLinks.Provider value={picking}>
-          <DetailLayoutView
-            detail={detail}
-            item={item}
-            context={context}
-            layout={layout as StoredRegions | null}
-          />
+          <AddingForms.Provider value={answering}>
+            <DetailLayoutView
+              detail={shown}
+              item={item}
+              context={context}
+              layout={layout as StoredRegions | null}
+            />
+          </AddingForms.Provider>
         </AddingLinks.Provider>
       </ItemDraftContext.Provider>
       <DialogFooter className="items-center">

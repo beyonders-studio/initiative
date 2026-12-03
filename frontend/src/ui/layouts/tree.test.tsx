@@ -12,7 +12,7 @@ const TASK_DETAIL = TASK_LAYOUT.tree(undefined);
 
 import type { TranslateFn } from "@/types/i18n";
 
-import { type FieldDef, type LayoutEnv, withDisplays } from "./fields";
+import { type FieldDef, withDisplays } from "./fields";
 import { fieldSorting, presetName, presetsOf, sortedItems, storedPreset } from "./presets";
 import {
   LAYOUT_PARTS,
@@ -21,6 +21,8 @@ import {
   LayoutTree,
   type Parts,
   renderNode,
+  tinted,
+  tintOf,
 } from "./tree";
 
 const field = (id: string): LayoutNode => ({ type: "field", props: { field: id } });
@@ -243,34 +245,19 @@ const fieldsOf = (...keys: string[]): ReadonlyMap<string, FieldDef<Row>> =>
     ])
   );
 
-const env: LayoutEnv<Row> = {
-  t: i18n.getFixedT(null, "layouts") as TranslateFn,
-  communityPath: (path) => path,
-  itemHref: () => "/row",
-};
-
-const drawRow = (node: LayoutNode, item: Row) =>
-  renderWithProviders(
-    <LayoutTree
-      node={node}
-      item={item}
-      view={{ fields: fieldsOf("name", "color"), variant: "card", env }}
-    />
-  );
-
 describe("a tool plug-in's card", () => {
-  it("is drawn in the colour its tint field holds, and plain without one", () => {
-    const card: LayoutNode = { type: "card", props: { tint: "color" }, children: [field("name")] };
+  it("is framed in the colour its tint field holds, and in the card's own without one", () => {
+    const fields = fieldsOf("color");
 
-    const { unmount } = drawRow(card, row({ name: "Tinted", color: "#5B7FC2" }));
-    expect(screen.getByText("Tinted").parentElement).toHaveStyle({
+    expect(tinted(tintOf("color", row({ color: "#5B7FC2" }), fields))).toEqual({
       backgroundColor: "#5B7FC2",
       color: "#FFFFFF",
     });
-    unmount();
-
-    drawRow(card, row({ name: "Plain", color: "blue" }));
-    expect(screen.getByText("Plain").parentElement).not.toHaveAttribute("style");
+    expect(tintOf("color", row({ color: "blue" }), fields)).toBeUndefined();
+    expect(tinted(undefined)).toEqual({
+      backgroundColor: "var(--card)",
+      color: "var(--card-foreground)",
+    });
   });
 });
 

@@ -25,6 +25,8 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
   // the tabs built on content are dropped below rather than rendered into
   // refusals.
   const reachesContent = Boolean(activeCommunity?.can.content);
+  // A content grant reads the whole community, its trash included.
+  const readsOnAGrant = reachesContent && activeCommunity?.accessType === "grant";
   const held = useHeldSurfaces();
   const { holds } = held;
   // The seat above admin, which holds this community's sign-in and its
@@ -123,7 +125,7 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
         value: "trash",
         label: t("communityLayout.tabs.trash"),
         path: path("trash"),
-        visible: reachesContent && holds("trash"),
+        visible: readsOnAGrant || (reachesContent && holds("trash")),
       },
       // Taking the community's every initiative out in one file, or putting
       // one back, reaches as far as deleting it does — so it sits with the
@@ -153,6 +155,7 @@ export const useCommunitySettingsTabs = (): { tabs: SettingsTab[]; isLoading: bo
     configuresItsOwnSignIn,
     isSuperadmin,
     reachesContent,
+    readsOnAGrant,
     billing,
     managesGuests,
     holds,

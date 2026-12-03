@@ -138,9 +138,13 @@ _SET_ASIDE_FREEZE_GUARDS = sa.text(
 
 @dataclass(frozen=True)
 class _Parent:
-    """A foreign key the row's own CHECK requires set, though it may be NULL."""
+    """A foreign key the row's own CHECK requires set, though it may be NULL,
+    or one whose parent must be of a shape: made with ``values``, the row
+    taking the columns ``takes`` names from it."""
 
     table: str
+    values: tuple[tuple[str, Any], ...] = ()
+    takes: tuple[str, ...] = ()
 
 
 #: A person column the row's own CHECK requires set, though it may be NULL.
@@ -156,10 +160,25 @@ _DISTINCT = object()
 _SHAPES: dict[str, dict[str, Any]] = {
     # A grant names exactly one grantee.
     "resource_grants": {"user_id": _PERSON},
+    # A response is filed by the person it names, on a published version of
+    # its own form.
+    "form_responses": {
+        "respondent_id": _PERSON,
+        "form_version_id": _Parent(
+            "form_versions",
+            values=(("published_at", datetime(2026, 1, 1, tzinfo=UTC)),),
+            takes=("form_id",),
+        ),
+    },
     # Evidence belongs to exactly one report or case.
     "evidence": {"report_id": _Parent("moderation_reports")},
     # A layout of a project names the project.
     "tool_layouts": {"tool": Tool.project.value, "tool_id": _Parent("projects")},
+    # A pin names a tool of its own initiative.
+    "initiative_pins": {
+        "entity_type": Tool.project.value,
+        "entity_id": _Parent("projects"),
+    },
     # An upload that names an initiative has been claimed.
     "uploads": {"claimed_at": datetime(2026, 1, 1, tzinfo=UTC)},
     # A personal row holds something.
@@ -373,11 +392,12 @@ class _Seeder:
         ) in self.catalog.required and column.default is None
 
     def sets_person(self, table: sa.Table, column: sa.Column) -> bool:
-        """Whether a row's person is written into ``column``."""
+        """Whether a row's person is written into ``column``: one naming a
+        person that it needs or that its shape says is the row's person."""
+        if _SHAPES.get(table.name, {}).get(column.name) is _PERSON:
+            return True
         return _names_a_person(column) and (
-            self.required(table, column)
-            or column.name == "created_by"
-            or _SHAPES.get(table.name, {}).get(column.name) is _PERSON
+            self.required(table, column) or column.name == "created_by"
         )
 
     def personal(self, table: sa.Table) -> bool:
@@ -434,6 +454,12 @@ class _Seeder:
             "_Seeder._fill the type or give the table a shape in _SHAPES"
         )
 
+    async def _parent(self, parent: _Parent, owner: int) -> tuple[Any, dict[str, Any]]:
+        """A fresh row of ``parent``: its id, and the columns the row takes
+        from it."""
+        row = await self.make(parent.table, owner, inherit=dict(parent.values))
+        return row["id"], {c: row[c] for c in parent.takes}
+
     async def values(
         self, name: str, owner: int, inherit: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -441,9 +467,11 @@ class _Seeder:
         with every parent it needs already written."""
         table = self.table(name)
         values: dict[str, Any] = {}
+        from_parents: dict[str, Any] = {}
         for column, value in _SHAPES.get(name, {}).items():
             if isinstance(value, _Parent):
-                values[column] = (await self.make(value.table, owner))["id"]
+                values[column], took = await self._parent(value, owner)
+                from_parents |= took
             elif value is _DISTINCT:
                 taken = self.taken.get((name, column), 0)
                 values[column] = self.catalog.allowed[(name, column)][taken]
@@ -460,13 +488,16 @@ class _Seeder:
                     values[f"{column.name}_kind"] = ActorKind.member.value
         for column, value in (inherit or {}).items():
             if isinstance(value, _Parent):
-                values[column] = (await self.make(value.table, owner))["id"]
+                values[column], took = await self._parent(value, owner)
+                from_parents |= took
             elif value is _DISTINCT:
                 taken = self.taken.get((name, column), 0)
                 values[column] = self.catalog.allowed[(name, column)][taken]
                 self.taken[(name, column)] = taken + 1
             elif column in table.c:
                 values[column] = value
+        # What a row takes from a parent agrees with it, whatever was passed.
+        values |= from_parents
 
         for fk in table.foreign_key_constraints:
             local = [element.parent for element in fk.elements]

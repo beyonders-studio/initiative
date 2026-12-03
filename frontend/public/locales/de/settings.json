@@ -176,6 +176,7 @@
     "signOutConfirm": "Abmelden",
     "removeDevice": "Gerät entfernen",
     "notSignedIn": "nicht angemeldet",
+    "phoneWidgets": "Widgets auf dem Startbildschirm an",
     "removeDeviceDialogTitle": "Dieses Gerät entfernen?",
     "removeDeviceDialogDescription": "<bold>{{deviceName}}</bold> wird abgemeldet und bekommt nichts mehr zugestellt. Wird es je wieder angemeldet, werden die Nachrichten, die nur es hatte, darauf gelöscht.",
     "removeDeviceConfirm": "Gerät entfernen",
@@ -212,25 +213,22 @@
   "communityAI": {
     "title": "Community-KI",
     "adminOnly": "Nur Community-Admins können KI-Verbindungen verwalten.",
-    "disabledDescription": "KI-Funktionen sind für die Plattform deaktiviert.",
-    "managedByPlatform": "KI-Verbindungen werden auf Plattformebene verwaltet.",
-    "managedByServer": "Die Betreiber dieses Servers verwalten die KI für diese Community."
+    "notOffered": "Wer diesen Server betreibt, bietet dieser Community keine KI an.",
+    "platformLabel": "KI der Plattform nutzen",
+    "platformHelp": "Sendet KI-Anfragen an die Verbindungen, die eingerichtet hat, wer diesen Server betreibt.",
+    "platformHelpWithOwn": "Sendet KI-Anfragen an die Verbindungen des Servers, solange keine eigene Verbindung der Community antworten kann.",
+    "platformSaved": "KI-Einstellung gespeichert",
+    "platformError": "Diese KI-Einstellung konnte nicht gespeichert werden"
   },
   "platformAI": {
     "title": "Plattform-KI",
-    "description": "Lege fest, wie KI plattformweit konfiguriert wird. Wie bei der Anmeldung wird KI entweder von der Plattform oder von jeder Community verwaltet – niemals von beiden.",
+    "description": "KI-Hilfe beim Entwerfen, Zusammenfassen und Aufholen. In den Verwaltungseinstellungen jeder Community steht, ob sie deine Verbindungen bekommt und ob sie eigene einrichten darf.",
     "platformOnly": "Nur Plattform-Eigentümer können die KI-Einstellungen der Plattform verwalten.",
-    "modeLabel": "KI-Konfigurationsmodus",
-    "mode_disabled": "Deaktiviert",
-    "mode_disabled_description": "KI-Funktionen sind für alle deaktiviert.",
-    "mode_platform": "Von der Plattform verwaltet",
-    "mode_platform_description": "Du definierst die KI-Verbindungen, die jede Community verwendet.",
-    "mode_community": "Von der Community verwaltet",
-    "mode_community_description": "Jeder Community-Admin definiert eigene KI-Verbindungen.",
-    "saveMode": "Speichern",
-    "savingMode": "Wird gespeichert…",
-    "modeSaved": "KI-Einstellungen aktualisiert",
-    "modeSaveError": "KI-Einstellungen konnten nicht aktualisiert werden"
+    "toggleLabel": "KI-Funktionen",
+    "toggleHelp": "Schaltet KI-Funktionen für diesen Server ein. Aus geht nichts an einen Anbieter. Jede Verbindung bleibt erhalten.",
+    "enabledToast": "KI-Funktionen sind an.",
+    "disabledToast": "KI-Funktionen sind aus.",
+    "saveError": "KI-Einstellungen konnten nicht aktualisiert werden"
   },
   "marketplaceRegistry": {
     "title": "Plug-in-Registry",
@@ -1422,13 +1420,15 @@
       "usersHelp": "Wie viele Personen dazugehören dürfen. Für unbegrenzt leer lassen.",
       "guestsHelp": "Wie viele Gäste sie gleichzeitig haben dürfen. Bei 0 kommen keine neuen Gäste hinzu, und wer schon da ist, bleibt bis zum Ende seiner Zeit. Für unbegrenzt leer lassen.",
       "storageHelp": "Wie viel sie speichern dürfen, in Gigabyte. Für unbegrenzt leer lassen.",
-      "bannerLabel": "Bannerbild",
-      "bannerHelp": "Erlaubt das Hochladen eines Bannerbilds. Ohne das wählen sie stattdessen eine Bannerfarbe; ein bereits hochgeladenes Banner bleibt sichtbar.",
+      "brandingLabel": "Branding",
+      "brandingHelp": "Erlaubt ein Bannerbild sowie Markenfarben und -schriften. Ohne das wählen sie stattdessen eine Bannerfarbe; was bereits festgelegt ist, bleibt sichtbar.",
       "supportLabel": "Hilfeanfragen",
       "supportHelp": "Erlaubt den Mitgliedern, eine Hilfeanfrage zu senden. Aus öffnet „Hilfe anfordern“ stattdessen die FAQ.",
       "supportNeedsIntake": "Hilfeanfragen können derzeit nirgendwohin gesendet werden. Verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt, dann lässt sich dies einschalten.",
       "aiConnectionsLabel": "Eigene KI-Verbindungen",
-      "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
+      "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Sie gehen Ihren vor. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
+      "platformAILabel": "Plattform-KI",
+      "platformAIHelp": "Bietet dieser Community die KI-Verbindungen unter Plattformeinstellungen › Integrationen an. Ihr Superadmin kann sie ausschalten.",
       "pluginsLabel": "Eigene Plug-ins",
       "pluginsHelp": "Erlaubt der Community, Plug-ins zu installieren und einzurichten. Aus laufen die vorhandenen unverändert weiter.",
       "customRolesLabel": "Eigene Rollen",
@@ -1459,7 +1459,10 @@
         "error": "Die Antwort konnte nicht gespeichert werden."
       },
       "setInBilling": "Die Abrechnung legt die Limits und Funktionen dieser Community fest.",
-      "changeInBilling": "In der Abrechnung ändern"
+      "changeInBilling": "In der Abrechnung ändern",
+      "historyLabel": "Verlauf aufbewahrt (Tage)",
+      "historyHelp": "Wie lange diese Community den Versionsverlauf jedes Eintrags aufbewahrt. Leer gelassen, gilt der Wert des Servers unter Plattformeinstellungen › Community.",
+      "historyPlaceholder": "Wert des Servers"
     },
     "unlimited": "Unbegrenzt",
     "restore": {
@@ -2040,7 +2043,14 @@
     "exportCooldownSavedNone": "Communities können ohne Wartezeit exportieren.",
     "noLimit": "Kein Limit",
     "noWait": "Keine Wartezeit",
-    "exportCooldownTitle": "Zeit zwischen Exporten"
+    "exportCooldownTitle": "Zeit zwischen Exporten",
+    "history": {
+      "title": "Verlauf von Einträgen aufbewahren",
+      "description": "Wie lange der Versionsverlauf jedes Eintrags aufbewahrt wird, in einer Community, deren Tarif keinen eigenen Wert vorgibt. Ältere Änderungen werden gelöscht, außer bei einem Eintrag, den die Plattform zurückhält.",
+      "label": "Verlauf aufbewahren für (Tage)",
+      "saved_one": "Der Verlauf von Einträgen wird {{count}} Tag aufbewahrt.",
+      "saved_other": "Der Verlauf von Einträgen wird {{count}} Tage aufbewahrt."
+    }
   },
   "account": {
     "passwordTitle": "Passwort",
@@ -2236,8 +2246,8 @@
     "error": "Benachrichtigungseinstellungen konnten nicht gespeichert werden",
     "push": {
       "label": "Benachrichtigungen auf Telefon und Desktop",
-      "onHelp": "Benachrichtigungen erreichen Telefone über Apple und Google und die Desktop-App direkt.",
-      "offHelp": "Dieser Server sendet nichts an ein Telefon oder die Desktop-App und speichert keine Geräteregistrierungen."
+      "onHelp": "Benachrichtigungen erreichen Handys über Apple und Google und die Desktop-App direkt. Widgets auf dem Handy zeigen, was jemand aus seiner Startseite wählt.",
+      "offHelp": "Dieser Server sendet nichts an Handys oder die Desktop-App, speichert keine Geräteregistrierungen, und Widgets auf dem Handy zeigen nichts."
     },
     "email": {
       "label": "E-Mail-Benachrichtigungen",
@@ -2246,7 +2256,7 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Eine Benachrichtigung, die die App verlässt, nennt nur die Art des Ereignisses – „Du wurdest in einem Kommentar erwähnt“. In der App steht alles.",
+      "onHelp": "Eine Benachrichtigung außerhalb der App nennt nur die Art des Ereignisses – „Du wurdest in einem Kommentar erwähnt“. Die App selbst zeigt alles. Widgets auf dem Handy zeigen nichts.",
       "offHelp": "Eine Benachrichtigung, die die App verlässt, nennt, worum es geht: wer gehandelt hat und woran."
     }
   },
@@ -2257,8 +2267,8 @@
     "error": "Die Einstellung konnte nicht gespeichert werden",
     "push": {
       "label": "Benachrichtigungen auf Telefon und Desktop",
-      "onHelp": "Die Benachrichtigungen dieser Community erreichen die Telefone und Desktop-Apps der Mitglieder.",
-      "offHelp": "Zu dieser Community wird nichts an ein Telefon oder die Desktop-App gesendet. Die Glocke bleibt, und E-Mail ebenfalls, falls sie aktiv ist.",
+      "onHelp": "Benachrichtigungen dieser Community erreichen die Handys und Desktop-Apps der Mitglieder, und ihre Inhalte erscheinen in deren Widgets auf dem Handy.",
+      "offHelp": "Nichts über diese Community wird an ein Handy oder die Desktop-App gesendet oder in einem Widget auf dem Handy gezeigt. Mitglieder bekommen weiterhin die Glocke und E-Mails, wenn diese an sind.",
       "platformHelp": "dein Server sendet nichts an Telefone oder die Desktop-App"
     },
     "email": {
@@ -2269,7 +2279,7 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Benachrichtigungen zu dieser Community nennen nur die Art des Ereignisses, sobald sie die App verlassen. Hier sehen Mitglieder alles.",
+      "onHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
       "offHelp": "Benachrichtigungen zu dieser Community nennen, worum es geht, sobald sie die App verlassen.",
       "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus"
     },
@@ -2385,6 +2395,14 @@
       "community_contacts": {
         "label": "Community-Kontakte",
         "description": "Die eigenen Kontakte der Community hinzufügen und ändern und Kontakte einer Initiative dorthin verschieben."
+      },
+      "community_dashboards": {
+        "label": "Community-Dashboards",
+        "description": "Die eigenen Dashboards der Community hinzufügen und ändern, die über ihre Initiativen hinweg zählen."
+      },
+      "community_forms": {
+        "label": "Community-Formulare",
+        "description": "Die eigenen Formulare der Community hinzufügen und ändern und alle Antworten darauf lesen."
       },
       "webhooks": {
         "label": "Webhooks",

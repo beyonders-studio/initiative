@@ -409,8 +409,9 @@ class StackProps(_Strict):
     direction: Literal["column", "row"] | None = None
     gap: Literal["xs", "sm"] | None = None
     wrap: bool | None = None
-    #: Items keep their own width rather than filling the column.
-    align: Literal["start"] | None = None
+    #: Items keep their own width rather than filling the column: along its
+    #: start, or centered in it with their text centered too.
+    align: Literal["start", "center"] | None = None
     tone: Literal["muted"] | None = None
 
 
@@ -565,13 +566,34 @@ class OwnPart(_Strict):
     props: OwnPartProps | None = Field(default=None, exclude_if=_unset)
 
 
+#: How a form part names its form among the keys a layout requires.
+FORM_PART_PREFIX = "form:"
+
+
+class FormPartProps(_Strict):
+    #: The form the item's people fill in about it.
+    form: int = Field(gt=0)
+    #: A person adding the item fills the form in, and the item shows it as
+    #: missing until it has a response that counts.
+    required: bool | None = Field(default=None, exclude_if=_unset)
+
+
+class FormPart(_Strict):
+    """A form, filled in about the item: the item's responses to it, and Fill
+    in for a reader of the form."""
+
+    type: Literal["form"]
+    props: FormPartProps
+
+
 DetailPart = Annotated[
     DetailStackPart
     | SectionPart
     | DetailFieldPart
     | PropertiesPart
     | PluginPart
-    | OwnPart,
+    | OwnPart
+    | FormPart,
     Field(discriminator="type"),
 ]
 
@@ -603,7 +625,7 @@ def too_large(stored: dict[str, Any], roots: list[Any], loose: int) -> bool:
 #: Every way a layout can list a tool's items; which of them a tool draws is
 #: ``app.core.tools.LIST_LAYOUTS``.
 ListLayoutKind = Literal[
-    "table", "board", "gantt", "calendar", "masonry", "grid", "timeline"
+    "table", "board", "gantt", "calendar", "masonry", "grid", "rows", "timeline"
 ]
 #: Every kind of thing a detail layout shows one of; which a tool holds is
 #: ``app.core.tools.DETAIL_LAYOUTS``.

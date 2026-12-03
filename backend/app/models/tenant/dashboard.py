@@ -67,8 +67,11 @@ class Dashboard(
     ``config`` fills the binding slots a definition leaves open, so one shared
     definition can be pointed at this initiative's actual counters/files.
 
-    Dashboards are initiative-scoped: there is no guild-wide (NULL initiative)
-    form — a guild-level surface is a plug-in, which is a separate concept.
+    A dashboard with no initiative belongs to the whole community, held by
+    the community dashboards plug-in (``ToolSpec.community_rows``). It holds
+    no data of its own, so its statements read across the community's
+    initiatives, each viewer what they reach anywhere else. It always answers
+    as its viewer: there is no initiative for it to run as.
     """
 
     __tablename__ = "dashboards"
@@ -83,17 +86,20 @@ class Dashboard(
     __table_args__ = (
         Index("ix_dashboards_listing_uid", "listing_uid"),
         CheckConstraint(
-            "view_mode IN ('individual', 'initiative')", name="ck_dashboards_view_mode"
+            "view_mode IN ('individual', 'initiative')"
+            " AND (view_mode = 'individual' OR initiative_id IS NOT NULL)",
+            name="ck_dashboards_view_mode",
         ),
         {"implicit_returning": False},
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    initiative_id: int = Field(
+    initiative_id: int | None = Field(
+        default=None,
         sa_column=Column(
             Integer,
             ForeignKey("initiatives.id", ondelete="CASCADE"),
-            nullable=False,
+            nullable=True,
             index=True,
         ),
     )

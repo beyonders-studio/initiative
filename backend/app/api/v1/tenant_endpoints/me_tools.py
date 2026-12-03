@@ -101,7 +101,7 @@ def _params(tool: Tool, page_size: ListParam) -> tuple[ListParam, ...]:
             bool,
             Query(default=False, description=f"Narrow to {plural} the caller created."),
         ),
-        sort_by_param(_SORT_BY_DESCRIPTION),
+        sort_by_param(_SORT_BY_DESCRIPTION, columns=False),
         sort_dir_param(),
         page_param(),
         page_size,
@@ -212,6 +212,12 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
         default_desc=False,
         page_size=page_size_param(20, ge=0, le=100),
         list_doc="Contacts that reach the caller across every guild they belong to.",
+    ),
+    Tool.form: MyToolList(
+        default_key=my_tools_service.name_key,
+        default_desc=False,
+        page_size=page_size_param(20, ge=0, le=100),
+        list_doc="Forms that reach the caller across every guild they belong to.",
     ),
 }
 

@@ -52,7 +52,7 @@ def _embed(entity_type: str, entity_id: int, text: str) -> dict:
     return {**_mention(entity_type, entity_id, text), "type": "reference-embed"}
 
 
-def test_a_markdown_reference_crosses_as_the_ref_it_had():
+def test_a_markdown_reference_crosses_as_the_ref_it_had_and_is_placed_again():
     text = (
         "See #task[Fix the bug](41), #file[Spec](7) and #wiki-page[Start](3), "
         "not #widget[Nope](9) or @[Ada](4)"
@@ -71,18 +71,19 @@ def test_a_markdown_reference_crosses_as_the_ref_it_had():
     assert has_source_references(detached)
     assert not has_source_references(text)
 
-
-def test_a_markdown_reference_is_placed_or_reduced_to_its_label():
+    # Placed, or reduced to its label.
     detached = "See #task[Fix the bug](task:41) and #file[Spec](file:7)"
-
     placed = place_markdown_references(
         detached, lambda ref: 90 if ref == "task:41" else None
     )
-
     assert placed == "See #task[Fix the bug](90) and Spec"
 
+    # A body from an older export still names things by id; placing has
+    # nothing to say about it.
+    assert place_markdown_references("#task[x](41)", lambda _ref: 90) == "#task[x](41)"
 
-def test_an_editor_reference_carries_a_ref_instead_of_an_id():
+
+def test_an_editor_reference_carries_a_ref_instead_of_an_id_and_is_placed_again():
     content = _editor(
         {"type": "text", "text": "See "},
         _mention("task", 41, "Fix the bug"),
@@ -117,8 +118,7 @@ def test_an_editor_reference_carries_a_ref_instead_of_an_id():
     # The loaded row's column is never edited in place.
     assert content == before
 
-
-def test_an_exported_editor_reference_is_placed_or_left_as_words():
+    # Placed, or left as words.
     content = _editor(
         _mention("task", 41, "Fix the bug"),
         _mention("file", 8, "Gone"),
@@ -142,18 +142,15 @@ def test_an_exported_editor_reference_is_placed_or_left_as_words():
     assert [child["text"] for child in embed["children"]] == ["Gone"]
     assert not has_source_references(placed)
 
-
-def test_a_reference_written_before_refs_crossed_is_left_as_it_was():
-    """A body from an older export still names things by id; placing has
-    nothing to say about it."""
+    # A body from an older export still names things by id.
     content = _editor(_mention("task", 41, "Fix the bug"))
-
     assert place_editor_references(content, lambda _ref: 90) == content
-    assert place_markdown_references("#task[x](41)", lambda _ref: 90) == "#task[x](41)"
 
 
-def test_an_envelope_detaches_its_bodies_and_says_where_it_was_taken():
+def test_an_envelope_says_where_it_was_taken_and_a_ref_resolves_by_it():
     from app.core.config import settings
+    from app.core.search import SearchEntityType
+    from app.services.import_engine.context import ImportContext
 
     envelope = {
         "type": "initiative-wiki",
@@ -170,3 +167,23 @@ def test_an_envelope_detaches_its_bodies_and_says_where_it_was_taken():
     assert not has_source_references(second["content"])
     assert envelope["source_guild_id"] == 12
     assert envelope["source_instance_url"] == settings.APP_URL
+
+    # A ref resolves to what the job wrote first; the thing itself when the
+    # export came from this community; and otherwise nothing, never whatever
+    # holds that id here. A ref naming another kind's row is not taken for it.
+
+    elsewhere = ImportContext()
+    elsewhere.links.register("form:4", SearchEntityType.form, 9)
+    elsewhere.links.register("task:5", SearchEntityType.file, 10)
+    here = ImportContext(links=elsewhere.links, same_community=True)
+
+    assert [elsewhere.resolve(ref) for ref in ("form:4", "form:6", "task:5")] == [
+        9,
+        None,
+        None,
+    ]
+    assert [here.resolve(ref) for ref in ("form:4", "form:6", "nonsense")] == [
+        9,
+        6,
+        None,
+    ]

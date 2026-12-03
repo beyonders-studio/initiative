@@ -45,7 +45,7 @@ export interface DashboardWidgetProps {
   widget: DefinitionWidget;
   binding: WidgetBinding;
   /** The dashboard's own initiative — the only one its widgets read from. */
-  initiativeId: number | undefined;
+  initiativeId: number | null | undefined;
   /** The dashboard row itself. Only the `plugin` source needs it: its data is
    *  community-level, so the proxy is told which initiative-scoped surface is
    *  asking and decides against that row's gates. */
@@ -151,7 +151,7 @@ export function DashboardWidget({
         )}
         // The whole header is the drag handle, so a widget's own content never
         // becomes one — RGL is told to grab only on this attribute.
-        {...(canEdit ? { "data-widget-handle": true } : {})}
+        {...(canEdit ? { "data-canvas-handle": "" } : {})}
       >
         {canEdit && (
           <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />

@@ -33,7 +33,7 @@ from enum import Enum
 from app.core.tool_set import ToolSet
 from app.db import gucs
 from app.db.authorization import IN_POLICY
-from app.db.initiative_rls import INITIATIVE_PATHS, governing_path
+from app.db.initiative_rls import ENTITY_ACCESS_FN, INITIATIVE_PATHS, governing_path
 
 #: The guest floor in ``public``, which both guest roles inherit and the row
 #: policies below are granted to.
@@ -61,24 +61,19 @@ _NOT_GUEST_SURFACE: frozenset[str] = frozenset(
     }
 )
 
-#: The tables no tool governs that a guest reaches, by name.
+#: The tables a guest reaches whose read answers to no sharing, by name, and
+#: those read narrower than :func:`_derive` gives them.
 _NAMED: dict[str, GuestAccess] = {
-    # Responding to what they reach, and their own history of visiting it
-    # and bookmarking it.
-    "comments": GuestAccess.write,
-    "reactions": GuestAccess.write,
-    "batched_notices": GuestAccess.write,
     # The sweep timers a guest's writes arm (public.arm_timer reads the mark
     # before it writes one).
     "timer_marks": GuestAccess.write,
-    "personal_items": GuestAccess.write,
     # How they show the lists they reach.
     "view_preferences": GuestAccess.write,
     # Asking to edit what was shared with them, and reading their own asks.
     "share_requests": GuestAccess.write,
-    # How widely what they reach was engaged with, read beside it.
+    # How widely what they reach was engaged with, read beside it; the hourly
+    # pass writes it.
     "engagement_levels": GuestAccess.read,
-    "relationships": GuestAccess.write,
     "metadata_values": GuestAccess.write,
     "metadata_definitions": GuestAccess.read,
     # Read beside a task, and refused to a guest row by row (guest_rows).
@@ -89,6 +84,9 @@ _NAMED: dict[str, GuestAccess] = {
     "search_entries": GuestAccess.write,
     # The change log, written by the capture trigger on what they write.
     "event_outbox": GuestAccess.insert,
+    # History, read where they edit (the table's policies decide), and kept
+    # by the capture trigger on what they write.
+    "revisions": GuestAccess.write,
     # The collections the files given to them are in, seen through those files.
     "collections": GuestAccess.read,
     "collection_files": GuestAccess.read,
@@ -106,11 +104,23 @@ _NAMED: dict[str, GuestAccess] = {
 }
 
 
+def _answers_to_sharing(table: str) -> bool:
+    """Whether sharing decides which of ``table``'s rows a reader sees: one
+    tool's sharing governs them, or the read asks :data:`ENTITY_ACCESS_FN` of
+    the thing a row names, which looks that thing up in its own table, under
+    that table's policies, sharing and a guest's narrowing included."""
+    return governing_path(
+        table
+    ) is not None or f"{ENTITY_ACCESS_FN}(" in INITIATIVE_PATHS[table].predicate(
+        table, False
+    )
+
+
 def _derive() -> dict[str, GuestAccess]:
     access = {
         table: GuestAccess.write
         for table in INITIATIVE_PATHS
-        if table not in _NOT_GUEST_SURFACE and governing_path(table) is not None
+        if table not in _NOT_GUEST_SURFACE and _answers_to_sharing(table)
     }
     access.update(_NAMED)
     # The sharing rows. Read as narrowed below; written only as the owner row
@@ -125,11 +135,13 @@ GUEST_TABLE_ACCESS: dict[str, GuestAccess] = _derive()
 GUEST_TRIGGER_INSERTS: frozenset[str] = frozenset({"resource_grants"})
 
 #: Columns the policies on those tables read while deciding a guest's
-#: statement, in a branch that answers for an installed plug-in. A statement's
+#: statement, in a branch a guest never takes. A statement's
 #: plan is checked against every column its policies name, including those in
 #: a branch it never takes, so they are granted for the policy to be planned.
 GUEST_POLICY_READS: dict[str, tuple[str, ...]] = {
     "plugin_placements": ("install_id", "initiative_id"),
+    # A form response's read policy asks whether a join request names it.
+    "initiative_join_requests": ("response_id",),
 }
 
 _P = IN_POLICY

@@ -17,6 +17,7 @@ import { CalendarsView } from "@/pages/community/tools/calendars/CalendarsPage";
 import { ContactsView } from "@/pages/community/tools/contacts/ContactsPage";
 import { DashboardsView } from "@/pages/community/tools/dashboards/DashboardsPage";
 import { FilesView } from "@/pages/community/tools/files/FilesPage";
+import { FormsView } from "@/pages/community/tools/forms/FormsPage";
 import { PostsView } from "@/pages/community/tools/posts/PostsPage";
 import { ProjectsView } from "@/pages/community/tools/projects/ProjectsPage";
 import { ToolIndexPage } from "@/pages/community/tools/ToolIndexPage";
@@ -43,6 +44,7 @@ const TOOL_VIEWS: Record<Tool, ComponentType<ToolViewProps>> = {
   [Tool.post]: PostsView,
   [Tool.wiki]: WikisView,
   [Tool.contact]: ContactsView,
+  [Tool.form]: FormsView,
 };
 
 const TOOL_TABS: Array<[Tool, ComponentType<ToolViewProps>]> = TOOLS.map((tool) => [

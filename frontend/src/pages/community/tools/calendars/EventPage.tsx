@@ -14,17 +14,20 @@ import { isRepeating, occurrenceTarget } from "@/components/calendar/eventCalend
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useScopePrompt } from "@/components/recurrence/OccurrenceScopeDialog";
+import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
 import { SubscribeButton } from "@/components/tools/SubscribeButton";
 import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import {
+  eventSaves,
   useCalendarEvent,
   useDeleteCalendarEvent,
   useDuplicateCalendarEvent,
   useOccurrenceAction,
 } from "@/hooks/useCalendarEvents";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
+import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
 import { useRecordOpen } from "@/hooks/usePersonalItems";
@@ -125,6 +128,14 @@ export function EventPage() {
     event?.initiative_id != null ? sharedTarget(Tool.calendar, event.initiative_id) : null
   );
   const pluginActions = usePluginMenuActions("calendar_event", eventId ?? 0, event?.initiative_id);
+  const restore = useFieldRestore(eventSaves(occurrence), eventId ?? 0);
+  const history = useVersionHistoryMenu({
+    kind: ContentKind.calendar_event,
+    item: event ?? { id: eventId ?? 0 },
+    canEdit: canWrite,
+    initiativeId: event?.initiative_id ?? null,
+    save: restore,
+  });
 
   if (eventQuery.isLoading || layoutsQuery.isLoading) {
     return (
@@ -239,6 +250,7 @@ export function EventPage() {
                     {t("occurrence.detach")}
                   </DropdownMenuItem>
                 ) : null}
+                {history.item}
               </>
             ) : null}
             {canWrite && pluginActions.items.length > 0 ? <DropdownMenuSeparator /> : null}
@@ -289,6 +301,7 @@ export function EventPage() {
         }}
       />
       {pluginActions.dialog}
+      {history.sheet}
       <ConfirmDialog
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}

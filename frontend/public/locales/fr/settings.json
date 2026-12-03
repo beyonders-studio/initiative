@@ -176,6 +176,7 @@
     "signOutConfirm": "Déconnecter",
     "removeDevice": "Retirer l'appareil",
     "notSignedIn": "non connecté",
+    "phoneWidgets": "widgets sur l'écran d'accueil",
     "removeDeviceDialogTitle": "Retirer cet appareil ?",
     "removeDeviceDialogDescription": "<bold>{{deviceName}}</bold> est déconnecté et plus rien ne lui est envoyé. S'il est un jour reconnecté, les messages qu'il était seul à avoir y sont supprimés.",
     "removeDeviceConfirm": "Retirer l'appareil",
@@ -212,25 +213,22 @@
   "communityAI": {
     "title": "IA de la communauté",
     "adminOnly": "Seuls les administrateurs de la communauté peuvent gérer les connexions d'IA.",
-    "disabledDescription": "Les fonctionnalités d'IA sont désactivées pour la plateforme.",
-    "managedByPlatform": "Les connexions d'IA sont gérées au niveau de la plateforme.",
-    "managedByServer": "La personne qui gère ce serveur s'occupe de l'IA de cette communauté."
+    "notOffered": "La personne qui gère ce serveur n'a pas proposé d'IA à cette communauté.",
+    "platformLabel": "Utiliser l'IA de la plateforme",
+    "platformHelp": "Envoie les requêtes d'IA aux connexions configurées par la personne qui gère ce serveur.",
+    "platformHelpWithOwn": "Envoie les requêtes d'IA aux connexions du serveur tant qu'aucune connexion propre à la communauté ne peut répondre.",
+    "platformSaved": "Réglage d'IA enregistré",
+    "platformError": "Impossible d'enregistrer ce réglage d'IA"
   },
   "platformAI": {
     "title": "IA de la plateforme",
-    "description": "Choisissez comment l'IA est configurée sur l'ensemble de la plateforme. Comme pour la connexion, l'IA est gérée soit par la plateforme, soit par chaque communauté, jamais les deux.",
+    "description": "De l'aide de l'IA pour rédiger, résumer et rattraper le fil. Les réglages de gestion de chaque communauté indiquent si elle reçoit vos connexions et si elle peut configurer les siennes.",
     "platformOnly": "Seuls les propriétaires de la plateforme peuvent gérer les paramètres d'IA de la plateforme.",
-    "modeLabel": "Mode de configuration de l'IA",
-    "mode_disabled": "Désactivé",
-    "mode_disabled_description": "Les fonctionnalités d'IA sont désactivées pour tout le monde.",
-    "mode_platform": "Géré par la plateforme",
-    "mode_platform_description": "Vous définissez les connexions d'IA utilisées par chaque communauté.",
-    "mode_community": "Géré par la communauté",
-    "mode_community_description": "Chaque administrateur de communauté définit ses propres connexions d'IA.",
-    "saveMode": "Enregistrer",
-    "savingMode": "Enregistrement…",
-    "modeSaved": "Paramètres d'IA mis à jour",
-    "modeSaveError": "Impossible de mettre à jour les paramètres d'IA"
+    "toggleLabel": "Fonctions d'IA",
+    "toggleHelp": "Active les fonctions d'IA sur ce serveur. Désactivé, rien n'est envoyé à aucun fournisseur. Chaque connexion est conservée.",
+    "enabledToast": "Les fonctions d'IA sont activées.",
+    "disabledToast": "Les fonctions d'IA sont désactivées.",
+    "saveError": "Impossible de mettre à jour les paramètres d'IA"
   },
   "marketplaceRegistry": {
     "title": "Registre de plug-ins",
@@ -1422,13 +1420,15 @@
       "usersHelp": "Combien de personnes peuvent en faire partie. Laissez vide pour ne pas limiter.",
       "guestsHelp": "Combien d'invités elle peut avoir à la fois. À 0, aucun nouvel invité n'entre, et ceux déjà présents restent jusqu'à la fin de leur temps. Laissez vide pour ne pas limiter.",
       "storageHelp": "Combien elles peuvent stocker, en gigaoctets. Laissez vide pour ne pas limiter.",
-      "bannerLabel": "Bannière",
-      "bannerHelp": "Leur permet d'envoyer une image de bannière. Sans cela elles choisissent une couleur, et une bannière déjà envoyée reste affichée.",
+      "brandingLabel": "Image de marque",
+      "brandingHelp": "Leur permet d'envoyer une image de bannière et de définir des couleurs et polices de marque. Sans cela elles choisissent une couleur de bannière, et ce qui est déjà défini reste affiché.",
       "supportLabel": "Demandes d'aide",
       "supportHelp": "Permet à leurs membres d'envoyer une demande d'aide. Désactivé, le bouton Demander de l'aide ouvre la FAQ.",
       "supportNeedsIntake": "Aucune destination pour une demande d’aide pour l’instant. Reliez le flux de support à un projet dans Paramètres de la plateforme › Réception, et ceci pourra être activé.",
       "aiConnectionsLabel": "Ses propres connexions d'IA",
-      "aiConnectionsHelp": "Permet à la communauté de configurer ses propres fournisseurs d'IA. Désactivé, celles qu'elle a sont conservées et ne servent plus.",
+      "aiConnectionsHelp": "Permet à la communauté de configurer ses propres fournisseurs d'IA. Ils passent avant les vôtres. Désactivé, ceux qu'elle a sont conservés et ne servent plus.",
+      "platformAILabel": "IA de la plateforme",
+      "platformAIHelp": "Propose à cette communauté les connexions d'IA de Paramètres de la plateforme › Intégrations. Son superadministrateur peut les désactiver.",
       "pluginsLabel": "Ses propres plug-ins",
       "pluginsHelp": "Permet à la communauté d'installer et de configurer des plug-ins. Désactivé, ceux qu'elle a continuent de fonctionner tels quels.",
       "customRolesLabel": "Rôles personnalisés",
@@ -1459,7 +1459,10 @@
         "error": "Impossible d’enregistrer cette réponse."
       },
       "setInBilling": "La facturation fixe les limites et les fonctionnalités de cette communauté.",
-      "changeInBilling": "Modifier dans la facturation"
+      "changeInBilling": "Modifier dans la facturation",
+      "historyLabel": "Historique conservé (jours)",
+      "historyHelp": "Durée pendant laquelle cette communauté conserve l'historique des versions de chaque élément. Laissé vide, c'est la durée du serveur dans Paramètres de la plateforme › Communauté qui s'applique.",
+      "historyPlaceholder": "Durée du serveur"
     },
     "unlimited": "Sans limite",
     "restore": {
@@ -2040,7 +2043,14 @@
     "exportCooldownSavedNone": "Les communautés peuvent exporter sans attendre.",
     "noLimit": "Aucune limite",
     "noWait": "Aucune attente",
-    "exportCooldownTitle": "Délai entre deux exports"
+    "exportCooldownTitle": "Délai entre deux exports",
+    "history": {
+      "title": "Conservation de l'historique des éléments",
+      "description": "Durée de conservation de l'historique des versions de chaque élément, dans une communauté dont l'offre ne fixe pas de durée propre. Les modifications plus anciennes sont supprimées, sauf sur un élément que la plateforme retient.",
+      "label": "Conserver l'historique (jours)",
+      "saved_one": "L'historique des éléments est conservé {{count}} jour.",
+      "saved_other": "L'historique des éléments est conservé {{count}} jours."
+    }
   },
   "account": {
     "passwordTitle": "Mot de passe",
@@ -2236,8 +2246,8 @@
     "error": "Impossible d'enregistrer les paramètres de notification",
     "push": {
       "label": "Notifications sur téléphone et ordinateur",
-      "onHelp": "Les notifications atteignent les téléphones via Apple et Google, et l'application de bureau directement.",
-      "offHelp": "Ce serveur n'envoie rien à un téléphone ni à l'application de bureau, et ne conserve aucun enregistrement d'appareil."
+      "onHelp": "Les notifications arrivent sur les téléphones via Apple et Google, et directement dans l'app de bureau. Les widgets du téléphone montrent ce que chacun choisit sur son accueil.",
+      "offHelp": "Ce serveur n'envoie rien aux téléphones ni à l'app de bureau, ne garde aucun enregistrement d'appareil, et les widgets du téléphone n'affichent rien."
     },
     "email": {
       "label": "Notifications par e-mail",
@@ -2246,7 +2256,7 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Une notification qui quitte l'application indique le type d'événement — « Vous avez été mentionné dans un commentaire ». L'application montre le reste.",
+      "onHelp": "Une notification qui sort de l'app dit seulement ce qui s'est passé : « Vous avez été mentionné dans un commentaire ». L'app montre tout. Les widgets du téléphone n'affichent rien.",
       "offHelp": "Une notification qui quitte l'application indique de quoi il s'agit : qui a agi, et sur quoi."
     }
   },
@@ -2257,8 +2267,8 @@
     "error": "Impossible d'enregistrer ce paramètre",
     "push": {
       "label": "Notifications sur téléphone et ordinateur",
-      "onHelp": "Les notifications de cette communauté atteignent les téléphones et les applications de bureau des membres.",
-      "offHelp": "Rien de cette communauté n'est envoyé à un téléphone ni à l'application de bureau. Les membres gardent la cloche, et l'e-mail s'il est actif.",
+      "onHelp": "Les notifications de cette communauté arrivent sur les téléphones et les apps de bureau des membres, et son contenu apparaît dans les widgets de leur téléphone.",
+      "offHelp": "Rien de cette communauté n'est envoyé à un téléphone ni à l'app de bureau, ni affiché dans un widget du téléphone. Les membres gardent la cloche, et l'e-mail s'il est activé.",
       "platformHelp": "votre serveur n'envoie rien aux téléphones ni à l'application de bureau"
     },
     "email": {
@@ -2269,7 +2279,7 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Les notifications concernant cette communauté indiquent le type d'événement une fois sorties de l'application. Ici, les membres voient tout.",
+      "onHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
       "offHelp": "Les notifications concernant cette communauté indiquent de quoi il s'agit une fois sorties de l'application.",
       "platformHelp": "votre serveur masque les détails des notifications partout"
     },
@@ -2385,6 +2395,14 @@
       "community_contacts": {
         "label": "Contacts de la communauté",
         "description": "Ajouter et modifier les contacts propres à la communauté, et y déplacer les contacts d’une initiative."
+      },
+      "community_dashboards": {
+        "label": "Tableaux de bord de la communauté",
+        "description": "Ajouter et modifier les tableaux de bord propres à la communauté, qui comptent sur toutes ses initiatives."
+      },
+      "community_forms": {
+        "label": "Formulaires de la communauté",
+        "description": "Ajouter et modifier les formulaires propres à la communauté, et lire toutes leurs réponses."
       },
       "webhooks": {
         "label": "Webhooks",

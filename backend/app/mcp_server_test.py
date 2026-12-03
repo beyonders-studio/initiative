@@ -79,6 +79,8 @@ _SAFE_WRITES = {
     "update_wiki",
     "create_contact",
     "update_contact",
+    "create_form",
+    "update_form",
     # And what those tools hold: a project's tasks, a calendar's events, a
     # wiki's pages, and the comments on any of them.
     "create_task",
@@ -110,6 +112,13 @@ _SAFE_WRITES = {
 
 
 async def test_mcp_tools_are_curated():
+    """What riding in on a tag would have brought, and why each stays out.
+
+    Opening a tool's tag exposes every GET it carries, and a few of those are
+    not the working surface the rest are. ``comments``, ``search`` and
+    ``relationships`` are deliberately not READ_TAGs: the reads they keep are
+    named by path shape, and the rest fall through the default-deny catch-all.
+    """
     tools = await build_mcp_server(app).list_tools()
     names = [t.name.lower() for t in tools]
 
@@ -144,6 +153,9 @@ async def test_mcp_tools_are_curated():
         "list_communities",
         # Every tool a plug-in brings, and its rows, by kind.
         "plugin_tool",
+        # An item's history, and its body at one of its saves.
+        "history",
+        "version_body",
         *(tool.value for tool in Tool),
         *(tool.plural for tool in Tool),
     )
@@ -166,45 +178,8 @@ async def test_mcp_tools_are_curated():
     # manager's queue, not a working surface. Carved out explicitly.
     assert not [n for n in names if "join_request" in n]
 
-
-async def test_the_reads_are_the_working_surface_and_no_more():
-    """What riding in on a tag would have brought, and why each stays out.
-
-    Opening a tool's tag exposes every GET it carries, and a few of those are
-    not the working surface the rest are. ``comments``, ``search`` and
-    ``relationships`` are deliberately not READ_TAGs: the reads they keep are
-    named by path shape, and the rest fall through the default-deny catch-all.
-    """
-    names = {t.name.lower() for t in await build_mcp_server(app).list_tools()}
-
-    # Bytes rather than an answer: a file, one of its versions, a calendar
-    # file. None is something a tool result carries usefully.
-    assert not [n for n in names if "download" in n or "export" in n]
-    # People rather than work: who voted which way, who has read a notice.
-    assert not [n for n in names if "voter" in n or n.endswith("_reads")]
-    # The dashboard editor's own vocabulary, not anything a dashboard shows.
-    assert not [n for n in names if "widget_catalog" in n or "installed_listing" in n]
-    # What a dashboard's tiles currently say is the whole point of reading one.
-    assert any("load_dashboard_data" in n for n in names)
-    # A task is given a type by reading them.
-    assert "list_task_types" in names
-
-    # The two reads that pair with the comment write; not the guild-wide
-    # activity feed or the @-mention picker's search.
-    assert {"list_comments", "read_comment"} <= names
-    assert not {"recent_comments", "search_mentionables"} & names
-    # The general search; not what a text field offers before or while typing.
-    assert "search_community" in names
-    assert not {"recent_community", "suggest_community"} & names
-    # One thing's edges.
-    assert "list_relationships" in names
-
-
-async def test_mcp_write_tools_are_the_curated_safe_set():
-    # Lowercase consistently so a differently-cased operationId can't dodge the
+    # Names are lowercased so a differently-cased operationId can't dodge the
     # write-prefix check.
-    names = [t.name.lower() for t in await build_mcp_server(app).list_tools()]
-
     writes = {n for n in names if n.startswith(_WRITE_PREFIXES)}
     # Exactly the allow-list — no delete/archive/reset/reorder/duplicate/batch,
     # no AI generation, no grants, no property or tag mutation.
@@ -217,8 +192,46 @@ async def test_mcp_write_tools_are_the_curated_safe_set():
         assert f"create_{tool.value}" in writes, f"no MCP tool creates {tool.value}"
         assert f"update_{tool.value}" in writes, f"no MCP tool edits {tool.value}"
 
+    reads = set(names)
+    # Bytes rather than an answer: a file, one of its versions, a calendar
+    # file. None is something a tool result carries usefully.
+    assert not [n for n in reads if "download" in n or "export" in n]
+    # People rather than work: who voted which way, who has read a notice.
+    assert not [n for n in reads if "voter" in n or n.endswith("_reads")]
+    # The dashboard editor's own vocabulary, not anything a dashboard shows.
+    assert not [n for n in reads if "widget_catalog" in n or "installed_listing" in n]
+    # What a dashboard's tiles currently say is the whole point of reading one.
+    assert any("load_dashboard_data" in n for n in reads)
+    # A task is given a type by reading them.
+    assert "list_task_types" in reads
 
-def test_free_form_keys_are_read_off_the_response_schema():
+    # The two reads that pair with the comment write; not the guild-wide
+    # activity feed or the @-mention picker's search.
+    assert {"list_comments", "read_comment"} <= reads
+    assert not {"recent_comments", "search_mentionables"} & reads
+    # The general search; not what a text field offers before or while typing.
+    assert "search_community" in reads
+    assert not {"recent_community", "suggest_community"} & reads
+    # One thing's edges.
+    assert "list_relationships" in reads
+    # An item's history reads; not the AI summary of a body's changes, which
+    # rides on the same tag but is a POST.
+    assert {"read_history", "read_version_body", "read_cell_history"} <= reads
+    assert "summarize_changes" not in reads
+
+    # The caller's communities, where a session learns the ``community_id``
+    # every other tool takes; the router's other routes are one community's
+    # administration.
+    community_routes = [t.name for t in tools if "/communities" in t._route.path]
+    assert community_routes == ["list_communities"]
+
+
+async def test_the_trim_keeps_each_tool_s_free_form_fields_and_drops_the_rest():
+    """Free-form keys are read off the response schema. A document's body and
+    a dashboard's config are the thing's own, and reach the caller untouched; a
+    task has none, so all of it is trimmed. The text a client without
+    structured content reads says the same, serialized compactly, and text
+    that is not JSON passes through."""
     schema = {
         "type": "object",
         "properties": {
@@ -238,80 +251,31 @@ def test_free_form_keys_are_read_off_the_response_schema():
             "Owner": {"type": "object", "properties": {"name": {"type": "string"}}},
         },
     }
-
     assert _free_form_keys(schema) == {"content", "value"}
     assert _free_form_keys(None) == frozenset()
 
-
-async def test_the_server_records_each_tool_s_free_form_fields():
     server = build_mcp_server(app)
     (trim,) = [m for m in server.middleware if isinstance(m, TrimResultMiddleware)]
-
-    # A document's body and a dashboard's config are the thing's own, and
-    # reach the caller untouched.
     assert "content" in trim._free_form_keys["read_file"]
     assert "config" in trim._free_form_keys["read_dashboard"]
-    # A task has none, so all of it is trimmed.
     assert not trim._free_form_keys["read_task"] - {"value"}
 
-
-async def test_trim_middleware_trims_the_result_and_its_text():
     payload = {"guild": {"avatar_base64": "AAAA", "name": "g", "icon": None}}
-    result = ToolResult(structured_content=payload)
+    trimmed = ToolResult(structured_content=payload)
+    plain = ToolResult(content=[TextContent(type="text", text="plain not json")])
 
-    async def call_next(_context):
-        return result
+    async def call_next(context):
+        return trimmed if context.message.name == "read_guild" else plain
 
-    context = SimpleNamespace(message=SimpleNamespace(name="read_guild"))
-    out = await TrimResultMiddleware().on_call_tool(context, call_next)
+    def context(name: str) -> SimpleNamespace:
+        return SimpleNamespace(message=SimpleNamespace(name=name))
 
+    out = await TrimResultMiddleware().on_call_tool(context("read_guild"), call_next)
     assert out.structured_content == {"guild": {"name": "g"}}
-    # The text a client without structured content reads says the same, and
-    # is serialized compactly.
     assert out.content[0].text == '{"guild":{"name":"g"}}'
 
-
-async def test_trim_middleware_passes_through_non_json_text():
-    result = ToolResult(content=[TextContent(type="text", text="plain not json")])
-
-    async def call_next(_context):
-        return result
-
-    context = SimpleNamespace(message=SimpleNamespace(name="read_file"))
-    out = await TrimResultMiddleware().on_call_tool(context, call_next)
-
+    out = await TrimResultMiddleware().on_call_tool(context("read_file"), call_next)
     assert out.content[0].text == "plain not json"
-
-
-async def test_list_tools_expose_conditions_and_sorting_as_json_strings():
-    # main._inject_query_schemas retypes these to arrays for the REST/Orval
-    # surface; the MCP tool must present them as JSON strings instead, or the
-    # request builder serializes an array via Python str() (single-quoted) and
-    # the backend's json.loads rejects it. Assert every tool that has them uses
-    # a string schema.
-    tools = await build_mcp_server(app).list_tools()
-    seen = 0
-    for tool in tools:
-        props = (tool.parameters or {}).get("properties", {})
-        for name in ("conditions", "sorting"):
-            schema = props.get(name)
-            if schema is not None:
-                seen += 1
-                assert schema.get("type") == "string", (
-                    f"{tool.name}.{name} should be a JSON string, got {schema}"
-                )
-    assert seen, "expected at least one tool exposing conditions/sorting"
-
-
-async def test_tools_publish_no_output_schema():
-    """The response schema is for validating a result, not for a model to read.
-
-    It was four fifths of ``tools/list``, and against it a trimmed result
-    would fail validation for the keys it leaves out.
-    """
-    tools = await build_mcp_server(app).list_tools()
-
-    assert [t.name for t in tools if t.output_schema is not None] == []
 
 
 def _schema_titles(schema, path="$"):
@@ -333,17 +297,29 @@ def _schema_titles(schema, path="$"):
 
 
 async def test_tool_inputs_carry_only_what_a_caller_supplies():
+    """No session cookie (a caller authenticates with its key), no titles that
+    only restate a field's name, no definitions nothing points at, and no
+    output schema: that is for validating a result, not for a model to read;
+    it was four fifths of ``tools/list``, and against it a trimmed result
+    would fail validation for the keys it leaves out.
+
+    ``main._inject_query_schemas`` retypes ``conditions`` and ``sorting`` to
+    arrays for the REST/Orval surface; the MCP tool must present them as JSON
+    strings instead, or the request builder serializes an array via Python
+    str() (single-quoted) and the backend's json.loads rejects it. Each names
+    the fields it takes, from the field registry, so a model doesn't guess at
+    columns. A page is sized for a model."""
     tools = await build_mcp_server(app).list_tools()
 
+    assert [t.name for t in tools if t.output_schema is not None] == []
+
+    strings = 0
     for tool in tools:
         params = tool.parameters or {}
         props = params.get("properties", {})
-        # The browser's session cookie: a caller authenticates with its key.
         assert "session_token" not in props, tool.name
         assert "session_token" not in params.get("required", []), tool.name
-        # Titles that only restate a field's name.
         assert _schema_titles(params) == [], tool.name
-        # Definitions nothing points at any more.
         body = json.dumps({k: v for k, v in params.items() if k != "$defs"})
         defs = params.get("$defs", {})
         for name in defs:
@@ -351,43 +327,84 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
                 f'"#/$defs/{name}"' in json.dumps(d) for d in defs.values()
             )
             assert reached, f"{tool.name} keeps unused $defs/{name}"
+        for name in ("conditions", "sorting"):
+            schema = props.get(name)
+            if schema is not None:
+                strings += 1
+                assert schema.get("type") == "string", (
+                    f"{tool.name}.{name} should be a JSON string, got {schema}"
+                )
+    assert strings, "expected at least one tool exposing conditions/sorting"
 
     # A *property* called ``title`` is not an annotation, and stays.
-    (create_task,) = [t for t in tools if t.name == "create_task"]
+    by_name = {t.name: t for t in tools}
+    create_task = by_name["create_task"]
     assert "title" in create_task.parameters["properties"]
     assert "title" in create_task.parameters["required"]
 
+    for tool in Tool:
+        listed = by_name[f"list_{tool.plural}"]
+        props = listed.parameters["properties"]
+        for name in (
+            "initiative_id",
+            "search",
+            "tag_ids",
+            "property_filters",
+            "conditions",
+        ):
+            assert name in props, f"{listed.name} has no {name}"
 
-async def test_the_community_list_is_exposed_and_nothing_else_of_its_router():
-    """Where a session learns the ``community_id`` every other tool takes. The
-    router's other routes are one community's administration."""
-    tools = await build_mcp_server(app).list_tools()
-    community_routes = [t.name for t in tools if "/communities" in t._route.path]
+    filtered = {
+        t.name: t.parameters["properties"]["conditions"]["description"]
+        for t in tools
+        if "conditions" in t.parameters.get("properties", {})
+    }
+    # A new list that takes conditions is told which dataset they filter.
+    assert set(filtered) == set(_FILTER_DATASETS)
+    for name, text in filtered.items():
+        if _FILTER_DATASETS[name] != "tasks":
+            # A tool's own list names the columns it returns, and no other.
+            assert "updated_at" in text and "tag_ids" not in text, name
+            continue
+        for field in ("project_id", "status_category", "assignee_ids", "due_date"):
+            assert field in text, f"{name} conditions do not name {field}"
+        # The task lists have no initiative argument, so it is a condition.
+        assert "initiative_ids" in text, name
+    assert "end_date" in filtered["list_projects"]
 
-    assert community_routes == ["list_communities"]
+    sorted_lists = {
+        t.name: t.parameters["properties"]["sorting"]["description"]
+        for t in tools
+        if "sorting" in t.parameters.get("properties", {})
+    }
+    assert sorted_lists
+    for name, text in sorted_lists.items():
+        # What the board and table sort by, including the fields declared only
+        # to be sorted on.
+        for field in ("due_date", "priority", "date_group", "status_position"):
+            assert field in text, f"{name} sorting does not name {field}"
+        # And not the lifecycle columns no client offers.
+        assert "deleted_at" not in text and "hold_id" not in text, name
+
+    paged = [t for t in tools if "page_size" in t.parameters.get("properties", {})]
+    assert paged
+    for tool in paged:
+        schema = tool.parameters["properties"]["page_size"]
+        assert 1 <= schema["default"] <= _MCP_PAGE_SIZE, tool.name
+        assert schema["maximum"] <= _MCP_MAX_PAGE_SIZE, tool.name
+        assert schema["minimum"] == 1, tool.name
 
 
 async def test_every_tool_is_described_for_the_model_calling_it():
     """A tool says what it answers, not only its name — which was all a tool
-    search had to go on for a third of them."""
-    names = {t.name for t in await build_mcp_server(app).list_tools()}
+    search had to go on for a third of them — in plain text, with no Sphinx
+    markup or class essays."""
+    tools = await build_mcp_server(app).list_tools()
+    names = {t.name for t in tools}
 
     assert names - described_names() == set(), "tools with no MCP description"
     # And nothing here describes a tool that is not exposed.
     assert set(TOOL_DESCRIPTIONS) - names == set(), "descriptions for no tool"
-
-
-async def test_the_templated_list_descriptions_name_real_arguments():
-    tools = {t.name: t for t in await build_mcp_server(app).list_tools()}
-    for tool in Tool:
-        listed = tools[f"list_{tool.plural}"]
-        props = listed.parameters["properties"]
-        for name in ("initiative_id", "search", "tag_ids", "property_filters"):
-            assert name in props, f"{listed.name} has no {name}"
-
-
-async def test_descriptions_carry_no_sphinx_markup_or_class_essays():
-    tools = await build_mcp_server(app).list_tools()
 
     for tool in tools:
         texts = [tool.description or ""] + [
@@ -418,55 +435,6 @@ def _subschemas_of(schema):
                     yield from _subschemas_of(item)
 
 
-async def test_every_filtered_list_names_its_fields():
-    """``conditions`` names the fields its list filters on, from the field
-    registry, so a model doesn't guess at columns."""
-    tools = await build_mcp_server(app).list_tools()
-    filtered = {
-        t.name: t.parameters["properties"]["conditions"]["description"]
-        for t in tools
-        if "conditions" in t.parameters.get("properties", {})
-    }
-
-    # A new list that takes conditions is told which dataset they filter.
-    assert set(filtered) == set(_FILTER_DATASETS)
-    for name, text in filtered.items():
-        for field in ("project_id", "status_category", "assignee_ids", "due_date"):
-            assert field in text, f"{name} conditions do not name {field}"
-        # The task lists have no initiative argument, so it is a condition.
-        assert "initiative_ids" in text, name
-
-
-async def test_every_sorted_list_names_its_sorts():
-    tools = await build_mcp_server(app).list_tools()
-    sorted_lists = {
-        t.name: t.parameters["properties"]["sorting"]["description"]
-        for t in tools
-        if "sorting" in t.parameters.get("properties", {})
-    }
-
-    assert sorted_lists
-    for name, text in sorted_lists.items():
-        # What the board and table sort by, including the fields declared only
-        # to be sorted on.
-        for field in ("due_date", "priority", "date_group", "status_position"):
-            assert field in text, f"{name} sorting does not name {field}"
-        # And not the lifecycle columns no client offers.
-        assert "deleted_at" not in text and "hold_id" not in text, name
-
-
-async def test_a_page_is_sized_for_a_model():
-    tools = await build_mcp_server(app).list_tools()
-    paged = [t for t in tools if "page_size" in t.parameters.get("properties", {})]
-
-    assert paged
-    for tool in paged:
-        schema = tool.parameters["properties"]["page_size"]
-        assert 1 <= schema["default"] <= _MCP_PAGE_SIZE, tool.name
-        assert schema["maximum"] <= _MCP_MAX_PAGE_SIZE, tool.name
-        assert schema["minimum"] == 1, tool.name
-
-
 def _call(name: str, arguments: dict | None):
     return SimpleNamespace(
         message=CallToolRequestParams(name=name, arguments=arguments),
@@ -485,16 +453,18 @@ async def _arguments_after(middleware, name: str, arguments: dict | None) -> dic
     return seen
 
 
-async def test_my_tasks_left_unfiltered_are_the_open_ones():
+async def test_a_call_gets_the_defaults_it_left_out():
+    """My tasks left unfiltered are the open ones; asked for, every task comes
+    back, and a filter of the caller's own wins. A page size is held to its
+    bounds. End to end through the built server, the request a call makes
+    carries the MCP defaults it left out."""
     middleware = ArgumentDefaultsMiddleware(
-        {"list_my_tasks": {"conditions": _OPEN_TASKS}}, {}
+        {"list_my_tasks": {"conditions": _OPEN_TASKS}}, {"list_files": (20, 50)}
     )
 
     unfiltered = await _arguments_after(middleware, "list_my_tasks", {})
     open_categories = json.loads(unfiltered["conditions"])[0]["value"]
     assert set(open_categories) == {"backlog", "todo", "in_progress"}
-
-    # Asked for, every task comes back, and a filter of the caller's own wins.
     everything = await _arguments_after(
         middleware, "list_my_tasks", {"conditions": "[]"}
     )
@@ -502,26 +472,16 @@ async def test_my_tasks_left_unfiltered_are_the_open_ones():
     # Other tools are left alone.
     assert await _arguments_after(middleware, "list_tasks", None) == {}
 
+    for given, page_size in (
+        ({}, 20),
+        # Zero means "everything" to the route; here it means the default page.
+        ({"page_size": 0}, 20),
+        ({"page_size": 500}, 50),
+        ({"page_size": 7}, 7),
+    ):
+        after = await _arguments_after(middleware, "list_files", given)
+        assert after["page_size"] == page_size, given
 
-async def test_a_page_size_is_held_to_its_bounds():
-    middleware = ArgumentDefaultsMiddleware({}, {"list_files": (20, 50)})
-
-    assert (await _arguments_after(middleware, "list_files", {}))["page_size"] == 20
-    # Zero means "everything" to the route; here it means the default page.
-    assert (await _arguments_after(middleware, "list_files", {"page_size": 0}))[
-        "page_size"
-    ] == 20
-    assert (await _arguments_after(middleware, "list_files", {"page_size": 500}))[
-        "page_size"
-    ] == 50
-    assert (await _arguments_after(middleware, "list_files", {"page_size": 7}))[
-        "page_size"
-    ] == 7
-
-
-async def test_the_server_sends_the_defaults_to_the_route():
-    """End to end through the built server: the request a call makes carries
-    the MCP defaults it left out."""
     server = build_mcp_server(app)
     requests: list[httpx.Request] = []
 

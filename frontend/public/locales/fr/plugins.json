@@ -1,5 +1,8 @@
 {
   "title": "Plug-ins",
+  "help": {
+    "open": "Aide pour {{name}}"
+  },
   "add": "Ajouter un plug-in",
   "none": "Aucun plug-in pour l'instant.",
   "error": "Un problème est survenu avec ce plug-in.",
@@ -107,7 +110,7 @@
     "memberSet": "Une administratrice ou un administrateur de la communauté l'a configuré.",
     "memberNotSet": "Une administratrice ou un administrateur de la communauté doit encore le configurer.",
     "platformExplainer": "L'opérateur de ce serveur a connecté ceci pour toutes les communautés, c'est donc prêt à l'emploi ici. Lui seul peut le modifier ou le déconnecter.",
-    "communityFlowExplainer": "Celle-ci s'accorde chez le fournisseur plutôt qu'en la saisissant. Se connecter ouvre sa page d'installation, où vous choisissez le compte et ce que ce plug-in peut voir.",
+    "communityFlowExplainer": "Celle-ci s'accorde chez le fournisseur plutôt qu'en la saisissant. Se connecter vous y identifie pour connecter un compte que vous contrôlez. Si aucun n'a encore l'app, sa page d'installation s'ouvre pour en configurer un.",
     "personalExplainer": "Celle-ci vous identifie en tant que vous, donc chaque membre connecte son propre compte. Personne d'autre ne voit le vôtre.",
     "connect": "Connecter",
     "reconnect": "Reconnecter",
@@ -116,6 +119,9 @@
     "connectOpened": "Terminez la connexion dans l'onglet qui vient de s'ouvrir.",
     "connectUnavailable": "Ce plug-in n'est pas encore configuré sur ce serveur : il n'y a nulle part où se connecter.",
     "connectedAs": "Connecté en tant que {{account}}",
+    "accessHint": "Autorisations à accorder",
+    "copyScopes": "Tout copier",
+    "scopesCopied": "Autorisations copiées.",
     "blocked": "L'administration de la communauté vous a interdit cette connexion.",
     "status": {
       "pending": "En attente de finalisation",
@@ -252,6 +258,14 @@
       "title": "Terminez dans l'application",
       "body": "Cette connexion a été commencée dans l'application Initiative : seule l'application peut la terminer. Reconnectez depuis l'application."
     },
+    "choose": {
+      "title": "Choisissez un compte",
+      "body": "Vous pouvez connecter plus d'un compte ici. Choisissez celui que cette connexion doit utiliser."
+    },
+    "install": {
+      "title": "Installez-la d'abord",
+      "body": "Aucun de vos comptes n'a encore l'app. Installez-la sur la page de l'autre service pour terminer la connexion."
+    },
     "closeTab": "Vous pouvez fermer cet onglet."
   },
   "scopes": {
@@ -301,6 +315,10 @@
       "contacts": {
         "read": "Lire les contacts",
         "write": "Lire et modifier les contacts"
+      },
+      "forms": {
+        "read": "Lire les formulaires et leurs réponses",
+        "write": "Lire et modifier les formulaires et leurs réponses"
       },
       "comments": {
         "read": "Lire les commentaires",
@@ -363,7 +381,7 @@
     "installsLoadError": "Les outils de cette communauté n'ont pas pu être chargés.",
     "empty": "Rien ici pour l'instant.",
     "emptyBody": "Ajoutez le premier pour commencer.",
-    "createFirst": "Ajouter le premier",
+    "createFirst": "Créer : {{name}}",
     "noMatches": "Rien ici ne correspond à vos filtres.",
     "notFound": "Ce n'est pas ici",
     "notFoundBody": "Il a peut-être été supprimé, ou l'outil auquel il appartient n'est pas installé dans cette communauté.",
@@ -393,10 +411,27 @@
       "lists": {
         "grid": "Chacun en carte, en rangées régulières.",
         "masonry": "Chacun en carte, chacune aussi haute qu'elle l'est.",
-        "table": "Chacun en ligne, ses champs en colonnes."
+        "table": "Chacun en ligne, ses champs en colonnes.",
+        "rows": "Chacun comme une carte, l’un sous l’autre."
       }
     },
-    "accessSettings": "Paramètres d'accès"
+    "accessSettings": "Paramètres d'accès",
+    "item": {
+      "add": "Ajouter {{name}}",
+      "edit": "Modifier {{name}}",
+      "remove": "Retirer {{name}}",
+      "removeConfirm": "{{name}} part à la corbeille, avec tout ce qu’il contient.",
+      "more": "Plus d’actions",
+      "dragToReorder": "Faire glisser pour réordonner",
+      "fullScreen": "Ouvrir en plein écran"
+    },
+    "page": {
+      "sort": "Trier",
+      "dragOrder": "Ordre personnalisé",
+      "showAs": "Afficher en {{view}}",
+      "emptyTitle": "Rien dans {{name}} pour l’instant",
+      "emptyBody": "Ajoutez le premier pour commencer."
+    }
   },
   "filters": {
     "searchLabel": "Nom ou texte",

@@ -613,8 +613,9 @@ const shapeSpec = (shipped: Record<Region, LayoutNode[]>) =>
     kind: "task",
     shipped,
     fieldParts: ["field", "status", "dates", "properties"],
-    // Its dates are filled in as one: either of them fills them.
-    requiredParts: ["dates"],
+    // Its dates are filled in as one: either of them fills them. A form is
+    // answered about the task.
+    requiredParts: ["dates", "form"],
     // Every shape has every part and field the plain one does, to place.
     knows: PLAIN,
   });

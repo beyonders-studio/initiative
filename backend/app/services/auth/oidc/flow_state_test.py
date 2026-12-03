@@ -13,8 +13,6 @@ import hashlib
 import json
 import time
 
-import pytest
-
 from app.core.config import settings
 from app.core.encryption import (
     SALT_OIDC_CLIENT_SECRET,
@@ -28,10 +26,10 @@ from app.services.auth.oidc.flow_state import (
     decode_flow_state,
 )
 
-# --- round-trip ---------------------------------------------------------------
 
-
-def test_round_trip():
+def test_a_flow_state_round_trips_without_showing_its_secrets():
+    """The verifier, nonce and device name do not appear in the state string;
+    the device name is capped when made and when read."""
     state, payload = create_flow_state(
         mobile=True, device_name="Léa's Pixel 9", app_challenge="c" * 43
     )
@@ -40,6 +38,9 @@ def test_round_trip():
     assert decoded.mobile is True
     assert decoded.device_name == "Léa's Pixel 9"
     assert decoded.app_challenge == "c" * 43
+    assert payload.code_verifier not in state
+    assert payload.nonce not in state
+    assert "Pixel" not in state
 
     # The defaults, and a fresh verifier and nonce for each flow.
     other_state, other = create_flow_state()
@@ -54,24 +55,21 @@ def test_round_trip():
     assert other.code_verifier != payload.code_verifier
     assert other.nonce != payload.nonce
 
-
-# --- confidentiality ----------------------------------------------------------
-
-
-def test_secrets_not_readable_from_state_token():
-    """The whole point of encrypting: the verifier and nonce must not appear in
-    the state string that transits the browser."""
-    state, payload = create_flow_state(device_name="pixel")
-    assert payload.code_verifier not in state
-    assert payload.nonce not in state
-    assert "pixel" not in state
+    state, payload = create_flow_state(device_name="x" * 500)
+    assert len(payload.device_name) == 64
+    assert len(decode_flow_state(state).device_name) == 64
+    token = encrypt_field(
+        json.dumps({"code_verifier": "v" * 43, "nonce": "n", "device_name": "y" * 500}),
+        SALT_OIDC_FLOW_STATE,
+    )
+    assert len(decode_flow_state(token).device_name) == 64
 
 
-# --- PKCE correctness -----------------------------------------------------------
-
-
-def test_code_challenge_is_rfc7636_s256():
+def test_the_verifier_and_challenge_follow_rfc7636():
     _, payload = create_flow_state()
+    assert 43 <= len(payload.code_verifier) <= 128
+    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    assert set(payload.code_verifier) <= allowed
     expected = (
         base64.urlsafe_b64encode(
             hashlib.sha256(payload.code_verifier.encode("ascii")).digest()
@@ -83,46 +81,30 @@ def test_code_challenge_is_rfc7636_s256():
     assert "=" not in payload.code_challenge  # unpadded per the RFC
 
 
-def test_verifier_meets_rfc7636_requirements():
-    _, payload = create_flow_state()
-    assert 43 <= len(payload.code_verifier) <= 128
-    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-    assert set(payload.code_verifier) <= allowed
-
-
-# --- rejection paths ------------------------------------------------------------
-
-
-def test_tampered_state_rejected():
+def test_a_token_that_is_not_a_live_flow_state_minted_here_is_rejected():
+    """decode_flow_state raises FlowStateError for each."""
     state, _ = create_flow_state()
     i = len(state) // 2
-    tampered = state[:i] + ("A" if state[i] != "A" else "B") + state[i + 1 :]
-    with pytest.raises(FlowStateError):
-        decode_flow_state(tampered)
-
-
-def test_expired_state_rejected():
-    payload = json.dumps(
+    fernet = _get_fernet(SALT_OIDC_FLOW_STATE, settings.SECRET_KEY)
+    old = json.dumps(
         {"code_verifier": "v" * 43, "nonce": "n", "mobile": False, "device_name": ""}
     )
-    fernet = _get_fernet(SALT_OIDC_FLOW_STATE, settings.SECRET_KEY)
-    old = fernet.encrypt_at_time(
-        payload.encode(), current_time=int(time.time()) - 3600
-    ).decode()
-    with pytest.raises(FlowStateError):
-        decode_flow_state(old, max_age_seconds=600)
-
-
-@pytest.mark.parametrize("state", ["", "garbage", "gAAAAA..not-a-token"])
-def test_missing_or_garbage_state_rejected(state):
-    with pytest.raises(FlowStateError):
-        decode_flow_state(state)
-
-
-@pytest.mark.parametrize(
-    ("case", "payload", "salt", "secret_key"),
-    [
-        # Minted somewhere else: right library, wrong purpose or wrong key.
+    tokens = [
+        ("altered", state[:i] + ("A" if state[i] != "A" else "B") + state[i + 1 :]),
+        (
+            "expired",
+            fernet.encrypt_at_time(
+                old.encode(), current_time=int(time.time()) - 3600
+            ).decode(),
+        ),
+        ("empty", ""),
+        ("garbage", "garbage"),
+        ("not a token", "gAAAAA..not-a-token"),
+        # Plaintext that is not UTF-8.
+        ("not utf-8", fernet.encrypt(b"\xff\xfe\xfa garbage bytes").decode()),
+    ]
+    for case, payload, salt, secret_key in (
+        # Encrypted with another salt or another secret key.
         (
             "another salt",
             '{"code_verifier":"v","nonce":"n"}',
@@ -138,9 +120,7 @@ def test_missing_or_garbage_state_rejected(state):
         # Decryptable, but not flow state.
         ("not json", "not json", SALT_OIDC_FLOW_STATE, None),
         ("no verifier", '{"nonce":"n"}', SALT_OIDC_FLOW_STATE, None),
-        # Present but unusable: a flow state always carries non-empty string
-        # secrets, so these are a rejected login rather than a caller error
-        # surfacing further downstream.
+        # code_verifier and nonce must be non-empty strings.
         (
             "empty verifier",
             '{"code_verifier":"","nonce":"n"}',
@@ -160,40 +140,14 @@ def test_missing_or_garbage_state_rejected(state):
             SALT_OIDC_FLOW_STATE,
             None,
         ),
-    ],
-    ids=lambda v: v if isinstance(v, str) and " " in v or v is None else "",
-)
-def test_a_token_that_is_not_this_flow_state_is_rejected(
-    case, payload, salt, secret_key
-):
-    """Everything that is not a live flow state minted here — wrong salt, wrong
-    key, wrong payload — comes back as ``FlowStateError``."""
-    token = encrypt_field(payload, salt, secret_key=secret_key)
-    with pytest.raises(FlowStateError):
-        decode_flow_state(token)
+    ):
+        tokens.append((case, encrypt_field(payload, salt, secret_key=secret_key)))
 
-
-def test_valid_token_with_non_utf8_plaintext_rejected():
-    """A same-key token whose plaintext isn't UTF-8 must still surface as
-    FlowStateError — the function's whole contract — not UnicodeDecodeError."""
-    fernet = _get_fernet(SALT_OIDC_FLOW_STATE, settings.SECRET_KEY)
-    token = fernet.encrypt(b"\xff\xfe\xfa garbage bytes").decode()
-    with pytest.raises(FlowStateError):
-        decode_flow_state(token)
-
-
-# --- device_name cap ------------------------------------------------------------
-
-
-def test_device_name_is_capped_on_create_and_on_decode():
-    """Even a hand-minted token with an oversized device_name is capped at the
-    decode boundary."""
-    state, payload = create_flow_state(device_name="x" * 500)
-    assert len(payload.device_name) == 64
-    assert len(decode_flow_state(state).device_name) == 64
-
-    token = encrypt_field(
-        json.dumps({"code_verifier": "v" * 43, "nonce": "n", "device_name": "y" * 500}),
-        SALT_OIDC_FLOW_STATE,
-    )
-    assert len(decode_flow_state(token).device_name) == 64
+    accepted = []
+    for case, token in tokens:
+        try:
+            decode_flow_state(token, max_age_seconds=600)
+        except FlowStateError:
+            continue
+        accepted.append(case)
+    assert not accepted, accepted

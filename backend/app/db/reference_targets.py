@@ -22,7 +22,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
 
-from sqlalchemy import Select, Table, case, func, literal, null, select, text
+from sqlalchemy import (
+    Select,
+    Table,
+    Text,
+    case,
+    func,
+    literal,
+    literal_column,
+    null,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import array as pg_array
 
 from app.core import usernames
@@ -76,9 +87,14 @@ def referenceable_types() -> tuple[SearchEntityType, ...]:
 
 
 def title_column(entity_type: str, *, tools: ToolSet):
-    """The column holding what a row of this kind is called."""
+    """What a row of this kind is called: its title column, or what its kind
+    reads its title from where that is not a column of its own (a response,
+    by its form's name)."""
     table = _table_for(entity_type, tools)
-    return tools.tables[table].c[search_sources(tools)[table].title]
+    source = search_sources(tools)[table]
+    if source.title_sql is not None:
+        return literal_column(source.title_sql(table), Text)
+    return tools.tables[table].c[source.title]
 
 
 def id_column(entity_type: str, *, tools: ToolSet):
@@ -384,9 +400,16 @@ class Resolved:
 
 
 async def resolve_many(
-    session, entity_type: str, ids: Sequence[int], *, user_id: int | None
+    session,
+    entity_type: str,
+    ids: Sequence[int],
+    *,
+    user_id: int | None,
+    near: tuple[str, int] | None = None,
 ) -> dict[int, Resolved]:
-    """The rows of one kind this reader may open, keyed by id.
+    """The rows of one kind this reader may open, keyed by id. ``near`` is
+    the thing they are listed from, which a kind whose "still outstanding"
+    depends on what waits on it (a form) reads.
 
     One query for the lot. The initiative comes from the same
     ``paths_for`` entry that renders the kind's RLS, so a surface asking
@@ -441,7 +464,9 @@ async def resolve_many(
         table_name, table
     )
     tool, joined, tool_id, tool_title = _container(table_name, table, tools)
-    is_open = open_expr(table)
+    is_open = open_expr(
+        table, None if near is None else (literal(near[0]), literal(near[1]))
+    )
 
     stmt = select(
         table.c["id"],

@@ -11,7 +11,10 @@
   installed waits for it;
 * a statement without the statement header, the issuer's ``iss`` or every
   claim with its type is refused (``INVALID_STATEMENT``), and each statement
-  in a batch is answered on its own.
+  in a batch is answered on its own;
+* a statement is taken only when its ``sub`` is the listing's plug-in's name
+  for the community: another name, or none, is refused
+  (``STATEMENT_SUBJECT_MISMATCH``) and nothing is stored.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from app.db import post_commit
 from app.models.platform.plugin_entitlement import PluginEntitlement
 from app.services import sweep_timers
 from app.services.marketplace import plugin_entitlements, tuf_registry
+from app.services.marketplace.plugin_refs import ensure_plugin_guild_refs
 from app.services.tenant import plugin_connection_flows as flows
 from app.testing import (
     billing_boundary,
@@ -45,6 +49,10 @@ from app.testing import (
 
 PAID_UID = "PAYDAPP0000001"
 PAID_ID = "tests.paid"
+OTHER_UID = "PAYDAPP0000002"
+OTHER_ID = "tests.other-paid"
+UNSPOKEN_UID = "PAYDAPP0000003"
+UNSPOKEN_ID = "tests.unspoken"
 
 
 @pytest.fixture(autouse=True)
@@ -101,26 +109,31 @@ async def _drained() -> None:
     await sweep_timers.process_due_timers(outward=True)
 
 
-async def _jws(guild_id: int, **changes) -> str:
-    """A statement for ``guild_id`` and the paid listing, ``changes`` applied."""
+async def _jws(guild_id: int, *, named: bool = True, **changes) -> str:
+    """A statement for ``guild_id`` and the paid listing, ``changes`` applied,
+    naming the community as the paid plug-in does unless ``named`` is false."""
     claims = {
         "community_ref": await billing_guild_ref(guild_id),
         "listing_uid": PAID_UID,
+        **({"sub": await _named(guild_id)} if named else {}),
         **changes,
     }
     return entitlement_statement(**claims)
 
 
-async def _statement(guild_id: int, *, version: int, values: dict, **changes):
+async def _statement(
+    guild_id: int, *, version: int, values: dict, named: bool = True, **changes
+):
     return {
-        "statement": await _jws(guild_id, version=version, values=values, **changes)
+        "statement": await _jws(
+            guild_id, version=version, values=values, named=named, **changes
+        )
     }
 
 
 async def _install(session: AsyncSession, guild, user):
-    await create_plugin_service_registration(
-        session, public_id=PAID_ID, listing_uid=PAID_UID
-    )
+    """The paid plug-in installed in ``guild``; its registration is
+    :func:`_paid_listing`'s."""
     return await create_guild_plugin(
         session,
         guild,
@@ -130,20 +143,42 @@ async def _install(session: AsyncSession, guild, user):
     )
 
 
-async def _held(session: AsyncSession, guild_id: int) -> PluginEntitlement | None:
+async def _held(
+    session: AsyncSession, guild_id: int, listing_uid: str = PAID_UID
+) -> PluginEntitlement | None:
     session.expunge_all()
     return (
         await session.exec(
             select(PluginEntitlement).where(
                 PluginEntitlement.guild_id == guild_id,
-                PluginEntitlement.listing_uid == PAID_UID,
+                PluginEntitlement.listing_uid == listing_uid,
             )
         )
     ).first()
 
 
-async def test_a_listing_without_terms_takes_no_statement(
-    client: AsyncClient, session: AsyncSession, shipped_root
+async def _paid_listing(
+    session: AsyncSession, uid: str = PAID_UID, public_id: str = PAID_ID
+) -> None:
+    """A listing with terms, and the registration speaking for it."""
+    await create_listing_with_terms(
+        session, uid=uid, public_id=public_id, access="entitled"
+    )
+    await create_plugin_service_registration(
+        session, public_id=public_id, listing_uid=uid
+    )
+
+
+async def _named(guild_id: int, public_id: str = PAID_ID) -> str:
+    """The plug-in's name for the community, as ``plugin-refs/read`` gives it."""
+    named = await ensure_plugin_guild_refs(
+        [(guild_id, public_id)], require_install=False
+    )
+    return named[(guild_id, public_id)]
+
+
+async def test_only_terms_under_the_shipped_root_take_a_statement(
+    client: AsyncClient, session: AsyncSession, shipped_root, monkeypatch
 ):
     guild = await create_guild(session)
     await create_marketplace_listing(
@@ -165,76 +200,64 @@ async def test_a_listing_without_terms_takes_no_statement(
     }
     assert await _held(session, guild.id) is None
 
-
-async def test_terms_under_another_root_take_no_statement(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
+    # Terms under another root are no terms.
     monkeypatch.setattr(tuf_registry, "configured_root_is_builtin", lambda: False)
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-
+    await _paid_listing(session, uid=OTHER_UID, public_id=OTHER_ID)
     response = await _send(
-        client, await _statement(guild.id, version=1, values={"active": True})
+        client,
+        await _statement(
+            guild.id,
+            version=1,
+            values={"active": True},
+            listing_uid=OTHER_UID,
+            sub=await _named(guild.id, OTHER_ID),
+        ),
     )
 
     assert response.json()["error"] == BillingMessages.LISTING_HAS_NO_TERMS
-    assert await _held(session, guild.id) is None
+    assert await _held(session, guild.id, OTHER_UID) is None
 
 
-async def test_versions_only_move_forward(
-    client: AsyncClient, session: AsyncSession, shipped_root, hooks
-):
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-
-    first = await _send(
-        client, await _statement(guild.id, version=2, values={"plan": "pro"})
-    )
-    assert first.status_code == 200, first.text
-    assert first.json() == {"listing_uid": PAID_UID, "version": 2}
-
-    older = await _send(
-        client, await _statement(guild.id, version=1, values={"plan": "basic"})
-    )
-    same = await _send(
-        client, await _statement(guild.id, version=2, values={"plan": "basic"})
-    )
-    for response in (older, same):
-        assert response.status_code == 200
-        assert response.json() == {"listing_uid": PAID_UID, "version": 2}
-    held = await _held(session, guild.id)
-    assert held is not None and (held.version, held.values) == (2, {"plan": "pro"})
-
-    newer = await _send(
-        client, await _statement(guild.id, version=3, values={"plan": "team"})
-    )
-    assert newer.json()["version"] == 3
-    held = await _held(session, guild.id)
-    assert held is not None and (held.version, held.values) == (3, {"plan": "team"})
-
-
-async def test_a_statement_is_delivered_to_the_installed_plugin(
+async def test_versions_only_move_forward_and_each_reaches_the_plugin_once(
     client: AsyncClient, session: AsyncSession, shipped_root, hooks
 ):
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
+    await _paid_listing(session)
     plugin = await _install(session, guild, user)
-    statement = await _jws(guild.id, version=1, values={"active": True})
+    statement = await _jws(guild.id, version=2, values={"plan": "pro"})
 
-    await _send(client, {"statement": statement})
-    # A replay delivers nothing more.
-    await _send(client, {"statement": statement})
+    first = await _send(client, {"statement": statement})
+    assert first.status_code == 200, first.text
+    assert first.json() == {"listing_uid": PAID_UID, "version": 2}
 
-    assert hooks == [("entitlement", plugin.id, {"statement": statement})]
+    # A replay, an older version and the same version again change nothing,
+    # and deliver nothing more.
+    for payload in (
+        {"statement": statement},
+        await _statement(guild.id, version=1, values={"plan": "basic"}),
+        await _statement(guild.id, version=2, values={"plan": "basic"}),
+    ):
+        response = await _send(client, payload)
+        assert response.status_code == 200
+        assert response.json() == {"listing_uid": PAID_UID, "version": 2}
     held = await _held(session, guild.id)
-    assert held is not None and held.statement == statement
+    assert held is not None
+    assert (held.version, held.values, held.statement) == (
+        2,
+        {"plan": "pro"},
+        statement,
+    )
+    assert hooks == [("entitlement", plugin.id, {"statement": statement})]
+
+    newer = await _jws(guild.id, version=3, values={"plan": "team"})
+    assert (await _send(client, {"statement": newer})).json()["version"] == 3
+    held = await _held(session, guild.id)
+    assert held is not None and (held.version, held.values) == (3, {"plan": "team"})
+    assert hooks == [
+        ("entitlement", plugin.id, {"statement": statement}),
+        ("entitlement", plugin.id, {"statement": newer}),
+    ]
 
 
 async def test_a_plugin_installed_later_is_handed_the_statement(
@@ -242,9 +265,7 @@ async def test_a_plugin_installed_later_is_handed_the_statement(
 ):
     user = await create_user(session)
     guild = await create_guild(session, creator=user)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
+    await _paid_listing(session)
     statement = await _jws(guild.id, version=4, values={"active": True})
     await _send(client, {"statement": statement})
     assert hooks == []
@@ -258,14 +279,69 @@ async def test_a_plugin_installed_later_is_handed_the_statement(
     assert hooks == [("entitlement", plugin.id, {"statement": statement})]
 
 
-async def test_an_unknown_community_consumes_nothing(
+#: Claim and header changes that each make a statement malformed.
+MALFORMED = [
+    {"header": {"typ": "JWT"}},
+    {"header": {"typ": None}},
+    {"header": {"alg": "HS256"}},
+    {"header": {"alg": "none"}},
+    {"iss": "initiative"},
+    {"drop": ["iss"]},
+    {"drop": ["version"]},
+    {"drop": ["values"]},
+    {"drop": ["listing_uid"]},
+    {"drop": ["community_ref"]},
+    {"version": 0},
+    {"version": "2"},
+    {"version": True},
+    {"version": 1.5},
+    {"values": []},
+    {"community_ref": ""},
+    {"listing_uid": 7},
+    {"sub": ""},
+    {"sub": 7},
+]
+
+
+async def test_a_malformed_or_forged_statement_is_refused(
     client: AsyncClient, session: AsyncSession, shipped_root
 ):
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
+    """Each statement is answered on its own, so a malformed one leaves its
+    neighbours applied. The boundary key signs requests, never entitlements: a
+    statement it signed is refused however well formed."""
+    guild = await create_guild(session)
+    await _paid_listing(session)
 
-    response = await _send(
+    for body in ({}, {"statements": []}, {"statements": ["x"], "version": 2}):
+        response = await billing_boundary.post(client, "statements", body)
+        assert response.status_code == 422, body
+        assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
+
+    good = await _jws(guild.id, version=1, values={"active": True})
+    _header, claims, _signature = good.split(".")
+    forged = jwt.encode(
+        json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4))),
+        billing_boundary.PRIVATE_PEM,
+        algorithm="EdDSA",
+        headers={"typ": "initiative-entitlement+jwt", "kid": "test-statement-key"},
+    )
+    refused = {
+        **{
+            json.dumps(change): await _jws(
+                guild.id, **{"version": 1, "values": {}, **change}
+            )
+            for change in MALFORMED
+        },
+        **{case: case for case in ("not-a-jws", "a.b", "a.b.c.d", "!!.!!.!!")},
+        "cut-signature": good[:-8],
+        "boundary-key": forged,
+    }
+    for case, statement in refused.items():
+        response = await _send(client, {"statement": statement})
+        assert response.status_code == 200, case
+        assert response.json() == {"error": BillingMessages.INVALID_STATEMENT}, case
+
+    unknown = await _send(
         client,
         {
             "statement": entitlement_statement(
@@ -276,62 +352,14 @@ async def test_an_unknown_community_consumes_nothing(
             )
         },
     )
-
-    assert response.json() == {
+    assert unknown.json() == {
         "listing_uid": PAID_UID,
         "error": BillingMessages.COMMUNITY_NOT_FOUND,
     }
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        pytest.param({"header": {"typ": "JWT"}}, id="wrong-typ"),
-        pytest.param({"header": {"typ": None}}, id="no-typ"),
-        pytest.param({"header": {"alg": "HS256"}}, id="wrong-alg"),
-        pytest.param({"header": {"alg": "none"}}, id="alg-none"),
-        pytest.param({"iss": "initiative"}, id="wrong-iss"),
-        pytest.param({"drop": ["iss"]}, id="no-iss"),
-        pytest.param({"drop": ["version"]}, id="no-version"),
-        pytest.param({"drop": ["values"]}, id="no-values"),
-        pytest.param({"drop": ["listing_uid"]}, id="no-listing-uid"),
-        pytest.param({"drop": ["community_ref"]}, id="no-community-ref"),
-        pytest.param({"version": 0}, id="version-zero"),
-        pytest.param({"version": "2"}, id="version-string"),
-        pytest.param({"version": True}, id="version-bool"),
-        pytest.param({"version": 1.5}, id="version-float"),
-        pytest.param({"values": []}, id="values-list"),
-        pytest.param({"community_ref": ""}, id="empty-community-ref"),
-        pytest.param({"listing_uid": 7}, id="listing-uid-number"),
-    ],
-)
-async def test_a_malformed_statement_is_refused(
-    client: AsyncClient, session: AsyncSession, shipped_root, change
-):
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-    claims = {"version": 1, "values": {}, **change}
-
-    response = await _send(client, await _statement(guild.id, **claims))
-
-    assert response.status_code == 200
-    assert response.json() == {"error": BillingMessages.INVALID_STATEMENT}
     assert await _held(session, guild.id) is None
 
-
-async def test_a_malformed_item_leaves_its_neighbours_applied(
-    client: AsyncClient, session: AsyncSession, shipped_root
-):
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-    good = await _statement(guild.id, version=1, values={})
-
     response = await billing_boundary.post(
-        client, "statements", {"statements": [1, good["statement"]]}
+        client, "statements", {"statements": [1, good]}
     )
     await _drained()
 
@@ -342,84 +370,77 @@ async def test_a_malformed_item_leaves_its_neighbours_applied(
     assert await _held(session, guild.id) is not None
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param({}, id="no-statements"),
-        pytest.param({"statements": []}, id="none-sent"),
-        pytest.param({"statements": ["x"], "version": 2}, id="extra-field"),
-    ],
-)
-async def test_a_malformed_body_is_refused(
-    client: AsyncClient, session: AsyncSession, shipped_root, body
+async def test_a_statement_naming_another_community_is_refused(
+    client: AsyncClient, session: AsyncSession, shipped_root, hooks
 ):
-    guild = await create_guild(session)
+    """No name, another community's name for the plug-in, the community's
+    name for another plug-in, and a name nobody was given are all refused, and
+    none replaces what is held; nor is any name taken for a listing no
+    registration speaks for."""
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+    elsewhere = await create_guild(session)
+    await _paid_listing(session)
+    await _paid_listing(session, uid=OTHER_UID, public_id=OTHER_ID)
     await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
+        session, uid=UNSPOKEN_UID, public_id=UNSPOKEN_ID, access="entitled"
     )
+    await _install(session, guild, user)
+    first = await _jws(guild.id, version=1, values={"active": True})
+    await _send(client, {"statement": first})
+    hooks.clear()
 
-    response = await billing_boundary.post(client, "statements", body)
+    later = {"version": 2, "values": {"active": False}}
+    for payload in (
+        await _statement(guild.id, **later, named=False),
+        await _statement(guild.id, **later, sub=await _named(elsewhere.id)),
+        await _statement(guild.id, **later, sub=await _named(guild.id, OTHER_ID)),
+        await _statement(guild.id, **later, sub="gplg_nobody"),
+    ):
+        response = await _send(client, payload)
+        assert response.json() == {
+            "listing_uid": PAID_UID,
+            "error": BillingMessages.STATEMENT_SUBJECT_MISMATCH,
+        }
 
-    assert response.status_code == 422
-    assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
-    assert await _held(session, guild.id) is None
+    held = await _held(session, guild.id)
+    assert held is not None and (held.version, held.statement) == (1, first)
+    assert hooks == []
+
+    unspoken = await _send(
+        client,
+        await _statement(
+            guild.id,
+            version=1,
+            values={},
+            listing_uid=UNSPOKEN_UID,
+            sub="gplg_anything",
+        ),
+    )
+    assert unspoken.json()["error"] == BillingMessages.STATEMENT_SUBJECT_MISMATCH
+    assert await _held(session, guild.id, UNSPOKEN_UID) is None
 
 
-@pytest.mark.parametrize(
-    "statement",
-    [
-        pytest.param("not-a-jws", id="one-segment"),
-        pytest.param("a.b", id="two-segments"),
-        pytest.param("a.b.c.d", id="four-segments"),
-        pytest.param("!!.!!.!!", id="not-base64url"),
-    ],
-)
-async def test_a_statement_that_is_not_a_jws_is_refused(
-    client: AsyncClient, session: AsyncSession, shipped_root, statement
+async def test_a_held_statement_naming_no_community_is_not_delivered(
+    session: AsyncSession, shipped_root, hooks
 ):
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
+    """A statement held from before statements named the plug-in's community
+    still counts for this deployment's gate, but is never handed on."""
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+    await _paid_listing(session)
+    await _install(session, guild, user)
+    values = {"active": True}
+    await plugin_entitlements.store_statement(
+        guild.id,
+        PAID_UID,
+        statement=await _jws(guild.id, version=1, values=values, named=False),
+        version=1,
+        values=values,
     )
 
-    response = await _send(client, {"statement": statement})
-
-    assert response.json() == {"error": BillingMessages.INVALID_STATEMENT}
-
-
-async def test_a_statement_with_a_cut_signature_is_refused(
-    client: AsyncClient, session: AsyncSession, shipped_root
-):
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-    statement = await _jws(guild.id, version=1, values={})
-
-    response = await _send(client, {"statement": statement[:-8]})
-
-    assert response.json() == {"error": BillingMessages.INVALID_STATEMENT}
-
-
-async def test_a_statement_signed_by_the_boundary_key_is_refused(
-    client: AsyncClient, session: AsyncSession, shipped_root
-):
-    """The boundary key signs requests, never entitlements: a statement it
-    signed is refused however well formed, so that key alone can't grant a
-    plug-in anything."""
-    guild = await create_guild(session)
-    await create_listing_with_terms(
-        session, uid=PAID_UID, public_id=PAID_ID, access="entitled"
-    )
-    good = await _jws(guild.id, version=1, values={"active": True})
-    _header, claims, _signature = good.split(".")
-    forged = jwt.encode(
-        json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4))),
-        billing_boundary.PRIVATE_PEM,
-        algorithm="EdDSA",
-        headers={"typ": "initiative-entitlement+jwt", "kid": "test-statement-key"},
-    )
-
-    response = await _send(client, {"statement": forged})
-
-    assert response.json() == {"error": BillingMessages.INVALID_STATEMENT}
-    assert await _held(session, guild.id) is None
+    assert await plugin_entitlements.deliver_entitlement(guild.id, PAID_UID) is False
+    await _drained()
+    assert hooks == []
+    held = await plugin_entitlements.read_statement(guild.id, PAID_UID)
+    assert held is not None and plugin_entitlements.statement_active(held.values)

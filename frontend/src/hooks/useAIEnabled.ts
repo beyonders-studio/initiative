@@ -4,9 +4,10 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 /**
  * Whether AI features are available to the current member in the active community.
  *
- * AI resolution is community-scoped: the backend collapses the global mode and
- * the owner's default connection into a single `enabled` flag on
- * `GET /c/{communityId}/settings/ai/resolved`, and names the mode as `source`.
+ * AI resolution is community-scoped: the backend collapses the platform's
+ * switch, the community's rules and the connection it resolves to into a
+ * single `enabled` flag on `GET /c/{communityId}/settings/ai/resolved`, and
+ * names whose connection serves as `source`.
  * The member is AI enabled exactly when that endpoint returns `enabled: true`,
  * so we trust it directly rather than re-deriving credential state on the
  * client.
