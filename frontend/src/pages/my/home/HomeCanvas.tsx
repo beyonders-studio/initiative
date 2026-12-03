@@ -15,7 +15,7 @@ import type { Layout } from "react-grid-layout";
 import { useTranslation } from "react-i18next";
 
 import { WidgetCanvas } from "@/components/canvas/WidgetCanvas";
-import { HomeTileActions } from "@/components/home/HomeWidgetCard";
+import { HomeTileActions, HomeTileFold } from "@/components/home/HomeWidgetCard";
 import { WidgetBoundary } from "@/components/home/WidgetBoundary";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import type { HomeLayout, HomeWidget, HomeWidgetOptions } from "@/lib/home/layout";
@@ -99,6 +99,19 @@ function HomeTile({
   const definition = HOME_WIDGETS[widget.type];
   const { Component: Widget } = definition;
   const title = t(`widgets.${widget.type}.title`);
+  const options = widget.options ?? EMPTY_OPTIONS;
+
+  // Stacked, nothing sizes a tile, so the reader folds it instead; the layout
+  // keeps it the way they left it.
+  const fold = stacked
+    ? {
+        open: options.collapsed !== true,
+        onOpenChange: (open: boolean) => {
+          const { collapsed: _was, ...rest } = options;
+          onOptionsChange(open ? rest : { ...rest, collapsed: true });
+        },
+      }
+    : null;
 
   const actions = (
     <>
@@ -170,14 +183,16 @@ function HomeTile({
       >
         <WidgetBoundary title={title}>
           <HomeTileActions value={popOutButton}>
-            <Widget
-              widget={widget}
-              options={widget.options ?? EMPTY_OPTIONS}
-              onOptionsChange={onOptionsChange}
-              stacked={stacked}
-              onConfigure={onConfigure}
-              onRemove={onRemove}
-            />
+            <HomeTileFold value={fold}>
+              <Widget
+                widget={widget}
+                options={options}
+                onOptionsChange={onOptionsChange}
+                stacked={stacked}
+                onConfigure={onConfigure}
+                onRemove={onRemove}
+              />
+            </HomeTileFold>
           </HomeTileActions>
         </WidgetBoundary>
       </div>
