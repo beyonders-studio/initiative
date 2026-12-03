@@ -1258,17 +1258,17 @@ async def test_only_a_sound_backup_from_the_seat_is_staged(
     assert escaped.json()["detail"] == "IMPORT_ZIP_INVALID"
 
     # A backup is held to the bundle bounds.
-    monkeypatch.setattr(import_limits, "IMPORT_MAX_BUNDLE_MEMBERS", 1)
-    entry, envelope = _wiki_entry()
-    bomb = _make_backup_zip(
-        _minimal_manifest(entries=[entry]),
-        {entry["path"]: json.dumps(envelope).encode()},
-    )
-    too_many = await _upload_backup(client, a, bomb)
+    with monkeypatch.context() as bounded:
+        bounded.setattr(import_limits, "IMPORT_MAX_BUNDLE_MEMBERS", 1)
+        entry, envelope = _wiki_entry()
+        bomb = _make_backup_zip(
+            _minimal_manifest(entries=[entry]),
+            {entry["path"]: json.dumps(envelope).encode()},
+        )
+        too_many = await _upload_backup(client, a, bomb)
     assert too_many.status_code == 400
     assert too_many.json()["detail"] == "IMPORT_TOO_LARGE"
 
-    monkeypatch.undo()
     future = _make_backup_zip({**_minimal_manifest(), "schema_version": 99})
     unsupported = await _upload_backup(client, a, future)
     assert unsupported.status_code == 400

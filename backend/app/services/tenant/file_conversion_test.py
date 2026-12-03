@@ -188,11 +188,11 @@ async def test_a_word_file_becomes_a_document_and_its_pictures_uploads(
             raise IntegrityError("COMMIT", None, Exception("refused"))
         await commit(self)
 
-    monkeypatch.setattr(file_conversion, "convert", converting)
-    monkeypatch.setattr(AsyncSession, "commit", refuse_once_converted)
-    with pytest.raises(IntegrityError):
-        await _convert(client, owner, uploaded["id"])
-    monkeypatch.undo()
+    with monkeypatch.context() as refusing:
+        refusing.setattr(file_conversion, "convert", converting)
+        refusing.setattr(AsyncSession, "commit", refuse_once_converted)
+        with pytest.raises(IntegrityError):
+            await _convert(client, owner, uploaded["id"])
 
     (name,) = removed
     assert name.endswith(".png")
