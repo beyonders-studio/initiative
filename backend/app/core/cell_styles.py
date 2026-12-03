@@ -1,12 +1,13 @@
 """The cell styles a spreadsheet offers: Excel's standard ones, by its groups.
 
-A cell, row or column keeps a style by its name (``CellStyle.style``), and
-each style sets a look in ``CellStyle``'s own terms. Its colors are hexes, or
+Each style sets a look in ``CellStyle``'s own terms. Its colors are hexes, or
 theme colors (``theme:accent-lighter-80``) and its fonts a theme role
-(``brand:heading``), so a themed style follows the file's theme. The cell's own
-formatting draws over the style, as in Excel. The frontend reads them from
-``tools.json`` (``scripts/build_tool_records.py``); the Excel export writes
-them as named styles.
+(``brand:heading``), so a themed style follows the file's theme. Picking one
+copies its look into the cell, row or column, which keeps the style's name
+(``CellStyle.style``), as Excel's cells keep theirs: a later change to the
+formatting changes that cell alone. The frontend reads them from ``tools.json``
+(``scripts/build_tool_records.py``); the Excel export writes them as named
+styles.
 
 Number Format is left out: number formats have their own control.
 """

@@ -30,7 +30,6 @@ import {
   borderAfterPreset,
   type CellStyle,
   cellBrandRole,
-  withCellStyle,
 } from "@/ui/cell-format";
 import {
   CellAlignControls,
@@ -222,9 +221,7 @@ export const SpreadsheetToolbar = ({
     });
   };
 
-  // What the scope looks like, its cell style's look included: a heading's
-  // Bold shows pressed, and pressing it takes the bold off.
-  const scopeStyle = withCellStyle(focusStyle);
+  const scopeStyle = focusStyle;
   const scopeFormat = focusFormat;
 
   // Decimal places apply to fixed/currency/percent; grouping and the

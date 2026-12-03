@@ -137,7 +137,7 @@ describe("a table cell's format", () => {
     });
   });
 
-  it("takes a cell style in place of its own formatting, and draws the style", () => {
+  it("takes a cell style's look in place of its own formatting", () => {
     const editor = makeEditor();
     const root = document.createElement("div");
     editor.setRootElement(root);
@@ -145,7 +145,7 @@ describe("a table cell's format", () => {
       const [[cell]] = $table(1, 1);
       $setCellStyle(cell, FORMAT);
       $setCellStyle(cell, pickCellStyle("good"));
-      expect($getCellStyle(cell)).toEqual({ style: "good" });
+      expect($getCellStyle(cell)).toEqual({ style: "good", color: "#006100", fill: "#c6efce" });
     });
     const td = root.querySelector("th, td") as HTMLElement;
     expect(styleFromCss(td.style)).toEqual({ color: "#006100", fill: "#c6efce" });

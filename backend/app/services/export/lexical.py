@@ -33,7 +33,6 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
-from app.core.cell_styles import CELL_STYLES
 from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
@@ -57,8 +56,6 @@ PRESET_VAR = "var(--preset-"
 THEME_VAR = "var(--theme-"
 #: How a table cell names a theme font: its role.
 _CELL_ROLE = "brand:"
-#: What each cell style sets, by the name a table cell keeps it under.
-_CELL_STYLE_LOOKS = {style.name: style.look for style in CELL_STYLES}
 #: What a run keeps each color of its style under.
 _RUN_COLORS = {"color": "color", "background-color": "highlight"}
 
@@ -390,10 +387,12 @@ class _Parser:
     def cell_style(self, cell: dict, *, header: bool) -> dict:
         """A table cell's format, as the spreadsheet's ``CellStyle``: its fill
         and vertical alignment are Lexical's own fields, the rest the cell's
-        state, drawn over the look of the cell style it names. A header cell
-        is bold and grey unless it says otherwise. Its colors are hex as they
-        look on white and its font a name, in the document's theme: Word and
-        the PDF have no theme to draw a preset, a theme color or a role in."""
+        state, which a picked cell style's look was copied into. The style's
+        name is left out: Word and the PDF have no named cell styles. A header
+        cell is bold and grey unless it says otherwise. Its colors are hex as
+        they look on white and its font a name, in the document's theme: Word
+        and the PDF have no theme to draw a preset, a theme color or a role
+        in."""
         state = cell.get("$")
         background = cell.get("backgroundColor")
         own = (
@@ -406,7 +405,7 @@ class _Parser:
             )
             or {}
         )
-        style = {**_CELL_STYLE_LOOKS.get(own.pop("style", ""), {}), **own}
+        style = {key: value for key, value in own.items() if key != "style"}
         for key in ("color", "fill"):
             if color := self.hex(style.pop(key, None)):
                 style[key] = color

@@ -448,16 +448,31 @@ def test_a_theme_color_reaches_the_workbook_as_its_hex() -> None:
 
 def test_a_cell_style_is_a_named_style_under_the_cells_own_look() -> None:
     """The style is the workbook's, under Excel's name for it and in the
-    theme's values; the cell's own look draws over it."""
+    theme's values; the cell is drawn as its look says, which picking the
+    style copied in, so what was taken off since stays off."""
+    rule = {"style": "thin", "color": "theme:primary"}
     styles = {
-        "0:0": {"style": {"style": "good"}},
-        "0:1": {"style": {"style": "primary-20", "bold": True}},
+        "0:0": {"style": {"style": "good", "fill": "#c6efce", "color": "#006100"}},
+        "0:1": {
+            "style": {
+                "style": "primary-20",
+                "fill": "theme:primary-lighter-80",
+                "bold": True,
+            }
+        },
+        # Total, with its bold turned off.
+        "0:2": {"style": {"style": "total", "bold": False, "border": {"top": rule}}},
     }
     sheet = _rendered(
-        _workbook(_sheet("S", {"0:0": 1, "0:1": 2}, cellStyles=styles)), THEME
+        _workbook(_sheet("S", {"0:0": 1, "0:1": 2, "0:2": 3}, cellStyles=styles)),
+        THEME,
     )
 
     good, themed = sheet.cell(row=1, column=1), sheet.cell(row=1, column=2)
+    total = sheet.cell(row=1, column=3)
+    assert (total.style, total.font.bold) == ("Total", False)
+    assert total.border.top.color.rgb == "FF1F4E79"
+    assert total.border.bottom.style is None
     assert (good.style, good.fill.start_color.rgb) == ("Good", "FFC6EFCE")
     tint = theme_hex("theme:primary-lighter-80", THEME["colors"])
     assert tint is not None

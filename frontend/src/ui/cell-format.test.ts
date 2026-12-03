@@ -4,6 +4,7 @@ import {
   borderAfterPreset,
   type CellStyle,
   cssColorToHex,
+  pickCellStyle,
   portableStyle,
   sanitizeStyle,
   styleFromCss,
@@ -138,19 +139,19 @@ describe("styleToCss", () => {
     });
   });
 
-  it("draws a cell style's look under the cell's own formatting", () => {
-    const top = { style: "thin", color: "#475569" } as const;
-    expect(styleToCss({ style: "heading-1", color: "#123456", border: { top } })).toEqual({
-      fontWeight: 600,
-      color: "#123456",
-      fontSize: "20px",
-      fontFamily: "var(--brand-heading)",
-      borderTop: "1px solid #475569",
-      borderBottom: "3px solid var(--theme-primary)",
+  it("copies a cell style's look into the cells it is picked for", () => {
+    // In place of their own formatting, which a later change then edits.
+    expect(pickCellStyle("heading-1")).toEqual({
+      style: "heading-1",
+      fontFamily: "brand:heading",
+      fontSize: 20,
+      bold: true,
+      color: "theme:primary",
+      border: { bottom: { style: "thick", color: "theme:primary" } },
     });
     // Copied out of the app, the look is spelled out in the theme's hexes.
     const [classic] = BUILT_IN_THEMES;
-    expect(portableStyle({ style: "primary-20", bold: true }, classic)).toEqual({
+    expect(portableStyle({ ...pickCellStyle("primary-20"), bold: true }, classic)).toEqual({
       bold: true,
       fill: themeHex("theme:primary-lighter-80", classic),
     });

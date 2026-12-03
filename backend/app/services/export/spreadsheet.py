@@ -25,9 +25,9 @@ part of it, and xlsx marks such a cell as typed with one (``quotePrefix``).
 
 Style precedence mirrors the editor's ``resolveCellStyle``: row, then column,
 then the cell's own style, later layers winning per key; the number format is
-the cell's, else its column's. That look draws over the cell style it names
-(``app.core.cell_styles``), which is written as a named style of the workbook,
-as Excel keeps its own. A theme color is its hex and a theme role its font, in
+the cell's, else its column's. A look that names a cell style
+(``app.core.cell_styles``) is written as a named style of the workbook, as
+Excel keeps its own, with the look itself over it. A theme color is its hex and a theme role its font, in
 the file's theme.
 """
 
@@ -601,8 +601,9 @@ def _effective_style(
 
 def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
     """Put a look on a cell, or on a row or a column, whose look a cell in it
-    shows until it has one of its own: the cell style it names, and the rest
-    of it over that style's look."""
+    shows until it has one of its own. A look that names a cell style is
+    written as that named style, and drawn as the look says: picking the style
+    copied its look in, and what was changed since is the cell's own."""
     name = style.get("style")
     cell_style = _CELL_STYLES.get(name) if isinstance(name, str) else None
     if cell_style is not None:
@@ -610,7 +611,6 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         # a column does not offer.
         named = _named_style(target.parent.parent, cell_style, theme)
         target._style = copy(named.as_tuple())
-        style = {**cell_style.look, **style}
     colors = theme.get("colors") or {}
     font_kwargs: dict[str, Any] = {}
     if style.get("bold"):
@@ -633,12 +633,15 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         font_name = (theme.get("fonts") or {}).get(font_name.removeprefix("brand:"))
     if isinstance(font_name, str):
         font_kwargs["name"] = font_name
-    if font_kwargs:
+    # Over a named style, what the look leaves out is taken off too.
+    if font_kwargs or cell_style is not None:
         target.font = Font(**font_kwargs)
 
     fill = _argb(style.get("fill"), colors)
     if fill:
         target.fill = PatternFill(start_color=fill, end_color=fill, fill_type="solid")
+    elif cell_style is not None:
+        target.fill = PatternFill()
 
     align = style.get("align")
     valign = _VALIGN_MAP.get(style.get("valign") or "")
@@ -646,17 +649,16 @@ def _apply_style(target: Any, style: dict[str, Any], theme: dict) -> None:
         target.alignment = Alignment(horizontal=align, vertical=valign)
 
     border = style.get("border")
-    if isinstance(border, dict):
-        sides: dict[str, Side] = {}
-        for edge in ("top", "right", "bottom", "left"):
-            spec = border.get(edge)
-            if isinstance(spec, dict):
-                sides[edge] = Side(
-                    style=spec.get("style", "thin"),
-                    color=_argb(spec.get("color"), colors) or "FF000000",
-                )
-        if sides:
-            target.border = Border(**sides)
+    sides: dict[str, Side] = {}
+    for edge in ("top", "right", "bottom", "left"):
+        spec = border.get(edge) if isinstance(border, dict) else None
+        if isinstance(spec, dict):
+            sides[edge] = Side(
+                style=spec.get("style", "thin"),
+                color=_argb(spec.get("color"), colors) or "FF000000",
+            )
+    if sides or cell_style is not None:
+        target.border = Border(**sides)
 
     fmt = style.get("format")
     if isinstance(fmt, dict):

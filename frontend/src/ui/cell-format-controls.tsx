@@ -231,7 +231,7 @@ export const CellStyleGallery = ({ style, disabled, onChange }: CellFormatContro
                     // Every style at one size, so the gallery stays a grid.
                     style={{
                       fontFamily: "var(--theme-body)",
-                      ...styleToCss({ style: spec.name }),
+                      ...styleToCss(spec.look),
                       fontSize: undefined,
                     }}
                   >

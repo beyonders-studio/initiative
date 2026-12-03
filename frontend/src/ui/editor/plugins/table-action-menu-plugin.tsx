@@ -31,12 +31,7 @@ import { type CSSProperties, type ReactPortal, useCallback, useEffect, useState 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import {
-  type BorderEdge,
-  type BorderPreset,
-  type CellStyle,
-  withCellStyle,
-} from "@/ui/cell-format";
+import type { BorderEdge, BorderPreset, CellStyle } from "@/ui/cell-format";
 import {
   CellAlignControls,
   CellBorderControls,
@@ -253,9 +248,6 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
     zIndex: 20,
   };
 
-  // What the cell looks like, its cell style's look included.
-  const look = withCellStyle(position.style);
-
   const trigger =
     "inline-flex h-5 w-5 items-center justify-center rounded border bg-background text-muted-foreground shadow-sm outline-none hover:bg-accent";
 
@@ -273,10 +265,10 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
           style={fileTheme ? themeVariables(fileTheme) : undefined}
         >
           <CellStyleGallery style={position.style} onChange={formatCells} />
-          <CellColorControls style={look} onChange={formatCells} />
-          <CellAlignControls style={look} onChange={formatCells} />
+          <CellColorControls style={position.style} onChange={formatCells} />
+          <CellAlignControls style={position.style} onChange={formatCells} />
           <FontSizePicker
-            value={look.fontSize ?? 16}
+            value={position.style.fontSize ?? 16}
             onChange={(fontSize) => formatCells({ fontSize })}
           />
           <CellBorderControls onBorder={borderCells} />

@@ -711,8 +711,19 @@ def test_markdown_writes_a_title_as_a_heading_and_a_subtitle_as_a_line():
     assert editor_markdown(state) == "# Big\n\nSmall"
 
 
-def test_a_table_cell_draws_over_its_cell_style_in_the_theme():
-    cell = {**_cell("Total"), "$": {"style": "heading-1", "color": "#ff0000"}}
+def test_a_table_cells_cell_style_reaches_word_in_the_theme():
+    """Heading 1 as picked, then recolored: its look in the theme, without
+    its name."""
+    edge = {"style": "thick", "color": "theme:primary"}
+    look = {
+        "style": "heading-1",
+        "fontFamily": "brand:heading",
+        "fontSize": 20,
+        "bold": True,
+        "color": "#ff0000",
+        "border": {"bottom": edge},
+    }
+    cell = {**_cell("Total"), "$": look}
     state = _state([{"type": "table", "children": [_row(cell)]}])
     (table,) = blocks_from_editor_state(state, guild_id=GUILD, theme=THEME)[0]
     assert table["styles"] == [

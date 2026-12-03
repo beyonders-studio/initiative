@@ -4,8 +4,9 @@
  *
  * The spreadsheet stores it per row, column and cell (row, then column, then
  * cell, later winning per property); a document's table cell keeps it on the
- * cell. A look may name a cell style, whose look is drawn under the rest, as
- * in Excel. Both write it into the HTML they copy with {@link styleToCss} and
+ * cell. Picking a cell style copies its look in and names the style, as
+ * Excel's cells keep theirs, so the cell's formatting then changes on its own.
+ * Both write it into the HTML they copy with {@link styleToCss} and
  * read it back with {@link styleFromCss}, so a table copied from one to the
  * other keeps its look.
  *
@@ -99,22 +100,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const cellStyleOf = (name: string | undefined): CellStyleSpec | undefined =>
   name ? host.cellStyles.find((spec) => spec.name === name) : undefined;
 
-/** A look with its cell style's look under it: what the style sets, and the
- *  look's own formatting drawn over it (a border edge by edge), as in Excel. */
-export const withCellStyle = (style: CellStyle): CellStyle => {
-  const look = cellStyleOf(style.style)?.look;
-  if (!look) return style;
-  const own = Object.fromEntries(
-    Object.entries(style).filter(([, value]) => value !== undefined)
-  ) as CellStyle;
-  const border = look.border || own.border ? { ...look.border, ...own.border } : undefined;
-  return { ...look, ...own, border };
-};
-
 /**
- * What picking a cell style changes: the style, and none of the selection's
- * own formatting left, as Excel clears it. Normal clears to plain. A number
- * format is not part of the look, so it stays.
+ * What picking a cell style changes: the selection's formatting becomes the
+ * style's look, under the style's name, as Excel sets it. Normal clears to
+ * plain. A number format is not part of the look, so it stays.
  */
 export const pickCellStyle = (name: string): Partial<CellStyle> => {
   const cleared: Record<keyof CellStyle, undefined> = {
@@ -131,7 +120,7 @@ export const pickCellStyle = (name: string): Partial<CellStyle> => {
     border: undefined,
     style: undefined,
   };
-  return { ...cleared, style: name };
+  return { ...cleared, ...cellStyleOf(name)?.look, style: name };
 };
 
 /** A color as it is kept, in lower case: a preset's name, a theme color or
@@ -231,12 +220,11 @@ const VALIGN_FLEX: Record<CellVAlign, string> = {
 export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
   BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
 
-/** Inline CSS for a {@link CellStyle}, its cell style's look under it,
- *  carrying only the keys it sets so it can be spread over a cell's own
- *  positioning. Vertical alignment is written for a table cell and for a flex
- *  box alike, so the same CSS draws a grid's cell and an HTML table's. */
-export const styleToCss = (look: CellStyle): CSSProperties => {
-  const style = withCellStyle(look);
+/** Inline CSS for a {@link CellStyle}, carrying only the keys it sets so it
+ *  can be spread over a cell's own positioning. Vertical alignment is written
+ *  for a table cell and for a flex box alike, so the same CSS draws a grid's
+ *  cell and an HTML table's. */
+export const styleToCss = (style: CellStyle): CSSProperties => {
   const css: CSSProperties = {};
   if (style.bold) css.fontWeight = 600;
   if (style.italic) css.fontStyle = "italic";
@@ -269,11 +257,10 @@ export const styleToCss = (look: CellStyle): CSSProperties => {
   return css;
 };
 
-/** ``look`` for HTML that leaves the app, which has no theme to draw it in:
- *  its cell style's look spelled out, each color as the hex it draws on a
- *  light page or in the file's `theme`, and a theme's font by its name. */
-export const portableStyle = (look: CellStyle, theme?: Theme | null): CellStyle => {
-  const style = withCellStyle(look);
+/** ``style`` for HTML that leaves the app, which has no theme to draw it in:
+ *  each color as the hex it draws on a light page or in the file's `theme`,
+ *  and a theme's font by its name. */
+export const portableStyle = (style: CellStyle, theme?: Theme | null): CellStyle => {
   const hex = (color: string | undefined) =>
     (color && theme && themeHex(color, theme)) || colorHex(color);
   const role = style.fontFamily ? cellBrandRole(style.fontFamily) : undefined;

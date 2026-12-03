@@ -190,13 +190,32 @@ function exportCell(editor: LexicalEditor, node: LexicalNode) {
     element.style.removeProperty("border");
     if (!cell.getWidth()) element.style.removeProperty("width");
     if (cell.getBackgroundColor() === null) element.style.removeProperty("background-color");
+    // A theme color or font is one of the file's variables, which another app
+    // lacks: it goes out as the page has it.
+    const root = editor.getRootElement();
+    const page = root && getComputedStyle(root);
+    const css = styleToCss(portableStyle({ ...$stateStyle(cell), fill: $fill(cell) }));
     Object.assign(
       element.style,
-      styleToCss(portableStyle({ ...$stateStyle(cell), fill: $fill(cell) }))
+      Object.fromEntries(
+        Object.entries(css).map(([key, value]) => [
+          key,
+          page && typeof value === "string" ? withVariables(value, page) : value,
+        ])
+      )
     );
   }
   return output;
 }
+
+/** `value` with each `var(--name, fallback)` in it put in as `page` has the
+ *  variable, else its fallback. */
+const withVariables = (value: string, page: CSSStyleDeclaration): string =>
+  value.replace(
+    /var\((--[\w-]+)(?:,\s*([^)]*))?\)/g,
+    (whole, name: string, fallback: string | undefined) =>
+      page.getPropertyValue(name).trim() || fallback?.trim() || whole
+  );
 
 /** The CSS last drawn on each cell, so a format taken off is undrawn. */
 const drawn = new WeakMap<HTMLElement, CSSProperties>();
