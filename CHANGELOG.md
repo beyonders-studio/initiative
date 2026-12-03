@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **In the desktop app, a side panel left open beside the page** (such as **Version history**) **no longer slides under the title bar,** where the window's buttons covered its close button.
+
 ## [0.81.1] - 2026-12-03
 
 ### Security

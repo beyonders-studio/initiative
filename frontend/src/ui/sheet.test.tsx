@@ -31,4 +31,32 @@ describe("SheetContent", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("Sidebar")).toBeInTheDocument();
   });
+
+  it("starts a non-modal sheet below a title bar the page draws", () => {
+    // A modal sheet's overlay starts below the bar; a docked one has none, and
+    // drawn from the window's top its close button sat under the window's own.
+    render(
+      <Sheet open modal={false}>
+        <SheetContent>
+          <SheetTitle>Docked</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+
+    expect(screen.getByRole("dialog").className).toContain("top-app");
+  });
+
+  it("starts a modal sheet at the top of its overlay", () => {
+    render(
+      <Sheet open>
+        <SheetContent>
+          <SheetTitle>Anything</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+
+    const { className } = screen.getByRole("dialog");
+    expect(className).toContain("top-0");
+    expect(className).not.toContain("top-app");
+  });
 });
