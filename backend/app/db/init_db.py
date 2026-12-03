@@ -7,7 +7,7 @@ from urllib.parse import quote, quote_plus
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core import usernames
@@ -285,11 +285,29 @@ async def _database_facts() -> dict[str, str]:
     return facts
 
 
+def _first_failure(error: BaseException) -> BaseException:
+    """The database error that stopped the start. A statement run after a
+    failed one in the same transaction, as a migration's ``finally`` that
+    tidies up runs one, fails only because the first did ("current transaction
+    is aborted"), and Python keeps the first as its context: that one says
+    what went wrong."""
+    seen = {id(error)}
+    while (
+        isinstance(error, DBAPIError)
+        and isinstance(earlier := error.__context__, DBAPIError)
+        and id(earlier) not in seen
+    ):
+        error = earlier
+        seen.add(id(error))
+    return error
+
+
 def _failed_start_report(error: BaseException, facts: dict[str, str]) -> str:
     """What a start that failed prints, for its operator to paste into an
     issue: the version, how the database is given, the server's version,
-    where the migrations stand, and the error's first line, with the
+    where the migrations stand, and the first error's first line, with the
     passwords and keys it is configured with taken out."""
+    error = _first_failure(error)
     revisions, head = migration_chain()
     stamped = facts.get("stamped", "unknown")
     lines = [

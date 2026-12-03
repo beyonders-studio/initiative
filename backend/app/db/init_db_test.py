@@ -2,6 +2,7 @@
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -134,6 +135,32 @@ def test_a_failed_start_reports_where_it_stopped_without_secrets(monkeypatch):
     assert settings.SECRET_KEY not in report
     assert "p%40ss%20word%21" not in report
     assert "the rest of the traceback" not in report
+
+
+def test_a_failed_start_reports_the_statement_that_failed_first():
+    """A statement after a failed one fails only because the transaction is
+    aborted. 0.81.0's start on a billing-managed deployment reported the
+    re-forcing in a migration's ``finally``, not the insert billing refused."""
+    refused = DBAPIError(
+        "INSERT INTO public.community_rules ...",
+        None,
+        Exception("COMMUNITY_PLAN_SET_BY_BILLING"),
+    )
+    aborted = DBAPIError(
+        "ALTER TABLE public.rule_key_writers FORCE ROW LEVEL SECURITY",
+        None,
+        Exception("current transaction is aborted, commands ignored"),
+    )
+    aborted.__context__ = refused
+
+    report = init_db._failed_start_report(aborted, {"stamped": "unknown"})
+
+    assert "COMMUNITY_PLAN_SET_BY_BILLING" in report
+    assert "current transaction is aborted" not in report
+    # An error that is not the database's is reported as it was raised.
+    other = RuntimeError("the pool is closed")
+    other.__context__ = refused
+    assert "the pool is closed" in init_db._failed_start_report(other, {})
 
 
 async def test_a_failed_start_logs_the_report_and_raises(monkeypatch, caplog):
