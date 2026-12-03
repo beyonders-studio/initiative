@@ -26,6 +26,7 @@ from app.models.platform.guild import (
 )
 from app.models.platform.user import User
 from app.models.tenant.data_job import DataJob, DataJobStatus
+from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     Initiative,
     InitiativeMember,
@@ -52,6 +53,7 @@ from app.testing import (
     create_guild_plugin,
     create_import_job,
     create_initiative_member,
+    create_marketplace_listing,
     create_resource_grant,
     create_task,
     create_user,
@@ -62,6 +64,8 @@ from app.testing.plugin_clients import InstalledPlugin, install_headers, install
 
 ADMIN = LEVEL_SCOPES[InstallLevel.community_admin]
 REDEEM = "/api/v1/demo/redeem"
+#: The listing of the plug-in the pitch has installed.
+PITCH_PLUGIN = "TESTPTCHCA0001"
 
 
 @pytest.fixture
@@ -77,8 +81,8 @@ async def demo(session, monkeypatch):
 
 @pytest.fixture
 async def pitch(demo, client, acting_user, session):
-    """A pitch with a task assigned to a persona, published, and a way to make
-    links to it."""
+    """A pitch with a task assigned to a persona and a plug-in installed,
+    published, and a way to make links to it."""
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
@@ -94,6 +98,21 @@ async def pitch(demo, client, acting_user, session):
         level=ResourceAccessLevel.write,
         all_initiative_members=True,
     )
+    await create_marketplace_listing(
+        session,
+        uid=PITCH_PLUGIN,
+        public_id="test.pitch-calendar",
+        kind="plugin",
+        definition={
+            "plugin_kind": "tool_instance",
+            "tool": "calendar",
+            "default_name": "Bake days",
+        },
+    )
+    installed = await client.post(
+        a.g("/plugins/"), headers=a.headers, json={"listing_uid": PITCH_PLUGIN}
+    )
+    assert installed.status_code == 201, installed.text
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
     assert queued.status_code == 202, queued.text
     await export_worker.jobs.process()
@@ -178,6 +197,8 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
 
 
 async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
+    """Whatever its role, the visitor's copy holds the pitch's work and its
+    plug-in, installed by whoever holds the copy's seat."""
     link, _bea, _source = pitch
     host_id = (await accounts.demo_host(session)).id
     for role in (CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin):
@@ -200,6 +221,8 @@ async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
         job = await session.get(DataJob, opened["import_job_id"])
         assert job is not None and job.status == DataJobStatus.done, (role, job)
         assert (await session.exec(select(Task.title))).all() == ["Proof the dough"]
+        installed = (await session.exec(select(GuildPlugin.listing_uid))).all()
+        assert PITCH_PLUGIN in installed, role
         initiatives = set((await session.exec(select(Initiative.id))).all())
         joined = set(
             (
@@ -420,6 +443,7 @@ async def test_a_pitch_seats_each_named_account_where_it_says(
     assert roster[named[PitchSeat.superadmin].id] is CommunityRole.superadmin
     assert roster[(await accounts.demo_host(session)).id] is CommunityRole.superadmin
     await route_session_to_guild(session, pitch_id)
+    assert PITCH_PLUGIN in (await session.exec(select(GuildPlugin.listing_uid))).all()
     held = (
         await session.exec(
             select(InitiativeMember.user_id, InitiativeRoleModel.name).join(
