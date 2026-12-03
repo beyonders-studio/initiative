@@ -1,5 +1,5 @@
-"""What a member keeps about items: opens, bookmarks, subscriptions and
-reminders.
+"""What a member keeps about items: opens, bookmarks, subscriptions,
+reminders and the mode they left each in.
 
 A subscription is also worked out: making something or being named on it
 subscribes the reader, so unsubscribing is kept as a mark of its own.
@@ -17,6 +17,9 @@ icons only, each community's read inside that community's routed session.
 A reminder is on a task, and is the reader's alone: it is told to them when it
 comes due (``notifications.task_reminder_scan``), and a repeating task's next
 task takes it on.
+
+A mode is how the reader left an item they can edit, Editing, Suggesting or
+Viewing, and it opens that way again.
 """
 
 from __future__ import annotations
@@ -29,10 +32,11 @@ from app.api.deps import CurrentUser, GuildContextDep, RLSSessionDep, UserSessio
 from app.core.tools import Tool
 from app.db.session import require_guild_context
 from app.models.platform.user import User
-from app.models.tenant.personal_item import ViewSource
+from app.models.tenant.personal_item import ItemMode, ViewSource
 from app.schemas.kinds import require_kind
 from app.schemas.tenant.personal_item import (
     ContentKind,
+    ItemModeSet,
     ListedMark,
     PersonalItemRead,
     PersonalItemState,
@@ -108,6 +112,7 @@ async def _state(
         subscribed=subscribed,
         remind_at=row.remind_at if row else None,
         reminded_at=row.reminded_at if row else None,
+        mode=ItemMode(row.mode) if row and row.mode else None,
     )
 
 
@@ -237,6 +242,35 @@ async def set_task_reminder(
             remind_at=reminder.remind_at,
         )
     return await _state(session, current_user.id, "task", row.id)
+
+
+@guild_router.put("/mode/{kind}/{entity_id}", response_model=PersonalItemState)
+async def set_item_mode(
+    kind: str,
+    entity_id: int,
+    body: ItemModeSet,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
+) -> PersonalItemState:
+    """Keep the mode the reader switched an item to, so it opens that way
+    again. The item is loaded as its page does. A platform grantee is not a
+    member, so nothing is kept for them: the answer carries their mode for the
+    page they are on."""
+    require_kind(guild_context.tools, kind, ContentKind)
+    row = await resource_access.load_kind(
+        session, kind, entity_id, current_user, guild_context
+    )
+    if not guild_context.is_pam:
+        await service.set_mode(
+            session,
+            user_id=current_user.id,
+            kind=kind,
+            entity_id=row.id,
+            mode=body.mode,
+        )
+    state = await _state(session, current_user.id, kind, row.id)
+    return state.model_copy(update={"mode": body.mode})
 
 
 @guild_router.delete("/reminder/task/{task_id}", status_code=status.HTTP_204_NO_CONTENT)

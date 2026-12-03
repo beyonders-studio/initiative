@@ -1,13 +1,14 @@
 """What each member keeps about the items in a community: their opens, bookmarks,
-subscriptions, reminders and their own order of projects, one ``personal_items``
-row per item.
+subscriptions, reminders, the mode they left each item in and their own order
+of projects, one ``personal_items`` row per item.
 
 Opening any tool, or anything inside one, records a view; the tools' views are
 the layout header's tabs. Every view is kept for :data:`WINDOW`; past it, a
 tool is kept while it is among the person's newest tabs, and anything else goes.
 A bookmark is on a tool, a subscription on anything, and both last until taken off.
 A reminder is on a task, and stays after it is sent, so the next task of a
-repeating series takes it on (:func:`move_reminders`).
+repeating series takes it on (:func:`move_reminders`). A mode is on anything,
+and lasts until the item or the member goes.
 
 Who is subscribed to an item is worked out, not only kept (:func:`subscribers_of`):
 whoever made it or is named on it (an assignee, an attendee, :func:`naming`), and
@@ -51,7 +52,7 @@ from app.db.initiative_rls import NAMED_PEOPLE
 from app.db.session import routed_tools, session_tools
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.calendar_event import RSVPStatus
-from app.models.tenant.personal_item import PersonalItem, ViewSource
+from app.models.tenant.personal_item import ItemMode, PersonalItem, ViewSource
 from app.services.tenant.change_log import RETENTION
 
 if TYPE_CHECKING:
@@ -79,7 +80,7 @@ MARK_COLUMNS: dict[Mark, tuple[str, ...]] = {
 }
 
 #: Every column that keeps a row: each mark's time, an unsubscription, the
-#: project order and a reminder.
+#: project order, a reminder and a mode.
 _HOLDING = (
     "viewed_at",
     "bookmarked_at",
@@ -87,6 +88,7 @@ _HOLDING = (
     "unsubscribed_at",
     "sort_order",
     "remind_at",
+    "mode",
 )
 
 # Per-user cap on tabs kept and shown. The user's ``recent_tabs_limit``
@@ -275,6 +277,15 @@ async def set_reminder(
     await _upsert(
         session, user_id, "task", task_id, remind_at=remind_at, reminded_at=None
     )
+    await session.commit()
+
+
+async def set_mode(
+    session: AsyncSession, *, user_id: int, kind: str, entity_id: int, mode: ItemMode
+) -> None:
+    """Keep the mode the reader switched this item to, for the next time they
+    open it."""
+    await _upsert(session, user_id, kind, entity_id, mode=mode.value)
     await session.commit()
 
 
@@ -719,7 +730,7 @@ _EXPIRE = f"""
              = (d.user_id, d.entity_type, d.entity_id, d.viewed_at)
            AND p.bookmarked_at IS NULL AND p.subscribed_at IS NULL
            AND p.unsubscribed_at IS NULL AND p.sort_order IS NULL
-           AND p.remind_at IS NULL
+           AND p.remind_at IS NULL AND p.mode IS NULL
     )
     UPDATE personal_items p SET viewed_at = NULL, view_source = NULL
       FROM doomed d
@@ -727,7 +738,7 @@ _EXPIRE = f"""
          = (d.user_id, d.entity_type, d.entity_id, d.viewed_at)
        AND num_nonnulls(
                p.bookmarked_at, p.subscribed_at, p.unsubscribed_at, p.sort_order,
-               p.remind_at
+               p.remind_at, p.mode
            ) > 0
 """
 

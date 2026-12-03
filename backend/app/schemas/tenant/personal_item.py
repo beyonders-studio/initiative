@@ -1,5 +1,5 @@
 """Schemas for what a member keeps about items: opens, bookmarks, subscriptions,
-reminders."""
+reminders and modes."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from enum import Enum
 from pydantic import ConfigDict
 
 from app.core.tools import CONTENT_KINDS
-from app.models.tenant.personal_item import ViewSource
+from app.models.tenant.personal_item import ItemMode, ViewSource
 from app.schemas.base import SanitizedBaseModel
 
 #: Every built-in tool and everything inside one, as a str enum so a field is
@@ -45,12 +45,20 @@ class PersonalItemState(SanitizedBaseModel):
     remind_at: datetime | None = None
     #: When that reminder went out, if it has.
     reminded_at: datetime | None = None
+    #: The mode they last switched it to; empty until they do.
+    mode: ItemMode | None = None
 
 
 class ReminderSet(SanitizedBaseModel):
     """When to remind the reader of a task."""
 
     remind_at: datetime
+
+
+class ItemModeSet(SanitizedBaseModel):
+    """The mode the reader switched an item to."""
+
+    mode: ItemMode
 
 
 class PersonalItemRead(SanitizedBaseModel):

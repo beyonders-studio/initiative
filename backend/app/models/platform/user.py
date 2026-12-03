@@ -410,6 +410,13 @@ class User(SQLModel, table=True):
         default=True,
         sa_column=Column(Boolean, nullable=False, server_default="true"),
     )
+    #: Whether what the account can edit opens in Viewing until they switch
+    #: it. Off until the account turns it on; an item they switched keeps the
+    #: mode they left it in (``personal_items.mode``).
+    open_in_viewing: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
 
     # An account has no standing view of guild content. What refers to a person
     # from inside a guild schema — an assignment, a membership, an ordering, a

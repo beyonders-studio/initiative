@@ -1,6 +1,6 @@
 """What one member keeps about one item: their last open, a bookmark, a
-subscription or an unsubscription, a reminder, and where they put a tool in
-their own list of it.
+subscription or an unsubscription, a reminder, the mode they left it in, and
+where they put a tool in their own list of it.
 
 One row per ``(user_id, entity_type, entity_id)``, in the item's community's
 schema, its initiative resolved through the item it names. ``entity_id`` is a
@@ -31,6 +31,15 @@ class ViewSource(str, Enum):
     feed = "feed"
 
 
+class ItemMode(str, Enum):
+    """How a member who can edit an item has it open. Only documents and wiki
+    pages take Suggesting; on anything else it reads as Editing."""
+
+    editing = "editing"
+    suggesting = "suggesting"
+    viewing = "viewing"
+
+
 #: The kinds whose opens become tabs, and which can be bookmarked: every tool.
 TOOL_KINDS: tuple[str, ...] = tuple(t.value for t in Tool)
 
@@ -48,6 +57,7 @@ def _sort_order_check(tools: Iterable[str]) -> str:
 
 
 _SOURCES = ", ".join(f"'{source.value}'" for source in ViewSource)
+_MODES = ", ".join(f"'{mode.value}'" for mode in ItemMode)
 
 
 class PersonalItem(SQLModel, table=True):
@@ -89,13 +99,14 @@ class PersonalItem(SQLModel, table=True):
         ),
         CheckConstraint(
             "num_nonnulls(viewed_at, bookmarked_at, subscribed_at,"
-            " unsubscribed_at, sort_order, remind_at) > 0",
+            " unsubscribed_at, sort_order, remind_at, mode) > 0",
             name="ck_personal_items_holds_something",
         ),
         CheckConstraint(
             "subscribed_at IS NULL OR unsubscribed_at IS NULL",
             name="ck_personal_items_subscribed_or_not",
         ),
+        CheckConstraint(f"mode IN ({_MODES})", name="ck_personal_items_mode"),
         CheckConstraint(
             "remind_at IS NULL OR entity_type = 'task'",
             name="ck_personal_items_remind_at_task",
@@ -145,6 +156,9 @@ class PersonalItem(SQLModel, table=True):
     reminded_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
+    #: The mode they last switched it to: an :class:`ItemMode` value. Empty
+    #: until they switch it, when their account's setting decides.
+    mode: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     #: Where the member put this project in their own list.
     sort_order: float | None = Field(
         default=None, sa_column=Column(Float, nullable=True)
