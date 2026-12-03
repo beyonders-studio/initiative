@@ -36,9 +36,13 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
     assert saved.status_code == 200, saved.text
 
     read = (await client.get(a.g("/brand/"), headers=member.headers)).json()
+    # A role it has not set is its default.
     assert list(read["colors"].items()) == [
         ("primary", "#1f6f43"),
+        ("secondary", "#64748b"),
         ("accent", "#c8a24a"),
+        ("text", "#0f172a"),
+        ("background", "#ffffff"),
     ]
     assert read["fonts"] == {"body": {"name": "Georgia", "url": None}}
     bad = {"colors": {"primary": "green"}}
@@ -87,7 +91,7 @@ async def test_a_brand_font_is_a_font_file_of_at_most_two_megabytes(
     assert too_large.json()["detail"] == "BRAND_FONT_TOO_LARGE"
 
 
-async def test_without_branding_a_brand_can_only_be_taken_away(
+async def test_without_branding_a_brand_can_only_be_taken_back_to_its_defaults(
     client: AsyncClient, acting_user, session: AsyncSession
 ) -> None:
     a = await acting_user(guild_role=CommunityRole.admin)
@@ -101,6 +105,7 @@ async def test_without_branding_a_brand_can_only_be_taken_away(
     refused = await client.put(a.g("/brand/"), headers=a.headers, json=added)
     assert refused.json()["detail"] == "BRANDING_NOT_ENTITLED"
     assert (await _upload(client, a, "heading", TTF, "Acme")).status_code == 403
+    # Taking a color away puts its default back.
     removed = {"colors": {"primary": "#1f6f43"}}
     kept = await client.put(a.g("/brand/"), headers=a.headers, json=removed)
-    assert kept.json()["colors"] == {"primary": "#1f6f43"}
+    assert kept.json()["colors"]["text"] == "#0f172a"

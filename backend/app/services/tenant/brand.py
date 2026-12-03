@@ -30,6 +30,16 @@ from app.services.tenant.attachments import (
 #: The largest font file kept: every member downloads it on entering.
 MAX_FONT_BYTES = 2 * 1024 * 1024
 
+#: The colors a community's brand starts with, by role: a role it has not set
+#: is its default, so a brand always has every color.
+DEFAULT_COLORS: dict[str, str] = {
+    "primary": "#2563eb",
+    "secondary": "#64748b",
+    "accent": "#f59e0b",
+    "text": "#0f172a",
+    "background": "#ffffff",
+}
+
 
 async def settings_row(session: AsyncSession, *, lock: bool = False) -> GuildSetting:
     """The community's settings row, which every community is made with;
@@ -42,12 +52,12 @@ async def settings_row(session: AsyncSession, *, lock: bool = False) -> GuildSet
 
 
 def read(settings: GuildSetting) -> Brand:
-    """The stored brand, in role order: a JSONB object keeps no order of its
-    own."""
+    """The stored brand, in role order (a JSONB object keeps no order of its
+    own), each color it has not set its default."""
     brand = Brand.model_validate(settings.brand or {})
     return Brand(
         colors={
-            r: brand.colors[r] for r in get_args(BrandColorRole) if r in brand.colors
+            r: brand.colors.get(r, DEFAULT_COLORS[r]) for r in get_args(BrandColorRole)
         },
         fonts={r: brand.fonts[r] for r in get_args(BrandFontRole) if r in brand.fonts},
     )

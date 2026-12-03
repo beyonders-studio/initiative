@@ -505,6 +505,12 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
         params={"guild_id": guild_id},
     )
     assert stale.scalar() == 0
+    # The old key's writer goes too, as the migration drops it, so the
+    # catalog's writers stand as they were for the tests after this one.
+    await session.exec(
+        text("DELETE FROM public.rule_key_writers WHERE key = 'banner_image'")
+    )
+    await session.commit()
 
     # A rule the deployment offers nothing to meet refuses the item.
     await rules.put(session, "login_methods", frozenset({LoginMethod.password}))

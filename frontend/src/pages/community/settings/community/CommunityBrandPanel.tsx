@@ -187,6 +187,7 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
                 {/* A brand color is kept as a hex: a preset picked here is
                     its light value, and No color removes the brand color. */}
                 <ColorPickerPopover
+                  required
                   id={`brand-color-${role}`}
                   value={color ?? ""}
                   disabled={save.isPending}

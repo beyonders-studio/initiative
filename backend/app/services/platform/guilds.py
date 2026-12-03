@@ -24,6 +24,7 @@ from app.core.errors import CodedError
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.intake import IntakeStream
 from app.core.messages import GuildMessages
+from app.core.palette import PRESET_HEX
 from app.core.rules import (
     OPTION_RULES,
     SURFACE_AI_CONNECTIONS,
@@ -1284,8 +1285,9 @@ def normalize_banner_text_color(value: str | None) -> str:
 
 
 def normalize_banner_color(value: str | None) -> str:
-    """The banner's fill as a color is kept, which may be see-through
-    (:func:`~app.schemas.color.stored_color`). Anything else raises.
+    """The banner's fill as hex, which may be see-through: a preset is kept as
+    its light value, since the banner is drawn outside the community too.
+    Anything else raises.
 
     A banner always has a fill: no color, which is what a reset sends, is the
     default one.
@@ -1294,7 +1296,7 @@ def normalize_banner_color(value: str | None) -> str:
         color = stored_color(value, alpha=True)
     except ValueError:
         raise BannerColorError(GuildMessages.BANNER_COLOR_INVALID) from None
-    return color or DEFAULT_BANNER_COLOR
+    return PRESET_HEX.get(color or "", color) or DEFAULT_BANNER_COLOR
 
 
 def normalize_banner(values: Mapping[str, str] | None) -> dict[str, str]:

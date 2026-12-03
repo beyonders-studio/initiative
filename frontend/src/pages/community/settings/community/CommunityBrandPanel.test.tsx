@@ -31,14 +31,19 @@ const serve = (brandingEnabled: boolean) => {
 };
 
 describe("CommunityBrandPanel", () => {
-  it("saves the whole brand without a color that is removed", async () => {
+  it("saves the whole brand with a color picked, kept as its hex", async () => {
     const saved = serve(true);
     renderWithProviders(<CommunityBrandPanel community={buildCommunity({ id: 1 })} />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Accent" }));
+    // A brand color always has one: its picker offers no No color.
+    await userEvent.click(await screen.findByRole("button", { name: "Accent" }));
+    expect(screen.queryByRole("radio", { name: "No color" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("radio", { name: "Teal" }));
 
     await waitFor(() =>
-      expect(saved).toEqual([{ colors: { primary: "#1f6f43" }, fonts: brand.fonts }])
+      expect(saved).toEqual([
+        { colors: { primary: "#1f6f43", accent: "#009689" }, fonts: brand.fonts },
+      ])
     );
   });
 

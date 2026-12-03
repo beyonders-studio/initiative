@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![The font menu open over a document whose first paragraph is set in Georgia, each font in the list drawn in itself](docs/images/releases/font-menu.webp)
 
-- **Give your community a brand.** Under Community settings › Community, admins pick up to five colors (Primary, Secondary, Accent, Text and Background) and two fonts, Heading and Body, each one from the font menu or uploaded as a .woff2, .woff, .ttf or .otf file. Inside the community, the colors come first in every color picker and the fonts first in the font menu of documents, wiki pages and spreadsheets. Text set in a brand font follows the community's font for that role, so a rebrand restyles it. The community home sets its name, headings and card titles in the Heading font, and the rest of its text in the Body font. The operator's **Banner artwork** switch is now **Branding** and covers all of it.
+- **Give your community a brand.** Under Community settings › Community, admins set five colors (Primary, Secondary, Accent, Text and Background, which start as a set of defaults) and two fonts, Heading and Body, each one from the font menu or uploaded as a .woff2, .woff, .ttf or .otf file. Inside the community, the colors come first in every color picker and the fonts first in the font menu of documents, wiki pages and spreadsheets. Text set in a brand font follows the community's font for that role, so a rebrand restyles it. The community home sets its name, headings and card titles in the Heading font, and the rest of its text in the Body font. The operator's **Banner artwork** switch is now **Branding** and covers all of it.
 
   ![The Brand section of a community's settings: five color swatches and a Heading font set in the community's own type](docs/images/releases/community-brand.webp)
 
@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **A new color picker.** Every color picker opens on a grid of swatches: No color first, then the community's brand colors, then named colors that look right in every theme, light or dark, with a row of your recent colors. **Custom** holds the full picker, where a color can be typed or pasted as HEX, RGB or HSL, and see-through colors only where they make sense: text highlights, spreadsheet fills and the banner fill. Tags, statuses, task types and calendars can now have no color.
+- **A new color picker.** Every color picker opens on a grid of swatches: No color first where a thing can go without one, then the community's brand colors, then named colors that look right in every theme, light or dark, with a row of your recent colors. **Custom** holds the full picker, where a color can be typed or pasted as HEX, RGB or HSL, and see-through colors only where they make sense: text highlights, spreadsheet fills and the banner fill.
 
 - **Cut and paste moves cells.** Formulas that pointed at the cut cells follow them, and so does the cells' formatting.
 - **Activity says what an edit changed.** An activity card names the fields edited, such as **Due date** or **Text**, and on an item you can edit, **See changes** opens it with its version history beside it.

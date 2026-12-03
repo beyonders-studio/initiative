@@ -142,16 +142,16 @@ describe("ColorPickerPopover", () => {
     const colors = names("Colors");
     expect(colors).toHaveLength(16);
     expect(colors.slice(0, 3)).toEqual(["No color", "Primary, #1F5F3F", "Accent, #C9A227"]);
-    // The two the brand pushes out are the least wanted, cyan and rose; the
-    // rest show in rainbow order.
+    // The three the brand pushes out are the least wanted, lime, cyan and
+    // rose; the rest show in rainbow order.
     expect(colors.slice(3)).toEqual([
+      "Black and white",
       "Gray",
       "Brown",
       "Red",
       "Orange",
       "Amber",
       "Yellow",
-      "Lime",
       "Green",
       "Teal",
       "Blue",
@@ -203,7 +203,7 @@ describe("ColorPickerPopover", () => {
     none.focus();
     await user.keyboard("{ArrowRight}");
 
-    expect(onChange).toHaveBeenLastCalledWith("gray");
+    expect(onChange).toHaveBeenLastCalledWith("contrast");
     expect(screen.getByRole("radio", { name: "Gray" })).toHaveFocus();
   });
 });

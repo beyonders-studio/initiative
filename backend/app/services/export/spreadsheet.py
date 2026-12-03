@@ -289,6 +289,9 @@ def _argb(value: Any) -> str | None:
     (:func:`~app.schemas.color.hex_on_white`), else None. openpyxl raises on
     any other length, and a renderer must not 500 over one bad formatting
     entry — invalid colors are simply dropped."""
+    if isinstance(value, str) and len(value) == 4 and value.startswith("#"):
+        # A sheet stored before styles were held to #rrggbb may say #rgb.
+        value = "#" + "".join(digit * 2 for digit in value[1:])
     color = hex_on_white(value) if isinstance(value, str) else None
     return None if color is None else f"FF{color[1:].upper()}"
 
