@@ -450,6 +450,45 @@ def test_a_plugins_subscription_hears_only_what_its_reach_covers():
     )
 
 
+def test_a_change_names_whom_it_is_about_only_to_who_may_read_members():
+    """A member joining names them, in the subscriber's own terms, to a plug-in
+    that may read members — what it could already list — and to nobody else:
+    not a plug-in without the scope, and not a subscription no plug-in
+    registered. A change about nobody carries no such key."""
+    joined = _row(
+        1,
+        500,
+        resource_type="initiatives",
+        action="updated",
+        changed=["members", "member_added"],
+        person_user_id=42,
+    )
+    rows = [joined, _row(2, 500)]
+    members = _reach(readable=frozenset({"members"}))
+    assert outbox_poller._people_heard(rows, members) == {42}
+    assert outbox_poller._people_heard(rows, _reach()) == set()
+    assert outbox_poller._people_heard(rows, None) == set()
+
+    person_ref = "uplu_x7Kq2mVd9LpR4tYb8NsZcW3hJf6GaE1u"
+    envelope = outbox_poller._envelope(
+        _subscription(plugin_install_id=4),
+        500,
+        rows,
+        guild_ref=_GUILD_REF,
+        actor_ref=None,
+        person_refs={42: person_ref},
+    )
+    about_someone, about_nobody = envelope["changes"]
+    assert about_someone["person_ref"] == person_ref
+    assert about_someone["changed"] == ["members", "member_added"]
+    assert "person_ref" not in about_nobody
+
+    unnamed = outbox_poller._envelope(
+        _subscription(), 500, rows, guild_ref=_GUILD_REF, actor_ref=None
+    )
+    assert all("person_ref" not in change for change in unnamed["changes"])
+
+
 def test_a_tool_plugins_change_is_named_by_its_kinds_and_heard_where_it_is_on():
     """A change to a tool plug-in's item names it, its event type and its
     parents by their kinds, and is heard with its tool's read scope only in
