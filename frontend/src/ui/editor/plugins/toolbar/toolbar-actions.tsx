@@ -135,8 +135,9 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
 
   const apply = (type: BlockFormatType) => {
     if (type === blockType) {
-      // Picking the type a block already is turns it off, so a list or a quote
-      // has a way back to plain text without a second control.
+      // Pressing the list a block already is turns it off, as a word
+      // processor's list buttons do. The text style picker never asks for the
+      // style a block has: there, picking it keeps it, and Paragraph undoes it.
       if (type !== "paragraph") toParagraph();
       return;
     }
