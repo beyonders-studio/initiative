@@ -82,7 +82,7 @@ describe("contentParts", () => {
       en: { projects: { new: "New task", count: "{{count}} tasks", status: { done: "Done" } } },
     });
     const root = page(
-      `<button>New task</button><a>Website redo</a><td>Done</td><td>12</td><span>·</span>` +
+      `<button>New task</button><a>Website redo</a><table><tr><td>Done</td><td>12</td></tr></table><span>·</span>` +
         `<span class="sr-only">Ireena's row</span><input value="x"><img alt="">` +
         `<span data-slot="avatar">IK</span>`
     );
