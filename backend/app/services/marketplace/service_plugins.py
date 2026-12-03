@@ -1329,6 +1329,21 @@ def _connection(
     hint = _access_hint(connection.get("access_hint"), what=what)
     if hint is not None:
         cleaned["access_hint"] = hint
+    # What follows the connection: a setup its plug-in's ``setup`` hook walks
+    # the seat through, and a read checked against the endpoints once those are
+    # known (:func:`_check_connection_summary`).
+    if connection.get("setup") is not None:
+        if declarative:
+            fail(
+                f"{what}: a declarative plug-in has no setup hook to walk an "
+                "admin through a setup"
+            )
+        setup = require_mapping(connection["setup"], f"{what} setup")
+        cleaned["setup"] = {"label": _label(setup.get("label"), what=f"{what} setup")}
+    if connection.get("summary") is not None:
+        cleaned["summary"] = _endpoint_id_chars(
+            connection["summary"], what=f"{what} summary"
+        )
     if connection.get("health") is not None:
         if not declarative:
             fail(
@@ -2947,6 +2962,24 @@ def _page(raw: Any, *, connection_ids: set[str]) -> dict[str, Any]:
     return cleaned
 
 
+def _check_connection_summary(
+    connection: dict[str, Any], *, readable_ids: set[str], service_public_id: str
+) -> None:
+    """A connection's summary is a read the plug-in answers, held to what
+    ``community_summary`` is held to."""
+    what = f"connection {connection['id']!r}"
+    summary = connection.get("summary")
+    if summary is not None:
+        _endpoint_id(
+            summary, service_public_id=service_public_id, what=f"{what} summary"
+        )
+        if summary not in readable_ids:
+            fail(
+                f"{what}: summary names {summary!r}, which is not an endpoint this "
+                "plug-in answers reads on"
+            )
+
+
 def _sign_in(raw: Any, *, page_ids: set[str]) -> dict[str, str] | None:
     """The page people land in at the plug-in's own address, and the path
     Initiative sends them back to: one of the manifest's own pages, and a path
@@ -3819,6 +3852,12 @@ def normalize_service_plugin_definition(
     # deployment to resolve it, no such return is found, and the form offers
     # nothing — which is indistinguishable from a vendor being slow.
     _check_option_sources(endpoints, readable_ids=readable_ids)
+
+    # After the endpoints, because a connection's summary names one.
+    for connection in connections:
+        _check_connection_summary(
+            connection, readable_ids=readable_ids, service_public_id=plugin_public_id
+        )
 
     widgets = [
         _widget(entry, readable_ids=readable_ids, connection_ids=connection_ids)

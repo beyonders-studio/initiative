@@ -138,25 +138,41 @@ export type CanvasChange = {
   initiative_id?: number | null;
 };
 
-/**
- * Whether a canvas's answer is stale after these changes: one of them is to a
- * table a widget on it read, in the canvas's initiative or in the community's own.
- */
-export const canvasIsStale = (
-  data: DashboardDataResponse | undefined,
+/** Whether an answer that read `relations`, about one initiative (`null`:
+ *  every initiative its reader reaches), is stale after these changes: one of
+ *  them is to a table it read, in that initiative or in the community's own. */
+const readsChanged = (
+  relations: Iterable<string>,
+  initiativeId: number | null | undefined,
   changes: readonly CanvasChange[]
 ): boolean => {
-  if (!data) return false;
-  const read = new Set(
-    Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? [])
-  );
+  const read = new Set(relations);
   return changes.some(
     (change) =>
       change.resource !== undefined &&
       read.has(change.resource.type) &&
-      // A community dashboard reads every initiative its viewer reaches.
       (change.initiative_id == null ||
-        data.initiative_id === null ||
-        change.initiative_id === data.initiative_id)
+        initiativeId == null ||
+        change.initiative_id === initiativeId)
   );
 };
+
+/** Whether a canvas's answer is stale after these changes. */
+export const canvasIsStale = (
+  data: DashboardDataResponse | undefined,
+  changes: readonly CanvasChange[]
+): boolean =>
+  data !== undefined &&
+  readsChanged(
+    Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? []),
+    data.initiative_id,
+    changes
+  );
+
+/** Whether one statement's answer, asked about `initiativeId`, is stale after
+ *  these changes: what a widget's editor reads while writing it. */
+export const answerIsStale = (
+  data: QueryResponse | undefined,
+  initiativeId: number | null,
+  changes: readonly CanvasChange[]
+): boolean => data !== undefined && readsChanged(data.relations, initiativeId, changes);

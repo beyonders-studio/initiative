@@ -45,7 +45,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.v1.tenant_endpoints.dashboards_test import install_dashboards_plugin
 from app.core.config import settings
 from app.core.encryption import SALT_PLUGIN_CONFIG, encrypt_field
-from app.core.messages import GuildPluginMessages, PluginDataMessages
+from app.core.messages import GuildMessages, GuildPluginMessages, PluginDataMessages
 from app.core.tools import Tool
 from app.models.platform.access_grant import AccessGrantPurpose, SettingsLevel
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
@@ -1262,6 +1262,75 @@ async def test_the_community_summary_is_read_by_who_reads_the_usage_tab(
     response = await client.get(a.g(f"/plugins/{plugin.id}/summary"), headers=a.headers)
     assert response.status_code == 502
     assert response.json()["detail"] == PluginDataMessages.SERVICE_UNAVAILABLE
+
+
+async def test_a_connections_summary_is_read_as_the_installation_by_the_seat(
+    client, acting_user, session, upstream
+):
+    """The read a community connection names as its ``summary``, drawn under
+    the connection in the plug-in's settings. The connection is the seat's to
+    manage, so its summary is the seat's to read: offered to it with what the
+    read returns, and to nobody below it. It is read as the installation, so a
+    seat's own account is not what answers it, and a member's own connection
+    names none."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    await _register(session)
+    definition = _definition()
+    definition["connections"] = [
+        {**ADMIN_CONNECTION, "summary": REVENUE},
+        {**GITHUB_CONNECTION, "summary": REVENUE},
+        {
+            "id": "orders",
+            "scope": "static",
+            "label": {"en": "Orders"},
+            "fields": [_field("orders_token", "secret")],
+            "summary": MY_PRS,
+        },
+    ]
+    plugin = await create_guild_plugin(
+        session,
+        seat.guild,
+        seat.user,
+        definition=definition,
+        listing_uid=PLUGIN_UID,
+        name="Shop",
+    )
+    await _connect(session, plugin=plugin, user=seat.user, ref="seat-github")
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+
+    def summary(actor, connection_id: str) -> str:
+        return actor.g(f"/plugins/{plugin.id}/connections/{connection_id}/summary")
+
+    detail = await client.get(seat.g(f"/plugins/{plugin.id}"), headers=seat.headers)
+    returns = {c["id"]: c["summary_returns"] for c in detail.json()["connections"]}
+    assert [value["key"] for value in returns["admin"]] == ["tiers"]
+    assert returns["github"] == []
+    for actor in (admin, member):
+        detail = await client.get(
+            actor.g(f"/plugins/{plugin.id}"), headers=actor.headers
+        )
+        assert all(c["summary_returns"] == [] for c in detail.json()["connections"])
+        response = await client.get(summary(actor, "admin"), headers=actor.headers)
+        assert response.status_code == 403
+        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+    assert upstream.count == 0
+
+    upstream.rows = []
+    upstream.values = {"tiers": 2}
+    read = await client.get(summary(seat, "admin"), headers=seat.headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["values"] == {"tiers": 2}
+    (request,) = upstream.calls
+    assert json.loads(request.content)["endpoint"] == REVENUE
+
+    mine = await client.get(summary(seat, "github"), headers=seat.headers)
+    assert mine.status_code == 404
+    assert mine.json()["detail"] == PluginDataMessages.ENDPOINT_NOT_FOUND
+    theirs = await client.get(summary(seat, "orders"), headers=seat.headers)
+    assert theirs.status_code == 409
+    assert theirs.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
+    assert upstream.count == 1
 
 
 # ---------------------------------------------------------------------------

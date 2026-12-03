@@ -34,6 +34,9 @@ as its ``community_summary``, drawn on the community's Usage settings. Both are
 on the settings rung, so the list is not the content-gated install list. The caller names the install and nothing else — which endpoint
 is read comes from the pinned definition — and it is the settings rung that
 decides who may ask, the same as the storage figure beside it.
+``/plugins/{plugin_id}/connections/{connection_id}/summary`` reads the one a
+community connection names as its ``summary``, drawn under the connection in
+the plug-in's settings, for the seat that manages it.
 
 ``/plugins/{plugin_id}/actions/{action_id}`` runs one of a plug-in's actions on
 one item for the caller. What it checks before the plug-in is called is
@@ -58,6 +61,7 @@ from app.api.deps import (
     GuildContextDep,
     RLSSessionDep,
     SettingsRLSSessionDep,
+    require_seat,
     require_surface,
 )
 from app.core.audit_events import AuditEventType
@@ -316,8 +320,48 @@ async def read_plugin_summary(
     rather than failing. The settings rung is the community's admin standing,
     which is what an admin-only summary asks for.
     """
-    return await plugin_data_service.read_community_summary(
+    return await plugin_data_service.read_summary(
         session, plugin_id=plugin_id, user_id=current_user.id
+    )
+
+
+@router.get(
+    "/{plugin_id}/connections/{connection_id}/summary",
+    response_model=PluginDataResponse,
+)
+async def read_plugin_connection_summary(
+    plugin_id: int,
+    connection_id: str,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
+    viewer: AgeViewerDep,
+) -> PluginDataResponse:
+    """How one of the community's connections to a plug-in stands.
+
+    The endpoint is the one the pinned definition names as the connection's
+    ``summary``, read as the installation. A community connection is the
+    seat's to manage, and so is reading how it stands; a member's own
+    connection names no summary. One that names none, or an install switched
+    off, answers 404, and a plug-in that does not answer comes back as the
+    proxy's own message code, as the community's summary does.
+    """
+    require_seat(guild_context)
+    plugin = (
+        await session.exec(select(GuildPlugin).where(GuildPlugin.id == plugin_id))
+    ).first()
+    # What the summary shows is the plug-in's, so a viewer too young for it
+    # reads none.
+    if plugin is not None and not plugin_age.age_allows(plugin.definition, viewer):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=GuildPluginMessages.AGE_RESTRICTED,
+        )
+    return await plugin_data_service.read_summary(
+        session,
+        plugin_id=plugin_id,
+        user_id=current_user.id,
+        connection_id=connection_id,
     )
 
 

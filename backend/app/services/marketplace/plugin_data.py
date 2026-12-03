@@ -1159,9 +1159,9 @@ async def prepare_plugin_source(
     the endpoint declared, and the credentials it named are present.
 
     ``initiative_id`` is where it is read: an endpoint naming a permission is
-    read by those who hold it there (:func:`_require_permission`). The
-    community's summary is read ``on_usage``, the Usage settings, whose
-    surface already decided who reads it.
+    read by those who hold it there (:func:`_require_permission`). A summary
+    is read ``on_usage``: the surface drawing it, the Usage settings or the
+    connection it describes, already decided who reads it.
 
     The call is made as the first of the endpoint's ``actors`` it can be
     (:func:`first_actor`), or, where it declares none, on every credential
@@ -1319,16 +1319,39 @@ async def cached_call[T](
 # A manifest may name one of its reads as its ``community_summary``: where the
 # community stands with the plug-in (runs used this period, credits left). The
 # community's Usage tab draws it, and so does the operator's sheet for the
-# community. Both read it through these, on a session already routed to the
-# community.
+# community. A community connection may name one as its ``summary``: how the
+# connection stands, drawn under it in the plug-in's settings. Each is read
+# through these, on a session already routed to the community.
 
 
-def community_summary_endpoint(plugin: GuildPlugin) -> dict[str, Any] | None:
-    """The read an enabled install names as its ``community_summary``, or None."""
-    endpoint_id = (plugin.definition or {}).get("community_summary")
+def summary_endpoint(
+    plugin: GuildPlugin, connection_id: str | None = None
+) -> dict[str, Any] | None:
+    """The read an enabled install names as its ``community_summary``, or,
+    given ``connection_id``, as that community connection's ``summary``; None
+    when it names none."""
+    if connection_id is None:
+        endpoint_id = (plugin.definition or {}).get("community_summary")
+    else:
+        connection = plugin_config_service.connection_by_id(
+            plugin.definition, connection_id
+        )
+        endpoint_id = (
+            None
+            if connection is None
+            else plugin_config_service.connection_summary(connection)
+        )
     if not plugin.enabled or not isinstance(endpoint_id, str):
         return None
     return find_read_endpoint(plugin.definition, endpoint_id)
+
+
+def summary_returns(
+    plugin: GuildPlugin, connection_id: str | None = None
+) -> list[PluginSummaryReturn]:
+    """What the summary :func:`summary_endpoint` finds declares it returns."""
+    returns = (summary_endpoint(plugin, connection_id) or {}).get("returns") or []
+    return [PluginSummaryReturn(**value) for value in returns]
 
 
 async def community_summaries(session: AsyncSession) -> PluginSummaryListResponse:
@@ -1338,31 +1361,36 @@ async def community_summaries(session: AsyncSession) -> PluginSummaryListRespons
     plugins = (await session.exec(select(GuildPlugin).order_by(GuildPlugin.id))).all()
     items = []
     for plugin in plugins:
-        returns = (community_summary_endpoint(plugin) or {}).get("returns") or []
+        returns = summary_returns(plugin)
         if returns:
             items.append(
                 PluginSummaryRead(
-                    plugin_id=plugin.id,
-                    name=plugin.name,
-                    returns=[PluginSummaryReturn(**value) for value in returns],
+                    plugin_id=plugin.id, name=plugin.name, returns=returns
                 )
             )
     return PluginSummaryListResponse(items=items)
 
 
-async def read_community_summary(
-    session: AsyncSession, *, plugin_id: int, user_id: int | None
+async def read_summary(
+    session: AsyncSession,
+    *,
+    plugin_id: int,
+    user_id: int | None,
+    connection_id: str | None = None,
 ) -> PluginDataResponse:
-    """One install's summary, read with the community's admin standing.
+    """One install's summary (:func:`summary_endpoint`), read by whoever the
+    surface drawing it admitted.
 
-    ``user_id`` is the reader when they are one of the community's people, so a
-    per-member connection can answer for them; an operator reads with none. An
-    install that names no summary, or is switched off, answers 404.
+    The community's is read with the community's admin standing: ``user_id``
+    is the reader when they are one of the community's people, so a
+    per-member connection can answer for them; an operator reads with none. A
+    connection's is read as the installation, on the community's connections.
+    An install that names no such summary, or is switched off, answers 404.
     """
     plugin = (
         await session.exec(select(GuildPlugin).where(GuildPlugin.id == plugin_id))
     ).first()
-    endpoint = community_summary_endpoint(plugin) if plugin else None
+    endpoint = summary_endpoint(plugin, connection_id) if plugin else None
     if plugin is None or endpoint is None:
         raise PluginDataError(PluginDataMessages.ENDPOINT_NOT_FOUND, 404)
     result = await fetch_plugin_source(
@@ -1373,6 +1401,7 @@ async def read_community_summary(
         user_id=user_id,
         initiative_id=None,
         on_usage=True,
+        as_installation=connection_id is not None,
     )
     return PluginDataResponse(
         rows=result.rows,

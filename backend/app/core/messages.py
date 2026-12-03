@@ -1620,6 +1620,18 @@ class GuildPluginMessages:
     CONNECTION_HELD_BY_PLATFORM = "COMMUNITY_PLUGIN_CONNECTION_HELD_BY_PLATFORM"
     #: A connection the plug-in checks is saved on its own, not beside others.
     CONNECTION_CHECKED_ALONE = "COMMUNITY_PLUGIN_CONNECTION_CHECKED_ALONE"
+    #: The connection declares no setup, or is not the community's own.
+    SETUP_NOT_FOUND = "COMMUNITY_PLUGIN_SETUP_NOT_FOUND"
+    #: A connection's setup follows its being made, and it is not.
+    SETUP_NOT_CONNECTED = "COMMUNITY_PLUGIN_SETUP_NOT_CONNECTED"
+    #: The plug-in could not be asked about the setup, or answered something
+    #: that is not one.
+    SETUP_NOT_ANSWERED = "COMMUNITY_PLUGIN_SETUP_NOT_ANSWERED"
+    #: An answer the setup does not ask for: a question it does not ask, or an
+    #: option it does not offer.
+    SETUP_ANSWERS_INVALID = "COMMUNITY_PLUGIN_SETUP_ANSWERS_INVALID"
+    #: The plug-in turned the setup's answers down.
+    SETUP_REFUSED = "COMMUNITY_PLUGIN_SETUP_REFUSED"
     #: The plug-in is installed but turned off, so nothing flows through it.
     DISABLED = "COMMUNITY_PLUGIN_DISABLED"
     #: The connection's flow needs values this deployment's operator has not

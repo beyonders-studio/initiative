@@ -263,6 +263,19 @@ describe("a plug-in on a card", () => {
     expect(screen.queryByRole("button", { name: "Purge" })).toBeNull();
   });
 
+  it("counts a list's elements by their states rather than listing them", () => {
+    draw({
+      type: "card",
+      children: [{ type: "field", props: { field: pluginFieldId(3, "ci.runs") } }],
+    });
+
+    // The run whose link is not the web is not one it draws, so not counted.
+    expect(screen.getByText("Runs 1")).toBeInTheDocument();
+    expect(screen.getByRole("term")).toHaveTextContent("Status");
+    expect(screen.getByRole("definition")).toHaveTextContent("Queued 1");
+    expect(screen.queryByRole("link", { name: /run 1/ })).toBeNull();
+  });
+
   it("draws a property type's value as a property's, with the options and currency it carries", () => {
     const keys = [
       "deal.price",
@@ -290,8 +303,16 @@ describe("a plug-in on a card", () => {
           { key: "deal.owner", name: { en: "Owner" }, kind: "user_reference", on: ["task"] },
           { key: "deal.picks", name: { en: "Picks" }, kind: "select", list: true, on: ["task"] },
         ],
+        parts: [
+          {
+            id: "picks",
+            name: { en: "Picks" },
+            on: ["task"],
+            tree: { type: "value", props: { field: "deal.picks" } },
+          },
+        ],
       },
-      item_access: offered(keys),
+      item_access: offered(keys, ["picks"]),
     };
     const stages = [
       buildPropertyOption({ value: "won", label: "Gewonnen" }),
@@ -302,10 +323,11 @@ describe("a plug-in on a card", () => {
     draw(
       {
         type: "card",
-        children: keys.map((key) => ({
-          type: "field",
-          props: { field: pluginFieldId(8, key) },
-        })),
+        children: [
+          ...keys.map((key) => ({ type: "field", props: { field: pluginFieldId(8, key) } })),
+          // A list a card counts, which a part lists.
+          { type: "plugin", props: { plugin: 8, part: "picks" } },
+        ],
       },
       buildTask({
         properties: [
@@ -342,6 +364,7 @@ describe("a plug-in on a card", () => {
     // reader reads them.
     expect(screen.getAllByText("Gewonnen")).toHaveLength(3);
     expect(screen.getAllByText("Verloren")).toHaveLength(2);
+    expect(screen.getByText("Picks 2")).toBeInTheDocument();
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
   });
 
