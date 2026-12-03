@@ -357,7 +357,7 @@ const AskView = ({
           policy={policy}
           files={draft.files}
           onFilesChange={(files) => setHelpDraft({ files })}
-          pagePicture={{ hidePeople: true }}
+          pagePicture={{ hidePeople: true, hideContent: true }}
           disabled={file.isPending}
         />
         {offered.length > 1 ? (

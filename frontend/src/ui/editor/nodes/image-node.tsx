@@ -15,6 +15,8 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
+import type { PhotoEdits } from "@/ui/photo-editor";
+
 const ImageComponent = React.lazy(() => import("@/ui/editor/editor-ui/image-component"));
 
 export interface ImagePayload {
@@ -27,6 +29,10 @@ export interface ImagePayload {
   src: string;
   width?: number;
   captionsEnabled?: boolean;
+  /** The picture `src` was edited from, kept to edit it again or put it back. */
+  original?: string;
+  /** The edits that made `src` from `original`. */
+  edits?: PhotoEdits | null;
 }
 
 function isGoogleDocCheckboxImg(img: HTMLImageElement): boolean {
@@ -57,6 +63,8 @@ export type SerializedImageNode = Spread<
     showCaption: boolean;
     src: string;
     width?: number;
+    original?: string;
+    edits?: PhotoEdits | null;
   },
   SerializedLexicalNode
 >;
@@ -75,6 +83,11 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   __captionState: string;
   // Captions cannot yet be used within editor cells
   __captionsEnabled: boolean;
+  /** The picture it was edited from, kept to edit it again or put it back;
+   *  empty when none is kept. Readers of the page can open it. */
+  __original: string;
+  /** The edits that made the picture from `__original`. */
+  __edits: PhotoEdits | null;
 
   static getType(): string {
     return "image";
@@ -95,8 +108,15 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     );
   }
 
+  afterCloneFrom(prevNode: this): void {
+    super.afterCloneFrom(prevNode);
+    this.__original = prevNode.__original;
+    this.__edits = prevNode.__edits;
+  }
+
   static importJSON(serializedNode: SerializedImageNode): ImageNode {
-    const { altText, height, width, maxWidth, caption, src, showCaption } = serializedNode;
+    const { altText, height, width, maxWidth, caption, src, showCaption, original, edits } =
+      serializedNode;
     const node = $createImageNode({
       altText,
       height,
@@ -104,6 +124,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       showCaption,
       src,
       width,
+      original: typeof original === "string" ? original : undefined,
+      edits,
     });
     // Handle legacy content that doesn't have caption
     if (caption?.editorState) {
@@ -161,6 +183,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       });
     this.__captionsEnabled = captionsEnabled || captionsEnabled === undefined;
     this.__captionState = captionState ?? "";
+    this.__original = "";
+    this.__edits = null;
   }
 
   exportJSON(): SerializedImageNode {
@@ -176,6 +200,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       type: "image",
       version: 1,
       width: this.__width === "inherit" ? 0 : this.__width,
+      ...(this.__original ? { original: this.__original, edits: this.__edits } : {}),
     };
   }
 
@@ -183,6 +208,15 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     const writable = this.getWritable();
     writable.__width = width;
     writable.__height = height;
+  }
+
+  /** Show `src`, edited from `original` by `edits`; with no `original`,
+   *  nothing is kept to edit it again from. */
+  setPicture(src: string, original: string, edits: PhotoEdits | null): void {
+    const writable = this.getWritable();
+    writable.__src = src;
+    writable.__original = original;
+    writable.__edits = original ? edits : null;
   }
 
   setShowCaption(showCaption: boolean): void {
@@ -228,6 +262,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       <Suspense fallback={null}>
         <ImageComponent
           src={this.__src}
+          original={this.__original}
+          edits={this.__edits}
           altText={this.__altText}
           width={this.__width}
           nodeKey={this.getKey()}
@@ -252,23 +288,26 @@ export function $createImageNode({
   showCaption,
   caption,
   key,
+  original,
+  edits,
 }: ImagePayload): ImageNode {
   // Use a large value so the editor width becomes the effective constraint
   const effectiveMaxWidth = maxWidth ?? 10000;
-  return $applyNodeReplacement(
-    new ImageNode(
-      src,
-      altText,
-      effectiveMaxWidth,
-      width,
-      height,
-      showCaption,
-      caption,
-      captionsEnabled,
-      undefined,
-      key
-    )
+  const node = new ImageNode(
+    src,
+    altText,
+    effectiveMaxWidth,
+    width,
+    height,
+    showCaption,
+    caption,
+    captionsEnabled,
+    undefined,
+    key
   );
+  node.__original = original ?? "";
+  node.__edits = original ? (edits ?? null) : null;
+  return $applyNodeReplacement(node);
 }
 
 export function $isImageNode(node: LexicalNode | null | undefined): node is ImageNode {

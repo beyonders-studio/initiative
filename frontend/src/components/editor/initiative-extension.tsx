@@ -6,7 +6,7 @@ import { MentionNode } from "@/components/editor/nodes/mention-node";
 import { ReferenceEmbedNode } from "@/components/editor/nodes/reference-embed-node";
 import { SmartChipNode } from "@/components/editor/nodes/smart-chip-node";
 import { $keepWidgetIdOwn, WidgetNode } from "@/components/editor/nodes/widget-node";
-import { InsertImageDialog } from "@/components/editor/plugins/images-plugin";
+import { InsertImageDialog, useUploadImage } from "@/components/editor/plugins/images-plugin";
 import { EMBED } from "@/components/editor/transformers/markdown-embed-transformer";
 import {
   PERSON_MENTION,
@@ -43,6 +43,7 @@ export const InitiativeExtension = defineExtension({
       // Only a file stored in the community can be featured: the shape the
       // server holds `featured_image_url` to (`UPLOAD_PATH_SHAPE`).
       canBeFeatured: (src) => /^\/uploads\/\d+\/[\w.-]+$/.test(src),
+      useUpload: useUploadImage,
     }),
   ],
 });

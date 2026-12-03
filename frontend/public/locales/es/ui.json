@@ -392,5 +392,50 @@
   "fontSize": {
     "label": "Tamaño de fuente",
     "other": "Otro tamaño"
+  },
+  "photoEditor": {
+    "title": "Editar imagen",
+    "description": "Recorta, gira y ajusta la imagen, y luego guárdala.",
+    "loadFailed": "Esta imagen no se puede abrir para editarla.",
+    "saveFailed": "No se pudo guardar la imagen. Inténtalo de nuevo.",
+    "preview": "La imagen editada",
+    "original": "La imagen original",
+    "cropArea": "Zona de recorte",
+    "cropKeys": "Las flechas la mueven y, con Mayús, cambian su tamaño.",
+    "crop": "Recortar",
+    "adjust": "Ajustar",
+    "filters": "Filtros",
+    "shape": "Formato",
+    "shapes": {
+      "free": "Libre",
+      "original": "Original",
+      "square": "Cuadrado"
+    },
+    "turn": "Girar a la izquierda",
+    "flip": "Voltear",
+    "straighten": "Enderezar",
+    "lights": {
+      "brightness": "Brillo",
+      "contrast": "Contraste",
+      "saturation": "Saturación",
+      "warmth": "Calidez"
+    },
+    "filterNames": {
+      "none": "Ninguno",
+      "vivid": "Intenso",
+      "warm": "Cálido",
+      "cool": "Frío",
+      "faded": "Desvaído",
+      "mono": "Blanco y negro",
+      "sepia": "Sepia"
+    },
+    "strength": "Intensidad",
+    "keepOriginal": "Conservar el original",
+    "originalKept": "La página conserva el original, así que estos cambios se pueden modificar o deshacer más tarde. Quien pueda leer la página también puede verlo.",
+    "originalDropped": "La página conserva solo la imagen editada, así que lo que recortaste desaparece para siempre.",
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "compare": "Mantén pulsado para comparar",
+    "reset": "Restablecer"
   }
 }

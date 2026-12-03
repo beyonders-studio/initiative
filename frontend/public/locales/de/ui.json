@@ -392,5 +392,50 @@
   "fontSize": {
     "label": "Schriftgröße",
     "other": "Andere Größe"
+  },
+  "photoEditor": {
+    "title": "Bild bearbeiten",
+    "description": "Bild zuschneiden, drehen und anpassen, dann speichern.",
+    "loadFailed": "Dieses Bild lässt sich nicht zum Bearbeiten öffnen.",
+    "saveFailed": "Das Bild konnte nicht gespeichert werden. Versuche es noch einmal.",
+    "preview": "Das bearbeitete Bild",
+    "original": "Das Originalbild",
+    "cropArea": "Zuschnitt",
+    "cropKeys": "Die Pfeiltasten verschieben ihn, mit Umschalt ändern sie seine Größe.",
+    "crop": "Zuschneiden",
+    "adjust": "Anpassen",
+    "filters": "Filter",
+    "shape": "Format",
+    "shapes": {
+      "free": "Frei",
+      "original": "Original",
+      "square": "Quadrat"
+    },
+    "turn": "Nach links drehen",
+    "flip": "Spiegeln",
+    "straighten": "Begradigen",
+    "lights": {
+      "brightness": "Helligkeit",
+      "contrast": "Kontrast",
+      "saturation": "Sättigung",
+      "warmth": "Wärme"
+    },
+    "filterNames": {
+      "none": "Keiner",
+      "vivid": "Lebendig",
+      "warm": "Warm",
+      "cool": "Kühl",
+      "faded": "Verblasst",
+      "mono": "Schwarzweiß",
+      "sepia": "Sepia"
+    },
+    "strength": "Stärke",
+    "keepOriginal": "Original behalten",
+    "originalKept": "Die Seite behält das Original, damit sich die Änderungen später ändern oder zurücknehmen lassen. Alle, die die Seite lesen können, sehen es ebenfalls.",
+    "originalDropped": "Die Seite behält nur das bearbeitete Bild. Was du weggeschnitten hast, ist endgültig weg.",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "compare": "Zum Vergleichen halten",
+    "reset": "Zurücksetzen"
   }
 }

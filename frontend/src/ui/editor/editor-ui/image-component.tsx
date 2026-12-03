@@ -28,8 +28,8 @@ import {
   SELECTION_CHANGE_COMMAND,
   TextNode,
 } from "lexical";
-import { Maximize2, Star } from "lucide-react";
-import { type JSX, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Maximize2, SlidersHorizontal, Star } from "lucide-react";
+import { type JSX, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -40,6 +40,11 @@ import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { cn } from "@/ui/lib/utils";
 import { useImageLightbox } from "@/ui/lightbox";
+import type { PhotoEditorSave, PhotoEdits } from "@/ui/photo-editor";
+
+const PhotoEditor = lazy(() =>
+  import("@/ui/photo-editor").then((m) => ({ default: m.PhotoEditor }))
+);
 
 const imageCache = new Set();
 
@@ -120,6 +125,8 @@ function BrokenImage(): JSX.Element {
 
 export default function ImageComponent({
   src,
+  original,
+  edits,
   altText,
   nodeKey,
   width,
@@ -130,6 +137,8 @@ export default function ImageComponent({
   captionsEnabled,
 }: {
   altText: string;
+  original: string;
+  edits: PhotoEdits | null;
   caption: LexicalEditor;
   captionState: string;
   nodeKey: NodeKey;
@@ -170,6 +179,8 @@ export default function ImageComponent({
   };
   const openLabel = altText ? t("ui:lightbox.openNamed", { name: altText }) : t("ui:lightbox.open");
   const featured = useFeaturedImage();
+  const upload = images.useUpload();
+  const [editing, setEditing] = useState(false);
   // The caption last shown or written from here, so the echo of an edit is
   // not shown again over what has been typed since.
   const shownCaptionRef = useRef<string | null>(null);
@@ -382,6 +393,19 @@ export default function ImageComponent({
     setIsResizing(true);
   };
 
+  // An edit starts from the picture as it was put in, while the page keeps
+  // it. What comes out is the page's own picture: whatever the picture came
+  // from, an upload or a file in Files, stays as it is.
+  const editedFrom = original || src;
+  const saveEdits = async ({ edits: next, file, keepOriginal }: PhotoEditorSave) => {
+    const shown = file && upload ? await upload(file) : editedFrom;
+    editor.update(() => {
+      const node = $getNodeByKey(nodeKey);
+      if ($isImageNode(node)) node.setPicture(shown, file && keepOriginal ? editedFrom : "", next);
+    });
+    if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);
+  };
+
   const draggable = isSelected && $isNodeSelection(selection) && !isResizing;
   const isFocused = (isSelected || isResizing) && isEditable;
   const offersFeatured = featured !== null && isFocused && !isResizing && images.canBeFeatured(src);
@@ -464,18 +488,46 @@ export default function ImageComponent({
             {isFeatured ? t("featuredImage.isFeatured") : t("featuredImage.makeFeatured")}
           </Button>
         ) : null}
-        {opensFullSize && isFocused && !isResizing ? (
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            className="absolute top-1 right-1 size-7"
-            aria-label={openLabel}
-            title={openLabel}
-            onClick={openFullSize}
-          >
-            <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-          </Button>
+        {isFocused && !isResizing ? (
+          <div className="absolute top-1 right-1 flex gap-1">
+            {upload && !isLoadError ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="size-7"
+                aria-label={t("editPicture")}
+                title={t("editPicture")}
+                onClick={() => setEditing(true)}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            ) : null}
+            {opensFullSize ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="size-7"
+                aria-label={openLabel}
+                title={openLabel}
+                onClick={openFullSize}
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {editing ? (
+          <PhotoEditor
+            src={images.resolveSrc(editedFrom)}
+            // The server names what it stores; this gives the type its extension.
+            name="picture"
+            edits={original ? edits : null}
+            keepOriginal
+            onSave={saveEdits}
+            onClose={() => setEditing(false)}
+          />
         ) : null}
         {resizable && $isNodeSelection(selection) && isFocused && (
           <ImageResizer

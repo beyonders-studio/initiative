@@ -1,4 +1,13 @@
-import { Download, ExternalLink, FileText, Loader2, Pencil, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Pencil,
+  SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +15,12 @@ import { Document, Page, pdfjs } from "react-pdf";
 
 import { FileKind, FileType } from "@/api/generated/initiativeAPI.schemas";
 import { Markdown } from "@/components/markdown/Markdown";
-import { useConvertFile, useFileVersions, usePutVideoThumbnail } from "@/hooks/useFiles";
+import {
+  useConvertFile,
+  useFileVersions,
+  usePutVideoThumbnail,
+  useUploadFileVersion,
+} from "@/hooks/useFiles";
 import { resolveFileDownloadUrl, resolveFileVersionDownloadUrl } from "@/lib/uploadUrl";
 import { drawVideoFrame } from "@/lib/videoFrame";
 import { Button } from "@/ui/button";
@@ -16,6 +30,7 @@ import { FILE_TYPE_KINDS } from "@/ui/lib/fileTypes";
 import { formatBytes, getFileExtension, getFileTypeLabel } from "@/ui/lib/fileUtils";
 import { cn } from "@/ui/lib/utils";
 import { Lightbox } from "@/ui/lightbox";
+import { PhotoEditor } from "@/ui/photo-editor";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -57,6 +72,10 @@ interface UploadedFileViewerProps {
   fileType: FileType;
   convertsTo?: FileType | null;
 }
+
+/** Pictures edited here: the types the browser reads and writes back as
+ *  themselves, so a new version is the same kind of file. */
+const EDITABLE_PICTURES = new Set<FileType>([FileType.jpeg, FileType.png, FileType.webp]);
 
 /** What converting a file of each type keeps, said before it is converted. */
 const CONVERT_NOTES = {
@@ -140,6 +159,9 @@ export const UploadedFileViewer = ({
 
   // Image viewer state
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // A picture edited here is saved as its next version.
+  const [editing, setEditing] = useState(false);
+  const uploadVersion = useUploadFileVersion();
 
   // Markdown viewer state
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
@@ -292,6 +314,16 @@ export const UploadedFileViewer = ({
               {t("convert.edit")}
             </Button>
           )}
+          {canEdit &&
+            isImage &&
+            EDITABLE_PICTURES.has(fileType) &&
+            isViewingCurrent &&
+            inlineUrl && (
+              <Button size="sm" onClick={() => setEditing(true)}>
+                <SlidersHorizontal className="h-4 w-4" />
+                {t("viewer.editPicture")}
+              </Button>
+            )}
           <Button variant="outline" size="sm" onClick={handleOpenInNewTab}>
             <ExternalLink className="h-4 w-4" />
             {t("viewer.openNewTab")}
@@ -446,6 +478,16 @@ export const UploadedFileViewer = ({
               index={0}
               onIndexChange={() => {}}
             />
+            {editing && inlineUrl ? (
+              <PhotoEditor
+                src={inlineUrl}
+                name={displayFilename || t("viewer.image")}
+                onSave={({ file }) =>
+                  file ? uploadVersion.mutateAsync({ fileId, file }) : Promise.resolve()
+                }
+                onClose={() => setEditing(false)}
+              />
+            ) : null}
           </>
         ) : isVideo ? (
           <div
