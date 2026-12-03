@@ -94,6 +94,7 @@ PRESET_COLORS: tuple[PresetColor, ...] = (
     PresetColor("amber", "#e17100", "#ffb900", None),
     PresetColor("lime", "#5ea500", "#9ae600", None),
     PresetColor("cyan", "#0092b8", "#00d3f2", None),
+    PresetColor("rose", "#ec003f", "#ff637e", None),
 )
 
 #: The order a picker shows the presets in.
@@ -102,6 +103,7 @@ PRESET_RAINBOW: tuple[str, ...] = (
     "gray",
     "brown",
     "red",
+    "rose",
     "orange",
     "amber",
     "yellow",

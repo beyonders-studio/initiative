@@ -228,6 +228,7 @@
   --preset-lime: oklch(0.649 0.184 133.28);
   --preset-cyan: oklch(0.614 0.116 224.64);
   --preset-contrast: var(--foreground);
+  --preset-rose: oklch(0.597 0.24 19.69);
   --preset-red-ink: oklch(1 0 0);
   --preset-orange-ink: oklch(0 0 0);
   --preset-yellow-ink: oklch(0 0 0);
@@ -243,6 +244,7 @@
   --preset-lime-ink: oklch(0 0 0);
   --preset-cyan-ink: oklch(0 0 0);
   --preset-contrast-ink: var(--background);
+  --preset-rose-ink: oklch(0 0 0);
   /* Each preset's pale version, for a highlight: a quarter of it over the
      page, so text on it reads as it does on the page. */
   --preset-red-soft: color-mix(in oklab, var(--preset-red) 25%, var(--background));
@@ -260,6 +262,7 @@
   --preset-lime-soft: color-mix(in oklab, var(--preset-lime) 25%, var(--background));
   --preset-cyan-soft: color-mix(in oklab, var(--preset-cyan) 25%, var(--background));
   --preset-contrast-soft: color-mix(in oklab, var(--preset-contrast) 25%, var(--background));
+  --preset-rose-soft: color-mix(in oklab, var(--preset-rose) 25%, var(--background));
 }
 
 .dark {
@@ -312,6 +315,7 @@
   --preset-lime: oklch(0.843 0.226 129.65);
   --preset-cyan: oklch(0.797 0.14 213.23);
   --preset-contrast: var(--foreground);
+  --preset-rose: oklch(0.706 0.19 12.98);
   --preset-red-ink: oklch(0 0 0);
   --preset-orange-ink: oklch(0 0 0);
   --preset-yellow-ink: oklch(0 0 0);
@@ -327,6 +331,7 @@
   --preset-lime-ink: oklch(0 0 0);
   --preset-cyan-ink: oklch(0 0 0);
   --preset-contrast-ink: var(--background);
+  --preset-rose-ink: oklch(0 0 0);
 }
 
 @layer base {

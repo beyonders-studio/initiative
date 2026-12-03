@@ -56,6 +56,15 @@ def _stored_alpha_color(value: str | None) -> str | None:
     return stored_color(value, alpha=True)
 
 
+def required_color(value: str) -> str:
+    """:func:`stored_color`, for a thing that always has a color: no color is
+    refused."""
+    color = stored_color(value)
+    if color is None:
+        raise ValueError("a color is required")
+    return color
+
+
 def hex_on_white(value: str | None) -> str | None:
     """A kept color as ``#rrggbb``, for what draws it outside the browser, on
     white: a preset is its light value, and a see-through ``#rrggbbaa`` is
@@ -74,6 +83,9 @@ def hex_on_white(value: str | None) -> str | None:
 
 #: A color a person picks: a preset's name, ``#rrggbb``, or ``None`` for none.
 ColorStr = Annotated[str | None, AfterValidator(stored_color)]
+#: A color for a thing that always has one (a tag, a status, a task type, a
+#: calendar): a preset's name or ``#rrggbb``.
+RequiredColorStr = Annotated[str, AfterValidator(required_color)]
 #: A color that may be see-through: :data:`ColorStr`, or ``#rrggbbaa``.
 AlphaColorStr = Annotated[str | None, AfterValidator(_stored_alpha_color)]
 #: ``#rrggbb`` and nothing else.

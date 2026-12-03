@@ -6,7 +6,7 @@ from app.core.task_type_gallery import GALLERY_BY_KEY
 from app.core.task_types import LAYOUT_SHAPES
 from app.models.tenant.task import RecurrenceStrategy, TaskPriority
 from app.schemas.base import MentionStr, RichMentionStr, SanitizedBaseModel
-from app.schemas.color import ColorStr
+from app.schemas.color import RequiredColorStr
 from app.schemas.recurrence import TaskRule
 
 #: One of :data:`app.core.task_types.LAYOUT_SHAPES`.
@@ -52,7 +52,7 @@ class TaskTypeRead(SanitizedBaseModel):
     name: str
     position: int
     is_default: bool
-    color: str | None = None
+    color: str
     icon: str
     layout_preset: str
     starting_values: TaskTypeStartingValues | None = None
@@ -69,8 +69,7 @@ class TaskTypeCreate(SanitizedBaseModel):
     name: str = Field(min_length=1, max_length=100)
     position: int | None = Field(default=None, ge=0)
     is_default: bool = False
-    #: Left out, the look it starts from; null or empty, none.
-    color: ColorStr = None
+    color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
     #: Another of the project's types to start from: its shape, colour and icon
     #: unless given, and its page as it is laid out.
@@ -92,8 +91,7 @@ class TaskTypeUpdate(SanitizedBaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     position: int | None = Field(default=None, ge=0)
     is_default: bool | None = None
-    #: Null or empty takes the color off.
-    color: ColorStr = None
+    color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
     layout_preset: str | None = Field(default=None, pattern=_SHAPE_PATTERN)
     #: Null clears them.

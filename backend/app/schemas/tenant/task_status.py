@@ -2,7 +2,7 @@ from pydantic import ConfigDict, Field
 
 from app.models.tenant.task import TaskStatusCategory
 from app.schemas.base import SanitizedBaseModel
-from app.schemas.color import ColorStr
+from app.schemas.color import RequiredColorStr
 
 
 class TaskStatusBase(SanitizedBaseModel):
@@ -10,7 +10,7 @@ class TaskStatusBase(SanitizedBaseModel):
     category: TaskStatusCategory
     position: int = Field(ge=0)
     is_default: bool = False
-    color: str | None = None
+    color: str = Field(min_length=3, max_length=9)
     icon: str = Field(min_length=1, max_length=64)
 
 
@@ -19,8 +19,7 @@ class TaskStatusCreate(SanitizedBaseModel):
     category: TaskStatusCategory
     position: int | None = Field(default=None, ge=0)
     is_default: bool = False
-    #: Left out, the category's own; null or empty, none.
-    color: ColorStr = None
+    color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -29,8 +28,7 @@ class TaskStatusUpdate(SanitizedBaseModel):
     category: TaskStatusCategory | None = None
     position: int | None = Field(default=None, ge=0)
     is_default: bool | None = None
-    #: Null or empty takes the color off.
-    color: ColorStr = None
+    color: RequiredColorStr | None = Field(default=None, min_length=3, max_length=9)
     icon: str | None = Field(default=None, min_length=1, max_length=64)
 
 
@@ -70,7 +68,7 @@ class InitiativeTaskStatusRead(SanitizedBaseModel):
 
     name: str
     category: TaskStatusCategory
-    color: str | None = None
+    color: str
     icon: str
     project_count: int
     projects_total: int

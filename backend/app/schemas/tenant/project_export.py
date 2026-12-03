@@ -70,7 +70,7 @@ class ProjectExportProject(SanitizedBaseModel):
 
 class ProjectExportTag(SanitizedBaseModel):
     name: str
-    color: str | None = None
+    color: str
 
 
 class ProjectExportTaskStatus(SanitizedBaseModel):

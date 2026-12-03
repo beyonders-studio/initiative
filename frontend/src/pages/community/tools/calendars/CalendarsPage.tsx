@@ -155,6 +155,7 @@ const CreateCalendarDialog = (props: Omit<CreateToolDialogProps, "tool" | "text"
         field: (
           <Field label={t("calendarColor")}>
             <ColorPickerPopover
+              required
               value={color}
               onChangeComplete={setColor}
               triggerLabel={t("calendarColor")}

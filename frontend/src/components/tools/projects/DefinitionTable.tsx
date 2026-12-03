@@ -262,6 +262,7 @@ export const DefinitionTable = <T extends Definition>({
                           </TableCell>
                           <TableCell>
                             <ColorPickerPopover
+                              required
                               value={draft.color ?? row.color ?? ""}
                               onChangeComplete={(color) => edit({ color })}
                               disabled={!canManage}

@@ -224,7 +224,7 @@ const MOCHA: CatppuccinFlavor = {
  * those in every flavor and on nothing lighter. Latte's focus ring is Blue,
  * Lavender being too pale to see on Base. The presets are the flavor's own
  * colors by that name or near it: Peach is orange, Mauve purple, Lavender
- * indigo, Sky cyan and Overlay2 gray.
+ * indigo, Sky cyan, Maroon rose and Overlay2 gray.
  */
 const catppuccin = (f: CatppuccinFlavor, mode: "light" | "dark"): ThemeColors => {
   const light = mode === "light";
@@ -241,6 +241,7 @@ const catppuccin = (f: CatppuccinFlavor, mode: "light" | "dark"): ThemeColors =>
     teal: hex(f.teal),
     indigo: hex(f.lavender),
     cyan: hex(f.sky),
+    rose: hex(f.maroon),
   };
   return withPresets(mode, presets, {
     background: hex(f.base),

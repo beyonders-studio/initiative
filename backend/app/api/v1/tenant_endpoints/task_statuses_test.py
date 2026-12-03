@@ -32,9 +32,9 @@ async def test_a_project_starts_with_its_categories_looks(
 ):
     """A new project's statuses wear their category's colour and icon, and so
     does a status added without its own; one given its own keeps it, a
-    preset's name or none among them, and a colour that is neither a preset
-    nor a hex is refused. Changing only a status's category keeps its colour
-    and icon, and a null colour takes it off."""
+    preset's name among them, and a colour that is neither a preset nor a hex
+    is refused. Changing only a status's category keeps its colour and
+    icon."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     created = await client.post(
         a.g("/projects/"),
@@ -66,7 +66,6 @@ async def test_a_project_starts_with_its_categories_looks(
     )
     assert (shipping["color"], shipping["icon"]) == ("#ff00aa", "rocket")
     assert (await add(name="Green", category="done", color="green"))["color"] == "green"
-    assert (await add(name="Plain", category="todo", color=""))["color"] is None
 
     for color in ("notcolor", "#ff00aa80"):
         bad = await client.post(
@@ -90,8 +89,6 @@ async def test_a_project_starts_with_its_categories_looks(
     assert body["category"] == "in_progress"
     assert body["color"] == "#abcdef"
     assert body["icon"] == "flag"
-    cleared = await client.patch(todo_url, json={"color": None}, headers=a.headers)
-    assert cleared.json()["color"] is None
 
 
 # ---------------------------------------------------------------------------

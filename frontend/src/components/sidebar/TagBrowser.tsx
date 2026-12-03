@@ -257,6 +257,7 @@ export const TagBrowser = ({
               className="min-w-0 flex-1"
             />
             <ColorPickerPopover
+              required
               value={editColor}
               onChange={setEditColor}
               triggerLabel={t("manage.color")}

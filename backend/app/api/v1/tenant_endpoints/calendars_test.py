@@ -143,14 +143,13 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "After"
     assert renamed.json()["color"] == "teal"
-    # A name is omitted to keep it, never nulled; a null colour is none.
-    response = await client.patch(calendar_url, headers=pm.headers, json={"name": None})
-    assert response.status_code == 422
-    assert "FIELD_CANNOT_BE_NULL" in response.text
-    response = await client.patch(
-        calendar_url, headers=pm.headers, json={"color": None}
-    )
-    assert response.json()["color"] is None
+    # A required field is omitted to keep it, never nulled.
+    for field in ("name", "color"):
+        response = await client.patch(
+            calendar_url, headers=pm.headers, json={field: None}
+        )
+        assert response.status_code == 422, field
+        assert "FIELD_CANNOT_BE_NULL" in response.text, field
 
     doomed = await create_calendar(session, pm.initiative, pm.user, name="Doomed")
     event = await create_calendar_event(session, doomed, pm.user, title="Going too")

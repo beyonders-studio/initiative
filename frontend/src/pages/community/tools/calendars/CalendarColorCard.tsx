@@ -35,6 +35,7 @@ export const CalendarColorCard = () => {
       </CardHeader>
       <CardContent>
         <ColorPickerPopover
+          required
           id="calendar-color"
           value={shown ?? ""}
           onChangeComplete={(next) => updateCalendar.mutate({ color: next })}

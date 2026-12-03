@@ -82,24 +82,26 @@ const useColorLabel = () => {
 };
 
 /**
- * The colors every picker offers, in its order: No color, the community's
- * brand colors, then as many presets as fill two rows of eight. The presets
+ * The colors every picker offers, in its order: No color (unless the color
+ * is `required`), the community's brand colors, then as many presets as fill
+ * two rows of eight. The presets
  * the brand leaves room for are the most wanted (`host.presets.colors` is in
  * that order), shown in `host.presets.order`.
  */
-export const useColorSwatches = (): ColorSwatch[] => {
+export const useColorSwatches = (required = false): ColorSwatch[] => {
   const { t } = useTranslation("ui");
   const brand = useBrand();
   const label = useColorLabel();
   return useMemo(() => {
     const brandColors = brand?.colors ?? [];
     const { colors, order } = host.presets;
+    const none = required ? [] : [{ value: "", label: label("") }];
     const presets = colors
-      .slice(0, Math.max(0, GRID_PLACES - 1 - brandColors.length))
+      .slice(0, Math.max(0, GRID_PLACES - none.length - brandColors.length))
       .map((preset) => preset.name)
       .sort((a, b) => order.indexOf(a) - order.indexOf(b));
     return [
-      { value: "", label: label("") },
+      ...none,
       // Each by its own role, though two roles share a color.
       ...brandColors.map(({ role, value }) => ({
         value,
@@ -110,7 +112,7 @@ export const useColorSwatches = (): ColorSwatch[] => {
       })),
       ...presets.map((name) => ({ value: name, label: label(name) })),
     ];
-  }, [t, brand, label]);
+  }, [t, brand, label, required]);
 };
 
 /** A kept color as a swatch draws it; No color is a square crossed through. */
@@ -226,6 +228,8 @@ interface ColorPickerPopoverProps {
   modal?: boolean;
   /** With transparency: an opacity slider, and `#RRGGBBAA` where it is used. */
   alpha?: boolean;
+  /** For a thing that always has a color: No color is not offered. */
+  required?: boolean;
 }
 
 /**
@@ -247,12 +251,13 @@ export const ColorPickerPopover = ({
   onOpenChange,
   modal,
   alpha = false,
+  required = false,
 }: ColorPickerPopoverProps) => {
   const { t } = useTranslation("ui");
   const field = useFieldControl({ id });
   const valueId = useId();
   const label = useColorLabel();
-  const swatches = useColorSwatches();
+  const swatches = useColorSwatches(required);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [recent, setRecent] = useState<string[]>([]);

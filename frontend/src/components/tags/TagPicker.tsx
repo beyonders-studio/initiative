@@ -175,6 +175,7 @@ export function TagPicker({
             autoFocus
           />
           <ColorPickerPopover
+            required
             value={newTagColor}
             onChange={setNewTagColor}
             triggerLabel={t("manage.color")}

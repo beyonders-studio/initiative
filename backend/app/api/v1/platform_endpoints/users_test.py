@@ -1308,8 +1308,6 @@ async def test_you_wear_what_your_library_holds(client, session, acting_user):
     for frame, tint, kept in (
         ("core.gold", ["#AA0011", "#223344"], ["#aa0011"]),
         ("pack.ironwork", ["#AA0011"], []),
-        # A preset by its name; a null is the frame's own colour.
-        ("core.split", [None, "Amber"], [None, "amber"]),
     ):
         # A frame that takes two, wearing two.
         primed = await client.patch(

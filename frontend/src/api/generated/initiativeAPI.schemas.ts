@@ -1439,7 +1439,8 @@ export interface CalendarCreate {
    */
   name: string;
   description?: string | null;
-  color?: string | null;
+  /** @maxLength 32 */
+  color?: string;
   initiative_id?: number | null;
   tag_ids?: number[] | null;
   grants?: ResourceGrantSchema[];
@@ -1711,7 +1712,7 @@ export interface PropertySummary {
 export interface TagSummary {
   id: number;
   name: string;
-  color: string | null;
+  color: string;
 }
 
 /**
@@ -1807,7 +1808,11 @@ export interface TaskStatusRead {
   /** @minimum 0 */
   position: number;
   is_default: boolean;
-  color: string | null;
+  /**
+   * @minLength 3
+   * @maxLength 9
+   */
+  color: string;
   /**
    * @minLength 1
    * @maxLength 64
@@ -1845,7 +1850,7 @@ export interface TaskTypeRead {
   name: string;
   position: number;
   is_default: boolean;
-  color: string | null;
+  color: string;
   icon: string;
   layout_preset: string;
   starting_values: TaskTypeStartingValues | null;
@@ -2028,7 +2033,7 @@ export interface ProfileDecorationsOutput {
   banner: string | null;
   frame: string | null;
   /** @maxItems 2 */
-  frame_tint: (string | null)[];
+  frame_tint: string[];
   /** @maxItems 6 */
   trophies: string[];
   grad_year: number | null;
@@ -2344,7 +2349,8 @@ export interface CalendarSummary {
    */
   name: string;
   description: string | null;
-  color: string | null;
+  /** @maxLength 32 */
+  color: string;
   initiative_id: number | null;
 }
 
@@ -2377,7 +2383,8 @@ export interface CalendarRead {
    */
   name: string;
   description: string | null;
-  color: string | null;
+  /** @maxLength 32 */
+  color: string;
   initiative_id: number | null;
 }
 
@@ -8285,7 +8292,7 @@ export interface InitiativeSharingRead {
 export interface InitiativeTaskStatusRead {
   name: string;
   category: TaskStatusCategory;
-  color: string | null;
+  color: string;
   icon: string;
   project_count: number;
   projects_total: number;
@@ -11347,7 +11354,7 @@ export interface ProfileDecorationsInput {
   banner?: string | null;
   frame?: string | null;
   /** @maxItems 2 */
-  frame_tint?: (string | null)[];
+  frame_tint?: string[];
   /** @maxItems 6 */
   trophies?: string[];
   grad_year?: number | null;
@@ -12637,7 +12644,7 @@ export interface TagCreate {
    * @maxLength 100
    */
   name: string;
-  color?: string | null;
+  color?: string;
 }
 
 export type TagEntityCountsResponseCounts = { [key: string]: number };
@@ -12656,7 +12663,7 @@ export interface TagRead {
    * @maxLength 100
    */
   name: string;
-  color: string | null;
+  color: string;
   id: number;
   community_id: number;
   created_at: string;
@@ -12957,7 +12964,7 @@ export interface TaskTypeCreated {
   name: string;
   position: number;
   is_default: boolean;
-  color: string | null;
+  color: string;
   icon: string;
   layout_preset: string;
   starting_values: TaskTypeStartingValues | null;

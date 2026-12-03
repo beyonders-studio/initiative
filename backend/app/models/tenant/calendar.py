@@ -40,8 +40,8 @@ class Calendar(
 
     A calendar is to events what a project is to tasks: DAC grants attach to
     the calendar (``resource_type='calendar'``) and events inherit access from
-    it. ``color`` is the display color for the calendar and its events: a
-    preset's name or a hex (``app.schemas.color``), NULL for none.
+    it. ``color`` is the display color for the calendar and its events, and
+    every calendar has one — NOT NULL, defaulted at the schema layer.
     """
 
     __tablename__ = "calendars"
@@ -61,10 +61,10 @@ class Calendar(
     )
     name: str = Field(index=True, nullable=False, max_length=255)
     description: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
-    color: str | None = Field(
+    color: str = Field(
         default=DEFAULT_CALENDAR_COLOR,
         sa_column=Column(
-            String(length=32), nullable=True, server_default=DEFAULT_CALENDAR_COLOR
+            String(length=32), nullable=False, server_default=DEFAULT_CALENDAR_COLOR
         ),
     )
     created_at: datetime = Field(

@@ -89,7 +89,7 @@ async def test_a_projects_types_are_added_changed_ordered_and_deleted(
 ):
     """Adding a type puts it at the end, refuses a name taken in any case, a
     reader and a full project; one started from another takes its look and
-    its page. Its colour may be a preset's name, or none. Making a type the default unmarks the old one, a reorder takes
+    its page. Its colour may be a preset's name. Making a type the default unmarks the old one, a reorder takes
     the order given, and a delete moves every task of the type (trashed ones
     too) to its fallback, takes its page, hands on the default, and keeps the
     last type. A fallback must differ from the type deleted, and another
@@ -127,9 +127,8 @@ async def test_a_projects_types_are_added_changed_ordered_and_deleted(
     assert (body["name"], body["position"], body["is_default"]) == ("Chore", 4, False)
     assert (body["icon"], body["layout_preset"]) == ("repeat", "repeat")
     chore = a.g(f"/projects/{a.project.id}/task-types/{body['id']}")
-    for color, kept in (("lime", "lime"), ("", None)):
-        recolored = await client.patch(chore, json={"color": color}, headers=a.headers)
-        assert recolored.json()["color"] == kept
+    recolored = await client.patch(chore, json={"color": "lime"}, headers=a.headers)
+    assert recolored.json()["color"] == "lime"
     taken = await client.post(
         _types_url(a, a.project.id), json={"name": " bug "}, headers=a.headers
     )

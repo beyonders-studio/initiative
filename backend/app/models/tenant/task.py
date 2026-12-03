@@ -82,10 +82,9 @@ class TaskStatus(CreatedByMixin, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
-    #: A preset's name or a hex (``app.schemas.color``); NULL for none.
-    color: str | None = Field(
+    color: str = Field(
         default="#94A3B8",
-        sa_column=Column(String(length=9), nullable=True, server_default="#94A3B8"),
+        sa_column=Column(String(length=9), nullable=False, server_default="#94A3B8"),
     )
     icon: str = Field(
         default="circle-dashed",
@@ -145,10 +144,9 @@ class TaskType(CreatedByMixin, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
-    #: A preset's name or a hex (``app.schemas.color``); NULL for none.
-    color: str | None = Field(
+    color: str = Field(
         default="#94A3B8",
-        sa_column=Column(String(length=9), nullable=True, server_default="#94A3B8"),
+        sa_column=Column(String(length=9), nullable=False, server_default="#94A3B8"),
     )
     icon: str = Field(
         default="square-check",

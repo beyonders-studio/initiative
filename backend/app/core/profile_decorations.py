@@ -89,6 +89,20 @@ def max_grad_year() -> int:
     return date.today().year + GRAD_YEARS_AHEAD
 
 
+def validate_tint(value: str) -> str:
+    """Return ``value`` if it is a ``#rrggbb`` colour, else raise.
+
+    Six digits and a hash, nothing else: the value is written into a fill on a
+    rendered frame, so the vocabulary is worth reading at a glance.
+    """
+    colour = value.strip()
+    if len(colour) != 7 or colour[0] != "#":
+        raise ValueError("Colour must be #rrggbb")
+    if not all(char in "0123456789abcdefABCDEF" for char in colour[1:]):
+        raise ValueError("Colour must be #rrggbb")
+    return "#" + colour[1:].lower()
+
+
 #: What ships with the app: id -> slot. Every account has these. The artwork
 #: lives in the frontend catalog under the same ids; an id here with no artwork
 #: there is simply never drawn, which is the same tolerance a pack's id gets.

@@ -165,7 +165,7 @@ class TagRestore:
         #: Each tag's id by the name it is looked up under.
         self._ids: dict[str, int] = {}
 
-    async def resolve(self, name: str, color: str | None = _NAMED_TAG_COLOR) -> int:
+    async def resolve(self, name: str, color: str = _NAMED_TAG_COLOR) -> int:
         """The id of the community's tag named ``name``, made in ``color``
         if there is none."""
         key = name.strip().lower()

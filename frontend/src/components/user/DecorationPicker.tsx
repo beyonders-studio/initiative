@@ -162,7 +162,12 @@ const TintPicker = ({
     <div className="flex items-center gap-3">
       {wells.map((well) => (
         <div key={well.slot} className="flex items-center gap-2 text-muted-foreground text-xs">
-          <ColorPickerPopover value={well.colour} onChange={well.replace} triggerLabel={well.label}>
+          <ColorPickerPopover
+            required
+            value={well.colour}
+            onChange={well.replace}
+            triggerLabel={well.label}
+          >
             <button
               type="button"
               className="size-7 cursor-pointer rounded-md border border-input bg-transparent p-0.5"

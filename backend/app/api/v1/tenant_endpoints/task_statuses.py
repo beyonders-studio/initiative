@@ -192,9 +192,7 @@ async def create_task_status(
         category=status_in.category,
         is_default=status_in.is_default,
         position=insert_at,
-        color=(
-            status_in.color if "color" in status_in.model_fields_set else default_color
-        ),
+        color=status_in.color or default_color,
         icon=status_in.icon or default_icon,
     )
     statuses.insert(insert_at, new_status)
@@ -248,7 +246,7 @@ async def update_task_status(
         )
     if "name" in update_data and update_data["name"] is not None:
         target.name = update_data["name"]
-    if "color" in update_data:
+    if update_data.get("color") is not None:
         target.color = update_data["color"]
     if update_data.get("icon") is not None:
         target.icon = update_data["icon"]
