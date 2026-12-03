@@ -83,6 +83,10 @@ export const rangeContains = (range: CellRange, row: number, col: number): boole
   row >= range.r1 && row <= range.r2 && col >= range.c1 && col <= range.c2;
 
 /** Rows × columns covered, for a size the caller wants to check or report. */
+/** Whether two ranges share a cell. */
+export const rangesOverlap = (a: CellRange, b: CellRange): boolean =>
+  a.r1 <= b.r2 && b.r1 <= a.r2 && a.c1 <= b.c2 && b.c1 <= a.c2;
+
 export const rangeSize = (range: CellRange): { rows: number; cols: number } => ({
   rows: range.r2 - range.r1 + 1,
   cols: range.c2 - range.c1 + 1,

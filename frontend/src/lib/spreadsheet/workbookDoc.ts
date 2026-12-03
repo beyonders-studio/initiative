@@ -16,15 +16,23 @@
  *         ├── rows           Y.Map  rowId -> RowFmt
  *         ├── cellStyles     Y.Map  "rowId:colId" -> CellFmt
  *         ├── merges         Y.Map  "rowId:colId" -> "rowId:colId" (top-left -> bottom-right)
- *         └── cached         Y.Map  "rowId:colId" -> scalar
+ *         ├── cached         Y.Map  "rowId:colId" -> scalar
+ *         └── widget:<id>    Y.Map  at -> {from, to} (corners as "rowId:colId"), widget
  * ```
+ *
+ * A widget is an entry of its sheet's container rather than of a map of
+ * widgets: a sheet made before widgets has no such map, and two people
+ * placing a first widget at once would each make one, of which Yjs keeps
+ * only one. Its corners and its settings are entries of their own, so a move
+ * and a settings change made at once both stay.
  *
  * Rows and columns are ids (``axis.ts``), so an edit writes only its own
  * entries: an insert adds one id, a sort rewrites order keys, and a
  * collaborator's typing never lands in the wrong row. Formulas store their
  * references by id too (``formula-refs.ts``), so no structural change
  * rewrites one. ``frozenRows``/``frozenCols`` name the last frozen line, so a
- * line inserted inside the band grows it.
+ * line inserted inside the band grows it. A merged block and a widget are kept
+ * by the lines at their corners, so each moves and stretches with its cells.
  *
  * Everything outside the live document — saved content, the API, exports —
  * is by position with A1 formulas. {@link readSheetView} and
@@ -39,16 +47,21 @@
 
 import * as Y from "yjs";
 
+import { MAX_WIDGETS, newPlacedWidgetId } from "@/lib/widgets/definition";
+
 import { Axis, type LineAxis, newLineId, reorderEntries } from "./axis";
 import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from "./bounds";
 import {
   type CellSpan,
+  type SheetWidget,
   SPREADSHEET_SCHEMA_VERSION,
   type SpreadsheetContent,
   type SpreadsheetSheetContent,
+  sanitizeWidgets,
   separateMerges,
+  widgetRange,
 } from "./content";
-import { type CellRange, type CellValue, parseKey } from "./coords";
+import { type CellRange, type CellValue, parseKey, rangesOverlap } from "./coords";
 import {
   type FormulaSheets,
   isFormula,
@@ -87,6 +100,9 @@ const SHEET_ROW_ORDER = "rowOrder";
 const SHEET_COL_ORDER = "colOrder";
 const SHEET_MERGES = "merges";
 const SHEET_CACHED = "cached";
+const WIDGET_KEY = "widget:";
+const WIDGET_AT = "at";
+const WIDGET_SETTINGS = "widget";
 
 /** Keys inside a sheet's ``meta`` map. */
 export const META_NAME = "name";
@@ -128,6 +144,24 @@ export const sheetPart = (container: SheetContainer | null, key: string): Y.Map<
   const part = container.get(key);
   return part instanceof Y.Map ? (part as Y.Map<unknown>) : null;
 };
+
+/** Whether a key of a sheet container is one of its widgets. */
+export const isWidgetKey = (key: string): boolean => key.startsWith(WIDGET_KEY);
+
+/** A sheet's widgets, each its entry by widget id. */
+const widgetEntries = (container: SheetContainer | null): Map<string, Y.Map<unknown>> => {
+  const entries = new Map<string, Y.Map<unknown>>();
+  container?.forEach((value, key) => {
+    if (isWidgetKey(key) && value instanceof Y.Map) {
+      entries.set(key.slice(WIDGET_KEY.length), value as Y.Map<unknown>);
+    }
+  });
+  return entries;
+};
+
+/** Where a widget's entry says it sits. */
+const widgetCorners = (entry: Y.Map<unknown>): { from?: unknown; to?: unknown } =>
+  (entry.get(WIDGET_AT) ?? {}) as { from?: unknown; to?: unknown };
 
 /**
  * Create (or complete) the container for one sheet. Must run inside a
@@ -235,6 +269,8 @@ export interface SheetView {
   cached: Map<string, CellValue>;
   formatting: SpreadsheetFormatting;
   merges: Record<string, CellSpan>;
+  /** Widgets over the cells, by id. */
+  widgets: Record<string, SheetWidget>;
   dimensions: { rows: number; cols: number };
   /** How far the cells reach: one past the furthest row and column holding
    *  a value. */
@@ -346,6 +382,24 @@ const readMerges = (
   return separateMerges(blocks);
 };
 
+/** Widgets by position. Each shrinks with its cells as a merged block does,
+ *  and is gone once none of them is left. */
+const readWidgets = (
+  container: SheetContainer | null,
+  rows: Axis,
+  cols: Axis
+): Record<string, SheetWidget> => {
+  const placed: Record<string, unknown> = {};
+  widgetEntries(container).forEach((entry, id) => {
+    const { from, to } = widgetCorners(entry);
+    const b = typeof from === "string" ? blockOf(rows, cols, from, to) : null;
+    if (!b) return;
+    const size = { rows: b.r2 - b.r1 + 1, cols: b.c2 - b.c1 + 1 };
+    placed[id] = { cell: `${b.r1}:${b.c1}`, ...size, widget: entry.get(WIDGET_SETTINGS) };
+  });
+  return sanitizeWidgets(placed, new Set());
+};
+
 /** Read one sheet as a {@link SheetView}. Every value is bounded as it is
  *  read: the document is written by browsers directly, so nothing in it is
  *  trusted to have passed the normalizer. */
@@ -397,6 +451,7 @@ export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets):
       },
     },
     merges: readMerges(container, rows, cols),
+    widgets: readWidgets(container, rows, cols),
     dimensions: {
       rows: readNumber(meta, META_ROWS, DEFAULT_ROWS, MAX_ROWS),
       cols: readNumber(meta, META_COLS, DEFAULT_COLS, MAX_COLS),
@@ -408,6 +463,8 @@ export const readSheetView = (doc: Y.Doc, id: SheetId, formulas: FormulaSheets):
 export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
   const order = readSheetOrder(doc);
   const formulas = workbookFormulas(doc, order);
+  // Widget ids are the workbook's, not a sheet's.
+  const widgetIds = new Set<string>();
   return {
     schema_version: SPREADSHEET_SCHEMA_VERSION,
     kind: "spreadsheet",
@@ -415,6 +472,7 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
       const view = readSheetView(doc, meta.id, formulas(meta.id));
       // The canvas covers whatever is in it.
       const { rows, cols } = extentOf(view.cells.keys(), view.dimensions);
+      const widgets = sanitizeWidgets(view.widgets, widgetIds);
       return {
         id: meta.id,
         name: meta.name,
@@ -426,6 +484,7 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
         cellStyles: view.formatting.cellStyles,
         frozen: view.formatting.frozen,
         merges: view.merges,
+        ...(Object.keys(widgets).length > 0 ? { widgets } : {}),
         cached: Object.fromEntries(
           [...view.cached].filter(([key]) => isFormula(view.cells.get(key)))
         ),
@@ -558,6 +617,23 @@ export const writeWorkbook = (
           })
         )
       );
+      const widgets = new Map(Object.entries(sheet.widgets ?? {}));
+      const heldWidgets = widgetEntries(container);
+      for (const id of heldWidgets.keys()) {
+        if (!widgets.has(id)) container.delete(WIDGET_KEY + id);
+      }
+      for (const [id, placed] of widgets) {
+        const { r1, c1, r2, c2 } = widgetRange(placed);
+        const at = { from: cellKey(`${r1}:${c1}`), to: cellKey(`${r2}:${c2}`) };
+        const entry = heldWidgets.get(id) ?? container.set(WIDGET_KEY + id, new Y.Map());
+        sync(
+          entry,
+          new Map<string, unknown>([
+            [WIDGET_AT, at],
+            [WIDGET_SETTINGS, placed.widget],
+          ])
+        );
+      }
       sync(part(SHEET_CACHED), byCell(sheet.cached));
     });
     if (!isCurrent(doc)) doc.getMap(Y_WORKBOOK_KEY).set(FORMAT_KEY, FORMAT);
@@ -654,7 +730,8 @@ export const writeFormats = (
 const orderPart = (container: SheetContainer | null, axis: LineAxis) =>
   sheetPart(container, axis === "row" ? SHEET_ROW_ORDER : SHEET_COL_ORDER);
 
-/** The last line on ``axis`` that holds a cell, a format or a merge. */
+/** The last line on ``axis`` that holds a cell, a format, a merge or a
+ *  widget. */
 const lastUsed = (container: SheetContainer | null, axis: LineAxis): number => {
   const line = axesOf(container)[axis === "row" ? "rows" : "cols"];
   const side = axis === "row" ? 0 : 1;
@@ -669,6 +746,10 @@ const lastUsed = (container: SheetContainer | null, axis: LineAxis): number => {
       if (typeof value === "string") see(splitKey(value)?.[side]);
     });
   }
+  widgetEntries(container).forEach((entry) => {
+    const { from, to } = widgetCorners(entry);
+    for (const end of [from, to]) if (typeof end === "string") see(splitKey(end)?.[side]);
+  });
   sheetPart(container, axis === "row" ? SHEET_ROWS : SHEET_COLUMNS)?.forEach((_, key) => {
     see(key);
   });
@@ -804,7 +885,7 @@ export const writeMerge = (
   doc.transact(() => {
     for (const [key, value] of Array.from(merges.entries())) {
       const b = blockOf(rows, cols, key, value);
-      if (b && b.r1 <= range.r2 && range.r1 <= b.r2 && b.c1 <= range.c2 && range.c1 <= b.c2) {
+      if (b && rangesOverlap(b, range)) {
         merges.delete(key);
       }
     }
@@ -817,19 +898,74 @@ export const writeMerge = (
   }, origin);
 };
 
+/**
+ * Place the widget ``widgetId`` over ``range`` of sheet ``id``, move or size
+ * it to another range, or change the widget it is; ``null`` removes it. What
+ * ``next`` leaves out stays as it was. Kept by the lines at its corners, like
+ * a merged block.
+ */
+export const writeWidget = (
+  doc: Y.Doc,
+  id: SheetId,
+  widgetId: string,
+  next: { range?: CellRange; widget?: SheetWidget["widget"] } | null,
+  origin: string
+): void => {
+  const container = sheetContainer(doc, id);
+  if (!container) return;
+  const key = WIDGET_KEY + widgetId;
+  doc.transact(() => {
+    if (!next) {
+      container.delete(key);
+      return;
+    }
+    const { range, widget } = next;
+    const held = container.get(key);
+    const entry: Y.Map<unknown> | null =
+      held instanceof Y.Map ? held : range && widget ? container.set(key, new Y.Map()) : null;
+    if (!entry) return;
+    if (range) {
+      const { rows, cols } = axesOf(container);
+      entry.set(WIDGET_AT, {
+        from: `${rows.idAt(range.r1)}:${cols.idAt(range.c1)}`,
+        to: `${rows.idAt(range.r2)}:${cols.idAt(range.c2)}`,
+      });
+    }
+    if (widget) entry.set(WIDGET_SETTINGS, widget);
+  }, origin);
+};
+
 /** Copy every entry of one sheet into a new container ``copyId``: formulas
  *  copy verbatim, so an unqualified reference now reads the copy's own cells
- *  and a qualified one still reads across, as Excel's "Move or Copy" does. */
+ *  and a qualified one still reads across, as Excel's "Move or Copy" does.
+ *  Its widgets are copies with ids of their own, as many as the workbook has
+ *  room for. */
 export const copySheet = (doc: Y.Doc, sourceId: SheetId, copyId: SheetId): void => {
   const source = sheetContainer(doc, sourceId);
   const target = ensureSheetContainer(doc, copyId);
+  // Those still over cells: one whose lines were all deleted waits unseen
+  // for an undo, and neither counts nor is copied.
+  const live = (container: SheetContainer | null) => {
+    const { rows, cols } = axesOf(container);
+    return new Set(Object.keys(readWidgets(container, rows, cols)));
+  };
+  let room = MAX_WIDGETS;
+  sheetsRoot(doc).forEach((container) => {
+    room -= live(container as SheetContainer).size;
+  });
+  const copied = live(source);
+  // Entries are plain JSON replaced wholesale, so a shallow copy is a copy.
   for (const part of SHEET_PARTS) {
     const to = sheetPart(target, part);
-    // Entries are plain JSON replaced wholesale, so a shallow copy is a copy.
     sheetPart(source, part)?.forEach((value, key) => {
       to?.set(key, value);
     });
   }
+  widgetEntries(source).forEach((entry, widgetId) => {
+    if (copied.has(widgetId) && room-- > 0) {
+      target.set(WIDGET_KEY + newPlacedWidgetId(), new Y.Map(entry.entries()));
+    }
+  });
 };
 
 /** Change a sheet's name, tab position or visibility. Must run inside a

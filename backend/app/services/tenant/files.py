@@ -197,7 +197,9 @@ async def copy_contents(
     def copied(url: str | None) -> str | None:
         return copies.get(attachments_service.normalize_upload_url(url) or "", url)
 
-    copy.content = attachments_service.replace_upload_urls(content, copies)
+    copy.content = _reading_itself(
+        attachments_service.replace_upload_urls(content, copies), source.id, copy.id
+    )
     copy.featured_image_url = copied(copy.featured_image_url)
     if current is not None:
         # The copy is its copier's: a member, or the plug-in or Initiative the
@@ -209,6 +211,33 @@ async def copy_contents(
             file_url=copied(file_url),
         )
     return []
+
+
+def _reading_itself(content: Any, source_id: int, copy_id: int) -> Any:
+    """``content``, its widgets that read a range of the file it was copied
+    from reading the same range of the copy instead."""
+    from app.services.query.resolve import remap_ids
+    from app.services.tenant.dashboard_definition import placed_widgets
+
+    def remap(kind: SearchEntityType, entity_id: int) -> int:
+        own = kind == SearchEntityType.file and entity_id == source_id
+        return copy_id if own else entity_id
+
+    if next(placed_widgets(content), None) is None:
+        return content
+    # Its own copy: the source's content may be this very object.
+    content = deepcopy(content)
+    for widget in placed_widgets(content):
+        binding = widget.get("binding")
+        if not isinstance(binding, dict):
+            continue
+        if isinstance(binding.get("sql"), str):
+            binding["sql"] = remap_ids(binding["sql"], remap)
+        spec = binding.get("spec")
+        sheet = spec.get("sheet") if isinstance(spec, dict) else None
+        if isinstance(sheet, dict) and sheet.get("file") == source_id:
+            sheet["file"] = copy_id
+    return content
 
 
 async def unlink_references_to_file(

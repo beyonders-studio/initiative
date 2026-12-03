@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 import type * as Y from "yjs";
 
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@/lib/spreadsheet/bounds";
-import { type CellValue, keyOf, parseKey } from "@/lib/spreadsheet/coords";
+import { widgetRange } from "@/lib/spreadsheet/content";
+import { type CellValue, keyOf, parseKey, rangeContains } from "@/lib/spreadsheet/coords";
 import type { CellInput } from "@/lib/spreadsheet/csv";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
@@ -19,6 +20,10 @@ import { type SheetView, writeCells, writeFormats } from "@/lib/spreadsheet/work
  * sheet by id. Each write is one transaction, so peers receive a single
  * update however many cells it touched, and the document turns positions
  * into the ids of the lines there now.
+ *
+ * Every write to a cell comes through here, so here is where the cells under
+ * a widget take none: typing, pasting, filling and clearing pass over them.
+ * What they already hold stays, and formulas still read it.
  *
  * Dimensions are a hybrid on purpose. The persisted value lives in the
  * sheet's ``meta`` map and only structural operations write it; scroll- and
@@ -45,6 +50,16 @@ interface UseSpreadsheetCellsArgs {
   sheetId: SheetId | null;
   views: Map<SheetId, SheetView>;
 }
+
+/** Whether a cell of ``view``, by ``"r:c"``, takes writes: none does under a
+ *  widget. */
+const writableIn = (view: SheetView | undefined): ((key: string) => boolean) => {
+  const covered = Object.values(view?.widgets ?? {}).map(widgetRange);
+  return (key) => {
+    const at = parseKey(key);
+    return !at || !covered.some((range) => rangeContains(range, at[0], at[1]));
+  };
+};
 
 export const useSpreadsheetCells = ({
   yDoc,
@@ -83,9 +98,11 @@ export const useSpreadsheetCells = ({
 
   const setCell = useCallback(
     (row: number, col: number, value: CellValue) => {
-      if (sheetId) writeCells(yDoc, sheetId, [[keyOf(row, col), value]], SPREADSHEET_ORIGINS.EDIT);
+      const key = keyOf(row, col);
+      if (!sheetId || !writableIn(views.get(sheetId))(key)) return;
+      writeCells(yDoc, sheetId, [[key, value]], SPREADSHEET_ORIGINS.EDIT);
     },
-    [yDoc, sheetId]
+    [yDoc, sheetId, views]
   );
 
   const bulkUpdate = useCallback(
@@ -100,7 +117,13 @@ export const useSpreadsheetCells = ({
       const writes: [string, CellValue][] = [];
       for (const [key, value] of next) if (prev.get(key) !== value) writes.push([key, value]);
       for (const key of prev.keys()) if (!next.has(key)) writes.push([key, null]);
-      writeCells(yDoc, sheetId, writes, SPREADSHEET_ORIGINS.BULK);
+      const writable = writableIn(views.get(sheetId));
+      writeCells(
+        yDoc,
+        sheetId,
+        writes.filter(([key]) => writable(key)),
+        SPREADSHEET_ORIGINS.BULK
+      );
     },
     [yDoc, sheetId, views]
   );
@@ -113,7 +136,8 @@ export const useSpreadsheetCells = ({
     ) => {
       const view = views.get(target);
       if (!view) return;
-      const list = [...inputs];
+      const writable = writableIn(view);
+      const list = [...inputs].filter(([key]) => writable(key));
       yDoc.transact(() => {
         writeCells(
           yDoc,
