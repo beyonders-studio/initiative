@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
+
 ## [0.81.1] - 2026-12-03
 
 ### Security
