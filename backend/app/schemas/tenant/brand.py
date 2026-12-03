@@ -84,9 +84,17 @@ class Theme(SanitizedBaseModel):
     built-in theme or of one somebody made; a person keeps the ones they made
     on their account."""
 
-    name: TitleStr = Field(max_length=MAX_THEME_NAME)
+    name: str
     colors: ThemeColors
     fonts: ThemeFonts
+
+
+class ThemeWrite(Theme):
+    """A theme as somebody sends it, its name held to the rules for a name a
+    person types. What is read back is a ``Theme``, so a theme saved before a
+    rule changed stays readable."""
+
+    name: TitleStr = Field(max_length=MAX_THEME_NAME)
 
 
 #: The most themes a person keeps.

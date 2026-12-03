@@ -42,7 +42,7 @@ from app.models.platform.user import Presence, UserRole, UserStatus
 from app.schemas.base import RawTextStr, SanitizedBaseModel
 from app.schemas.platform.guild import NewCommunity
 from app.schemas.query import PageMeta
-from app.schemas.tenant.brand import MAX_CUSTOM_THEMES, Theme
+from app.schemas.tenant.brand import MAX_CUSTOM_THEMES, Theme, ThemeWrite
 from app.services.platform import user_avatars
 
 # ``avatar_url`` is where a user's picture is: either a path this API serves
@@ -950,7 +950,7 @@ class UserSelfUpdate(SanitizedBaseModel):
     event_reminder_minutes_before: int | None = None
     color_theme: str | None = None
     #: The whole list at once, as it is shown: a theme left out is removed.
-    custom_themes: list[Theme] | None = Field(
+    custom_themes: list[ThemeWrite] | None = Field(
         default=None, max_length=MAX_CUSTOM_THEMES
     )
     task_completion_visual_feedback: str | None = None

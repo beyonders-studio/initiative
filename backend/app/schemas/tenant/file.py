@@ -16,7 +16,7 @@ from app.schemas.base import LexicalState, SanitizedBaseModel
 from app.schemas.platform.user import UserPublic
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
-from app.schemas.tenant.brand import Theme
+from app.schemas.tenant.brand import Theme, ThemeWrite
 from app.schemas.tenant.created_by import CreatedByRead
 from app.schemas.tenant.initiative import InitiativeSummary
 from app.schemas.tenant.ownership import OwnerPluginSummary, owner_profile
@@ -69,7 +69,7 @@ class FileUpdate(SanitizedBaseModel):
     is_template: bool | None = None
     #: A document's or a spreadsheet's theme; ``null`` puts it on the
     #: community's brand.
-    theme: Theme | None = None
+    theme: ThemeWrite | None = None
     #: One of an uploaded file's versions, to show again: restoring an
     #: earlier version, with the later ones kept.
     current_version_id: int | None = None
