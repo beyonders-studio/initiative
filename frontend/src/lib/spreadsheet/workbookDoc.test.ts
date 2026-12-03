@@ -3,7 +3,7 @@ import * as Y from "yjs";
 
 import { createYjsUndoManager } from "@/hooks/useYjsHistory";
 import { MAX_COLS } from "@/lib/spreadsheet/bounds";
-import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
+import { parseSpreadsheetContent, type SheetWidget } from "@/lib/spreadsheet/content";
 
 import { SPREADSHEET_ORIGINS, UNDOABLE_SPREADSHEET_ORIGINS } from "./origins";
 import {
@@ -26,11 +26,12 @@ import {
   writeCells,
   writeFrozen,
   writeMerge,
+  writeWidget,
   writeWorkbook,
   Y_SHEETS_KEY,
 } from "./workbookDoc";
 
-const { EDIT, STRUCTURE } = SPREADSHEET_ORIGINS;
+const { EDIT, STRUCTURE, WIDGET } = SPREADSHEET_ORIGINS;
 
 const storedCells = (doc: Y.Doc, id = "s1"): Record<string, unknown> =>
   (sheetPart(sheetContainer(doc, id), SHEET_CELLS)?.toJSON() ?? {}) as Record<string, unknown>;
@@ -317,5 +318,22 @@ describe("writeWorkbook", () => {
     expect(update.length).toBeLessThan(150);
     expect(cells(doc)).toEqual({ "1:0": "a", "2:0": '=A2&"!"' });
     expect(sheetsRoot(doc).size).toBe(1);
+  });
+});
+
+describe("widgets", () => {
+  it("keep their id through saved content, and shrink with their cells", () => {
+    const doc = seeded([{ cells: { "0:0": 1 } }]);
+    const widget: SheetWidget["widget"] = { type: "stat", binding: { source: "query" } };
+    writeWidget(doc, "s1", "w1", { range: { r1: 1, c1: 2, r2: 4, c2: 3 }, widget }, WIDGET);
+    const placed = { cell: "1:2", rows: 4, cols: 2, widget };
+    expect(renderContent(doc).sheets[0].widgets).toEqual({ w1: placed });
+    expect(view(seeded(renderContent(doc).sheets)).widgets).toEqual({ w1: placed });
+
+    deleteLines(doc, "s1", "row", 2, 1, STRUCTURE);
+    expect(view(doc).widgets).toEqual({ w1: { ...placed, rows: 3 } });
+    // Once none of its cells is left, neither is it.
+    deleteLines(doc, "s1", "row", 1, 3, STRUCTURE);
+    expect(renderContent(doc).sheets[0].widgets).toBeUndefined();
   });
 });

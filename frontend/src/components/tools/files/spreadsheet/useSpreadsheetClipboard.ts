@@ -45,7 +45,6 @@ import {
 import {
   followMovedCells,
   workbookFormulas,
-  writeCells,
   writeFormats,
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
@@ -239,10 +238,9 @@ export const useSpreadsheetClipboard = ({
         // Written against the document, not the view: the source clear just
         // changed it, and a block cut onto itself writes back cells it cleared.
         if (move) {
-          writeCells(
-            doc,
+          setInputsOn(
             move.sheetId,
-            move.keys.map((key) => [key, null]),
+            move.keys.map((key) => [key, { value: null }]),
             SPREADSHEET_ORIGINS.PASTE
           );
           writeFormats(
@@ -263,12 +261,11 @@ export const useSpreadsheetClipboard = ({
           const at = parseKey(key);
           return at !== null && rangeContains(block.range, at[0], at[1]);
         };
-        writeCells(
-          doc,
+        setInputsOn(
           activeSheet.id,
           [...cells.keys()]
             .filter((key) => under(key) && !(key in block.inputs))
-            .map((key) => [key, null]),
+            .map((key) => [key, { value: null }]),
           SPREADSHEET_ORIGINS.PASTE
         );
         if (move) {

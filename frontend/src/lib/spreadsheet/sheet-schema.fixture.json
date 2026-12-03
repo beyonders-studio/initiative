@@ -141,6 +141,27 @@
         "cols": 3
       }
     },
+    "widgets": {
+      "w-fixture": {
+        "cell": "2:3",
+        "rows": 4,
+        "cols": 3,
+        "widget": {
+          "type": "stat",
+          "title": "Total",
+          "binding": {
+            "source": "query",
+            "sql": "SELECT count(*) AS n FROM tasks"
+          },
+          "options": {
+            "format": "plain"
+          },
+          "mapping": {
+            "value": [0]
+          }
+        }
+      }
+    },
     "cached": {
       "1:0": 7
     }
