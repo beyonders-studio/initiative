@@ -163,6 +163,7 @@ function PopOutWindow({ entry, canPin }: { entry: HomePopOut; canPin: boolean })
                 size="icon"
                 aria-pressed={Boolean(entry.pinned)}
                 aria-label={entry.pinned ? t("popOut.unpin") : t("popOut.pin")}
+                title={entry.pinned ? t("popOut.unpin") : t("popOut.pin")}
                 onClick={() => updatePopOut(view, id, { pinned: !entry.pinned })}
               >
                 {entry.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}

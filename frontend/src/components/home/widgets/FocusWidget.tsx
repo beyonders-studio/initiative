@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 
+import { HomeTileActions } from "@/components/home/HomeWidgetCard";
 import { FocusSummary } from "@/components/tasks/FocusSummary";
 import { useTaskColumnLimits } from "@/hooks/useColumnLimits";
 import {
@@ -28,8 +29,10 @@ export const FocusWidget = ({ stacked }: HomeWidgetProps) => {
     [pinned, upcoming, completedToday]
   );
   const columnLimits = useTaskColumnLimits(tasks);
+  const actions = useContext(HomeTileActions);
   return (
     <FocusSummary
+      actions={actions}
       fill={!stacked}
       focus={focus}
       activeCommunityId={null}

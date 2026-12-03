@@ -9,10 +9,14 @@
 
 import { Link } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 
 import { Card } from "@/ui/card";
 import { cn } from "@/ui/lib/utils";
+
+/** Controls Home puts at the end of a widget's title row, after its own: the
+ *  pop-out button, in the desktop app. */
+export const HomeTileActions = createContext<ReactNode>(null);
 
 export interface HomeWidgetCardProps {
   icon: LucideIcon;
@@ -35,24 +39,32 @@ export const HomeWidgetCard = ({
   actions,
   children,
   bodyClassName,
-}: HomeWidgetCardProps) => (
-  <Card className="flex h-full min-h-0 flex-col overflow-hidden">
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-      <h2 className="flex min-w-0 items-center gap-2 font-semibold text-base">
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        {to ? (
-          <Link to={to} search={search} className="truncate hover:underline">
-            {title}
-          </Link>
-        ) : (
-          <span className="truncate">{title}</span>
-        )}
-      </h2>
-      {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
-    </div>
-    <div className={cn("min-h-0 flex-1 overflow-auto p-4", bodyClassName)}>{children}</div>
-  </Card>
-);
+}: HomeWidgetCardProps) => {
+  const tileActions = useContext(HomeTileActions);
+  return (
+    <Card className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+        <h2 className="flex min-w-0 items-center gap-2 font-semibold text-base">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {to ? (
+            <Link to={to} search={search} className="truncate hover:underline">
+              {title}
+            </Link>
+          ) : (
+            <span className="truncate">{title}</span>
+          )}
+        </h2>
+        {actions || tileActions ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {actions}
+            {tileActions}
+          </div>
+        ) : null}
+      </div>
+      <div className={cn("min-h-0 flex-1 overflow-auto p-4", bodyClassName)}>{children}</div>
+    </Card>
+  );
+};
 
 /** A centred line for a widget with nothing to show yet, and what to do about it. */
 export const HomeWidgetNotice = ({
