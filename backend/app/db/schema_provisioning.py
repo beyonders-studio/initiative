@@ -217,6 +217,31 @@ SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS: dict[str, tuple[str, ...]] = {
     "revisions_id_seq": ("USAGE",),
 }
 
+#: The NOLOGIN role ``public.capture_membership()`` runs as (20261203_0645).
+#: In a guild schema it writes a member arriving or leaving into the log, and
+#: holds nothing else.
+MEMBERSHIP_LOG_ROLE = "app_membership_log"
+
+
+def _membership_log_statements(schema: str) -> list[str]:
+    """What :data:`MEMBERSHIP_LOG_ROLE` holds in ``schema``: inserting the
+    columns its trigger writes into the log, and the log's ids."""
+    columns = (
+        "txn_id, occurred_at, actor_user_id, actor_install_id, initiative_id, "
+        "resource_type, resource_id, action, changed, person_user_id"
+    )
+    return [
+        f'GRANT USAGE ON SCHEMA "{schema}" TO "{MEMBERSHIP_LOG_ROLE}"',
+        (
+            f'GRANT INSERT ({columns}) ON TABLE "{schema}"."event_outbox" '
+            f'TO "{MEMBERSHIP_LOG_ROLE}"'
+        ),
+        (
+            f'GRANT USAGE ON SEQUENCE "{schema}"."event_outbox_id_seq" '
+            f'TO "{MEMBERSHIP_LOG_ROLE}"'
+        ),
+    ]
+
 
 #: What provisioning applies to a guild schema, in the order it applies them.
 #: A schema's comment records one digest per part; a boot re-applies only the
@@ -866,6 +891,7 @@ def _grant_statements(schema: str, guild_id: int, tools: ToolSet) -> list[str]:
                 SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS.items()
             )
         ),
+        *_membership_log_statements(schema),
         # Full role: DML on its schema.
         f'GRANT USAGE ON SCHEMA "{schema}" TO "{role}"',
         (

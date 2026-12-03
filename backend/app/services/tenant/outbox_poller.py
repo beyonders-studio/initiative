@@ -272,7 +272,7 @@ def _within_reach(
 #: The scope resource a plug-in reads the community's people under. A change
 #: names whom it is about only to a plug-in holding it, so the event tells it
 #: nothing about anybody it could not already list.
-PEOPLE_RESOURCE = "members"
+PEOPLE_RESOURCE = webhook_events.PEOPLE_RESOURCE
 
 
 def _people_heard(rows: Iterable[EventOutbox], reach: InstallReach | None) -> set[int]:
@@ -413,6 +413,10 @@ def _envelope(
     ``person_refs`` names, in this subscriber's terms, the users the rows are
     about that it may be told of (:func:`_people_heard`). A change about one
     carries ``person_ref``; every other change carries no such key.
+
+    A change to the community itself (someone joined or left it) names it by
+    ``guild_ref``, the reference ``community_ref`` carries, and never by its
+    id.
     """
     named = person_refs or {}
     first = rows[0] if rows else plugin_events[0][0]
@@ -429,7 +433,13 @@ def _envelope(
                 "initiative_id": row.initiative_id,
                 "resource": {
                     "type": community.name(row.resource_type),
-                    "id": row.resource_id,
+                    # The community itself is named as the envelope names it:
+                    # by this subscriber's reference, never by its id.
+                    "id": (
+                        guild_ref
+                        if row.resource_type == webhook_events.COMMUNITIES
+                        else row.resource_id
+                    ),
                 },
                 # The addressable resources between that one and the
                 # initiative, innermost first. Identifiers only, read back

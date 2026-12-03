@@ -17,6 +17,12 @@ table is named by its kind (``counter_group.tsjvtcm0s7gv2x``), the name its
 routes take (``/plugin-tools/{kind}``), so its events are
 ``<kind>.created`` and the rest, and the fields they report are its columns:
 its declared fields and the ones every tool's rows have.
+
+One resource is declared rather than derived: the community itself
+(:data:`COMMUNITIES`), which reports someone joining or leaving it. Its roster
+is a platform table, outside every guild schema the capture specs describe, so
+a definer trigger on it writes the change (``public.capture_membership``,
+20261203_0645) and this module says what that change can name.
 """
 
 from __future__ import annotations
@@ -44,6 +50,19 @@ ACTIONS: tuple[str, ...] = ("created", "updated", "deleted")
 DEMO_LINK_OPENED = "demo.link_opened"
 DEMO_LEAD_LEFT = "demo.lead_left"
 DEMO_EVENT_TYPES: frozenset[str] = frozenset({DEMO_LINK_OPENED, DEMO_LEAD_LEFT})
+
+#: The scope resource a plug-in reads the community's people under.
+PEOPLE_RESOURCE = "members"
+
+#: The community, as a change names it: a member joined or left it, reported
+#: as ``communities.updated`` with ``members`` and the direction, the way an
+#: initiative's roster reports. A delivery names it by the subscriber's own
+#: reference for it, never by its id. Only ever ``updated``: the community's
+#: own creation and deletion are not news to anything installed in it.
+COMMUNITIES = "communities"
+COMMUNITY_FIELDS: frozenset[str] = frozenset(
+    {"members", "member_added", "member_removed"}
+)
 
 
 @lru_cache(maxsize=KEPT_TOOL_SETS)
@@ -105,6 +124,7 @@ def _vocabulary(tools: ToolSet = BUILTIN_TOOLS) -> dict[str, frozenset[str]]:
             if column.name not in HOUSEKEEPING_COLUMNS
             and not column.name.endswith(HOUSEKEEPING_SUFFIXES)
         )
+    fields[COMMUNITIES] = set(COMMUNITY_FIELDS)
     return {resource: frozenset(names) for resource, names in fields.items()}
 
 
@@ -183,6 +203,8 @@ def _read_scopes(tools: ToolSet = BUILTIN_TOOLS) -> dict[str, str | None]:
             and access.resource is not None
             else None
         )
+    # Its events are about who is in it: heard by whoever may list them.
+    scopes[COMMUNITIES] = PEOPLE_RESOURCE
     return scopes
 
 

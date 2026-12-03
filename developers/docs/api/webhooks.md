@@ -47,6 +47,7 @@ Subscription fields: `id`, `community_ref`, `initiative_id`, `created_by_ref`, `
 | Task statuses, types | `projects.updated` | `statuses`, `types` |
 | Initiative roles, permissions, tool switches | `initiatives.updated` | `roles` |
 | Initiative members | `initiatives.updated` | `members`, plus `member_added` or `member_removed` when someone joins or leaves |
+| Community members | `communities.updated` | `members`, plus `member_added` or `member_removed`. Members only: a guest arriving or leaving sends nothing, and a guest made a member is `member_added` |
 | Poll votes | `posts.updated` | `poll` |
 
 `fields` filters `updated` events to those names; `created` and `deleted` always arrive. Valid names:
@@ -97,7 +98,8 @@ One compact-JSON envelope per transaction:
 | `actor_plugin` | Public id of the acting plug-in, or `null` |
 | `parents` | Innermost first |
 | `changed` | Empty for `created`, `deleted` |
-| `person_ref` | On an initiative members change, the member it is about, as a per-subscription pseudonym. Only for a plug-in holding `members:read` |
+| `resource` | A community's own change names it by `community_ref`: `{"type": "communities", "id": "<community_ref>"}`, with `initiative_id` `null` |
+| `person_ref` | On a members change, the member it is about, as a per-subscription pseudonym. Only for a plug-in holding `members:read` |
 
 A plug-in event's change carries `event_type`, `initiative_id`, `plugin`, `payload`.
 

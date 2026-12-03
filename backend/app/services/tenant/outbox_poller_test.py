@@ -489,6 +489,54 @@ def test_a_change_names_whom_it_is_about_only_to_who_may_read_members():
     assert all("person_ref" not in change for change in unnamed["changes"])
 
 
+def test_a_community_change_names_the_community_by_reference_to_who_may_read_members():
+    """Someone joining the community is heard by a plug-in that may list its
+    members, wherever it is placed, and by no subscription narrowed to an
+    initiative. The community is named by the subscriber's own reference for
+    it, the one ``community_ref`` carries, and never by its id."""
+    joined = _row(
+        1,
+        500,
+        resource_type="communities",
+        resource_id=1,
+        initiative_id=None,
+        action="updated",
+        changed=["members", "member_added"],
+        person_user_id=42,
+    )
+    community = _subscription(plugin_install_id=4, event_types=["communities.updated"])
+    members = _reach(placed=frozenset(), readable=frozenset({"members"}))
+    assert outbox_poller._matches(joined, community, members)
+    assert not outbox_poller._matches(
+        joined, community, _reach(readable=frozenset({"initiatives", "projects"}))
+    )
+    narrowed = _subscription(
+        plugin_install_id=4, event_types=["communities.updated"], initiative_id=11
+    )
+    assert not outbox_poller._matches(
+        joined, narrowed, _reach(readable=members.readable)
+    )
+
+    person_ref = "uplu_x7Kq2mVd9LpR4tYb8NsZcW3hJf6GaE1u"
+    (change,) = outbox_poller._envelope(
+        community,
+        500,
+        [joined],
+        guild_ref=_GUILD_REF,
+        actor_ref=None,
+        person_refs={42: person_ref},
+    )["changes"]
+    assert change == {
+        "event_type": "communities.updated",
+        "initiative_id": None,
+        "resource": {"type": "communities", "id": _GUILD_REF},
+        "parents": [],
+        "action": "updated",
+        "changed": ["members", "member_added"],
+        "person_ref": person_ref,
+    }
+
+
 def test_a_tool_plugins_change_is_named_by_its_kinds_and_heard_where_it_is_on():
     """A change to a tool plug-in's item names it, its event type and its
     parents by their kinds, and is heard with its tool's read scope only in

@@ -446,6 +446,104 @@ def test_which_way_a_member_went_is_a_field_a_subscriber_may_name():
     assert {"members", "member_added", "member_removed"} <= fields_for("initiatives")
 
 
+async def test_a_member_joining_or_leaving_the_community_reports_against_it(
+    session, acting_user
+):
+    """The community's roster is a platform table, written into the
+    community's own log by a definer trigger of its own: a member arriving and
+    a member leaving each report against the community, naming them and whoever
+    did it. A guest arriving or leaving writes nothing, and a guest made a
+    member has joined. Nothing else about a membership is news, and a closed
+    community tells nobody."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.core.webhook_events import fields_for, read_scope_for
+    from app.models.platform.guild import Guild
+    from app.testing import create_guild_membership, create_user
+
+    a = await acting_user(guild_role=CommunityRole.admin)
+
+    async def _community_rows(before: int) -> list[tuple]:
+        return [
+            (
+                r.resource_id,
+                r.initiative_id,
+                r.action,
+                r.changed,
+                r.person_user_id,
+                r.actor_user_id,
+            )
+            for r in (await _outbox(session, a.guild.id))[before:]
+            if r.resource_type == "communities"
+        ]
+
+    await set_rls_context(session, Unattributed())
+    joiner = await create_user(session)
+    guest = await create_user(session)
+
+    before = len(await _outbox(session, a.guild.id))
+    await set_rls_context(session, Unattributed())
+    # Who did it, as a request names them: for this transaction only.
+    await session.exec(
+        text("SELECT set_config('app.current_user_id', :u, true)"),
+        params={"u": str(a.user.id)},
+    )
+    member = await create_guild_membership(
+        session, user=joiner, guild=a.guild, commit=False
+    )
+    visiting = await create_guild_membership(
+        session,
+        user=guest,
+        guild=a.guild,
+        role=CommunityRole.guest,
+        guest_until=datetime.now(UTC) + timedelta(days=7),
+        commit=False,
+    )
+    await session.commit()
+    member.display_name = "Someone new"
+    session.add(member)
+    await session.commit()
+    assert await _community_rows(before) == [
+        (
+            a.guild.id,
+            None,
+            "updated",
+            ["members", "member_added"],
+            joiner.id,
+            a.user.id,
+        )
+    ]
+
+    before = len(await _outbox(session, a.guild.id))
+    await set_rls_context(session, Unattributed())
+    visiting.guest_until = None
+    visiting.role = CommunityRole.member
+    session.add(visiting)
+    await session.delete(member)
+    await session.commit()
+    assert [
+        (person, changed)
+        for _g, _i, _a, changed, person, _by in await _community_rows(before)
+    ] == [
+        (guest.id, ["members", "member_added"]),
+        (joiner.id, ["members", "member_removed"]),
+    ]
+
+    before = len(await _outbox(session, a.guild.id))
+    await set_rls_context(session, Unattributed())
+    guild = await session.get(Guild, a.guild.id)
+    guild.status = "deleted"
+    session.add(guild)
+    await session.delete(visiting)
+    await session.commit()
+    assert await _community_rows(before) == []
+
+    assert fields_for("communities") == {"members", "member_added", "member_removed"}
+    assert read_scope_for("communities.updated") == "members"
+
+
 async def test_a_change_about_nobody_names_nobody(session, acting_user):
     """Only a table that declares whom its rows are about names a person; a
     task's own change, written by someone, is about no one."""
