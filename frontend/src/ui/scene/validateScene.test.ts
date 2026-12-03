@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SCENE_LIMITS, WIDGET_API_VERSION } from "./sceneSpec";
+import { type RichNode, SCENE_LIMITS, WIDGET_API_VERSION } from "./sceneSpec";
 import { SceneErrorCode, validateScene } from "./validateScene";
 
 const wrap = (scene: unknown) => ({ v: WIDGET_API_VERSION, scene });
@@ -172,8 +172,11 @@ describe("validateScene — the trust boundary", () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const scene = result.spec.scene as { doc: { root: { children: Record<string, unknown>[] } } };
-    const [paragraph, picture, ...rest] = scene.doc.root.children;
+    const scene = result.spec.scene as RichNode;
+    const [paragraph, picture, ...rest] = (scene.doc?.root.children ?? []) as Record<
+      string,
+      unknown
+    >[];
     expect(rest).toEqual([]);
     expect(paragraph).not.toHaveProperty("onclick");
     expect(paragraph.style).toBe("color: red;");
