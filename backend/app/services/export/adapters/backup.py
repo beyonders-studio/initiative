@@ -91,6 +91,7 @@ from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant import brand as brand_service
+from app.services.tenant import pins as pins_service
 from app.services.tenant.initiative_tools import own_switch
 
 # The rung an aggregate export reads each entity at: the initiative or
@@ -498,6 +499,8 @@ async def _build_scope(
                     join_policy=i.join_policy,
                     join_form_id=i.join_form_id,
                     archived_at=i.archived_at,
+                    pins=builder.pins.get(i.id),
+                    auto_pins=pins_service.auto_pins(i, routed_tools(session).records),
                 )
                 for i in initiatives
             ],
@@ -598,6 +601,9 @@ class _ScopeBuilder:
         self._written: dict[str, set[int]] = {}
         #: The manifest's record of each plug-in the archive holds of.
         self.plugins: list = []
+        #: Each initiative's pins, by the entries its pinned tools were
+        #: written as.
+        self.pins: dict[int, list[str]] = {}
 
     async def _refresh_access(self, force: bool = False) -> None:
         """Re-validate the creator's guild access mid-build — keeps a long
@@ -634,6 +640,7 @@ class _ScopeBuilder:
         await self._add_initiative_collections(initiative, folder)
         await self._add_shared_layouts(initiative, folder)
         await self._link_wiki_files(initiative)
+        await self._record_pins(initiative)
         await self._add_item_extras(
             initiative.id, folder, _STRUCTURAL_TOOL, initiative.name
         )
@@ -1158,6 +1165,31 @@ class _ScopeBuilder:
             entry.attach_to = ManifestAttachTo(
                 kind="wiki", ref=path, page=page_slugs.get(parent) if parent else None
             )
+
+    async def _record_pins(self, initiative) -> None:
+        """Note the tools the initiative pins, each by the entry it was
+        written as, now that its entries exist. A pinned tool the archive
+        leaves out is not named."""
+        if self.mode != "backup":
+            return
+        from sqlmodel import col, select
+
+        from app.models.tenant.initiative_pin import InitiativePin
+
+        paths: dict[tuple[str, int], str] = {}
+        for entry in self.entries:
+            if entry.initiative_id == initiative.id:
+                paths.setdefault((entry.tool, entry.entity_id), entry.path)
+        pinned = await self.session.exec(
+            select(InitiativePin.entity_type, InitiativePin.entity_id)
+            .where(InitiativePin.initiative_id == initiative.id)
+            .order_by(col(InitiativePin.id))
+        )
+        self.pins[initiative.id] = [
+            paths[(kind, entity_id)]
+            for kind, entity_id in pinned
+            if (kind, entity_id) in paths
+        ]
 
     # -- helpers ---------------------------------------------------------------
 
