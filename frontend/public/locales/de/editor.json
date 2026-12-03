@@ -311,6 +311,7 @@
   },
   "suggestions": {
     "mode": "Modus: {{mode}}",
+    "switch": "Modus: {{mode}}. Zu {{next}} wechseln",
     "modes": {
       "editing": "Bearbeiten",
       "suggesting": "Vorschlagen",

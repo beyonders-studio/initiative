@@ -361,6 +361,10 @@
       "label": "Actualizar la aplicación automáticamente",
       "description": "Cuando tu servidor necesite una aplicación de escritorio más reciente, se descarga y se instala al reiniciar."
     },
+    "openInViewing": {
+      "label": "Abrir en Lectura",
+      "description": "Todo lo que puedes editar se abre en Lectura. Lo que cambies a Edición se queda en Edición."
+    },
     "addingTitle": "Cuando añades una tarea",
     "addingDescription": "Cómo se rellena una tarea nueva.",
     "smartTaskTitles": {

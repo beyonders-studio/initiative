@@ -361,6 +361,10 @@
       "label": "App automatisch aktualisieren",
       "description": "Wenn dein Server eine neuere Desktop-App braucht, wird sie heruntergeladen und beim Neustart installiert."
     },
+    "openInViewing": {
+      "label": "Im Modus Ansehen öffnen",
+      "description": "Alles, was du bearbeiten kannst, öffnet sich im Modus Ansehen. Was du auf Bearbeiten umstellst, bleibt in Bearbeiten."
+    },
     "addingTitle": "Wenn du eine Aufgabe hinzufügst",
     "addingDescription": "Wie eine neue Aufgabe ausgefüllt wird.",
     "smartTaskTitles": {

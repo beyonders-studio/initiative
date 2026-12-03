@@ -36,6 +36,7 @@ import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import type { EditorSuggestions } from "@/ui/editor/suggestions/suggestions-plugin";
 import { getUserColorHsl } from "@/ui/lib/userColor";
 
 export interface EditorProps
@@ -68,8 +69,14 @@ export interface EditorProps
   supportsEntityMentions?: boolean;
   onWikilinkNavigate?: (fileId: number) => void;
   /** The document this body is, where its editors may suggest in it: its
-   *  margin then holds the suggestions and what is said about them. */
-  suggestable?: { subjectType: string; subjectId: number } | null;
+   *  margin then holds the suggestions and what is said about them. With it,
+   *  the mode the page has it in, and what hears each switch. */
+  suggestable?:
+    | ({ subjectType: string; subjectId: number } & Pick<
+        EditorSuggestions,
+        "mode" | "onModeChange"
+      >)
+    | null;
 }
 
 /**
@@ -172,14 +179,20 @@ export function Editor({
           }
           suggestions={
             suggestable && user
-              ? { by: user.id, canSuggest: collaborative && Boolean(providerFactory) }
+              ? {
+                  by: user.id,
+                  canSuggest: collaborative && Boolean(providerFactory),
+                  mode: suggestable.mode,
+                  onModeChange: suggestable.onModeChange,
+                }
               : null
           }
           aside={
             suggestable && initiativeId !== null
               ? (row) => (
                   <DocumentSuggestions
-                    {...suggestable}
+                    subjectType={suggestable.subjectType}
+                    subjectId={suggestable.subjectId}
                     initiativeId={initiativeId}
                     row={row}
                     readOnly={readOnly}

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import {
   type CalendarEventRead,
   ContentKind,
+  ItemMode,
   SearchEntityType,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -30,7 +31,7 @@ import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { useRouteId } from "@/hooks/useRouteId";
 import { sharedTarget, useToolLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
@@ -47,6 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
@@ -118,6 +120,9 @@ export function EventPage() {
   // An event takes its level from its calendar; changing and deleting both ask
   // for write on it.
   const canWrite = Boolean(event?.can.edit);
+  const itemMode = useItemMode(ContentKind.calendar_event, eventId ?? 0, canWrite, {
+    communityId: event?.community_id,
+  });
   // Moderation is of initiative content, so an event on a community-level
   // calendar has no moderators to offer it to.
   const initiativeQuery = useInitiative(event?.initiative_id ?? null);
@@ -137,7 +142,7 @@ export function EventPage() {
     save: restore,
   });
 
-  if (eventQuery.isLoading || layoutsQuery.isLoading) {
+  if (eventQuery.isLoading || layoutsQuery.isLoading || !itemMode.ready) {
     return (
       <SkeletonRegion>
         <DetailPageSkeleton actions={2} />
@@ -193,6 +198,7 @@ export function EventPage() {
   const menuPending = duplicateEvent.isPending || detach.isPending;
   const actions = (
     <div className="flex items-center gap-1">
+      {canWrite ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : null}
       <SubscribeButton
         kind={ContentKind.calendar_event}
         entityId={event.id}
@@ -282,7 +288,7 @@ export function EventPage() {
         item={event}
         layout={detailLayoutOf(layoutsQuery.data, "calendar_event") as StoredRegions | null}
         context={{
-          readOnly: !canWrite,
+          readOnly: !canWrite || itemMode.mode === ItemMode.viewing,
           initiativeId,
           occurrence,
           occurrenceStart,

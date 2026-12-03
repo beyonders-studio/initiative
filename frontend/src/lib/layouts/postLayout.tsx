@@ -59,7 +59,8 @@ const Editor = lazy(() =>
 
 /** What a notice's detail shares with its parts, beside the notice itself. */
 export interface PostLayoutContext {
-  /** The server says the reader may change the notice. */
+  /** The server says the reader may change the notice, and they have it in
+   *  Editing. */
   canEdit: boolean;
   /** The reader manages its initiative, which pins and unpins. */
   canPin: boolean;
@@ -308,9 +309,8 @@ const PostShell = ({ context, children }: { context: PostLayoutContext; children
   const [body, setBody] = useState<SerializedEditorState | null>(null);
   const [poll, setPoll] = useState<PollDraft | null>(null);
   const drafts = useMemo(() => ({ body, setBody, poll, setPoll }), [body, poll]);
-  const guard = useUnsavedGuard(
-    context.canEdit && !context.preview && (body !== null || poll !== null)
-  );
+  // Kept in Viewing too: switching modes leaves a draft unsaved, not gone.
+  const guard = useUnsavedGuard(!context.preview && (body !== null || poll !== null));
   return (
     <Drafts.Provider value={drafts}>
       {children}

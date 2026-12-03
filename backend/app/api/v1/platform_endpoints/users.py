@@ -1592,6 +1592,8 @@ async def update_me(
         )
     if update_data.get("smart_task_titles") is not None:
         current_user.smart_task_titles = update_data["smart_task_titles"]
+    if update_data.get("open_in_viewing") is not None:
+        current_user.open_in_viewing = update_data["open_in_viewing"]
     if "locale" in update_data:
         current_user.locale = update_data["locale"]
     if "custom_status" in update_data:

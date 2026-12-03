@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SerializedEditorState } from "lexical";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
@@ -56,18 +56,27 @@ const drawn = (words: string) =>
 
 const SHOW = { name: "Show suggestions" };
 
+/** A writer's suggestions, in the mode the page has the document in. */
+const writing = (mode: "editing" | "viewing" = "editing") => ({
+  by: 1,
+  canSuggest: false,
+  mode,
+  onModeChange: vi.fn(),
+});
+
 describe("the suggestion modes", () => {
   it("reads the document in Viewing with nothing on hand to change it", async () => {
     const user = userEvent.setup();
-    renderPage(() => (
-      <Editor editorSerializedState={SUGGESTED} suggestions={{ by: 1, canSuggest: false }} />
-    ));
+    const suggestions = writing();
+    renderPage(() => <Editor editorSerializedState={SUGGESTED} suggestions={suggestions} />);
     const content = await drawn("Hi");
     expect(screen.getByRole("button", { name: "Lock read-only mode" })).toBeInTheDocument();
     expect(screen.queryByRole("button", SHOW)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Mode: Editing" }));
     await user.click(await screen.findByRole("menuitemradio", { name: /^Viewing/ }));
+    // The page hears it, to keep it for the next time it is opened.
+    expect(suggestions.onModeChange).toHaveBeenCalledWith("viewing");
 
     await waitFor(() => expect(content).toHaveAttribute("contenteditable", "false"));
     expect(screen.queryByRole("button", { name: /read-only mode/ })).toBeNull();
@@ -77,6 +86,13 @@ describe("the suggestion modes", () => {
     expect(content).not.toHaveClass("suggestions-hidden");
   });
 
+  it("opens in the mode the page has it in, and names it", async () => {
+    renderPage(() => <Editor editorSerializedState={SUGGESTED} suggestions={writing("viewing")} />);
+    const content = await drawn("Hi");
+    await waitFor(() => expect(content).toHaveAttribute("contenteditable", "false"));
+    expect(screen.getByRole("button", { name: "Mode: Viewing" })).toHaveTextContent("Viewing");
+  });
+
   it("lets a reader show the suggestions there are", async () => {
     const user = userEvent.setup();
     renderPage(() => (
@@ -84,7 +100,7 @@ describe("the suggestion modes", () => {
         editorSerializedState={SUGGESTED}
         readOnly
         showToolbar={false}
-        suggestions={{ by: 1, canSuggest: false }}
+        suggestions={writing()}
       />
     ));
     const content = await drawn("Hi");
@@ -98,12 +114,7 @@ describe("the suggestion modes", () => {
 
   it("gives a reader no toolbar where there is nothing to show", async () => {
     renderPage(() => (
-      <Editor
-        editorSerializedState={PLAIN}
-        readOnly
-        showToolbar={false}
-        suggestions={{ by: 1, canSuggest: false }}
-      />
+      <Editor editorSerializedState={PLAIN} readOnly showToolbar={false} suggestions={writing()} />
     ));
     await drawn("Hi");
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -112,15 +123,13 @@ describe("the suggestion modes", () => {
   it("offers Markdown only while the document holds no suggestions", async () => {
     const markdown = { name: "Convert from markdown" };
     const { unmount } = renderPage(() => (
-      <Editor editorSerializedState={SUGGESTED} suggestions={{ by: 1, canSuggest: false }} />
+      <Editor editorSerializedState={SUGGESTED} suggestions={writing()} />
     ));
     await drawn("Hi there");
     expect(screen.queryByRole("button", markdown)).toBeNull();
     unmount();
 
-    renderPage(() => (
-      <Editor editorSerializedState={PLAIN} suggestions={{ by: 1, canSuggest: false }} />
-    ));
+    renderPage(() => <Editor editorSerializedState={PLAIN} suggestions={writing()} />);
     await drawn("Hi");
     expect(await screen.findByRole("button", markdown)).toBeInTheDocument();
   });

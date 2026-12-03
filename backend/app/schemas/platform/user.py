@@ -758,6 +758,7 @@ class UserRead(SanitizedBaseModel):
     task_completion_audio_feedback: bool = True
     task_completion_haptic_feedback: bool = True
     smart_task_titles: bool = True
+    open_in_viewing: bool = False
     locale: str = "en"
     # True when the account has a linked external identity (SSO). Consumed by
     # the profile/deletion UI to hide the password confirmation, since SSO-only
@@ -957,6 +958,7 @@ class UserSelfUpdate(SanitizedBaseModel):
     task_completion_audio_feedback: bool | None = None
     task_completion_haptic_feedback: bool | None = None
     smart_task_titles: bool | None = None
+    open_in_viewing: bool | None = None
     locale: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
 
     @field_validator("avatar_url")

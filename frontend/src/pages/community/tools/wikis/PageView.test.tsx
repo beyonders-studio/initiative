@@ -12,6 +12,7 @@ import {
   writerCan,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { emptyItemState } from "@/__tests__/helpers/handlers/personalItem.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import { queryClient } from "@/lib/queryClient";
@@ -64,10 +65,13 @@ const wiki = buildWiki({ id: 3, name: "Handbook", can: writerCan() });
 /** Every PATCH the page made, and which page it was aimed at. */
 const patches: { pageId: string; body: Record<string, unknown> }[] = [];
 let pages: Record<string, ReturnType<typeof buildWikiPage>> = {};
+/** The mode the reader left every page in: none, and a page opens in Viewing. */
+let leftIn: "editing" | null = "editing";
 
 beforeEach(() => {
   queryClient.clear();
   patches.length = 0;
+  leftIn = "editing";
   pages = {
     "11": buildWikiPage({ id: 11, wiki_id: 3, title: "Step 1", slug: "step-1" }),
     "12": buildWikiPage({ id: 12, wiki_id: 3, title: "", slug: "page-12" }),
@@ -81,6 +85,9 @@ beforeEach(() => {
       HttpResponse.json(pages[params.pageId as string])
     ),
     communityHttp.get("/relationships/", () => HttpResponse.json([])),
+    communityHttp.get("/personal-items/wiki_page/:pageId", ({ params }) =>
+      HttpResponse.json({ ...emptyItemState("wiki_page", Number(params.pageId)), mode: leftIn })
+    ),
     communityHttp.patch("/wiki-pages/:pageId", async ({ request, params }) => {
       const pageId = params.pageId as string;
       const body = (await request.json()) as Record<string, unknown>;
@@ -109,30 +116,22 @@ const ROUTE = "/g/$communityId/i/$initiativeId/wikis/$wikiId/pages/$pageId";
 
 const PARAMS = { communityId: "1", initiativeId: "1", wikiId: "3", pageId: "11" };
 
-// Back to reading. `{}` would be right in the app, where the route says what an
-// absent `edit` means; the test router re-seeds the search it was rendered with
-// when it is handed an empty one, so the intent is said out loud instead.
-const READING = { edit: false };
+/** The address of a page under ROUTE. */
+const addressOf = (params: typeof PARAMS): string =>
+  Object.entries(params).reduce((path, [name, value]) => path.replaceAll(`$${name}`, value), ROUTE);
 
-/** The address of a page under ROUTE, carrying whether it is open for writing. */
-const addressOf = (params: typeof PARAMS, search: { edit: boolean }): string =>
-  `${Object.entries(params).reduce(
-    (path, [name, value]) => path.replaceAll(`$${name}`, value),
-    ROUTE
-  )}?edit=${search.edit}`;
+/** A page the reader has not switched, which opens in Viewing. */
+const reading = () => {
+  leftIn = null;
+};
 
 /** What the editor on screen was built with. */
 const shownBody = () => screen.getByRole("status", { name: "built with" }).textContent ?? "";
 
 // The app's own query client, because a mutation invalidates through that one
 // by name — a client made just for the test is never told anything.
-const renderPageView = (routerSearch: Record<string, unknown> = { edit: true }) =>
-  renderPage(PageUnderTest, {
-    initialRoute: ROUTE,
-    routeParams: PARAMS,
-    routerSearch,
-    queryClient,
-  });
+const renderPageView = () =>
+  renderPage(PageUnderTest, { initialRoute: ROUTE, routeParams: PARAMS, queryClient });
 
 describe("naming a wiki page", () => {
   it("does not carry the name of the page you came from onto the next one", async () => {
@@ -143,7 +142,7 @@ describe("naming a wiki page", () => {
     // Well past the rename debounce, so what is held is settled.
     await vi.advanceTimersByTimeAsync(3000);
 
-    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }, { edit: true }) });
+    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) });
 
     await waitFor(() => expect(screen.getByLabelText("Title").getAttribute("value")).toBe(""));
     await vi.advanceTimersByTimeAsync(3000);
@@ -174,7 +173,7 @@ describe("naming a wiki page", () => {
     await screen.findByDisplayValue("Step 1");
     await user.click(await screen.findByRole("button", { name: "edit the body" }));
     // Away before the body's own pause is out.
-    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }, { edit: true }) });
+    await router.navigate({ href: addressOf({ ...PARAMS, pageId: "12" }) });
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(patches.filter((patch) => patch.pageId === "12")).toEqual([]);
@@ -185,13 +184,13 @@ describe("putting the eye back on", () => {
   it("reads back the words just typed, and sends what the pause had not sent", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { router } = renderPageView();
+    renderPageView();
 
     await screen.findByDisplayValue("Step 1");
     await user.click(screen.getByRole("button", { name: "edit the body" }));
 
-    // Straight back to reading, well inside the pause that would have saved it.
-    await router.navigate({ href: addressOf(PARAMS, READING) });
+    // Straight back to Viewing, well inside the pause that would have saved it.
+    await user.click(screen.getByRole("button", { name: "Mode: Editing. Switch to Viewing" }));
 
     await waitFor(() => expect(shownBody()).toContain("just typed"));
     // Before the pause that would have sent it anyway, rather than dropping it.
@@ -203,7 +202,8 @@ describe("putting the eye back on", () => {
   it("takes up a body that arrives after it was first drawn", async () => {
     // Reading, not writing: an editor somebody is typing in is never rebuilt
     // under them, whatever arrives.
-    const { queryClient } = renderPageView(READING);
+    reading();
+    const { queryClient } = renderPageView();
     await screen.findByText("Step 1");
 
     // Somebody else's edit, fetched the way an invalidation fetches one.
@@ -222,7 +222,8 @@ describe("a page that has not been published", () => {
   it("offers publishing from the header, and stops once it is published", async () => {
     pages["11"] = { ...pages["11"], is_draft: true };
     const user = userEvent.setup();
-    renderPageView(READING);
+    reading();
+    renderPageView();
 
     await user.click(await screen.findByRole("button", { name: "Publish" }));
 
@@ -253,7 +254,8 @@ describe("moderating a page", () => {
 
   it("offers nothing to moderate to a member of the initiative", async () => {
     const served = serveInitiative(false);
-    renderPageView(READING);
+    reading();
+    renderPageView();
 
     await screen.findByText("Step 1");
     await waitFor(() => expect(served.done).toBe(true));
@@ -264,7 +266,8 @@ describe("moderating a page", () => {
   it("offers the moderation menu to the initiative's moderators", async () => {
     serveInitiative(true);
     const user = userEvent.setup();
-    renderPageView(READING);
+    reading();
+    renderPageView();
 
     await user.click(await screen.findByRole("button", { name: "Moderate" }));
     // Nobody reacts to a page, and its lock is on its thread, not here.

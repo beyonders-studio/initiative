@@ -247,11 +247,18 @@ async def test_recent_tabs_limit_caps_list_and_prune(
     c.user.recent_tabs_limit = 3
     session.add(c.user)
     await session.commit()
-    # A bookmark keeps its row when the open it shared the row with goes.
+    # A bookmark keeps its row when the open it shared the row with goes, and
+    # so does a mode.
     bookmarked = await client.put(
         a.g(f"/personal-items/bookmark/project/{projects[0].id}"), headers=a.headers
     )
     assert bookmarked.status_code == 200, bookmarked.text
+    switched = await client.put(
+        a.g(f"/personal-items/mode/task/{task.id}"),
+        json={"mode": "viewing"},
+        headers=a.headers,
+    )
+    assert switched.status_code == 200, switched.text
     await expire()
     assert await kept(a) == sorted([projects[3].id, projects[2].id])
     assert await kept(b) == newest[:DEFAULT_RECENT_VIEWS]
@@ -270,6 +277,62 @@ async def test_recent_tabs_limit_caps_list_and_prune(
         None,
         True,
     )
+    state = await client.get(a.g(f"/personal-items/task/{task.id}"), headers=a.headers)
+    assert (state.json()["viewed_at"], state.json()["mode"]) == (None, "viewing")
+
+
+async def test_a_mode_is_kept_per_person_and_item(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Switching an item keeps its mode for that person and that item alone,
+    until they switch it again; a mode that is not one of the three is
+    refused. The account's setting to open things in Viewing is off until it
+    is turned on."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    b = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    project = await create_project(session, a.initiative, a.user)
+    task, other = (
+        await create_task(session, project),
+        await create_task(session, project),
+    )
+
+    async def mode(person, item) -> str | None:
+        state = await client.get(
+            person.g(f"/personal-items/task/{item.id}"), headers=person.headers
+        )
+        assert state.status_code == 200, state.text
+        return state.json()["mode"]
+
+    assert await mode(a, task) is None
+    for chosen in ("suggesting", "editing"):
+        switched = await client.put(
+            a.g(f"/personal-items/mode/task/{task.id}"),
+            json={"mode": chosen},
+            headers=a.headers,
+        )
+        assert switched.status_code == 200, switched.text
+        assert switched.json()["mode"] == chosen
+    assert [await mode(a, task), await mode(a, other), await mode(b, task)] == [
+        "editing",
+        None,
+        None,
+    ]
+    refused = await client.put(
+        a.g(f"/personal-items/mode/task/{task.id}"),
+        json={"mode": "reading"},
+        headers=a.headers,
+    )
+    assert refused.status_code == 422
+
+    me = await client.get("/api/v1/me", headers=a.headers)
+    assert me.json()["open_in_viewing"] is False
+    turned = await client.patch(
+        "/api/v1/me", json={"open_in_viewing": True}, headers=a.headers
+    )
+    assert turned.status_code == 200, turned.text
+    assert turned.json()["open_in_viewing"] is True
 
 
 async def test_opening_a_tool_or_something_inside_one(

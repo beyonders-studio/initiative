@@ -361,6 +361,10 @@
       "label": "Mettre à jour l'application automatiquement",
       "description": "Quand votre serveur a besoin d'une application de bureau plus récente, elle est téléchargée et installée au redémarrage."
     },
+    "openInViewing": {
+      "label": "Ouvrir en Lecture",
+      "description": "Tout ce que vous pouvez modifier s'ouvre en Lecture. Ce que vous passez en Modification y reste."
+    },
     "addingTitle": "Quand vous ajoutez une tâche",
     "addingDescription": "Comment une nouvelle tâche est remplie.",
     "smartTaskTitles": {

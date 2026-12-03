@@ -6,7 +6,14 @@ import { useTranslation } from "react-i18next";
 
 import { API_BASE_URL } from "@/api/client";
 import { generateSummary, notifyMentions } from "@/api/generated/files/files";
-import { ContentKind, FileKind, type FileRead, Tool } from "@/api/generated/initiativeAPI.schemas";
+import {
+  ContentKind,
+  FileKind,
+  type FileRead,
+  FileType,
+  ItemMode,
+  Tool,
+} from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/SummarySheet";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
@@ -27,7 +34,7 @@ import { useCommunities } from "@/hooks/useCommunities";
 import { useCopyFile, useFile, useSetFileCache, useUpdateFile } from "@/hooks/useFiles";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useServerForm } from "@/hooks/useServerForm";
 import { uploadAttachment } from "@/lib/attachmentUtils";
@@ -44,6 +51,7 @@ import {
   DocumentOutlineScope,
   useDocumentOutline,
 } from "@/ui/editor/DocumentOutline";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { isStoredFileType } from "@/ui/lib/fileTypes";
@@ -201,6 +209,12 @@ export const FilePage = () => {
   // frozen (read_only lifecycle status) or access is via a read-level grant.
   // Write or owner may also moderate the file's comments.
   const canEditFile = Boolean(user) && Boolean(file?.can.edit);
+  // A document is switched in its toolbar, where Suggesting is too.
+  const isDocument = file?.file_type === FileType.lexical;
+  const itemMode = useItemMode(ContentKind.file, fileId ?? 0, canEditFile, {
+    suggestable: isDocument,
+  });
+  const editing = canEditFile && itemMode.mode !== ItemMode.viewing;
   // Split by what a save would carry: a rename and the rest of the file
   // are committed on different terms — see the autosave effect.
   const nameIsDirty = Boolean(file) && title?.trim() !== file?.name?.trim();
@@ -574,7 +588,7 @@ export const FilePage = () => {
     }
   };
 
-  if (fileQuery.isLoading) {
+  if (fileQuery.isLoading || !itemMode.ready) {
     return <FileDetailSkeleton />;
   }
 
@@ -610,7 +624,10 @@ export const FilePage = () => {
         file={file}
         version={history.upload}
         saved={saved}
-        canEdit={canEditFile}
+        // A document stays editable in Viewing: its editor keeps the mode.
+        canEdit={isDocument ? canEditFile : editing}
+        mode={itemMode.mode}
+        onModeChange={itemMode.set}
         collaboration={collaboration}
         live={collaborationEnabled && collaboration.isReady}
         // The file as the server has it now: fetched since the page mounted,
@@ -660,6 +677,11 @@ export const FilePage = () => {
         initiativeId={file.initiative_id}
         starId={file.id}
         settingsTo={canEditFile ? toolSettingsRoute(Tool.file, initiativeId, file.id) : undefined}
+        modeSwitch={
+          canEditFile && !isDocument ? (
+            <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} />
+          ) : undefined
+        }
         titleExtras={
           // The file's page has no menu of its own beside its name.
           <ItemMenu>{history.item}</ItemMenu>
@@ -668,6 +690,7 @@ export const FilePage = () => {
           <ToolChest
             tool={Tool.file}
             entity={file}
+            readOnly={!editing}
             template={{
               isTemplate: file.is_template,
               onChange: (isTemplate) => setTemplate.mutateAsync({ is_template: isTemplate }),
@@ -693,7 +716,7 @@ export const FilePage = () => {
               placeholder={t("detail.titlePlaceholder")}
               aria-label={t("detail.titlePlaceholder")}
               className="field-sizing-content h-auto w-auto min-w-0 max-w-full font-semibold text-3xl tracking-tight md:text-3xl"
-              disabled={!canEditFile}
+              disabled={!editing}
             />
             {titleIsDirty ? (
               <Button
@@ -718,7 +741,7 @@ export const FilePage = () => {
           {showsItself ? null : (
             <FileFeaturedImage
               url={featuredImageUrl}
-              canEdit={canEditFile}
+              canEdit={editing}
               uploading={isUploadingFeaturedImage}
               onUpload={handleFeaturedImageChange}
               initiativeId={file.initiative_id}
@@ -889,7 +912,7 @@ export const FilePage = () => {
           <ToolRelationsPanel
             tool={Tool.file}
             entity={file}
-            canEdit={canEditFile}
+            canEdit={editing}
             entityTitle={file.name}
           />
 
