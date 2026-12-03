@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CellPos, SheetBounds } from "@/lib/spreadsheet/bounds";
 import { type CellRange, type CellValue, keyOf } from "@/lib/spreadsheet/coords";
 import { computeAutofillTarget, computeFillWrites } from "@/lib/spreadsheet/fill";
+import { resolveCellFmt } from "@/lib/spreadsheet/styles";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -46,8 +47,9 @@ export const useSpreadsheetFill = ({
       if (readOnly) return;
       const writes = computeFillWrites((r, c) => cells.get(keyOf(r, c)) ?? null, source, target);
       if (writes.size === 0) return;
-      // Each filled cell takes the look of the source cell it repeats, so a
-      // run of dates stays dates and a run of amounts stays amounts.
+      // Each filled cell takes the look the source cell it repeats shows, its
+      // row's and column's included, so a run of dates stays dates and a run
+      // of amounts stays amounts.
       const height = source.r2 - source.r1 + 1;
       const width = source.c2 - source.c1 + 1;
       const from = (at: number, start: number, size: number) =>
@@ -61,8 +63,11 @@ export const useSpreadsheetFill = ({
         });
         for (const key of writes.keys()) {
           const [r, c] = key.split(":").map(Number);
-          const fmt =
-            formatting.cellStyles[keyOf(from(r, source.r1, height), from(c, source.c1, width))];
+          const fmt = resolveCellFmt(
+            from(r, source.r1, height),
+            from(c, source.c1, width),
+            formatting
+          );
           formatting.updateCell(
             r,
             c,

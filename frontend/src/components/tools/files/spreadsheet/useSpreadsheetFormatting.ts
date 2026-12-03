@@ -49,7 +49,7 @@ export interface SpreadsheetFormattingStore extends SpreadsheetFormatting {
   setFrozen: (next: { rows: number; cols: number }) => void;
   /** Merged blocks, by their top-left cell. */
   merges: Record<string, CellSpan>;
-  /** Merge a block's cells into one, or unmerge every block anchored in it. */
+  /** Merge a block's cells into one, or unmerge every block it overlaps. */
   setMerged: (range: CellRange, merged: boolean) => void;
   /** Run several mutators as one collaborative transaction / undo step.
    *  The per-mutator ``transact`` calls flatten into this outer one, so

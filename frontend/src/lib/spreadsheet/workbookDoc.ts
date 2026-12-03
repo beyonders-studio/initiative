@@ -48,7 +48,7 @@ import {
   type SpreadsheetSheetContent,
   separateMerges,
 } from "./content";
-import { type CellRange, type CellValue, parseKey, rangeContains } from "./coords";
+import { type CellRange, type CellValue, parseKey } from "./coords";
 import {
   type FormulaSheets,
   isFormula,
@@ -435,8 +435,14 @@ export const renderContent = (doc: Y.Doc): SpreadsheetContent => {
 };
 
 /** Make ``target`` hold ``wanted``, writing only the entries that differ. */
-const sync = (target: Y.Map<unknown>, wanted: Map<string, unknown>): void => {
-  for (const key of Array.from(target.keys())) if (!wanted.has(key)) target.delete(key);
+const sync = (
+  target: Y.Map<unknown>,
+  wanted: Map<string, unknown>,
+  keep: (key: string) => boolean = () => false
+): void => {
+  for (const key of Array.from(target.keys())) {
+    if (!wanted.has(key) && !keep(key)) target.delete(key);
+  }
   for (const [key, value] of wanted) {
     const held = target.get(key);
     const same =
@@ -521,15 +527,25 @@ export const writeWorkbook = (
       sync(meta, wantedMeta);
 
       const part = (key: string) => sheetPart(container, key) as Y.Map<unknown>;
+      // A cell inserts pushed past the last row or column (two people
+      // inserting at once can) is one no content names; it is kept, to come
+      // back when a line before it goes.
+      const pastCeiling = (key: string) => {
+        const ids = splitKey(key);
+        const r = ids && rows.positionOf(ids[0]);
+        const c = ids && cols.positionOf(ids[1]);
+        return r != null && c != null && (r >= MAX_ROWS || c >= MAX_COLS);
+      };
       sync(
         part(SHEET_CELLS),
         byCell(sheet.cells, (v) =>
           isFormula(v as CellValue) ? storeFormula(v as string, formulas) : v
-        )
+        ),
+        pastCeiling
       );
       sync(part(SHEET_COLUMNS), byLine(sheet.columns, cols));
       sync(part(SHEET_ROWS), byLine(sheet.rows, rows));
-      sync(part(SHEET_CELLSTYLES), byCell(sheet.cellStyles));
+      sync(part(SHEET_CELLSTYLES), byCell(sheet.cellStyles), pastCeiling);
       sync(
         part(SHEET_MERGES),
         new Map(
@@ -773,7 +789,7 @@ export const writeFrozen = (
 };
 
 /** Merge the cells of ``range`` into one, or (``merge: false``) unmerge every
- *  block anchored inside it. */
+ *  block it overlaps. Merging unmerges them too, so no two blocks overlap. */
 export const writeMerge = (
   doc: Y.Doc,
   id: SheetId,
@@ -788,7 +804,9 @@ export const writeMerge = (
   doc.transact(() => {
     for (const [key, value] of Array.from(merges.entries())) {
       const b = blockOf(rows, cols, key, value);
-      if (b && rangeContains(range, b.r1, b.c1)) merges.delete(key);
+      if (b && b.r1 <= range.r2 && range.r1 <= b.r2 && b.c1 <= range.c2 && range.c1 <= b.c2) {
+        merges.delete(key);
+      }
     }
     if (merge && (range.r1 !== range.r2 || range.c1 !== range.c2)) {
       merges.set(
