@@ -76,7 +76,6 @@
     "widthComfortableHint": "Holds prose to a line length you can read without losing your place.",
     "accent": "Accent color",
     "accentHint": "Marks this wiki so two open at once are told apart.",
-    "accentNone": "No accent",
     "template": "New pages start from",
     "templateDescription": "Copy a page's contents into every new page. Good for keeping entries the same shape.",
     "templateNone": "An empty page",

@@ -12,6 +12,7 @@ from app.core.rules import (
 from app.core.user_input_validators import validate_provider_slug
 from app.models.platform.user_dm_settings import DmPolicy
 from app.schemas.base import RawTextStr, SanitizedBaseModel, reject_null
+from app.schemas.color import HexColorStr
 
 
 class AuthProviderOwnerRead(SanitizedBaseModel):
@@ -626,8 +627,9 @@ class InterfaceSettingsResponse(SanitizedBaseModel):
 
 
 class InterfaceSettingsUpdate(SanitizedBaseModel):
-    light_accent_color: str
-    dark_accent_color: str
+    #: Hex alone: the app works its other shades out from each.
+    light_accent_color: HexColorStr
+    dark_accent_color: HexColorStr
     #: Omitted leaves it as it was, so saving a colour does not silently
     #: answer a separate question.
     cookie_consent_enabled: bool | None = None

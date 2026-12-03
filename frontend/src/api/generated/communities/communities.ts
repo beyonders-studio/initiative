@@ -23,7 +23,9 @@ import type {
 import type {
   BillingPortalHandoffResponse,
   BodySetCommunityBanner,
+  BodySetCommunityBrandFont,
   BodySetCommunityIcon,
+  Brand,
   CommunityAuthSettingsRead,
   CommunityAuthSettingsUpdate,
   CommunityBillingSummaryRead,
@@ -3855,4 +3857,321 @@ export const useDenyCommunityJoinRequest = <
   TContext
 > => {
   return useMutation(getDenyCommunityJoinRequestMutationOptions(options), queryClient);
+};
+/**
+ * The community's brand colors and fonts, by role. Read on the
+ * configuration surface, so whoever may change it can always see it.
+ * @summary Read Community Brand
+ */
+export const readCommunityBrand = (
+  communityId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<Brand>(
+    { url: `/api/v1/c/${communityId}/brand/`, method: "GET", signal },
+    options
+  );
+};
+
+export const getReadCommunityBrandQueryKey = (communityId: number) => {
+  return [`/api/v1/c/${communityId}/brand/`] as const;
+};
+
+export const getReadCommunityBrandQueryOptions = <
+  TData = Awaited<ReturnType<typeof readCommunityBrand>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadCommunityBrandQueryKey(communityId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readCommunityBrand>>> = ({ signal }) =>
+    readCommunityBrand(communityId, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: communityId !== null && communityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ReadCommunityBrandQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readCommunityBrand>>
+>;
+export type ReadCommunityBrandQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadCommunityBrand<
+  TData = Awaited<ReturnType<typeof readCommunityBrand>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readCommunityBrand>>,
+          TError,
+          Awaited<ReturnType<typeof readCommunityBrand>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadCommunityBrand<
+  TData = Awaited<ReturnType<typeof readCommunityBrand>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readCommunityBrand>>,
+          TError,
+          Awaited<ReturnType<typeof readCommunityBrand>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadCommunityBrand<
+  TData = Awaited<ReturnType<typeof readCommunityBrand>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Community Brand
+ */
+
+export function useReadCommunityBrand<
+  TData = Awaited<ReturnType<typeof readCommunityBrand>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readCommunityBrand>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadCommunityBrandQueryOptions(communityId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Replace the community's brand. A font file arrives by upload
+ * (``PUT /fonts/{role}``); here a font names one the role already has, or
+ * one the font menu offers by its name alone.
+ * @summary Set Community Brand
+ */
+export const setCommunityBrand = (
+  communityId: number,
+  brand: BodyType<Brand>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<Brand>(
+    {
+      url: `/api/v1/c/${communityId}/brand/`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: brand,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetCommunityBrandMutationKey = () => ["setCommunityBrand"] as const;
+
+export const getSetCommunityBrandMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setCommunityBrand>>,
+    TError,
+    SetCommunityBrandMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setCommunityBrand>>,
+  TError,
+  SetCommunityBrandMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetCommunityBrandMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setCommunityBrand>>,
+    SetCommunityBrandMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return setCommunityBrand(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetCommunityBrandMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCommunityBrand>>
+>;
+export type SetCommunityBrandMutationBody = BodyType<Brand>;
+export type SetCommunityBrandMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityBrandMutationVariables = { communityId: number; data: BodyType<Brand> };
+
+/**
+ * @summary Set Community Brand
+ */
+export const useSetCommunityBrand = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setCommunityBrand>>,
+      TError,
+      SetCommunityBrandMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setCommunityBrand>>,
+  TError,
+  SetCommunityBrandMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetCommunityBrandMutationOptions(options), queryClient);
+};
+/**
+ * Upload the font for one role, a woff2, woff, ttf or otf file of at most
+ * 2 MB, under the name people pick it by. Replaces the role's font.
+ * @summary Set Community Brand Font
+ */
+export const setCommunityBrandFont = (
+  communityId: number,
+  role: "heading" | "body",
+  bodySetCommunityBrandFont: BodyType<BodySetCommunityBrandFont>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  const formData = toFormData(bodySetCommunityBrandFont);
+  return apiMutator<Brand>(
+    {
+      url: `/api/v1/c/${communityId}/brand/fonts/${role}`,
+      method: "PUT",
+      headers: { "Content-Type": "multipart/form-data" },
+      data: formData,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetCommunityBrandFontMutationKey = () => ["setCommunityBrandFont"] as const;
+
+export const getSetCommunityBrandFontMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setCommunityBrandFont>>,
+    TError,
+    SetCommunityBrandFontMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setCommunityBrandFont>>,
+  TError,
+  SetCommunityBrandFontMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetCommunityBrandFontMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setCommunityBrandFont>>,
+    SetCommunityBrandFontMutationVariables
+  > = (props) => {
+    const { communityId, role, data } = props ?? {};
+
+    return setCommunityBrandFont(communityId, role, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetCommunityBrandFontMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCommunityBrandFont>>
+>;
+export type SetCommunityBrandFontMutationBody = BodyType<BodySetCommunityBrandFont>;
+export type SetCommunityBrandFontMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityBrandFontMutationVariables = {
+  communityId: number;
+  role: "heading" | "body";
+  data: BodyType<BodySetCommunityBrandFont>;
+};
+
+/**
+ * @summary Set Community Brand Font
+ */
+export const useSetCommunityBrandFont = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setCommunityBrandFont>>,
+      TError,
+      SetCommunityBrandFontMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setCommunityBrandFont>>,
+  TError,
+  SetCommunityBrandFontMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetCommunityBrandFontMutationOptions(options), queryClient);
 };

@@ -70,6 +70,7 @@ from app.api.v1.tenant_endpoints import (
     ai_settings,
     archive,
     attachments,
+    brand,
     calendar_entries,
     calendar_events,
     calendars,
@@ -380,6 +381,7 @@ guild_router.include_router(wikis.pages_router, tags=_tool_mount(Tool.wiki)["tag
 guild_router.include_router(contacts.router, **_tool_mount(Tool.contact))
 guild_router.include_router(forms.router, **_tool_mount(Tool.form))
 guild_router.include_router(entry_form.router, prefix="/entry-form", tags=["forms"])
+guild_router.include_router(brand.router, prefix="/brand", tags=["communities"])
 guild_router.include_router(forms.responses_router, tags=_tool_mount(Tool.form)["tags"])
 # Every tool plug-in's tool and items, by kind (tenant_endpoints/plugin_tools.py).
 guild_router.include_router(

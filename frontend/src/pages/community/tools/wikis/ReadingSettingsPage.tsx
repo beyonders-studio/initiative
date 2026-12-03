@@ -17,8 +17,6 @@ import { useTranslation } from "react-i18next";
 import { WikiPageOrder, WikiReadingWidth } from "@/api/generated/initiativeAPI.schemas";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useUpdateWiki, useWiki } from "@/hooks/useWikis";
-import { DEFAULT_COLOR } from "@/lib/initiativeColors";
-import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Label } from "@/ui/label";
@@ -231,30 +229,16 @@ export const ReadingSettingsPage = () => {
             hint={t("settings.accentHint")}
             className="items-center"
             control={
-              <div className="flex items-center gap-2">
-                {/* The picker's trigger is `w-full` by default, sized for a
-                    form column; here it sits in a row that hugs its content,
-                    so it is given a width of its own and the button beside it
-                    stays on the card. */}
-                <ColorPickerPopover
-                  value={wiki.accent_color ?? DEFAULT_COLOR}
-                  onChangeComplete={(colour) => save({ accent_color: colour })}
-                  disabled={!canWrite}
-                  triggerLabel={t("settings.accent")}
-                  className="w-40"
-                />
-                {wiki.accent_color ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8"
-                    disabled={!canWrite}
-                    onClick={() => save({ accent_color: null })}
-                  >
-                    {t("settings.accentNone")}
-                  </Button>
-                ) : null}
-              </div>
+              // The picker's trigger is `w-full` by default, sized for a form
+              // column; here it sits in a row that hugs its content, so it is
+              // given a width of its own. No color takes the app's accent.
+              <ColorPickerPopover
+                value={wiki.accent_color ?? ""}
+                onChangeComplete={(colour) => save({ accent_color: colour || null })}
+                disabled={!canWrite}
+                triggerLabel={t("settings.accent")}
+                className="w-40"
+              />
             }
           />
         </CardContent>

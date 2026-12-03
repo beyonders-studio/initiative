@@ -138,9 +138,46 @@
     "previous": "Diapositiva anterior",
     "next": "Diapositiva siguiente"
   },
+  "brandRole": {
+    "primary": "Principal",
+    "secondary": "Secundario",
+    "accent": "Acento",
+    "heading": "Título",
+    "body": "Cuerpo"
+  },
   "colorPicker": {
     "pick": "Elegir un color",
-    "mode": "Modo"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Muestras",
+    "custom": "Personalizado",
+    "colors": "Colores",
+    "recent": "Recientes",
+    "none": "Sin color",
+    "field": "Saturación y brillo",
+    "fieldValue": "Saturación {{saturation}} %, brillo {{brightness}} %",
+    "hue": "Tono",
+    "alpha": "Opacidad",
+    "value": "Valor del color",
+    "format": "Formato del valor",
+    "eyedropper": "Tomar un color de la pantalla",
+    "presets": {
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Púrpura",
+      "pink": "Rosa",
+      "gray": "Gris",
+      "teal": "Verde azulado",
+      "indigo": "Índigo",
+      "brown": "Marrón",
+      "amber": "Ámbar",
+      "lime": "Lima",
+      "cyan": "Cian",
+      "contrast": "Blanco y negro",
+      "rose": "Carmín"
+    }
   },
   "iconPicker": {
     "search": "Buscar un icono…",

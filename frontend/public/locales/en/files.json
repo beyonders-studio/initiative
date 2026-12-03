@@ -201,8 +201,6 @@
       "alignRight": "Align right",
       "textColor": "Text color",
       "fill": "Fill color",
-      "clearColor": "Clear text color",
-      "clearFill": "Clear fill color",
       "numberFormat": "Number format",
       "preset": {
         "plain": "Plain",

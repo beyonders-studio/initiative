@@ -114,6 +114,7 @@ async def _build_settings(ctx: SectionContext) -> tuple[dict[str, Any], int] | N
         },
         "banner": dict(guild.banner or {}),
         "retention_days": setting.retention_days if setting else None,
+        "brand": setting.brand if setting else {},
     }
     return payload, 1
 

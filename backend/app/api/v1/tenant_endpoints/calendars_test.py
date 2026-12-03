@@ -138,11 +138,11 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
     )
     assert denied.status_code == 403
     renamed = await client.patch(
-        calendar_url, headers=pm.headers, json={"name": "After", "color": "#16a34a"}
+        calendar_url, headers=pm.headers, json={"name": "After", "color": "teal"}
     )
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "After"
-    assert renamed.json()["color"] == "#16a34a"
+    assert renamed.json()["color"] == "teal"
     # A required field is omitted to keep it, never nulled.
     for field in ("name", "color"):
         response = await client.patch(

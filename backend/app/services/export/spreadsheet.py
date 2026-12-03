@@ -46,6 +46,7 @@ from openpyxl.utils.datetime import from_excel, to_excel
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.schemas.color import hex_on_white
 from app.services import editor_engine
 from app.services.export.stamp import stamp_workbook
 from app.services.platform.csv_export import neutralize_cell
@@ -279,7 +280,7 @@ def render_xlsx(content: dict, *, title: str, data: dict | None = None) -> bytes
             _sheet_title(name if isinstance(name, str) and name else title),
             used_titles,
         )
-        _render_sheet(worksheet, sheet_content)
+        _render_sheet(worksheet, sheet_content, (data or {}).get("brand_fonts") or {})
 
     # xlsx has no way to express a workbook with nothing on show, and
     # openpyxl refuses to write one. The normalizer keeps a sheet visible on
@@ -364,7 +365,7 @@ def _excel_formula(formula: str) -> str:
     return _FUNCTION_CALLS.sub(spelled, formula)
 
 
-def _render_sheet(sheet: Worksheet, content: dict) -> None:
+def _render_sheet(sheet: Worksheet, content: dict, brand_fonts: dict[str, str]) -> None:
     cells = _layer(content, "cells")
     columns = _layer(content, "columns")
     lines = _layer(content, "rows")
@@ -430,7 +431,7 @@ def _render_sheet(sheet: Worksheet, content: dict) -> None:
         look = _effective_style(columns, lines, cell_styles, r, c)
         if number_format is not None:
             look["format"] = number_format
-        _apply_style(cell, look)
+        _apply_style(cell, look, brand_fonts)
 
     for key, entry in columns.items():
         if not isinstance(entry, dict) or not str(key).isdigit():
@@ -444,7 +445,7 @@ def _render_sheet(sheet: Worksheet, content: dict) -> None:
         look = dict(_layer(entry, "style"))
         if isinstance(entry.get("format"), dict):
             look["format"] = entry["format"]
-        _apply_style(dimension, look)
+        _apply_style(dimension, look, brand_fonts)
     for key, entry in lines.items():
         if not isinstance(entry, dict) or not str(key).isdigit():
             continue
@@ -454,7 +455,7 @@ def _render_sheet(sheet: Worksheet, content: dict) -> None:
             dimension.height = height * _PX_TO_POINTS
         if entry.get("hidden") is True:
             dimension.hidden = True
-        _apply_style(dimension, _layer(entry, "style"))
+        _apply_style(dimension, _layer(entry, "style"), brand_fonts)
 
     # The block is recorded as a range rather than through ``merge_cells``,
     # which makes an object for every cell it covers.
@@ -510,7 +511,9 @@ def _effective_style(
     return merged
 
 
-def _apply_style(target: Any, style: dict[str, Any]) -> None:
+def _apply_style(
+    target: Any, style: dict[str, Any], brand_fonts: dict[str, str]
+) -> None:
     """Put a look on a cell, or on a row or a column, whose look a cell in it
     shows until it has one of its own."""
     font_kwargs: dict[str, Any] = {}
@@ -529,6 +532,9 @@ def _apply_style(target: Any, style: dict[str, Any]) -> None:
     if isinstance(font_size, (int, float)):
         font_kwargs["size"] = round(font_size * _PX_TO_POINTS, 1)
     font_name = style.get("fontFamily")
+    if isinstance(font_name, str) and font_name.startswith("brand:"):
+        # A brand font is named by its role.
+        font_name = brand_fonts.get(font_name.removeprefix("brand:"))
     if isinstance(font_name, str):
         font_kwargs["name"] = font_name
     if font_kwargs:
@@ -564,17 +570,15 @@ def _apply_style(target: Any, style: dict[str, Any]) -> None:
 
 
 def _argb(value: Any) -> str | None:
-    """``#rrggbb`` (or ``#rgb`` shorthand) -> openpyxl's 8-char ARGB, else
-    None. openpyxl raises on any other length, and a renderer must not 500
-    over one bad formatting entry — invalid colors are simply dropped."""
-    if not isinstance(value, str) or not value.startswith("#"):
-        return None
-    hex_part = value[1:]
-    if len(hex_part) == 3:
-        hex_part = "".join(ch * 2 for ch in hex_part)
-    if len(hex_part) != 6 or any(c not in "0123456789abcdefABCDEF" for c in hex_part):
-        return None
-    return f"FF{hex_part.upper()}"
+    """A kept color as openpyxl's 8-char ARGB, as it looks on a white sheet
+    (:func:`~app.schemas.color.hex_on_white`), else None. openpyxl raises on
+    any other length, and a renderer must not 500 over one bad formatting
+    entry — invalid colors are simply dropped."""
+    if isinstance(value, str) and len(value) == 4 and value.startswith("#"):
+        # A sheet stored before styles were held to #rrggbb may say #rgb.
+        value = "#" + "".join(digit * 2 for digit in value[1:])
+    color = hex_on_white(value) if isinstance(value, str) else None
+    return None if color is None else f"FF{color[1:].upper()}"
 
 
 def _number_format(fmt: dict[str, Any]) -> str | None:

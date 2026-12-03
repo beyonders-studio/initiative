@@ -76,7 +76,6 @@
     "widthComfortableHint": "Hält den Fließtext auf einer Zeilenlänge, die man gut lesen kann.",
     "accent": "Akzentfarbe",
     "accentHint": "Kennzeichnet dieses Wiki, damit zwei geöffnete auseinanderzuhalten sind.",
-    "accentNone": "Kein Akzent",
     "template": "Neue Seiten beginnen mit",
     "templateDescription": "Kopiert den Inhalt einer Seite in jede neue Seite. Gut, damit Einträge dieselbe Form behalten.",
     "templateNone": "Einer leeren Seite",

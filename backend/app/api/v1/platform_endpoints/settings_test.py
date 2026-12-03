@@ -796,8 +796,8 @@ async def test_an_owner_sets_the_session_limit_and_the_cookie_banner(
     """A self-hosted deployment is not answering to anybody, so it asks for no
     session limit until somebody sets one; a zero-hour limit is refused. The
     accent colours share the interface page and payload with cookie consent but
-    are a separate decision: saving them leaves the answer alone. Cookie
-    consent is the owner's alone."""
+    are a separate decision: saving them leaves the answer alone. An accent is
+    a hex, never a preset's name. Cookie consent is the owner's alone."""
     platform = "/api/v1/settings/auth/platform"
     response = await client.get(platform, headers=owner.headers)
     assert response.status_code == 200, response.text
@@ -837,6 +837,12 @@ async def test_an_owner_sets_the_session_limit_and_the_cookie_banner(
     colours = await client.put(INTERFACE, json=_COLOURS, headers=owner.headers)
     assert colours.status_code == 200, colours.text
     assert colours.json()["cookie_consent_enabled"] is True
+    named = await client.put(
+        INTERFACE,
+        json={**_COLOURS, "light_accent_color": "blue"},
+        headers=owner.headers,
+    )
+    assert named.status_code == 422
 
     off = await client.put(
         INTERFACE,

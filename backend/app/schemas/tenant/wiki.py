@@ -9,6 +9,7 @@ from pydantic import AliasChoices, ConfigDict, Field
 from app.core.identity_boundary import GuildId
 from app.models.tenant.wiki import WikiPageOrder, WikiReadingWidth
 from app.schemas.base import LexicalState, MentionStr, SanitizedBaseModel, TitleStr
+from app.schemas.color import ColorStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.created_by import CreatedByRead
@@ -59,8 +60,8 @@ class WikiSettings(SanitizedBaseModel):
     show_updated_at: bool | None = None
     #: Whether a page's body fills the screen or holds to a reading measure.
     reading_width: WikiReadingWidth | None = None
-    #: The wiki's own accent, as a CSS colour. ``null`` takes the app's.
-    accent_color: str | None = Field(default=None, max_length=32)
+    #: The wiki's own accent. Null or empty takes the app's.
+    accent_color: ColorStr = None
     #: A page whose body seeds every new one. ``null`` clears it; a set value
     #: has to be one of this wiki's own pages.
     template_page_id: int | None = None

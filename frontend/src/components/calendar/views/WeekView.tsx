@@ -2,6 +2,7 @@ import { addDays, eachDayOfInterval, format, isToday, startOfWeek } from "date-f
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 import {
@@ -112,7 +113,7 @@ export function WeekView({
                     width: `calc(${(span.spanCols / 7) * 100}% - 4px)`,
                     top: span.lane * (SPAN_BAR_HEIGHT + SPAN_BAR_GAP) + 2,
                     height: SPAN_BAR_HEIGHT,
-                    backgroundColor: span.entry.color || "var(--primary)",
+                    backgroundColor: colorCss(span.entry.color) ?? "var(--primary)",
                   }}
                 >
                   {span.entry.kind && (

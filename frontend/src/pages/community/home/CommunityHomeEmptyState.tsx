@@ -21,6 +21,7 @@ import type { InitiativeDirectoryEntry } from "@/api/generated/initiativeAPI.sch
 import { InitiativeDirectory } from "@/components/communityHome/InitiativeDirectory";
 import { Button } from "@/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
+import { brandFamily } from "@/ui/host";
 import { CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { StatusMessage } from "@/ui/status-message";
 
@@ -46,7 +47,9 @@ export const CommunityHomeEmptyState = ({
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>{t(canCreate ? "emptyState.adminTitle" : "emptyState.title")}</CardTitle>
+          <CardTitle style={{ fontFamily: brandFamily("heading") }}>
+            {t(canCreate ? "emptyState.adminTitle" : "emptyState.title")}
+          </CardTitle>
           <CardDescription>
             {t(canCreate ? "emptyState.adminDescription" : "emptyState.description")}
           </CardDescription>
@@ -64,7 +67,7 @@ export const CommunityHomeEmptyState = ({
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>
+            <CardTitle style={{ fontFamily: brandFamily("heading") }}>
               {t(
                 canCreate ? "emptyState.adminNothingListedTitle" : "emptyState.nothingListedTitle"
               )}

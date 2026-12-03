@@ -201,8 +201,6 @@
       "alignRight": "Rechtsbündig",
       "textColor": "Textfarbe",
       "fill": "Füllfarbe",
-      "clearColor": "Textfarbe entfernen",
-      "clearFill": "Füllfarbe entfernen",
       "numberFormat": "Zahlenformat",
       "preset": {
         "plain": "Standard",

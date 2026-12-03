@@ -18,6 +18,7 @@ from app.core.identity_boundary import names_withheld, responding_to_install
 from app.core.messages import PropertyMessages
 from app.models.tenant.metadata import CHOICE_TYPES, PLUGIN_ONLY_TYPES, MetadataType
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.color import ColorStr
 from app.schemas.kinds import BULK_IDS_MAX
 from app.schemas.platform.user import PluginPerson
 
@@ -28,7 +29,6 @@ MAX_PROPERTY_FILTERS = 5
 MAX_BULK_DEFINITIONS = 100
 
 _SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_\-]*$"
-_HEX_COLOR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
 
 if TYPE_CHECKING:
     # Built below from the ISO list at runtime; to a type checker, a str enum.
@@ -45,7 +45,7 @@ class PropertyOption(SanitizedBaseModel):
 
     value: str = Field(..., min_length=1, max_length=64, pattern=_SLUG_PATTERN)
     label: str = Field(..., min_length=1, max_length=100)
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
 
 
 class CounterLook(StrEnum):
@@ -83,7 +83,7 @@ class PropertyDefinitionBase(SanitizedBaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: MetadataType
     position: float = 0.0
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
     options: list[PropertyOption] | None = None
     #: The currency a money property's amounts are in; required for one, and
     #: dropped for every other type.
@@ -152,7 +152,7 @@ class PropertyDefinitionUpdate(SanitizedBaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     position: float | None = None
-    color: str | None = Field(default=None, pattern=_HEX_COLOR_PATTERN)
+    color: ColorStr = None
     options: list[PropertyOption] | None = None
     #: A money property's currency. Its amounts stay as they are: nothing is
     #: converted.

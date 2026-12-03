@@ -11,9 +11,14 @@ import { Button } from "@/ui/button";
 import { CardFooter } from "@/ui/card";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
+import { colorHex } from "@/ui/lib/colors";
 import { FormSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { StatusMessage } from "@/ui/status-message";
 import { Switch } from "@/ui/switch";
+
+/** The accents the app starts on, and what No color goes back to. */
+const DEFAULT_LIGHT = "#2563eb";
+const DEFAULT_DARK = "#60a5fa";
 
 export const BrandingPage = () => {
   const { t } = useTranslation("settings");
@@ -26,8 +31,8 @@ export const BrandingPage = () => {
   const form = useServerForm(
     interfaceQuery.data,
     (settings) => ({
-      light: settings?.light_accent_color ?? "#2563eb",
-      dark: settings?.dark_accent_color ?? "#60a5fa",
+      light: settings?.light_accent_color ?? DEFAULT_LIGHT,
+      dark: settings?.dark_accent_color ?? DEFAULT_DARK,
     }),
     "interface"
   );
@@ -81,7 +86,9 @@ export const BrandingPage = () => {
             >
               <ColorPickerPopover
                 value={form.values.light}
-                onChange={(next) => form.set({ light: next })}
+                // An accent is a hex the app works its shades out from: a
+                // preset is its light value, and No color the default.
+                onChange={(next) => form.set({ light: colorHex(next) ?? DEFAULT_LIGHT })}
                 triggerLabel={t("branding.adjust")}
               />
             </Field>
@@ -93,7 +100,7 @@ export const BrandingPage = () => {
             >
               <ColorPickerPopover
                 value={form.values.dark}
-                onChange={(next) => form.set({ dark: next })}
+                onChange={(next) => form.set({ dark: colorHex(next) ?? DEFAULT_DARK })}
                 triggerLabel={t("branding.adjust")}
               />
             </Field>

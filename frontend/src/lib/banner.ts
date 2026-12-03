@@ -10,6 +10,7 @@
 import type { CommunityBannerRead } from "@/api/generated/initiativeAPI.schemas";
 import { readableTextColor } from "@/lib/contrastColor";
 import { resolveHeaderlessApiUrl } from "@/lib/uploadUrl";
+import { colorHex } from "@/ui/lib/colors";
 
 /**
  * A banner ready to render: its picture resolved to a URL this client can
@@ -23,7 +24,7 @@ export const renderableBanner = (
 ): CommunityBannerRead => ({
   image_url: banner?.image_url ? resolveHeaderlessApiUrl(banner.image_url) : null,
   color: banner?.color ?? "",
-  text_color: banner?.text_color ?? readableTextColor(banner?.color ?? ""),
+  text_color: banner?.text_color ?? readableTextColor(colorHex(banner?.color) ?? ""),
   text_align: banner?.text_align ?? "center",
   fade: banner?.fade ?? "none",
 });

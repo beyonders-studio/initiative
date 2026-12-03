@@ -32,14 +32,15 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HISTORY_SHORTCUT } from "@/hooks/useYjsHistory";
-import type {
-  BorderLineStyle,
-  CellAlign,
-  CellBorder,
-  CellStyle,
-  CellVAlign,
-  NegativeStyle,
-  NumberFormat,
+import {
+  type BorderLineStyle,
+  type CellAlign,
+  type CellBorder,
+  type CellStyle,
+  type CellVAlign,
+  cellBrandRole,
+  type NegativeStyle,
+  type NumberFormat,
 } from "@/lib/spreadsheet/styles";
 import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
@@ -52,6 +53,8 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { FONTS, fontOf } from "@/ui/fonts";
+import { brandFamily, useBrand } from "@/ui/host";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import {
   OverflowMenuItem,
@@ -153,7 +156,8 @@ export const SpreadsheetToolbar = ({
   canUndo,
   canRedo,
 }: SpreadsheetToolbarProps) => {
-  const { t } = useTranslation(["files", "common"]);
+  const { t } = useTranslation(["files", "common", "ui"]);
+  const brand = useBrand();
   const { mode, r1, r2, c1, c2, focusRow, focusCol } = selection;
   const isRows = mode === "rows";
   // Border style/color are toolbar-local choices (not stored formatting)
@@ -366,17 +370,35 @@ export const SpreadsheetToolbar = ({
     }
   };
 
+  const cellFont = scopeStyle.fontFamily;
+  const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
+
   const fontControls = (
     <div className="flex flex-wrap items-center gap-1.5">
       <Select
-        value={scopeStyle.fontFamily ?? "default"}
+        value={cellFont ?? "default"}
         onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
         disabled={readOnly}
       >
         <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
-          <SelectValue />
+          {/* A brand font goes by the community's name for it, or by its role
+              where it set none. */}
+          <span>
+            {cellRole
+              ? (brand?.fonts.find((font) => font.role === cellRole)?.name ??
+                t(`ui:brandRole.${cellRole}`))
+              : (cellFont ?? t("files:spreadsheet.format.fontDefault"))}
+          </span>
         </SelectTrigger>
         <SelectContent>
+          {brand?.fonts.map((font) => (
+            <SelectItem key={font.role} value={`brand:${font.role}`}>
+              <span style={{ fontFamily: brandFamily(font.role) }}>{font.name}</span>{" "}
+              <span className="ml-1 text-muted-foreground text-xs">
+                {t(`ui:brandRole.${font.role}`)}
+              </span>
+            </SelectItem>
+          ))}
           <SelectItem value="default">{t("files:spreadsheet.format.fontDefault")}</SelectItem>
           {FONTS.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
@@ -384,8 +406,8 @@ export const SpreadsheetToolbar = ({
             </SelectItem>
           ))}
           {/* A font a workbook brought in that the menu does not offer. */}
-          {scopeStyle.fontFamily && !fontOf(scopeStyle.fontFamily) ? (
-            <SelectItem value={scopeStyle.fontFamily}>{scopeStyle.fontFamily}</SelectItem>
+          {cellFont && !cellRole && !fontOf(cellFont) ? (
+            <SelectItem value={cellFont}>{cellFont}</SelectItem>
           ) : null}
         </SelectContent>
       </Select>
@@ -498,22 +520,19 @@ export const SpreadsheetToolbar = ({
       <ColorTrigger
         icon={<Baseline className="h-4 w-4" />}
         label={t("files:spreadsheet.format.textColor")}
-        value={scopeStyle.color ?? "#111111"}
+        value={scopeStyle.color ?? ""}
         active={Boolean(scopeStyle.color)}
         disabled={readOnly}
-        onPick={(hex) => applyStyle({ color: hex })}
-        onClear={() => applyStyle({ color: undefined })}
-        clearLabel={t("files:spreadsheet.format.clearColor")}
+        onPick={(color) => applyStyle({ color: color || undefined })}
       />
       <ColorTrigger
         icon={<PaintBucket className="h-4 w-4" />}
         label={t("files:spreadsheet.format.fill")}
-        value={scopeStyle.fill ?? "#fff7cc"}
+        value={scopeStyle.fill ?? ""}
         active={Boolean(scopeStyle.fill)}
+        alpha
         disabled={readOnly}
-        onPick={(hex) => applyStyle({ fill: hex })}
-        onClear={() => applyStyle({ fill: undefined })}
-        clearLabel={t("files:spreadsheet.format.clearFill")}
+        onPick={(fill) => applyStyle({ fill: fill || undefined })}
       />
     </div>
   );
@@ -588,7 +607,8 @@ export const SpreadsheetToolbar = ({
           value={borderColor}
           active
           disabled={readOnly}
-          onPick={setBorderColor}
+          // A border always has a color: No color leaves it as it was.
+          onPick={(color) => color && setBorderColor(color)}
         />
       </div>
       <div className="grid grid-cols-2 gap-1">
@@ -955,12 +975,11 @@ interface ColorTriggerProps {
   label: string;
   value: string;
   active: boolean;
+  /** Offers transparency. */
+  alpha?: boolean;
   disabled: boolean;
-  onPick: (hex: string) => void;
-  /** Clear affordance is shown only when ``onClear`` is provided (it's
-   *  meaningless for the border-color selector, which has no "unset"). */
-  onClear?: () => void;
-  clearLabel?: string;
+  /** The stored color picked, or "" for No color. */
+  onPick: (color: string) => void;
 }
 
 // Live ticks only move the swatch here; the colour is applied once, when the
@@ -969,12 +988,11 @@ interface ColorTriggerProps {
 const ColorTrigger = ({
   icon,
   label,
-  clearLabel,
   value,
   active,
+  alpha,
   disabled,
   onPick,
-  onClear,
 }: ColorTriggerProps) => {
   const [draft, setDraft] = useState(value);
 
@@ -994,7 +1012,7 @@ const ColorTrigger = ({
         onChangeComplete={onPick}
         disabled={disabled}
         triggerLabel={label}
-        opaque
+        alpha={alpha}
       >
         <button
           type="button"
@@ -1011,22 +1029,10 @@ const ColorTrigger = ({
           <span
             aria-hidden
             className="h-4 w-4 rounded-sm border border-border"
-            style={{ backgroundColor: active ? draft : "transparent" }}
+            style={{ backgroundColor: active ? colorCss(draft) : "transparent" }}
           />
         </button>
       </ColorPickerPopover>
-      {onClear && active && !disabled && (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className="h-8"
-          onClick={onClear}
-          aria-label={clearLabel}
-        >
-          <Eraser className="h-3.5 w-3.5" />
-        </Button>
-      )}
     </div>
   );
 };

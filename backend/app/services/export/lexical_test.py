@@ -3,6 +3,7 @@
 import io
 import zipfile
 
+from app.core.palette import PRESET_HEX
 from app.services.export.lexical import (
     blocks_from_editor_state,
     editor_markdown,
@@ -426,11 +427,16 @@ def test_a_chosen_font_reaches_word():
     import docx
 
     serif = {**_text("Serif"), "style": 'font-family: "Times New Roman", Tinos, serif;'}
-    state = _state([{"type": "paragraph", "children": [serif, _text(" plain")]}])
-    out = render_docx(
-        {"title": "", "blocks": blocks_from_editor_state(state, guild_id=GUILD)[0]},
-        lambda key: b"",
+    # A brand font by its role: the community's font, or none it has not set.
+    heading = {**_text("Brand"), "style": "font-family: var(--brand-heading);"}
+    body = {**_text("Unset"), "style": "font-family: var(--brand-body);"}
+    state = _state(
+        [{"type": "paragraph", "children": [serif, _text(" plain"), heading, body]}]
     )
+    blocks = blocks_from_editor_state(
+        state, guild_id=GUILD, brand_fonts={"heading": "Acme Grotesk"}
+    )[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     runs = {
         run.text: run.font.name
         for paragraph in docx.Document(io.BytesIO(out)).paragraphs
@@ -438,6 +444,31 @@ def test_a_chosen_font_reaches_word():
     }
     assert runs["Serif"] == "Times New Roman"
     assert runs[" plain"] is None
+    assert runs["Brand"] == "Acme Grotesk"
+    assert runs["Unset"] is None
+
+
+def test_a_presets_color_reaches_word_as_its_hex():
+    """Word has no themes: a preset is its light value, and its soft version
+    behind text a pale tint of it. A hex is itself."""
+    import docx
+    from docx.oxml.ns import qn
+
+    preset = {**_text("Red"), "style": "color: var(--preset-red);"}
+    soft = {**_text("Lit"), "style": "background-color: var(--preset-blue-soft);"}
+    plain = {**_text("Hex"), "style": "color: #336699;"}
+    state = _state([{"type": "paragraph", "children": [preset, soft, plain]}])
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    runs = {
+        run.text: run
+        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for run in paragraph.runs
+    }
+    assert str(runs["Red"].font.color.rgb) == PRESET_HEX["red"][1:].upper()
+    assert str(runs["Hex"].font.color.rgb) == "336699"
+    shade = runs["Lit"]._r.rPr.find(qn("w:shd"))
+    assert shade.get(qn("w:fill")) == "D0DFFE"
 
 
 CALLOUT = _state(

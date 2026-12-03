@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from openpyxl import load_workbook
 
+from app.core.palette import PRESET_HEX
 from app.services import editor_engine
 from app.services.export.spreadsheet import render_csv, render_xlsx, sheets_of
 
@@ -140,8 +141,9 @@ def test_hidden_rows_and_columns_export_hidden() -> None:
 # ── per-cell formatting, in both shapes a file has had ───────────────────
 
 
-def _rendered(content: dict):
-    return load_workbook(io.BytesIO(render_xlsx(content, title="B"))).active
+def _rendered(content: dict, brand_fonts: dict[str, str] | None = None):
+    data = {"brand_fonts": brand_fonts or {}}
+    return load_workbook(io.BytesIO(render_xlsx(content, title="B", data=data))).active
 
 
 def test_a_cells_own_look_reaches_the_workbook() -> None:
@@ -366,3 +368,39 @@ def test_csv_writes_a_formula_as_itself_when_its_value_cannot_be_worked_out(
     content = _workbook(_sheet("S", {"0:0": 2, "0:1": "=A1*2"}))
     rows = list(csv.reader(io.StringIO(render_csv(content).decode("utf-8-sig"))))
     assert rows == [["2", "=A1*2"]]
+
+
+def test_a_brand_font_reaches_the_workbook_by_its_name() -> None:
+    """A cell set in a brand font names its role; Excel is given the font."""
+    styles = {
+        "0:0": {"style": {"fontFamily": "brand:heading"}},
+        "0:1": {"style": {"fontFamily": "brand:body", "bold": True}},
+    }
+    sheet = _rendered(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [_sheet("S", {"0:0": 1, "0:1": 2}, cellStyles=styles)],
+        },
+        {"heading": "Acme Grotesk"},
+    )
+
+    assert sheet.cell(row=1, column=1).font.name == "Acme Grotesk"
+    assert sheet.cell(row=1, column=2).font.name != "brand:body"
+
+
+def test_a_preset_reaches_the_workbook_as_its_hex() -> None:
+    """Excel has no themes: a preset is its light value, and a see-through
+    fill is laid over the white sheet."""
+    styles = {"0:0": {"style": {"color": "red", "fill": "#0000ff80"}}}
+    sheet = _rendered(
+        {
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [_sheet("S", {"0:0": 1}, cellStyles=styles)],
+        }
+    )
+
+    cell = sheet.cell(row=1, column=1)
+    assert cell.font.color.rgb == f"FF{PRESET_HEX['red'][1:].upper()}"
+    assert cell.fill.start_color.rgb == "FF7F7FFF"

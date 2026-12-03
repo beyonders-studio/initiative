@@ -26,6 +26,7 @@ import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState }
 
 import type { CommunityBannerRead } from "@/api/generated/initiativeAPI.schemas";
 import { readableTextShadow } from "@/lib/contrastColor";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 /**
@@ -234,7 +235,7 @@ export function PageBanner({
         style={{
           gridRow: extend ? "1 / span 2" : "1",
           gridColumn: "1",
-          ...(imageUrl || !color ? null : { backgroundColor: color }),
+          ...(imageUrl || !color ? null : { backgroundColor: colorCss(color) }),
           ...dissolve,
         }}
         className="relative"

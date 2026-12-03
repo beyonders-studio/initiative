@@ -55,7 +55,7 @@ import {
 } from "@/hooks/useInitiatives";
 import { useToolCountsByInitiative } from "@/hooks/useToolCounts";
 import { useCommunityPath } from "@/lib/communityUrl";
-import { hexToRgba, InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
+import { InitiativeColorDot, resolveInitiativeColor } from "@/lib/initiativeColors";
 import { toast } from "@/lib/mascotToast";
 import { getItem, setItem } from "@/lib/storage";
 import { initiativeRoute, TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
@@ -63,6 +63,8 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { brandFamily } from "@/ui/host";
+import { colorTint } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 
 export const DIRECTORY_SECTION_ID = "initiative-directory";
@@ -85,12 +87,9 @@ const POLICY_HINT_KEY: Record<InitiativeJoinPolicy, string> = {
   [InitiativeJoinPolicy.open]: "directory.policy.open",
 };
 
-const buildCardTint = (hexColor: string): CSSProperties => ({
-  borderColor: hexToRgba(hexColor, 0.35),
-  backgroundImage: `linear-gradient(150deg, ${hexToRgba(hexColor, 0.14)} 0%, ${hexToRgba(
-    hexColor,
-    0.04
-  )} 40%, transparent 75%)`,
+const buildCardTint = (color: string): CSSProperties => ({
+  borderColor: colorTint(color, 35),
+  backgroundImage: `linear-gradient(150deg, ${colorTint(color, 14)} 0%, ${colorTint(color, 4)} 40%, transparent 75%)`,
 });
 
 export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryProps) => {
@@ -244,7 +243,10 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
           <div className="min-w-0 space-y-0.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <InitiativeColorDot color={entry.color} className="shrink-0" />
-              <CardTitle className="wrap-break-word min-w-0 text-lg leading-tight">
+              <CardTitle
+                className="wrap-break-word min-w-0 text-lg leading-tight"
+                style={{ fontFamily: brandFamily("heading") }}
+              >
                 {/* The title is the way in for a card you can enter; one you
                     can't stays plain text rather than a dead link. */}
                 {canEnter(entry) ? (
@@ -350,7 +352,11 @@ export const InitiativeDirectory = ({ entries, onCreate }: InitiativeDirectoryPr
       <section id={DIRECTORY_SECTION_ID} className="space-y-4" aria-labelledby="directory-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 id="directory-heading" className="font-semibold text-xl tracking-tight">
+            <h2
+              id="directory-heading"
+              className="font-semibold text-xl tracking-tight"
+              style={{ fontFamily: brandFamily("heading") }}
+            >
               <CollapsibleTrigger className="flex items-center gap-2 text-left">
                 <ChevronRight
                   className={cn("h-5 w-5 shrink-0 transition-transform", open && "rotate-90")}

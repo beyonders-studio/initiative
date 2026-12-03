@@ -19,6 +19,7 @@ from app.schemas.base import (
     TitleStr,
     reject_null,
 )
+from app.schemas.color import ColorStr
 from app.schemas.platform.user import UserSummary
 from app.schemas.query import PageMeta
 from app.schemas.tenant.form import FormResponseRead
@@ -32,8 +33,6 @@ if TYPE_CHECKING:  # pragma: no cover
         InitiativeRoleModel,
     )
 
-
-HEX_COLOR_PATTERN = r"^#(?:[0-9a-fA-F]{3}){1,2}$"
 
 #: A join request's note is a sentence or two for the managers reading the
 #: queue, not a file — so it is capped well below the 8 KB plain-text
@@ -58,11 +57,12 @@ class InitiativeListScope(str, Enum):
 class InitiativeBase(SanitizedBaseModel):
     name: str
     description: RichMentionStr | None = None
-    color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    color: str | None = None
 
 
 class InitiativeCreate(InitiativeBase):
     name: TitleStr
+    color: ColorStr = None
     #: Each tool's switch, by kind: a built-in tool's, or a tool plug-in's
     #: the community installed. A tool left out starts as its record says
     #: (``ToolSpec.on_by_default``).
@@ -75,7 +75,8 @@ class InitiativeCreate(InitiativeBase):
 class InitiativeUpdate(SanitizedBaseModel):
     name: TitleStr | None = None
     description: RichMentionStr | None = None
-    color: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    #: Null or empty takes the color off.
+    color: ColorStr = None
     # Settable by whoever may already update the initiative (managers, guild
     # admins).
     join_policy: InitiativeJoinPolicy | None = None

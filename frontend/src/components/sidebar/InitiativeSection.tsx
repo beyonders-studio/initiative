@@ -23,6 +23,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/si
 import { CreateLink, ToolCreateButton } from "@/components/tools/ToolCreateButton";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { communityPath } from "@/lib/communityUrl";
+import { resolveInitiativeColor } from "@/lib/initiativeColors";
 import { initiativePluginPath } from "@/lib/pluginSurfaces";
 import type { RecentKey } from "@/lib/recentRoute";
 import { getItem, setItem } from "@/lib/storage";
@@ -304,7 +305,7 @@ export const InitiativeSection = memo(
               >
                 <CircleChevronRight
                   className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")}
-                  style={{ color: initiative.color || undefined }}
+                  style={{ color: resolveInitiativeColor(initiative.color) }}
                 />
               </Button>
             </CollapsibleTrigger>
@@ -380,7 +381,7 @@ export const InitiativeSection = memo(
         {isOpen && (
           <CollapsibleContent
             className="ml-3 space-y-0.5 border-l"
-            style={{ borderColor: initiative.color || undefined }}
+            style={{ borderColor: resolveInitiativeColor(initiative.color) }}
             forceMount
           >
             <SidebarMenu>

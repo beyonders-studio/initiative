@@ -68,6 +68,13 @@ describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
     });
     expect(styleToCss({ fontFamily: "Calibri" })).toEqual({ fontFamily: '"Calibri", sans-serif' });
   });
+
+  it("draws a brand role in the community's font for it", () => {
+    expect(styleToCss({ fontFamily: "brand:body" })).toEqual({ fontFamily: "var(--brand-body)" });
+    expect(styleToCss({ fontFamily: "brand:title" })).toEqual({
+      fontFamily: '"brand:title", sans-serif',
+    });
+  });
 });
 
 describe("number format depth (grouping / negatives)", () => {
@@ -123,8 +130,17 @@ describe("sanitizeStyle", () => {
     ).toEqual({ bold: true, italic: false, color: "#aabbcc" });
   });
 
+  it("keeps a preset by name, and transparency on a fill alone", () => {
+    expect(sanitizeStyle({ color: "Blue", fill: "#FFF7CC80" })).toEqual({
+      color: "blue",
+      fill: "#fff7cc80",
+    });
+    expect(sanitizeStyle({ color: "#11223380" })).toBeUndefined();
+    expect(styleToCss({ color: "blue" })).toEqual({ color: "var(--preset-blue)" });
+  });
+
   it("returns undefined when nothing valid remains", () => {
-    expect(sanitizeStyle({ align: "weird", color: "red" })).toBeUndefined();
+    expect(sanitizeStyle({ align: "weird", color: "rebeccapurple" })).toBeUndefined();
     expect(sanitizeStyle("nope")).toBeUndefined();
   });
 
@@ -301,7 +317,7 @@ describe("border sanitize / resolve", () => {
       border: {
         top: { style: "MEDIUM", color: "#ABCDEF" }, // bad style enum
         right: { style: "medium", color: "#ABCDEF" },
-        bottom: { style: "thin", color: "red" }, // bad color
+        bottom: { style: "thin", color: "rebeccapurple" }, // bad color
         left: { style: "dotted", color: "#123456" },
         diagonal: { style: "thin", color: "#000000" }, // unknown edge
       },
