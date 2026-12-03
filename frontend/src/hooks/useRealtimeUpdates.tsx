@@ -6,7 +6,7 @@ import type { DashboardDataResponse, QueryResponse } from "@/api/generated/initi
 import { readMe } from "@/api/generated/users/users";
 import { compose, invalidate, q, type Spec } from "@/api/query-keys";
 import { syncComments } from "@/hooks/useComments";
-import { answerIsStale, canvasDataKey, canvasIsStale } from "@/hooks/useSqlQuery";
+import { answerIsStale, canvasDataKey, canvasIsStale, thingsChanged } from "@/hooks/useSqlQuery";
 import { openLiveSocket } from "@/lib/liveSocket";
 import { queryClient } from "@/lib/queryClient";
 import { isToolPluginKind } from "@/lib/toolPlugins";
@@ -250,6 +250,7 @@ export const applyChanges = (changes: readonly RealtimeChange[], communityId: nu
       resource ? [`${singularOf(resource.type)}:${resource.id}`] : []
     )
   );
+  const things = thingsChanged(changes);
   void queryClient.invalidateQueries({
     predicate: ({ queryKey: key, state }) => {
       if (key[0] !== scope) return false;
@@ -261,7 +262,9 @@ export const applyChanges = (changes: readonly RealtimeChange[], communityId: nu
         );
       }
       // widgetSummaryKey: community, the thing it shows.
-      if (key[1] === "summary") return key[2] === communityId && changed.has(key[3] as string);
+      if (key[1] === "summary") {
+        return key[2] === communityId && things.has(key[3] as string);
+      }
       // sqlQueryKey: community, statement, initiative, what it sits on.
       return (
         key[1] === communityId &&

@@ -166,8 +166,21 @@ export const useWidgetQuery = (
 /** One change the realtime channel reported, as far as a canvas cares. */
 export type CanvasChange = {
   resource?: { type: string; id: number };
+  /** What it sits in, innermost first: a response's form, a task's project. */
+  parents?: { type: string; id: number }[];
   initiative_id?: number | null;
 };
+
+/** The things a change is to or in, as `kind:id`: what a summary of one of
+ *  them shows has moved. */
+export const thingsChanged = (changes: readonly CanvasChange[]): Set<string> =>
+  new Set(
+    changes.flatMap(({ resource, parents }) =>
+      [resource, ...(parents ?? [])].flatMap((ref) =>
+        ref ? [`${singularOf(ref.type)}:${ref.id}`] : []
+      )
+    )
+  );
 
 /** Whether an answer that read `relations`, about one initiative (`null`:
  *  every initiative its reader reaches), is stale after these changes: one of
@@ -188,29 +201,25 @@ const readsChanged = (
   );
 };
 
-/** Whether a canvas's answer is stale after these changes. A summary reads
- *  its thing, and a project's its tasks too. */
+/** Whether a canvas's answer is stale after these changes: to a table a
+ *  statement read, or to or in the thing a summary shows. */
 export const canvasIsStale = (
   data: DashboardDataResponse | undefined,
   changes: readonly CanvasChange[]
-): boolean =>
-  data !== undefined &&
-  (readsChanged(
-    Object.values(data.widgets).flatMap((entry) => [
-      ...(entry.result?.relations ?? []),
-      ...(entry.summary?.board ? ["tasks"] : []),
-    ]),
-    data.initiative_id,
-    changes
-  ) ||
-    Object.values(data.widgets).some(({ summary }) =>
-      changes.some(
-        ({ resource }) =>
-          summary &&
-          resource?.id === summary.thing.id &&
-          singularOf(resource.type) === summary.thing.kind
-      )
-    ));
+): boolean => {
+  if (data === undefined) return false;
+  const things = thingsChanged(changes);
+  return (
+    readsChanged(
+      Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? []),
+      data.initiative_id,
+      changes
+    ) ||
+    Object.values(data.widgets).some(
+      ({ summary }) => summary && things.has(`${summary.thing.kind}:${summary.thing.id}`)
+    )
+  );
+};
 
 /** Whether one statement's answer, asked about `initiativeId`, is stale after
  *  these changes: what a widget's editor reads while writing it. */
