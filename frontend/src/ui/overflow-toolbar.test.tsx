@@ -1,13 +1,9 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  OverflowMenuItem,
-  OverflowSubmenu,
-  OverflowToolbar,
-  type OverflowToolbarItem,
-} from "@/ui/overflow-toolbar";
+import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 
 const ITEM_WIDTH = 100;
 
@@ -76,7 +72,6 @@ const buildItems = (count: number): OverflowToolbarItem[] =>
   Array.from({ length: count }, (_, index) => ({
     id: `item-${index}`,
     node: <button type="button">{`Action ${index}`}</button>,
-    menu: <OverflowMenuItem>{`Action ${index}`}</OverflowMenuItem>,
   }));
 
 const renderToolbar = (items: OverflowToolbarItem[]) =>
@@ -109,39 +104,17 @@ describe("OverflowToolbar", () => {
     expect(more).toBeVisible();
 
     await userEvent.click(more);
-    expect(await screen.findByRole("menuitem", { name: "Action 5" })).toBeInTheDocument();
+    // The shed controls, drawn as they are in the row, in a second row of
+    // their own.
+    const panel = await screen.findByRole("toolbar", { name: "More" });
+    expect(panel).toHaveTextContent("Action 3Action 4Action 5");
+    expect(screen.getByRole("button", { name: "Action 5" })).toBeInTheDocument();
   });
 
-  it("names a shed control in the menu", async () => {
-    stubLayout(100);
-    renderToolbar([
-      {
-        id: "stays",
-        node: <button type="button">Stays</button>,
-        menu: <OverflowMenuItem>Stays</OverflowMenuItem>,
-      },
-      {
-        id: "goes",
-        node: <button type="button" aria-label="Rarely needed" />,
-        menu: <OverflowMenuItem>Rarely needed</OverflowMenuItem>,
-      },
-    ]);
-
-    await userEvent.click(await screen.findByRole("button", { name: "More" }));
-
-    // The row shows an icon; the menu has room to say what it does.
-    expect(await screen.findByRole("menuitem", { name: "Rarely needed" })).toBeInTheDocument();
-  });
-
-  it("keeps a menu-only item out of the row however wide it is", async () => {
+  it("keeps a panel-only item out of the row however wide it is", async () => {
     const items: OverflowToolbarItem[] = [
       ...buildItems(2),
-      {
-        id: "hidden-one",
-        node: <button type="button">Rarely</button>,
-        menu: <OverflowMenuItem>Rarely</OverflowMenuItem>,
-        menuOnly: true,
-      },
+      { id: "hidden-one", node: <button type="button">Rarely</button>, panelOnly: true },
     ];
 
     const { container } = renderToolbar(items);
@@ -151,7 +124,7 @@ describe("OverflowToolbar", () => {
     expect(screen.queryByRole("button", { name: "Rarely" })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(await screen.findByRole("menuitem", { name: "Rarely" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Rarely" })).toBeInTheDocument();
   });
 });
 
@@ -182,7 +155,7 @@ describe("a control that changes size in place", () => {
   });
 });
 
-describe("focus around the overflow menu", () => {
+describe("focus around the panel", () => {
   it("hands focus back to whatever was being worked on", async () => {
     stubLayout(10);
     render(
@@ -191,13 +164,7 @@ describe("focus around the overflow menu", () => {
         <OverflowToolbar
           label="Test toolbar"
           moreLabel="More"
-          items={[
-            {
-              id: "clear",
-              node: <button type="button">Clear</button>,
-              menu: <OverflowMenuItem>Clear</OverflowMenuItem>,
-            },
-          ]}
+          items={[{ id: "clear", node: <button type="button">Clear</button> }]}
         />
       </>
     );
@@ -206,43 +173,63 @@ describe("focus around the overflow menu", () => {
     grid.focus();
 
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Clear" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    await userEvent.keyboard("{Escape}");
 
     // Not the `…` button: typing has to keep reaching the surface below.
     await waitFor(() => expect(grid).toHaveFocus());
   });
 });
 
-describe("the overflow menu's branches", () => {
-  it("drills into a branch and back, rather than flying out beside the menu", async () => {
-    // Narrower than one item: both shed, so both are in the menu.
-    stubLayout(10);
-    renderToolbar([
-      {
-        id: "stays",
-        node: <button type="button">Stays</button>,
-        menu: <OverflowMenuItem>Stays</OverflowMenuItem>,
-      },
-      {
-        id: "colors",
-        node: <button type="button" aria-label="Colours" />,
-        menu: (
-          <OverflowSubmenu id="colors" label="Colours">
-            <OverflowMenuItem>Red</OverflowMenuItem>
-          </OverflowSubmenu>
-        ),
-      },
-    ]);
+/** A toolbar over a text box it works on, between two other fields. */
+const WithSurface = ({ items }: { items: OverflowToolbarItem[] }) => {
+  const [surface, setSurface] = useState<HTMLTextAreaElement | null>(null);
+  return (
+    <>
+      <input aria-label="Title" />
+      <OverflowToolbar label="Test toolbar" moreLabel="More" items={items} surface={surface} />
+      <textarea ref={setSurface} aria-label="The text" />
+    </>
+  );
+};
 
-    await userEvent.click(await screen.findByRole("button", { name: "More" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /Colours/ }));
+describe("the toolbar from the keyboard", () => {
+  it("is one Tab stop, with the arrow keys between its controls", async () => {
+    const user = userEvent.setup();
+    render(<WithSurface items={buildItems(3)} />);
 
-    // The branch replaces the menu: what was above it is gone while it is open.
-    expect(await screen.findByRole("menuitem", { name: "Red" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Stays" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("textbox", { name: "Title" }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Action 0" })).toHaveFocus();
 
-    await userEvent.click(screen.getByRole("menuitem", { name: /Colours/ }));
-    expect(await screen.findByRole("menuitem", { name: "Stays" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Red" })).not.toBeInTheDocument();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button", { name: "Action 1" })).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("button", { name: "Action 2" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button", { name: "Action 0" })).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("button", { name: "Action 2" })).toHaveFocus();
+
+    // Tab leaves the toolbar rather than walking through it.
+    await user.tab();
+    expect(screen.getByRole("textbox", { name: "The text" })).toHaveFocus();
+
+    // And coming back lands where the writer left off.
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Action 2" })).toHaveFocus();
+  });
+
+  it("is reached with Alt+F10 from what it works on, and left with Escape", async () => {
+    const user = userEvent.setup();
+    render(<WithSurface items={buildItems(3)} />);
+    const text = screen.getByRole("textbox", { name: "The text" });
+
+    await user.click(text);
+    await user.keyboard("{Alt>}{F10}{/Alt}");
+    expect(screen.getByRole("button", { name: "Action 0" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(text).toHaveFocus();
   });
 });

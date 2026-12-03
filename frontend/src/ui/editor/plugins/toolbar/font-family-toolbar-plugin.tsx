@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
-import { useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import { brandRoleOf, FONTS, fontName } from "@/ui/fonts";
+import { TOOLBAR_SELECT, useApplyStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { brandRoleOf, DEFAULT_FONT_NAME, FONTS, fontName } from "@/ui/fonts";
 import { brandFamily, useBrand } from "@/ui/host";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 
@@ -35,16 +35,16 @@ export function FontFamilyToolbarPlugin() {
       value={family || DEFAULT}
       onValueChange={(value) => applyStyle("font-family", value === DEFAULT ? "" : value)}
     >
-      <SelectTrigger className="h-8! w-min gap-1" aria-label={t("font")}>
+      <SelectTrigger className={`${TOOLBAR_SELECT} w-36`} aria-label={t("font")}>
         {/* Named by the font it names first, so text pasted in a font the
             menu does not offer still says which. A brand font goes by the
             community's name for it, or by its role where it set none. */}
-        <span style={{ fontFamily: family || undefined }}>
+        <span className="truncate" style={{ fontFamily: family || undefined }}>
           {role
             ? (brand?.fonts.find((font) => font.role === role)?.name ?? t(`ui:brandRole.${role}`))
             : family
               ? fontName(family)
-              : t("fontDefault")}
+              : t("fontDefault", { font: DEFAULT_FONT_NAME })}
         </span>
       </SelectTrigger>
       <SelectContent>
@@ -56,7 +56,7 @@ export function FontFamilyToolbarPlugin() {
             </span>
           </SelectItem>
         ))}
-        <SelectItem value={DEFAULT}>{t("fontDefault")}</SelectItem>
+        <SelectItem value={DEFAULT}>{t("fontDefault", { font: DEFAULT_FONT_NAME })}</SelectItem>
         {FONTS.map((font) => (
           <SelectItem key={font.name} value={font.family} style={{ fontFamily: font.family }}>
             {font.name}

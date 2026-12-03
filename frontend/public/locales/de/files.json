@@ -210,7 +210,7 @@
       "unfreeze": "Alle aufheben",
       "underline": "Unterstrichen",
       "strike": "Durchgestrichen",
-      "fontDefault": "Standard",
+      "fontDefault": "Standard ({{font}})",
       "decimals": "Dezimalstellen",
       "thousandsSeparator": "Tausendertrennzeichen",
       "negatives": "Negative Zahlen",

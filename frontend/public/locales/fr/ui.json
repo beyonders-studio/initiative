@@ -372,7 +372,6 @@
     "alignTop": "Aligner en haut",
     "alignMiddle": "Aligner au milieu",
     "alignBottom": "Aligner en bas",
-    "fontSize": "Taille de police",
     "borders": "Bordures",
     "borderStyle": "Style de bordure",
     "borderColor": "Couleur de bordure",
@@ -389,5 +388,9 @@
     "borderDashed": "Tiretée",
     "borderDotted": "Pointillée",
     "borderDouble": "Double"
+  },
+  "fontSize": {
+    "label": "Taille de police",
+    "other": "Autre taille"
   }
 }

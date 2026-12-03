@@ -15,6 +15,9 @@ import "@fontsource/tinos/700-italic.css";
 
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
 
+/** The font text is set in where it names none: the app's own. */
+export const DEFAULT_FONT_NAME = "Outfit";
+
 /** A typeface text can be set in: the name it goes by, and the CSS
  *  `font-family` that draws it. */
 export interface Font {

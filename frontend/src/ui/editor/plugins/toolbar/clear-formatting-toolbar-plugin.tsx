@@ -10,9 +10,8 @@ export function ClearFormattingToolbarPlugin() {
 
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
-      className="size-8!"
       onClick={clearFormatting}
       title={t("clearFormatting")}
       aria-label={t("clearFormatting")}

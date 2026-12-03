@@ -210,7 +210,7 @@
       "unfreeze": "Liberar todo",
       "underline": "Subrayado",
       "strike": "Tachado",
-      "fontDefault": "Predeterminada",
+      "fontDefault": "Predeterminada ({{font}})",
       "decimals": "Decimales",
       "thousandsSeparator": "Separador de miles",
       "negatives": "Números negativos",

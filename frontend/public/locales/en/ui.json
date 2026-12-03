@@ -372,7 +372,6 @@
     "alignTop": "Align top",
     "alignMiddle": "Align middle",
     "alignBottom": "Align bottom",
-    "fontSize": "Font size",
     "borders": "Borders",
     "borderStyle": "Border style",
     "borderColor": "Border color",
@@ -389,5 +388,9 @@
     "borderDashed": "Dashed",
     "borderDotted": "Dotted",
     "borderDouble": "Double"
+  },
+  "fontSize": {
+    "label": "Font size",
+    "other": "Other size"
   }
 }

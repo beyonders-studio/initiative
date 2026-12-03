@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
-import { useToggleLink } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import { useToggleLink, withShortcut } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { Toggle } from "@/ui/toggle";
 
@@ -50,11 +50,10 @@ export function LinkToolbarPlugin({
 
   return (
     <Toggle
-      variant="outline"
       size="sm"
-      className="size-8!"
       pressed={isLink}
       aria-label={t("insertLink")}
+      title={withShortcut(t("insertLink"), "K")}
       onClick={toggleLink}
     >
       <LinkIcon className="h-4 w-4" />

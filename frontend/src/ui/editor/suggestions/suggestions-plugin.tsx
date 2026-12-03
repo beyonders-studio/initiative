@@ -22,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { OverflowMenuItem } from "@/ui/overflow-toolbar";
 import { Toggle } from "@/ui/toggle";
 
 import { type SuggestionMode, SuggestionsExtension } from "./suggestions-extension";
@@ -137,21 +136,10 @@ export function ShowSuggestionsToggle() {
   const { t } = useTranslation("editor");
   const [shown, setShown] = useShown();
   return (
-    <Toggle variant="outline" size="sm" pressed={shown} onPressedChange={setShown}>
+    <Toggle size="sm" pressed={shown} onPressedChange={setShown}>
       <PencilLineIcon />
       {t("suggestions.show")}
     </Toggle>
-  );
-}
-
-export function ShowSuggestionsMenuItem() {
-  const { t } = useTranslation("editor");
-  const [shown, setShown] = useShown();
-  return (
-    <OverflowMenuItem onSelect={() => setShown(!shown)} className={shown ? "bg-accent" : ""}>
-      <PencilLineIcon />
-      <span>{t("suggestions.show")}</span>
-    </OverflowMenuItem>
   );
 }
 

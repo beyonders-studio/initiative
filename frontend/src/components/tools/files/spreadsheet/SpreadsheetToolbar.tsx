@@ -34,7 +34,6 @@ import {
   CellAlignControls,
   CellBorderControls,
   CellColorControls,
-  CellFontSizeSelect,
   GroupPopover,
 } from "@/ui/cell-format-controls";
 import {
@@ -45,14 +44,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { FONTS, fontOf } from "@/ui/fonts";
+import { FontSizePicker } from "@/ui/font-size-picker";
+import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
 import { brandFamily, useBrand } from "@/ui/host";
-import {
-  OverflowMenuItem,
-  OverflowSubmenu,
-  OverflowToolbar,
-  type OverflowToolbarItem,
-} from "@/ui/overflow-toolbar";
+import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -291,7 +286,8 @@ export const SpreadsheetToolbar = ({
             {cellRole
               ? (brand?.fonts.find((font) => font.role === cellRole)?.name ??
                 t(`ui:brandRole.${cellRole}`))
-              : (cellFont ?? t("files:spreadsheet.format.fontDefault"))}
+              : (cellFont ??
+                t("files:spreadsheet.format.fontDefault", { font: DEFAULT_FONT_NAME }))}
           </span>
         </SelectTrigger>
         <SelectContent>
@@ -303,7 +299,9 @@ export const SpreadsheetToolbar = ({
               </span>
             </SelectItem>
           ))}
-          <SelectItem value="default">{t("files:spreadsheet.format.fontDefault")}</SelectItem>
+          <SelectItem value="default">
+            {t("files:spreadsheet.format.fontDefault", { font: DEFAULT_FONT_NAME })}
+          </SelectItem>
           {FONTS.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
               {font.name}
@@ -315,11 +313,10 @@ export const SpreadsheetToolbar = ({
           ) : null}
         </SelectContent>
       </Select>
-      <CellFontSizeSelect
-        style={scopeStyle}
+      <FontSizePicker
+        value={scopeStyle.fontSize ?? 14}
         disabled={readOnly}
-        onChange={applyStyle}
-        defaultSize={14}
+        onChange={(fontSize) => applyStyle({ fontSize })}
       />
       <Button
         type="button"
@@ -629,8 +626,7 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
-  // A group as one entry of the row, and the same controls as a named branch
-  // of the overflow menu — one definition, two placements.
+  // A group of related controls as one entry of the row.
   const group = (
     id: string,
     icon: ReactNode,
@@ -644,30 +640,13 @@ export const SpreadsheetToolbar = ({
         {controls}
       </GroupPopover>
     ),
-    menu: (
-      <OverflowSubmenu id={id} icon={icon} label={label} className="max-w-72 p-3">
-        {controls}
-      </OverflowSubmenu>
-    ),
   });
 
   // Ordered by reach, because the row sheds from the right: the formula menu
   // is the last to go, and the group a sheet is least likely to want mid-edit
   // is the first.
   const groups: OverflowToolbarItem[] = [
-    {
-      id: "formula",
-      node: functionMenu,
-      menu: (
-        <OverflowSubmenu
-          id="formula"
-          icon={<Sigma className="h-4 w-4" />}
-          label={t("files:spreadsheet.formula.menu")}
-        >
-          {functionItems}
-        </OverflowSubmenu>
-      ),
-    },
+    { id: "formula", node: functionMenu },
     {
       ...group(
         "font",
@@ -708,27 +687,8 @@ export const SpreadsheetToolbar = ({
       t("files:spreadsheet.format.freeze"),
       freezeControls
     ),
-    {
-      id: "merge",
-      startsGroup: true,
-      node: mergeButton,
-      menu: (
-        <OverflowMenuItem onSelect={() => onMerge(!holdsMerge)} disabled={readOnly || !canMerge}>
-          <MergeIcon className="h-4 w-4" />
-          <span>{mergeLabel}</span>
-        </OverflowMenuItem>
-      ),
-    },
-    {
-      id: "clear",
-      node: clearButton,
-      menu: (
-        <OverflowMenuItem onSelect={clearScope} disabled={readOnly}>
-          <Eraser className="h-4 w-4" />
-          <span>{t("files:spreadsheet.format.clear")}</span>
-        </OverflowMenuItem>
-      ),
-    },
+    { id: "merge", startsGroup: true, node: mergeButton },
+    { id: "clear", node: clearButton },
   ];
 
   return (

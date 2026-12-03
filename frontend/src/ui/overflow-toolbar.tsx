@@ -1,11 +1,8 @@
-import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
   type ComponentProps,
-  createContext,
-  Fragment,
   type ReactNode,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,14 +10,9 @@ import {
 } from "react";
 
 import { Button } from "@/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
+import { useRovingFocus } from "@/ui/lib/rovingFocus";
 import { cn } from "@/ui/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
 /**
  * How many items of a single row fit, given the width the row actually has.
@@ -110,94 +102,6 @@ export const useRowCapacity = (ids: string[]) => {
   return { rowRef, fits };
 };
 
-/**
- * Which branch of the overflow menu is open, and how to open one.
- *
- * `null` is the top of the menu. A branch, once opened, provides `null` again
- * to its own children, so the entries inside it render exactly as they would at
- * the top — that is the whole of the drill-down.
- */
-const DrilldownContext = createContext<{
-  open: string | null;
-  setOpen: (id: string | null) => void;
-}>({ open: null, setOpen: () => {} });
-
-/**
- * One entry of the overflow menu.
- *
- * It renders only where it belongs: at the top of the menu, or inside whichever
- * branch is open. Use it instead of a bare `DropdownMenuItem` for anything the
- * toolbar hands to `OverflowToolbar` directly.
- */
-export const OverflowMenuItem = ({
-  children,
-  ...props
-}: ComponentProps<typeof DropdownMenuItem>) => {
-  const { open } = useContext(DrilldownContext);
-  if (open !== null) return null;
-  return <DropdownMenuItem {...props}>{children}</DropdownMenuItem>;
-};
-
-/**
- * A branch of the overflow menu, for a control that is itself a list of
- * choices — a block-type picker, a palette, a group of number formats.
- *
- * It drills down rather than flying out to the side: a fly-out has to fit
- * beside a menu that is already there, which on a phone leaves it less room
- * than it needs and cuts it off. Opening a branch replaces the menu's contents
- * instead, so a branch always has the whole width the menu has.
- */
-export const OverflowSubmenu = ({
-  id,
-  icon,
-  label,
-  className,
-  children,
-}: {
-  /** Distinguishes this branch from its siblings. */
-  id: string;
-  icon?: ReactNode;
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) => {
-  const { open, setOpen } = useContext(DrilldownContext);
-
-  if (open === null) {
-    return (
-      <DropdownMenuItem
-        // The menu stays open: selecting this goes deeper rather than acting.
-        onSelect={(event) => {
-          event.preventDefault();
-          setOpen(id);
-        }}
-      >
-        {icon}
-        <span className="flex-1">{label}</span>
-        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-      </DropdownMenuItem>
-    );
-  }
-
-  if (open !== id) return null;
-
-  return (
-    <DrilldownContext.Provider value={{ open: null, setOpen }}>
-      <DropdownMenuItem
-        onSelect={(event) => {
-          event.preventDefault();
-          setOpen(null);
-        }}
-      >
-        <ChevronLeft className="size-4 text-muted-foreground" aria-hidden />
-        <span className="font-medium">{label}</span>
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <div className={className}>{children}</div>
-    </DrilldownContext.Provider>
-  );
-};
-
 /** The rule between two groups of a toolbar row. */
 export const ToolbarDivider = () => (
   <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />
@@ -207,50 +111,64 @@ export const ToolbarDivider = () => (
  * One control of a toolbar, as data rather than as a position in the markup.
  *
  * It has to be data because the same control is placed two ways: in the row
- * while it fits, in the overflow panel once it doesn't.
+ * while it fits, in the panel at the end of the row once it doesn't.
  */
 export interface OverflowToolbarItem {
   id: string;
-  /** What the row shows: the control itself. */
+  /** The control itself, the same in the row and in the panel. */
   node: ReactNode;
-  /**
-   * What the menu shows once the row has shed this control: labelled entries,
-   * or a submenu where the control is itself a list of choices. A control with
-   * no menu form cannot shed, so every item needs one.
-   */
-  menu: ReactNode;
-  /** Opens a new group: a rule goes before it, in the row and in the menu. */
+  /** Opens a new group: a rule goes before it, in the row and in the panel. */
   startsGroup?: boolean;
   /**
-   * Never in the row, always in the menu — for a control a surface keeps out
+   * Never in the row, always in the panel — for a control a surface keeps out
    * of the way however wide it gets.
    */
-  menuOnly?: boolean;
+  panelOnly?: boolean;
 }
 
 interface OverflowToolbarProps extends Omit<ComponentProps<"div">, "children"> {
   items: OverflowToolbarItem[];
   /** Names the toolbar for assistive technology. */
   label: string;
-  /** Names the control that opens the overflow panel. */
+  /** Names the control that opens the panel, and the panel. */
   moreLabel: string;
   /** Pinned to the start of the row, outside the measurement: never sheds. */
   leading?: ReactNode;
   /** Applied to the measured row. */
   rowClassName?: string;
-  /** Applied to the overflow menu. */
-  panelClassName?: string;
+  /** What the toolbar works on: Alt+F10 there moves to the toolbar, and
+   *  Escape in the toolbar moves back. */
+  surface?: HTMLElement | null;
 }
 
+/** The items of one row or panel, each group after a rule. */
+const Group = ({ items, hiddenFrom }: { items: OverflowToolbarItem[]; hiddenFrom?: number }) =>
+  items.map((item, index) => (
+    // One element per item, its rule included, so the row's children line up
+    // one-to-one with what is being measured.
+    //
+    // Hidden by the attribute rather than a class: preflight's `!important`
+    // display rule beats one, and the attribute is what takes the control out
+    // of the accessibility tree.
+    <span
+      key={item.id}
+      hidden={hiddenFrom !== undefined && index >= hiddenFrom}
+      className="flex shrink-0 items-center gap-1"
+    >
+      {item.startsGroup && index > 0 && <ToolbarDivider />}
+      {item.node}
+    </span>
+  ));
+
 /**
- * A toolbar row that never wraps.
+ * A toolbar row that never wraps, worked from the keyboard as one Tab stop
+ * with the arrow keys between its controls.
  *
- * As it narrows, the controls that no longer fit move into a menu at its end
- * rather than stacking into a second row or scrolling out of reach — named
- * there, since a lone icon in a list has nothing around it to read it by. What
- * fits is measured from the row itself, so a toolbar in a pane beside the
- * sidebar sheds at the width it really has rather than the width the window
- * reports.
+ * As it narrows, the controls that no longer fit move into a panel at its end,
+ * shown there as they are in the row, rather than stacking into a second row
+ * or scrolling out of reach. What fits is measured from the row itself, so a
+ * toolbar in a pane beside the sidebar sheds at the width it really has rather
+ * than the width the window reports.
  */
 export const OverflowToolbar = ({
   items,
@@ -259,58 +177,72 @@ export const OverflowToolbar = ({
   leading,
   className,
   rowClassName,
-  panelClassName,
+  surface,
   ...rest
 }: OverflowToolbarProps) => {
-  const [openBranch, setOpenBranch] = useState<string | null>(null);
-  // Who was working when the menu opened — the grid, a cell input, the body of
-  // a document. A menu takes focus while it is open, and Radix hands it to the
-  // `…` button on the way out; the surface below is where it belongs.
+  // Who was working when the panel opened — the grid, a cell input, the body
+  // of a document. Radix hands focus to the `…` button on the way out; the
+  // surface below is where it belongs.
   const focusedBeforeOpen = useRef<HTMLElement | null>(null);
-  const rowItems = items.filter((item) => !item.menuOnly);
+  const rowItems = items.filter((item) => !item.panelOnly);
   const { rowRef, fits } = useRowCapacity(rowItems.map((item) => item.id));
-  const panelItems = [...rowItems.slice(fits), ...items.filter((item) => item.menuOnly)];
+  const panelItems = [...rowItems.slice(fits), ...items.filter((item) => item.panelOnly)];
+  const toolbar = useRovingFocus<HTMLDivElement>();
+  const panel = useRovingFocus<HTMLDivElement>();
+  const { root } = toolbar;
+
+  useEffect(() => {
+    if (!surface || !root) return;
+    const toToolbar = (event: KeyboardEvent) => {
+      if (!event.altKey || event.key !== "F10") return;
+      const stop = root.querySelector<HTMLElement>('[tabindex="0"]');
+      if (!stop) return;
+      event.preventDefault();
+      stop.focus();
+    };
+    surface.addEventListener("keydown", toToolbar);
+    return () => surface.removeEventListener("keydown", toToolbar);
+  }, [surface, root]);
 
   return (
     <div
       role="toolbar"
       aria-label={label}
-      className={cn("flex min-w-0 items-center gap-1.5", className)}
+      aria-keyshortcuts={surface ? "Alt+F10" : undefined}
+      className={cn("flex min-w-0 items-center gap-1", className)}
       {...rest}
+      {...toolbar.props}
+      onKeyDown={(event) => {
+        toolbar.props.onKeyDown(event);
+        if (
+          event.key === "Escape" &&
+          surface &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.preventDefault();
+          surface.focus({ preventScroll: true });
+        }
+      }}
     >
       {leading}
       <div
         ref={rowRef}
-        className={cn("flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden", rowClassName)}
+        className={cn("flex min-w-0 flex-1 items-center gap-1 overflow-hidden", rowClassName)}
       >
-        {rowItems.map((item, index) => (
-          // One element per item, its rule included, so the row's children line
-          // up one-to-one with what is being measured.
-          //
-          // Hidden by the attribute rather than a class: preflight's
-          // `!important` display rule beats one, and the attribute is what
-          // takes the control out of the accessibility tree.
-          <span key={item.id} hidden={index >= fits} className="flex shrink-0 items-center gap-1.5">
-            {item.startsGroup && index > 0 && <ToolbarDivider />}
-            {item.node}
-          </span>
-        ))}
+        <Group items={rowItems} hiddenFrom={fits} />
       </div>
 
       <span hidden={panelItems.length === 0} className="flex shrink-0 items-center">
-        <DropdownMenu
+        <Popover
           onOpenChange={(isOpen) => {
-            if (isOpen) {
-              const active = document.activeElement;
-              focusedBeforeOpen.current =
-                active instanceof HTMLElement && active !== document.body ? active : null;
-              return;
-            }
-            // A menu opened again starts at the top, not wherever it was left.
-            setOpenBranch(null);
+            if (!isOpen) return;
+            const active = document.activeElement;
+            focusedBeforeOpen.current =
+              active instanceof HTMLElement && active !== document.body ? active : null;
           }}
         >
-          <DropdownMenuTrigger asChild>
+          <PopoverTrigger asChild>
             <Button
               type="button"
               variant="ghost"
@@ -319,17 +251,13 @@ export const OverflowToolbar = ({
               title={moreLabel}
               aria-label={moreLabel}
               // The surface below keeps the caret or the cell it had, so what
-              // the menu then does lands where the writer left off.
+              // the panel then does lands where the writer left off.
               onMouseDown={(event) => event.preventDefault()}
             >
               <MoreHorizontal className="h-4 w-4" aria-hidden={true} />
             </Button>
-          </DropdownMenuTrigger>
-          {/* On a phone the menu is taller than what is left of the screen.
-              Radix reports how much room the side it chose actually has; cap
-              the menu at that and scroll inside it, so the end of the list is
-              never off the top. A branch sizes itself, within the same cap. */}
-          <DropdownMenuContent
+          </PopoverTrigger>
+          <PopoverContent
             align="end"
             collisionPadding={8}
             onCloseAutoFocus={(event) => {
@@ -339,24 +267,19 @@ export const OverflowToolbar = ({
               event.preventDefault();
               previous.focus({ preventScroll: true });
             }}
-            className={cn(
-              "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) overflow-y-auto",
-              openBranch === null ? "w-56" : "w-auto",
-              panelClassName
-            )}
+            className="w-auto max-w-[min(28rem,var(--radix-popover-content-available-width))] p-1"
           >
-            <DrilldownContext.Provider value={{ open: openBranch, setOpen: setOpenBranch }}>
-              {panelItems.map((item, index) => (
-                <Fragment key={item.id}>
-                  {openBranch === null && item.startsGroup && index > 0 && (
-                    <DropdownMenuSeparator />
-                  )}
-                  {item.menu}
-                </Fragment>
-              ))}
-            </DrilldownContext.Provider>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            {/* The rest of the row, as a second row of the same controls. */}
+            <div
+              role="toolbar"
+              aria-label={moreLabel}
+              className="flex flex-wrap items-center gap-1"
+              {...panel.props}
+            >
+              <Group items={panelItems} />
+            </div>
+          </PopoverContent>
+        </Popover>
       </span>
     </div>
   );
