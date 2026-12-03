@@ -418,7 +418,8 @@ function AccessHintList({ hint }: { hint: AccessHint }) {
           <CopyButton
             className="ml-auto"
             variant="ghost"
-            value={scopes.join(", ")}
+            // Vendors' scope fields take a comma-separated list without spaces.
+            value={scopes.join(",")}
             label={t("plugins:connections.copyScopes")}
             copiedMessage={t("plugins:connections.scopesCopied")}
           />

@@ -1,6 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import { type LucideIcon, RotateCw, Share2 } from "lucide-react";
-import { Suspense, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LogoIcon } from "@/components/icons/LogoIcon";
@@ -9,34 +9,9 @@ import { UpdateButton } from "@/components/updates/UpdateButton";
 import { useCopyLink } from "@/hooks/useCopyLink";
 import { themeColor } from "@/lib/cssColor";
 import Desktop from "@/plugins/desktop";
+import { PortalContainer } from "@/ui/lib/portalContainer";
+import { useTitleBarHeight } from "@/ui/lib/titleBar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
-
-/** The part of the window controls overlay read here; TypeScript's DOM types lack it. */
-interface WindowControlsOverlay extends EventTarget {
-  visible: boolean;
-  getTitlebarAreaRect(): DOMRect;
-}
-
-const overlay = () =>
-  (navigator as Navigator & { windowControlsOverlay?: WindowControlsOverlay })
-    .windowControlsOverlay;
-
-const subscribe = (listener: () => void) => {
-  overlay()?.addEventListener("geometrychange", listener);
-  return () => overlay()?.removeEventListener("geometrychange", listener);
-};
-
-const titleBarHeight = () => {
-  const controls = overlay();
-  return controls?.visible ? controls.getTitlebarAreaRect().height : 0;
-};
-
-/**
- * The height of the title bar the desktop app leaves the page to draw, or 0
- * where the window draws its own: a browser, a phone, a desktop app from
- * before it drew one, or a window gone full screen.
- */
-export const useTitleBarHeight = () => useSyncExternalStore(subscribe, titleBarHeight, () => 0);
 
 /** Colour the window's own buttons to the bar, and again whenever the theme or accent changes. */
 const useWindowButtonColors = (shown: boolean) => {
@@ -129,7 +104,9 @@ const ShareButton = () => {
  * name, then the update it is waiting on, Share, Reload and Help, with the computer's own
  * window buttons drawn at its end. The bar drags the window and a double click
  * maximizes it. Everything under it, pop-ups included, is placed and sized by
- * `--title-bar-height` (`top-app`, `h-app`, `min-h-app`, `max-h-app`).
+ * `--title-bar-height` (`top-app`, `h-app`, `min-h-app`, `max-h-app`), and
+ * the kit's menus and tooltips keep clear of it (`useCollisionPadding`). The
+ * bar paints above every layer all the same, so nothing can draw over it.
  *
  * It renders on every page, the web included, so it reads only the preloaded
  * `common` namespace; its buttons' translations load inside a boundary.
@@ -137,6 +114,7 @@ const ShareButton = () => {
 export const DesktopTitleBar = () => {
   const { t } = useTranslation("common");
   const height = useTitleBarHeight();
+  const [buttons, setButtons] = useState<HTMLElement | null>(null);
   useWindowButtonColors(height > 0);
 
   // Before paint, so the page is never laid out a bar too tall.
@@ -156,18 +134,25 @@ export const DesktopTitleBar = () => {
   }
 
   return (
-    <header className="relative shrink-0 border-b bg-sidebar [app-region:drag]" style={{ height }}>
+    // The highest layer there is: nothing the page opens draws over the bar.
+    <header
+      className="relative z-[2147483647] shrink-0 border-b bg-sidebar [app-region:drag]"
+      style={{ height }}
+    >
       {/* The stretch of the bar the window's buttons leave free: from the
           Mac's traffic lights to the Windows and Linux buttons. */}
       <div className="absolute inset-y-0 left-[env(titlebar-area-x,0px)] flex w-[env(titlebar-area-width,100%)] items-center gap-2 px-3">
         <LogoIcon className="size-4 shrink-0" aria-hidden="true" focusable="false" />
         <span className="truncate font-medium text-sidebar-foreground text-xs">{t("appName")}</span>
         <Suspense fallback={null}>
-          <div className="ml-auto flex items-center gap-3 [app-region:no-drag]">
-            <UpdateButton />
-            <ShareButton />
-            <ReloadButton />
-            <HelpButton />
+          <div ref={setButtons} className="ml-auto flex items-center gap-3 [app-region:no-drag]">
+            {/* Their tooltips open in the bar's layer, as the bar is above the body's. */}
+            <PortalContainer value={buttons}>
+              <UpdateButton />
+              <ShareButton />
+              <ReloadButton />
+              <HelpButton />
+            </PortalContainer>
           </div>
         </Suspense>
       </div>

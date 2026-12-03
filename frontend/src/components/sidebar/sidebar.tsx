@@ -572,10 +572,6 @@ const MobileSidebar = ({
           style={{
             width: sidebarWidthMobile,
             maxWidth: sidebarWidthMobile,
-            // Below the desktop app's title bar, as `top-app` and `h-app` are.
-            top: "var(--title-bar-height, 0px)",
-            height: "calc(100dvh - var(--title-bar-height, 0px))",
-            maxHeight: "calc(100dvh - var(--title-bar-height, 0px))",
             transform,
             transition: dragging ? "none" : `transform ${SIDEBAR_TRANSITION_MS}ms ease-out`,
             animation: "none",

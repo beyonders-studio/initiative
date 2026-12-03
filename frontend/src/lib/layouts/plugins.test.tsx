@@ -263,6 +263,19 @@ describe("a plug-in on a card", () => {
     expect(screen.queryByRole("button", { name: "Purge" })).toBeNull();
   });
 
+  it("counts a list's elements by their states rather than listing them", () => {
+    draw({
+      type: "card",
+      children: [{ type: "field", props: { field: pluginFieldId(3, "ci.runs") } }],
+    });
+
+    // The run whose link is not the web is not one it draws, so not counted.
+    expect(screen.getByText("Runs 1")).toBeInTheDocument();
+    expect(screen.getByRole("term")).toHaveTextContent("Status");
+    expect(screen.getByRole("definition")).toHaveTextContent("Queued 1");
+    expect(screen.queryByRole("link", { name: /run 1/ })).toBeNull();
+  });
+
   it("draws a property type's value as a property's, with the options and currency it carries", () => {
     const keys = [
       "deal.price",
