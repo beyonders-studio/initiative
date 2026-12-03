@@ -18,6 +18,15 @@ and in `POST /query`.
 
 - GET /api/v1/c/{community_id}/plugins/{plugin_id}/endpoints/{endpoint_id} added the new required `query` request parameter `subject`
 
+### The summary widget
+
+The widget catalog offers a new built-in widget, `summary`, which shows one
+thing in full. A client draws a widget type it does not know as a tile asking
+for a newer app.
+
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `summary` enum value to the `presets/items/primitive` response property for the response status `200`
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `summary` enum value to the `widgets/items/type` response property for the response status `200`
+
 ## After 0.80.2
 
 ### Branding
