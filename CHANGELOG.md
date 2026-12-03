@@ -28,8 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The document toolbar works from the keyboard.** Alt+F10 (Option+F10 on a Mac) moves from the text to the toolbar, the arrow keys move along it, Tab leaves it and Esc goes back to the text.
 - **A picture sent with feedback or a help request shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
 - **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
-- **Every Home widget folds away on a phone,** like Focus. Tap the arrow beside a widget's title and it stays folded until you open it again.
-- **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
+- **Every Home widget folds away,** like Focus. Tap the arrow beside a widget's title and it stays folded until you open it again.
 - **Server logs say what to act on.** Each line's level follows one rule, set out in the configuration docs, so `ERROR` and above is safe to alert on. A refused request's line names its code, and a plug-in that fails says how.
 
 ### Fixed
