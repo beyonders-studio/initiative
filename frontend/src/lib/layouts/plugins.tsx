@@ -694,8 +694,62 @@ const PluginValue = ({
   );
 };
 
+/** A list on a card, counted rather than listed: how many elements it holds,
+ *  and how many are in each state, by facet. The item's page lists them. */
+const PluginListCounts = ({
+  field,
+  label,
+  elements,
+}: {
+  field: PluginFieldDecl;
+  label: string;
+  elements: Element[];
+}) => {
+  const { i18n } = useTranslation();
+  const states = elements.map(stateOf);
+  const facets = Object.entries(field.states ?? {}).flatMap(([facet, { name, values }]) => {
+    const counted = Object.entries(values).flatMap(([key, state]) => {
+      const count = states.filter((each) => each?.[facet] === key).length;
+      return count ? [{ key, count, ...state }] : [];
+    });
+    return counted.length ? [{ facet, name, counted }] : [];
+  });
+  return (
+    <div className="w-full min-w-0 space-y-0.5 text-xs">
+      <p className="text-muted-foreground">
+        {label} {elements.length}
+      </p>
+      {facets.length > 0 && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+          {facets.map(({ facet, name, counted }) => (
+            <Fragment key={facet}>
+              <dt className="text-muted-foreground">{localized(name, i18n.language) ?? facet}</dt>
+              <dd>
+                {counted.map((state, index) => (
+                  <Fragment key={state.key}>
+                    {index > 0 && (
+                      <span className="text-muted-foreground" aria-hidden="true">
+                        {" · "}
+                      </span>
+                    )}
+                    <span
+                      className={cn("whitespace-nowrap", TEXT_TONE[toneOf(state.tone, "neutral")])}
+                    >
+                      {localized(state.label, i18n.language) ?? state.key} {state.count}
+                    </span>
+                  </Fragment>
+                ))}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+};
+
 /** A plug-in field as a view draws it: its value in a cell; on a card, its
- *  name beside one value, or above a list, which takes the card's width. */
+ *  name beside one value, or a list's counts. */
 const PluginField = ({
   value,
   item,
@@ -705,18 +759,19 @@ const PluginField = ({
   declared,
 }: FieldRendererProps<PluginItem> & { install: number; declared: PluginFieldDecl }) => {
   if (value === null) return null;
+  if (declared.list && variant === "card") {
+    return (
+      <PluginListCounts
+        field={declared}
+        label={field.label}
+        elements={elementsOf(declared, value)}
+      />
+    );
+  }
   const drawn = (
     <PluginValue field={declared} kept={pluginSummary(item.properties, install, declared.key)} />
   );
   if (variant === "cell") return drawn;
-  if (declared.list) {
-    return (
-      <div className="w-full min-w-0 space-y-1 text-xs">
-        <p className="text-muted-foreground">{field.label}</p>
-        {drawn}
-      </div>
-    );
-  }
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-xs">
       <span className="text-muted-foreground">{field.label}</span>

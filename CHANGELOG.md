@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
+
 ### Fixed
 
-- **A plug-in's lists fit on a board card.** Pull requests, branches and other lists sit under their name across the card, each title cut short and its states beneath, instead of running past its edge.
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 
 ## [0.81.1] - 2026-12-03
