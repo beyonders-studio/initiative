@@ -2410,6 +2410,16 @@ class ReportsAs:
     #: names is not where the row hangs: a file reported as added to a
     #: collection names that collection. ``None`` borrows the resource's own.
     parents: ParentsLocator | None = None
+    #: The labels a row arriving and a row going add to ``changed`` beside
+    #: ``facet``: a junction whose direction is news to whoever asks for it.
+    #: Added rather than substituted, unlike ``facet_on_delete``, so a
+    #: narrowing on ``facet`` still hears every change. ``None`` adds nothing.
+    direction: tuple[str, str] | None = None
+    #: Row expression yielding the user the row is about: the member who
+    #: joined or left. Kept as an id in the log, and published only as a
+    #: subscriber's own name for the person, to a plug-in that may read
+    #: members. ``None`` names nobody.
+    person: RowLocator | None = None
 
 
 def reports_as(parent: str, fk: str, facet: str) -> ReportsAs:
@@ -2709,7 +2719,16 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     # nothing else; no policy is rendered from this registry. The outbox row
     # carries a real initiative_id, so RLS scopes the EVENT normally.
     "initiatives": Emit(initiative=lambda r: f"{r}.id"),
-    "initiative_members": Emit(initiative=lambda r: f"{r}.initiative_id"),
+    # Joining and leaving are news of their own, and so is who it was; the
+    # roster is still ``members`` to everyone who narrows on it.
+    "initiative_members": Emit(
+        initiative=lambda r: f"{r}.initiative_id",
+        reports_as=replace(
+            reports_as("initiatives", "initiative_id", "members"),
+            direction=("member_added", "member_removed"),
+            person=lambda r: f'{r}."user_id"',
+        ),
+    ),
     "initiative_roles": Emit(
         initiative=lambda r: f"{r}.initiative_id",
         reports_as=reports_as("initiatives", "initiative_id", "roles"),

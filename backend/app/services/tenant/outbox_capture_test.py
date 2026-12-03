@@ -379,10 +379,23 @@ async def test_a_membership_added_or_removed_outright_reports_its_initiative(
 ):
     """A membership row has no id of its own, so it reports its owner — which
     is also the change a subscriber can act on. Removing it outright, never
-    having been trashed, is still a delete a subscriber must hear."""
+    having been trashed, is still a delete a subscriber must hear.
+
+    Which way it went is named beside ``members`` rather than instead of it, so
+    a narrowing on the roster still hears all three; a role change moves no
+    direction. Each names the member it is about."""
+    from app.models.tenant.initiative import InitiativeRoleModel
     from app.testing import create_initiative_member, create_user
 
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+
+    async def _initiative_rows(before: int) -> list[tuple]:
+        return [
+            (r.resource_id, r.action, r.changed, r.person_user_id)
+            for r in (await _outbox(session, a.guild.id))[before:]
+            if r.resource_type == "initiatives"
+        ]
+
     before = len(await _outbox(session, a.guild.id))
 
     # Back to the shared baseline before building a person: an account is a
@@ -393,24 +406,56 @@ async def test_a_membership_added_or_removed_outright_reports_its_initiative(
     membership = await create_initiative_member(session, a.initiative, joiner)
     await session.commit()
 
-    new_rows = (await _outbox(session, a.guild.id))[before:]
-    added = [
-        r
-        for r in new_rows
-        if r.resource_type == "initiatives" and "members" in r.changed
+    assert await _initiative_rows(before) == [
+        (a.initiative.id, "updated", ["members", "member_added"], joiner.id)
     ]
-    assert added, f"adding a member produced no initiative row; got {new_rows}"
-    assert added[-1].resource_id == a.initiative.id
+
+    before = len(await _outbox(session, a.guild.id))
+    await set_rls_context(session, SystemGuild(a.guild.id))
+    manager = (
+        await session.exec(
+            select(InitiativeRoleModel).where(
+                InitiativeRoleModel.initiative_id == a.initiative.id,
+                InitiativeRoleModel.name == "project_manager",
+            )
+        )
+    ).one()
+    membership.role_id = manager.id
+    session.add(membership)
+    await session.commit()
+
+    assert await _initiative_rows(before) == [
+        (a.initiative.id, "updated", ["members"], joiner.id)
+    ]
 
     before = len(await _outbox(session, a.guild.id))
     await set_rls_context(session, SystemGuild(a.guild.id))
     await session.delete(membership)
     await session.commit()
 
-    new_rows = (await _outbox(session, a.guild.id))[before:]
-    assert [r for r in new_rows if r.resource_type == "initiatives"], (
-        f"removing a member produced no event; got {new_rows}"
-    )
+    assert await _initiative_rows(before) == [
+        (a.initiative.id, "updated", ["members", "member_removed"], joiner.id)
+    ]
+
+
+def test_which_way_a_member_went_is_a_field_a_subscriber_may_name():
+    """A subscription narrows on what an initiative change can report, so the
+    two directions are nameable beside the roster itself."""
+    from app.core.webhook_events import fields_for
+
+    assert {"members", "member_added", "member_removed"} <= fields_for("initiatives")
+
+
+async def test_a_change_about_nobody_names_nobody(session, acting_user):
+    """Only a table that declares whom its rows are about names a person; a
+    task's own change, written by someone, is about no one."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    before = len(await _outbox(session, a.guild.id))
+    await create_task(session, a.project)
+
+    rows = (await _outbox(session, a.guild.id))[before:]
+    assert rows
+    assert {r.person_user_id for r in rows} == {None}
 
 
 async def test_a_member_writes_the_log_only_through_the_trigger(
