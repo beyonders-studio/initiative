@@ -1492,7 +1492,7 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                 ),
                 Policy("dm_reader_read", SELECT, ("app_dm_reader",), using=OPEN),
                 # The membership log's writer asks whether a community is still
-                # open (20261203_0645).
+                # open (20261203_0646).
                 Policy(
                     "membership_log_read", SELECT, ("app_membership_log",), using=OPEN
                 ),

@@ -22,7 +22,7 @@ One resource is declared rather than derived: the community itself
 (:data:`COMMUNITIES`), which reports someone joining or leaving it. Its roster
 is a platform table, outside every guild schema the capture specs describe, so
 a definer trigger on it writes the change (``public.capture_membership``,
-20261203_0645) and this module says what that change can name.
+20261203_0646) and this module says what that change can name.
 """
 
 from __future__ import annotations

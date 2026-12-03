@@ -217,7 +217,7 @@ SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS: dict[str, tuple[str, ...]] = {
     "revisions_id_seq": ("USAGE",),
 }
 
-#: The NOLOGIN role ``public.capture_membership()`` runs as (20261203_0645).
+#: The NOLOGIN role ``public.capture_membership()`` runs as (20261203_0646).
 #: In a guild schema it writes a member arriving or leaving into the log, and
 #: holds nothing else.
 MEMBERSHIP_LOG_ROLE = "app_membership_log"

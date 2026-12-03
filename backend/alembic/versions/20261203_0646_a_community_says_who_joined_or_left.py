@@ -19,8 +19,8 @@ schema and by provisioning in every schema made after
 (``schema_provisioning._grant_statements``). Its read policy on ``guilds`` is
 declared in ``SHARED_TABLE_REGISTRY`` and applied at boot.
 
-Revision ID: 20261203_0645
-Revises: 20261203_0644
+Revision ID: 20261203_0646
+Revises: 20261203_0645
 Create Date: 2026-12-03
 """
 
@@ -28,8 +28,8 @@ from alembic import op
 
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261203_0645"
-down_revision = "20261203_0644"
+revision = "20261203_0646"
+down_revision = "20261203_0645"
 branch_labels = None
 depends_on = None
 
