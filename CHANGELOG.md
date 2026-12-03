@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-03
+
 ### Added
 
 - **Every item keeps its history.** **Version history**, in the menu of anything you can edit, shows who changed what and when, and a document as it was at any version. **Restore this version** puts one back, and AI assistants can read it too. **Server operators:** it's kept 90 days unless you set another figure under Platform settings › Community.
