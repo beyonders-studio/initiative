@@ -40,11 +40,16 @@ function StackNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "stack" }
       className={cn(
         "flex h-full w-full min-w-0",
         node.direction === "row" ? "flex-row" : "flex-col",
-        GAP_CLASSES[node.gap ?? "md"]
+        GAP_CLASSES[node.gap ?? "md"],
+        node.scroll && "overflow-auto"
       )}
     >
       {node.children.map((child, index) => (
-        <div key={index} className="min-h-0 min-w-0" style={{ flex: node.weights?.[index] ?? 1 }}>
+        <div
+          key={index}
+          className={cn("min-w-0", node.scroll ? "shrink-0" : "min-h-0")}
+          style={node.scroll ? undefined : { flex: node.weights?.[index] ?? 1 }}
+        >
           <SceneRenderer node={child} />
         </div>
       ))}

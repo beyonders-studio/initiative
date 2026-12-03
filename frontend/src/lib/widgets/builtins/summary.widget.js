@@ -342,5 +342,8 @@ function render(data, _config, context) {
     });
   }
 
-  return { v: 3, scene: { kind: "stack", direction: "column", gap: "md", children: parts } };
+  return {
+    v: 3,
+    scene: { kind: "stack", direction: "column", gap: "md", scroll: true, children: parts },
+  };
 }

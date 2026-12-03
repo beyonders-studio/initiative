@@ -515,6 +515,7 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
           node.weights === undefined
             ? undefined
             : asList(node.weights).slice(0, children.length).map(num),
+        scroll: optBool(node.scroll),
       });
     }
 

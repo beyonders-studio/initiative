@@ -470,6 +470,9 @@ export interface StackNode {
   gap?: "none" | "sm" | "md";
   /** Relative flex weights, positionally matched to `children`. */
   weights?: number[];
+  /** Each child at its own size, the stack scrolling, rather than all of them
+   *  sharing its space: for one long read, such as a summary. */
+  scroll?: boolean;
 }
 
 export type SceneNode =
