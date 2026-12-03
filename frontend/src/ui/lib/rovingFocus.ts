@@ -18,8 +18,8 @@ const setStop = (container: HTMLElement, stop: HTMLElement | undefined) => {
 /**
  * One Tab stop for a row or list of controls, with the arrow keys moving
  * between them: Left and Right (Up and Down for a list), wrapping, and Home and
- * End. The stop is the control used last, or the first. A text field in a row
- * keeps Left and Right for its caret.
+ * End. The stop is the control used last, or the first. A text field keeps the
+ * keys that move its caret.
  *
  * Spread `props` on the element holding the controls; `root` is that element.
  */
@@ -64,7 +64,13 @@ export const useRovingFocus = <T extends HTMLElement>(
       const [back, forward] =
         orientation === "horizontal" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
       if (![back, forward, "Home", "End"].includes(event.key)) return;
-      if (orientation === "horizontal" && target instanceof HTMLInputElement) return;
+      // A text field keeps the keys that move its caret.
+      if (
+        target instanceof HTMLInputElement &&
+        (orientation === "horizontal" || event.key === "Home" || event.key === "End")
+      ) {
+        return;
+      }
 
       const controls = controlsIn(container);
       const index = controls.indexOf(target);
