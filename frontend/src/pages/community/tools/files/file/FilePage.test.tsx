@@ -347,7 +347,7 @@ describe("the theme menu", () => {
     stored = { ...seed, theme: shared };
     const kept: unknown[] = [];
     server.use(
-      http.patch("*/users/me", async ({ request }) => {
+      http.patch("*/api/v1/me", async ({ request }) => {
         const body = (await request.json()) as { custom_themes: unknown[] };
         kept.push(body.custom_themes);
         return HttpResponse.json(body);

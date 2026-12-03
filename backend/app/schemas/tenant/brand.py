@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field
 
-from app.schemas.base import SanitizedBaseModel
+from app.schemas.base import SanitizedBaseModel, TitleStr
 from app.schemas.color import ColorRole, HexColorStr
 
 BrandFontRole = Literal["heading", "body"]
@@ -65,13 +65,6 @@ class Brand(SanitizedBaseModel):
 MAX_THEME_NAME = 64
 
 
-def _theme_name(value: str) -> str:
-    value = value.strip()
-    if not value:
-        raise ValueError("a theme has a name")
-    return value
-
-
 class ThemeColors(SanitizedBaseModel):
     primary: HexColorStr
     secondary: HexColorStr
@@ -91,9 +84,17 @@ class Theme(SanitizedBaseModel):
     built-in theme or of one somebody made; a person keeps the ones they made
     on their account."""
 
-    name: Annotated[str, AfterValidator(_theme_name)] = Field(max_length=MAX_THEME_NAME)
+    name: str
     colors: ThemeColors
     fonts: ThemeFonts
+
+
+class ThemeWrite(Theme):
+    """A theme as somebody sends it, its name held to the rules for a name a
+    person types. What is read back is a ``Theme``, so a theme saved before a
+    rule changed stays readable."""
+
+    name: TitleStr = Field(max_length=MAX_THEME_NAME)
 
 
 #: The most themes a person keeps.

@@ -543,15 +543,28 @@ async def test_a_file_keeps_a_copy_of_its_theme(
     client: AsyncClient, session: AsyncSession, acting_user
 ) -> None:
     """A document's theme is a copy of its own, held to what a brand is held
-    to: hex colors and font names. ``null`` puts it back on the brand."""
+    to: hex colors and font names, and a name held to the rules for names
+    when it is sent, not when it is read. ``null`` puts it back on the
+    brand."""
     owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
-    doc = await create_file(session, owner.initiative, owner.user)
-    url = owner.g(f"/files/{doc.id}")
     theme = {
         "name": "Classic",
         "colors": {"primary": "#1E3A5F", "secondary": "#7f1d1d", "accent": "#a16207"},
         "fonts": {"heading": "Georgia", "body": "Times New Roman"},
     }
+    doc = await create_file(session, owner.initiative, owner.user)
+    doc.theme = {**theme, "name": "Q4 @ Home"}
+    session.add(doc)
+    await session.commit()
+    url = owner.g(f"/files/{doc.id}")
+
+    stored = await client.get(url, headers=owner.headers)
+    assert stored.status_code == 200, stored.text
+    assert stored.json()["theme"]["name"] == "Q4 @ Home"
+    sent = await client.patch(
+        url, headers=owner.headers, json={"theme": {**theme, "name": "Q4 @ Home"}}
+    )
+    assert sent.status_code == 422
 
     patched = await client.patch(url, headers=owner.headers, json={"theme": theme})
     assert patched.status_code == 200, patched.text

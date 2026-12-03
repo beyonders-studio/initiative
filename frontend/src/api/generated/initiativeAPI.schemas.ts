@@ -7278,7 +7278,6 @@ export interface ThemeFonts {
  * on their account.
  */
 export interface Theme {
-  /** @maxLength 64 */
   name: string;
   colors: ThemeColors;
   fonts: ThemeFonts;
@@ -7330,6 +7329,18 @@ export interface FileRead {
 
 export type FileUpdateContent = { [key: string]: unknown } | null;
 
+/**
+ * A theme as somebody sends it, its name held to the rules for a name a
+ * person types. What is read back is a ``Theme``, so a theme saved before a
+ * rule changed stays readable.
+ */
+export interface ThemeWrite {
+  /** @maxLength 64 */
+  name: string;
+  colors: ThemeColors;
+  fonts: ThemeFonts;
+}
+
 export interface FileUpdate {
   name?: string | null;
   content?: FileUpdateContent;
@@ -7337,7 +7348,7 @@ export interface FileUpdate {
   replaces_suggestions?: boolean;
   featured_image_url?: string | null;
   is_template?: boolean | null;
-  theme?: Theme | null;
+  theme?: ThemeWrite | null;
   current_version_id?: number | null;
 }
 
@@ -13639,7 +13650,7 @@ export interface UserSelfUpdate {
   timezone?: string | null;
   event_reminder_minutes_before?: number | null;
   color_theme?: string | null;
-  custom_themes?: Theme[] | null;
+  custom_themes?: ThemeWrite[] | null;
   task_completion_visual_feedback?: string | null;
   task_completion_audio_feedback?: boolean | null;
   task_completion_haptic_feedback?: boolean | null;
