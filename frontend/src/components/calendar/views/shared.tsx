@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
 import { TaskTypeMark } from "@/components/tasks/TaskTypeOption";
 import { toast } from "@/lib/mascotToast";
+import { colorCss } from "@/ui/lib/colors";
 import { resolveLocalDateTime } from "@/ui/lib/localDateTime";
 import { formatHourLabel, formatCompactTime as formatTime } from "@/ui/lib/timeFormat";
 import { cn } from "@/ui/lib/utils";
@@ -477,7 +478,7 @@ export function DayColumn({
               height,
               left: `calc(${(block.lane / laneCount) * 100}% + 2px)`,
               width: `calc(${100 / laneCount}% - 4px)`,
-              borderLeft: `3px solid ${block.entry.color || "var(--primary)"}`,
+              borderLeft: `3px solid ${colorCss(block.entry.color) ?? "var(--primary)"}`,
               backgroundColor: "var(--card)",
               boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
             }}

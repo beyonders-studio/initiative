@@ -13,6 +13,8 @@ import "@fontsource/tinos/400-italic.css";
 import "@fontsource/tinos/700.css";
 import "@fontsource/tinos/700-italic.css";
 
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+
 /** A typeface text can be set in: the name it goes by, and the CSS
  *  `font-family` that draws it. */
 export interface Font {
@@ -50,3 +52,6 @@ export const fontOf = (family: string): Font | undefined => {
   const name = fontName(family);
   return FONTS.find((font) => font.name === name);
 };
+
+export const brandRoleOf = (family: string): BrandFontRole | undefined =>
+  BRAND_FONT_ROLES.find((role) => brandFamily(role) === family);

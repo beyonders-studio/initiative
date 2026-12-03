@@ -16,6 +16,8 @@
 import type { CSSProperties } from "react";
 
 import { fontName, fontOf } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
 
 export type CellAlign = "left" | "center" | "right";
 export type CellVAlign = "top" | "middle" | "bottom";
@@ -34,7 +36,7 @@ export const BORDER_LINE_STYLES: readonly BorderLineStyle[] = [
 
 export interface BorderEdge {
   style: BorderLineStyle;
-  /** ``#rrggbb`` (lowercase, validated). */
+  /** A preset's name or ``#rrggbb`` (lowercase, validated). */
   color: string;
 }
 
@@ -51,9 +53,9 @@ export interface CellStyle {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
-  /** ``#rrggbb`` (lowercase, validated). */
+  /** A preset's name or ``#rrggbb`` (lowercase, validated). */
   color?: string;
-  /** ``#rrggbb`` (lowercase, validated). */
+  /** A preset's name, ``#rrggbb`` or ``#rrggbbaa`` (lowercase, validated). */
   fill?: string;
   align?: CellAlign;
   /** Vertical alignment; absent is the surface's own default. */
@@ -61,8 +63,9 @@ export interface CellStyle {
   /** Font size in px (the unit of widths and heights too); converted
    *  to and from points on an xlsx round trip. */
   fontSize?: number;
-  /** A font by name: one the app offers (``FONTS``), or any other a
-   *  workbook or a paste brought in, drawn where the device has it. */
+  /** A font by name: one the app offers (``FONTS``), the community's font
+   *  for a role (``brand:<role>``), or any other a workbook or a paste
+   *  brought in, drawn where the device has it. */
   fontFamily?: string;
   border?: CellBorder;
 }
@@ -72,12 +75,22 @@ const MAX_FONT_SIZE = 96;
 const MAX_FONT_NAME = 64;
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const HEX_ALPHA_COLOR_RE = /^#[0-9a-fA-F]{8}$/;
 const SHORT_HEX_COLOR_RE = /^#[0-9a-fA-F]{3}$/;
 const ALIGN_VALUES: ReadonlySet<string> = new Set(["left", "center", "right"]);
 const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A color as it is kept, in lower case: a preset's name or ``#rrggbb``, and
+ *  with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for anything else. */
+const styleColor = (value: unknown, alpha = false): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const color = value.trim().toLowerCase();
+  if (isPresetColor(color) || HEX_COLOR_RE.test(color)) return color;
+  return alpha && HEX_ALPHA_COLOR_RE.test(color) ? color : undefined;
+};
 
 /** Sanitize a {@link CellStyle}. Unknown keys stripped; bad values drop
  *  their key. Explicit booleans (``false`` included) are kept so a cell can
@@ -89,10 +102,10 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
   if (typeof value.italic === "boolean") out.italic = value.italic;
   if (typeof value.underline === "boolean") out.underline = value.underline;
   if (typeof value.strike === "boolean") out.strike = value.strike;
-  if (typeof value.color === "string" && HEX_COLOR_RE.test(value.color))
-    out.color = value.color.toLowerCase();
-  if (typeof value.fill === "string" && HEX_COLOR_RE.test(value.fill))
-    out.fill = value.fill.toLowerCase();
+  const color = styleColor(value.color);
+  if (color) out.color = color;
+  const fill = styleColor(value.fill, true);
+  if (fill) out.fill = fill;
   if (typeof value.align === "string" && ALIGN_VALUES.has(value.align))
     out.align = value.align as CellAlign;
   if (typeof value.valign === "string" && VALIGN_VALUES.has(value.valign))
@@ -120,8 +133,8 @@ const sanitizeBorderEdge = (value: unknown): BorderEdge | undefined => {
     !BORDER_LINE_STYLES.includes(value.style as BorderLineStyle)
   )
     return undefined;
-  if (typeof value.color !== "string" || !HEX_COLOR_RE.test(value.color)) return undefined;
-  return { style: value.style as BorderLineStyle, color: value.color.toLowerCase() };
+  const color = styleColor(value.color);
+  return color ? { style: value.style as BorderLineStyle, color } : undefined;
 };
 
 /** Sanitize a {@link CellBorder}. Each edge is independent — a bad edge
@@ -161,6 +174,10 @@ const VALIGN_FLEX: Record<CellVAlign, string> = {
   bottom: "flex-end",
 };
 
+/** The brand role a cell's font names as ``brand:<role>``. */
+export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
+  BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
+
 /** Inline CSS for a {@link CellStyle}, carrying only the keys it sets so it
  *  can be spread over a cell's own positioning. Vertical alignment is written
  *  for a table cell and for a flex box alike, so the same CSS draws a grid's
@@ -177,21 +194,40 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
       .filter(Boolean)
       .join(" ");
   }
-  if (style.color) css.color = style.color;
-  if (style.fill) css.backgroundColor = style.fill;
+  if (style.color) css.color = colorCss(style.color);
+  if (style.fill) css.backgroundColor = colorCss(style.fill);
   if (style.align) css.textAlign = style.align;
   if (style.valign) {
     css.verticalAlign = style.valign;
     css.alignItems = VALIGN_FLEX[style.valign];
   }
   if (style.fontSize) css.fontSize = `${style.fontSize}px`;
-  if (style.fontFamily)
-    css.fontFamily = fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`;
+  if (style.fontFamily) {
+    const role = cellBrandRole(style.fontFamily);
+    css.fontFamily = role
+      ? brandFamily(role)
+      : (fontOf(style.fontFamily)?.family ?? `"${style.fontFamily}", sans-serif`);
+  }
   for (const side of BORDER_SIDES) {
     const edge = style.border?.[side];
-    if (edge) css[BORDER_CSS_PROPERTY[side]] = `${BORDER_CSS[edge.style]} ${edge.color}`;
+    if (edge) css[BORDER_CSS_PROPERTY[side]] = `${BORDER_CSS[edge.style]} ${colorCss(edge.color)}`;
   }
   return css;
+};
+
+/** ``style`` with each color as the hex it draws on a light page, for HTML
+ *  that leaves the app: another app has no theme to draw a preset in. */
+export const portableStyle = (style: CellStyle): CellStyle => {
+  const out: CellStyle = { ...style, color: colorHex(style.color), fill: colorHex(style.fill) };
+  if (style.border) {
+    out.border = Object.fromEntries(
+      Object.entries(style.border).map(([side, edge]) => [
+        side,
+        { ...edge, color: colorHex(edge.color) ?? edge.color },
+      ])
+    );
+  }
+  return sanitizeStyle(out) ?? {};
 };
 
 /** A CSS colour as ``#rrggbb``: hex, or the ``rgb()`` form a browser reads

@@ -27,6 +27,7 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { ItemDraftContext } from "@/ui/layouts/editing";
+import { colorCss } from "@/ui/lib/colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
 import { eventRange } from "./EventDateTimeFields";
@@ -93,7 +94,7 @@ const CalendarPick = ({
               <span className="inline-flex items-center gap-2">
                 <span
                   className="inline-block h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: calendar.color }}
+                  style={{ backgroundColor: colorCss(calendar.color) ?? "var(--primary)" }}
                 />
                 {calendar.name}
               </span>

@@ -310,8 +310,8 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("community_sign_in", _ON, False, paid=True),
     # May refuse personal API keys and shorten the session limit.
     StoredRule("security_standards", _ON, False, paid=True),
-    # May upload banner artwork.
-    StoredRule("banner_image", _ON, True, paid=True),
+    # May upload banner artwork and set brand colors and fonts.
+    StoredRule("branding", _ON, True, paid=True),
     # May send a help request to whoever runs the deployment.
     StoredRule("help_requests", _ON, False, paid=True),
     # The most members it may hold; guests take no seat.

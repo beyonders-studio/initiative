@@ -43,7 +43,10 @@ export const ProfilePage = ({ user, refreshUser }: UserSettingsProfilePageProps)
   const [banner, setBanner] = useState(user.profile_decorations.banner ?? null);
   const [frame, setFrame] = useState(user.profile_decorations.frame ?? null);
   const [trophies, setTrophies] = useState<string[]>(user.profile_decorations.trophies ?? []);
-  const [frameTint, setFrameTint] = useState<string[]>(user.profile_decorations.frame_tint ?? []);
+  const [frameTint, setFrameTint] = useState<string[]>(
+    // An empty tint is the frame's own color, which the picker calls No color.
+    (user.profile_decorations.frame_tint ?? []).map((tint) => tint ?? "")
+  );
   const [gradYear, setGradYear] = useState<number | null>(
     user.profile_decorations.grad_year ?? null
   );
@@ -58,7 +61,7 @@ export const ProfilePage = ({ user, refreshUser }: UserSettingsProfilePageProps)
     setBanner(user.profile_decorations.banner ?? null);
     setFrame(user.profile_decorations.frame ?? null);
     setTrophies(user.profile_decorations.trophies ?? []);
-    setFrameTint(user.profile_decorations.frame_tint ?? []);
+    setFrameTint((user.profile_decorations.frame_tint ?? []).map((tint) => tint ?? ""));
     setGradYear(user.profile_decorations.grad_year ?? null);
   }
 

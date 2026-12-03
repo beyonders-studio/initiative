@@ -55,6 +55,11 @@ UPLOADS_URL_PREFIX = "/uploads/"
 #: a file keeps its own name and is never touched.
 PASTED_IMAGE_PREFIX = "pasted-"
 
+#: What the stored name of a community's brand font starts with. The brand
+#: alone lets go of one (``app.services.tenant.brand``): content that names its
+#: address, as a link in a document might, never releases it.
+BRAND_FONT_PREFIX = "brand-font-"
+
 #: What the stored name of a thumbnail the app made starts with. A thumbnail
 #: is made again whenever it is wanted, so it counts toward no storage limit
 #: and no backup carries it.
@@ -182,7 +187,7 @@ async def purge_file_uploads(session, files: Iterable[Any]) -> set[str]:
     ).all()
     shown = {row.file_url for row in versions if row.file_url}
     # A small picture is its own thumbnail, so that name is the version's file.
-    removed = await _drop_upload_rows(
+    removed = await drop_upload_rows(
         session,
         upload_names(row.thumbnail_url for row in versions) - upload_names(shown),
     )
@@ -277,6 +282,8 @@ async def _still_shown(
 
     from app.db.soft_delete_filter import select_including_deleted
 
+    if filename.startswith(BRAND_FONT_PREFIX):
+        return True
     for model, column in _upload_columns():
         if tables is not None and model.__tablename__ not in tables:
             continue
@@ -291,7 +298,7 @@ async def _still_shown(
     return False
 
 
-async def _drop_upload_rows(session, filenames: set[str]) -> set[str]:
+async def drop_upload_rows(session, filenames: set[str]) -> set[str]:
     """Delete these ``uploads`` rows of the routed guild; returns the names
     that had one."""
     from sqlalchemy import delete as sa_delete
@@ -335,7 +342,7 @@ async def release_uploads(
         for name in upload_names(urls)
         if not await _still_shown(session, name, leaving=leaving)
     }
-    return await _drop_upload_rows(session, names)
+    return await drop_upload_rows(session, names)
 
 
 async def release_unshown(
@@ -359,7 +366,7 @@ async def release_unshown(
             unshown = {
                 n for n in names if not await _still_shown(session, n, leaving={})
             }
-            released = await _drop_upload_rows(session, unshown)
+            released = await drop_upload_rows(session, unshown)
             await session.commit()
     except Exception:
         # The edit has landed; a file that could not be released stays, which
@@ -407,7 +414,7 @@ async def discard_pasted_image(session, filename: str, *, user_id: int) -> str |
     ).first()
     if upload is None or await _still_shown(session, name, leaving={}):
         return None
-    await _drop_upload_rows(session, {name})
+    await drop_upload_rows(session, {name})
     return name
 
 
@@ -442,7 +449,7 @@ async def release_unclaimed_pasted_images(session, *, now: datetime) -> set[str]
             ids_in(Upload.filename, names), Upload.claimed_at.is_(None)
         )
     )
-    return await _drop_upload_rows(session, set(unshown.all()))
+    return await drop_upload_rows(session, set(unshown.all()))
 
 
 async def purge_pasted_images(session, doomed: Iterable[Any]) -> set[str]:

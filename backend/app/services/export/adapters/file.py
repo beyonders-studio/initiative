@@ -96,6 +96,7 @@ class FileAdapter(ToolExportAdapter):
             guild_id=ctx.guild_id,
             date=ctx.date,
             loc=export_locale(ctx.user),
+            brand_fonts=ctx.brand_fonts,
         )
 
 
@@ -111,7 +112,13 @@ def _file_count(file: File) -> int:
 
 
 def build_file_item(
-    file: File, format: str, *, guild_id: int, date: str, loc: str
+    file: File,
+    format: str,
+    *,
+    guild_id: int,
+    date: str,
+    loc: str,
+    brand_fonts: dict[str, str],
 ) -> RenderItem:
     """One file's render item — a selection export is just a batch of
     these (the engine zips a batch of N into a single download)."""
@@ -123,7 +130,9 @@ def build_file_item(
     if file_type == FileType.lexical.value and format != "json":
         from app.services.export.lexical import blocks_from_editor_state
 
-        blocks, assets = blocks_from_editor_state(file.content or {}, guild_id=guild_id)
+        blocks, assets = blocks_from_editor_state(
+            file.content or {}, guild_id=guild_id, brand_fonts=brand_fonts
+        )
         data = {
             # Title/footer are the file's own name (user data).
             "title": file.name,
@@ -163,7 +172,11 @@ def build_file_item(
             # discriminate file types uniformly.
             data = _envelope(file, content=file.content or {})
         else:
-            data = {"title": file.name, "grid": file.content or {}}
+            data = {
+                "title": file.name,
+                "grid": file.content or {},
+                "brand_fonts": brand_fonts,
+            }
     elif is_stored(file_type):
         version = file.current_version
         storage_key = storage_key_of(version.file_url)

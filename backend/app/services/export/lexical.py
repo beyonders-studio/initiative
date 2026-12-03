@@ -27,6 +27,8 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
+from app.core.palette import PRESET_HEX
+from app.schemas.color import hex_on_white
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -37,6 +39,13 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+#: How a document names a brand font: its role, in the page's variable.
+BRAND_VAR = "var(--brand-"
+#: How a document names a preset color: its name, in the page's variable,
+#: with ``-soft`` after it for its pale version.
+PRESET_VAR = "var(--preset-"
+#: What a run keeps each color of its style under.
+_RUN_COLORS = {"color": "color", "background-color": "highlight"}
 
 ReadBlob = Callable[[str], bytes]
 
@@ -53,14 +62,16 @@ _HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int
+    content: dict, *, guild_id: int, brand_fonts: dict[str, str] | None = None
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
+    ``brand_fonts`` names the community's brand fonts by role, for text set
+    in one.
     """
-    parser = _Parser(guild_id)
+    parser = _Parser(guild_id, brand_fonts or {})
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -68,8 +79,9 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int) -> None:
+    def __init__(self, guild_id: int, brand_fonts: dict[str, str]) -> None:
         self.guild_id = guild_id
+        self.brand_fonts = brand_fonts
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
@@ -131,17 +143,23 @@ class _Parser:
                     run["code"] = True
                 if link:
                     run["link"] = link
-                # The font, colour and size the text is set in, which win
-                # over a table cell's defaults: the first family its style
-                # names, which Word draws where it has the font.
+                # The font, colors and size the text is set in, which win over
+                # a table cell's defaults: the first family its style names,
+                # which Word draws where it has the font. A brand font is named
+                # by its role. Its colors are kept as hex: Word has no theme to
+                # draw a preset in.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
-                    prop, value = prop.strip(), value.strip()
-                    if prop == "font-family" and value:
-                        run["font"] = value.split(",")[0].strip().strip("\"'")
-                    elif prop == "color" and (color := _hex_color(value)):
-                        run["color"] = color
-                    elif prop == "font-size" and (size := _px(value)):
+                    prop = prop.strip()
+                    if prop == "font-family" and value.strip():
+                        font = value.split(",")[0].strip().strip("\"'")
+                        if font.startswith(BRAND_VAR) and font.endswith(")"):
+                            font = self.brand_fonts.get(font[len(BRAND_VAR) : -1], "")
+                        if font:
+                            run["font"] = font
+                    elif prop in _RUN_COLORS and (color := _style_color(value)):
+                        run[_RUN_COLORS[prop]] = color
+                    elif prop == "font-size" and (size := _px(value.strip())):
                         run["fontSize"] = size
                 runs.append(run)
                 continue
@@ -247,7 +265,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id)
+        inner = _Parser(self.guild_id, self.brand_fonts)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
@@ -380,6 +398,20 @@ class _Parser:
             self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
 
 
+def _style_color(value: str) -> str | None:
+    """A text style's color as hex on white, or ``None`` for one that is not a
+    color: a preset is its light value, and its soft version a pale tint of
+    that (a fifth of it on white); the ``rgb()`` a paste brings is read too."""
+    value = value.strip()
+    if value.startswith(PRESET_VAR) and value.endswith(")"):
+        name = value[len(PRESET_VAR) : -1]
+        if name in PRESET_HEX:
+            return PRESET_HEX[name]
+        name = name.removesuffix("-soft")
+        return hex_on_white(f"{PRESET_HEX[name]}33") if name in PRESET_HEX else None
+    return hex_on_white(value) or _css_hex(value)
+
+
 def _column_widths(template: str, count: int) -> list[int]:
     """A column template (``1fr 3fr``) as whole percentages, one per
     column; a template that does not say is shared out evenly."""
@@ -409,18 +441,26 @@ def _span(value: Any, *, least: int = 1) -> int:
 def _cell_style(cell: dict, *, header: bool) -> dict:
     """A table cell's format, as the spreadsheet's ``CellStyle``: its fill and
     vertical alignment are Lexical's own fields, the rest the cell's state.
-    A header cell is bold and grey unless it says otherwise."""
+    A header cell is bold and grey unless it says otherwise. Its colors are
+    hex as they look on white: Word and the PDF have no theme to draw a preset
+    in."""
     state = cell.get("$")
+    background = cell.get("backgroundColor")
     style = (
         _normalize_style(
             {
                 **(state if isinstance(state, dict) else {}),
-                "fill": _css_hex(cell.get("backgroundColor")),
+                "fill": _css_hex(background) or background,
                 "valign": cell.get("verticalAlign"),
             }
         )
         or {}
     )
+    for key in ("color", "fill"):
+        if key in style:
+            style[key] = hex_on_white(style[key])
+    for edge in (style.get("border") or {}).values():
+        edge["color"] = hex_on_white(edge["color"])
     return {**_HEADER_LOOK, **style} if header else style
 
 
@@ -753,20 +793,6 @@ def _md_runs(runs: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 
 
-_RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
-_HEX = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})")
-
-
-def _hex_color(value: str) -> str | None:
-    """A CSS colour as ``#rrggbb``: hex or ``rgb()``; ``None`` for a name."""
-    if match := _HEX.fullmatch(value):
-        digits = match[1] if len(match[1]) == 6 else "".join(c * 2 for c in match[1])
-        return f"#{digits.lower()}"
-    if match := _RGB.match(value):
-        return "#" + "".join(f"{min(int(part), 255):02x}" for part in match.groups())
-    return None
-
-
 def _px(value: str) -> float | None:
     """A CSS font size in px, from px or pt."""
     for unit, scale in (("px", 1.0), ("pt", 1 / 0.75)):
@@ -823,12 +849,19 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             r.underline = bool(run.get("underline")) or None
             if run.get("font"):
                 r.font.name = run["font"]
-            if run.get("color"):
-                r.font.color.rgb = RGBColor.from_string(run["color"][1:])
             if run.get("fontSize"):
                 r.font.size = Pt(run["fontSize"] * _PX_TO_PT)
             if run.get("code"):
                 r.font.name = "Consolas"
+            if run.get("color"):
+                r.font.color.rgb = RGBColor.from_string(run["color"][1:].upper())
+            if run.get("highlight"):
+                # Word's own highlight is a handful of named colors; a shade
+                # behind the run is any.
+                shade = OxmlElement("w:shd")
+                shade.set(qn("w:val"), "clear")
+                shade.set(qn("w:fill"), run["highlight"][1:].upper())
+                r._r.get_or_add_rPr().append(shade)
             if run.get("link"):
                 # python-docx has no first-class hyperlink on runs; keep the
                 # text and append the target so it survives visibly.

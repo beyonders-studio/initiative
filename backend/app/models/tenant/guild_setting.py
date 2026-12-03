@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import ConfigDict
-from sqlalchemy import Column, DateTime, ForeignKey, Integer
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field
 
 from app.models.tenant._mixins import CreatedByMixin
@@ -52,4 +54,11 @@ class GuildSetting(CreatedByMixin, table=True):
     #: When the entry form was set: only people who joined after it are asked.
     entry_form_set_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    #: The community's brand (``app.schemas.tenant.brand``): its colors by
+    #: role, and its fonts by role, each one the font menu offers or an
+    #: uploaded file. Replaced whole.
+    brand: dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )

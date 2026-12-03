@@ -4,6 +4,7 @@ from pydantic import Field
 
 from app.models.tenant.calendar import DEFAULT_CALENDAR_COLOR
 from app.schemas.base import MentionStr, SanitizedBaseModel, TitleStr, reject_null
+from app.schemas.color import RequiredColorStr
 from app.schemas.query import PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.property import PropertiesOnCreate
@@ -21,6 +22,7 @@ class CalendarBase(SanitizedBaseModel):
 
 class CalendarCreate(CalendarBase, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
+    color: RequiredColorStr = Field(default=DEFAULT_CALENDAR_COLOR, max_length=32)
     #: Which initiative the calendar belongs to, or ``None`` for a guild
     #: calendar — one that belongs to the guild itself, the way the calendar
     #: plug-in's own does. Guild scope answers to no initiative's roles or feature
@@ -36,7 +38,7 @@ class CalendarCreate(CalendarBase, PropertiesOnCreate):
 class CalendarUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     description: MentionStr | None = None
-    color: str | None = Field(default=None, min_length=1, max_length=32)
+    color: RequiredColorStr | None = Field(default=None, min_length=1, max_length=32)
 
     _required = reject_null("name", "color")
 

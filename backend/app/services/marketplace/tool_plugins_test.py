@@ -343,8 +343,8 @@ REFUSALS: dict[str, tuple[Callable[[dict], None], str]] = {
         _checks({"field": "initial_count", "at_least": {"field": "step"}}),
         "defaults do not hold",
     ),
-    "a colour default that is not #rrggbb": (
-        lambda body: _field(body, "color").__setitem__("default", "red"),
+    "a colour default that is not a colour": (
+        lambda body: _field(body, "color").__setitem__("default", "puce"),
         "not a value",
     ),
     "a date default that does not exist": (

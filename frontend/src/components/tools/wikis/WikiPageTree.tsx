@@ -23,6 +23,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/si
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { Button } from "@/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { colorCss } from "@/ui/lib/colors";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
@@ -135,7 +136,7 @@ const WikiHeadingRow = ({
       </Link>
     </SidebarMenuButton>
     {node.children.length > 0 ? (
-      <div className={BRANCH} style={{ borderColor: accentColor || undefined }}>
+      <div className={BRANCH} style={{ borderColor: colorCss(accentColor) }}>
         <SidebarMenu>
           {node.children.map((child) => (
             <WikiHeadingRow
@@ -262,7 +263,7 @@ const WikiPageRow = ({
                   ) : (
                     <CircleChevronRight
                       className={cn("h-4 w-4 transition-transform", open && "rotate-90")}
-                      style={{ color: accentColor || undefined }}
+                      style={{ color: colorCss(accentColor) }}
                     />
                   )}
                 </Button>
@@ -315,7 +316,7 @@ const WikiPageRow = ({
         </div>
 
         {expandable ? (
-          <CollapsibleContent className={BRANCH} style={{ borderColor: accentColor || undefined }}>
+          <CollapsibleContent className={BRANCH} style={{ borderColor: colorCss(accentColor) }}>
             <SidebarMenu>
               {headings.map((node) => (
                 <WikiHeadingRow

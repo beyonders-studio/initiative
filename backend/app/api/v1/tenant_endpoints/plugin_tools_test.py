@@ -584,10 +584,20 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     counter = await call(
         "POST",
         f"{COUNTER}/",
-        {"parent_id": group["id"], "name": "HP", "fields": {"max": 5, "count": 9}},
+        {
+            "parent_id": group["id"],
+            "name": "HP",
+            "fields": {"max": 5, "count": 9, "color": "Green"},
+        },
     )
     assert counter["parent_id"] == group["id"]
     assert counter["fields"]["count"] == 5
+    # A preset is kept by its name, and an empty colour is none.
+    assert counter["fields"]["color"] == "green"
+    uncolored = await call(
+        "PATCH", f"{COUNTER}/{counter['id']}", {"fields": {"color": ""}}
+    )
+    assert uncolored["fields"]["color"] is None
     assert counter["fields"]["step"] == 1
     assert counter["fields"]["view_mode"] == "number"
     changed = await call("PATCH", f"{COUNTER}/{counter['id']}", {"fields": {"max": 3}})
@@ -660,7 +670,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         {"view_mode": "dial"},
         {"nothing": 1},
         {"count": None},
-        {"color": "red"},
+        {"color": "puce"},
         {"count": 1e12},
         # Its required fields and its checks.
         {"step": None},

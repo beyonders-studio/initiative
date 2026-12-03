@@ -53,7 +53,7 @@ import {
   tinted,
   tintOf,
 } from "@/ui/layouts/tree";
-import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { colorInk } from "@/ui/lib/colors";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
 import { cn } from "@/ui/lib/utils";
 import { CounterFocusDialog } from "@/ui/properties/CounterFocus";
@@ -458,7 +458,7 @@ const FullScreen = ({
       }}
       name={row.name}
       color={tint ?? null}
-      textColor={getContrastingTextColor(tint)}
+      textColor={colorInk(tint)}
       disabled={!onStep}
       onStep={step}
       onCommit={(typed) => {

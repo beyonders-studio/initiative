@@ -138,9 +138,46 @@
     "previous": "Vorherige Folie",
     "next": "Nächste Folie"
   },
+  "brandRole": {
+    "primary": "Primär",
+    "secondary": "Sekundär",
+    "accent": "Akzent",
+    "heading": "Überschrift",
+    "body": "Fließtext"
+  },
   "colorPicker": {
     "pick": "Farbe auswählen",
-    "mode": "Modus"
+    "brandColor": "{{role}}, {{color}}",
+    "swatches": "Farbfelder",
+    "custom": "Eigene",
+    "colors": "Farben",
+    "recent": "Zuletzt verwendet",
+    "none": "Keine Farbe",
+    "field": "Sättigung und Helligkeit",
+    "fieldValue": "Sättigung {{saturation}} %, Helligkeit {{brightness}} %",
+    "hue": "Farbton",
+    "alpha": "Deckkraft",
+    "value": "Farbwert",
+    "format": "Format des Werts",
+    "eyedropper": "Farbe vom Bildschirm aufnehmen",
+    "presets": {
+      "red": "Rot",
+      "orange": "Orange",
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "purple": "Lila",
+      "pink": "Rosa",
+      "gray": "Grau",
+      "teal": "Blaugrün",
+      "indigo": "Indigo",
+      "brown": "Braun",
+      "amber": "Bernstein",
+      "lime": "Limettengrün",
+      "cyan": "Cyan",
+      "contrast": "Schwarz und Weiß",
+      "rose": "Rosenrot"
+    }
   },
   "iconPicker": {
     "search": "Nach einem Symbol suchen…",
@@ -327,8 +364,6 @@
     "colors": "Farben",
     "textColor": "Textfarbe",
     "fill": "Füllfarbe",
-    "clearColor": "Textfarbe entfernen",
-    "clearFill": "Füllfarbe entfernen",
     "alignment": "Textausrichtung",
     "alignLeft": "Linksbündig",
     "alignCenter": "Zentriert",

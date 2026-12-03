@@ -27,6 +27,7 @@ import type {
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { TOOLS, toolDetailRoute } from "@/lib/tools";
 import { Badge } from "@/ui/badge";
+import { colorCss } from "@/ui/lib/colors";
 import { Progress } from "@/ui/progress";
 
 /** One row of a tool table, in terms every tool can answer. */
@@ -104,11 +105,11 @@ export const oneToolResponse = <T extends Tool>(tool: T, page: ToolResponses[T])
   return responses;
 };
 
-const ColourDot = ({ colour }: { colour: string }) => (
+const ColourDot = ({ colour }: { colour: string | null }) => (
   <span
     aria-hidden
     className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-    style={{ backgroundColor: colour }}
+    style={{ backgroundColor: colorCss(colour) ?? "var(--primary)" }}
   />
 );
 

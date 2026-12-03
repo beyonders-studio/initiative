@@ -319,7 +319,7 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
             json={
                 "name": name,
                 "description": "A test initiative",
-                "color": "#FF0000",
+                "color": "teal",
                 **asked_for,
             },
         )
@@ -327,7 +327,7 @@ async def test_a_guild_admin_makes_files_and_removes_an_initiative_its_managers_
         data = response.json()
         assert data["name"] == name
         assert data["description"] == "A test initiative"
-        assert data["color"] == "#FF0000"
+        assert data["color"] == "teal"
         assert data["join_policy"] == expected_policy
         assert "members" not in data
         assert (data["member_count"], data["role_display_name"]) == (1, "Moderator")

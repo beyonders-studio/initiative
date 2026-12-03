@@ -338,7 +338,7 @@ _PLAN_FIELDS = {
     "max_storage_bytes": "max_storage_bytes",
     "max_users": "max_users",
     "max_guests": "max_guests",
-    "banner_image_enabled": "banner_image",
+    "branding_enabled": "branding",
     "support_enabled": "help_requests",
 }
 

@@ -5,7 +5,8 @@ Each tool's record (``app.core.tools.TOOL_SPECS``) holds the facts about it
 that are not a rule every tool follows: which tools start switched on, what
 each exports to, which have rows of the whole community, and the kinds that
 live inside each; the role keys of the built-in tools; what a file of each
-type exports as; the colours a new row's colour is picked from; the
+type exports as; the colours a new row's colour is picked from; the named
+colors every color picker offers; the
 pattern of the word after ``#`` that names a kind in running text; the part
 of running a community that adds each tool's community rows; the parts a
 custom role on the member rung may hold; and the parts each kind of item page
@@ -36,7 +37,7 @@ os.environ.setdefault(
 )
 
 from app.core.file_types import FileType, export_formats
-from app.core.palette import COLOR_PALETTE
+from app.core.palette import COLOR_PALETTE, PRESET_COLORS, PRESET_RAINBOW
 from app.core.references import TRIGGER_WORD
 from app.core.tools import KINDS, TOOL_SPECS
 from app.models.platform.guild import (
@@ -77,6 +78,10 @@ def build() -> dict[str, object]:
         },
         # The colours a new row's colour is picked from.
         "colors": list(COLOR_PALETTE),
+        # The named colors every picker offers, most wanted first, and the
+        # order a picker shows them in.
+        "preset_colors": [dataclasses.asdict(preset) for preset in PRESET_COLORS],
+        "preset_rainbow": list(PRESET_RAINBOW),
         # The word after ``#`` that names a kind in running text, as a pattern.
         "trigger_word": TRIGGER_WORD,
         # The kinds of a tool that moved out of Initiative into a plug-in,

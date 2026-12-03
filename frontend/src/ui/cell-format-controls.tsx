@@ -10,7 +10,6 @@ import {
   ArrowRightToLine,
   ArrowUpToLine,
   Baseline,
-  Eraser,
   Grid2x2,
   PaintBucket,
   Square,
@@ -31,6 +30,7 @@ import {
   type CellVAlign,
 } from "@/ui/cell-format";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
@@ -83,14 +83,16 @@ export const GroupPopover = ({
 interface ColorTriggerProps {
   icon: ReactNode;
   label: string;
+  /** The stored color, or "" for none. */
   value: string;
   active: boolean;
+  /** Offers transparency. */
+  alpha?: boolean;
+  /** Always has a color: No color is not offered. */
+  required?: boolean;
   disabled?: boolean;
-  onPick: (hex: string) => void;
-  /** Clear affordance is shown only when ``onClear`` is provided (it's
-   *  meaningless for the border-color selector, which has no "unset"). */
-  onClear?: () => void;
-  clearLabel?: string;
+  /** The stored color picked, or "" for No color. */
+  onPick: (color: string) => void;
 }
 
 // Live ticks only move the swatch here; the colour is applied once, when the
@@ -98,12 +100,12 @@ interface ColorTriggerProps {
 export const ColorTrigger = ({
   icon,
   label,
-  clearLabel,
   value,
   active,
+  alpha,
+  required,
   disabled,
   onPick,
-  onClear,
 }: ColorTriggerProps) => {
   const [draft, setDraft] = useState(value);
 
@@ -123,7 +125,8 @@ export const ColorTrigger = ({
         onChangeComplete={onPick}
         disabled={disabled}
         triggerLabel={label}
-        opaque
+        alpha={alpha}
+        required={required}
       >
         <button
           type="button"
@@ -140,22 +143,10 @@ export const ColorTrigger = ({
           <span
             aria-hidden
             className="h-4 w-4 rounded-sm border border-border"
-            style={{ backgroundColor: active ? draft : "transparent" }}
+            style={{ backgroundColor: active ? colorCss(draft) : "transparent" }}
           />
         </button>
       </ColorPickerPopover>
-      {onClear && active && !disabled && (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className="h-8"
-          onClick={onClear}
-          aria-label={clearLabel}
-        >
-          <Eraser className="h-3.5 w-3.5" />
-        </Button>
-      )}
     </div>
   );
 };
@@ -168,22 +159,19 @@ export const CellColorControls = ({ style, disabled, onChange }: CellFormatContr
       <ColorTrigger
         icon={<Baseline className="h-4 w-4" />}
         label={t("cellFormat.textColor")}
-        value={style.color ?? "#111111"}
+        value={style.color ?? ""}
         active={Boolean(style.color)}
         disabled={disabled}
-        onPick={(hex) => onChange({ color: hex })}
-        onClear={() => onChange({ color: undefined })}
-        clearLabel={t("cellFormat.clearColor")}
+        onPick={(color) => onChange({ color: color || undefined })}
       />
       <ColorTrigger
         icon={<PaintBucket className="h-4 w-4" />}
         label={t("cellFormat.fill")}
-        value={style.fill ?? "#fff7cc"}
+        value={style.fill ?? ""}
         active={Boolean(style.fill)}
+        alpha
         disabled={disabled}
-        onPick={(hex) => onChange({ fill: hex })}
-        onClear={() => onChange({ fill: undefined })}
-        clearLabel={t("cellFormat.clearFill")}
+        onPick={(fill) => onChange({ fill: fill || undefined })}
       />
     </div>
   );
@@ -331,6 +319,7 @@ export const CellBorderControls = ({
           label={t("cellFormat.borderColor")}
           value={color}
           active
+          required
           disabled={disabled}
           onPick={setColor}
         />
