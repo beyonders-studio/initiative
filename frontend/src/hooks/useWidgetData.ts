@@ -94,17 +94,19 @@ export interface WidgetDataResult {
  * tables the statement reads answer for that initiative alone. So a widget
  * cannot show another initiative's rows even to a reader who is in both.
  *
- * `widgetId` says which widget on that dashboard is asking, and only to have
+ * `widgetId` says which widget saved on `subject` is asking, and only to have
  * what it *stores* read: its statement, or its plug-in's endpoint with its
  * parameters. Nothing here says what to run.
  *
- * `dashboardId` is the row the widget sits on. A widget not placed yet names it
- * too: a plug-in widget's preview is read for that dashboard.
+ * `subject` is what the widget sits on, as a reference: a dashboard
+ * (`dashboard:7`), or a document or spreadsheet (`file:12`). A widget not
+ * placed yet names it too: a statement calling a plug-in, or a plug-in widget's
+ * preview, is read for it.
  */
 export function useWidgetData(
   binding: WidgetBinding,
   initiativeId: number | null | undefined,
-  dashboardId?: number,
+  subject?: string,
   widgetId?: string
 ): WidgetDataResult {
   const source = binding.source;
@@ -132,7 +134,7 @@ export function useWidgetData(
   const bound = isPlugin
     ? Boolean(binding.plugin_uid && binding.endpoint_id)
     : Boolean(binding.sql);
-  const addressed = typeof dashboardId === "number" && Boolean(widgetId) && bound;
+  const addressed = Boolean(subject) && Boolean(widgetId) && bound;
   // Placed once is placed for good. A canvas re-renders with its dashboard
   // momentarily unknown, and a widget that flipped back to sending its own
   // statement for those renders would read a hook that has nothing retained —
@@ -141,16 +143,19 @@ export function useWidgetData(
   // remembering which of them it is costs nothing and settles it.
   const wasPlaced = useRef(false);
   if (addressed) wasPlaced.current = true;
-  const placed = addressed || wasPlaced.current;
   const widgetQuery = useWidgetQuery(
-    placed ? (dashboardId ?? null) : null,
-    placed ? (widgetId ?? null) : null,
-    { enabled: scoped && placed }
+    addressed || wasPlaced.current ? (subject ?? null) : null,
+    addressed || wasPlaced.current ? (widgetId ?? null) : null,
+    { enabled: scoped && (addressed || wasPlaced.current) }
   );
+  // A widget in a document or a spreadsheet reaches its canvas when its room
+  // saves. Until then the canvas has nothing for it, and it reads as it is
+  // being written, the way the config dialog's preview does.
+  const placed = (addressed || wasPlaced.current) && !widgetQuery.missing;
   const sqlQuery = useSqlQuery(
     source === "query" && !placed ? (binding.sql ?? null) : null,
     scoped ? (initiativeId ?? undefined) : undefined,
-    dashboardId,
+    subject,
     { enabled: scoped && source === "query" && !placed }
   );
   const answering = placed ? widgetQuery : sqlQuery;
@@ -169,7 +174,7 @@ export function useWidgetData(
   const pluginQuery = usePluginData({
     pluginId: pluginBinding?.entry.plugin_id,
     endpointId: binding.endpoint_id ?? undefined,
-    dashboardId,
+    subject,
     params: binding.params ?? undefined,
     cacheTtlSeconds: pluginBinding?.source.cache_ttl_seconds,
     enabled: scoped && isPlugin && !placed,
@@ -248,13 +253,9 @@ export function useWidgetData(
       }
 
       case "plugin": {
-        // A definition that never had the plug-in filled in, or a preview with no
-        // dashboard behind it. Neither is an error.
-        if (
-          !binding.plugin_uid ||
-          !binding.endpoint_id ||
-          (!placed && typeof dashboardId !== "number")
-        ) {
+        // A definition that never had the plug-in filled in, or a preview with
+        // nothing it sits on. Neither is an error.
+        if (!binding.plugin_uid || !binding.endpoint_id || (!placed && !subject)) {
           return unbound();
         }
         if (pluginCatalogQuery.isLoading) {
@@ -340,7 +341,7 @@ export function useWidgetData(
     answering.isError,
     scoped,
     placed,
-    dashboardId,
+    subject,
     binding.plugin_uid,
     binding.endpoint_id,
     pluginBinding,

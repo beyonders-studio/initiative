@@ -167,6 +167,11 @@
     "maxRowsReached": "Inserting here would push cells past the last row a spreadsheet can have.",
     "maxColumnsReached": "Inserting here would push cells past the last column a spreadsheet can have.",
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
+    "cutUnderWidget": "Move the widget off these cells before moving them.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Insert widget"
+    },
     "formula": {
       "menu": "Functions",
       "menuLabel": "Insert function",

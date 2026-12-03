@@ -3,7 +3,9 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { History, Loader2 } from "lucide-react";
 import {
   type KeyboardEvent,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -53,8 +55,10 @@ import { followLine, type LineMover } from "@/lib/spreadsheet/axis";
 import { MAX_COLS, MAX_ROWS, sheetGrid } from "@/lib/spreadsheet/bounds";
 import {
   parseSpreadsheetContent,
+  type SheetWidget,
   type SpreadsheetContent,
   type SpreadsheetSheetContent,
+  widgetRange,
 } from "@/lib/spreadsheet/content";
 import {
   type CellRange,
@@ -67,6 +71,7 @@ import {
 } from "@/lib/spreadsheet/coords";
 import { createEvaluator, type EvaluatorSheet, isFormula } from "@/lib/spreadsheet/formula";
 import { showFormula } from "@/lib/spreadsheet/formula-refs";
+import { joinRange } from "@/lib/spreadsheet/range";
 import {
   MAX_SHEETS,
   type SheetId,
@@ -81,7 +86,7 @@ import {
   resolveCellFormat,
   resolveCellStyle,
 } from "@/lib/spreadsheet/styles";
-import { workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
+import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import { styleToCss } from "@/ui/cell-format";
 import {
   ContextMenu,
@@ -92,6 +97,12 @@ import {
 import { cn } from "@/ui/lib/utils";
 
 export type { SpreadsheetContent };
+
+// Loaded once a sheet has a widget or somebody asks for one, so the widgets'
+// code stays out of the spreadsheet's chunk.
+const SpreadsheetWidgets = lazy(
+  () => import("@/components/tools/files/spreadsheet/SpreadsheetWidgets")
+);
 
 interface SpreadsheetFileEditorProps {
   /** The persisted workbook. Accepts any historical schema version — see
@@ -127,6 +138,9 @@ interface SpreadsheetFileEditorProps {
   marks?: CellTints | null;
   /** Opens a cell's history; where given, a cell's own menu offers it. */
   onCellHistory?: (cell: CellRef) => void;
+  /** The file this workbook is, and its initiative: the dashboard widgets
+   *  over its cells read through it. Without it none is drawn or placed. */
+  file?: { id: number; initiativeId: number };
 }
 
 /** A cell's own menu, for a grid that offers one: its history. Without it,
@@ -166,6 +180,7 @@ const AGGREGATE_FUNCTIONS = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "C
 
 /** Stable empty map for the render before the workbook is bootstrapped. */
 const EMPTY_CELLS: ReadonlyMap<string, CellValue> = new Map();
+const NO_WIDGETS: Record<string, SheetWidget> = {};
 
 export const SpreadsheetFileEditor = ({
   initialContent,
@@ -181,6 +196,7 @@ export const SpreadsheetFileEditor = ({
   currentUser = null,
   marks = null,
   onCellHistory,
+  file,
 }: SpreadsheetFileEditorProps) => {
   const { t } = useTranslation(["files", "common"]);
 
@@ -229,6 +245,12 @@ export const SpreadsheetFileEditor = ({
 
   const activeView = activeSheetId ? views.get(activeSheetId) : undefined;
   const cells = activeView?.cells ?? EMPTY_CELLS;
+  const widgets = activeView?.widgets ?? NO_WIDGETS;
+  // The workbook's, not the sheet's: at most so many in a file.
+  const widgetCount = useMemo(
+    () => [...views.values()].reduce((sum, view) => sum + Object.keys(view.widgets).length, 0),
+    [views]
+  );
 
   const { dimensions, setCell, setDimensions, bulkUpdate, setInputsOn } = useSpreadsheetCells({
     yDoc: docForData,
@@ -284,11 +306,20 @@ export const SpreadsheetFileEditor = ({
     rowHeightRef.current = rowHeight;
   }, [colWidth, rowHeight]);
 
-  // Auto-grow dimensions when the cells reach past the canvas. Local-only —
-  // each peer converges on the same size from the shared cells without a
-  // round-trip per write.
-  const extentRows = activeView?.extent.rows ?? 0;
-  const extentCols = activeView?.extent.cols ?? 0;
+  // Auto-grow dimensions when the cells or a widget reach past the canvas.
+  // Local-only — each peer converges on the same size from the shared cells
+  // without a round-trip per write.
+  const { rows: extentRows, cols: extentCols } = useMemo(
+    () =>
+      extentOf(
+        Object.values(widgets).map((widget) => {
+          const { r2, c2 } = widgetRange(widget);
+          return keyOf(r2, c2);
+        }),
+        activeView?.extent
+      ),
+    [widgets, activeView?.extent]
+  );
   useEffect(() => {
     const nextRows = Math.min(Math.max(extentRows, dimensions.rows), MAX_ROWS);
     const nextCols = Math.min(Math.max(extentCols, dimensions.cols), MAX_COLS);
@@ -593,6 +624,7 @@ export const SpreadsheetFileEditor = ({
     colWidth,
     rowHeight,
     setInputsOn,
+    views,
   });
   const { clip, dropClip, dropCut } = clipboard;
 
@@ -810,6 +842,7 @@ export const SpreadsheetFileEditor = ({
       activeSheet,
       cells,
       formatting,
+      widgets,
       grid,
       setSel,
       dropClip,
@@ -869,6 +902,23 @@ export const SpreadsheetFileEditor = ({
   // and in the frozen rows or columns, whose own lines are always drawn.
   const rowStart = (row: number) => rowVirtualizer.measurementsCache[row]?.start ?? 0;
   const colStart = (col: number) => colVirtualizer.measurementsCache[col]?.start ?? 0;
+  // How big a block of cells is drawn, its hidden lines taking no room: a
+  // merged block, or the box of a widget over the cells.
+  const blockSize = useCallback(
+    (block: CellRange) => {
+      let width = colWidth(block.c1);
+      let height = rowHeight(block.r1);
+      for (let i = block.c1 + 1; i <= block.c2; i++) width += isColHidden(i) ? 0 : colWidth(i);
+      for (let i = block.r1 + 1; i <= block.r2; i++) height += isRowHidden(i) ? 0 : rowHeight(i);
+      return { width, height };
+    },
+    [colWidth, rowHeight, isColHidden, isRowHidden]
+  );
+  const boxOf = (block: CellRange) => ({
+    left: ROW_HEADER_WIDTH + colStart(block.c1),
+    top: COL_HEADER_HEIGHT + rowStart(block.r1),
+    ...blockSize(block),
+  });
   const offView = (where: "body" | "rows" | "cols"): CellRange[] => {
     const reaches = (lines: typeof visibleRows, from: number, to: number) =>
       lines.length > 0 && to >= lines[0].index && from <= lines[lines.length - 1].index;
@@ -957,12 +1007,9 @@ export const SpreadsheetFileEditor = ({
       // it covers.
       const block = grid.blockAt(r, c);
       if (block && (block.r1 !== r || block.c1 !== c)) return null;
-      let width = colWidth(c);
-      let height = rowHeight(r);
-      if (block) {
-        for (let i = block.c1 + 1; i <= block.c2; i++) width += isColHidden(i) ? 0 : colWidth(i);
-        for (let i = block.r1 + 1; i <= block.r2; i++) height += isRowHidden(i) ? 0 : rowHeight(i);
-      }
+      const { width, height } = block
+        ? blockSize(block)
+        : { width: colWidth(c), height: rowHeight(r) };
       const isActive = sel.focus.row === r && sel.focus.col === c;
       const isEditing =
         editing?.sheetId === activeSheetId && editing?.row === r && editing?.col === c;
@@ -1053,8 +1100,7 @@ export const SpreadsheetFileEditor = ({
       cellHandlers,
       marks,
       grid,
-      isColHidden,
-      isRowHidden,
+      blockSize,
     ]
   );
 
@@ -1069,6 +1115,29 @@ export const SpreadsheetFileEditor = ({
       typeof raw === "number" && resolveCellFormat(row, col, formatting)?.type === "date";
     return date ? formatCellValue(raw, { type: "date", pattern: "iso" }) : String(raw);
   }, [cells, sel.focus, formatting]);
+
+  // A widget asked for from the toolbar: placed beside the selection, its
+  // settings opening on what the selection holds.
+  const [insertingWidget, setInsertingWidget] = useState<{
+    beside: CellRange;
+    range: string;
+  } | null>(null);
+  const insertWidget = useCallback(() => {
+    if (!activeSheet) return;
+    const { r1, r2, c1, c2 } = selBox;
+    // Whole lines read as open ranges, which a lone column or row needs both
+    // ends of.
+    const cells =
+      sel.mode === "columns"
+        ? `${colIndexToLetter(c1)}:${colIndexToLetter(c2)}`
+        : sel.mode === "rows"
+          ? `${r1 + 1}:${r2 + 1}`
+          : selectionLabel;
+    setInsertingWidget({ beside: selBox, range: joinRange(activeSheet.name, cells) as string });
+  }, [activeSheet, selBox, sel.mode, selectionLabel]);
+  const insertedWidget = useCallback(() => setInsertingWidget(null), []);
+  // The grid's scrolling layer, which the widgets are drawn on.
+  const [widgetLayer, setWidgetLayer] = useState<HTMLDivElement | null>(null);
 
   // --- sheet tabs ---------------------------------------------------------
 
@@ -1261,6 +1330,7 @@ export const SpreadsheetFileEditor = ({
           canUndo={history.canUndo}
           canRedo={history.canRedo}
           onMerge={mergeSelection}
+          onInsertWidget={file ? insertWidget : undefined}
         />
       </div>
 
@@ -1330,6 +1400,7 @@ export const SpreadsheetFileEditor = ({
           className="relative min-h-0 flex-1 select-none overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:outline-primary"
         >
           <div
+            ref={setWidgetLayer}
             style={{
               width: ROW_HEADER_WIDTH + totalGridWidth,
               height: COL_HEADER_HEIGHT + totalGridHeight,
@@ -1504,6 +1575,26 @@ export const SpreadsheetFileEditor = ({
           </div>
         </div>
       </CellMenu>
+
+      {file && activeSheetId && (Object.keys(widgets).length > 0 || insertingWidget) && (
+        <Suspense fallback={null}>
+          <SpreadsheetWidgets
+            doc={docForData}
+            sheetId={activeSheetId}
+            file={file}
+            widgets={widgets}
+            count={widgetCount}
+            canEdit={!readOnly}
+            layer={widgetLayer}
+            boxOf={boxOf}
+            colWidth={colWidth}
+            rowHeight={rowHeight}
+            bounds={dimensions}
+            inserting={insertingWidget}
+            onInserted={insertedWidget}
+          />
+        </Suspense>
+      )}
 
       <SpreadsheetSheetTabs
         sheets={sheets}

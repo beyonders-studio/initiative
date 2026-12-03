@@ -27,10 +27,11 @@ class QueryRequest(SanitizedBaseModel):
     #: come back narrowed to it. Omitted means the whole guild the reader
     #: reaches.
     initiative_id: int | None = Field(default=None, gt=0)
-    #: The dashboard whose widget the statement is being written for. A
-    #: statement that reads a plug-in is run only for somebody who may change
-    #: this dashboard, and in its initiative, as the widget's preview is.
-    dashboard_id: int | None = Field(default=None, gt=0)
+    #: What the widget the statement is being written for sits on, as a
+    #: reference: ``dashboard:7``, ``file:12``. A statement that reads a
+    #: plug-in is run only for somebody who may change it, and in its
+    #: initiative, as the widget's preview is.
+    subject: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class QueryColumnDescription(SanitizedBaseModel):

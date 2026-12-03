@@ -11850,7 +11850,7 @@ export interface QueryRequest {
    */
   sql: string;
   initiative_id?: number | null;
-  dashboard_id?: number | null;
+  subject?: string | null;
 }
 
 /**
@@ -15400,8 +15400,12 @@ export type ListPluginToolRowsParams = {
 };
 
 export type ReadPluginDataParams = {
-  /** The dashboard the widget sits on. Previewing a widget takes write access to it. */
-  dashboard_id: number;
+  /**
+   * What the widget sits on, as a reference (`dashboard:7`, `file:12`). Previewing a widget takes write access to it.
+   * @minLength 1
+   * @maxLength 200
+   */
+  subject: string;
   /** The parameters on the form, as a JSON object. */
   params?: string | null;
 };

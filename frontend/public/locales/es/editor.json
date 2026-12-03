@@ -330,5 +330,8 @@
     "newParagraph": "Párrafo nuevo",
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"
+  },
+  "widgets": {
+    "insert": "Widget"
   }
 }

@@ -9,8 +9,10 @@ permission question here.
 
 A plug-in's rows are the one exception: no policy answers for them, because
 they are not the community's tables. A statement that calls a plug-in is a
-dashboard widget being written, so it runs as that widget's preview does: for
-somebody who may change the dashboard it names, in that dashboard's initiative.
+widget being written, so it runs as that widget's preview does: for somebody
+who may change what it sits on (a dashboard, a document, a spreadsheet), in
+that thing's initiative. A placed widget is read with everything else saved
+beside it (``/widget-data/{reference}``), from what was saved.
 
 A statement names datasets rather than a scope, so a caller that belongs to
 one initiative sends its id and the rows come back narrowed to it. That only
@@ -26,10 +28,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api import resource_access
 from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
 from app.core.messages import PluginDataMessages
-from app.core.tools import Tool
 from app.db.session import routed_context, routed_tools
 from app.schemas.field_catalog import FieldDescription
 from app.schemas.sql_query import (
@@ -44,11 +44,13 @@ from app.schemas.sql_query import (
     QueryShapeResponse,
     QuerySheetDescription,
 )
+from app.schemas.tenant.dashboard import DashboardDataResponse
 from app.services import fields as fields_registry
 from app.services import query as query_service
 from app.services.query import build as query_builder
 from app.services.query import plugins as query_plugins
 from app.services.query.resolve import PluginCall, SheetCall
+from app.services.tenant import widget_canvas
 
 router = APIRouter()
 
@@ -126,26 +128,21 @@ async def run_query(
 ) -> QueryResponse:
     """Read one statement and return its rows.
 
-    One that calls a plug-in takes write access to ``dashboard_id`` and reads
-    in its initiative, before any plug-in is called.
+    One that calls a plug-in takes write access to ``subject`` and reads in
+    its initiative, before any plug-in is called.
     """
     statement = query_service.resolve(payload.sql, tools=routed_tools(session))
     initiative_id = payload.initiative_id
     if any(isinstance(call, PluginCall) for call in statement.unread):
-        if payload.dashboard_id is None:
+        if payload.subject is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=PluginDataMessages.PERMISSION_REQUIRED,
             )
-        dashboard = await resource_access.load_authorized(
-            session,
-            Tool.dashboard,
-            payload.dashboard_id,
-            current_user,
-            guild_context,
-            access="write",
+        canvas = await widget_canvas.load_canvas(
+            session, payload.subject, current_user, guild_context, access="write"
         )
-        initiative_id = dashboard.initiative_id
+        initiative_id = canvas.initiative_id
     result = await query_service.execute(
         await query_plugins.with_rows(session, statement, initiative_id=initiative_id),
         context=routed_context(session),
@@ -156,6 +153,30 @@ async def run_query(
         rows=[list(row) for row in result.rows],
         truncated=result.truncated,
         relations=list(result.relations),
+    )
+
+
+@router.get("/widget-data/{reference}", response_model=DashboardDataResponse)
+async def load_widget_data(
+    reference: str,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
+) -> DashboardDataResponse:
+    """Answer every widget saved on one thing at once: a dashboard, or the
+    document, wiki page, post or spreadsheet ``reference`` names
+    (``file:12``).
+
+    Answered as a dashboard's canvas is, from what the thing saves: never
+    from anything the request says. An item's widgets read as the reader, in
+    its initiative.
+    """
+    canvas = await widget_canvas.load_canvas(
+        session, reference, current_user, guild_context
+    )
+    return DashboardDataResponse(
+        initiative_id=canvas.initiative_id,
+        widgets=await widget_canvas.canvas_widget_data(session, canvas),
     )
 
 

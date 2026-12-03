@@ -167,6 +167,11 @@
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
+    "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Insérer un widget"
+    },
     "formula": {
       "menu": "Fonctions",
       "menuLabel": "Insérer une fonction",

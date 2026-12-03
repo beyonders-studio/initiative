@@ -9,12 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
+- **Dashboard widgets in documents and spreadsheets.** Type `/widget` in a document, wiki page or post, or pick **Widget** in a spreadsheet's toolbar, to add any dashboard widget with the same picker and settings. Each reader sees their own data. In a spreadsheet the widget sits over cells, which can't be typed into while it's there.
 - **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.
 
 ### Changed
 
 - **The document toolbar looks like a word processor's.** Flat icon buttons, with lists and indenting as buttons of their own, **Insert** as a **+**, and text color and highlight showing their color in a bar under the icon. When the editor is narrow, **More formatting** opens the same buttons as a second row, color pickers included, rather than a list of names. Font size is a list you can also type any size into, in spreadsheets too, and the font menus say which font **Default** is.
 - **The document toolbar works from the keyboard.** Alt+F10 (Option+F10 on a Mac) moves from the text to the toolbar, the arrow keys move along it, Tab leaves it and Esc goes back to the text.
+- **A picture sent with feedback shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
 - **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
 - **Pop out a Home widget without customizing.** In the desktop app, hover a widget and pick **Pop out** in its title bar. Popped-out widgets show on the taskbar as Initiative windows, so you can switch to one from there.
 
@@ -22,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Highlighted text in a shared document is saved and shows for everyone,** and a highlight can be undone. Before, it only showed on the screen of whoever added it.
 - **Text style, Insert and a code block's language take Enter,** so they can be picked from the keyboard. Picking from any list with Enter no longer also adds a line break to the text.
+- **A backup keeps each initiative's pins.** Restoring it pins the same wikis, calendars, dashboards, files and forms, not only projects.
 - **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
 - **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
 - **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.

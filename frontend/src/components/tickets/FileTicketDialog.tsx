@@ -33,7 +33,7 @@ import {
   SecurityTopic as Topic,
 } from "@/api/generated/initiativeAPI.schemas";
 import { ContactDialog } from "@/components/tickets/ContactDialog";
-import { TicketComposer } from "@/components/tickets/TicketComposer";
+import { TicketComposer, usePictureAside } from "@/components/tickets/TicketComposer";
 import {
   SUBJECT_MAX,
   type TicketCreate,
@@ -177,6 +177,7 @@ export const FileTicketDialog = ({
   // An illegal or "something else" report has to say what is wrong.
   const detailRequired = illegal || reason === Reason.other;
   const childSafety = illegal && basis === Basis.child_safety;
+  const aside = usePictureAside();
 
   useEffect(() => {
     if (sent) thanks.current?.focus();
@@ -255,7 +256,7 @@ export const FileTicketDialog = ({
   return (
     // Open until the send settles, so what is being sent is not sent twice.
     <Dialog
-      open={open}
+      open={open && !aside}
       onOpenChange={(next) => {
         if (!pending) onOpenChange(next);
       }}

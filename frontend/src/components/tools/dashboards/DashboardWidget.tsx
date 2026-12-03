@@ -1,8 +1,9 @@
 /**
  * One placed widget: its data, its chrome, and its authoring affordances.
  *
- * Sits between the canvas (which owns position) and `WidgetTile` (which owns
- * running the widget and drawing its scene). Everything visible here is plug-in
+ * Sits between what holds it (a dashboard's canvas, a document, a
+ * spreadsheet's grid), which owns position, and `WidgetTile`, which owns
+ * running the widget and drawing its scene. Everything visible here is plug-in
  * code — the drag handle, the menu, the unbound state — because a widget draws
  * only inside its box and must never be able to render something that looks
  * like the frame around it.
@@ -25,7 +26,7 @@ import { useWidgetCatalog } from "@/hooks/useDashboards";
 import { usePluginWidgetCatalog } from "@/hooks/usePluginData";
 import { useWidgetData, type WidgetBinding } from "@/hooks/useWidgetData";
 import { useWidgetMeta } from "@/hooks/useWidgetMeta";
-import { type DefinitionWidget, isPluginWidgetType, unboundSlots } from "@/lib/widgets/definition";
+import { isPluginWidgetType, type PlacedWidget, unboundSlots } from "@/lib/widgets/definition";
 import { SAMPLE_NOW, sampleFor } from "@/lib/widgets/sampleData";
 import { canDraw, resolveMapping } from "@/lib/widgets/shape";
 import { shapeFor } from "@/lib/widgets/shapes";
@@ -42,15 +43,21 @@ import { WidgetProvenance } from "./WidgetProvenance";
 import { WidgetTile } from "./WidgetTile";
 
 export interface DashboardWidgetProps {
-  widget: DefinitionWidget;
+  widget: PlacedWidget;
   binding: WidgetBinding;
-  /** The dashboard's own initiative — the only one its widgets read from. */
+  /** The initiative of what it sits on — the only one it reads from. */
   initiativeId: number | null | undefined;
-  /** The dashboard row itself. Only the `plugin` source needs it: its data is
-   *  community-level, so the proxy is told which initiative-scoped surface is
-   *  asking and decides against that row's gates. */
-  dashboardId?: number;
+  /** What it sits on, as a reference (`dashboard:7`, `file:12`): its saved
+   *  widgets are read by naming it. */
+  subject?: string;
+  /** Whether its widget id names what `subject` saved. An editor of a
+   *  document or a spreadsheet reads what they are writing instead, which its
+   *  room saves only every so often. */
+  saved?: boolean;
   canEdit: boolean;
+  /** Whether its header moves it: on a canvas or a spreadsheet's grid, not in
+   *  a document's flow of words. */
+  movable?: boolean;
   /** Draw the sample library instead of resolving the binding — nothing is
    *  fetched at all. This is the marketplace preview's mode: a listing that
    *  isn't installed shows what it *looks like*, never anyone's data, so it
@@ -64,8 +71,10 @@ export function DashboardWidget({
   widget,
   binding,
   initiativeId,
-  dashboardId,
+  subject,
+  saved = true,
   canEdit,
+  movable = canEdit,
   sampleData,
   onConfigure,
   onRemove,
@@ -98,8 +107,8 @@ export function DashboardWidget({
   const live = useWidgetData(
     binding,
     sampleData ? undefined : initiativeId,
-    sampleData ? undefined : dashboardId,
-    widget.id
+    sampleData ? undefined : subject,
+    saved ? widget.id : undefined
   );
 
   const [view, setView] = useState<"scene" | "table">("scene");
@@ -147,13 +156,13 @@ export function DashboardWidget({
       <header
         className={cn(
           "flex shrink-0 items-start gap-1 border-b px-2 py-1.5",
-          canEdit && "cursor-grab active:cursor-grabbing"
+          movable && "cursor-grab active:cursor-grabbing"
         )}
         // The whole header is the drag handle, so a widget's own content never
-        // becomes one — RGL is told to grab only on this attribute.
-        {...(canEdit ? { "data-canvas-handle": "" } : {})}
+        // becomes one — what moves it grabs only on this attribute.
+        {...(movable ? { "data-canvas-handle": "" } : {})}
       >
-        {canEdit && (
+        {movable && (
           <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
         )}
         <div className="min-w-0 flex-1">

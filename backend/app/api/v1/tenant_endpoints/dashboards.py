@@ -13,16 +13,13 @@ Sharing a dashboard therefore shares the *view*, never the underlying data:
 a viewer who cannot read a bound counter simply sees an empty widget.
 """
 
-import asyncio
 import logging
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlmodel import select
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access
 from app.api.deps import (
@@ -36,18 +33,17 @@ from app.core.audit_events import AuditEventType
 from app.core.messages import (
     DashboardMessages,
     MarketplaceMessages,
-    PluginDataMessages,
 )
+from app.core.references import format_ref
 from app.core.tool_set import ToolSet
 from app.core.tools import Tool
-from app.db.session import routed_context, routed_guild_id, routed_tools
+from app.db.session import routed_guild_id
 from app.models.platform.marketplace import (
     MarketplaceListingVersion,
 )
 from app.models.platform.user import User
 from app.models.tenant.dashboard import Dashboard, DashboardViewMode
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.schemas.sql_query import QueryColumnDescription, QueryResponse
 from app.schemas.tenant.dashboard import (
     DashboardCreate,
     DashboardDataResponse,
@@ -55,27 +51,22 @@ from app.schemas.tenant.dashboard import (
     DashboardRead,
     DashboardUpdate,
     DashboardViewModeRequest,
-    DashboardWidgetData,
     WidgetCatalog,
     build_widget_catalog,
 )
-from app.schemas.tenant.plugin_data import PluginDataResponse
 from app.schemas.tenant.tool import serialize_tool
 from app.services import audit as audit_service
-from app.services import query as query_service
-from app.services.marketplace import plugin_data
 from app.services.marketplace.installs import (
     count_install,
     resolve_listing_install,
 )
-from app.services.query import plugins as query_plugins
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import dashboards as dashboards_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
-from app.services.tenant import view_as
+from app.services.tenant import view_as, widget_canvas
 from app.services.tenant.dashboard_definition import (
     normalize_dashboard_config,
     normalize_dashboard_definition,
@@ -401,69 +392,6 @@ def _check_view_mode_allows(dashboard: Dashboard, guild_context: GuildContext) -
         )
 
 
-def _stored_binding(
-    definition: dict[str, Any] | None,
-    config: dict[str, Any] | None,
-    widget_id: str,
-) -> dict[str, Any] | None:
-    """One widget's binding as the canvas resolves it.
-
-    The instance config layers over the definition exactly as it does when the
-    dashboard is drawn, so a slot a listing left open and the guild filled in
-    counts the same as one the definition named outright.
-    """
-    widgets = (definition or {}).get("widgets")
-    if not isinstance(widgets, list):
-        return None
-    overrides = (config or {}).get("widgets") or {}
-    for widget in widgets:
-        if not isinstance(widget, dict) or str(widget.get("id")) != widget_id:
-            continue
-        binding = widget.get("binding")
-        if not isinstance(binding, dict):
-            return None
-        override = overrides.get(widget_id)
-        return {**binding, **(override if isinstance(override, dict) else {})}
-    return None
-
-
-def _widget_ids(definition: dict[str, Any] | None) -> list[str]:
-    """Every widget placed on a canvas, in the order the definition lists them."""
-    widgets = (definition or {}).get("widgets")
-    if not isinstance(widgets, list):
-        return []
-    return [
-        str(widget["id"])
-        for widget in widgets
-        if isinstance(widget, dict) and widget.get("id") is not None
-    ]
-
-
-def _query_response(result: query_service.QueryResult) -> QueryResponse:
-    return QueryResponse(
-        columns=[
-            QueryColumnDescription(
-                name=column.name,
-                type=column.type,
-                grain=column.grain,
-                date_only=column.date_only,
-            )
-            for column in result.columns
-        ],
-        rows=[list(row) for row in result.rows],
-        truncated=result.truncated,
-        relations=list(result.relations),
-    )
-
-
-def _answered_as(session: Any, dashboard: Dashboard) -> Any:
-    """Who this canvas's statements run as: the initiative's full read access
-    when the dashboard runs as its initiative, otherwise the viewer's own.
-    Asked only after the dashboard's own gates have admitted the reader."""
-    routed = routed_context(session)
-    return view_as.initiative_context(dashboard, routed) or routed
-
-
 @router.get("/{dashboard_id}/data", response_model=DashboardDataResponse)
 async def load_dashboard_data(
     dashboard_id: int,
@@ -479,118 +407,13 @@ async def load_dashboard_data(
     entry; the rest still answer. What runs is each widget's own stored
     statement, never one the request supplies.
     """
-    dashboard = await resource_access.load_authorized(
-        session, Tool.dashboard, dashboard_id, current_user, guild_context
+    canvas = await widget_canvas.load_canvas(
+        session, format_ref(Tool.dashboard, dashboard_id), current_user, guild_context
     )
-    widgets = await canvas_widget_data(session, dashboard, guild_context.guild_id)
-    return DashboardDataResponse(initiative_id=dashboard.initiative_id, widgets=widgets)
-
-
-async def canvas_widget_data(
-    session: AsyncSession, dashboard: Dashboard, guild_id: int
-) -> dict[str, DashboardWidgetData]:
-    """Every widget on a dashboard the reader may already read that reads
-    data, answered together: the canvas route's work.
-
-    A statement and a plug-in widget each read with what the widget stores,
-    as the dashboard's view mode says: a dashboard that runs as its initiative
-    calls a plug-in as the installation.
-
-    Raises :class:`query_service.QueryError` when the canvas as a whole is
-    refused; a single widget's refusal is its own entry."""
-    context = _answered_as(session, dashboard)
-    as_installation = view_as.runs_as_initiative(dashboard)
-
-    # Everything each widget needs from the session is read first, one widget
-    # after another; then every plug-in is called together.
-    widgets: dict[str, DashboardWidgetData] = {}
-    sources: dict[str, tuple[str, query_service.ResolvedQuery]] = {}
-    calls: dict[str, Callable[[], Awaitable[plugin_data.PluginDataResult]]] = {}
-    installs: dict[str, GuildPlugin] | None = None
-    for widget_id in _widget_ids(dashboard.definition):
-        binding = _stored_binding(dashboard.definition, dashboard.config, widget_id)
-        source = (binding or {}).get("source")
-        sql = (binding or {}).get("sql")
-        try:
-            if source == "query" and isinstance(sql, str) and sql.strip():
-                sources[widget_id] = (
-                    sql,
-                    query_service.resolve(sql, tools=routed_tools(session)),
-                )
-            elif source == "plugin" and binding is not None:
-                if installs is None:
-                    installs = {
-                        install.listing_uid: install
-                        for install in (
-                            await session.exec(
-                                select(GuildPlugin).where(GuildPlugin.enabled.is_(True))
-                            )
-                        ).all()
-                    }
-                install = installs.get(str(binding.get("plugin_uid")))
-                if install is None:
-                    raise plugin_data.PluginDataError(
-                        PluginDataMessages.ENDPOINT_NOT_FOUND, 404
-                    )
-                calls[widget_id] = await plugin_data.prepare_for_session(
-                    session,
-                    plugin=install,
-                    endpoint_id=str(binding.get("endpoint_id")),
-                    params=binding.get("params") or {},
-                    initiative_id=dashboard.initiative_id,
-                    as_installation=as_installation,
-                )
-        except (query_service.QueryError, plugin_data.PluginDataError) as refused:
-            widgets[widget_id] = DashboardWidgetData(error=refused.code)
-    prepared = await query_plugins.prepare(
-        session,
-        [call for _, statement in sources.values() for call in statement.unread],
-        initiative_id=dashboard.initiative_id,
-        as_installation=as_installation,
+    return DashboardDataResponse(
+        initiative_id=canvas.initiative_id,
+        widgets=await widget_canvas.canvas_widget_data(session, canvas),
     )
-
-    read_rows, *answers = await asyncio.gather(
-        query_plugins.answered(prepared),
-        *(call() for call in calls.values()),
-        return_exceptions=True,
-    )
-    if isinstance(read_rows, BaseException):
-        raise read_rows
-    for widget_id, answer in zip(calls, answers):
-        if isinstance(answer, plugin_data.PluginDataError):
-            widgets[widget_id] = DashboardWidgetData(error=answer.code)
-        elif isinstance(answer, BaseException):
-            raise answer
-        else:
-            widgets[widget_id] = DashboardWidgetData(
-                plugin=PluginDataResponse(
-                    rows=answer.rows,
-                    values=answer.values,
-                    fetched_at=answer.fetched_at,
-                    cached=answer.cached,
-                )
-            )
-    statements: dict[str, query_service.ResolvedQuery] = {}
-    for widget_id, (sql, statement) in sources.items():
-        try:
-            statements[widget_id] = query_plugins.resolved_with(
-                sql, statement, read_rows
-            )
-        except query_service.QueryError as refused:
-            widgets[widget_id] = DashboardWidgetData(error=refused.code)
-
-    outcomes = await query_service.execute_canvas(
-        statements,
-        context=context,
-        initiative_id=dashboard.initiative_id,
-    )
-    for widget_id, outcome in outcomes.items():
-        widgets[widget_id] = (
-            DashboardWidgetData(error=outcome.code)
-            if isinstance(outcome, query_service.QueryError)
-            else DashboardWidgetData(result=_query_response(outcome))
-        )
-    return widgets
 
 
 @router.put("/{dashboard_id}/view-mode", response_model=DashboardRead)

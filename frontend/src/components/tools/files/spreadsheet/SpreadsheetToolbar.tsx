@@ -1,5 +1,6 @@
 import {
   AlignLeft,
+  BarChart3,
   Bold,
   Eraser,
   Hash,
@@ -89,6 +90,9 @@ interface SpreadsheetToolbarProps {
   /** Merge the selected cells into one, or (``false``) unmerge the blocks in
    *  the selection. */
   onMerge: (merge: boolean) => void;
+  /** Place a dashboard widget beside the selection; absent where none can be
+   *  placed. */
+  onInsertWidget?: () => void;
 }
 
 const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
@@ -114,6 +118,7 @@ export const SpreadsheetToolbar = ({
   canUndo,
   canRedo,
   onMerge,
+  onInsertWidget,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
   const brand = useBrand();
@@ -626,6 +631,28 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
+  const widgetItems: OverflowToolbarItem[] =
+    onInsertWidget && !readOnly
+      ? [
+          {
+            id: "widget",
+            node: (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={onInsertWidget}
+                className="h-8 gap-1.5"
+                aria-label={t("files:spreadsheet.widget.insertLabel")}
+              >
+                <BarChart3 className="h-4 w-4" />
+                <span>{t("files:spreadsheet.widget.insert")}</span>
+              </Button>
+            ),
+          },
+        ]
+      : [];
+
   // A group of related controls as one entry of the row.
   const group = (
     id: string,
@@ -647,6 +674,7 @@ export const SpreadsheetToolbar = ({
   // is the first.
   const groups: OverflowToolbarItem[] = [
     { id: "formula", node: functionMenu },
+    ...widgetItems,
     {
       ...group(
         "font",

@@ -160,8 +160,10 @@ async def redeem(
                 people_map=seated,
                 join=[visitor_id] if role is not CommunityRole.superadmin else None,
                 # A copy is a fresh community filled from the pitch, so it
-                # takes the pitch's community settings and pictures too.
+                # takes the pitch's community settings, pictures and plug-ins
+                # too.
                 restore_community=True,
+                install_plugins=[plugin.listing_uid for plugin in plan.plugins],
             )
             await guild_session.flush()
             job_id = cast(int, job.id)

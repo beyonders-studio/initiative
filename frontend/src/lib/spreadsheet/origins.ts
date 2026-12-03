@@ -27,6 +27,7 @@ export const SPREADSHEET_ORIGINS = {
   FMT_BATCH: "spreadsheet-fmt-batch",
   SORT: "spreadsheet-sort",
   STRUCTURE: "spreadsheet-structure",
+  WIDGET: "spreadsheet-widget",
   SHEET_ADD: "spreadsheet-sheet-add",
   SHEET_RENAME: "spreadsheet-sheet-rename",
   SHEET_DELETE: "spreadsheet-sheet-delete",
