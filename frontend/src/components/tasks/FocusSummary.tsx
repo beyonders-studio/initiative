@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Crosshair, Pin, PinOff, Settings2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TaskListRead, TaskStatusCategory } from "@/api/generated/initiativeAPI.schemas";
@@ -38,6 +39,8 @@ export type FocusSummaryProps = {
    *  the tile. The tile is what the reader sizes there, so there is nothing to
    *  fold; stacked on a narrow screen, it folds as usual. */
   fill?: boolean;
+  /** Controls after its settings in the title row (Home's pop-out). */
+  actions?: ReactNode;
 };
 
 const taskHref = (task: TaskListRead, activeCommunityId: number | null) => {
@@ -192,6 +195,7 @@ export const FocusSummary = ({
   isUpdatingTask,
   columnLimits = NO_TASK_COLUMN_LIMITS,
   fill = false,
+  actions,
 }: FocusSummaryProps) => {
   const { t } = useTranslation(["tasks", "common"]);
   const { pinned, upcoming, completedToday, truncated, doneCount, totalCount, prefs } = focus;
@@ -251,7 +255,10 @@ export const FocusSummary = ({
                 </Badge>
               ) : null}
             </div>
-            <FocusSettings focus={focus} />
+            <div className="flex shrink-0 items-center gap-1">
+              <FocusSettings focus={focus} />
+              {actions}
+            </div>
           </CardHeader>
 
           <CollapsibleContent className={cn(fill && "min-h-0 flex-1 overflow-auto")}>

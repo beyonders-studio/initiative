@@ -451,17 +451,19 @@ describe("a vendor page", () => {
 });
 
 describe("a Home widget popped out", () => {
-  it("opens small and frameless, stays on top when pinned, and closes rather than hiding", async () => {
+  it("opens frameless on the taskbar, stays on top when pinned, and closes rather than hiding", async () => {
     onPlatform("win32");
     const { desktop, window } = started();
     await desktop.setTray({ open: "Open", quit: "Quit" });
     expect(await desktop.allowPopOuts()).toEqual({ pin: true });
 
     const name = "home-widget:main:comingUp-1";
-    expect(window.openHandler?.({ url: "about:blank", frameName: name })).toMatchObject({
+    const opened = window.openHandler?.({ url: "about:blank", frameName: name });
+    expect(opened).toMatchObject({
       action: "allow",
-      overrideBrowserWindowOptions: { frame: false, skipTaskbar: true },
+      overrideBrowserWindowOptions: { frame: false },
     });
+    expect(opened?.overrideBrowserWindowOptions).not.toHaveProperty("skipTaskbar");
     // Every other window the page asks for is a web page, opened in the browser.
     expect(window.openHandler?.({ url: "https://example.test/", frameName: "" })).toEqual({
       action: "deny",
