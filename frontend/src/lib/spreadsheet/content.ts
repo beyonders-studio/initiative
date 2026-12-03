@@ -12,7 +12,9 @@
  * workbook, each sheet carrying its ``id``, ``name``, ``dimensions``,
  * ``cells`` and its formatting (``columns`` / ``rows`` / ``cellStyles`` /
  * ``frozen`` / ``merges``), plus ``cached``: what another app last computed
- * for a formula, shown where our evaluator lacks the function.
+ * for a formula, shown where our evaluator lacks the function. A sheet with
+ * dashboard widgets over its cells carries them as ``widgets``, by id; one
+ * without has none.
  *
  * Everything here is by position (``"r:c"``) with A1 formulas. The live
  * document keys rows and columns by id instead (``workbookDoc.ts``); this is
@@ -37,6 +39,7 @@ import {
   type SpreadsheetFormatting,
   sanitizeFormatting,
 } from "@/lib/spreadsheet/styles";
+import { MAX_WIDGETS, type PlacedWidget } from "@/lib/widgets/definition";
 
 export const SPREADSHEET_SCHEMA_VERSION = 3;
 
@@ -56,7 +59,17 @@ export interface SpreadsheetSheetContent {
   frozen: { rows: number; cols: number };
   /** Merged blocks, by their top-left cell. */
   merges: Record<string, CellSpan>;
+  /** Dashboard widgets over the cells, by id. */
+  widgets?: Record<string, SheetWidget>;
   cached: Record<string, CellValue>;
+}
+
+/** A dashboard widget drawn over ``rows`` x ``cols`` cells from ``cell``. */
+export interface SheetWidget {
+  cell: string;
+  rows: number;
+  cols: number;
+  widget: Omit<PlacedWidget, "id">;
 }
 
 /** How many rows and columns a merged block covers. */
@@ -139,6 +152,36 @@ export const separateMerges = (blocks: CellRange[]): Record<string, CellSpan> =>
   return out;
 };
 
+/** A widget's id, unique across the workbook, as the backend allows. */
+const WIDGET_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The cells a widget covers. */
+export const widgetRange = ({ cell, rows, cols }: SheetWidget): CellRange => {
+  const [r1, c1] = parseKey(cell) as [number, number];
+  return { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 };
+};
+
+/** A sheet's widgets inside the grid, with ``taken`` holding the ids the
+ *  workbook's sheets before it kept: an id is kept once, and no more than
+ *  {@link MAX_WIDGETS} in all. The widget itself is the backend's to check
+ *  closely, so only its shape is checked here. */
+export const sanitizeWidgets = (raw: unknown, taken: Set<string>): Record<string, SheetWidget> => {
+  const out: Record<string, SheetWidget> = {};
+  if (!isRecord(raw)) return out;
+  for (const [id, entry] of Object.entries(raw)) {
+    if (taken.size >= MAX_WIDGETS) break;
+    if (!WIDGET_ID_RE.test(id) || taken.has(id) || !isRecord(entry)) continue;
+    const at = typeof entry.cell === "string" ? parseKey(entry.cell) : null;
+    const { rows, cols, widget } = entry as { rows: number; cols: number; widget: unknown };
+    if (!at || !Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) continue;
+    if (at[0] + rows > MAX_ROWS || at[1] + cols > MAX_COLS) continue;
+    if (!isRecord(widget) || typeof widget.type !== "string" || !isRecord(widget.binding)) continue;
+    taken.add(id);
+    out[id] = { cell: `${at[0]}:${at[1]}`, rows, cols, widget: widget as SheetWidget["widget"] };
+  }
+  return out;
+};
+
 const boundsOf = (cells: Record<string, CellValue>): { rows: number; cols: number } => {
   let rows = 0;
   let cols = 0;
@@ -154,13 +197,15 @@ const boundsOf = (cells: Record<string, CellValue>): { rows: number; cols: numbe
 const parseSheet = (
   raw: unknown,
   fallbackId: SheetId,
-  fallbackName: string
+  fallbackName: string,
+  widgetIds: Set<string>
 ): SpreadsheetSheetContent => {
   const src = isRecord(raw) ? raw : {};
   const cells = sanitizeCells(src.cells);
   const bounds = boundsOf(cells);
   const dims = isRecord(src.dimensions) ? src.dimensions : {};
   const formatting: SpreadsheetFormatting = sanitizeFormatting(src);
+  const widgets = sanitizeWidgets(src.widgets, widgetIds);
   return {
     id: typeof src.id === "string" && src.id ? src.id : fallbackId,
     name: sanitizeSheetName(typeof src.name === "string" ? src.name : "") || fallbackName,
@@ -175,6 +220,7 @@ const parseSheet = (
     cellStyles: formatting.cellStyles,
     frozen: formatting.frozen,
     merges: sanitizeMerges(src.merges),
+    ...(Object.keys(widgets).length > 0 ? { widgets } : {}),
     // Only a formula has a value someone else computed.
     cached: Object.fromEntries(
       Object.entries(sanitizeCells(src.cached)).filter(([key]) => isFormula(cells[key]))
@@ -200,11 +246,13 @@ export const parseSpreadsheetContent = (raw: unknown): SpreadsheetContent => {
 
   const seenIds = new Set<SheetId>();
   const names: string[] = [];
+  const widgetIds = new Set<string>();
   const sheets = entries.map((entry, index) => {
     const sheet = parseSheet(
       entry,
       index === 0 ? DEFAULT_SHEET_ID : newSheetId(),
-      `Sheet${index + 1}`
+      `Sheet${index + 1}`,
+      widgetIds
     );
     if (seenIds.has(sheet.id)) sheet.id = newSheetId();
     seenIds.add(sheet.id);

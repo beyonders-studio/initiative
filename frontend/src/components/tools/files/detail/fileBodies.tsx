@@ -292,6 +292,7 @@ const SpreadsheetBody = ({
         onImportFile={canEdit ? importSheets : undefined}
         onCellHistory={canEdit ? setCell : undefined}
         marks={marks}
+        file={{ id: file.id, initiativeId: file.initiative_id }}
         className={cn("max-h-[70vh]", className)}
       />
       {canEdit ? (

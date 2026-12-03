@@ -24,7 +24,11 @@ const VIEWS_ONLY = [
 // The views that load the widget runtime lazily, which the server's editor
 // never draws.
 const LAZY_VIEWS = new RegExp(
-  `^@/components/(${["editor/nodes/widget-block", "editor/plugins/widget-insert"].join("|")})$`
+  `^@/components/(${[
+    "editor/nodes/widget-block",
+    "editor/plugins/widget-insert",
+    "tools/files/spreadsheet/SpreadsheetWidgets",
+  ].join("|")})$`
 );
 const VERSION = readFileSync(join(ROOT, "../VERSION"), "utf8").trim();
 const CLOUD_ORIGIN = readFileSync(join(ROOT, "../CLOUD_ORIGIN"), "utf8").trim();

@@ -5,6 +5,7 @@ import type * as Y from "yjs";
 import { toast } from "@/lib/mascotToast";
 import type { LineAxis } from "@/lib/spreadsheet/axis";
 import type { SheetGrid } from "@/lib/spreadsheet/bounds";
+import { type SheetWidget, widgetRange } from "@/lib/spreadsheet/content";
 import type { CellValue } from "@/lib/spreadsheet/coords";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetMeta } from "@/lib/spreadsheet/sheets";
@@ -13,6 +14,7 @@ import {
   deleteLines as deleteDocLines,
   insertLines as insertDocLines,
   reorderLines,
+  writeWidget,
 } from "@/lib/spreadsheet/workbookDoc";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -30,6 +32,8 @@ interface UseSpreadsheetStructureArgs {
   activeSheet: SheetMeta | undefined;
   cells: ReadonlyMap<string, CellValue>;
   formatting: SpreadsheetFormattingStore;
+  /** The sheet's widgets, by id. */
+  widgets: Record<string, SheetWidget>;
   grid: SheetGrid;
   setSel: Dispatch<SetStateAction<SpreadsheetSelection>>;
   /** Called before a sort: a pending copy's block would be scattered by it. */
@@ -48,6 +52,7 @@ export const useSpreadsheetStructure = ({
   activeSheet,
   cells,
   formatting,
+  widgets,
   grid,
   setSel,
   dropClip,
@@ -77,9 +82,17 @@ export const useSpreadsheetStructure = ({
         direction,
         startRow: formatting.frozen.rows,
       });
-      if (order) reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
+      if (!order) return;
+      doc.transact(() => {
+        reorderLines(doc, sheetId, "row", order, SPREADSHEET_ORIGINS.SORT);
+        // A widget sits over the cells rather than in a row, so it stays where
+        // it was.
+        for (const [id, widget] of Object.entries(widgets)) {
+          writeWidget(doc, sheetId, id, { range: widgetRange(widget) }, SPREADSHEET_ORIGINS.SORT);
+        }
+      }, SPREADSHEET_ORIGINS.SORT);
     },
-    [readOnly, sheetId, cells, formatting, doc, dropClip, t]
+    [readOnly, sheetId, cells, formatting, widgets, doc, dropClip, t]
   );
 
   // Insert ``count`` lines before (left/above, at the band start) or after

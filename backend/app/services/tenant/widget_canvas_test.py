@@ -1,4 +1,4 @@
-"""Widgets saved on a document: ``GET /widget-data/{ref}``.
+"""Widgets saved on a document or a spreadsheet: ``GET /widget-data/{ref}``.
 
 Read from what the item saves and nothing the request says, as each reader,
 narrowed to the item's initiative.
@@ -6,6 +6,7 @@ narrowed to the item's initiative.
 
 from __future__ import annotations
 
+from app.core.file_types import FileType
 from app.core.messages import DashboardMessages
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.resource_grant import ResourceAccessLevel
@@ -82,3 +83,95 @@ async def test_a_documents_widgets_read_as_each_reader_in_its_initiative(
     assert mine.json()["widgets"]["b"]["error"] == DashboardMessages.WIDGET_TYPE_UNKNOWN
     assert theirs.json()["widgets"]["a"]["result"]["rows"] == [[2]]
     assert refused.status_code in (403, 404)
+
+
+async def test_a_spreadsheets_widgets_are_read_from_its_sheets(
+    client, session, acting_user
+):
+    author = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    project = await create_project(session, author.initiative, author.user)
+    await create_task(session, project, title="Only")
+    workbook = await create_file(
+        session,
+        author.initiative,
+        author.user,
+        file_type=FileType.sheet,
+        content={
+            "schema_version": 3,
+            "kind": "spreadsheet",
+            "sheets": [
+                {
+                    "id": "s1",
+                    "name": "Sheet1",
+                    "cells": {},
+                    "widgets": {
+                        "tally": {
+                            "cell": "0:2",
+                            "rows": 6,
+                            "cols": 4,
+                            "widget": {
+                                "type": "stat",
+                                "binding": {"source": "query", "sql": COUNT_TASKS},
+                            },
+                        }
+                    },
+                }
+            ],
+        },
+    )
+
+    response = await _widget_data(client, author, f"file:{workbook.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["widgets"]["tally"]["result"]["rows"] == [[1]]
+
+
+async def test_a_copied_workbooks_widget_reads_the_copy(client, session, acting_user):
+    author = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    workbook = await create_file(
+        session, author.initiative, author.user, file_type=FileType.sheet
+    )
+
+    def reads(file_id: int) -> str:
+        return f"SELECT count(*) AS n FROM sheet({file_id}, 'A1:B4') AS s"
+
+    workbook.content = {
+        "schema_version": 3,
+        "kind": "spreadsheet",
+        "sheets": [
+            {
+                "id": "s1",
+                "name": "Sheet1",
+                "cells": {"0:0": "Region"},
+                "widgets": {
+                    "tally": {
+                        "cell": "0:3",
+                        "rows": 4,
+                        "cols": 4,
+                        "widget": {
+                            "type": "stat",
+                            "binding": {
+                                "source": "query",
+                                "sql": reads(workbook.id),
+                                "spec": {"sheet": {"file": workbook.id}},
+                            },
+                        },
+                    }
+                },
+            }
+        ],
+    }
+    session.add(workbook)
+    await session.commit()
+
+    response = await client.post(
+        author.g(f"/files/{workbook.id}/duplicate"),
+        headers=author.headers,
+        json={"name": "Copy"},
+    )
+
+    assert response.status_code == 201, response.text
+    copy = response.json()
+    binding = copy["content"]["sheets"][0]["widgets"]["tally"]["widget"]["binding"]
+    assert binding["sql"] == reads(copy["id"])
+    assert binding["spec"]["sheet"]["file"] == copy["id"]
