@@ -28,6 +28,7 @@ import {
   FeedbackForm,
   feedbackTicket,
 } from "@/components/tickets/FeedbackForm";
+import { usePictureAside } from "@/components/tickets/TicketComposer";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useServer } from "@/hooks/useServer";
@@ -103,6 +104,7 @@ const FeedbackDialog = () => {
   const [sent, setSent] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const thanks = useRef<HTMLHeadingElement>(null);
+  const aside = usePictureAside();
 
   useEffect(() => {
     draft = { owner, form };
@@ -131,7 +133,7 @@ const FeedbackDialog = () => {
   return (
     // Open until the send settles, so what is being sent is not sent twice.
     <Dialog
-      open
+      open={!aside}
       onOpenChange={(open) => {
         if (!pending) setDialogOpen(open);
       }}
@@ -151,7 +153,8 @@ const FeedbackDialog = () => {
           onDiscard={() => setForm(EMPTY_DRAFT)}
           context={context}
           evidence={feedback.evidence}
-          pagePicture={{ hidePeople: true }}
+          // It leaves this server for the team: only the app's own words show to start with.
+          pagePicture={{ hidePeople: true, hideContent: true }}
           help={{ communityId }}
           pending={pending}
           sent={sent}
