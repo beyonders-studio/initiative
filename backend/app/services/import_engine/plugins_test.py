@@ -607,7 +607,7 @@ async def test_our_container_hands_its_own_data_over_and_takes_it_back(
     from app.services.marketplace import plugin_refs
     from app.services.marketplace.registration_lookup import invalidate_registrations
     from app.services.storage import get_guild_storage
-    from app.services.tenant import plugin_connection_flows
+    from app.services.tenant import plugin_connection_flows, plugin_parts
     from app.services.tenant import plugin_parts_test as parts_test
 
     parts_test.sign_and_resolve(monkeypatch)
@@ -688,7 +688,7 @@ async def test_our_container_hands_its_own_data_over_and_takes_it_back(
 
     other = await acting_user(guild_role=CommunityRole.superadmin)
     there = await acting_user(guild_role=CommunityRole.member, guild=other.guild)
-    await create_guild_plugin(
+    restored_into = await create_guild_plugin(
         session,
         other.guild,
         other.user,
@@ -711,6 +711,9 @@ async def test_our_container_hands_its_own_data_over_and_takes_it_back(
         {"listing_uid": parts_test.OURS_UID, "name": "Test plug-in", "state": "pending"}
     ]
     (made,) = job["result"]["initiatives"]
+    # Until the plug-in reports, a backup waits rather than ask it.
+    await route_session_to_guild(session, other.guild.id)
+    assert await plugin_parts.restoring(session, restored_into.id)
 
     await parts_test.visit(other.guild.id)
     (sent,) = hoard.sent["restore"]
@@ -735,6 +738,8 @@ async def test_our_container_hands_its_own_data_over_and_takes_it_back(
 
     await parts_test.overdue(session, other.guild.id, job["id"])
     await _expire(other.guild.id)
+    await route_session_to_guild(session, other.guild.id)
+    assert not await plugin_parts.restoring(session, restored_into.id)
     (part,) = (await parts_test.raw_parts(session, other.guild.id, job["id"])).values()
     assert (part["state"], part["file_ref"], part["id_map_ref"]) == (
         "failed",

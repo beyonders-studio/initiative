@@ -259,6 +259,9 @@ async def hand_over(
     left = EXPORT_MAX_BACKUP_UPLOAD_BYTES - sum(a.size_bytes for a in manifest.assets)
     parts: dict[int, Part] = {}
     for row in installs:
+        # A part asked for while a restore is still writing it would miss
+        # what that restore has yet to write.
+        await _wait_for_restore(session, int(row.id or 0), heartbeat)
         # One at a time, so each is offered only what those before it left.
         asked = await plugin_parts.ask_backup(
             session,
@@ -330,6 +333,24 @@ async def _wait_for(
             return
         await heartbeat()
         await asyncio.sleep(PART_POLL_SECONDS)
+
+
+async def _wait_for_restore(
+    session: AsyncSession, install_id: int, heartbeat: Callable[[], Awaitable[None]]
+) -> None:
+    """Until no restore into the community is writing the install's part, for
+    at most a backup part's deadline, beating ``heartbeat`` between looks,
+    with no transaction held while it waits."""
+    from app.services.tenant import plugin_parts
+
+    until = datetime.now(UTC) + plugin_parts.BACKUP_DEADLINE
+    while await plugin_parts.restoring(session, install_id):
+        await session.commit()
+        if datetime.now(UTC) >= until:
+            return
+        await heartbeat()
+        await asyncio.sleep(PART_POLL_SECONDS)
+    await session.commit()
 
 
 async def _members(
