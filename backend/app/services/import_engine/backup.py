@@ -31,7 +31,7 @@ import asyncio
 import logging
 import re
 import zipfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -63,6 +63,7 @@ from app.schemas.tenant.backup_export import (
     MIN_SUPPORTED_IMPORT_VERSION,
     BackupManifest,
     ManifestEntry,
+    ManifestInitiative,
 )
 from app.schemas.tenant.import_envelopes import EnvelopePropertyValue
 from app.schemas.tenant.import_job import (
@@ -110,6 +111,7 @@ from app.services.import_engine.zip_bounds import (
     read_member,
 )
 from app.services.marketplace.publish_profile import shift_dates
+from app.services.tenant import pins as pins_service
 from app.services.tenant.attachments import claim_shown
 
 # Apply order within an initiative — convention, not correctness (cross-tool
@@ -222,14 +224,18 @@ def _entry_ref(path: str) -> str:
     return f"entry:{path}"
 
 
+def _entry_tool(entry: ManifestEntry) -> str:
+    """The tool this entry becomes: a file entry is a file whatever tool it
+    was filed under; everything else is its own tool."""
+    return Tool.file.value if entry.type == "file" else entry.tool
+
+
 def _entry_kind(entry: ManifestEntry) -> SearchEntityType | None:
-    """What kind of thing this entry becomes. A file entry is a file
-    whatever tool it was filed under; everything else is its own tool. A
-    tool this build has no endpoint kind for cannot be an end of an edge,
-    which is a reason to skip it rather than to fail the restore."""
-    name = Tool.file.value if entry.type == "file" else entry.tool
+    """What kind of thing this entry becomes (:func:`_entry_tool`). A tool
+    this build has no endpoint kind for cannot be an end of an edge, which is
+    a reason to skip it rather than to fail the restore."""
     try:
-        return SearchEntityType(name)
+        return SearchEntityType(_entry_tool(entry))
     except ValueError:
         return None
 
@@ -385,6 +391,7 @@ async def stage_backup_job(
     join: list[int] | None = None,
     payload_ref: str | None = None,
     restore_community: bool = False,
+    install_plugins: Collection[str] = (),
 ) -> DataJob:
     """Plan the backup zip at ``payload``, stage it in the community's storage
     and add its job, created by ``user``, to ``session`` without committing.
@@ -395,8 +402,10 @@ async def stage_backup_job(
     name in the archive is from the roster it reads there. A ``staged`` job
     waits for the seat to confirm the plan; a ``queued`` one goes straight to
     the worker. ``anchor``, ``join`` and ``restore_community`` are as for
-    :func:`apply_backup`, and ``people_map`` places people as a confirm does. Raises
-    ``IMPORT_JOB_LIMIT_REACHED`` once ``user`` has too many jobs open."""
+    :func:`apply_backup`, and ``people_map`` places people as a confirm does,
+    and ``install_plugins`` ticks the listings it names among those the plan
+    offers to install. Raises ``IMPORT_JOB_LIMIT_REACHED`` once ``user`` has
+    too many jobs open."""
     existing_names = set((await session.exec(select(Initiative.name))).all())
     roster = await load_guild_member_handles(session, guild_id=guild_id)
     plan = await asyncio.to_thread(
@@ -422,6 +431,15 @@ async def stage_backup_job(
         params["join"] = join
     if restore_community:
         params["restore_community"] = True
+    ticked = [
+        plugin.listing_uid
+        for plugin in plan.plugins
+        if plugin.listing_uid in install_plugins
+        and not plugin.installed
+        and plugin.unavailable is None
+    ][: import_plugins.MAX_TICKED]
+    if ticked:
+        params["install_plugins"] = ticked
     job = DataJob(
         direction=DataJobDirection.import_,
         created_by=user.id,
@@ -682,6 +700,8 @@ async def apply_backup(
                     initiative.id,
                     mi.archived_at + timedelta(days=shift_days),
                 )
+            #: What each entry became, by its path.
+            made: dict[str, EntryResult] = {}
             for entry in entries:
                 since_refresh += 1
                 if since_refresh >= _REFRESH_EVERY:
@@ -723,8 +743,11 @@ async def apply_backup(
                     )
                 )
                 _report(result, outcome)
+                made.setdefault(entry.path, outcome)
                 if heartbeat is not None:
                     await heartbeat()
+            if created:
+                await _restore_pins(session, initiative.id, mi, entries, made)
             # An archive written before sharing was carried shares what it
             # made with the members who join, as it always has; one written
             # since keeps each item's own.
@@ -1168,6 +1191,53 @@ async def _place_plugins(
             )
     await establish_guild_access(session, user, guild_id, on_behalf=True)
     return set() if may_place else set(held)
+
+
+async def _restore_pins(
+    session: AsyncSession,
+    initiative_id: int,
+    mi: ManifestInitiative,
+    entries: list[ManifestEntry],
+    made: dict[str, EntryResult],
+) -> None:
+    """Pin new tools in the initiative a restore made as the archive says it
+    did, and pin the tools it says it pinned that the restore made (``made``,
+    by entry path): a pin naming an entry that was not restored is dropped.
+    An archive written before pins were carried leaves the initiative's
+    own."""
+    tools = routed_tools(session)
+    kinds = {entry.path: _entry_tool(entry) for entry in entries}
+    pinned = [
+        (kinds[path], outcome.detail.entity_id)
+        for path in mi.pins or ()
+        if (outcome := made.get(path)) is not None
+        and outcome.status == "created"
+        and outcome.detail is not None
+        and outcome.detail.entity_id is not None
+        and kinds.get(path) in tools.by_kind
+    ]
+    try:
+        async with session.begin_nested():
+            if mi.auto_pins is not None:
+                await pins_service.write_auto_pins(
+                    session,
+                    initiative_id,
+                    {
+                        tools.by_kind[kind]: on
+                        for kind, on in mi.auto_pins.items()
+                        if kind in tools.by_kind
+                    },
+                )
+            if mi.pins is not None:
+                await pins_service.set_pins(
+                    session,
+                    initiative_id=initiative_id,
+                    pins=pinned[: pins_service.MAX_PINS],
+                )
+    except Exception:
+        logger.exception(
+            "backup import: pins of initiative %s not restored", initiative_id
+        )
 
 
 async def _share_with_members(session: AsyncSession, initiative_id: int) -> None:

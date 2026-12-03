@@ -1,7 +1,9 @@
 """Backup jobs made by the shared service, with a bundle exported from a
 factory-made community: dates move from an anchor, and an initiative keeps its
-join policy."""
+join policy and its pins."""
 
+import json
+import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -9,18 +11,35 @@ import pytest
 from sqlmodel import select
 
 from app.core.config import settings
+from app.core.file_types import FileType
+from app.core.tool_set import BUILTIN_TOOLS
 from app.models.platform.guild import CommunityRole
 from app.models.platform.user import User
+from app.models.tenant.calendar import Calendar
 from app.models.tenant.data_job import DataJob, DataJobStatus
+from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative, InitiativeJoinPolicy
+from app.models.tenant.initiative_pin import InitiativePin
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task
+from app.models.tenant.wiki import Wiki
 from app.services.export import worker as export_worker
 from app.services.import_engine import worker as import_worker
 from app.services.import_engine.backup import stage_backup_job
-from app.testing import create_task, route_session_to_guild
+from app.services.tenant import pins as pins_service
+from app.testing import (
+    create_calendar,
+    create_file,
+    create_task,
+    create_wiki,
+    route_session_to_guild,
+)
 
 DUE_IN = timedelta(days=2)
+#: The tools the exported initiative pins, by kind and name; its project is
+#: not one of them.
+PINNED = {("wiki", "Recipes"), ("calendar", "Bake days"), ("file", "Supplier")}
+_MODELS = {"project": Project, "wiki": Wiki, "calendar": Calendar, "file": File}
 
 
 @pytest.fixture(autouse=True)
@@ -30,8 +49,9 @@ def _tmp_uploads(monkeypatch, tmp_path):
 
 @pytest.fixture
 async def exported(client, acting_user, session, tmp_path):
-    """A community whose initiative takes requests to join and holds a task
-    due ``DUE_IN`` from now, exported as a backup zip."""
+    """A community whose initiative takes requests to join, holds a task due
+    ``DUE_IN`` from now, pins the tools ``PINNED`` names and pins a new wiki
+    as it is made, exported as a backup zip."""
     a = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
     )
@@ -39,6 +59,25 @@ async def exported(client, acting_user, session, tmp_path):
     session.add(a.initiative)
     due = datetime.now(UTC).replace(microsecond=0) + DUE_IN
     await create_task(session, a.project, title="Proof the dough", due_date=due)
+    wiki = await create_wiki(session, a.initiative, a.user, name="Recipes")
+    calendar = await create_calendar(session, a.initiative, a.user, name="Bake days")
+    link = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="Supplier",
+        file_type=FileType.url,
+        content={"url": "https://example.com/flour"},
+    )
+    await pins_service.set_pins(
+        session,
+        initiative_id=a.initiative.id,
+        pins=[("wiki", wiki.id), ("calendar", calendar.id), ("file", link.id)],
+    )
+    await pins_service.write_auto_pins(
+        session, a.initiative.id, {BUILTIN_TOOLS.by_kind["wiki"]: True}
+    )
+    await session.commit()
 
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
     assert queued.status_code == 202, queued.text
@@ -55,9 +94,15 @@ async def exported(client, acting_user, session, tmp_path):
 
 
 async def _restore(
-    session, guild_id: int, user_id: int, bundle: Path, anchor: datetime | None
+    session,
+    guild_id: int,
+    user_id: int,
+    bundle: Path,
+    anchor: datetime | None,
+    include: dict[str, bool] | None = None,
 ) -> Initiative:
-    """The bundle restored by a queued job, and the initiative it made."""
+    """The bundle restored by a queued job, of the tools ``include`` leaves
+    in, and the initiative it made."""
     await route_session_to_guild(session, guild_id)
     job = await stage_backup_job(
         session,
@@ -67,6 +112,8 @@ async def _restore(
         status=DataJobStatus.queued,
         anchor=anchor,
     )
+    if include is not None:
+        job.params = {**job.params, "include": include}
     await session.commit()
     job_id = job.id
     await import_worker.jobs.process()
@@ -114,3 +161,56 @@ async def test_a_backup_restores_its_dates_as_they_were_or_from_an_anchor(
     assert (await _restored_due_date(session, initiative)).date() == (
         due + timedelta(days=30)
     ).date()
+
+
+async def _pins(session, initiative: Initiative) -> set[tuple[str, str]]:
+    """What ``initiative`` pins, by kind and name."""
+    pinned = await session.exec(
+        select(InitiativePin.entity_type, InitiativePin.entity_id).where(
+            InitiativePin.initiative_id == initiative.id
+        )
+    )
+    return {
+        (kind, (await session.get(_MODELS[kind], entity_id)).name)
+        for kind, entity_id in pinned.all()
+    }
+
+
+async def test_a_backup_restores_its_initiatives_pins(exported, session, tmp_path):
+    """The archive names each pinned tool by its entry. Restored, the
+    initiative pins those tools and no others, and pins new tools as it did;
+    a pin whose tool the restore leaves out is dropped. An archive written
+    before pins were carried restores a new initiative's own."""
+    a, _due, bundle = exported
+    guild_id, user_id, project = a.guild.id, a.user.id, a.project.name
+    with zipfile.ZipFile(bundle) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    tools = {entry["path"]: entry["tool"] for entry in manifest["entries"]}
+    (carried,) = manifest["initiatives"]
+    assert sorted(tools[path] for path in carried["pins"]) == [
+        "calendar",
+        "file",
+        "wiki",
+    ]
+
+    initiative = await _restore(session, guild_id, user_id, bundle, anchor=None)
+    assert await _pins(session, initiative) == PINNED
+    auto = pins_service.auto_pins(initiative, BUILTIN_TOOLS.records)
+    assert (auto["wiki"], auto["project"]) == (True, False)
+
+    initiative = await _restore(
+        session, guild_id, user_id, bundle, anchor=None, include={"wiki": False}
+    )
+    assert await _pins(session, initiative) == PINNED - {("wiki", "Recipes")}
+
+    for each in manifest["initiatives"]:
+        del each["pins"], each["auto_pins"]
+    older = tmp_path / "older.zip"
+    with zipfile.ZipFile(bundle) as archive, zipfile.ZipFile(older, "w") as copy:
+        for name in archive.namelist():
+            copy.writestr(
+                name,
+                json.dumps(manifest) if name == "manifest.json" else archive.read(name),
+            )
+    initiative = await _restore(session, guild_id, user_id, older, anchor=None)
+    assert await _pins(session, initiative) == {("project", project)}

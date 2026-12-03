@@ -122,6 +122,14 @@ class ManifestInitiative(SanitizedBaseModel):
     # When it was archived, where it was. Absent from an archive written before
     # it was carried, which restores the initiative live.
     archived_at: datetime | None = None
+    #: The tools it pinned to its sidebar, each by its manifest entry path; a
+    #: pinned tool the archive left out is not named. Absent from an archive
+    #: written before pins were carried, which restores with the pins a new
+    #: initiative starts with.
+    pins: list[str] | None = None
+    #: Whether it pins each tool as it is made, by the tool's kind
+    #: (``app.services.tenant.pins``). Absent as ``pins`` is.
+    auto_pins: dict[str, bool] | None = None
     # Apply into an initiative that already exists, rather than creating one.
     # An exporter never writes this — a backup describes where it came from,
     # not where it is going. A foreign source (an Atlassian fetch) writes it,
