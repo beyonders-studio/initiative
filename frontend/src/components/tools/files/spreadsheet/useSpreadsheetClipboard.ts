@@ -49,7 +49,7 @@ import {
   writeFormats,
   writeMerge,
 } from "@/lib/spreadsheet/workbookDoc";
-import { styleFromCss, styleToCss } from "@/ui/cell-format";
+import { portableStyle, styleFromCss, styleToCss } from "@/ui/cell-format";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
@@ -150,7 +150,8 @@ export const useSpreadsheetClipboard = ({
         if (error) return error;
         return value == null ? null : formatCellValue(value, format);
       },
-      css: (row, col) => cssText(styleToCss(resolveCellStyle(row, col, formatting))),
+      // Other apps have no theme to draw a preset in: they get its hex.
+      css: (row, col) => cssText(styleToCss(portableStyle(resolveCellStyle(row, col, formatting)))),
       span: (row, col) => {
         const block = grid.blockAt(row, col);
         if (!block) return { rows: 1, cols: 1 };
