@@ -145,7 +145,8 @@ const ContactReach = ({ contact, canEdit }: { contact: ContactRead; canEdit: boo
         ) : null}
       </CardHeader>
       <CardContent>
-        {draft ? (
+        {/* A draft outlives a switch to Viewing, which shows the saved details. */}
+        {draft && canEdit ? (
           <div className="space-y-4">
             <ContactKindToggle
               isOrganization={draft.is_organization}
@@ -390,7 +391,7 @@ export function ContactPage() {
   useRecordOpen(Tool.contact, contact?.id);
   const canEdit = Boolean(contact?.can.edit);
   const itemMode = useItemMode(ContentKind.contact, contactId ?? 0, canEdit);
-  const editing = canEdit && itemMode.mode !== ItemMode.viewing;
+  const editing = canEdit && itemMode.ready && itemMode.mode !== ItemMode.viewing;
   const rename = useUpdateContact(contactId ?? 0, {
     onSuccess: () => toast.success(t("details.saved")),
   });
@@ -467,7 +468,7 @@ export function ContactPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {contact ? (
+      {contact && itemMode.ready ? (
         <ToolPageHeader
           tool={Tool.contact}
           initiativeId={contact.initiative_id}

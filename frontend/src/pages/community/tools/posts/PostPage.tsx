@@ -58,7 +58,7 @@ export function PostPage() {
   useRecordOpen(Tool.post, post?.id);
   const canEdit = Boolean(post?.can.edit);
   const itemMode = useItemMode(ContentKind.post, postId ?? 0, canEdit);
-  const editing = canEdit && itemMode.mode !== ItemMode.viewing;
+  const editing = canEdit && itemMode.ready && itemMode.mode !== ItemMode.viewing;
   const initiativeQuery = useInitiative(post?.initiative_id ?? null);
   const canPin = Boolean(initiativeQuery.data?.can.manage);
   const canModerate = Boolean(initiativeQuery.data?.can.moderate);
@@ -92,7 +92,7 @@ export function PostPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {post ? (
+      {post && itemMode.ready ? (
         <ToolPageHeader
           tool={Tool.post}
           initiativeId={post.initiative_id}

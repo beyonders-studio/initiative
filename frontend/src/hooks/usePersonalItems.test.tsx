@@ -7,6 +7,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -188,9 +189,24 @@ describe("useRecordRecentView", () => {
 });
 
 describe("useItemMode", () => {
-  const Mode = ({ canEdit, suggestable = false }: { canEdit: boolean; suggestable?: boolean }) => {
-    const { mode, ready } = useItemMode("task", 7, canEdit, { suggestable });
-    return <output aria-label="mode">{ready ? mode : "waiting"}</output>;
+  const Mode = ({
+    canEdit,
+    suggestable = false,
+    id = 7,
+  }: {
+    canEdit: boolean;
+    suggestable?: boolean;
+    id?: number;
+  }) => {
+    const { mode, ready, set } = useItemMode("task", id, canEdit, { suggestable });
+    return (
+      <>
+        <output aria-label="mode">{ready ? mode : "waiting"}</output>
+        <button type="button" onClick={() => set(ItemMode.viewing)}>
+          view
+        </button>
+      </>
+    );
   };
   const leftIn = (mode: ItemMode | null) =>
     server.use(
@@ -220,5 +236,27 @@ describe("useItemMode", () => {
     await opens(<Mode canEdit />, ItemMode.editing);
     leftIn(ItemMode.editing);
     await opens(<Mode canEdit />, ItemMode.editing, buildUser({ open_in_viewing: true }));
+  });
+
+  it("waits for the item it is on, and follows a switch the first read missed", async () => {
+    const user = userEvent.setup();
+    const auth = { user: buildUser({ open_in_viewing: false }) };
+    leftIn(ItemMode.viewing);
+    // The app's own client, which keeps a query's last answer while it reads the next.
+    const { rerender, unmount } = renderWithProviders(<Mode canEdit />, { auth, queryClient });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(ItemMode.viewing));
+    rerender(<Mode canEdit id={8} />);
+    expect(screen.getByRole("status")).toHaveTextContent("waiting");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(ItemMode.editing));
+    unmount();
+    queryClient.clear();
+
+    server.use(
+      communityHttp.get("/personal-items/task/7", () => new HttpResponse(null, { status: 500 }))
+    );
+    renderWithProviders(<Mode canEdit />, { auth });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(ItemMode.editing));
+    await user.click(screen.getByRole("button", { name: "view" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(ItemMode.viewing));
   });
 });

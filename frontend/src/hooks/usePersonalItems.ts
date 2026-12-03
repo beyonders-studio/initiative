@@ -309,12 +309,13 @@ export const useToggleBookmark = () => {
 };
 
 /** What the reader keeps about one item, in its community (the active one
- *  unless named): whether they are subscribed to it. */
+ *  unless named): whether they are subscribed to it. Never another item's
+ *  answer while this one's is read. */
 export const useItemState = (kind: string, entityId: number, communityId?: number) => {
   const active = useActiveCommunityId();
   const id = communityId ?? active;
   return useReadPersonalItem(id, kind, entityId, {
-    query: { enabled: Boolean(id) && entityId > 0 },
+    query: { enabled: Boolean(id) && entityId > 0, placeholderData: undefined },
   });
 };
 
@@ -467,8 +468,12 @@ export const useItemMode = (
   const { user } = useAuth();
   const { data, isError } = useItemState(kind, entityId, communityId);
   const queryKey = getReadPersonalItemQueryKey(communityId, kind, entityId);
+  const mutationKey = ["itemMode", communityId, kind, entityId];
+  // One item's switches are written in the order they were made, and only
+  // the last one settles what is shown.
+  const latest = () => qc.isMutating({ mutationKey }) <= 1;
   const mutation = useMutation({
-    // One item's switches are written in the order they were made.
+    mutationKey,
     scope: { id: `itemMode:${communityId}:${kind}:${entityId}` },
     mutationFn: (mode: ItemMode) => setItemMode(communityId, kind, entityId, { mode }),
     onMutate: async (mode) => {
@@ -479,6 +484,10 @@ export const useItemMode = (
     },
     onError: (_error, _mode, context) => {
       if (context?.before) qc.setQueryData(queryKey, context.before);
+    },
+    // Also where the state could not be read first, so the page follows.
+    onSuccess: (state) => {
+      if (latest()) qc.setQueryData(queryKey, state);
     },
   });
   const opened = opensIn ?? (user?.open_in_viewing ? ItemMode.viewing : ItemMode.editing);
