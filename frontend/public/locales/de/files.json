@@ -218,7 +218,9 @@
       "negRed": "Rot",
       "negParens": "(1.234,00)",
       "negRedParens": "Rot (1.234,00)",
-      "clear": "Formatierung entfernen"
+      "clear": "Formatierung entfernen",
+      "merge": "Zellen verbinden",
+      "unmerge": "Zellverbund aufheben"
     },
     "sheets": {
       "tablist": "Blätter",

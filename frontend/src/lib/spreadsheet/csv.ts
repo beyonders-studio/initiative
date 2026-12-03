@@ -170,6 +170,12 @@ export const csvToCells = (text: string, options: { delimiter?: string } = {}): 
   return parsed;
 };
 
+/** Whether text with no tabs is a column a spreadsheet wrote, a cell of it
+ *  quoted to keep a line break or a quote in it: a line starts with a quote,
+ *  and the quotes wrap whole cells. Prose, whose quotes don't, is not. */
+const quotedColumn = (text: string): boolean =>
+  /(^|[\r\n])"/.test(text) && Papa.parse(text, { delimiter: "\t" }).errors.length === 0;
+
 /**
  * Parse clipboard text into a sparse cell map.
  *
@@ -182,7 +188,7 @@ export const csvToCells = (text: string, options: { delimiter?: string } = {}): 
  * split-to-columns step afterwards.
  */
 export const clipboardToCells = (text: string): ParsedCells => {
-  if (text.includes("\t")) return csvToCells(text, { delimiter: "\t" });
+  if (text.includes("\t") || quotedColumn(text)) return csvToCells(text, { delimiter: "\t" });
 
   // No tabs: split rows ourselves rather than handing the text to
   // papaparse, so quote characters in prose stay literal.

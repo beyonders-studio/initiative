@@ -218,7 +218,9 @@
       "negRed": "Rouge",
       "negParens": "(1 234,00)",
       "negRedParens": "Rouge (1 234,00)",
-      "clear": "Effacer la mise en forme"
+      "clear": "Effacer la mise en forme",
+      "merge": "Fusionner les cellules",
+      "unmerge": "Annuler la fusion"
     },
     "sheets": {
       "tablist": "Feuilles",

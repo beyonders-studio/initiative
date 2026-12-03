@@ -10,6 +10,8 @@ import {
   Snowflake,
   SquareDashedTopSolid,
   Strikethrough,
+  TableCellsMerge,
+  TableCellsSplit,
   Type,
   Underline,
   Undo2,
@@ -89,6 +91,9 @@ interface SpreadsheetToolbarProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Merge the selected cells into one, or (``false``) unmerge the blocks in
+   *  the selection. */
+  onMerge: (merge: boolean) => void;
 }
 
 const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
@@ -113,6 +118,7 @@ export const SpreadsheetToolbar = ({
   onRedo,
   canUndo,
   canRedo,
+  onMerge,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
   const brand = useBrand();
@@ -477,6 +483,31 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
+  // A selection holding a merged block offers to unmerge it; any other block
+  // of more than one cell, to merge it.
+  const holdsMerge = Object.keys(formatting.merges).some((key) => {
+    const [r, c] = key.split(":").map(Number);
+    return mode === "range" && r >= r1 && r <= r2 && c >= c1 && c <= c2;
+  });
+  const canMerge = mode === "range" && (holdsMerge || r1 !== r2 || c1 !== c2);
+  const MergeIcon = holdsMerge ? TableCellsSplit : TableCellsMerge;
+  const mergeLabel = t(
+    holdsMerge ? "files:spreadsheet.format.unmerge" : "files:spreadsheet.format.merge"
+  );
+  const mergeButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      disabled={readOnly || !canMerge}
+      onClick={() => onMerge(!holdsMerge)}
+      className="h-8 gap-1.5"
+    >
+      <MergeIcon className="h-4 w-4" />
+      {mergeLabel}
+    </Button>
+  );
+
   const clearButton = (
     <Button
       type="button"
@@ -678,8 +709,18 @@ export const SpreadsheetToolbar = ({
       freezeControls
     ),
     {
-      id: "clear",
+      id: "merge",
       startsGroup: true,
+      node: mergeButton,
+      menu: (
+        <OverflowMenuItem onSelect={() => onMerge(!holdsMerge)} disabled={readOnly || !canMerge}>
+          <MergeIcon className="h-4 w-4" />
+          <span>{mergeLabel}</span>
+        </OverflowMenuItem>
+      ),
+    },
+    {
+      id: "clear",
       node: clearButton,
       menu: (
         <OverflowMenuItem onSelect={clearScope} disabled={readOnly}>
