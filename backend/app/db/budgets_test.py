@@ -236,6 +236,66 @@ async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
     )
 
 
+#: Plan nodes one read of a community's table plans: the table, its policies,
+#: and whatever those read under their own. A policy that reads a table of
+#: every kind (a view over them, an ``EXISTS`` per kind) plans the whole tool
+#: set into each statement that reads its table, once for each time it reads
+#: it. The edge table's read planned 730 until 2026-12-03, when it asked the
+#: presence view through a function (``app.db.presence``): a count over the
+#: fifteen kinds a tag can be on read it fifteen times, and two of those
+#: counts at once took more memory to plan than prod's database had. 171
+#: (``search_entries``) on 2026-12-03.
+TABLE_READ_NODES = 200
+
+#: The tables a read of still plans more, by what it planned. A value's read
+#: asks of the thing it is on with an ``EXISTS`` per kind, inline on purpose
+#: (``app.db.initiative_rls._entity_readable``), and reads its definition
+#: twice, each with that table's own policies: 741 on 2026-12-03.
+TABLE_READ_NODES_OVER = {"metadata_values": 745}
+
+
+async def test_a_read_of_any_table_plans_little(session: AsyncSession):
+    """Read once, as the community's member role, each table plans within
+    :data:`TABLE_READ_NODES`. The edge table plans a handful: whether a
+    thing is there for a member to know of is a function call."""
+    guild = await create_guild(session)
+    await session.commit()
+    schema = guild_schema_name(guild.id)
+    for statement in (
+        f'SET LOCAL search_path = "{schema}", public',
+        f'SET LOCAL ROLE "{guild_role_name(guild.id)}"',
+    ):
+        await session.exec(text(statement))
+    tables = (
+        await session.exec(
+            text(
+                "SELECT c.relname FROM pg_class c"
+                " WHERE c.relnamespace = CAST(:s AS regnamespace)"
+                " AND c.relkind IN ('r', 'p')"
+                " AND has_table_privilege(c.oid, 'SELECT') ORDER BY c.relname"
+            ).bindparams(s=schema)
+        )
+    ).all()
+    planned = {}
+    for (table,) in tables:
+        (plan,) = (
+            await session.exec(
+                text(f'EXPLAIN (FORMAT JSON) SELECT count(*) FROM "{schema}"."{table}"')
+            )
+        ).one()
+        plan = plan if isinstance(plan, list) else json.loads(plan)
+        planned[table] = _nodes(plan[0]["Plan"])
+    await session.rollback()
+
+    assert planned["relationships"] <= 20, planned["relationships"]
+    over = {
+        table: nodes
+        for table, nodes in planned.items()
+        if nodes > TABLE_READ_NODES_OVER.get(table, TABLE_READ_NODES)
+    }
+    assert not over, f"one read of each plans {over} nodes, over {TABLE_READ_NODES}"
+
+
 def _rows_read(plan: dict, relation: str) -> int:
     """Rows a plan read from ``relation``, kept or filtered out, over every loop."""
     read = 0

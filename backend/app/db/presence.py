@@ -24,6 +24,16 @@ plug-in and a dashboard read no presence: those roles hold ``SELECT`` on the
 view only because policies on tables they read ask it. An item guest is in no
 initiative's members, so nothing is present for them either.
 
+A policy asks the view through a function, :data:`PRESENT_FN` or
+:data:`PRESENT_IN_FN`, never by naming it. The view is a ``UNION ALL`` of every
+arm's table, and each of those tables brings its own policies, so a policy
+that named it would plan the community's whole tool set into every statement
+that reads the policy's table, once for each time the statement reads it: a
+count over the fifteen kinds a tag can be on read the edge table fifteen times
+and took a gigabyte of the database's memory to plan, two of them at once
+more than the database had. A ``plpgsql`` function is planned when it first
+runs and keeps that plan for the session, so a statement plans a call.
+
 A guild migration that drops or retypes a column the view reads (``id``,
 ``initiative_id``, ``deleted_at``, a sub-item's parent column) drops the view
 first; provisioning puts it back.
@@ -43,6 +53,10 @@ if TYPE_CHECKING:
     from app.core.tool_set import ToolSet
 
 VIEW = "entity_presence"
+#: Whether a ``(kind, id)`` is present to the request and out of the trash.
+PRESENT_FN = "entity_present"
+#: The same, in a given initiative.
+PRESENT_IN_FN = "entity_present_in"
 POLICY = "presence_read"
 #: The role that owns the view. Created by migration ``20261027_0547``.
 READER = "app_presence_reader"
@@ -76,11 +90,55 @@ def present_to_member(initiative_expr: str) -> str:
 
 def present(kind_expr: str, id_expr: str) -> str:
     """Whether the row of kind ``kind_expr`` and id ``id_expr`` is present to
-    the request and out of the trash."""
-    return (
-        f"EXISTS (SELECT 1 FROM {VIEW} ep WHERE ep.kind = {kind_expr}"
-        f" AND ep.id = {id_expr} AND NOT ep.trashed)"
-    )
+    the request and out of the trash, for a policy: a call of
+    :data:`PRESENT_FN`."""
+    return f"{PRESENT_FN}({kind_expr}, {id_expr})"
+
+
+def present_in(kind_expr: str, id_expr: str, initiative_expr: str) -> str:
+    """Whether that row is present to the request, out of the trash, and in
+    the initiative ``initiative_expr`` names, for a policy: a call of
+    :data:`PRESENT_IN_FN`."""
+    return f"{PRESENT_IN_FN}({kind_expr}, {id_expr}, {initiative_expr})"
+
+
+def render_present_fns() -> str:
+    """The two functions a policy asks the view through.
+
+    ``plpgsql``, so the planner does not inline the view back into the
+    statement that reads the policy's table (the module's docstring says what
+    that cost). Not ``SECURITY DEFINER``: they run as the caller, who reads
+    the view as any statement of theirs would, and they read the view of
+    whichever community schema the request is routed to, as
+    :func:`app.db.initiative_rls.render_entity_access_fn` reads its tables.
+    Each answers what the ``EXISTS`` it replaced answered: false for a row
+    that is absent, trashed or, for :data:`PRESENT_IN_FN`, in another
+    initiative or none.
+    """
+    where = "ep.kind = p_kind AND ep.id = p_entity_id AND NOT ep.trashed"
+    return f"""
+CREATE OR REPLACE FUNCTION {PRESENT_FN}(p_kind text, p_entity_id integer)
+    RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS ${PRESENT_FN}$
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM {VIEW} ep WHERE {where});
+END;
+${PRESENT_FN}$;
+
+CREATE OR REPLACE FUNCTION {PRESENT_IN_FN}(
+    p_kind text, p_entity_id integer, p_initiative_id integer
+) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS ${PRESENT_IN_FN}$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM {VIEW} ep
+        WHERE {where} AND ep.initiative_id = p_initiative_id
+    );
+END;
+${PRESENT_IN_FN}$;
+"""
 
 
 @dataclass(frozen=True)

@@ -6,12 +6,15 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import text
 
+from app.db.presence import PRESENT_FN, PRESENT_IN_FN, VIEW
+from app.db.schema_provisioning import guild_schema_name
 from app.models.platform.guild import CommunityRole
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.testing import (
     create_file,
     create_guest,
+    create_guild,
     create_guild_membership,
     create_initiative,
     create_initiative_member,
@@ -108,4 +111,33 @@ async def test_nobody_writes_through_the_view(session, acting_user, role_session
     assert privileges == {(False, True)}
     assert await _rows(s, f"SELECT id FROM entity_presence WHERE id = {file_id}") == {
         (file_id,)
+    }
+
+
+async def test_a_policy_asks_presence_through_a_function(session):
+    """No policy names the view: it would plan every arm's table, with their
+    policies, into each statement that reads the policy's table, once for
+    each time the statement reads it. The edge table's read and a request's
+    making ask the functions, which keep their plans for the session."""
+    guild = await create_guild(session)
+    await session.commit()
+    policies = (
+        await session.exec(
+            text(
+                "SELECT tablename, policyname,"
+                " coalesce(qual, '') || ' ' || coalesce(with_check, '')"
+                " FROM pg_policies WHERE schemaname = :s"
+            ).bindparams(s=guild_schema_name(guild.id))
+        )
+    ).all()
+
+    assert [(t, p) for t, p, body in policies if VIEW in body] == []
+    asking = {
+        (t, p)
+        for t, p, body in policies
+        if f"{PRESENT_FN}(" in body or f"{PRESENT_IN_FN}(" in body
+    }
+    assert asking == {
+        ("relationships", "initiative_member_select"),
+        ("share_requests", "requests_made"),
     }
