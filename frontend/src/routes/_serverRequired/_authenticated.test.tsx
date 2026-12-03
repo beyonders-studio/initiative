@@ -1,9 +1,15 @@
-import { screen, waitFor } from "@testing-library/react";
+import { Capacitor } from "@capacitor/core";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { buildCommunity } from "@/__tests__/factories";
+import { buildCommunity, buildTask } from "@/__tests__/factories";
+import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { keepViewPreferences } from "@/__tests__/helpers/viewPreferences";
+import { homeViewKey, MAIN_VIEW_ID } from "@/lib/home/views";
+import { closePopOut, popOut } from "@/lib/homePopOuts";
 
 import { Route } from "./_authenticated";
 
@@ -22,23 +28,57 @@ beforeAll(async () => {
 vi.mock("@/components/start/StartFlow", () => ({
   StartFlow: () => <div data-testid="start-flow" />,
 }));
-vi.mock("@/hooks/useFinishPendingStart", () => ({ useFinishPendingStart: () => undefined }));
-vi.mock("@/hooks/useVersionCheck", () => ({
+vi.mock("@/hooks/useFinishPendingStart", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useFinishPendingStart")>()),
+  useFinishPendingStart: () => undefined,
+}));
+vi.mock("@/hooks/useVersionCheck", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useVersionCheck")>()),
   useVersionCheck: () => ({ updateAvailable: { show: false, version: "" }, closeDialog: vi.fn() }),
 }));
-vi.mock("@/hooks/useRealtimeUpdates", () => ({ useRealtimeUpdates: () => undefined }));
-vi.mock("@/hooks/useNotificationStream", () => ({ useNotificationStream: () => undefined }));
-vi.mock("@/hooks/usePushNotifications", () => ({
-  usePushNotifications: () => undefined,
+vi.mock("@/hooks/useRealtimeUpdates", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useRealtimeUpdates")>()),
+  useRealtimeUpdates: () => undefined,
+}));
+vi.mock("@/hooks/useNotificationStream", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useNotificationStream")>()),
+  useNotificationStream: () => undefined,
+}));
+vi.mock("@/hooks/usePushNotifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/usePushNotifications")>()),
+  usePushNotifications: () => ({
+    permissionStatus: "granted",
+    requestPermission: vi.fn(),
+    isSupported: false,
+  }),
   usePushTray: () => undefined,
 }));
-vi.mock("@/hooks/useDesktopApp", () => ({ useDesktopApp: () => undefined }));
-vi.mock("@/hooks/useBackButton", () => ({ useBackButton: () => undefined }));
-vi.mock("@/hooks/useShareTarget", () => ({ useResumePendingShare: () => undefined }));
-vi.mock("@/hooks/useMyMessages", () => ({
+vi.mock("@/hooks/useDesktopApp", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useDesktopApp")>()),
+  useDesktopApp: () => undefined,
+}));
+vi.mock("@/plugins/desktop", () => ({
+  default: {
+    allowPopOuts: async () => ({ pin: false }),
+    pinPopOut: async () => undefined,
+    showMain: async () => undefined,
+    setTitleBarColors: async () => undefined,
+  },
+}));
+vi.mock("@/hooks/useBackButton", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useBackButton")>()),
+  useBackButton: () => undefined,
+}));
+vi.mock("@/hooks/useShareTarget", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useShareTarget")>()),
+  useResumePendingShare: () => undefined,
+}));
+vi.mock("@/hooks/useMyMessages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useMyMessages")>()),
   useCollectMessagesWhereRegistered: () => undefined,
 }));
-vi.mock("@/hooks/usePersonalItems", () => ({
+vi.mock("@/hooks/usePersonalItems", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/usePersonalItems")>()),
   useRecents: () => ({ data: [], isLoading: false }),
   useClearRecentView: () => ({ mutate: vi.fn() }),
   useClearRecentViews: () => ({ mutate: vi.fn() }),
@@ -106,5 +146,42 @@ describe("signing in with no communities", () => {
 
     expect(await screen.findByTestId("start-flow")).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load your communities")).not.toBeInTheDocument();
+  });
+});
+
+describe("a Home widget popped out of the desktop app", () => {
+  it("draws My tasks, whose dates carry tooltips, in its own window", async () => {
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("electron");
+    // The window it opens: a frame's document, with a window of its own.
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const page = frame.contentDocument as Document;
+    vi.spyOn(window, "open").mockReturnValue({
+      document: page,
+      addEventListener: () => undefined,
+      close: () => undefined,
+    } as unknown as Window);
+    const task = buildTask({ title: "Order more tea", due_date: "2026-12-05T00:00:00Z" });
+    server.use(
+      http.get("/api/v1/me/tasks", () =>
+        HttpResponse.json({
+          items: [task],
+          total_count: 1,
+          page: 1,
+          page_size: 20,
+          has_next: false,
+        })
+      )
+    );
+    keepViewPreferences()[homeViewKey(MAIN_VIEW_ID)] = {
+      version: 1,
+      widgets: [{ id: "tasks", type: "tasks", grid: { x: 0, y: 0, w: 4, h: 4 } }],
+    };
+    popOut(MAIN_VIEW_ID, "tasks");
+    show({ communities: [buildCommunity()] });
+
+    expect(await within(page.body).findByText("Order more tea")).toBeInTheDocument();
+    closePopOut(MAIN_VIEW_ID, "tasks");
+    frame.remove();
   });
 });
