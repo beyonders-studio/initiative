@@ -145,9 +145,18 @@
     "heading": "Titre",
     "body": "Corps"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Choisir une couleur",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Thème",
+    "themeSteps": {
+      "lighter-80": "{{role}}, plus clair 80 %",
+      "lighter-60": "{{role}}, plus clair 60 %",
+      "lighter-40": "{{role}}, plus clair 40 %",
+      "darker-25": "{{role}}, plus sombre 25 %",
+      "darker-50": "{{role}}, plus sombre 50 %"
+    },
     "swatches": "Nuancier",
     "custom": "Personnalisé",
     "colors": "Couleurs",
@@ -359,6 +368,36 @@
       "more_one": "{{count}} de plus",
       "more_other": "{{count}} de plus"
     }
+  },
+  "cellStyles": {
+    "label": "Styles de cellules",
+    "groups": {
+      "good-bad-neutral": "Satisfaisant, insatisfaisant et neutre",
+      "data-and-model": "Données et modèle",
+      "titles-and-headings": "Titres et en-têtes",
+      "themed": "Styles de cellules avec thème"
+    },
+    "names": {
+      "normal": "Normal",
+      "good": "Satisfaisant",
+      "bad": "Insatisfaisant",
+      "neutral": "Neutre",
+      "input": "Entrée",
+      "output": "Sortie",
+      "calculation": "Calcul",
+      "check-cell": "Vérification",
+      "linked-cell": "Cellule liée",
+      "note": "Commentaire",
+      "warning-text": "Avertissement",
+      "explanatory-text": "Texte explicatif",
+      "title": "Titre",
+      "heading-1": "Titre 1",
+      "heading-2": "Titre 2",
+      "heading-3": "Titre 3",
+      "heading-4": "Titre 4",
+      "total": "Total"
+    },
+    "themed": "{{percent}} % - {{role}}"
   },
   "cellFormat": {
     "colors": "Couleurs",

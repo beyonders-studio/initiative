@@ -203,6 +203,7 @@ export function buildUser(overrides: Partial<UserRead> = {}): UserRead {
     event_reminder_minutes_before: null,
     last_overdue_notification_at: null,
     color_theme: "kobold",
+    custom_themes: [],
     task_completion_visual_feedback: "none",
     task_completion_audio_feedback: false,
     task_completion_haptic_feedback: false,

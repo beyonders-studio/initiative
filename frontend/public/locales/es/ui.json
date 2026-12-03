@@ -145,9 +145,18 @@
     "heading": "Título",
     "body": "Cuerpo"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Elegir un color",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Tema",
+    "themeSteps": {
+      "lighter-80": "{{role}}, más claro 80 %",
+      "lighter-60": "{{role}}, más claro 60 %",
+      "lighter-40": "{{role}}, más claro 40 %",
+      "darker-25": "{{role}}, más oscuro 25 %",
+      "darker-50": "{{role}}, más oscuro 50 %"
+    },
     "swatches": "Muestras",
     "custom": "Personalizado",
     "colors": "Colores",
@@ -359,6 +368,36 @@
       "more_one": "{{count}} más",
       "more_other": "{{count}} más"
     }
+  },
+  "cellStyles": {
+    "label": "Estilos de celda",
+    "groups": {
+      "good-bad-neutral": "Bueno, malo y neutral",
+      "data-and-model": "Datos y modelo",
+      "titles-and-headings": "Títulos y encabezados",
+      "themed": "Estilos de celda temáticos"
+    },
+    "names": {
+      "normal": "Normal",
+      "good": "Bueno",
+      "bad": "Incorrecto",
+      "neutral": "Neutral",
+      "input": "Entrada",
+      "output": "Salida",
+      "calculation": "Cálculo",
+      "check-cell": "Celda de comprobación",
+      "linked-cell": "Celda vinculada",
+      "note": "Notas",
+      "warning-text": "Texto de advertencia",
+      "explanatory-text": "Texto explicativo",
+      "title": "Título",
+      "heading-1": "Encabezado 1",
+      "heading-2": "Encabezado 2",
+      "heading-3": "Encabezado 3",
+      "heading-4": "Encabezado 4",
+      "total": "Total"
+    },
+    "themed": "{{percent}} % - {{role}}"
   },
   "cellFormat": {
     "colors": "Colores",

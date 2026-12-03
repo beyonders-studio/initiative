@@ -27,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import {
   ListingStartFrom,
   type MarketplaceListingDetail,
+  type Theme,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { useInstallMarketplaceListing } from "@/api/generated/marketplace/marketplace";
@@ -36,6 +37,7 @@ import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { useCreateDashboard } from "@/hooks/useDashboards";
 import { useToolCreateAccess } from "@/hooks/useInitiativeAccess";
+import { useCustomThemes } from "@/hooks/useUsers";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { listingShownHere } from "@/lib/marketplaceCuration";
@@ -102,6 +104,7 @@ export function InstallListingDialog({
   const [startsOn, setStartsOn] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const createDashboard = useCreateDashboard(undefined, "marketplace:install.failed");
   const installCopy = useInstallMarketplaceListing();
+  const customThemes = useCustomThemes();
   const isPending = createDashboard.isPending || installCopy.isPending;
 
   // A dashboard's example is generated sample data, there to preview and never
@@ -161,6 +164,11 @@ export function InstallListingDialog({
         onSuccess: ({ result }) => {
           void invalidate(q.toolList(tool));
           installed(result.entity_title || listing.name, result.entity_id);
+          // The copy keeps its theme, and the theme joins the installer's own.
+          // The install wrote the community; this writes their account, which
+          // only their own request does. A failure is told by its own toast.
+          const theme = tool === Tool.file ? (installing as { theme?: Theme | null }).theme : null;
+          if (theme) customThemes.add(theme).catch(() => undefined);
         },
         onError: (error) => toast.error(getErrorMessage(error, "marketplace:install.failed")),
       }

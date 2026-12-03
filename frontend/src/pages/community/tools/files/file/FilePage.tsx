@@ -50,10 +50,12 @@ import { isStoredFileType } from "@/ui/lib/fileTypes";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
 import { FileDetailSkeleton } from "@/ui/page-skeletons";
+import { FileThemeProvider } from "@/ui/theme";
 
 import { CollaborationStatusBadge } from "./CollaborationStatusBadge";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
+import { ThemeMenu } from "./ThemeMenu";
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -588,7 +590,7 @@ export const FilePage = () => {
     );
   }
 
-  const { Body, Actions, framed, editable, prose } = fileBody(file.file_type);
+  const { Body, Actions, framed, themed, editable, prose } = fileBody(file.file_type);
   // A picture or a video is shown as itself, so it takes no featured image.
   const showsItself = file.kind === FileKind.image || file.kind === FileKind.video;
   const showSummaryTab = prose && isAIEnabled;
@@ -776,6 +778,7 @@ export const FilePage = () => {
                       isOnline={isOnline}
                     />
                   )}
+                  {themed ? <ThemeMenu file={file} /> : null}
                   {Actions ? <Actions file={file} /> : null}
                   <Button
                     type="button"
@@ -806,9 +809,19 @@ export const FilePage = () => {
                       )}
                     />
                   )}
-                  <div className={cn("flex min-w-0 flex-1 flex-col", isFullscreen && "min-h-0")}>
-                    {shownBody}
-                  </div>
+                  {themed ? (
+                    <FileThemeProvider
+                      theme={file.theme}
+                      brandName={t("theme.brand")}
+                      className={cn("flex min-w-0 flex-1 flex-col", isFullscreen && "min-h-0")}
+                    >
+                      {shownBody}
+                    </FileThemeProvider>
+                  ) : (
+                    <div className={cn("flex min-w-0 flex-1 flex-col", isFullscreen && "min-h-0")}>
+                      {shownBody}
+                    </div>
+                  )}
                 </div>
                 {editable ? (
                   <div className="flex flex-wrap items-center gap-3">

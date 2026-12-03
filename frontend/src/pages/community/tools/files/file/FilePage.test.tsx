@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse } from "msw";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildFileSummary } from "@/__tests__/factories";
@@ -320,5 +320,46 @@ describe("losing the connection to a room", () => {
     act(() => collaboration.onError?.(new CollaborationError("Connection lost.", true)));
 
     expect(toasts.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the theme menu", () => {
+  const shared = {
+    name: "Shared",
+    colors: { primary: "#112233", secondary: "#445566", accent: "#778899" },
+    fonts: { heading: "Georgia", body: "Verdana" },
+  };
+
+  it("puts the document on a built-in theme, copied into it", async () => {
+    const user = userEvent.setup();
+    renderDoc();
+
+    await user.click(await screen.findByRole("button", { name: "Theme" }));
+    await user.click(screen.getByRole("button", { name: "Classic" }));
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({
+      theme: { name: "Classic", fonts: { heading: "Georgia", body: "Times New Roman" } },
+    });
+  });
+
+  it("offers to keep a theme the reader does not have", async () => {
+    stored = { ...seed, theme: shared };
+    const kept: unknown[] = [];
+    server.use(
+      http.patch("*/users/me", async ({ request }) => {
+        const body = (await request.json()) as { custom_themes: unknown[] };
+        kept.push(body.custom_themes);
+        return HttpResponse.json(body);
+      })
+    );
+    const user = userEvent.setup();
+    renderDoc();
+
+    await user.click(await screen.findByRole("button", { name: "Theme" }));
+    expect(screen.getByRole("button", { name: "Shared" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Save to my themes" }));
+
+    await waitFor(() => expect(kept).toEqual([[shared]]));
   });
 });

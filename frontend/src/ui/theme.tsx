@@ -14,7 +14,14 @@ import { type CSSProperties, createContext, type ReactNode, useContext, useMemo 
 
 import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
-import { BRAND_COLOR_ROLES, type Brand, type BrandColorRole, useBrand } from "@/ui/host";
+import {
+  BRAND_COLOR_ROLES,
+  type Brand,
+  type BrandColorRole,
+  type BrandFontRole,
+  brandFamily,
+  useBrand,
+} from "@/ui/host";
 import { THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
 
 export type { Theme };
@@ -70,7 +77,7 @@ export const brandTheme = (brand: Brand | null, name: string): Theme | null => {
   const secondary = color("secondary");
   const accent = color("accent");
   if (!primary || !secondary || !accent) return null;
-  const font = (role: "heading" | "body") =>
+  const font = (role: BrandFontRole) =>
     brand.fonts.find((each) => each.role === role)?.name ?? DEFAULT_FONT_NAME;
   return {
     name,
@@ -86,21 +93,25 @@ export interface FileTheme {
   brand: boolean;
 }
 
-const FileThemeContext = createContext<FileTheme | null>(null);
+/** The file's theme, for what is inside it; `null` outside a file, and in
+ *  the fields that set a theme's own colors, which are hexes. */
+export const FileThemeContext = createContext<FileTheme | null>(null);
 
 /** The theme of the file being edited, or `null` outside one. The color
  *  picker and the font menus offer its colors and fonts first. */
 export const useFileTheme = (): FileTheme | null => useContext(FileThemeContext);
 
 /**
- * The variables that draw `theme`, and its Body font as the file's own.
- *
- * `--theme-heading` and `--theme-body` are the fonts a heading and body text
- * are set in when they name none. A file on its own theme also sets the
- * page's `--brand-<role>`, so text set in a role's font follows the theme; a
- * file on Brand leaves those to the page's, which may be uploaded fonts.
+ * The variables that draw `theme`: each color and its steps, and
+ * `--theme-heading` and `--theme-body`, the fonts a heading and body text are
+ * set in when they name none (the editor's text and the spreadsheet's cells
+ * take them; the toolbars keep the app's font). A file on its own theme also
+ * sets the page's
+ * `--brand-<role>`, so text set in a role's font follows the theme; a file on
+ * Brand leaves those to the page's, which may be uploaded fonts. What a
+ * picker opens over the page sets them too, to draw the theme's colors.
  */
-export const themeStyle = ({ theme, brand }: FileTheme): CSSProperties => {
+export const themeVariables = ({ theme, brand }: FileTheme): CSSProperties => {
   const variables: Record<string, string> = {};
   for (const role of BRAND_COLOR_ROLES) {
     variables[`--theme-${role}`] = theme.colors[role];
@@ -113,22 +124,29 @@ export const themeStyle = ({ theme, brand }: FileTheme): CSSProperties => {
     variables[`--theme-${role}`] = brand ? `var(--brand-${role}, ${APP_FAMILY})` : family;
     if (!brand) variables[`--brand-${role}`] = family;
   }
-  return { ...variables, fontFamily: "var(--theme-body)" } as CSSProperties;
+  return variables as CSSProperties;
 };
 
+/** The `font-family` that draws the theme's font for a role, over the page
+ *  as well as in the file: a menu opened over it shows its fonts in
+ *  themselves. */
+export const themeFamily = ({ theme, brand }: FileTheme, role: BrandFontRole): string =>
+  brand ? brandFamily(role) : familyOf(theme.fonts[role]);
+
 /**
- * Hands a file's theme to what is inside it: its own `theme`, or the
- * community's brand when it has none. Draws nothing itself; the caller puts
- * `themeStyle` on the element that holds the file.
+ * Holds a file drawn in its theme, and hands the theme to what is inside it:
+ * its own `theme`, or the community's brand when it has none.
  */
 export const FileThemeProvider = ({
   theme,
   brandName,
+  className,
   children,
 }: {
   theme: Theme | null | undefined;
   /** What Brand is called, in the reader's words. */
   brandName: string;
+  className?: string;
   children: ReactNode;
 }) => {
   const brand = useBrand();
@@ -137,5 +155,11 @@ export const FileThemeProvider = ({
     const fromBrand = brandTheme(brand, brandName);
     return fromBrand && { theme: fromBrand, brand: true };
   }, [theme, brand, brandName]);
-  return <FileThemeContext.Provider value={value}>{children}</FileThemeContext.Provider>;
+  return (
+    <FileThemeContext.Provider value={value}>
+      <div className={className} style={value ? themeVariables(value) : undefined}>
+        {children}
+      </div>
+    </FileThemeContext.Provider>
+  );
 };
