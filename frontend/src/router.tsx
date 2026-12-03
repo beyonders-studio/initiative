@@ -90,8 +90,8 @@ declare module "@tanstack/react-router" {
      * the app's reading container.
      *
      * Almost every screen here is a document in a centred column, and the shell
-     * supplies that column. A few are a surface instead — a wiki is the one
-     * today — where the chrome belongs against the edges and the page finds its
+     * supplies that column. A few are a surface instead — a wiki or a plug-in's
+     * page — where the chrome belongs against the edges and the page finds its
      * own measure inside. Declared on the route because the shell has to know
      * before the page renders.
      */

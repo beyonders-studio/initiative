@@ -46,7 +46,7 @@ function PluginProviderNotice({ name, listing, onContinue }: PluginProviderNotic
   const { t } = useTranslation("plugins");
 
   return (
-    <Card className="mx-auto mt-6 max-w-lg">
+    <Card className="m-4 mt-10 max-w-lg sm:mx-auto">
       <CardHeader>
         <CardTitle>{t("providerNotice.title", { name })}</CardTitle>
         {listing ? (
@@ -322,7 +322,7 @@ export function PluginPage({ pluginId, initiativeId }: CommunityPluginPageProps)
 
   if (detail.isLoading) {
     return (
-      <SkeletonRegion className="space-y-4">
+      <SkeletonRegion className="space-y-4 p-4 md:p-8">
         <SkeletonPillRow count={3} pillClassName="h-8 w-24" />
         <EditorSkeleton className="min-h-[60vh]" />
       </SkeletonRegion>
@@ -455,7 +455,7 @@ function Notice({
   action?: ReactNode;
 }) {
   return (
-    <Card>
+    <Card className="m-4 md:m-8">
       <CardHeader>
         <div className="flex items-center gap-1">
           <CardTitle>{title}</CardTitle>
