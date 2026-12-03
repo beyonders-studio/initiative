@@ -1186,6 +1186,16 @@ export interface BillingPortalHandoffResponse {
   expires_in_seconds: number;
 }
 
+/**
+ * Data sources a widget binding may name.
+ */
+export type BindingSource = (typeof BindingSource)[keyof typeof BindingSource];
+
+export const BindingSource = {
+  item: "item",
+  query: "query",
+} as const;
+
 export interface BodyFileTicket {
   /** The ticket, as JSON: a support request, a report, a security problem, feedback or an appeal, told apart by ``stream`` (and an appeal by its ``type``). */
   payload: string;
@@ -5744,13 +5754,157 @@ export interface PluginDataResponse {
 }
 
 /**
+ * What opening the summary, or one of its cards, shows: an item, and on
+ * a page, the heading to open it at.
+ */
+export interface SummaryThing {
+  community_id: number;
+  kind: string;
+  id: number;
+  anchor?: string | null;
+}
+
+export type SummaryFieldType = (typeof SummaryFieldType)[keyof typeof SummaryFieldType];
+
+export const SummaryFieldType = {
+  text: "text",
+  number: "number",
+  date: "date",
+  day: "day",
+  boolean: "boolean",
+  names: "names",
+} as const;
+
+/**
+ * One fact about the thing. A field of the tool's own carries ``key``,
+ * which the widget names in its own words; a property or a plug-in's field
+ * carries its own name as ``label``.
+ */
+export interface SummaryField {
+  key?: string | null;
+  label?: string | null;
+  type: SummaryFieldType;
+  value?: string | number | boolean | string[] | null;
+  late?: boolean;
+}
+
+export interface SummaryProgress {
+  done: number;
+  total: number;
+}
+
+export type SummaryTextDoc = { [key: string]: unknown } | null;
+
+/**
+ * A description, as Markdown, or a page, as the editor's state. Mentions
+ * are names and references their words by now; ``truncated`` when the page
+ * went on past what a summary carries.
+ */
+export interface SummaryText {
+  markdown?: string | null;
+  doc?: SummaryTextDoc;
+  truncated?: boolean;
+}
+
+export interface SummaryCheck {
+  text: string;
+  done: boolean;
+}
+
+export interface SummaryCard {
+  title: string;
+  chips?: string[];
+  date?: number | null;
+  date_only?: boolean;
+  late?: boolean;
+  open?: SummaryThing | null;
+}
+
+/**
+ * A board's column: its cards, and how many it holds when it draws
+ * fewer.
+ */
+export interface SummaryColumn {
+  label: string;
+  cards: SummaryCard[];
+  total: number;
+}
+
+/**
+ * Things one under another, and how many there are in all, the ones the
+ * reader cannot open counted too.
+ */
+export interface SummaryList {
+  items: SummaryCard[];
+  total: number;
+}
+
+export type SummaryTableColumnType =
+  (typeof SummaryTableColumnType)[keyof typeof SummaryTableColumnType];
+
+export const SummaryTableColumnType = {
+  text: "text",
+  number: "number",
+  date: "date",
+  day: "day",
+  boolean: "boolean",
+  names: "names",
+} as const;
+
+export interface SummaryTableColumn {
+  name: string;
+  type: SummaryTableColumnType;
+}
+
+export interface SummaryTable {
+  title?: string | null;
+  columns: SummaryTableColumn[];
+  rows: (string | number | boolean | null)[][];
+  truncated?: boolean;
+}
+
+export interface SummaryOption {
+  label: string;
+  count?: number | null;
+}
+
+/**
+ * One question of a form or a poll, and how it was answered: a choice's
+ * options with how many picked each, or how many answered anything else.
+ */
+export interface SummaryAnswer {
+  question: string;
+  answered?: number | null;
+  options?: SummaryOption[] | null;
+}
+
+export interface SummaryRead {
+  thing: SummaryThing;
+  name: string;
+  section_missing?: boolean;
+  sections?: string[] | null;
+  fields?: SummaryField[];
+  picture?: boolean;
+  progress?: SummaryProgress | null;
+  text?: SummaryText | null;
+  checklist?: SummaryCheck[] | null;
+  board?: SummaryColumn[] | null;
+  entries?: SummaryList | null;
+  tables?: SummaryTable[];
+  answers?: SummaryAnswer[] | null;
+}
+
+/**
  * One widget's answer when its canvas is loaded: a statement's rows, a
- * plug-in widget's rows and values, or the code it was refused with.
+ * plug-in widget's rows and values, a summary of one thing, the thing it
+ * names that its reader cannot open, or the code it was refused with.
  * Exactly one is set.
  */
 export interface DashboardWidgetData {
   result?: QueryResponse | null;
   plugin?: PluginDataResponse | null;
+  summary?: SummaryRead | null;
+  refused?: string | null;
   error?: string | null;
 }
 
@@ -13664,6 +13818,7 @@ export const WidgetType = {
   heatmap: "heatmap",
   progress: "progress",
   stat: "stat",
+  summary: "summary",
   table: "table",
 } as const;
 
@@ -13700,6 +13855,8 @@ export interface WidgetCatalogEntry {
   default_h: number;
   shape: WidgetSlot[];
   options: WidgetOption[];
+  sources: BindingSource[];
+  kinds: string[];
 }
 
 export type WidgetPresetEntryOptions = { [key: string]: string };
@@ -14967,6 +15124,12 @@ export type ResetLayoutParams = {
   tool_id?: number | null;
   initiative_id?: number | null;
   task_type_id?: number | null;
+};
+
+export type LoadWidgetSummaryParams = {
+  heading?: string | null;
+  occurrence?: number;
+  sheet?: string | null;
 };
 
 export type ListTasksParams = {

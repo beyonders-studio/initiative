@@ -238,7 +238,9 @@ export default function SpreadsheetWidgets({
             };
             write(id, {
               range: { r1, c1, r2: r1 + rows - 1, c2: c1 + cols - 1 },
-              widget: { ...widget, binding: { ...widget.binding, spec } },
+              // A summary names a thing rather than a selection's rows.
+              widget:
+                source === "query" ? { ...widget, binding: { ...widget.binding, spec } } : widget,
             });
             setConfiguring(id);
           }}

@@ -51,4 +51,6 @@ const isColumnGrain = (grain: string | null | undefined): grain is ColumnGrain =
 export const emptyDataFor = (source: WidgetSource): WidgetData =>
   source === "plugin"
     ? { source: "plugin", rows: [], values: {} }
-    : { source: "rows", columns: [], rows: [] };
+    : source === "item"
+      ? { source: "summary", summary: null }
+      : { source: "rows", columns: [], rows: [] };

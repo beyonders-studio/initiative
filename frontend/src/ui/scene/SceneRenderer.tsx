@@ -12,8 +12,9 @@
  * has a component, and the default arm renders nothing rather than guessing.
  */
 
-import { memo } from "react";
+import { lazy, memo, Suspense } from "react";
 
+import { host } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 
 import { BoardNode, ListNode } from "./BoardNode";
@@ -57,12 +58,29 @@ const TEXT_CLASSES = {
   caption: "text-muted-foreground text-xs",
 } as const;
 
+const RichNode = lazy(() => import("./RichNode"));
+
 function TextNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "text" }>>) {
+  const path = node.open && host.itemPath?.(node.open);
   return (
     <p className={cn(TEXT_CLASSES[node.variant ?? "body"], toneTextClass(node.tone))}>
-      {node.text}
+      {path ? (
+        <host.Link to={path} hash={node.open?.anchor} className="hover:underline">
+          {node.text}
+        </host.Link>
+      ) : (
+        node.text
+      )}
     </p>
   );
+}
+
+function ImageNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "image" }>>) {
+  return host.ItemPicture ? (
+    <Suspense fallback={null}>
+      <host.ItemPicture item={node.item} />
+    </Suspense>
+  ) : null;
 }
 
 function EmptyNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "empty" }>>) {
@@ -95,6 +113,14 @@ export const SceneRenderer = memo(function SceneRenderer({ node }: SceneNodeProp
       return <ListNode node={node} />;
     case "text":
       return <TextNode node={node} />;
+    case "rich":
+      return (
+        <Suspense fallback={null}>
+          <RichNode node={node} />
+        </Suspense>
+      );
+    case "image":
+      return <ImageNode node={node} />;
     case "empty":
       return <EmptyNode node={node} />;
     case "stack":

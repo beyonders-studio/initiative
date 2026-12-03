@@ -20,6 +20,7 @@ import ganttSource from "./builtins/gantt.widget.js?raw";
 import heatmapSource from "./builtins/heatmap.widget.js?raw";
 import progressSource from "./builtins/progress.widget.js?raw";
 import statSource from "./builtins/stat.widget.js?raw";
+import summarySource from "./builtins/summary.widget.js?raw";
 import tableSource from "./builtins/table.widget.js?raw";
 
 /**
@@ -37,6 +38,7 @@ export const BUILTIN_WIDGETS: Record<string, string> = {
   heatmap: heatmapSource,
   table: tableSource,
   board: boardSource,
+  summary: summarySource,
 };
 
 export const BUILTIN_WIDGET_TYPES = Object.keys(BUILTIN_WIDGETS);

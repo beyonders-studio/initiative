@@ -3,11 +3,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type {
   DashboardDataResponse,
   DashboardWidgetData,
+  LoadWidgetSummaryParams,
   QueryResponse,
 } from "@/api/generated/initiativeAPI.schemas";
-import { loadWidgetData, runQuery } from "@/api/generated/query/query";
+import { loadWidgetData, loadWidgetSummary, runQuery } from "@/api/generated/query/query";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { busyRetryDelay, inQueryLane, retryWhileBusy } from "@/lib/queryLane";
+import { singularOf } from "@/lib/tools";
 import type { QueryOpts } from "@/types/query";
 
 /**
@@ -36,6 +38,32 @@ export const sqlQueryKey = (
  *  the server's to look up — the whole point of the endpoint behind it. */
 export const canvasDataKey = (communityId: number, subject: string) =>
   ["query", "canvas", communityId, subject] as const;
+
+/** A summary read for a widget not placed yet, by the thing it names and the
+ *  part of it shown. */
+export const widgetSummaryKey = (
+  communityId: number,
+  ref: string,
+  section: LoadWidgetSummaryParams | null
+) => ["query", "summary", communityId, ref, section] as const;
+
+/** The summary of the thing `ref` names, for a summary widget not placed
+ *  anywhere yet: the config dialog's preview, and one in a document whose room
+ *  has not saved it. A placed one is answered with its canvas. */
+export const useWidgetSummary = (
+  ref: string | null,
+  section: LoadWidgetSummaryParams | null | undefined,
+  options?: { enabled?: boolean }
+) => {
+  const communityId = useActiveCommunityId();
+  return useQuery<DashboardWidgetData>({
+    queryKey: widgetSummaryKey(communityId, ref ?? "", section ?? null),
+    queryFn: ({ signal }) =>
+      loadWidgetSummary(communityId, ref as string, section ?? undefined, undefined, signal),
+    placeholderData: keepPreviousData,
+    enabled: Boolean(ref) && (options?.enabled ?? true),
+  });
+};
 
 /**
  * `initiativeId` narrows the answer to one initiative.
@@ -120,6 +148,9 @@ export const useWidgetQuery = (
   return {
     data: entry?.result ?? undefined,
     plugin: entry?.plugin ?? undefined,
+    summary: entry?.summary ?? undefined,
+    /** The thing the widget names that its reader may not open. */
+    refused: entry?.refused ?? undefined,
     isLoading: canvas.isLoading,
     /** The canvas answered and has nothing saved for this widget: one placed
      *  in a document or a spreadsheet whose room has not saved it yet. */
@@ -157,17 +188,29 @@ const readsChanged = (
   );
 };
 
-/** Whether a canvas's answer is stale after these changes. */
+/** Whether a canvas's answer is stale after these changes. A summary reads
+ *  its thing, and a project's its tasks too. */
 export const canvasIsStale = (
   data: DashboardDataResponse | undefined,
   changes: readonly CanvasChange[]
 ): boolean =>
   data !== undefined &&
-  readsChanged(
-    Object.values(data.widgets).flatMap((entry) => entry.result?.relations ?? []),
+  (readsChanged(
+    Object.values(data.widgets).flatMap((entry) => [
+      ...(entry.result?.relations ?? []),
+      ...(entry.summary?.board ? ["tasks"] : []),
+    ]),
     data.initiative_id,
     changes
-  );
+  ) ||
+    Object.values(data.widgets).some(({ summary }) =>
+      changes.some(
+        ({ resource }) =>
+          summary &&
+          resource?.id === summary.thing.id &&
+          singularOf(resource.type) === summary.thing.kind
+      )
+    ));
 
 /** Whether one statement's answer, asked about `initiativeId`, is stale after
  *  these changes: what a widget's editor reads while writing it. */

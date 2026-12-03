@@ -29,7 +29,7 @@
 /** Widget API version. Bumped when the contract changes shape, independently of
  *  the dashboard definition's `schema_version`. A widget declaring a version we
  *  don't support renders a "needs a newer app version" tile. */
-export const WIDGET_API_VERSION = 2;
+export const WIDGET_API_VERSION = 3;
 
 // --- limits ----------------------------------------------------------------
 //
@@ -80,6 +80,12 @@ export const SCENE_LIMITS = {
   maxCards: 10_000,
   /** `funnel` stages. */
   maxStages: 32,
+  /** `rich` text: the characters of its Markdown, or of its editor JSON, and
+   *  the editor nodes in it, nested no deeper than `maxRichDepth`. A summary
+   *  carries a page of a few hundred kilobytes at most. */
+  maxRichLength: 512_000,
+  maxRichNodes: 20_000,
+  maxRichDepth: 24,
 } as const;
 
 // --- vocabulary ------------------------------------------------------------
@@ -339,12 +345,16 @@ export interface TableColumn {
 export interface TonedCell {
   value: string | number | boolean | null;
   tone?: Tone;
+  /** How this cell's number reads, where its column's format does not say:
+   *  a table whose rows are each a different kind of value. */
+  format?: NumberFormat;
 }
 
 /** Cells are scalars, optionally toned. A cell cannot be a node, so a table can
  *  never become a nesting vector. */
 export type TableCell = string | number | boolean | null | TonedCell;
 
+/** A table whose every column's label is `""` draws no header row. */
 export interface TableNode {
   kind: "table";
   columns: TableColumn[];
@@ -358,6 +368,8 @@ export interface ItemRef {
   community_id: number;
   kind: string;
   id: number;
+  /** A heading on the item's page to open it at. */
+  anchor?: string;
 }
 
 /** One card on a board — a work item reduced to what a column can show.
@@ -419,6 +431,26 @@ export interface TextNode {
   text: string;
   variant?: TextVariant;
   tone?: Tone;
+  /** The item the text names, which it opens. */
+  open?: ItemRef;
+}
+
+/** Words as the kit's editor writes them, drawn read-only by the editor:
+ *  Markdown, or the editor's own JSON (`{root: {...}}`). Only the kit's own
+ *  nodes draw, a link goes where `sanitizeUrl` lets it, and a picture is drawn
+ *  only from the community's own uploads. */
+export interface RichNode {
+  kind: "rich";
+  markdown?: string;
+  doc?: { root: Record<string, unknown> };
+}
+
+/** A picture of an item: a picture file, or a whiteboard as its export draws
+ *  it. The host draws it from the item, under the reader's own access, so
+ *  the scene still names no URL. */
+export interface ImageNode {
+  kind: "image";
+  item: ItemRef;
 }
 
 /** The "nothing to show" tile. Explicit rather than an empty scene, so a widget
@@ -451,6 +483,8 @@ export type SceneNode =
   | BoardNode
   | ListNode
   | TextNode
+  | RichNode
+  | ImageNode
   | EmptyNode
   | StackNode;
 

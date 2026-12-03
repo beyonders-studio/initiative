@@ -260,6 +260,8 @@ export const applyChanges = (changes: readonly RealtimeChange[], communityId: nu
             canvasIsStale(state.data as DashboardDataResponse | undefined, changes))
         );
       }
+      // widgetSummaryKey: community, the thing it shows.
+      if (key[1] === "summary") return key[2] === communityId && changed.has(key[3] as string);
       // sqlQueryKey: community, statement, initiative, what it sits on.
       return (
         key[1] === communityId &&

@@ -43,7 +43,8 @@
   },
   "bindingSource": {
     "query": "SQL-Abfrage",
-    "plugin": "Plug-in-Daten"
+    "plugin": "Plug-in-Daten",
+    "item": "Ein Element"
   },
   "gallery": {
     "title": "Widget-Galerie",
@@ -96,7 +97,12 @@
     "pluginParamNeedsSibling": "Wähle zuerst den Wert darüber.",
     "pluginParamListHint": "Werte durch Kommas trennen.",
     "all_property": "Keine Metadaten oder Eigenschaft",
-    "sqlHelp": "Ein reines Lese-SELECT über die Daten dieser Community. Es läuft unter deinem Konto und liefert daher nur, was du ohnehin sehen kannst. sheet('Budget', 'Sheet1!A1:D') liest einen Bereich einer Tabelle, und plugin('acme.shop', 'orders') liest Daten aus einem Plug-in."
+    "sqlHelp": "Ein reines Lese-SELECT über die Daten dieser Community. Es läuft unter deinem Konto und liefert daher nur, was du ohnehin sehen kannst. sheet('Budget', 'Sheet1!A1:D') liest einen Bereich einer Tabelle, und plugin('acme.shop', 'orders') liest Daten aus einem Plug-in.",
+    "summaryThing": "Zeigt",
+    "summarySection": "Teil",
+    "summaryWholePage": "Die ganze Seite",
+    "summaryFirstSheet": "Das erste Blatt",
+    "summarySectionMissing": "Nicht mehr auf der Seite"
   },
   "picker": {
     "title": "Widget hinzufügen",
