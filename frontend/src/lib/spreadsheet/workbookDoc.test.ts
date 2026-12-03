@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { createYjsUndoManager } from "@/hooks/useYjsHistory";
+import { MAX_COLS } from "@/lib/spreadsheet/bounds";
 import { parseSpreadsheetContent } from "@/lib/spreadsheet/content";
 
 import { SPREADSHEET_ORIGINS, UNDOABLE_SPREADSHEET_ORIGINS } from "./origins";
@@ -213,6 +214,22 @@ describe("rows and columns by id", () => {
     expect(view(doc).merges).toEqual({ "0:0": { rows: 2, cols: 2 } });
     writeMerge(doc, "s1", { r1: 0, c1: 0, r2: 1, c2: 1 }, false, EDIT);
     expect(view(doc).merges).toEqual({});
+    // Unmerging a range takes every block it overlaps, wherever it starts.
+    writeMerge(doc, "s1", { r1: 0, c1: 1, r2: 1, c2: 2 }, true, EDIT);
+    writeMerge(doc, "s1", { r1: 1, c1: 0, r2: 1, c2: 1 }, false, EDIT);
+    expect(view(doc).merges).toEqual({});
+  });
+
+  it("keeps a cell two inserts at once pushed past the last column", () => {
+    const [a, b] = peers([{ cells: { [`0:${MAX_COLS - 2}`]: "edge" } }]);
+    insertLines(a, "s1", "col", 0, 1, STRUCTURE);
+    insertLines(b, "s1", "col", 0, 1, STRUCTURE);
+    sync(a, b);
+    expect(cells(a)).toEqual({});
+    // Everyone gone, the room writes the workbook as it reads.
+    writeWorkbook(a, renderContent(a).sheets, { replace: true });
+    deleteLines(a, "s1", "col", 0, 1, STRUCTURE);
+    expect(cells(a)).toEqual({ [`0:${MAX_COLS - 1}`]: "edge" });
   });
 });
 
