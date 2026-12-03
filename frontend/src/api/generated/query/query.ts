@@ -4,15 +4,24 @@
  * Initiative API
  * OpenAPI spec version: 0.81.1
  */
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  DataTag,
+  DefinedInitialDataOptions,
+  DefinedUseQueryResult,
   MutationFunction,
   QueryClient,
+  QueryFunction,
+  QueryKey,
+  UndefinedInitialDataOptions,
   UseMutationOptions,
   UseMutationResult,
+  UseQueryOptions,
+  UseQueryResult,
 } from "@tanstack/react-query";
 
 import type {
+  DashboardDataResponse,
   HTTPValidationError,
   QueryBuildRequest,
   QueryBuildResponse,
@@ -25,6 +34,21 @@ import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
+  const result = { queryKey } as T & { queryKey: K };
+  for (const key of Object.keys(query)) {
+    // The explicit queryKey always wins, matching the previous
+    // `{ ...query, queryKey }` spread where it was set last.
+    if (key === "queryKey") continue;
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => (query as Record<string, unknown>)[key],
+    });
+  }
+  return result;
+};
 
 /**
  * Say what one statement would return, without running it.
@@ -119,8 +143,8 @@ export const useDescribeQuery = <TError = ErrorType<HTTPValidationError>, TConte
 /**
  * Read one statement and return its rows.
  *
- * One that calls a plug-in takes write access to ``dashboard_id`` and reads
- * in its initiative, before any plug-in is called.
+ * One that calls a plug-in takes write access to ``subject`` and reads in
+ * its initiative, before any plug-in is called.
  * @summary Run Query
  */
 export const runQuery = (
@@ -206,6 +230,144 @@ export const useRunQuery = <TError = ErrorType<HTTPValidationError>, TContext = 
 > => {
   return useMutation(getRunQueryMutationOptions(options), queryClient);
 };
+/**
+ * Answer every widget saved on one thing at once: a dashboard, or the
+ * document, wiki page, post or spreadsheet ``reference`` names
+ * (``file:12``).
+ *
+ * Answered as a dashboard's canvas is, from what the thing saves: never
+ * from anything the request says. An item's widgets read as the reader, in
+ * its initiative.
+ * @summary Load Widget Data
+ */
+export const loadWidgetData = (
+  communityId: number,
+  reference: string,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DashboardDataResponse>(
+    { url: `/api/v1/c/${communityId}/widget-data/${reference}`, method: "GET", signal },
+    options
+  );
+};
+
+export const getLoadWidgetDataQueryKey = (communityId: number, reference: string) => {
+  return [`/api/v1/c/${communityId}/widget-data/${reference}`] as const;
+};
+
+export const getLoadWidgetDataQueryOptions = <
+  TData = Awaited<ReturnType<typeof loadWidgetData>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getLoadWidgetDataQueryKey(communityId, reference);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof loadWidgetData>>> = ({ signal }) =>
+    loadWidgetData(communityId, reference, requestOptions, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      communityId !== null &&
+      communityId !== undefined &&
+      reference !== null &&
+      reference !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type LoadWidgetDataQueryResult = NonNullable<Awaited<ReturnType<typeof loadWidgetData>>>;
+export type LoadWidgetDataQueryError = ErrorType<HTTPValidationError>;
+
+export function useLoadWidgetData<
+  TData = Awaited<ReturnType<typeof loadWidgetData>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof loadWidgetData>>,
+          TError,
+          Awaited<ReturnType<typeof loadWidgetData>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useLoadWidgetData<
+  TData = Awaited<ReturnType<typeof loadWidgetData>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof loadWidgetData>>,
+          TError,
+          Awaited<ReturnType<typeof loadWidgetData>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useLoadWidgetData<
+  TData = Awaited<ReturnType<typeof loadWidgetData>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Load Widget Data
+ */
+
+export function useLoadWidgetData<
+  TData = Awaited<ReturnType<typeof loadWidgetData>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  communityId: number,
+  reference: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getLoadWidgetDataQueryOptions(communityId, reference, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 /**
  * Write the statement a builder described, and say what it would return.
  *

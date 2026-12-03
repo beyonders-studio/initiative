@@ -31,7 +31,7 @@ dropped rather than preserved, so a stored definition always has canonical shape
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
@@ -630,7 +630,7 @@ _DEFINITION_ONLY_KEYS = (
 def _normalize_binding(
     raw: Any,
     spec: WidgetSpec,
-    tools: ToolSet,
+    tools: ToolSet | None,
     *,
     plugin_listing_uid: str | None = None,
 ) -> dict[str, Any]:
@@ -661,7 +661,7 @@ def _normalize_binding(
     return {"source": source, **params}
 
 
-def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
+def _checked_statement(raw: Any, tools: ToolSet | None) -> str | None:
     """The statement, having been read the way the surface will read it.
 
     Checked here rather than at fetch time because a definition that cannot be
@@ -675,7 +675,9 @@ def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
     "not configured" panel rather than anything of anybody's, because there is
     nothing to run.
 
-    *tools* are the community's, whose datasets the statement may name.
+    *tools* are the community's, whose datasets the statement may name;
+    ``None`` where a statement is resolved when it is read instead (a
+    spreadsheet's widget, saved by a room that has no community's tools).
     """
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         return None
@@ -684,6 +686,8 @@ def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
         raise AssertionError  # unreachable; _fail raises
     if len(raw) > MAX_SQL_LENGTH:
         _fail(DashboardMessages.BINDING_SQL_TOO_LONG)
+    if tools is None:
+        return raw
     try:
         resolve(raw, tools=tools)
     except QueryError as refused:
@@ -799,7 +803,9 @@ def _normalize_widget(
     raw: Any,
     index: int,
     seen_ids: set[str],
-    tools: ToolSet,
+    tools: ToolSet | None,
+    *,
+    on_grid: bool = True,
 ) -> dict[str, Any]:
     widget = _require_mapping(raw, DashboardMessages.WIDGET_INVALID)
     declared = widget.get("type")
@@ -828,10 +834,10 @@ def _normalize_widget(
         _fail(DashboardMessages.WIDGET_ID_DUPLICATE)
     seen_ids.add(widget_id)
 
-    cleaned: dict[str, Any] = {
-        "id": widget_id,
-        "type": primitive,
-        "grid": _normalize_grid(widget.get("grid"), spec),
+    cleaned: dict[str, Any] = {"id": widget_id, "type": primitive}
+    if on_grid:
+        cleaned["grid"] = _normalize_grid(widget.get("grid"), spec)
+    cleaned |= {
         "binding": _normalize_binding(
             widget.get("binding"),
             spec,
@@ -852,6 +858,51 @@ def _normalize_widget(
     if mapping:
         cleaned["mapping"] = mapping
     return cleaned
+
+
+def normalize_placed_widget(raw: Any, tools: ToolSet | None) -> dict[str, Any]:
+    """One widget placed in a document or a spreadsheet, checked as a
+    dashboard's is but with no grid: where it sits is its item's to say.
+
+    Its ``id`` is the one it was placed with. With ``tools`` ``None`` its
+    statement is resolved when it is read rather than here.
+    """
+    widget = _require_mapping(raw, DashboardMessages.WIDGET_INVALID)
+    if _clean_text(widget.get("id")) is None:
+        _fail(DashboardMessages.WIDGET_INVALID)
+    return _normalize_widget(widget, 0, set(), tools, on_grid=False)
+
+
+#: The node a document holds a widget as.
+WIDGET_NODE = "widget"
+
+
+def placed_widgets(body: Any) -> Iterator[dict[str, Any]]:
+    """Every widget a saved body holds, in the order it holds them: a
+    document's ``widget`` nodes, or a spreadsheet's widgets sheet by sheet."""
+    if not isinstance(body, dict):
+        return
+    sheets = body.get("sheets")
+    if isinstance(sheets, list):
+        for sheet in sheets:
+            placed = sheet.get("widgets") if isinstance(sheet, dict) else None
+            for widget_id, entry in (
+                placed if isinstance(placed, dict) else {}
+            ).items():
+                widget = entry.get("widget") if isinstance(entry, dict) else None
+                if isinstance(widget, dict):
+                    yield {**widget, "id": widget_id}
+        return
+    stack = [body.get("root")]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == WIDGET_NODE and isinstance(node.get("widget"), dict):
+            yield node["widget"]
+        children = node.get("children")
+        if isinstance(children, list):
+            stack.extend(reversed(children))
 
 
 def normalize_dashboard_definition(

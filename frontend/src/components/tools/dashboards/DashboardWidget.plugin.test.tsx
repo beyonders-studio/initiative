@@ -100,7 +100,7 @@ const CATALOG = {
 };
 
 const catalogUrl = (url: string) => url.endsWith("/plugins/widget-catalog");
-const canvasUrl = (url: string) => url.endsWith("/dashboards/11/data");
+const canvasUrl = (url: string) => url.endsWith("/widget-data/dashboard:11");
 const dataUrl = (url: string) => url.includes("/endpoints/");
 
 /** The plug-in catalog, and the canvas with this widget's entry in it. Nothing
@@ -122,13 +122,13 @@ beforeEach(() => {
   readWidgetMeta.mockResolvedValue({ name: { en: "Summary" } });
 });
 
-const mount = (props: { sampleData?: boolean; dashboardId?: number } = {}) =>
+const mount = (props: { sampleData?: boolean; subject?: string } = {}) =>
   renderWithProviders(
     <DashboardWidget
       widget={widget}
       binding={binding}
       initiativeId={props.sampleData ? undefined : 7}
-      dashboardId={props.dashboardId}
+      subject={props.subject}
       canEdit={false}
       sampleData={props.sampleData}
     />,
@@ -146,7 +146,7 @@ describe("DashboardWidget with a plug-in source", () => {
       },
     });
 
-    mount({ dashboardId: 11 });
+    mount({ subject: "dashboard:11" });
 
     await waitFor(() => expect(renderWidget).toHaveBeenCalled());
     const call = renderWidget.mock.calls.at(-1)?.[0];
@@ -165,11 +165,11 @@ describe("DashboardWidget with a plug-in source", () => {
   it("reads the canvas it sits on, not the plug-in's own route", async () => {
     serve({ plugin: { rows: [], values: {}, fetched_at: "", cached: false } });
 
-    mount({ dashboardId: 11 });
+    mount({ subject: "dashboard:11" });
 
     await waitFor(() => expect(apiGet.mock.calls.some(([url]) => canvasUrl(url))).toBe(true));
     expect(apiGet.mock.calls.find(([url]) => canvasUrl(url))?.[0]).toBe(
-      "/api/v1/c/2/dashboards/11/data"
+      "/api/v1/c/2/widget-data/dashboard:11"
     );
     expect(apiGet.mock.calls.some(([url]) => dataUrl(url))).toBe(false);
   });
@@ -177,7 +177,7 @@ describe("DashboardWidget with a plug-in source", () => {
   it("draws an error tile when the plug-in is not answering", async () => {
     serve({ error: "PLUGIN_SERVICE_UNAVAILABLE" });
 
-    mount({ dashboardId: 11 });
+    mount({ subject: "dashboard:11" });
 
     expect(await screen.findByText(/not responding/i)).toBeInTheDocument();
     // The module is never run: it has nothing to draw, and running it over an
@@ -215,7 +215,7 @@ describe("DashboardWidget with a plug-in source", () => {
       return Promise.reject(new Error("nothing should be fetched for it"));
     });
 
-    mount({ dashboardId: 11 });
+    mount({ subject: "dashboard:11" });
 
     expect(await screen.findByText(/no longer installed/i)).toBeInTheDocument();
     expect(renderWidget).not.toHaveBeenCalled();
@@ -229,7 +229,7 @@ describe("DashboardWidget with a plug-in source", () => {
     // unconfigured and invite someone to repoint bindings that were never wrong.
     apiGet.mockImplementation(() => Promise.reject(new Error("503")));
 
-    mount({ dashboardId: 11 });
+    mount({ subject: "dashboard:11" });
 
     expect(await screen.findByText(/not responding/i)).toBeInTheDocument();
     expect(screen.queryByText(/not configured/i)).toBeNull();

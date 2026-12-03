@@ -40,9 +40,10 @@ export interface PluginDataRequest {
   communityId: number;
   pluginId: number;
   endpointId: string;
-  /** The dashboard the widget is being configured for. Required: previewing a
-   *  widget takes write access to it. */
-  dashboardId: number;
+  /** What the widget being configured sits on, as a reference
+   *  (`dashboard:7`, `file:12`). Required: previewing a widget takes write
+   *  access to it. */
+  subject: string;
   /** The parameters on the form. */
   params?: Record<string, unknown>;
 }
@@ -53,7 +54,7 @@ export const getPluginData = ({
   communityId,
   pluginId,
   endpointId,
-  dashboardId,
+  subject,
   params,
 }: PluginDataRequest) =>
   apiClient
@@ -61,7 +62,7 @@ export const getPluginData = ({
       `/c/${communityId}/plugins/${pluginId}/endpoints/${encodeURIComponent(endpointId)}`,
       {
         params: {
-          dashboard_id: dashboardId,
+          subject,
           // Sent as one encoded object so the server validates it against the
           // endpoint's own `params` rather than reading loose query keys.
           ...(params && Object.keys(params).length ? { params: JSON.stringify(params) } : {}),

@@ -23,7 +23,7 @@ import { setInvalidationCommunity } from "@/api/query-keys";
 import { commentThreadQueryOptions } from "@/hooks/useComments";
 import { applyChanges, useRealtimeUpdates } from "@/hooks/useRealtimeUpdates";
 import { chipKey } from "@/hooks/useSmartChips";
-import { dashboardDataKey } from "@/hooks/useSqlQuery";
+import { canvasDataKey, sqlQueryKey } from "@/hooks/useSqlQuery";
 import { queryClient } from "@/lib/queryClient";
 import { TOOLS, toolPlural, toolRouteSegment } from "@/lib/tools";
 
@@ -652,7 +652,7 @@ describe("realtime frames and dashboards", () => {
     },
   });
   const seedCanvas = (communityId: number, relations: string[]) => {
-    const key = dashboardDataKey(communityId, DASHBOARD);
+    const key = canvasDataKey(communityId, `dashboard:${DASHBOARD}`);
     queryClient.setQueryData(key, canvas(relations));
     return () => queryClient.getQueryState(key)?.isInvalidated ?? false;
   };
@@ -691,5 +691,30 @@ describe("realtime frames and dashboards", () => {
     const stale = seedCanvas(communityId, relations);
     applyChanges([task(initiative)], COMMUNITY);
     expect(stale()).toBe(refreshed);
+  });
+
+  it("refreshes what a widget's editor reads as they write it, as its canvas would be", () => {
+    // By a table it read, and by the spreadsheet it sits on saving its cells.
+    const seed = (relations: string[], subject: string) => {
+      const key = sqlQueryKey(COMMUNITY, `SELECT ${subject}`, INITIATIVE, subject);
+      queryClient.setQueryData(key, { columns: [], rows: [], truncated: false, relations });
+      return () => queryClient.getQueryState(key)?.isInvalidated ?? false;
+    };
+    const readsTasks = seed(["tasks"], "file:4");
+    const onTheSheet = seed([], "file:5");
+    const elsewhere = seed(["projects"], "file:6");
+    applyChanges(
+      [
+        task(INITIATIVE),
+        {
+          resource: { type: "files", id: 5 },
+          parents: [],
+          initiative_id: INITIATIVE,
+          action: "updated",
+        },
+      ],
+      COMMUNITY
+    );
+    expect([readsTasks(), onTheSheet(), elsewhere()]).toEqual([true, true, false]);
   });
 });

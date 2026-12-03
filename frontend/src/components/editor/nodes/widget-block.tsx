@@ -1,0 +1,78 @@
+/**
+ * A widget node on the page: the dashboard's widget, drawn by the dashboard's
+ * own code, the full width of the text at the height it takes on a dashboard.
+ *
+ * Its editors read what they are writing, as the settings dialog's preview
+ * does, since the room saves the document only every so often; everybody else
+ * reads what the document saved, by the widget's id.
+ */
+
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
+import { $getNodeByKey, type NodeKey } from "lexical";
+import { useState } from "react";
+
+import {
+  useEditorInitiative,
+  useEditorSubject,
+} from "@/components/editor/context/editor-initiative-context";
+import { $isWidgetNode } from "@/components/editor/nodes/widget-node";
+import { DashboardWidget } from "@/components/tools/dashboards/DashboardWidget";
+import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
+import { useWidgetCatalog } from "@/hooks/useDashboards";
+import { catalogEntry, type PlacedWidget } from "@/lib/widgets/definition";
+import { widgetHeight } from "@/lib/widgets/size";
+
+export interface WidgetBlockProps {
+  widget: PlacedWidget;
+  nodeKey: NodeKey;
+}
+
+export default function WidgetBlock({ widget, nodeKey }: WidgetBlockProps) {
+  const [editor] = useLexicalComposerContext();
+  const editable = useLexicalEditable();
+  const initiativeId = useEditorInitiative();
+  const subject = useEditorSubject() ?? undefined;
+  const catalog = useWidgetCatalog().data;
+  const [configuring, setConfiguring] = useState(false);
+
+  const change = (patch: Partial<PlacedWidget>) =>
+    editor.update(() => {
+      const node = $getNodeByKey(nodeKey);
+      if ($isWidgetNode(node)) node.setWidget({ ...node.getWidget(), ...patch });
+    });
+
+  return (
+    <div
+      className="my-2 w-full"
+      style={{ height: widgetHeight(catalogEntry(catalog, widget.type)?.default_h) }}
+    >
+      <DashboardWidget
+        widget={widget}
+        binding={widget.binding}
+        initiativeId={initiativeId}
+        subject={subject}
+        saved={!editable}
+        canEdit={editable}
+        movable={false}
+        onConfigure={() => setConfiguring(true)}
+        onRemove={() =>
+          editor.update(() => {
+            $getNodeByKey(nodeKey)?.remove();
+          })
+        }
+      />
+      {editable && (
+        <WidgetConfigDialog
+          widget={widget}
+          catalog={catalog}
+          initiativeId={initiativeId}
+          subject={subject}
+          open={configuring}
+          onOpenChange={setConfiguring}
+          onSave={change}
+        />
+      )}
+    </div>
+  );
+}
