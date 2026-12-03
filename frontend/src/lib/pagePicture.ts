@@ -158,7 +158,8 @@ const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
  * The parts of the page in ``root`` that hold anything but the app's own
  * ``words``: each element holding a text that is not one of them, and every
  * field, picture and avatar. Text only screen readers are given is not drawn,
- * so it is passed over.
+ * so it is passed over. An element that is no part of the page yet is marked
+ * as text, so the editor can point at it.
  */
 export const contentParts = (root: Element, words: Set<string>): Element[] => {
   const parts = new Set(root.querySelectorAll(HELD));
@@ -168,6 +169,7 @@ export const contentParts = (root: Element, words: Set<string>): Element[] => {
     const parent = node.parentElement;
     if (!parent || words.has(text) || !SAYS_SOMETHING.test(text)) continue;
     if (parent.closest("style, script, .sr-only")) continue;
+    if (!parent.matches(PART_SELECTOR)) parent.setAttribute("data-picture-part", "text");
     parts.add(parent);
   }
   return [...parts];

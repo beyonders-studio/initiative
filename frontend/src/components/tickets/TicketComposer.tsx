@@ -82,9 +82,11 @@ type Editing = { session: PictureSession; target: File | null };
 
 // A retake under way, kept outside React: the panels the box is in close
 // while the page is set up, which takes the box with them, and the new
-// picture waits here for the box open once they are back.
+// picture waits here for its box once they are back. Its box is the one
+// holding the same list of files: the draft's own, which outlives the box,
+// so a box in another panel open beneath does not take it.
 let aside = false;
-let retaken: Editing | null = null;
+let retaken: (Editing & { files: File[] }) | null = null;
 const asideListeners = new Set<() => void>();
 const setAside = (next: boolean) => {
   aside = next;
@@ -130,14 +132,13 @@ export const TicketComposer = ({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [picturing, setPicturing] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
-  // A retake done: the box open now, with the camera, opens it in the editor.
+  // A retake done: the box that asked for it opens it in the editor.
   const isAside = usePictureAside();
-  const offersPicture = Boolean(pagePicture);
   useEffect(() => {
-    if (isAside || !offersPicture || !retaken) return;
+    if (isAside || !retaken || retaken.files !== files) return;
     setEditing(retaken);
     retaken = null;
-  }, [isAside, offersPicture]);
+  }, [isAside, files]);
   const takes = Boolean(policy && policy.max_files > 0);
   const taking = takes && !disabled;
 
@@ -212,7 +213,7 @@ export const TicketComposer = ({
     window.setTimeout(async () => {
       toast.dismiss(RETAKE_TOAST);
       try {
-        retaken = { session: await picture(null), target };
+        retaken = { session: await picture(null), target, files };
       } catch {
         toast.error(t("picture.failed"));
       }

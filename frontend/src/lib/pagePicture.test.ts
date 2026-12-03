@@ -91,7 +91,7 @@ describe("contentParts", () => {
       '<input value="x">',
       '<img alt="">',
       '<span data-slot="avatar">IK</span>',
-      "<a>Website redo</a>",
+      '<a data-picture-part="text">Website redo</a>',
       "<td>12</td>",
     ]);
   });
