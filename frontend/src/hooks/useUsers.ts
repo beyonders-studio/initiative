@@ -17,6 +17,7 @@ import type {
   CommunityRole,
   ExportUsersCsvParams,
   ListUsersParams,
+  Theme,
   Tool,
   UserCommunityMemberListResponse,
   UserRead,
@@ -51,6 +52,7 @@ import {
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
+import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { downloadBlob } from "@/lib/csv";
@@ -58,6 +60,7 @@ import { toMember } from "@/lib/userDisplay";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
 import type { SearchMembers } from "@/ui/member-picker";
+import { sameTheme } from "@/ui/theme";
 
 // ── Queries ─────────────────────────────────────────────────────────────────
 
@@ -389,6 +392,34 @@ export const useUpdateCurrentUser = (
     },
     options
   );
+
+/**
+ * The themes the signed-in person made for documents and spreadsheets, and
+ * the writes that change them. Each write sends the whole list, as it stands
+ * here; one the same as a theme already there is not added twice.
+ */
+export const useCustomThemes = () => {
+  const { user, acceptUser } = useAuth();
+  const themes = user?.custom_themes ?? [];
+  const update = useUpdateCurrentUser(
+    {
+      // The account as it was, with the list the save wrote.
+      onSuccess: (saved) => {
+        if (user) acceptUser({ ...user, custom_themes: saved.custom_themes });
+      },
+    },
+    "files:theme.saveFailed"
+  );
+  const write = (next: Theme[]) => update.mutateAsync({ custom_themes: next });
+  return {
+    themes,
+    isPending: update.isPending,
+    add: async (theme: Theme) => {
+      if (!themes.some((kept) => sameTheme(kept, theme))) await write([...themes, theme]);
+    },
+    remove: (theme: Theme) => write(themes.filter((kept) => !sameTheme(kept, theme))),
+  };
+};
 
 export const useDeleteOwnAccount = (
   options?: MutationOpts<AccountDeletionResponse, AccountDeletionRequest>

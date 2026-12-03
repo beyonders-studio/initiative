@@ -73,6 +73,29 @@
     "back": "Zurück",
     "noInitiatives": "Keine Initiativen hier, zu denen du Dateien hinzufügen kannst."
   },
+  "theme": {
+    "button": "Design",
+    "brand": "Marke",
+    "custom": "Eigenes Design",
+    "builtIn": {
+      "classic": "Klassisch",
+      "modern": "Modern",
+      "friendly": "Freundlich",
+      "typewriter": "Schreibmaschine"
+    },
+    "yours": "Deine Designs",
+    "saveToMine": "In meinen Designs speichern",
+    "saved": "{{name}} ist jetzt in deinen Designs",
+    "saveFailed": "Deine Designs konnten nicht gespeichert werden.",
+    "changeFailed": "Das Design konnte nicht geändert werden.",
+    "remove": "{{name}} aus deinen Designs entfernen",
+    "customize": "Anpassen",
+    "customizeTitle": "Design anpassen",
+    "customizeDescription": "Änderungen gelten sofort für diese Datei.",
+    "name": "Name",
+    "colors": "Farben",
+    "fonts": "Schriften"
+  },
   "detail": {
     "notFound": "Datei nicht gefunden",
     "notFoundDescription": "Diese Datei wurde möglicherweise gelöscht oder du bist einem fehlerhaften Link gefolgt.",

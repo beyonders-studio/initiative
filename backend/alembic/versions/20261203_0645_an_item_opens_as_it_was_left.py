@@ -13,8 +13,8 @@ item, and an account can open everything in Viewing until it is switched.
 
 The downgrade drops both, and the rows that held only a mode.
 
-Revision ID: 20261203_0643
-Revises: 20261202_0642
+Revision ID: 20261203_0645
+Revises: 20261203_0644
 Create Date: 2026-12-03
 """
 
@@ -24,8 +24,8 @@ from alembic import op
 from app.core.config import settings
 from app.db.guild_migrations import run_for_each_guild_schema
 
-revision = "20261203_0643"
-down_revision = "20261202_0642"
+revision = "20261203_0645"
+down_revision = "20261203_0644"
 branch_labels = None
 depends_on = None
 

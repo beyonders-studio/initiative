@@ -3,9 +3,9 @@ import { type ComponentType, lazy } from "react";
 
 import { isOwnOrigin } from "@/api/client";
 import { previewRecurrence } from "@/api/generated/recurrence/recurrence";
-import records from "@/api/generated/tools.json";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
+import { kitRecords } from "@/lib/kitRecords";
 import { toast } from "@/lib/mascotToast";
 import { canCapturePhoto, capturePhoto } from "@/lib/nativeCamera";
 import { openExternal } from "@/lib/openExternal";
@@ -86,5 +86,5 @@ export const connectKit = (): void =>
       name: getUserDisplayName(person, `#${person.id}`),
     }),
     previewRecurrence: (request) => previewRecurrence(request),
-    presets: { colors: records.preset_colors, order: records.preset_rainbow },
+    ...kitRecords,
   });

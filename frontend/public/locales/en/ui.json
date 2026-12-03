@@ -145,9 +145,18 @@
     "heading": "Heading",
     "body": "Body"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Pick a color",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Theme",
+    "themeSteps": {
+      "lighter-80": "{{role}}, lighter 80%",
+      "lighter-60": "{{role}}, lighter 60%",
+      "lighter-40": "{{role}}, lighter 40%",
+      "darker-25": "{{role}}, darker 25%",
+      "darker-50": "{{role}}, darker 50%"
+    },
     "swatches": "Swatches",
     "custom": "Custom",
     "colors": "Colors",
@@ -359,6 +368,36 @@
       "more_one": "{{count}} more",
       "more_other": "{{count}} more"
     }
+  },
+  "cellStyles": {
+    "label": "Cell styles",
+    "groups": {
+      "good-bad-neutral": "Good, bad and neutral",
+      "data-and-model": "Data and model",
+      "titles-and-headings": "Titles and headings",
+      "themed": "Themed cell styles"
+    },
+    "names": {
+      "normal": "Normal",
+      "good": "Good",
+      "bad": "Bad",
+      "neutral": "Neutral",
+      "input": "Input",
+      "output": "Output",
+      "calculation": "Calculation",
+      "check-cell": "Check cell",
+      "linked-cell": "Linked cell",
+      "note": "Note",
+      "warning-text": "Warning text",
+      "explanatory-text": "Explanatory text",
+      "title": "Title",
+      "heading-1": "Heading 1",
+      "heading-2": "Heading 2",
+      "heading-3": "Heading 3",
+      "heading-4": "Heading 4",
+      "total": "Total"
+    },
+    "themed": "{{percent}}% - {{role}}"
   },
   "cellFormat": {
     "colors": "Colors",

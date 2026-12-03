@@ -35,6 +35,7 @@ import {
   CellAlignControls,
   CellBorderControls,
   CellColorControls,
+  CellStyleGallery,
   GroupPopover,
 } from "@/ui/cell-format-controls";
 import {
@@ -47,9 +48,10 @@ import {
 } from "@/ui/dropdown-menu";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
-import { brandFamily, useBrand } from "@/ui/host";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { themeVariables, useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 
@@ -121,7 +123,7 @@ export const SpreadsheetToolbar = ({
   onInsertWidget,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
-  const brand = useBrand();
+  const fileTheme = useFileTheme();
   const { mode, r1, r2, c1, c2, focusRow, focusCol } = selection;
   const isRows = mode === "rows";
 
@@ -276,6 +278,15 @@ export const SpreadsheetToolbar = ({
 
   const cellFont = scopeStyle.fontFamily;
   const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
+  // A cell that names no font is set in the theme's Body font.
+  const fontDefault = t("files:spreadsheet.format.fontDefault", {
+    font: fileTheme?.theme.fonts.body ?? DEFAULT_FONT_NAME,
+  });
+  // The theme's fonts go by their role and their name: "Heading (Georgia)".
+  const roleFont = (role: BrandFontRole): string =>
+    fileTheme
+      ? t("ui:roleFont", { role: t(`ui:brandRole.${role}`), font: fileTheme.theme.fonts[role] })
+      : t(`ui:brandRole.${role}`);
 
   const fontControls = (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -285,28 +296,22 @@ export const SpreadsheetToolbar = ({
         disabled={readOnly}
       >
         <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
-          {/* A brand font goes by the community's name for it, or by its role
-              where it set none. */}
-          <span>
-            {cellRole
-              ? (brand?.fonts.find((font) => font.role === cellRole)?.name ??
-                t(`ui:brandRole.${cellRole}`))
-              : (cellFont ??
-                t("files:spreadsheet.format.fontDefault", { font: DEFAULT_FONT_NAME }))}
-          </span>
+          <span>{cellRole ? roleFont(cellRole) : (cellFont ?? fontDefault)}</span>
         </SelectTrigger>
-        <SelectContent>
-          {brand?.fonts.map((font) => (
-            <SelectItem key={font.role} value={`brand:${font.role}`}>
-              <span style={{ fontFamily: brandFamily(font.role) }}>{font.name}</span>{" "}
-              <span className="ml-1 text-muted-foreground text-xs">
-                {t(`ui:brandRole.${font.role}`)}
-              </span>
-            </SelectItem>
-          ))}
-          <SelectItem value="default">
-            {t("files:spreadsheet.format.fontDefault", { font: DEFAULT_FONT_NAME })}
-          </SelectItem>
+        {/* The menu opens over the page, so it sets the theme to draw its
+            fonts in. */}
+        <SelectContent style={fileTheme ? themeVariables(fileTheme) : undefined}>
+          {fileTheme &&
+            BRAND_FONT_ROLES.map((role) => (
+              <SelectItem
+                key={role}
+                value={`brand:${role}`}
+                style={{ fontFamily: brandFamily(role) }}
+              >
+                {roleFont(role)}
+              </SelectItem>
+            ))}
+          <SelectItem value="default">{fontDefault}</SelectItem>
           {FONTS.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
               {font.name}
@@ -683,6 +688,10 @@ export const SpreadsheetToolbar = ({
         fontControls
       ),
       startsGroup: true,
+    },
+    {
+      id: "cellStyles",
+      node: <CellStyleGallery style={focusStyle} disabled={readOnly} onChange={applyStyle} />,
     },
     group(
       "alignment",

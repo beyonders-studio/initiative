@@ -16,7 +16,7 @@ built on it too.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -36,6 +36,7 @@ from app.models.tenant.file import File, FileVersion
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task
 from app.schemas.query import DateBucket
+from app.schemas.tenant.brand import Theme
 from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.export.filters import narrow, parse_filters
@@ -275,11 +276,11 @@ class BuildContext:
     user: User
     guild_id: int
     now: datetime
+    #: The community's brand as a theme, which a file with none of its own
+    #: and a wiki's pages are drawn in.
+    brand: Theme
     filters: BaseModel | None = None
     prepared: Any = None
-    #: The community's brand fonts by role, for the formats that name a
-    #: font: text set in one names its role.
-    brand_fonts: dict[str, str] = field(default_factory=dict)
 
     @property
     def date(self) -> str:
@@ -550,8 +551,8 @@ class ToolExportAdapter:
             # One clock read: the filename date and the subtitle timestamp
             # must not straddle midnight into disagreeing dates.
             now=datetime.now(resolve_zone(params.get("tz"))),
+            brand=await brand_service.theme(session),
             filters=self.filters_of(params.get("filters")),
-            brand_fonts=await brand_service.font_names(session),
         )
         ctx = replace(ctx, prepared=await self.prepare(session, entities, ctx))
         batch = self.batch(entities, ctx)

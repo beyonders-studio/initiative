@@ -1,17 +1,32 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import RichNode from "./RichNode";
 import { parseRichDoc } from "./richDoc";
 
+const words = (text: string) => ({
+  type: "paragraph",
+  version: 1,
+  format: "",
+  indent: 0,
+  direction: null,
+  children: [{ type: "text", version: 1, text, format: 0, detail: 0, mode: "normal", style: "" }],
+});
+
 describe("RichNode", () => {
-  it("draws nothing for a doc the scene check passes but the editor can't read", () => {
-    // A callout's variant is a word; the scene check keeps any plain value.
+  it("draws a doc up to a node the editor can't read, and not that node", async () => {
+    // The scene check keeps any plain value, so a callout's variant may not
+    // be a word; the editor reports the node and leaves it out.
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
     const doc = parseRichDoc({
-      root: { children: [{ type: "callout", variant: 1, children: [] }] },
+      root: { children: [words("Before"), { type: "callout", variant: 1, children: [] }] },
     });
-    expect(doc.root.children).toHaveLength(1);
+    expect(doc.root.children).toHaveLength(2);
+
     const { container } = render(<RichNode node={{ kind: "rich", doc }} />);
-    expect(container).toBeEmptyDOMElement();
+
+    expect(await screen.findByText("Before")).toBeInTheDocument();
+    expect(container.querySelector("[data-callout]")).toBeNull();
+    report.mockRestore();
   });
 });

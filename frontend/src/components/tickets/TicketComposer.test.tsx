@@ -25,6 +25,8 @@ vi.mock("@/lib/pagePicture", async () => {
     loadedPeople: () => new Map(),
     pictureThePage,
     pictureOf,
+    // jsdom loads no pictures: the page's is there at once.
+    svgImage: async () => new Image(),
   };
 });
 
@@ -106,6 +108,13 @@ describe("TicketComposer", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     pictureOf.mockClear().mockResolvedValue(drawn());
     if (!captured) pictureThePage.mockRejectedValueOnce(new Error("not drawn"));
+    // jsdom has no canvas: Done paints on one that draws nothing.
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(new Proxy({}, { get: () => () => {}, set: () => true }) as never);
+    const blob = vi
+      .spyOn(HTMLCanvasElement.prototype, "toBlob")
+      .mockImplementation((done: BlobCallback) => done(new Blob(["png"])));
     const thing = document.createElement("article");
     document.body.append(thing);
     const changes: File[][] = [];
@@ -150,6 +159,8 @@ describe("TicketComposer", () => {
     } finally {
       vi.useRealTimers();
       thing.remove();
+      context.mockRestore();
+      blob.mockRestore();
     }
   });
 

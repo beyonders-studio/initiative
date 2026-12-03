@@ -515,7 +515,7 @@ async def test_the_pool_loop_cleans_up_once_a_day(monkeypatch):
         runs.append(True)
 
     monkeypatch.setattr(copies, "clean_up", clean_up)
-    monkeypatch.setattr(copies, "POOL_SIZE", 0)
+    monkeypatch.setattr(copies, "POOL_BASE", 0)
     monkeypatch.setattr(copies, "_cleaned_at", None)
 
     await copies.pool_pass()
@@ -526,6 +526,68 @@ async def test_the_pool_loop_cleans_up_once_a_day(monkeypatch):
     monkeypatch.setattr(copies, "_cleaned_at", a_day_ago)
     await copies.pool_pass()
     assert len(runs) == 2
+
+
+async def test_the_pool_grows_with_openings_and_shrinks_back(
+    demo, monkeypatch, session
+):
+    """The pool keeps ``POOL_BASE`` waiting, or as many as links took in the
+    last ``DEMAND_WINDOW`` when that is more. Once those openings are older it
+    deletes the newest it no longer needs, out of the pool so no link claims
+    one."""
+    monkeypatch.setattr(copies, "_cleaned_at", time.monotonic())
+    monkeypatch.setattr(copies, "POOL_BASE", 1)
+
+    # The copies taken here seat no guest, so expiry would delete them.
+    async def keep(_now) -> None:
+        return None
+
+    monkeypatch.setattr(copies, "expire_copies", keep)
+
+    async def take(guild_ids: list[int], at: datetime) -> None:
+        for guild_id in guild_ids:
+            sandbox = await session.get(DemoSandbox, guild_id)
+            assert sandbox is not None
+            sandbox.state = DemoSandboxState.live
+            sandbox.claimed_at = at
+            session.add(sandbox)
+        await session.commit()
+
+    async def pooled() -> list[int]:
+        session.expire_all()
+        return sorted(
+            (
+                await session.exec(
+                    select(DemoSandbox.guild_id).where(
+                        DemoSandbox.state == DemoSandboxState.pooled
+                    )
+                )
+            ).all()
+        )
+
+    await copies.pool_pass()
+    first = await pooled()
+    assert len(first) == 1
+
+    now = datetime.now(UTC)
+    await take(first, now)
+    await copies.pool_pass()
+    second = await pooled()
+    assert len(second) == 1
+    await take(second, now)
+    await copies.pool_pass()
+    busy = await pooled()
+    assert len(busy) == 2, "two opened this hour, so two wait"
+
+    await take(first + second, now - copies.DEMAND_WINDOW - timedelta(minutes=1))
+    await copies.pool_pass()
+    assert await pooled() == busy[:1]
+    dropped = await session.get(Guild, busy[1])
+    assert dropped is None or dropped.status == CommunityStatus.deleted.value
+    assert await session.get(DemoSandbox, busy[1]) is None
+
+    await copies.pool_pass()
+    assert await pooled() == busy[:1]
 
 
 async def test_a_link_ends_when_used_up_or_when_its_pitch_does(pitch, client, session):

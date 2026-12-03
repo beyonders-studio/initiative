@@ -1,9 +1,11 @@
 import { Loader2 } from "lucide-react";
 import { Suspense, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import { type FileRead, ItemMode } from "@/api/generated/initiativeAPI.schemas";
 import type { CellTints } from "@/components/tools/history/bodies";
 import { useCollaboration } from "@/hooks/useCollaboration";
+import { FileThemeProvider } from "@/ui/theme";
 
 import { fileBody } from "./fileBodies";
 
@@ -19,7 +21,7 @@ export const isWideFile = (file: FileRead | undefined) =>
  * body its own page draws it with — a file in its viewer, a whiteboard on its
  * canvas, a spreadsheet in its grid — and never edited there. Writing happens
  * at the file's own address, so the body joins no room and its edits go
- * nowhere.
+ * nowhere. A document or a spreadsheet is drawn in its theme, as there.
  */
 export const ReadOnlyFileBody = ({
   file,
@@ -33,9 +35,28 @@ export const ReadOnlyFileBody = ({
   marks?: CellTints | null;
 }) => {
   // What the file page holds for a body that joins no room.
+  const { t } = useTranslation("files");
   const collaboration = useCollaboration({ socketPath: null, enabled: false });
-  const { Body, saved } = fileBody(file.file_type);
+  const { Body, saved, themed } = fileBody(file.file_type);
   const content = useMemo(() => saved(file), [saved, file]);
+  const body = (
+    <Body
+      key={file.id}
+      file={file}
+      saved={content}
+      canEdit={false}
+      mode={ItemMode.viewing}
+      onModeChange={ignore}
+      collaboration={collaboration}
+      live={false}
+      settled
+      title={file.name}
+      className={className}
+      compact
+      onChange={ignore}
+      marks={marks}
+    />
+  );
 
   return (
     <Suspense
@@ -45,22 +66,14 @@ export const ReadOnlyFileBody = ({
         </div>
       }
     >
-      <Body
-        key={file.id}
-        file={file}
-        saved={content}
-        canEdit={false}
-        mode={ItemMode.viewing}
-        onModeChange={ignore}
-        collaboration={collaboration}
-        live={false}
-        settled
-        title={file.name}
-        className={className}
-        compact
-        onChange={ignore}
-        marks={marks}
-      />
+      {themed ? (
+        // Its variables reach the body without a box of its own in the layout.
+        <FileThemeProvider theme={file.theme} brandName={t("theme.brand")} className="contents">
+          {body}
+        </FileThemeProvider>
+      ) : (
+        body
+      )}
     </Suspense>
   );
 };

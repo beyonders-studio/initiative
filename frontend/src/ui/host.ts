@@ -4,6 +4,7 @@ import type {
   RecurrencePreview,
   RecurrencePreviewRequest,
 } from "@/api/generated/initiativeAPI.schemas";
+import type { CellStyleSpec } from "@/ui/cell-format";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 import type { Member, MemberId } from "@/ui/member-picker";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
@@ -132,6 +133,9 @@ export interface Host {
    *  a picker shows them in. None when unset: the pickers then offer the
    *  brand's colors and custom ones alone. */
   presets: { colors: readonly PresetColor[]; order: readonly string[] };
+  /** The cell styles a spreadsheet's and a document table's cells offer, in
+   *  the gallery's order. None when unset: a cell keeps no style. */
+  cellStyles: readonly CellStyleSpec[];
 }
 
 const kept = new Map<string, string>();
@@ -163,6 +167,7 @@ export const host: Host = {
   },
   member: ({ id }) => ({ id, name: `#${id}`, initials: "?" }),
   presets: { colors: [], order: [] },
+  cellStyles: [],
 };
 
 /** Hand the kit what it needs from the app. Called at boot, before rendering. */

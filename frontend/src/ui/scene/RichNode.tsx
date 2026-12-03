@@ -19,12 +19,11 @@ import type { SceneNode } from "./sceneSpec";
 
 type Node = Extract<SceneNode, { kind: "rich" }>;
 
-const headless = () =>
-  buildEditorFromExtensions(documentExtension({ collaborative: false, editable: false }));
-
 /** Markdown as the editor reads it, then checked as a page is. */
 const fromMarkdown = (markdown: string) => {
-  const editor = headless();
+  const editor = buildEditorFromExtensions(
+    documentExtension({ collaborative: false, editable: false })
+  );
   const { output: transformers } = getExtensionDependencyFromEditor(
     editor,
     MarkdownShortcutsExtension
@@ -43,23 +42,10 @@ const pictures = defineExtension({
   ],
 });
 
-/** The doc as the editor reads it back, which keeps a node only with values
- *  of the types it takes; `null` where it can't read the doc. */
-const readable = (doc: unknown) => {
-  try {
-    return headless()
-      .parseEditorState(doc as never)
-      .toJSON();
-  } catch {
-    return null;
-  }
-};
-
 export default function RichNode({ node }: { node: Node }) {
-  const doc = useMemo(() => readable(node.doc ?? fromMarkdown(node.markdown ?? "")), [node]);
+  const doc = useMemo(() => node.doc ?? fromMarkdown(node.markdown ?? ""), [node]);
   // The editor reads its content once, when it is made: new words make a new one.
   const key = useMemo(() => JSON.stringify(doc), [doc]);
-  if (!doc) return null;
   return (
     <Editor
       key={key}

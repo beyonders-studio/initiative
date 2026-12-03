@@ -2,16 +2,24 @@ import type { EditorThemeClasses } from "lexical";
 
 import "./editor-theme.css";
 
+// The text styles take their fonts and colors from the file's theme. Outside
+// a file its variables are unset, so each falls back to the text around it.
+const HEADING_FONT = "[font-family:var(--theme-heading)]";
+const PRIMARY = "[color:var(--theme-primary)]";
+
 export const editorTheme: EditorThemeClasses = {
   ltr: "text-left",
   rtl: "text-right",
+  title: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-5xl font-bold tracking-tight md:text-6xl mt-6 first:mt-0`,
+  subtitle:
+    "[font-family:var(--theme-body)] [color:var(--theme-secondary)] text-xl leading-8 mt-2 first:mt-0",
   heading: {
-    h1: "scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0",
-    h2: "scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0",
-    h3: "scroll-m-20 text-2xl font-semibold tracking-tight mt-6 first:mt-0",
-    h4: "scroll-m-20 text-xl font-semibold tracking-tight mt-6 first:mt-0",
-    h5: "scroll-m-20 text-lg font-semibold tracking-tight mt-6 first:mt-0",
-    h6: "scroll-m-20 text-base font-semibold tracking-tight mt-6 first:mt-0",
+    h1: `${HEADING_FONT} ${PRIMARY} scroll-m-20 text-4xl font-extrabold tracking-tight md:text-5xl mt-6 first:mt-0`,
+    h2: `${HEADING_FONT} ${PRIMARY} scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h3: `${HEADING_FONT} scroll-m-20 text-2xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h4: `${HEADING_FONT} scroll-m-20 text-xl font-semibold tracking-tight mt-6 first:mt-0`,
+    h5: `${HEADING_FONT} scroll-m-20 text-lg font-semibold tracking-tight mt-6 first:mt-0`,
+    h6: `${HEADING_FONT} scroll-m-20 text-base font-semibold tracking-tight mt-6 first:mt-0`,
   },
   paragraph: "leading-7 [&:not(:first-child)]:mt-6",
   quote: "mt-6 border-l-2 pl-6 italic",

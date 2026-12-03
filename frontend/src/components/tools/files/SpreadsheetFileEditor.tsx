@@ -1035,7 +1035,12 @@ export const SpreadsheetFileEditor = ({
       const peer = peerSelectionsByCell.get(keyOf(r, c));
       const inCut =
         clip !== null && clip.sheetId === activeSheetId && rangeContains(clip.origin, r, c);
-      const cellCss = styleToCss(resolveCellStyle(r, c, formatting));
+      // A cell that names no font is set in the file theme's Body font; outside
+      // a file the variable is unset and the cell takes the page's.
+      const cellCss = {
+        fontFamily: "var(--theme-body)",
+        ...styleToCss(resolveCellStyle(r, c, formatting)),
+      };
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
       if (error || negativeRendersRed(resolved, numberFormat)) cellCss.color = "#dc2626";

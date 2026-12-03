@@ -286,6 +286,13 @@ class User(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default="{}"),
     )
+    #: The themes this person made for documents and spreadsheets, offered in
+    #: every community they are in. The shape is a list of
+    #: ``app.schemas.tenant.brand.Theme``.
+    custom_themes: list = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default="[]"),
+    )
     week_starts_on: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),

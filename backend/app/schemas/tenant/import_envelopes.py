@@ -26,6 +26,7 @@ from app.models.tenant.form import FormAnswersPer
 from app.models.tenant.metadata import MetadataType
 from app.models.tenant.wiki import WikiPageOrder, WikiReadingWidth
 from app.schemas.base import SanitizedBaseModel
+from app.schemas.tenant.brand import Theme
 from app.schemas.tenant.contact import (
     MAX_DETAILS,
     ContactAddress,
@@ -169,6 +170,9 @@ class FileEnvelope(_EnvelopeBase):
     #: The handles the body's mention nodes name (``mentionHandle``). Each one
     #: the people step places is linked to that account on apply.
     mention_handles: list[str] = []
+    #: A document's or a spreadsheet's own theme; none for one on the brand,
+    #: which takes the brand of the community it lands in.
+    theme: Theme | None = None
 
 
 class WikiPageComment(SanitizedBaseModel):

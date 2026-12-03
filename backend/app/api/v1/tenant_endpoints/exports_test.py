@@ -1197,6 +1197,8 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
         "content": {"url": "https://example.com/spec"},
         "tags": [],
         "properties": [],
+        # A link has no theme; a document or a spreadsheet carries its own.
+        "theme": None,
         # Where it was taken, so an import can tell whether an id in it still
         # names the same thing.
         "source_instance_url": settings.APP_URL,
