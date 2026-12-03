@@ -15,17 +15,20 @@ A text document or wiki page saves itself, and other people's changes appear as 
 Select the words, then pick from the toolbar along the top:
 
 - **Undo** and **Redo**.
-- The block type: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Numbered list**, **Bulleted list**, **Checklist**, **Code block** or **Blockquote**.
-- **Font size**.
+- **Text style**: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Code block** or **Blockquote**.
+- **Font** and **Font size**. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
+- **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
 - **Insert link**.
+- **Align**, then **Bulleted list**, **Numbered list**, **Checklist**, **Outdent** and **Indent**. Selecting a list's button again turns the list back into paragraphs.
 - **Clear Formatting**.
-- **Text Color** and **Background**.
-- **Align**, with **Indent** and **Outdent**.
+- **Insert**, the **+** at the end.
 
-When the editor is narrow, whatever doesn't fit moves into **More formatting** at the end of the toolbar. Selecting words also brings up a small toolbar right beside them.
+When the editor is narrow, whatever doesn't fit moves behind **More formatting** (**…**) at the end of the toolbar, which opens the same buttons as a second row. Selecting words also brings up a small toolbar right beside them.
 
-A post's toolbar keeps undo, the block type, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link** and **Insert**, with **Clear Formatting** and **Align** under **More formatting**.
+A post's toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert**, with **Align** and **Clear Formatting** behind **More formatting**.
+
+From the keyboard, ++alt+f10++ (++option+f10++ on a Mac) moves from the text to the toolbar. The arrow keys move between its buttons, ++tab++ leaves it, and ++esc++ takes you back to where you were typing.
 
 Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a space a bulleted list, `1.` and a space a numbered list, `>` and a space a quote, and `**` around a word makes it bold. A colon and a word (`:tada`) offers emoji.
 

@@ -14,15 +14,14 @@ import { Button } from "@/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import {
   type AlignmentType,
   useAlignmentActions,
-  useIndentActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 
@@ -61,34 +60,31 @@ export function ElementFormatToolbarPlugin() {
   const { t } = useTranslation("editor");
   const current = useCurrentAlignment();
   const alignments = useAlignmentActions(current);
-  const indents = useIndentActions();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8 gap-1 px-2" aria-label={t("align")}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 gap-0.5 px-1.5"
+          aria-label={t("align")}
+          title={t("align")}
+        >
           {alignments.find((action) => action.active)?.icon}
-          <ChevronDownIcon className="size-3" />
+          <ChevronDownIcon className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {alignments.map((action) => (
-          <DropdownMenuItem
-            key={action.id}
-            onClick={action.run}
-            className={action.active ? "bg-accent" : ""}
-          >
-            {action.icon}
-            <span>{action.label}</span>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        {indents.map((action) => (
-          <DropdownMenuItem key={action.id} onClick={action.run}>
-            {action.icon}
-            <span>{action.label}</span>
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup value={current}>
+          {alignments.map((action) => (
+            <DropdownMenuRadioItem key={action.id} value={action.id} onSelect={action.run}>
+              {action.icon}
+              <span>{action.label}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

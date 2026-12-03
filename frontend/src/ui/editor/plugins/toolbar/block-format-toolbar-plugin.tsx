@@ -2,16 +2,17 @@ import { $isListNode, ListNode } from "@lexical/list";
 import { $isHeadingNode } from "@lexical/rich-text";
 import { $findMatchingParent, $getNearestNodeOfType } from "@lexical/utils";
 import { $isRangeSelection, $isRootOrShadowRoot, type BaseSelection } from "lexical";
+import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import {
   BLOCK_FORMAT_ORDER,
-  type BlockFormatType,
+  TOOLBAR_SELECT,
   useBlockFormatActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 
 /** Reports the block type the caret is in, so the toolbar reflects the body. */
 export function useTrackBlockType() {
@@ -50,36 +51,32 @@ export function useTrackBlockType() {
   useUpdateToolbarHandler($updateToolbar);
 }
 
-/** The block-type picker: what the caret's paragraph, heading or list is. */
-export function BlockFormatDropDown({
-  types = BLOCK_FORMAT_ORDER,
-}: {
-  /** Which block types this surface offers, in order. */
-  types?: readonly BlockFormatType[];
-}) {
-  const blockTypeToBlockName = useBlockTypeToBlockName();
+/** The text style picker: whether the caret's block is a paragraph, a heading,
+ *  code or a quote. In a list it reads as a paragraph, the list's own button
+ *  being the one pressed. */
+export function BlockFormatDropDown() {
+  const { t } = useTranslation("editor");
+  const names = useBlockTypeToBlockName();
   const { blockType } = useToolbarContext();
-  const actions = useBlockFormatActions(types);
+  const actions = useBlockFormatActions(BLOCK_FORMAT_ORDER);
+  const style = actions.some((action) => action.id === blockType) ? blockType : "";
 
   useTrackBlockType();
 
   return (
-    <Select value={blockType}>
-      <SelectTrigger className="h-8! w-min gap-1">
-        {blockTypeToBlockName[blockType]?.icon}
-        <span>{blockTypeToBlockName[blockType]?.label}</span>
+    <Select value={style} onValueChange={(id) => actions.find((action) => action.id === id)?.run()}>
+      <SelectTrigger className={`${TOOLBAR_SELECT} w-32`} aria-label={t("textStyle")}>
+        <span className="truncate">{names[style || "paragraph"].label}</span>
       </SelectTrigger>
       <SelectContent>
-        <SelectGroup>
-          {actions.map((action) => (
-            <SelectItem key={action.id} value={action.id} onPointerDown={action.run}>
-              <div className="flex items-center gap-1 font-normal">
-                {action.icon}
-                {action.label}
-              </div>
-            </SelectItem>
-          ))}
-        </SelectGroup>
+        {actions.map((action) => (
+          <SelectItem key={action.id} value={action.id}>
+            <div className="flex items-center gap-2 font-normal">
+              {action.icon}
+              {action.label}
+            </div>
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );

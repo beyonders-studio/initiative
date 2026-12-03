@@ -215,7 +215,7 @@
       "unfreeze": "Unfreeze all",
       "underline": "Underline",
       "strike": "Strikethrough",
-      "fontDefault": "Default",
+      "fontDefault": "Default ({{font}})",
       "decimals": "Decimal places",
       "thousandsSeparator": "Thousands separator",
       "negatives": "Negative numbers",

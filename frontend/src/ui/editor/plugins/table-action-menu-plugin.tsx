@@ -36,7 +36,6 @@ import {
   CellAlignControls,
   CellBorderControls,
   CellColorControls,
-  CellFontSizeSelect,
 } from "@/ui/cell-format-controls";
 import {
   DropdownMenu,
@@ -51,6 +50,7 @@ import {
   $selectedCells,
   $setCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
+import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 
 interface MenuPosition {
@@ -257,7 +257,10 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
         <PopoverContent align="end" className="flex w-auto max-w-[18rem] flex-col gap-3 p-3">
           <CellColorControls style={position.style} onChange={formatCells} />
           <CellAlignControls style={position.style} onChange={formatCells} />
-          <CellFontSizeSelect style={position.style} onChange={formatCells} defaultSize={16} />
+          <FontSizePicker
+            value={position.style.fontSize ?? 16}
+            onChange={(fontSize) => formatCells({ fontSize })}
+          />
           <CellBorderControls onBorder={borderCells} />
         </PopoverContent>
       </Popover>

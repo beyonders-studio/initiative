@@ -93,10 +93,17 @@ interface ColorTriggerProps {
   disabled?: boolean;
   /** The stored color picked, or "" for No color. */
   onPick: (color: string) => void;
+  /** Told when the picker opens and closes, after a pick is reported. */
+  onOpenChange?: (open: boolean) => void;
 }
 
-// Live ticks only move the swatch here; the colour is applied once, when the
-// picker closes, because applying it re-formats the whole selection.
+/**
+ * A color button as a word processor draws one: the icon over a bar in the
+ * color it holds, opening the picker.
+ *
+ * Live ticks only move the bar here; the colour is applied once, when the
+ * picker closes, because applying it re-formats the whole selection.
+ */
 export const ColorTrigger = ({
   icon,
   label,
@@ -106,11 +113,12 @@ export const ColorTrigger = ({
   required,
   disabled,
   onPick,
+  onOpenChange,
 }: ColorTriggerProps) => {
   const [draft, setDraft] = useState(value);
 
   // The committed value only changes externally (other clients, clear),
-  // never mid-pick — so syncing the swatch here can't fight the drag.
+  // never mid-pick — so syncing the bar here can't fight the drag.
   const [prevValue, setPrevValue] = useState(value);
   if (prevValue !== value) {
     setPrevValue(value);
@@ -118,36 +126,34 @@ export const ColorTrigger = ({
   }
 
   return (
-    <div className="flex items-center" title={label}>
-      <ColorPickerPopover
-        value={value}
-        onChange={setDraft}
-        onChangeComplete={onPick}
+    <ColorPickerPopover
+      value={value}
+      onChange={setDraft}
+      onChangeComplete={onPick}
+      onOpenChange={onOpenChange}
+      disabled={disabled}
+      triggerLabel={label}
+      alpha={alpha}
+      required={required}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
         disabled={disabled}
-        triggerLabel={label}
-        alpha={alpha}
-        required={required}
+        title={label}
+        className="flex-col gap-0.5"
       >
-        <button
-          type="button"
-          disabled={disabled}
-          className={cn(
-            "relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2 hover:bg-accent",
-            disabled && "pointer-events-none opacity-50",
-            active && "ring-2 ring-primary"
-          )}
-        >
-          <span className="text-muted-foreground" aria-hidden>
-            {icon}
-          </span>
-          <span
-            aria-hidden
-            className="h-4 w-4 rounded-sm border border-border"
-            style={{ backgroundColor: active ? colorCss(draft) : "transparent" }}
-          />
-        </button>
-      </ColorPickerPopover>
-    </div>
+        <span aria-hidden className="flex">
+          {icon}
+        </span>
+        <span
+          aria-hidden
+          className={cn("h-1 w-4 rounded-full", !(active && draft) && "border border-border")}
+          style={{ backgroundColor: active ? colorCss(draft) : undefined }}
+        />
+      </Button>
+    </ColorPickerPopover>
   );
 };
 
@@ -155,7 +161,7 @@ export const ColorTrigger = ({
 export const CellColorControls = ({ style, disabled, onChange }: CellFormatControlProps) => {
   const { t } = useTranslation("ui");
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex items-center gap-1">
       <ColorTrigger
         icon={<Baseline className="h-4 w-4" />}
         label={t("cellFormat.textColor")}
@@ -219,37 +225,6 @@ export const CellAlignControls = ({ style, disabled, onChange }: CellFormatContr
         </ToggleGroupItem>
       </ToggleGroup>
     </div>
-  );
-};
-
-const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
-
-/** The font size, showing `defaultSize` (the surface's own text size) where
- *  the format sets none. */
-export const CellFontSizeSelect = ({
-  style,
-  disabled,
-  onChange,
-  defaultSize,
-}: CellFormatControlProps & { defaultSize: number }) => {
-  const { t } = useTranslation("ui");
-  return (
-    <Select
-      value={String(style.fontSize ?? defaultSize)}
-      onValueChange={(v) => onChange({ fontSize: Number(v) })}
-      disabled={disabled}
-    >
-      <SelectTrigger className="h-8 w-18" aria-label={t("cellFormat.fontSize")}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {FONT_SIZES.map((s) => (
-          <SelectItem key={s} value={String(s)}>
-            {s}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 };
 

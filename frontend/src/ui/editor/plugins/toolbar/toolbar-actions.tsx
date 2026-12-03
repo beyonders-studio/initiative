@@ -23,6 +23,7 @@ import { $isTableSelection } from "@lexical/table";
 import {
   $findMatchingParent,
   $getNearestBlockElementAncestorOrThrow,
+  IS_APPLE,
   mergeRegister,
 } from "@lexical/utils";
 import {
@@ -83,11 +84,8 @@ import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 
 /**
- * One thing the toolbar can do, as data rather than as a rendered control.
- *
- * It has to be data because the same action is placed two ways: as a button or
- * a dropdown entry in the row while it fits, and as a labelled menu entry once
- * the row has shed it. Everything here is consumed by both.
+ * One thing the toolbar can do, as data rather than as a rendered control, so
+ * a group of buttons and a menu's entries are drawn from the same list.
  */
 export interface EditorAction {
   id: string;
@@ -96,7 +94,17 @@ export interface EditorAction {
   run: () => void;
   /** Whether the selection already carries this, where that is meaningful. */
   active?: boolean;
+  /** Its name with its keyboard shortcut, for the button's tooltip. */
+  title?: string;
 }
+
+/** A picker in the row drawn flat, like the buttons beside it. */
+export const TOOLBAR_SELECT =
+  "h-8 w-auto gap-1 border-transparent px-2 shadow-none hover:bg-accent";
+
+/** A shortcut on the modifier this platform uses, as its tooltip spells it. */
+export const withShortcut = (label: string, key: string) =>
+  `${label} (${IS_APPLE ? "⌘" : "Ctrl+"}${key})`;
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
@@ -104,20 +112,13 @@ export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
 }
 
-/** The block types a body can be set to, in the order the picker offers them. */
-export const BLOCK_FORMAT_ORDER = [
-  "paragraph",
-  "h1",
-  "h2",
-  "h3",
-  "number",
-  "bullet",
-  "check",
-  "code",
-  "quote",
-] as const;
+/** The text styles a block can be set to, in the order the picker offers them. */
+export const BLOCK_FORMAT_ORDER = ["paragraph", "h1", "h2", "h3", "code", "quote"] as const;
 
-export type BlockFormatType = (typeof BLOCK_FORMAT_ORDER)[number];
+/** The lists, which have buttons of their own beside the paragraph's alignment. */
+export const LIST_TYPES = ["bullet", "number", "check"] as const;
+
+export type BlockFormatType = (typeof BLOCK_FORMAT_ORDER)[number] | (typeof LIST_TYPES)[number];
 
 export const useBlockFormatActions = (types: readonly BlockFormatType[]): EditorAction[] => {
   const names = useBlockTypeToBlockName();
@@ -134,8 +135,9 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
 
   const apply = (type: BlockFormatType) => {
     if (type === blockType) {
-      // Picking the type a block already is turns it off, so a list or a quote
-      // has a way back to plain text without a second control.
+      // Pressing the list a block already is turns it off, as a word
+      // processor's list buttons do. The text style picker never asks for the
+      // style a block has: there, picking it keeps it, and Paragraph undoes it.
       if (type !== "paragraph") toParagraph();
       return;
     }
@@ -194,10 +196,10 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
 };
 
 const TEXT_FORMATS = [
-  { id: "bold", labelKey: "bold", Icon: BoldIcon },
-  { id: "italic", labelKey: "italic", Icon: ItalicIcon },
-  { id: "underline", labelKey: "underline", Icon: UnderlineIcon },
-  { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon },
+  { id: "bold", labelKey: "bold", Icon: BoldIcon, key: "B" },
+  { id: "italic", labelKey: "italic", Icon: ItalicIcon, key: "I" },
+  { id: "underline", labelKey: "underline", Icon: UnderlineIcon, key: "U" },
+  { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon, key: null },
 ] as const;
 
 /** The ids, for reading them off a selection. */
@@ -208,9 +210,10 @@ export const useTextFormatActions = (activeFormats: string[]): EditorAction[] =>
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
 
-  return TEXT_FORMATS.map(({ id, labelKey, Icon }) => ({
+  return TEXT_FORMATS.map(({ id, labelKey, Icon, key }) => ({
     id,
     label: t(labelKey),
+    title: key ? withShortcut(t(labelKey), key) : t(labelKey),
     icon: <Icon className="size-4" />,
     active: activeFormats.includes(id),
     run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, id as TextFormatType),
@@ -450,9 +453,6 @@ export const useApplyStyle = () => {
     [activeEditor]
   );
 };
-
-/** The sizes the menu offers, where the row offers a stepper instead. */
-export const FONT_SIZE_PRESETS = [12, 14, 16, 18, 20, 24, 32, 48] as const;
 
 /** The languages a code block can be written in, and how to set one. */
 export const useCodeLanguageActions = (): EditorAction[] => {

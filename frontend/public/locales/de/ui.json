@@ -372,7 +372,6 @@
     "alignTop": "Oben ausrichten",
     "alignMiddle": "Mittig ausrichten",
     "alignBottom": "Unten ausrichten",
-    "fontSize": "Schriftgröße",
     "borders": "Rahmen",
     "borderStyle": "Rahmenstil",
     "borderColor": "Rahmenfarbe",
@@ -389,6 +388,10 @@
     "borderDashed": "Gestrichelt",
     "borderDotted": "Gepunktet",
     "borderDouble": "Doppelt"
+  },
+  "fontSize": {
+    "label": "Schriftgröße",
+    "other": "Andere Größe"
   },
   "photoEditor": {
     "title": "Bild bearbeiten",
