@@ -92,8 +92,14 @@ const FileThemeContext = createContext<FileTheme | null>(null);
  *  picker and the font menus offer its colors and fonts first. */
 export const useFileTheme = (): FileTheme | null => useContext(FileThemeContext);
 
-/** The variables that draw `theme`. A file on Brand leaves the fonts to the
- *  page's, which may be uploaded ones. */
+/**
+ * The variables that draw `theme`, and its Body font as the file's own.
+ *
+ * `--theme-heading` and `--theme-body` are the fonts a heading and body text
+ * are set in when they name none. A file on its own theme also sets the
+ * page's `--brand-<role>`, so text set in a role's font follows the theme; a
+ * file on Brand leaves those to the page's, which may be uploaded fonts.
+ */
 export const themeStyle = ({ theme, brand }: FileTheme): CSSProperties => {
   const variables: Record<string, string> = {};
   for (const role of BRAND_COLOR_ROLES) {
@@ -102,11 +108,12 @@ export const themeStyle = ({ theme, brand }: FileTheme): CSSProperties => {
       variables[`--theme-${role}-${step}`] = themeHex(themeColor(role, step), theme) ?? "";
     }
   }
-  if (!brand) {
-    variables["--brand-heading"] = familyOf(theme.fonts.heading);
-    variables["--brand-body"] = familyOf(theme.fonts.body);
+  for (const role of ["heading", "body"] as const) {
+    const family = familyOf(theme.fonts[role]);
+    variables[`--theme-${role}`] = brand ? `var(--brand-${role}, ${APP_FAMILY})` : family;
+    if (!brand) variables[`--brand-${role}`] = family;
   }
-  return variables as CSSProperties;
+  return { ...variables, fontFamily: "var(--theme-body)" } as CSSProperties;
 };
 
 /**

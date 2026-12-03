@@ -82,6 +82,7 @@ import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-forma
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
+import { isThemeColor, themeVariable } from "@/ui/lib/theme-colors";
 
 /**
  * One thing the toolbar can do, as data rather than as a rendered control, so
@@ -424,19 +425,26 @@ export const useBlockInsertActions = ({
 };
 
 /** What a kept color writes into a text's style: a preset as its variable,
- *  so it follows the reader's theme, and its pale version for a highlight;
- *  a hex as it is. */
+ *  so it follows the reader's theme, and its pale version for a highlight; a
+ *  file theme's color as its variable, so it follows the file's theme; a hex
+ *  as it is. */
 export const colorStyle = (value: string, highlight = false): string =>
-  isPresetColor(value) ? `var(--preset-${value}${highlight ? "-soft" : ""})` : value;
+  isPresetColor(value)
+    ? `var(--preset-${value}${highlight ? "-soft" : ""})`
+    : (themeVariable(value) ?? value);
 
 /** The kept color a text's style reads back as: a preset's variable, or its
- *  pale version, as the preset's name; anything else as it is. */
+ *  pale version, as the preset's name; a theme color's variable as the theme
+ *  color; anything else as it is. */
 export const colorOfStyle = (style: string): string => {
   const prefix = "var(--preset-";
   const inner =
     style.startsWith(prefix) && style.endsWith(")") ? style.slice(prefix.length, -1) : "";
   const name = inner.endsWith("-soft") ? inner.slice(0, -"-soft".length) : inner;
-  return isPresetColor(name) ? name : style;
+  if (isPresetColor(name)) return name;
+  const theme = style.startsWith("var(--theme-") && style.endsWith(")");
+  const color = theme ? `theme:${style.slice("var(--theme-".length, -1)}` : "";
+  return isThemeColor(color) ? color : style;
 };
 
 /** Paint a style property across the selection, or clear it on an empty value. */
