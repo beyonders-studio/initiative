@@ -561,8 +561,10 @@ async def update_guild(session: AsyncSession, guild_id: int) -> None:
         try:
             await provision_community_tools(guild_id)
         except Exception:
-            logger.exception(
-                "plug-in auto-update: guild %s tools left to the next boot", guild_id
+            logger.warning(
+                "plug-in auto-update: guild %s tools left to the next boot",
+                guild_id,
+                exc_info=True,
             )
     # The versions now waiting are durable, so the seat is told about them. A
     # bell that cannot be written is logged: the version stays pending on the

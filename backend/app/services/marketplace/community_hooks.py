@@ -864,11 +864,12 @@ async def _deliver_plugin(
                         )
                     )
             except Exception as exc:
-                logger.exception(
+                logger.warning(
                     "community hooks: sending %s to %s in guild %s failed",
                     row.hook,
                     row.public_id,
                     guild_id,
+                    exc_info=True,
                 )
                 outcome = _Outcome(None, type(exc).__name__)
             if not await _settle(row, outcome, sent):

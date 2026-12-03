@@ -537,10 +537,11 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
                 body=bytes(row.body),
             )
         except Exception:
-            logger.exception(
+            logger.warning(
                 "plug-in hooks: delivery %s for guild %s failed; it waits",
                 row.delivery_id,
                 guild_id,
+                exc_info=True,
             )
             await session.rollback()
             done = False

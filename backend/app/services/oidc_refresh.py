@@ -121,10 +121,14 @@ async def _refresh_and_sync_identity(
             userinfo_resp.raise_for_status()
             profile = userinfo_resp.json()
     except httpx2.HTTPStatusError:
-        logger.exception("HTTP error during OIDC refresh for user %s", user.id)
+        logger.warning(
+            "HTTP error during OIDC refresh for user %s", user.id, exc_info=True
+        )
         return False
     except httpx2.RequestError:
-        logger.exception("Network error during OIDC refresh for user %s", user.id)
+        logger.warning(
+            "Network error during OIDC refresh for user %s", user.id, exc_info=True
+        )
         return False
 
     # Decode id_token claims if present
@@ -254,9 +258,10 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
     try:
         metadata = await _fetch_oidc_metadata(provider.issuer)
     except Exception:
-        logger.exception(
+        logger.warning(
             "Failed to fetch OIDC metadata for background sync (provider %s)",
             provider.slug,
+            exc_info=True,
         )
         return
 

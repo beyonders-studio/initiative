@@ -14,6 +14,9 @@ class CodedError(Exception):
     ``params`` are the values the code's wording is filled in with — which
     kind of thing was not found, say — so one code serves every kind rather
     than each kind spelling its own.
+
+    ``detail`` says what went wrong, for the log line ``app.main`` writes when
+    the refusal is a 5xx; it is never sent.
     """
 
     status_code: int = 400
@@ -24,12 +27,17 @@ class CodedError(Exception):
         status_code: int | None = None,
         *,
         params: Mapping[str, str] | None = None,
+        detail: str = "",
     ) -> None:
         super().__init__(code)
         self.code = code
         self.params = dict(params) if params else None
+        self.detail = detail
         if status_code is not None:
             self.status_code = status_code
+
+    def __str__(self) -> str:
+        return self.detail or self.code
 
     @property
     def body(self) -> dict:

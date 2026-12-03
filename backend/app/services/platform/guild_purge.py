@@ -316,10 +316,11 @@ async def _remove(session: AsyncSession, guild_id: int, days: int | None) -> boo
     try:
         await deprovision_guild(guild_id)
     except Exception:
-        logger.exception(
+        logger.warning(
             "guild purge: schema/blob cleanup for guild %s failed "
             "(row already deleted; reclaimed on the next pass)",
             guild_id,
+            exc_info=True,
         )
     return True
 
@@ -394,9 +395,10 @@ async def finish_started_purges(session: AsyncSession) -> int:
                 gone += 1
         except Exception:
             await session.rollback()
-            logger.exception(
+            logger.warning(
                 "guild purge: purge of guild %s failed; left for the next pass",
                 guild_id,
+                exc_info=True,
             )
     return gone
 
@@ -440,9 +442,10 @@ async def reclaim_orphaned_guilds(session: AsyncSession) -> int:
         try:
             await deprovision_guild(guild_id)
         except Exception:
-            logger.exception(
+            logger.warning(
                 "guild purge: reclaiming orphaned schema for guild %s failed",
                 guild_id,
+                exc_info=True,
             )
             continue
         reclaimed += 1

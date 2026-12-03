@@ -194,7 +194,7 @@ class NotifyBus:
             except Exception:
                 # First failure is worth a line; the retries are not, or a
                 # database that stays down fills the log with one message.
-                logger.info(
+                logger.warning(
                     "notify bus unavailable; cross-process frames are not "
                     "being delivered by this worker",
                     exc_info=True,

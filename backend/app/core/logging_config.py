@@ -17,7 +17,12 @@ the same fields.
 
 **Uvicorn's request line** is written by uvicorn and shaped here: it names the
 route template the request matched, never the address it was sent to, and no
-query string (:func:`_access_fields`).
+query string (:func:`_access_fields`). A request that was refused carries the
+refusal's message code as ``code``, so a 403 or a 502 says which one it was.
+
+**Levels** follow the rule in AGENTS.md ("Logging"): CRITICAL when the service
+can't serve, ERROR when someone has to act, WARNING for what went wrong and was
+handled, INFO for an expected change of state, DEBUG for tracing.
 
 Applied when ``app.main`` is imported, which is how uvicorn loads the app, so
 the wiring is the served one and not something a launcher has to remember.
@@ -106,6 +111,8 @@ def context_fields() -> dict[str, Any] | None:
         fields["guild_id"] = community
     if context.install_id is not None:
         fields["install_id"] = context.install_id
+    if context.refusal is not None:
+        fields["code"] = context.refusal
     if context.scope is not None:
         fields["route"] = (
             audit_context.route_of(context.scope) or metrics.UNMATCHED_ROUTE

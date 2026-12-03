@@ -586,7 +586,7 @@ async def _register_account(
             await guilds_service.welcome_new_guild(guild_id, owner_user_id=user_id)
     except IntegrityError as exc:  # pragma: no cover
         await session.rollback()
-        logger.exception("Failed to register user due to integrity error")
+        logger.warning("Failed to register user due to integrity error", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=AuthMessages.UNABLE_TO_CREATE_USER,

@@ -363,9 +363,11 @@ async def prepare_database() -> None:
         try:
             report = _failed_start_report(error, await _database_facts())
         except Exception:
-            logger.exception("The report on this failed start could not be made")
+            logger.critical(
+                "The report on this failed start could not be made", exc_info=True
+            )
         else:
-            logger.error(report)
+            logger.critical(report)
         raise
 
 
@@ -447,9 +449,9 @@ async def _prepare_database() -> None:
     await warn_if_search_operator_missing()
     backfill = await backfill_guild_schemas()
     if backfill.failed:
-        # WARNING so partial failure survives INFO-filtered logs (per-guild
+        # Those guilds run on a stale schema until someone looks (per-guild
         # tracebacks were already logged inside the back-fill).
-        logger.warning(
+        logger.error(
             "guild schema back-fill: %d provisioned, %d FAILED (of %d) — guilds %s",
             backfill.provisioned,
             backfill.failed,

@@ -70,7 +70,7 @@ async def process_jti_blocklist_purges() -> None:
             try:
                 purged = await purge_expired_jtis(session, entry.model)
             except Exception:
-                logger.exception("jti-purge: %s sweep failed", entry.label)
+                logger.warning("jti-purge: %s sweep failed", entry.label, exc_info=True)
                 continue
             if purged:
                 logger.info(
@@ -81,7 +81,9 @@ async def process_jti_blocklist_purges() -> None:
             try:
                 pruned = await billing_changes.prune(session)
             except Exception:
-                logger.exception("jti-purge: billing change log prune failed")
+                logger.warning(
+                    "jti-purge: billing change log prune failed", exc_info=True
+                )
                 await session.rollback()
             else:
                 if pruned:
