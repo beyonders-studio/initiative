@@ -19,6 +19,13 @@ keeps them open, and the operator's connections, which served nobody, are
 turned off. Under ``platform``, the communities' own connections stay closed
 by the new default.
 
+Where billing sets plans, the deployment's rows answer to billing alone
+(``community_rule_follows_billing``), so this revision writes and removes none
+of them: a community's own connections are open where its plan opened them,
+and billing's sync keeps them so. It refused this revision's writes as 0.81.0
+shipped it, which stopped a billing-managed deployment under ``community``
+from starting.
+
 Revision ID: 20261129_0623
 Revises: 20261129_0622
 Create Date: 2026-11-29
@@ -53,15 +60,34 @@ OWN = "surface.ai_connections"
 
 @contextmanager
 def _unforced() -> Iterator[sa.engine.Connection]:
-    """The tables unforced for this revision's role, forced again after."""
+    """The tables unforced for this revision's role, forced again after.
+
+    Not in a ``finally``: a failed statement aborts the transaction, which
+    takes the unforcing back with it, and a statement run after it fails in
+    its place and hides it."""
     bind = op.get_bind()
     for table in TABLES:
         bind.exec_driver_sql(f"ALTER TABLE public.{table} NO FORCE ROW LEVEL SECURITY")
-    try:
-        yield bind
-    finally:
-        for table in TABLES:
-            bind.exec_driver_sql(f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY")
+    yield bind
+    for table in TABLES:
+        bind.exec_driver_sql(f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY")
+
+
+def _billing_managed(bind: sa.engine.Connection) -> bool:
+    """Whether billing sets this deployment's plans, as the database was last
+    told. Its deployment rows then answer to billing alone
+    (``community_rule_follows_billing``), so this revision neither writes nor
+    removes one: billing's sync says what each community has."""
+    if bind.exec_driver_sql(
+        "SELECT to_regprocedure('public.billing_managed()') IS NULL"
+    ).scalar():
+        return False
+    return bool(bind.exec_driver_sql("SELECT public.billing_managed()").scalar())
+
+
+def _not_billings(billing: bool) -> str:
+    """The condition that leaves billing's rows alone, where it has any."""
+    return " AND set_by <> 'deployment'" if billing else ""
 
 
 def _fill(bind: sa.engine.Connection, enabled: bool) -> None:
@@ -81,6 +107,7 @@ def _fill(bind: sa.engine.Connection, enabled: bool) -> None:
 
 def upgrade() -> None:
     with _unforced() as bind:
+        billing = _billing_managed(bind)
         for key, set_by in WRITERS:
             bind.exec_driver_sql(
                 "INSERT INTO public.rule_key_writers (key, set_by)"
@@ -104,8 +131,11 @@ def upgrade() -> None:
                 " VALUES ('ai_enabled', true, now())"
             )
         if mode == "community":
-            # Open where it was not closed; then no closed row is left.
-            _fill(bind, True)
+            # Open where it was not closed; then no closed row is left. Where
+            # billing sets plans, a community's own connections are open where
+            # its plan opened them.
+            if not billing:
+                _fill(bind, True)
             bind.exec_driver_sql(
                 "UPDATE public.platform_ai_connections SET enabled = false"
                 " WHERE enabled"
@@ -113,11 +143,13 @@ def upgrade() -> None:
         # A closed row now says what the default says.
         bind.exec_driver_sql(
             f"DELETE FROM public.community_rules WHERE key = '{OWN}' AND NOT enabled"
+            + _not_billings(billing)
         )
 
 
 def downgrade() -> None:
     with _unforced() as bind:
+        billing = _billing_managed(bind)
         enabled = bind.exec_driver_sql(
             "SELECT enabled FROM public.platform_rules WHERE key = 'ai_enabled'"
         ).scalar()
@@ -140,16 +172,22 @@ def downgrade() -> None:
                 f" VALUES ('ai_config_mode', '{mode}', now())"
             )
         # Open is the default again: each community closed now gets a row.
-        _fill(bind, False)
+        if not billing:
+            _fill(bind, False)
         bind.exec_driver_sql(
             f"DELETE FROM public.community_rules WHERE key = '{OWN}' AND enabled"
+            + _not_billings(billing)
         )
         bind.exec_driver_sql(
             "DELETE FROM public.community_rules"
             " WHERE key IN ('use_platform_ai', 'surface.platform_ai')"
+            + _not_billings(billing)
         )
+        # A writer stays while a row of billing's names it.
         for key, set_by in WRITERS:
             bind.exec_driver_sql(
-                "DELETE FROM public.rule_key_writers"
-                f" WHERE key = '{key}' AND set_by = '{set_by}'"
+                "DELETE FROM public.rule_key_writers w"
+                f" WHERE w.key = '{key}' AND w.set_by = '{set_by}'"
+                " AND NOT EXISTS (SELECT 1 FROM public.community_rules r"
+                " WHERE r.key = w.key AND r.set_by = w.set_by)"
             )
