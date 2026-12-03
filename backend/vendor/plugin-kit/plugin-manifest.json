@@ -959,6 +959,23 @@
         },
         "health": {
           "$ref": "#/$defs/connectionHealth"
+        },
+        "setup": {
+          "type": "object",
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "$ref": "#/$defs/localizedText",
+              "description": "What the button that opens the setup says."
+            }
+          },
+          "description": "Static connections, container plug-ins only: the connection may have a setup to go through, which the plug-in's setup hook describes and Initiative draws as a wizard in its own dialog over the plug-in's settings. Once the connection is made (saved and checked, or a flow completed), Initiative asks the hook what to set up, and opens the wizard when it answers steps: each step's title and text, each question as a choice with its suggestion selected, Back and Next, and the hook's 'submit' on the last step's button. While the connection is connected, Initiative asks again whenever it draws the connection, and while there are steps it shows a button bearing 'label' that opens the wizard. Submitting sends the hook the answers to the questions that wizard asked; a refusal's message shows in the wizard, and success closes it. Only people who may manage the connection see any of it. An answer holds at most 8 steps, 64 questions in all and 50 options a question."
+        },
+        "summary": {
+          "$ref": "#/$defs/namespacedId",
+          "description": "A read endpoint whose declared returns describe the connection, named as 'community_summary' names one and held to the same rules: a read, with returns, and no parameter somebody has to answer. Wherever Initiative shows the connection while it is connected, it reads the endpoint as the installation and draws each return under its label beneath the connection, as it draws the community summary's. It reads it again when the connection's setup is submitted."
         }
       }
     },

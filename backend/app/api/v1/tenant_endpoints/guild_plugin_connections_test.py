@@ -27,6 +27,7 @@ recorded revocations, because deleting our copy is only half of it.
 """
 
 import asyncio
+import json
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -44,8 +45,9 @@ from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnec
 from app.models.tenant.plugin_connection_secret import PluginConnectionSecret
 from app.services.marketplace import plugin_installs
 from app.services.marketplace.registration_lookup import invalidate_registrations
+from app.services.tenant import plugin_connection_flows as flows
 from app.services.tenant import plugin_revocation
-from app.services.tenant.plugin_connection_flows import callback_url
+from app.services.tenant.plugin_connection_flows import HookAnswer, callback_url
 from app.services.tenant.plugin_connections import load_connection_secrets
 from app.testing import (
     create_guild,
@@ -1242,3 +1244,177 @@ async def test_closing_an_account_or_deleting_the_guild_revokes_what_it_ends(
     )
     assert response.status_code == 204, response.text
     assert [i.reason for i in recorded_revocations] == ["guild_deleted"]
+
+
+# ---------------------------------------------------------------------------
+# A connection's setup, which its plug-in walks the seat through
+# ---------------------------------------------------------------------------
+
+#: The same plug-in, whose community connection has a setup once it is made.
+SETUP_DEFINITION = {
+    **SERVICE_DEFINITION,
+    "connections": [
+        {**ADMIN_CONNECTION, "setup": {"label": {"en": "Sync the store"}}},
+        GITHUB_CONNECTION,
+    ],
+}
+
+#: What the plug-in asks while the store has not synced.
+WIZARD = {
+    "steps": [
+        {"title": {"en": "What syncing does"}, "text": {"en": "It syncs."}},
+        {
+            "title": {"en": "Locations"},
+            "questions": [
+                {
+                    "key": "main",
+                    "label": {"en": "Main Street"},
+                    "options": [
+                        {"value": "new", "label": {"en": "A new location"}},
+                        {"value": "none", "label": {"en": "Nothing"}},
+                    ],
+                    "value": "new",
+                }
+            ],
+        },
+    ],
+    "submit": {"en": "Sync now"},
+}
+
+
+@pytest.fixture
+def setup_hook(monkeypatch):
+    """The plug-in's ``setup`` hook: what it was sent, and what it answers
+    asked (``ask``) and answered (``act``)."""
+    hook = SimpleNamespace(calls=[], ask=WIZARD, act={})
+
+    async def call_hook(name, *, body, **_kwargs):
+        hook.calls.append((name, dict(body)))
+        return HookAnswer(200, hook.act if "answers" in body else hook.ask)
+
+    monkeypatch.setattr(flows, "call_hook", call_hook)
+    return hook
+
+
+async def test_the_seat_goes_through_a_connections_setup(
+    client: AsyncClient, acting_user, session: AsyncSession, setup_hook
+):
+    """Once the community's connection is made, the plug-in's setup hook is
+    sent the connection and its values, secrets opened, and says what to ask.
+    The seat's answers go back only when they are what it asks, and a refusal
+    comes back with what the plug-in said."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, seat, SETUP_DEFINITION)
+    setup = seat.g(f"/plugins/{plugin.id}/connections/admin/setup")
+
+    # Not made yet: nothing to ask, and the plug-in is not asked.
+    response = await client.get(setup, headers=seat.headers)
+    assert response.status_code == 409
+    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_CONNECTED
+    assert setup_hook.calls == []
+
+    response = await client.put(
+        seat.g(f"/plugins/{plugin.id}/config"),
+        headers=seat.headers,
+        json={"values": {"admin": VALID_ADMIN_VALUES}},
+    )
+    assert response.status_code == 200, response.text
+    block = next(c for c in response.json()["connections"] if c["id"] == "admin")
+    assert block["setup"] == {"label": {"en": "Sync the store"}}
+
+    response = await client.get(setup, headers=seat.headers)
+    assert response.status_code == 200, response.text
+    asked = response.json()
+    assert asked["submit"] == {"en": "Sync now"}
+    assert [step["title"]["en"] for step in asked["steps"]] == [
+        "What syncing does",
+        "Locations",
+    ]
+    assert asked["steps"][1]["questions"][0]["value"] == "new"
+    [(name, body)] = setup_hook.calls
+    assert name == "setup"
+    assert body == {"connection": "admin", "values": VALID_ADMIN_VALUES}
+
+    # Only a question it asks, with one of its options, goes back.
+    setup_hook.calls.clear()
+    for answers in ({"main": "elsewhere"}, {"other": "new"}):
+        response = await client.post(
+            setup, headers=seat.headers, json={"answers": answers}
+        )
+        assert response.status_code == 422, answers
+        assert response.json()["detail"] == GuildPluginMessages.SETUP_ANSWERS_INVALID
+    assert all("answers" not in body for _, body in setup_hook.calls)
+
+    setup_hook.calls.clear()
+    response = await client.post(
+        setup, headers=seat.headers, json={"answers": {"main": "none"}}
+    )
+    assert response.status_code == 204, response.text
+    assert [body.get("answers") for _, body in setup_hook.calls] == [
+        None,
+        {"main": "none"},
+    ]
+
+    setup_hook.act = {"refuse": True, "message": {"en": "Choose a location."}}
+    response = await client.post(
+        setup, headers=seat.headers, json={"answers": {"main": "new"}}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == GuildPluginMessages.SETUP_REFUSED
+    assert json.loads(response.json()["params"]["message"]) == {
+        "en": "Choose a location."
+    }
+
+    # Asking what cannot be drawn is the plug-in not answering.
+    setup_hook.ask = {
+        "steps": [{"title": {"en": "Odd"}, "questions": [{"key": "main"}]}],
+        "submit": {"en": "Go"},
+    }
+    response = await client.get(setup, headers=seat.headers)
+    assert response.status_code == 502
+    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_ANSWERED
+
+    # Nothing left to set up.
+    setup_hook.ask = {"steps": []}
+    response = await client.get(setup, headers=seat.headers)
+    assert response.json() == {"steps": [], "submit": None}
+
+
+async def test_only_the_seat_sees_or_answers_a_connections_setup(
+    client: AsyncClient, acting_user, session: AsyncSession, setup_hook
+):
+    """The community's connection is the seat's to manage, and so is its
+    setup: nobody below it is shown the setup or reaches the hook, and a
+    member's own connection has none."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    plugin = await _install(session, seat, SETUP_DEFINITION)
+    response = await client.put(
+        seat.g(f"/plugins/{plugin.id}/config"),
+        headers=seat.headers,
+        json={"values": {"admin": VALID_ADMIN_VALUES}},
+    )
+    assert response.status_code == 200, response.text
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=seat.guild)
+    member = await acting_user(guild_role=CommunityRole.member, guild=seat.guild)
+    setup = f"/plugins/{plugin.id}/connections/admin/setup"
+
+    for actor in (admin, member):
+        read = await client.get(actor.g(f"/plugins/{plugin.id}"), headers=actor.headers)
+        block = next(c for c in read.json()["connections"] if c["id"] == "admin")
+        assert block["setup"] is None
+        asked = await client.get(actor.g(setup), headers=actor.headers)
+        answered = await client.post(
+            actor.g(setup), headers=actor.headers, json={"answers": {"main": "new"}}
+        )
+        for response in (asked, answered):
+            assert response.status_code == 403
+            assert (
+                response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+            )
+    assert setup_hook.calls == []
+
+    response = await client.get(
+        seat.g(f"/plugins/{plugin.id}/connections/github/setup"), headers=seat.headers
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == GuildPluginMessages.SETUP_NOT_FOUND
