@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.
+
 ## [0.81.1] - 2026-12-03
 
 ### Security
