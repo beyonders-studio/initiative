@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Edit pictures.** Select a picture in a document and pick **Edit picture** to crop, turn, flip or straighten it, set its light and color, or lay a filter over it. The page keeps the original, so the edits can be changed or put back later. Turn off **Keep the original** to crop something out for good. On an image's page in Files, **Edit** saves the picture as a new version, and the earlier one stays in its history.
+- **Dashboard widgets in documents.** Type `/widget` in a document, wiki page or post to add any dashboard widget with the same picker and settings. Each reader sees their own data.
 - **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
 - **Dashboard widgets in documents and spreadsheets.** Type `/widget` in a document, wiki page or post, or pick **Widget** in a spreadsheet's toolbar, to add any dashboard widget with the same picker and settings. Each reader sees their own data. In a spreadsheet the widget sits over cells, which can't be typed into while it's there.
 - **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.

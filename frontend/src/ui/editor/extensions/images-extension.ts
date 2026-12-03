@@ -51,6 +51,9 @@ export interface ImagesConfig {
   /** Whether a picture may become the document's featured image, where the
    *  page offers one (`FeaturedImageProvider`). */
   canBeFeatured: (src: string) => boolean;
+  /** Where an edited picture is stored, giving back its address. A hook. A
+   *  picture is edited only where there is one. */
+  useUpload: () => ((file: File) => Promise<string>) | null;
 }
 
 const getDOMSelection = (targetWindow: Window | null): Selection | null =>
@@ -136,6 +139,8 @@ function $onDragStart(event: DragEvent): boolean {
         showCaption: node.__showCaption,
         src: node.__src,
         width: node.__width,
+        original: node.__original,
+        edits: node.__edits,
       },
       type: "image",
     })
@@ -184,6 +189,7 @@ export const ImagesExtension = defineExtension({
     insert: null,
     resolveSrc: (src) => src,
     canBeFeatured: () => true,
+    useUpload: () => null,
   }),
   register: (editor) =>
     mergeRegister(

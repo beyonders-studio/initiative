@@ -1,5 +1,5 @@
 import type { LexicalEditor } from "lexical";
-import { type JSX, useEffect, useId, useRef, useState } from "react";
+import { type JSX, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useEditorInitiative } from "@/components/editor/context/editor-initiative-context";
@@ -19,6 +19,17 @@ import { ImagePicker } from "@/ui/image-picker";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
+
+/** Where a picture edited in a page is stored: with the community's uploads,
+ *  as one uploaded into the page is. */
+export const useUploadImage = () => {
+  const communityId = useActiveCommunityId();
+  return useMemo(
+    () =>
+      communityId ? async (file: File) => (await uploadAttachment(communityId, file)).url : null,
+    [communityId]
+  );
+};
 
 export function InsertImageUriDialogBody({
   onClick,

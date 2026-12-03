@@ -325,7 +325,8 @@
     "audio": "Audio",
     "markdownDocument": "Documento Markdown",
     "showSource": "Ver código fuente",
-    "showRendered": "Ver renderizado"
+    "showRendered": "Ver renderizado",
+    "editPicture": "Editar"
   },
   "whiteboard": {
     "syncing": "Sincronizando pizarra…"

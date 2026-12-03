@@ -333,5 +333,6 @@
   },
   "widgets": {
     "insert": "Widget"
-  }
+  },
+  "editPicture": "Edit picture"
 }
