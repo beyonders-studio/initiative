@@ -550,10 +550,12 @@ export const SpreadsheetFileEditor = ({
       formatting.batch(() => {
         formatting.setMerged(block, merge);
         if (!merge) return;
+        // Only the cells holding a value are visited, however large the block.
         bulkUpdate((draft) => {
-          for (let r = block.r1; r <= block.r2; r++) {
-            for (let c = block.c1; c <= block.c2; c++) {
-              if (r !== block.r1 || c !== block.c1) draft.delete(keyOf(r, c));
+          for (const key of draft.keys()) {
+            const at = parseKey(key);
+            if (at && rangeContains(block, at[0], at[1]) && key !== keyOf(block.r1, block.c1)) {
+              draft.delete(key);
             }
           }
         });
