@@ -515,7 +515,7 @@ async def test_the_pool_loop_cleans_up_once_a_day(monkeypatch):
         runs.append(True)
 
     monkeypatch.setattr(copies, "clean_up", clean_up)
-    monkeypatch.setattr(copies, "POOL_SIZE", 0)
+    monkeypatch.setattr(settings, "DEMO_POOL_SIZE", 0)
     monkeypatch.setattr(copies, "_cleaned_at", None)
 
     await copies.pool_pass()
@@ -526,6 +526,39 @@ async def test_the_pool_loop_cleans_up_once_a_day(monkeypatch):
     monkeypatch.setattr(copies, "_cleaned_at", a_day_ago)
     await copies.pool_pass()
     assert len(runs) == 2
+
+
+async def test_the_pool_loop_keeps_the_pool_at_its_setting(demo, monkeypatch, session):
+    """Short of ``DEMO_POOL_SIZE`` the loop builds; over it, it deletes the
+    newest, taking them out of the pool so no link claims one."""
+    monkeypatch.setattr(copies, "_cleaned_at", time.monotonic())
+
+    async def pooled() -> list[int]:
+        session.expire_all()
+        return sorted(
+            (
+                await session.exec(
+                    select(DemoSandbox.guild_id).where(
+                        DemoSandbox.state == DemoSandboxState.pooled
+                    )
+                )
+            ).all()
+        )
+
+    monkeypatch.setattr(settings, "DEMO_POOL_SIZE", 3)
+    await copies.pool_pass()
+    built = await pooled()
+    assert len(built) == 3
+
+    monkeypatch.setattr(settings, "DEMO_POOL_SIZE", 1)
+    await copies.pool_pass()
+    assert await pooled() == built[:1]
+    for guild_id in built[1:]:
+        dropped = await session.get(Guild, guild_id)
+        assert dropped is None or dropped.status == CommunityStatus.deleted.value
+
+    await copies.pool_pass()
+    assert await pooled() == built[:1]
 
 
 async def test_a_link_ends_when_used_up_or_when_its_pitch_does(pitch, client, session):

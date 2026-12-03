@@ -1006,6 +1006,13 @@ class Settings(BaseSettings):
     DISABLE_GUILD_CREATION: bool = False
     # Runs this deployment as the product demo.
     DEMO_MODE: bool = False
+    # How many empty communities the demo keeps built for its links, so that
+    # opening one builds nothing while the visitor waits. Each minute the pool
+    # loop builds what is missing and deletes what is over, so a change takes
+    # effect within a minute. A link answers busy only while more links have
+    # been opened since the last top-up than this. 0 keeps none, and every
+    # link answers busy.
+    DEMO_POOL_SIZE: int = Field(default=10, ge=0)
     # Communities one account may create in a day; 0 means no limit. Accounts
     # holding ``communities.manage`` are not held to it.
     GUILD_CREATION_DAILY_LIMIT: int = Field(default=5, ge=0)
