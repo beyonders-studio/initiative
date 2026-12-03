@@ -51,6 +51,14 @@ describe("a picture's edits", () => {
     expect(square).toEqual({ x: 0.1, y: 0.2, w: expect.closeTo(0.8), h: expect.closeTo(0.8) });
     // Dragged in on one side only, it still shrinks.
     expect(reshape({ ...crop, h: 0.5 }, { x: -1, y: 1 }, 0.1, 0, 1).w).toBeCloseTo(0.4);
+    // Shrunk as far as it goes, a shape wider than tall (a square on a
+    // portrait picture) keeps both sides at the smallest a crop is, so it
+    // opens again as it was saved.
+    const smallest = reshape({ x: 0, y: 0, w: 0.6, h: 0.4 }, { x: 1, y: 1 }, -1, 0, 1.5);
+    expect(smallest).toEqual({ x: 0, y: 0, w: expect.closeTo(0.075), h: expect.closeTo(0.05) });
+    expect(readEdits({ ...NO_EDITS, crop: smallest })).toEqual(
+      near({ ...NO_EDITS, crop: smallest })
+    );
   });
 
   it("change no color until one is asked for, and take stored values only in range", () => {

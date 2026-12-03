@@ -521,7 +521,8 @@ export default function ImageComponent({
         {editing ? (
           <PhotoEditor
             src={images.resolveSrc(editedFrom)}
-            name={editedFrom.split(/[?#]/)[0].split("/").pop() || "picture"}
+            // The server names what it stores; this gives the type its extension.
+            name="picture"
             edits={original ? edits : null}
             keepOriginal
             onSave={saveEdits}

@@ -362,7 +362,8 @@ export const reshape = (
   // The way the pointer went furthest sets the size.
   const w = clamp(
     Math.abs(dx) >= Math.abs(dy * shape) ? right - left : (bottom - top) * shape,
-    Math.min(SMALLEST, roomW),
+    // Neither side smaller than the smallest crop.
+    SMALLEST * Math.max(1, shape),
     Math.min(roomW, roomH * shape)
   );
   const h = w / shape;
