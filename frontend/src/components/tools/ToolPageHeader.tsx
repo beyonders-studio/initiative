@@ -66,6 +66,9 @@ export interface ToolPageHeaderProps {
    *  out where the page is something inside a tool (a task) or about one (its
    *  settings). */
   starId?: number;
+  /** Right after the title: the switch between Editing and Viewing, for
+   *  someone who may edit it. */
+  modeSwitch?: ReactNode;
   /** Beside the title: a status. */
   titleExtras?: ReactNode;
   /** Under the title: the description, a byline. */
@@ -84,6 +87,7 @@ export const ToolPageHeader = ({
   title,
   onRename,
   starId,
+  modeSwitch,
   titleExtras,
   children,
   chest,
@@ -141,6 +145,7 @@ export const ToolPageHeader = ({
             ) : (
               <h1 className={cn("min-w-0 break-words", TITLE_CLASS)}>{title}</h1>
             )}
+            {modeSwitch}
             {starId ? (
               <div className="flex items-center">
                 <BookmarkButton

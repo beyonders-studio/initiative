@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TaskRead } from "@/api/generated/initiativeAPI.schemas";
-import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, ItemMode, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { getReadTaskQueryKey, readTask } from "@/api/generated/tasks/tasks";
 import { invalidate, q } from "@/api/query-keys";
 import { SendButton } from "@/components/access/SendTo";
@@ -34,7 +34,7 @@ import { useFillRequired } from "@/hooks/useFillRequired";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import {
   useProject,
   useProjectTaskStatuses,
@@ -66,6 +66,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
@@ -284,6 +285,7 @@ export const TaskPage = () => {
     : projectIsArchived
       ? t("edit.readOnlyArchived")
       : null;
+  const itemMode = useItemMode(ContentKind.task, parsedTaskId, !isReadOnly);
 
   const writableProjectsQuery = useWritableProjects({
     enabled: Boolean(canWriteProject && !projectIsArchived),
@@ -312,7 +314,8 @@ export const TaskPage = () => {
     taskQuery.isLoading ||
     isProjectContextLoading ||
     taskStatusesQuery.isLoading ||
-    layoutsQuery.isLoading
+    layoutsQuery.isLoading ||
+    !itemMode.ready
   ) {
     return <TaskEditSkeleton />;
   }
@@ -439,6 +442,7 @@ export const TaskPage = () => {
   // Subscribing needs nothing but read, so the actions are always there.
   const actions = (
     <div className="flex items-center gap-1">
+      {isReadOnly ? null : <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} />}
       <SubscribeButton kind={ContentKind.task} entityId={parsedTaskId} />
       <SendButton kind={ContentKind.task} entityId={parsedTaskId} />
       <ModerationMenu
@@ -479,7 +483,7 @@ export const TaskPage = () => {
           detailLayoutOf(layoutsQuery.data, "task", task.task_type_id) as StoredRegions | null
         }
         context={{
-          readOnly: isReadOnly,
+          readOnly: isReadOnly || itemMode.mode === ItemMode.viewing,
           readOnlyMessage,
           statuses: taskStatusesQuery.data ?? [],
           types: taskTypesQuery.data ?? [],

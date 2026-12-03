@@ -8862,6 +8862,25 @@ export const ItemKind = {
 } as const;
 
 /**
+ * How a member who can edit an item has it open. Only documents and wiki
+ * pages take Suggesting; on anything else it reads as Editing.
+ */
+export type ItemMode = (typeof ItemMode)[keyof typeof ItemMode];
+
+export const ItemMode = {
+  editing: "editing",
+  suggesting: "suggesting",
+  viewing: "viewing",
+} as const;
+
+/**
+ * The mode the reader switched an item to.
+ */
+export interface ItemModeSet {
+  mode: ItemMode;
+}
+
+/**
  * Response for checking if a user can leave a guild.
  *
  * Two things stop them, and the caller is told which. Being the guild's last
@@ -9968,6 +9987,7 @@ export interface OperatorUserRead {
   task_completion_audio_feedback: boolean;
   task_completion_haptic_feedback: boolean;
   smart_task_titles: boolean;
+  open_in_viewing: boolean;
   locale: string;
   has_federated_identity: boolean;
   has_password: boolean;
@@ -10376,6 +10396,7 @@ export interface PersonalItemState {
   subscribed: boolean | null;
   remind_at: string | null;
   reminded_at: string | null;
+  mode: ItemMode | null;
 }
 
 /**
@@ -13575,6 +13596,7 @@ export interface UserRead {
   task_completion_audio_feedback: boolean;
   task_completion_haptic_feedback: boolean;
   smart_task_titles: boolean;
+  open_in_viewing: boolean;
   locale: string;
   has_federated_identity: boolean;
   has_password: boolean;
@@ -13612,6 +13634,7 @@ export interface UserSelfUpdate {
   task_completion_audio_feedback?: boolean | null;
   task_completion_haptic_feedback?: boolean | null;
   smart_task_titles?: boolean | null;
+  open_in_viewing?: boolean | null;
   locale?: string | null;
 }
 

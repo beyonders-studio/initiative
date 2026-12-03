@@ -2,26 +2,28 @@
  * Opening a tool records it for the header's tabs bar. The bar is read across
  * every community the reader is in, so a reopen moves the tab rather than
  * reading the bar again. Opening something inside a tool is recorded too, and
- * never touches the bar.
+ * never touches the bar. An item opens in the mode the reader left it in.
  */
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHook, screen, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildRecentItem } from "@/__tests__/factories";
+import { buildRecentItem, buildUser } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { emptyItemState } from "@/__tests__/helpers/handlers/personalItem.handlers";
 import { server } from "@/__tests__/helpers/msw-server";
-import { renderPage } from "@/__tests__/helpers/render";
+import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
 import {
+  ItemMode,
   ListedMark,
   type PersonalItemRead,
   ViewSource,
 } from "@/api/generated/initiativeAPI.schemas";
 import { getListMyPersonalItemsQueryKey } from "@/api/generated/personal-items/personal-items";
-import { useRecordOpen, useRecordRecentView } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen, useRecordRecentView } from "@/hooks/usePersonalItems";
 import { queryClient } from "@/lib/queryClient";
 import { FROM_SEARCH } from "@/lib/searchResults";
 
@@ -182,5 +184,41 @@ describe("useRecordRecentView", () => {
     await router.navigate({ href: "/c/3/wikis/4/pages/2?image=9" });
     await waitFor(() => expect(opened).toHaveLength(5));
     expect(opened[4]).toBe("file 9 direct");
+  });
+});
+
+describe("useItemMode", () => {
+  const Mode = ({ canEdit, suggestable = false }: { canEdit: boolean; suggestable?: boolean }) => {
+    const { mode, ready } = useItemMode("task", 7, canEdit, { suggestable });
+    return <output aria-label="mode">{ready ? mode : "waiting"}</output>;
+  };
+  const leftIn = (mode: ItemMode | null) =>
+    server.use(
+      communityHttp.get("/personal-items/task/7", () =>
+        HttpResponse.json({ ...emptyItemState("task", 7), mode })
+      )
+    );
+  const opens = async (
+    element: ReactNode,
+    expected: ItemMode,
+    user = buildUser({ open_in_viewing: false })
+  ) => {
+    const { unmount } = renderWithProviders(<>{element}</>, { auth: { user } });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(expected));
+    unmount();
+  };
+
+  it("opens as it was left, else as the account says, and in Viewing for a reader", async () => {
+    leftIn(null);
+    await opens(<Mode canEdit />, ItemMode.editing);
+    await opens(<Mode canEdit />, ItemMode.viewing, buildUser({ open_in_viewing: true }));
+    await opens(<Mode canEdit={false} />, ItemMode.viewing);
+
+    leftIn(ItemMode.suggesting);
+    await opens(<Mode canEdit suggestable />, ItemMode.suggesting);
+    // Something that takes no suggestions is edited.
+    await opens(<Mode canEdit />, ItemMode.editing);
+    leftIn(ItemMode.editing);
+    await opens(<Mode canEdit />, ItemMode.editing, buildUser({ open_in_viewing: true }));
   });
 });

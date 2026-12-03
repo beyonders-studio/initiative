@@ -16,7 +16,7 @@ import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { type useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { pluginToolRowSaves, useUpdatePluginToolRow } from "@/hooks/usePluginToolRows";
 import { useToolLayouts } from "@/hooks/useToolLayouts";
 import {
@@ -39,6 +39,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import { at, type StoredRegions } from "@/ui/layouts/detailLayout";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/tabs";
@@ -51,10 +52,13 @@ export const ToolInstancePage = ({
   tool,
   table,
   row,
+  itemMode,
 }: {
   tool: InstalledTool;
   table: ToolTable;
   row: ToolRow;
+  /** How the reader has it open. */
+  itemMode: ReturnType<typeof useItemMode>;
 }) => {
   const { t, i18n } = useTranslation(["plugins", "common", "layouts"]);
   const language = i18n.language;
@@ -63,6 +67,7 @@ export const ToolInstancePage = ({
   const history = useRowHistory(table, row, language);
   useRecordOpen(table.kind, row.id);
   useReadOnOpen(table.kind, row.id);
+  const editing = row.can.edit && itemMode.mode !== "viewing";
   // The words under its name: the first text field its page's header
   // places, as the initiative laid the page out or as shipped.
   const layouts = useToolLayouts(toolLayoutTarget(table.kind, row.initiative_id, null));
@@ -105,7 +110,10 @@ export const ToolInstancePage = ({
           row.can.edit ? toolPluginSettingsRoute(row.initiative_id, table.kind, row.id) : undefined
         }
         title={row.name}
-        onRename={row.can.edit ? (name) => update.mutateAsync({ rowId: row.id, name }) : undefined}
+        onRename={editing ? (name) => update.mutateAsync({ rowId: row.id, name }) : undefined}
+        modeSwitch={
+          row.can.edit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
+        }
         titleExtras={
           history.item ? (
             <DropdownMenu>
@@ -127,6 +135,7 @@ export const ToolInstancePage = ({
           <ToolChest
             tool={table.kind}
             entity={row}
+            readOnly={!editing}
             kind={{
               archivable: table.kind,
               properties: pluginToolRowSaves(table.kind),
@@ -232,7 +241,7 @@ export const ToolInstancePage = ({
             side: [],
           }}
           context={{
-            readOnly: !row.can.edit,
+            readOnly: !editing,
             initiativeId: row.initiative_id,
             saves: itemSaves(pluginToolRowSaves(table.kind), row.id),
             actions: null,
@@ -275,12 +284,7 @@ export const ToolInstancePage = ({
         />
       ))}
 
-      <ToolRelationsPanel
-        tool={table.kind}
-        entity={row}
-        canEdit={row.can.edit}
-        entityTitle={row.name}
-      />
+      <ToolRelationsPanel tool={table.kind} entity={row} canEdit={editing} entityTitle={row.name} />
       <ToolCommentsPanel tool={table.kind} entity={row} />
       {declared.dialog}
       {history.sheet}

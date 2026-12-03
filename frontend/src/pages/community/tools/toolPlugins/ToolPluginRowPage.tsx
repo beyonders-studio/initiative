@@ -3,9 +3,11 @@ import { SearchX } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ItemMode } from "@/api/generated/initiativeAPI.schemas";
 import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
 import { useCommunityPlugins } from "@/hooks/useCommunityPlugins";
 import { itemSaves } from "@/hooks/useFieldSave";
+import { useItemMode } from "@/hooks/usePersonalItems";
 import {
   pluginToolRowSaves,
   usePluginToolRow,
@@ -24,6 +26,7 @@ import {
   toolText,
 } from "@/lib/toolPlugins";
 import { toolViewParams } from "@/lib/tools";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
@@ -56,6 +59,8 @@ export function ToolPluginRowPage() {
   const found = installs.data ? toolOfKind(installs.data, kind) : null;
   const query = usePluginToolRow(kind, rowId);
   const row = query.data ?? null;
+  const canEdit = Boolean(row?.can.edit);
+  const itemMode = useItemMode(kind, rowId ?? 0, canEdit);
   const table = found?.table;
   const detail = useMemo(
     () => (table ? toolDetail(table, i18n.language) : null),
@@ -112,7 +117,7 @@ export function ToolPluginRowPage() {
     });
   }, [row, siblings.data, focused, kind, gp, navigate, seed]);
 
-  if (installs.isLoading || query.isLoading) {
+  if (installs.isLoading || query.isLoading || !itemMode.ready) {
     return (
       <SkeletonRegion>
         <DetailPageSkeleton />
@@ -140,7 +145,8 @@ export function ToolPluginRowPage() {
   }
 
   const { tool } = found;
-  if (table.parent === null) return <ToolInstancePage tool={tool} table={table} row={row} />;
+  if (table.parent === null)
+    return <ToolInstancePage tool={tool} table={table} row={row} itemMode={itemMode} />;
   // The row it is an item of, by its name, which its crumb leads back to.
   const parent =
     row.parent_id !== null && table.parent
@@ -164,10 +170,15 @@ export function ToolPluginRowPage() {
         item={row}
         layout={detailLayoutOf(layouts.data, table.kind) as StoredRegions | null}
         context={{
-          readOnly: !row.can.edit,
+          readOnly: !canEdit || itemMode.mode === ItemMode.viewing,
           initiativeId: row.initiative_id,
           saves,
-          actions: <RowActions table={table} row={row} language={i18n.language} />,
+          actions: (
+            <div className="flex items-center gap-1">
+              {canEdit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : null}
+              <RowActions table={table} row={row} language={i18n.language} />
+            </div>
+          ),
           focus,
         }}
       />

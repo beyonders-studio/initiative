@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -32,6 +32,11 @@ export interface FileLayoutContext {
   /** The collection it is opened from: its metadata, and whether the reader
    *  may change it. */
   collection: CollectionRead;
+  /** Whoever may change its metadata has it in Viewing, which draws it as
+   *  values. */
+  viewing?: boolean;
+  /** Beside its values: the switch between Editing and Viewing. */
+  actions?: ReactNode;
 }
 
 const useFileLayout = useItemContext<FileLayoutContext>;
@@ -48,7 +53,7 @@ const FileProperty = ({
   propertyId: number;
   env: LayoutEnv;
 }) => {
-  const { collection } = useFileLayout();
+  const { collection, viewing } = useFileLayout();
   const own = collection.metadata.some((each) => each.id === propertyId);
   return own ? (
     <PlacedPropertyField
@@ -56,7 +61,7 @@ const FileProperty = ({
       env={env.properties}
       id={file.id}
       properties={file.metadata}
-      readOnly={!collection.can.edit}
+      readOnly={!collection.can.edit || Boolean(viewing)}
       initiativeId={collection.initiative_id}
       propertyId={propertyId}
       definitions={collection.metadata}
@@ -139,9 +144,10 @@ export const FILE_DETAIL: InitiativeDetail<CollectionFileSummary, FileLayoutCont
     ),
     properties: (_node, file, view) => <FileProperties file={file} env={view.env} />,
   },
-  home: (file, { collection }) => ({
+  home: (file, { collection, viewing, actions }) => ({
     saves: itemSaves(collectionMetadataSaves(collection.id), file.id),
-    readOnly: !collection.can.edit,
+    readOnly: !collection.can.edit || Boolean(viewing),
+    actions,
     initiativeId: collection.initiative_id,
     canOpen: { tool: Tool.file, id: file.id },
     links: { entity: file },

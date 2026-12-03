@@ -1,14 +1,6 @@
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useSignalValue } from "@lexical/react/useExtensionSignalValue";
-import {
-  CheckCheckIcon,
-  ChevronDownIcon,
-  EyeIcon,
-  type LucideIcon,
-  PencilIcon,
-  PencilLineIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckCheckIcon, ChevronDownIcon, PencilLineIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +16,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { Toggle } from "@/ui/toggle";
 
+import { MODE_ICONS, modeVariant } from "./mode-switch";
 import { type SuggestionMode, SuggestionsExtension } from "./suggestions-extension";
 import { useSuggestions } from "./use-suggestions";
 
@@ -33,78 +26,82 @@ export interface EditorSuggestions {
   by: number;
   /** Whether they may suggest: Suggesting lives in the live document. */
   canSuggest: boolean;
+  /** The mode the page has it in, once it can be edited. */
+  mode: SuggestionMode;
+  /** Hears each switch made in the toolbar, for the page to keep. */
+  onModeChange: (mode: SuggestionMode) => void;
 }
 
 /** Keeps the editor's suggestion state in step with the page: a reader sees
- *  the document as it stands, and Suggesting closes where it cannot be. */
+ *  the document as it stands, a writer has it in the page's mode, and
+ *  Suggesting closes where it cannot be. */
 export function SuggestionsPlugin({
   by,
   canSuggest,
+  mode,
   readOnly,
-}: EditorSuggestions & { readOnly: boolean }) {
+}: Omit<EditorSuggestions, "onModeChange"> & { readOnly: boolean }) {
   const { output } = useExtensionDependency(SuggestionsExtension);
   useEffect(() => {
     output.by.value = by;
     output.canSuggest.value = canSuggest && !readOnly;
-    const mode = output.mode.peek();
     if (readOnly) output.mode.value = "viewing";
-    else if (mode === "suggesting" && !canSuggest) output.mode.value = "editing";
-  }, [output, by, canSuggest, readOnly]);
-  // Back to editing once the page can be edited again.
-  useEffect(() => {
-    if (!readOnly) output.mode.value = "editing";
-  }, [output, readOnly]);
+    else output.mode.value = mode === "suggesting" && !canSuggest ? "editing" : mode;
+  }, [output, by, canSuggest, mode, readOnly]);
   return null;
 }
 
-const MODES: ReadonlyArray<{ mode: SuggestionMode; icon: LucideIcon }> = [
-  { mode: "editing", icon: PencilIcon },
-  { mode: "suggesting", icon: PencilLineIcon },
-  { mode: "viewing", icon: EyeIcon },
-];
+const MODES = Object.keys(MODE_ICONS) as SuggestionMode[];
 
 /** The toolbar's switch between Editing, Suggesting and Viewing, with
- *  accepting or rejecting every suggestion at once. */
-export function SuggestionModeMenu() {
+ *  accepting or rejecting every suggestion at once. It names the mode at
+ *  every width, since it is what shows the mode. */
+export function SuggestionModeMenu({ onChange }: { onChange: (mode: SuggestionMode) => void }) {
   const { t } = useTranslation("editor");
   const { mode, setMode, canSuggest, canSettle, list, acceptAll, rejectAll } = useSuggestions();
-  const Current = MODES.find((entry) => entry.mode === mode)?.icon ?? PencilIcon;
+  const Current = MODE_ICONS[mode];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant={modeVariant(mode)}
           size="sm"
           aria-label={t("suggestions.mode", { mode: t(`suggestions.modes.${mode}`) })}
         >
           <Current className="size-4" />
-          <span className="hidden sm:inline">{t(`suggestions.modes.${mode}`)}</span>
+          {t(`suggestions.modes.${mode}`)}
           <ChevronDownIcon className="size-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuRadioGroup
           value={mode}
-          onValueChange={(value) => setMode(value as SuggestionMode)}
+          onValueChange={(value) => {
+            setMode(value as SuggestionMode);
+            onChange(value as SuggestionMode);
+          }}
         >
-          {MODES.map(({ mode: entry, icon: Icon }) => (
-            <DropdownMenuRadioItem
-              key={entry}
-              value={entry}
-              disabled={entry === "suggesting" && !canSuggest}
-            >
-              <Icon className="size-4" />
-              <span className="flex flex-col">
-                <span>{t(`suggestions.modes.${entry}`)}</span>
-                <span className="text-muted-foreground text-xs">
-                  {entry === "suggesting" && !canSuggest
-                    ? t("suggestions.needsLive")
-                    : t(`suggestions.hints.${entry}`)}
+          {MODES.map((entry) => {
+            const Icon = MODE_ICONS[entry];
+            return (
+              <DropdownMenuRadioItem
+                key={entry}
+                value={entry}
+                disabled={entry === "suggesting" && !canSuggest}
+              >
+                <Icon className="size-4" />
+                <span className="flex flex-col">
+                  <span>{t(`suggestions.modes.${entry}`)}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {entry === "suggesting" && !canSuggest
+                      ? t("suggestions.needsLive")
+                      : t(`suggestions.hints.${entry}`)}
+                  </span>
                 </span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
+              </DropdownMenuRadioItem>
+            );
+          })}
         </DropdownMenuRadioGroup>
         {canSettle && list.length > 0 ? (
           <>

@@ -8,7 +8,7 @@ import type {
   WikiPageUpdate,
   WikiPageUpdateContent,
 } from "@/api/generated/initiativeAPI.schemas";
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ItemMode, Tool } from "@/api/generated/initiativeAPI.schemas";
 import {
   addFileToWiki,
   createWikiPage,
@@ -25,6 +25,7 @@ import { invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { useKeepItemMode } from "@/hooks/usePersonalItems";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { wikiPageRoute } from "@/lib/tools";
 import type { MutationOpts } from "@/types/mutation";
@@ -87,12 +88,12 @@ export const useCreateWikiPage = (
 export const useAddWikiPage = (wikiId: number, initiativeId: number) => {
   const gp = useCommunityPath();
   const navigate = useNavigate();
+  const keepMode = useKeepItemMode();
   return useCreateWikiPage(wikiId, {
     onSuccess: (page) =>
-      void navigate({
-        to: gp(wikiPageRoute(initiativeId, wikiId, page.id)),
-        search: { edit: true },
-      }),
+      void keepMode("wiki_page", page.id, ItemMode.editing).then(() =>
+        navigate({ to: gp(wikiPageRoute(initiativeId, wikiId, page.id)) })
+      ),
   });
 };
 

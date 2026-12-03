@@ -5,7 +5,7 @@ import { type ComponentType, lazy, useCallback, useEffect, useMemo, useState } f
 import { useTranslation } from "react-i18next";
 
 import { importSpreadsheetFile } from "@/api/generated/files/files";
-import type { FileRead, FileType } from "@/api/generated/initiativeAPI.schemas";
+import type { FileRead, FileType, ItemMode } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import type { SmartLinkContent } from "@/components/tools/files/SmartLinkFileViewer";
 import type { SpreadsheetContent } from "@/components/tools/files/SpreadsheetFileEditor";
@@ -62,6 +62,10 @@ export interface FileBodyProps {
   /** The saved body, in the shape this type reports edits in. */
   saved: unknown;
   canEdit: boolean;
+  /** How the reader has it open, and what keeps each switch: a document is
+   *  switched in its own toolbar. */
+  mode: ItemMode;
+  onModeChange: (mode: ItemMode) => void;
   collaboration: UseCollaborationResult;
   /** Live collaboration is on and its room is ready. */
   live: boolean;
@@ -135,6 +139,8 @@ const NativeBody = ({
   file,
   saved,
   canEdit,
+  mode,
+  onModeChange,
   collaboration,
   live,
   className,
@@ -169,7 +175,12 @@ const NativeBody = ({
       subject={referenceRef(SearchEntityType.file, file.id)}
       supportsEntityMentions={supportsEntityMentions(file.file_type)}
       onWikilinkNavigate={handleWikilinkNavigate}
-      suggestable={{ subjectType: SearchEntityType.file, subjectId: file.id }}
+      suggestable={{
+        subjectType: SearchEntityType.file,
+        subjectId: file.id,
+        mode,
+        onModeChange,
+      }}
       compact={compact}
     />
   );

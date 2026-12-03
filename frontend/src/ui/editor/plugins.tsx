@@ -113,10 +113,10 @@ function DocumentToolbar({
   variant: EditorVariant;
   insertActions: readonly InsertAction[];
   setIsLinkEditMode: (value: boolean) => void;
-  /** Whether the page lets this document be suggested in: the toolbar then
-   *  leads with the switch between Editing, Suggesting and Viewing, which a
-   *  reader, who only views, goes without. */
-  suggestions: boolean;
+  /** Who suggests here, where the page lets this document be suggested in:
+   *  the toolbar then leads with the switch between Editing, Suggesting and
+   *  Viewing, which a reader, who only views, goes without. */
+  suggestions: EditorSuggestions | null;
   readOnly: boolean;
   /** While suggesting, only what a suggestion can carry is offered, and
    *  while viewing only whether to show the suggestions. */
@@ -198,7 +198,11 @@ function DocumentToolbar({
     <OverflowToolbar
       data-editor-toolbar
       items={items}
-      leading={suggestions && !readOnly ? <SuggestionModeMenu /> : undefined}
+      leading={
+        suggestions && !readOnly ? (
+          <SuggestionModeMenu onChange={suggestions.onModeChange} />
+        ) : undefined
+      }
       label={t("format")}
       moreLabel={t("moreFormatting")}
       surface={surface}
@@ -329,7 +333,7 @@ export function Plugins({
           variant={variant}
           insertActions={insertActions}
           setIsLinkEditMode={setIsLinkEditMode}
-          suggestions={suggestions !== null}
+          suggestions={suggestions}
           readOnly={readOnly}
           mode={mode}
           surface={editorRoot}

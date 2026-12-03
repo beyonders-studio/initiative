@@ -207,6 +207,7 @@ export function buildUser(overrides: Partial<UserRead> = {}): UserRead {
     task_completion_audio_feedback: false,
     task_completion_haptic_feedback: false,
     smart_task_titles: true,
+    open_in_viewing: false,
     locale: "en",
     ...overrides,
   };

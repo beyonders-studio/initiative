@@ -1,6 +1,7 @@
 /**
  * What the reader keeps about items, one seam for all of it: their opens (the
- * header's tabs), their bookmarks, what they subscribe to and their reminders.
+ * header's tabs), their bookmarks, what they subscribe to, their reminders and
+ * the mode they left each item in.
  *
  * Tabs and bookmarks are lists of tools: `/me/personal-items?mark=…` across every
  * community, `/c/{id}/personal-items?mark=bookmark` for one community's sidebar and
@@ -14,6 +15,7 @@ import { useParams, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 
 import {
+  ItemMode,
   ListedMark,
   type PersonalItemRead,
   type PersonalItemState,
@@ -28,6 +30,7 @@ import {
   getListPersonalItemsQueryKey,
   getReadPersonalItemQueryKey,
   recordView,
+  setItemMode,
   setTaskReminder,
   subscribeItem,
   unbookmarkItem,
@@ -39,6 +42,7 @@ import {
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation } from "@/hooks/useApiMutation";
+import { useAuth } from "@/hooks/useAuth";
 
 type QueryOpts<TData> = Omit<UseQueryOptions<TData>, "queryKey" | "queryFn">;
 
@@ -426,5 +430,81 @@ export const useTaskReminder = (taskId: number, communityId?: number) => {
     ready: Boolean(data),
     pending: mutation.isPending,
     set: (remindAt: string | null) => mutation.mutate(remindAt),
+  };
+};
+
+interface ItemModeOptions {
+  /** Whether it takes suggestions: documents and wiki pages. */
+  suggestable?: boolean;
+  /** The mode it opens in until the reader switches it, whatever their
+   *  account says: a wiki page is read first. */
+  opensIn?: ItemMode;
+  /** The item's own community; the active one when left out. */
+  communityId?: number;
+}
+
+/**
+ * How the reader has an item open, Editing, Suggesting or Viewing, and
+ * switching it, which is kept for them and this item alone. Someone who
+ * cannot edit it views it. Otherwise it is the mode they left it in; until
+ * they switch it, Viewing where their account opens things in Viewing, and
+ * Editing where it does not. Suggesting reads as Editing on something that
+ * takes no suggestions.
+ *
+ * `ready` once the item's state is read, so a page draws its fields in the
+ * right mode from the start. The switch shows at once and is put back if the
+ * write fails.
+ */
+export const useItemMode = (
+  kind: string,
+  entityId: number,
+  canEdit: boolean,
+  { suggestable = false, opensIn, communityId: own }: ItemModeOptions = {}
+) => {
+  const active = useActiveCommunityId();
+  const communityId = own ?? active;
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const { data, isError } = useItemState(kind, entityId, communityId);
+  const queryKey = getReadPersonalItemQueryKey(communityId, kind, entityId);
+  const mutation = useMutation({
+    // One item's switches are written in the order they were made.
+    scope: { id: `itemMode:${communityId}:${kind}:${entityId}` },
+    mutationFn: (mode: ItemMode) => setItemMode(communityId, kind, entityId, { mode }),
+    onMutate: async (mode) => {
+      await qc.cancelQueries({ queryKey });
+      const before = qc.getQueryData<PersonalItemState>(queryKey);
+      if (before) qc.setQueryData<PersonalItemState>(queryKey, { ...before, mode });
+      return { before };
+    },
+    onError: (_error, _mode, context) => {
+      if (context?.before) qc.setQueryData(queryKey, context.before);
+    },
+  });
+  const opened = opensIn ?? (user?.open_in_viewing ? ItemMode.viewing : ItemMode.editing);
+  const chosen = canEdit ? (data?.mode ?? opened) : ItemMode.viewing;
+  return {
+    mode: chosen === ItemMode.suggesting && !suggestable ? ItemMode.editing : chosen,
+    ready: !canEdit || Boolean(data) || isError,
+    set: (mode: ItemMode) => mutation.mutate(mode),
+  };
+};
+
+/**
+ * Keeps a mode for an item before the reader opens it, as a new wiki page is
+ * opened for writing: resolves once it is kept and the item's state is
+ * cached, so the page opens in it. A mode that cannot be kept leaves the page
+ * in the mode it opens in.
+ */
+export const useKeepItemMode = () => {
+  const communityId = useActiveCommunityId();
+  const qc = useQueryClient();
+  return async (kind: string, entityId: number, mode: ItemMode) => {
+    try {
+      const state = await setItemMode(communityId, kind, entityId, { mode });
+      qc.setQueryData(getReadPersonalItemQueryKey(communityId, kind, entityId), state);
+    } catch {
+      // Opened in the mode it opens in.
+    }
   };
 };

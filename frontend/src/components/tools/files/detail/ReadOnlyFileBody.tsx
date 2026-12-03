@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { Suspense, useMemo } from "react";
 
-import type { FileRead } from "@/api/generated/initiativeAPI.schemas";
+import { type FileRead, ItemMode } from "@/api/generated/initiativeAPI.schemas";
 import type { CellTints } from "@/components/tools/history/bodies";
 import { useCollaboration } from "@/hooks/useCollaboration";
 
@@ -50,6 +50,8 @@ export const ReadOnlyFileBody = ({
         file={file}
         saved={content}
         canEdit={false}
+        mode={ItemMode.viewing}
+        onModeChange={ignore}
         collaboration={collaboration}
         live={false}
         settled
