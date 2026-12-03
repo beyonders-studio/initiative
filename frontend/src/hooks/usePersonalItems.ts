@@ -485,9 +485,14 @@ export const useItemMode = (
     onError: (_error, _mode, context) => {
       if (context?.before) qc.setQueryData(queryKey, context.before);
     },
-    // Also where the state could not be read first, so the page follows.
+    // Also where the state could not be read first, so the page follows. Only
+    // the mode is taken: a subscription or reminder saved meanwhile is newer.
     onSuccess: (state) => {
-      if (latest()) qc.setQueryData(queryKey, state);
+      if (latest()) {
+        qc.setQueryData<PersonalItemState>(queryKey, (now) =>
+          now ? { ...now, mode: state.mode } : state
+        );
+      }
     },
   });
   const opened = opensIn ?? (user?.open_in_viewing ? ItemMode.viewing : ItemMode.editing);
