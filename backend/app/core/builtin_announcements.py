@@ -297,4 +297,53 @@ BUILTIN_ANNOUNCEMENTS: tuple[BuiltinAnnouncement, ...] = (
             ),
         ),
     ),
+    BuiltinAnnouncement(
+        slug="0-81-history-suggestions-forms",
+        title="Version history, suggestions and forms",
+        category=AnnouncementCategory.feature,
+        published_at=datetime(2026, 12, 2, tzinfo=UTC),
+        # For people who were here before these arrived. A fresh install, and
+        # an account made after, finds them as it goes.
+        audience_accounts=AnnouncementAudienceAccounts.existing,
+        only_upgrading_from_below="0.81.0",
+        trigger_route="/c/**",
+        sections=(
+            AnnouncementSection(
+                heading="Every item keeps its history",
+                body=(
+                    "Open **Version history** in the menu of anything you can "
+                    "edit to see who changed what and when. A document shows "
+                    "how it looked at any version, **Show changes** marks what "
+                    "changed since, and **Restore this version** puts one back."
+                ),
+            ),
+            AnnouncementSection(
+                starts_page=True,
+                heading="Suggest changes",
+                body=(
+                    "In a document or wiki page, pick **Suggesting** at the "
+                    "start of the toolbar. Your edits become suggestions, each "
+                    "with a card in the margin where an editor accepts or "
+                    "rejects it."
+                ),
+                image_url="/announcement-images/suggestions.webp",
+                image_alt=(
+                    "A document being suggested in, with a card for each "
+                    "suggestion in the margin"
+                ),
+            ),
+            AnnouncementSection(
+                starts_page=True,
+                heading="Forms",
+                body=(
+                    "A new tool for asking questions and keeping the answers. "
+                    "Switch it on under an initiative's **Details › Tools**. A "
+                    "task, event or initiative can ask for a form first, so "
+                    "the answers arrive before the work moves on."
+                ),
+                image_url="/announcement-images/forms-builder.webp",
+                image_alt="A form's builder with four questions of different types",
+            ),
+        ),
+    ),
 )
