@@ -4,6 +4,7 @@
  */
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildUser } from "@/__tests__/factories";
@@ -15,13 +16,14 @@ const drawn = () => ({
   height: 600,
 });
 const pictureOf = vi.hoisted(() => vi.fn());
+const pictureThePage = vi.hoisted(() => vi.fn(async () => drawn()));
 
 vi.mock("@/lib/pagePicture", async () => {
   const actual = await vi.importActual<typeof import("@/lib/pagePicture")>("@/lib/pagePicture");
   return {
     ...actual,
     loadedPeople: () => new Map(),
-    pictureThePage: async () => drawn(),
+    pictureThePage,
     pictureOf,
   };
 });
@@ -97,40 +99,54 @@ describe("TicketComposer", () => {
     }
   });
 
-  it("retakes a report's picture without picturing its thing again", async () => {
+  it.each([
+    ["replaces it", true],
+    ["leaves it where the new picture fails", false],
+  ])("retakes a report's picture: %s, and pictures its thing once", async (_, captured) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     pictureOf.mockClear().mockResolvedValue(drawn());
+    if (!captured) pictureThePage.mockRejectedValueOnce(new Error("not drawn"));
     const thing = document.createElement("article");
     document.body.append(thing);
-    const onFilesChange = vi.fn();
-    const files: File[] = [];
-    // The report's panel, which closes while the page is set up.
-    const Panel = () =>
-      usePictureAside() ? null : (
+    const changes: File[][] = [];
+    // The report's panel, which closes while the page is set up; its draft
+    // outlives it.
+    const Report = () => {
+      const [files, setFiles] = useState<File[]>([]);
+      const change = (next: File[]) => {
+        changes.push(next);
+        setFiles(next);
+      };
+      return usePictureAside() ? null : (
         <TicketComposer
           aria-label="What's going on?"
           value=""
           onChange={() => {}}
           policy={POLICY}
           files={files}
-          onFilesChange={onFilesChange}
+          onFilesChange={change}
           pagePicture={{ hidePeople: false, takenOf: thing }}
         />
       );
+    };
     try {
-      renderWithProviders(<Panel />, { auth: { user: buildUser() } });
-      await waitFor(() => expect(onFilesChange).toHaveBeenCalledTimes(1));
+      renderWithProviders(<Report />, { auth: { user: buildUser() } });
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      await user.click(screen.getByRole("button", { name: "Picture this page" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Edit Picture of this page.png" })
+      );
       await user.click(await screen.findByRole("button", { name: "Retake in 5 seconds" }));
       expect(screen.queryByRole("textbox")).toBeNull();
 
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(
-        await screen.findByRole("dialog", { name: "Picture of this page" })
-      ).toBeInTheDocument();
+      if (captured) await user.click(await screen.findByRole("button", { name: "Done" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      expect(screen.getByRole("textbox", { name: "What's going on?" })).toBeInTheDocument();
       expect(pictureOf).toHaveBeenCalledTimes(1);
-      expect(onFilesChange).toHaveBeenCalledTimes(1);
+      const [opening] = changes[0];
+      expect(changes.at(-1)).toHaveLength(1);
+      expect(changes.at(-1)?.[0] === opening).toBe(!captured);
     } finally {
       vi.useRealTimers();
       thing.remove();
