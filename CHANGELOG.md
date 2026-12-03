@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A backup made while a plug-in's data is still being restored waits for it,** rather than leave that data out.
 - **Highlighted text in a shared document is saved and shows for everyone,** and a highlight can be undone. Before, it only showed on the screen of whoever added it.
 - **Text style, Insert and a code block's language take Enter,** so they can be picked from the keyboard. Picking from any list with Enter no longer also adds a line break to the text.
 - **Opening a tag no longer runs the database out of memory.** Counting what carries a tag planned every tool's rules once per kind it counted, over a gigabyte for one page, so two at once restarted the database and the whole community saw errors until it came back. It now plans a small fraction of that, and so does anything else that reads links between items.
