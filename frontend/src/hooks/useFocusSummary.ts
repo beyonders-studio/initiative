@@ -24,8 +24,6 @@ export type FocusPin = {
 export type FocusHorizons = Record<TaskPriority, number>;
 
 export type FocusPreferences = {
-  /** Section expanded or collapsed. */
-  open: boolean;
   /**
    * Days ahead to look, one window per priority: 0 keeps a priority to work
    * that is due today or overdue, and `FOCUS_HORIZON_ANY` drops the date test
@@ -56,7 +54,6 @@ export const FOCUS_HORIZON_ANY = FOCUS_HORIZON_MAX_DAYS + 1;
 export const FOCUS_PREFERENCES_KEY = "my-tasks:focus";
 
 export const FOCUS_DEFAULTS: FocusPreferences = {
-  open: true,
   horizons: {
     urgent: FOCUS_HORIZON_ANY,
     high: FOCUS_HORIZON_ANY,
@@ -116,7 +113,6 @@ export function resolveHorizons(raw: unknown): FocusHorizons {
 export const normalizePreferences = (raw: unknown): FocusPreferences => {
   const blob = (raw ?? {}) as Partial<FocusPreferences>;
   return {
-    open: typeof blob.open === "boolean" ? blob.open : FOCUS_DEFAULTS.open,
     horizons: resolveHorizons(raw),
     pins: Array.isArray(blob.pins) ? blob.pins : [],
   };
@@ -341,13 +337,6 @@ export function useFocusSummary() {
     query: { enabled: isLoaded && pinnedIds.length > 0, placeholderData: keepPreviousData },
   });
 
-  const setPreference = useCallback(
-    <K extends keyof FocusPreferences>(key: K, value: FocusPreferences[K]) => {
-      setPrefs((prev) => ({ ...normalizePreferences(prev), [key]: value }));
-    },
-    [setPrefs]
-  );
-
   /**
    * Widen or narrow one priority's window. Written off `prev` rather than the
    * rendered value so dragging one slider never writes back a neighbour's
@@ -450,7 +439,6 @@ export function useFocusSummary() {
   return {
     ...visible,
     prefs,
-    setPreference,
     setHorizon,
     isPinned,
     togglePin,

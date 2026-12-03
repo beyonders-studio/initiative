@@ -69,19 +69,29 @@ describe("HomePage", () => {
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
-  it("folds the focus card away in the stack a narrow screen shows, and keeps it folded", async () => {
+  it("folds widgets away in the stack a narrow screen shows, and keeps them folded", async () => {
     const user = userEvent.setup();
     stubNoTasks();
     const kept = keepLayout();
     renderHome();
 
-    // Stacked, nothing sizes the card, so it folds as it did on My Tasks.
-    const toggle = await screen.findByRole("button", { name: "Focus" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await user.click(toggle);
+    // Stacked, nothing sizes a tile, so the reader folds it instead: Focus and
+    // the cards alike.
+    for (const name of ["Focus", "My Tasks"]) {
+      const toggle = await screen.findByRole("button", { name });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    }
 
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await waitFor(() => expect(kept["my-tasks:focus"]).toMatchObject({ open: false }));
+    await waitFor(() =>
+      expect(
+        keptLayout(kept)
+          ?.widgets.filter((widget) => widget.options?.collapsed === true)
+          .map((widget) => widget.type)
+          .sort()
+      ).toEqual(["focus", "tasks"])
+    );
   });
 
   it("adds a widget while customizing, and keeps it for next time", async () => {

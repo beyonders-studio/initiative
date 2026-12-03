@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Crosshair, Pin, PinOff, Settings2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { Crosshair, Pin, PinOff, Settings2 } from "lucide-react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TaskListRead, TaskStatusCategory } from "@/api/generated/initiativeAPI.schemas";
+import { HomeTileFoldButton, type HomeTileFoldState } from "@/components/home/HomeWidgetCard";
 import { NO_TASK_COLUMN_LIMITS, type TaskColumnLimits } from "@/hooks/useColumnLimits";
 import { FOCUS_HORIZON_ANY, FOCUS_PRIORITIES, type useFocusSummary } from "@/hooks/useFocusSummary";
 import { communityPath } from "@/lib/communityUrl";
@@ -12,7 +13,7 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardHeader } from "@/ui/card";
 import { Checkbox } from "@/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collapsible";
+import { Collapsible, CollapsibleContent } from "@/ui/collapsible";
 import { DateCell } from "@/ui/date-cell";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
@@ -35,10 +36,10 @@ export type FocusSummaryProps = {
   isUpdatingTask: (task: TaskListRead) => boolean;
   /** Which of the tasks' projects' columns are full. */
   columnLimits?: TaskColumnLimits;
-  /** Fill a home page tile on the grid: always open, its list scrolling inside
-   *  the tile. The tile is what the reader sizes there, so there is nothing to
-   *  fold; stacked on a narrow screen, it folds as usual. */
+  /** Fill a home page tile on the grid, its list scrolling inside the tile. */
   fill?: boolean;
+  /** Home's fold, in the narrow stack; open and unfoldable without one. */
+  fold?: HomeTileFoldState | null;
   /** Controls after its settings in the title row (Home's pop-out). */
   actions?: ReactNode;
 };
@@ -195,13 +196,15 @@ export const FocusSummary = ({
   isUpdatingTask,
   columnLimits = NO_TASK_COLUMN_LIMITS,
   fill = false,
+  fold,
   actions,
 }: FocusSummaryProps) => {
   const { t } = useTranslation(["tasks", "common"]);
-  const { pinned, upcoming, completedToday, truncated, doneCount, totalCount, prefs } = focus;
+  const { pinned, upcoming, completedToday, truncated, doneCount, totalCount } = focus;
 
   const progress = totalCount > 0 ? (doneCount / totalCount) * 100 : 0;
-  const open = fill || prefs.open;
+  const open = fold?.open ?? true;
+  const titleId = useId();
 
   const renderRow = (task: TaskListRead, done: boolean) => (
     <FocusRow
@@ -224,7 +227,7 @@ export const FocusSummary = ({
       <Card className={cn(fill && "flex h-full min-h-0 flex-col overflow-hidden")}>
         <Collapsible
           open={open}
-          onOpenChange={(next) => focus.setPreference("open", next)}
+          onOpenChange={fold?.onOpenChange}
           className={cn(fill && "flex min-h-0 flex-1 flex-col")}
         >
           <CardHeader
@@ -234,21 +237,13 @@ export const FocusSummary = ({
             )}
           >
             <div className="flex min-w-0 items-center gap-3">
-              {fill ? (
-                <h2 className="flex items-center gap-2 font-semibold text-base">
+              <div className="flex items-center">
+                {fold ? <HomeTileFoldButton open={open} titleId={titleId} /> : null}
+                <h2 id={titleId} className="flex items-center gap-2 font-semibold text-base">
                   <Crosshair className="size-4 text-muted-foreground" aria-hidden="true" />
                   {t("focus.title")}
                 </h2>
-              ) : (
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="-ml-2 h-8 gap-2 px-2">
-                    <ChevronDown
-                      className={cn("h-4 w-4 transition-transform", !open && "-rotate-90")}
-                    />
-                    <span className="font-semibold text-base">{t("focus.title")}</span>
-                  </Button>
-                </CollapsibleTrigger>
-              )}
+              </div>
               {totalCount > 0 ? (
                 <Badge variant="secondary" className="shrink-0">
                   {t("focus.progress", { done: doneCount, total: totalCount })}
