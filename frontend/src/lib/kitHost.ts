@@ -1,5 +1,5 @@
 import { Link, useBlocker } from "@tanstack/react-router";
-import type { ComponentType } from "react";
+import { type ComponentType, lazy } from "react";
 
 import { isOwnOrigin } from "@/api/client";
 import { previewRecurrence } from "@/api/generated/recurrence/recurrence";
@@ -11,6 +11,7 @@ import { canCapturePhoto, capturePhoto } from "@/lib/nativeCamera";
 import { openExternal } from "@/lib/openExternal";
 import { getItem, setItem } from "@/lib/storage";
 import { entityRefRoute } from "@/lib/tools";
+import { resolveUploadUrl } from "@/lib/uploadUrl";
 import { getUserDisplayName, toMember } from "@/lib/userDisplay";
 import { type Blocker, type HostLinkProps, setHost } from "@/ui/host";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
@@ -32,7 +33,8 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
 /**
  * Hand the UI kit what it takes from Initiative: the mascot's toasts, the
  * phone's camera, the router's links (an item's through its resolver) and
- * blocker, the phone's browser sheet,
+ * blocker, an item's picture, where an upload is read from, the phone's
+ * browser sheet,
  * the device's storage, the emoji data this app serves, the spelling
  * dictionary, the origins that are its own, how a person a field names is
  * drawn, the server's preview of a repeat's dates and the server's preset
@@ -56,6 +58,13 @@ export const connectKit = (): void =>
       const refType = entityRefTypeFor(ref.kind);
       return refType && communityPath(ref.community_id, entityRefRoute(refType, ref.id));
     },
+    // Loaded with the first scene that shows a picture: it brings the drawing code.
+    ItemPicture: lazy(() =>
+      import("@/components/tools/dashboards/ItemPicture").then((module) => ({
+        default: module.ItemPicture,
+      }))
+    ),
+    uploadUrl: (path) => resolveUploadUrl(path) ?? path,
     useBlocker: useRouterBlocker,
     openExternal: (url) => openExternal(url),
     storage: { getItem: (key) => getItem(key), setItem: (key, value) => setItem(key, value) },

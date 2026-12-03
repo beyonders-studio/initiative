@@ -1,3 +1,5 @@
+import type { SummaryRead } from "@/api/generated/initiativeAPI.schemas";
+
 /**
  * What a widget receives.
  *
@@ -7,11 +9,12 @@
  * and never sees a token: by the time it runs, authorization has already
  * happened and it is looking at rows the viewer could have loaded themselves.
  *
- * **There are two envelopes, not nine.** A statement and a spreadsheet range
+ * **There are three envelopes, not nine.** A statement and a spreadsheet range
  * both answer with columns and rows, so both arrive as {@link TabularData} and
  * a widget never learns which it was given. An installed plug-in's data is its own
  * shape, declared in its own manifest, and its widget ships alongside — that is
- * {@link PluginRows}, and no built-in widget reads it.
+ * {@link PluginRows}, and no built-in widget reads it. One thing in full is
+ * {@link SummaryData}, which only the summary widget reads.
  *
  * **All timestamps are epoch milliseconds, UTC.** The sandbox has a frozen
  * clock and no timezone, deliberately: rendering a timestamp for a human is the
@@ -103,10 +106,20 @@ export interface DataMeta {
   truncated?: boolean;
 }
 
-export type WidgetData = (TabularData | PluginRows) & { meta?: DataMeta };
+/**
+ * One thing in full, as its reader may read it: the summary widget's. The
+ * server's own summary, passed as values, so its shape is the generated one
+ * rather than a second description here; `null` before it has a thing.
+ */
+export interface SummaryData {
+  source: "summary";
+  summary: SummaryRead | null;
+}
+
+export type WidgetData = (TabularData | PluginRows | SummaryData) & { meta?: DataMeta };
 
 /** What a *binding* may name — as distinct from the envelope it produces. */
-export type WidgetSource = "query" | "plugin";
+export type WidgetSource = "query" | "plugin" | "item";
 
 /** Widget-level display options, already validated by the backend against the
  *  primitive's allow-list (`WIDGET_SPECS[...].options`). Values are strings —

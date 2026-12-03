@@ -38,6 +38,7 @@ from typing import Any, Literal
 
 from app.core.errors import CodedError
 from app.core.messages import DashboardMessages
+from app.core.references import format_ref, parse_ref
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.models.platform.marketplace import UID_ALPHABET, UID_LENGTH
 from app.services.fields.spec import FieldType
@@ -128,6 +129,20 @@ def _free(kind: OptionKind) -> WidgetOptionSpec:
 #: widget marks it and says whether the number is on its way there.
 _TARGET_OPTIONS = {"target": _free("number"), "target_date": _free("date")}
 
+#: What a binding may name. A **query** is a statement over this guild's
+#: datasets, its spreadsheets' ranges and its plug-ins' read endpoints; an
+#: **item** is one thing, read in full by its own read (a summary's); and
+#: **plugin** is an installed listing's own widget's endpoint.
+QUERY_SOURCE = "query"
+ITEM_SOURCE = "item"
+TABULAR_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE})
+#: The sources a built-in widget may bind.
+BUILTIN_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE, ITEM_SOURCE})
+#: The longest section a summary names: a heading's words or a sheet's name.
+MAX_SECTION_LENGTH = 200
+#: More headings of the same words than a page holds.
+MAX_SECTION_OCCURRENCE = 10_000
+
 
 #: What may fill a slot, by what the slot is for. Named sets rather than a set
 #: written at each slot: "a thing with a name" is the same answer for a bar's
@@ -169,9 +184,20 @@ class WidgetSpec:
     # Widget-level options this primitive accepts, each with its allowed values.
     # A preset's params and a definition's own options are checked against this.
     options: Mapping[str, WidgetOptionSpec] = field(default_factory=dict)
+    #: What its binding may name.
+    sources: frozenset[str] = TABULAR_SOURCES
 
 
 WIDGET_SPECS: dict[str, WidgetSpec] = {
+    # One thing in full, as each reader may read it. Bound to the thing rather
+    # than to a statement, so it has no shape to fill and no options.
+    "summary": WidgetSpec(
+        min_w=3,
+        min_h=2,
+        default_w=6,
+        default_h=4,
+        sources=frozenset({ITEM_SOURCE}),
+    ),
     # A timeline needs width to be readable at all.
     "gantt": WidgetSpec(
         min_w=6,
@@ -344,14 +370,6 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
         },
     ),
 }
-
-#: What a binding may name. Two, and only the first is ours to write: a
-#: **query** is a statement over this guild's datasets, its spreadsheets'
-#: ranges and its plug-ins' read endpoints, and **plugin** is an installed
-#: listing's own widget's endpoint.
-QUERY_SOURCE = "query"
-TABULAR_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE})
-
 
 # --- plug-in widgets ------------------------------------------------------------
 #
@@ -646,8 +664,12 @@ def _normalize_binding(
             _fail(DashboardMessages.BINDING_SOURCE_NOT_ALLOWED)
         return _normalize_plugin_binding(binding, plugin_listing_uid)
 
-    if not isinstance(source, str) or source not in TABULAR_SOURCES:
+    if not isinstance(source, str) or source not in BUILTIN_SOURCES:
         _fail(DashboardMessages.BINDING_SOURCE_UNKNOWN)
+    if source not in spec.sources:
+        _fail(DashboardMessages.BINDING_SOURCE_NOT_ALLOWED)
+    if source == ITEM_SOURCE:
+        return normalize_item_binding(binding)
     params = {
         key: value
         for key, value in binding.items()
@@ -659,6 +681,51 @@ def _normalize_binding(
         if statement is not None:
             params["sql"] = statement
     return {"source": source, **params}
+
+
+def normalize_item_binding(binding: dict[str, Any]) -> dict[str, Any]:
+    """An ``item`` binding: the thing it names, as a reference of a kind a
+    summary takes, and the part of it shown: a page's section, by its
+    heading's words and which heading of those words it is, or a
+    spreadsheet's sheet, by its name. A binding naming nothing yet is a
+    summary placed before it is pointed anywhere."""
+    from app.services.tenant.summaries import takes
+
+    cleaned: dict[str, Any] = {"source": ITEM_SOURCE}
+    ref = binding.get("ref")
+    if ref is None or ref == "":
+        return cleaned
+    parsed = parse_ref(ref) if isinstance(ref, str) else None
+    if parsed is None or not takes(parsed[0]):
+        raise DashboardDefinitionError(DashboardMessages.BINDING_INVALID)
+    cleaned["ref"] = format_ref(*parsed)
+    section = binding.get("section")
+    if section is None:
+        return cleaned
+    if not isinstance(section, dict):
+        _fail(DashboardMessages.BINDING_INVALID)
+    heading, occurrence, sheet = (
+        section.get("heading"),
+        section.get("occurrence", 1),
+        section.get("sheet"),
+    )
+    if isinstance(heading, str) and sheet is None:
+        if (
+            not heading.strip()
+            or len(heading) > MAX_SECTION_LENGTH
+            or not isinstance(occurrence, int)
+            or isinstance(occurrence, bool)
+            or not 1 <= occurrence <= MAX_SECTION_OCCURRENCE
+        ):
+            _fail(DashboardMessages.BINDING_INVALID)
+        cleaned["section"] = {"heading": heading.strip(), "occurrence": occurrence}
+    elif isinstance(sheet, str) and heading is None:
+        if not sheet.strip() or len(sheet) > MAX_SECTION_LENGTH:
+            _fail(DashboardMessages.BINDING_INVALID)
+        cleaned["section"] = {"sheet": sheet}
+    else:
+        _fail(DashboardMessages.BINDING_INVALID)
+    return cleaned
 
 
 def _checked_statement(raw: Any, tools: ToolSet | None) -> str | None:

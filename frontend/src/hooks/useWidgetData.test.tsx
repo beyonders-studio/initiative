@@ -34,6 +34,7 @@ const usePluginWidgetCatalog = vi.fn<QueryHook>(() => idle);
 vi.mock("@/hooks/useSqlQuery", () => ({
   useSqlQuery: (...args: unknown[]) => useSqlQuery(...args),
   useWidgetQuery: (...args: unknown[]) => useWidgetQuery(...args),
+  useWidgetSummary: () => idle,
 }));
 // Mocked like every other sibling: this file is about how a binding becomes a
 // request, and the app hooks reach for community context a bare renderHook has no

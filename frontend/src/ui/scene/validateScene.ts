@@ -14,6 +14,7 @@
  * problem, not a malformed scene.
  */
 
+import { parseRichDoc, RichDocError } from "./richDoc";
 import {
   type BoardCard,
   type BoardColumn,
@@ -243,7 +244,11 @@ const parseScalarCell = (value: unknown): string | number | boolean | null => {
 const parseTableCell = (value: unknown): TableCell => {
   if (isPlainObject(value) && "value" in (value as Record<string, unknown>)) {
     const cell = value as Record<string, unknown>;
-    return compact({ value: parseScalarCell(cell.value), tone: optTone(cell.tone) });
+    return compact({
+      value: parseScalarCell(cell.value),
+      tone: optTone(cell.tone),
+      format: optFormat(cell.format),
+    });
   }
   return parseScalarCell(value);
 };
@@ -295,7 +300,12 @@ const parseItemRef = (raw: unknown): ItemRef | undefined => {
   ) {
     fail(SceneErrorCode.NODE_INVALID);
   }
-  return { community_id: communityId as number, kind, id: id as number };
+  return compact({
+    community_id: communityId as number,
+    kind,
+    id: id as number,
+    anchor: optText(raw.anchor),
+  });
 };
 
 /** A column and its cards. Cards draw from one budget shared by the whole
@@ -311,6 +321,27 @@ const parseBoardColumn = (raw: unknown, budget: CardBudget): BoardColumn => {
     caption: optText(raw.caption),
     tone: optTone(raw.tone),
   });
+};
+
+/** Markdown, read by the editor when it is drawn and checked then, or the
+ *  editor's JSON, checked now: exactly one, within the length a page may be. */
+const parseRich = (
+  node: Record<string, unknown>
+): { markdown?: string; doc?: { root: Record<string, unknown> } } => {
+  if (typeof node.markdown === "string" && node.doc === undefined) {
+    if (node.markdown.length > SCENE_LIMITS.maxRichLength) fail(SceneErrorCode.TOO_LARGE);
+    return { markdown: node.markdown };
+  }
+  if (node.markdown !== undefined || !isPlainObject(node.doc) || !isPlainObject(node.doc.root)) {
+    fail(SceneErrorCode.NODE_INVALID);
+  }
+  if (JSON.stringify(node.doc).length > SCENE_LIMITS.maxRichLength) fail(SceneErrorCode.TOO_LARGE);
+  try {
+    return { doc: parseRichDoc(node.doc) };
+  } catch (error) {
+    if (error instanceof RichDocError) fail(SceneErrorCode.TOO_LARGE);
+    throw error;
+  }
 };
 
 // --- nodes -----------------------------------------------------------------
@@ -453,7 +484,17 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
         text: text(node.text),
         variant: oneOf(node.variant, TEXT_VARIANTS),
         tone: optTone(node.tone),
+        open: parseItemRef(node.open),
       });
+
+    case "rich":
+      return compact({ kind: "rich" as const, ...parseRich(node) });
+
+    case "image":
+      return {
+        kind: "image" as const,
+        item: parseItemRef(node.item) ?? fail(SceneErrorCode.NODE_INVALID),
+      };
 
     case "empty":
       return compact({
@@ -474,6 +515,7 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
           node.weights === undefined
             ? undefined
             : asList(node.weights).slice(0, children.length).map(num),
+        scroll: optBool(node.scroll),
       });
     }
 

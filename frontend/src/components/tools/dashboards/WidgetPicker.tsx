@@ -70,15 +70,6 @@ interface PickerItem {
   haystack: string;
 }
 
-/**
- * Where a freshly added widget points.
- *
- * Always a statement, because that is what a widget draws. The author writes it
- * in the config dialog; until they do, the widget sits unconfigured rather than
- * showing somebody else's idea of a default.
- */
-const NEW_WIDGET_SOURCE = "query";
-
 /** What a widget needs its columns to be, as a line under its name. Read off
  *  the shape it declares, so it is the same answer the picker filters on. */
 const shapeSummary = (entry: WidgetCatalogEntry, t: TFunction<"dashboards">): string =>
@@ -261,13 +252,16 @@ function WidgetDetail({
   // Previewed over rows shaped the way this widget draws, so somebody choosing
   // one sees the real thing rather than a description of it.
   const data = useMemo(() => sampleFor(entry.type), [entry.type]);
-  const slots = useMemo(() => resolveMapping(data.columns, entry.shape), [data, entry.shape]);
+  const slots = useMemo(
+    () => (data.source === "rows" ? resolveMapping(data.columns, entry.shape) : undefined),
+    [data, entry.shape]
+  );
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
       {/* min-w-0 + overflow-hidden: a wide preview (a table) clips inside its
           pane instead of forcing the dialog wider than the screen. */}
-      <div className="h-52 shrink-0 overflow-hidden rounded-lg border bg-card p-3">
+      <div inert className="h-52 shrink-0 overflow-hidden rounded-lg border bg-card p-3">
         <WidgetTile type={entry.type} data={data} config={options} slots={slots} chromeless />
       </div>
 
@@ -320,7 +314,10 @@ function WidgetDetail({
 
       <Button
         className="shrink-0 self-end"
-        onClick={() => onAdd(NEW_WIDGET_SOURCE, Object.keys(options).length ? options : undefined)}
+        // The first source the widget binds: a statement, or for a summary, the
+        // thing it shows. The author picks it in the config dialog; until they
+        // do, the widget sits unconfigured rather than showing a default.
+        onClick={() => onAdd(entry.sources[0], Object.keys(options).length ? options : undefined)}
       >
         <Plus className="h-4 w-4" />
         {t("picker.add", { widget: name })}

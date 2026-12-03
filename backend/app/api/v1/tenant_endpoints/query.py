@@ -44,13 +44,14 @@ from app.schemas.sql_query import (
     QueryShapeResponse,
     QuerySheetDescription,
 )
-from app.schemas.tenant.dashboard import DashboardDataResponse
+from app.schemas.tenant.dashboard import DashboardDataResponse, DashboardWidgetData
 from app.services import fields as fields_registry
 from app.services import query as query_service
 from app.services.query import build as query_builder
 from app.services.query import plugins as query_plugins
 from app.services.query.resolve import PluginCall, SheetCall
-from app.services.tenant import widget_canvas
+from app.services.tenant import summaries, widget_canvas
+from app.services.tenant.dashboard_definition import normalize_item_binding
 
 router = APIRouter()
 
@@ -177,6 +178,33 @@ async def load_widget_data(
     return DashboardDataResponse(
         initiative_id=canvas.initiative_id,
         widgets=await widget_canvas.canvas_widget_data(session, canvas),
+    )
+
+
+@router.get("/widget-summary/{reference}", response_model=DashboardWidgetData)
+async def load_widget_summary(
+    reference: str,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
+    heading: str | None = None,
+    occurrence: int = 1,
+    sheet: str | None = None,
+) -> DashboardWidgetData:
+    """A summary of the thing ``reference`` names, as its reader may read
+    it, and the sections there are to pick from: what a summary widget shows
+    before it is saved anywhere. Its section is checked as a saved one is."""
+    section = (
+        {"heading": heading, "occurrence": occurrence}
+        if heading is not None
+        else {"sheet": sheet}
+        if sheet is not None
+        else None
+    )
+    return await summaries.answer(
+        session,
+        normalize_item_binding({"ref": reference, "section": section}),
+        current_user,
     )
 
 

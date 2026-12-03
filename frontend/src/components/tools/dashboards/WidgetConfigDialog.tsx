@@ -77,6 +77,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 
 import { QueryBuilder } from "./QueryBuilder";
 import { SqlEditor } from "./SqlEditor";
+import { SummaryThingField } from "./SummaryThingField";
 
 export interface WidgetConfigDialogProps {
   widget: PlacedWidget | null;
@@ -297,19 +298,29 @@ export function WidgetConfigDialog({
                 slots for it are `plugin_uid` and `endpoint_id`, and neither is a
                 thing to type: one comes from the widget's type, the other is a
                 choice among the reads the plug-in declares. */}
-            {(isPlugin ? [] : params).map((param) => (
-              <QueryParam
-                key={param.key as string}
-                widgetType={widget.type}
-                binding={binding}
-                initiativeId={initiativeId}
-                spreadsheets={spreadsheets}
-                plugins={queryable}
-                onChange={setBindingValue}
-                onStatus={setQueryStatus}
-                paramKey={param.key}
-              />
-            ))}
+            {(isPlugin ? [] : params).map((param) =>
+              param.kind === "item" ? (
+                <SummaryThingField
+                  key={param.key as string}
+                  binding={binding}
+                  initiativeId={initiativeId}
+                  kinds={entry?.kinds ?? []}
+                  onChange={setBindingValue}
+                />
+              ) : (
+                <QueryParam
+                  key={param.key as string}
+                  widgetType={widget.type}
+                  binding={binding}
+                  initiativeId={initiativeId}
+                  spreadsheets={spreadsheets}
+                  plugins={queryable}
+                  onChange={setBindingValue}
+                  onStatus={setQueryStatus}
+                  paramKey={param.key}
+                />
+              )
+            )}
 
             {isPlugin && (
               <section className="space-y-4">

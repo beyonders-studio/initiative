@@ -14,7 +14,8 @@ from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_re
 from app.schemas.tenant.tool import ToolSummaryBase
 from app.services.fields.spec import FieldType
 from app.services.tenant.dashboard_definition import (
-    TABULAR_SOURCES,
+    BUILTIN_SOURCES,
+    ITEM_SOURCE,
     WIDGET_PRESETS,
     WIDGET_SPECS,
     OptionKind,
@@ -31,7 +32,7 @@ WidgetType = Enum("WidgetType", {name: name for name in sorted(WIDGET_SPECS)}, t
 WidgetType.__doc__ = "Widget primitives this build has renderers for."
 
 BindingSource = Enum(
-    "BindingSource", {name: name for name in sorted(TABULAR_SOURCES)}, type=str
+    "BindingSource", {name: name for name in sorted(BUILTIN_SOURCES)}, type=str
 )
 BindingSource.__doc__ = "Data sources a widget binding may name."
 
@@ -146,11 +147,16 @@ class DashboardViewModeRequest(SanitizedBaseModel):
 
 class DashboardWidgetData(SanitizedBaseModel):
     """One widget's answer when its canvas is loaded: a statement's rows, a
-    plug-in widget's rows and values, or the code it was refused with.
+    plug-in widget's rows and values, a summary of one thing, the thing it
+    names that its reader cannot open, or the code it was refused with.
     Exactly one is set."""
 
     result: QueryResponse | None = None
     plugin: PluginDataResponse | None = None
+    summary: SummaryRead | None = None
+    #: The thing the widget names, as a reference (``file:12``), when its
+    #: reader cannot open it: what they may ask for.
+    refused: str | None = None
     error: str | None = None
 
 
@@ -167,6 +173,7 @@ class DashboardDataResponse(SanitizedBaseModel):
 
 from app.schemas.sql_query import QueryResponse
 from app.schemas.tenant.plugin_data import PluginDataResponse
+from app.schemas.tenant.summary import SummaryRead
 
 DashboardWidgetData.model_rebuild()
 
@@ -224,6 +231,11 @@ class WidgetCatalogEntry(SanitizedBaseModel):
     #: pickers that let an author override the match.
     shape: list[WidgetSlot] = Field(default_factory=list)
     options: list[WidgetOption] = Field(default_factory=list)
+    #: What its binding may name.
+    sources: list[BindingSource] = Field(default_factory=list)  # type: ignore[valid-type]
+    #: For a widget bound to one thing, the built-in kinds it takes; a tool
+    #: plug-in's rows are taken as well.
+    kinds: list[str] = Field(default_factory=list)
 
 
 class WidgetPresetEntry(SanitizedBaseModel):
@@ -246,6 +258,8 @@ class WidgetCatalog(SanitizedBaseModel):
 
 
 def build_widget_catalog() -> WidgetCatalog:
+    from app.services.tenant.summaries import SUMMARY_KINDS
+
     return WidgetCatalog(
         widgets=[
             WidgetCatalogEntry(
@@ -272,6 +286,8 @@ def build_widget_catalog() -> WidgetCatalog:
                     )
                     for key, option in spec.options.items()
                 ],
+                sources=sorted(spec.sources),
+                kinds=list(SUMMARY_KINDS) if ITEM_SOURCE in spec.sources else [],
             )
             for name, spec in sorted(WIDGET_SPECS.items())
         ],

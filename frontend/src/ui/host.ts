@@ -55,6 +55,8 @@ export class PhotoCaptureError extends Error {
 export interface HostLinkProps {
   to: string;
   search?: Record<string, unknown>;
+  /** A place on the page, by the `id` of what is there: a heading's anchor. */
+  hash?: string;
   className?: string;
   /** What the link is called where its text alone does not say. */
   "aria-label"?: string;
@@ -93,6 +95,13 @@ export interface Host {
   /** The page of the app an item a scene names opens on, or `null` for a kind
    *  with no page; a card that names one opens nothing when unset. */
   itemPath?: (ref: ItemRef) => string | null;
+  /** Draws an item's picture, which a scene names: a picture file, or a
+   *  whiteboard as its export draws it, read under the reader's own access.
+   *  A scene's picture draws nothing when unset. */
+  ItemPicture?: ComponentType<{ item: ItemRef }>;
+  /** The address a picture stored in the community's uploads is drawn from;
+   *  the stored path itself when unset. */
+  uploadUrl?: (path: string) => string;
   /** Holds a move to another of the app's pages while `when` says, and asks
    *  the browser's own question before the tab closes then. A hook. */
   useBlocker: (when: () => boolean) => Blocker;
@@ -130,8 +139,12 @@ const kept = new Map<string, string>();
 export const host: Host = {
   toast: { success: () => {}, error: () => {} },
   camera: null,
-  Link: ({ to, className, "aria-label": label, draggable, children }) =>
-    createElement("a", { href: to, className, "aria-label": label, draggable }, children),
+  Link: ({ to, hash, className, "aria-label": label, draggable, children }) =>
+    createElement(
+      "a",
+      { href: hash ? `${to}#${hash}` : to, className, "aria-label": label, draggable },
+      children
+    ),
   useBlocker: () => NOT_BLOCKED,
   openExternal: (url) => {
     const safe = sanitizeUrl(url);

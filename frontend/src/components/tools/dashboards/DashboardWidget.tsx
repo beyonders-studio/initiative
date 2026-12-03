@@ -21,7 +21,9 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
 import { pluginWidgetSample, pluginWidgetSource } from "@/api/pluginData";
+import { AskWhereUnavailable } from "@/components/access/RequestAccess";
 import { useWidgetCatalog } from "@/hooks/useDashboards";
 import { usePluginWidgetCatalog } from "@/hooks/usePluginData";
 import { useWidgetData, type WidgetBinding } from "@/hooks/useWidgetData";
@@ -225,7 +227,7 @@ export function DashboardWidget({
         {unconfigured ? (
           <UnconfiguredNotice canEdit={canEdit} onConfigure={() => onConfigure?.(widget.id)} />
         ) : restricted ? (
-          <RestrictedNotice />
+          <RestrictedNotice refused={live.refused} />
         ) : (
           <WidgetTile
             type={widget.type}
@@ -271,16 +273,27 @@ function UnconfiguredNotice({
 
 /** The binding resolved and its target is not there for this viewer.
  *
- * Deliberately says nothing about what the target was — not its name, not its
- * id, not its kind beyond the source already on the provenance line. And
- * deliberately offers no Configure button: nothing here is misconfigured. */
-function RestrictedNotice() {
+ * Says nothing about what the target was — not its name, not its id. Where
+ * the server names the one thing the widget reads (`refused`), the reader may
+ * ask for it, as for a link to it: its share standing decides what they learn,
+ * and a thing that is gone says only this. And deliberately offers no
+ * Configure button: nothing here is misconfigured. */
+function RestrictedNotice({ refused }: { refused?: string }) {
   const { t } = useTranslation("dashboards");
-  return (
+  const [kind, id] = refused?.split(":") ?? [];
+  const notice = (
     <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-center">
       <EyeOff className="h-4 w-4 text-muted-foreground" aria-hidden />
       <p className="text-muted-foreground text-sm">{t("canvas.restricted")}</p>
       <p className="text-muted-foreground/80 text-xs">{t("canvas.restrictedHint")}</p>
+    </div>
+  );
+  if (!Object.hasOwn(SearchEntityType, kind ?? "") || !Number(id)) return notice;
+  return (
+    <div className="flex h-full w-full items-center justify-center p-3">
+      <AskWhereUnavailable kind={kind as SearchEntityType} entityId={Number(id)}>
+        {notice}
+      </AskWhereUnavailable>
     </div>
   );
 }

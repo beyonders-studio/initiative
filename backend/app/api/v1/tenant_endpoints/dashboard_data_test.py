@@ -193,11 +193,15 @@ async def test_the_canvas_answers_what_each_widget_answers(
     assert failed["w2"] == {
         "result": None,
         "plugin": None,
+        "summary": None,
+        "refused": None,
         "error": QueryMessages.EXECUTION_FAILED,
     }
     assert failed["w3"] == {
         "result": None,
         "plugin": None,
+        "summary": None,
+        "refused": None,
         "error": QueryMessages.SHEET_NOT_FOUND,
     }
 

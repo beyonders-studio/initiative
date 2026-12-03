@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { WidgetType } from "@/api/generated/initiativeAPI.schemas";
 import { validateScene } from "@/ui/scene/validateScene";
 
+import type { WidgetData } from "./dataShapes";
 import { BUILTIN_WIDGET_TYPES, builtinWidgetSource } from "./registry";
 import { renderInSandbox } from "./runtime/sandbox";
 import { sampleFor } from "./sampleData";
@@ -72,15 +73,17 @@ describe("built-ins run in the sandbox like any other widget", () => {
     table: [],
   };
 
-  const slotsFor = (type: string, data: { columns: { name: string; type: string }[] }) =>
-    resolveMapping(
-      data.columns as never,
-      (SHAPES[type] ?? []).map((slot) => ({
-        required: true,
-        repeatable: false,
-        ...slot,
-      })) as never
-    );
+  const slotsFor = (type: string, data: WidgetData) =>
+    data.source !== "rows"
+      ? {}
+      : resolveMapping(
+          data.columns as never,
+          (SHAPES[type] ?? []).map((slot) => ({
+            required: true,
+            repeatable: false,
+            ...slot,
+          })) as never
+        );
 
   it.each(BUILTIN_WIDGET_TYPES)("%s draws the shape it declares", async (type) => {
     const widgetSource = builtinWidgetSource(type);
@@ -112,8 +115,9 @@ describe("built-ins run in the sandbox like any other widget", () => {
   it.each(BUILTIN_WIDGET_TYPES)(
     "%s degrades to an empty tile with nothing mapped",
     async (type) => {
-      // Every widget but the table needs its slots filled; the table draws
-      // whatever it is given, which is what makes it the fallback.
+      // Every widget but the table and the summary needs its slots filled:
+      // the table draws whatever it is given, which is what makes it the
+      // fallback, and a summary draws one thing, which fills no slots.
       const data = sampleFor(type);
       const result = await renderInSandbox({
         source: builtinWidgetSource(type) as string,
@@ -126,7 +130,9 @@ describe("built-ins run in the sandbox like any other widget", () => {
       const validation = validateScene(result.value);
       expect(validation.ok).toBe(true);
       if (!validation.ok) return;
-      expect(validation.spec.scene.kind).toBe(type === "table" ? "table" : "empty");
+      expect(validation.spec.scene.kind).toBe(
+        { table: "table", summary: "stack" }[type] ?? "empty"
+      );
     }
   );
 
