@@ -694,8 +694,8 @@ const PluginValue = ({
   );
 };
 
-/** A plug-in field as a view draws it: its value in a cell, and its name
- *  beside its value on a card. */
+/** A plug-in field as a view draws it: its value in a cell; on a card, its
+ *  name beside one value, or above a list, which takes the card's width. */
 const PluginField = ({
   value,
   item,
@@ -709,6 +709,14 @@ const PluginField = ({
     <PluginValue field={declared} kept={pluginSummary(item.properties, install, declared.key)} />
   );
   if (variant === "cell") return drawn;
+  if (declared.list) {
+    return (
+      <div className="w-full min-w-0 space-y-1 text-xs">
+        <p className="text-muted-foreground">{field.label}</p>
+        {drawn}
+      </div>
+    );
+  }
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-xs">
       <span className="text-muted-foreground">{field.label}</span>
