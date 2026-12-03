@@ -1,7 +1,9 @@
 """Copies of pitches: the pool, opening a link, expiry and the daily cleanup.
 
 The pool loop keeps empty communities built ahead of time, so opening a link
-builds nothing while the visitor waits. Opening one claims a pooled community,
+builds nothing while the visitor waits: :data:`POOL_BASE` of them, or as many
+as links opened in the last :data:`DEMAND_WINDOW` if that is more, deleting
+any over. Opening one claims a pooled community,
 names it after the pitch, makes the visitor an account and seats it as the
 copy's guest on the link's terms, and queues an import of the pitch's newest
 export into it. Once no guest's time is left, the copy's guest accounts and
@@ -48,8 +50,12 @@ from app.services.platform import users as users_service
 
 logger = logging.getLogger(__name__)
 
-#: How many built communities wait for visitors.
-POOL_SIZE = 20
+#: The fewest built communities kept waiting for visitors.
+POOL_BASE = 5
+#: How far back the pool counts the links opened, to size itself to demand:
+#: as many wait as were taken in this window, and the pool shrinks back to
+#: :data:`POOL_BASE` once openings slow.
+DEMAND_WINDOW = timedelta(hours=1)
 #: The most pool communities and copies there may be at once.
 CEILING = 200
 #: How long the daily cleanup keeps an ended link, and an idle pitch.
@@ -340,9 +346,10 @@ _cleaned_at: float | None = None
 
 async def pool_pass() -> None:
     """One pass of the pool loop: delete the copies whose time is up and the
-    leads left too long ago, then build pool communities one at a time while
-    the pool is short and the ceiling allows, and once a day run the cleanup.
-    One process runs it at a time."""
+    leads left too long ago, then bring the pool to its size for the demand
+    (:func:`_pool_target`), deleting pool communities one at a time while it
+    holds more and building them while it holds fewer and the ceiling allows,
+    and once a day run the cleanup. One process runs it at a time."""
     global _cleaned_at
     async with cohorts.system_session(None) as lock:
         if not await advisory_lock(lock, LockNamespace.DEMO_POOL, wait=False):
@@ -350,7 +357,12 @@ async def pool_pass() -> None:
         now = datetime.now(UTC)
         await expire_copies(now)
         await sales.forget_leads(now - sales.LEAD_LIFETIME)
-        while await _pool_short():
+        target = await _pool_target(now)
+        # A pool community a link is claiming right now is skipped, and if
+        # that leaves none to take, the next pass takes it.
+        while await _pool_over(target) and await drop_pooled() is not None:
+            pass
+        while await _pool_short(target):
             await build_copy()
         if _cleaned_at is None or time.monotonic() - _cleaned_at >= (
             CLEANUP_EVERY_SECONDS
@@ -412,7 +424,9 @@ async def _destroy_copy(session: AsyncSession, guild_id: int) -> None:
     await guild_purge.destroy_now(session, guild)
 
 
-async def _pool_short() -> bool:
+async def _pool_counts() -> tuple[int, int]:
+    """How many communities wait in the pool, and how many there are with the
+    copies."""
     async with cohorts.system_session(None) as session:
         pooled, total = (
             await session.exec(
@@ -422,7 +436,72 @@ async def _pool_short() -> bool:
                 ).select_from(DemoSandbox)
             )
         ).one()
-    return pooled < POOL_SIZE and total < CEILING
+    return pooled, total
+
+
+async def _pool_target(now: datetime) -> int:
+    """How many should wait: :data:`POOL_BASE`, or as many as links opened in
+    the last :data:`DEMAND_WINDOW` if that is more, so a busy hour finds as
+    many ready again and a quiet one lets the pool shrink back."""
+    async with cohorts.system_session(None) as session:
+        taken = (
+            await session.exec(
+                select(func.count())
+                .select_from(DemoSandbox)
+                .where(DemoSandbox.claimed_at >= now - DEMAND_WINDOW)
+            )
+        ).one()
+    return max(POOL_BASE, taken)
+
+
+async def _pool_short(target: int) -> bool:
+    pooled, total = await _pool_counts()
+    return pooled < target and total < CEILING
+
+
+async def _pool_over(target: int) -> bool:
+    pooled, _total = await _pool_counts()
+    return pooled > target
+
+
+async def drop_pooled() -> int | None:
+    """Delete the newest pool community, with no retention window. Its pool
+    record goes first, in the transaction that locks it, so a link opening
+    meanwhile cannot claim it; the community is marked deleted with it, which
+    closes it. Returns its id, or None when every pool community left is being
+    claimed by a link."""
+    async with cohorts.system_session(None) as session:
+        await set_rls_context(session, Unattributed())
+        sandbox = (
+            await session.exec(
+                select(DemoSandbox)
+                .where(DemoSandbox.state == DemoSandboxState.pooled)
+                .order_by(col(DemoSandbox.guild_id).desc())
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
+        ).first()
+        if sandbox is None:
+            return None
+        guild_id = sandbox.guild_id
+        await session.delete(sandbox)
+        guild = await session.get(Guild, guild_id)
+        if guild is not None:
+            guild.status = CommunityStatus.deleted.value
+            guild.status_changed_at = datetime.now(UTC)
+            session.add(guild)
+        await session.commit()
+        if guild is None:
+            return guild_id
+        try:
+            await session.refresh(guild)
+            await guild_purge.destroy_now(session, guild)
+        except Exception:
+            # Marked deleted and out of the pool, it goes when the retention
+            # window for deleted communities ends instead.
+            logger.exception("demo: deleting pool community %s failed", guild_id)
+            await session.rollback()
+    return guild_id
 
 
 async def build_copy() -> int:
