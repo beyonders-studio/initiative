@@ -19,6 +19,7 @@ import { Button } from "@/ui/button";
 import { cardVariants } from "@/ui/card";
 import { CHIP_TONE_CLASSES } from "@/ui/editor/editor-ui/chip-tones";
 import { LazyImage } from "@/ui/lazy-image";
+import { colorCss } from "@/ui/lib/colors";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { useRelativeTime } from "@/ui/lib/useRelativeTime";
 import { cn } from "@/ui/lib/utils";
@@ -170,7 +171,7 @@ export const EntityCard = ({
         <span
           aria-hidden
           className={cn("rounded-full", compact ? "h-2.5 w-2.5" : "h-1/4 w-1/4")}
-          style={{ backgroundColor: end.color }}
+          style={{ backgroundColor: colorCss(end.color) }}
         />
       ) : KindIcon ? (
         <KindIcon

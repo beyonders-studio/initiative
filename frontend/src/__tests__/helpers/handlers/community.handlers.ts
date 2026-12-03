@@ -2,6 +2,8 @@ import { HttpResponse, http } from "msw";
 
 import { buildCommunity, buildCommunityInviteStatus } from "@/__tests__/factories";
 
+import { communityHttp } from "../communityHttp";
+
 export const communityHandlers = [
   http.get("/api/v1/communities/", () => {
     return HttpResponse.json([buildCommunity()]);
@@ -14,4 +16,7 @@ export const communityHandlers = [
   http.get("/api/v1/communities/invite/:code", () => {
     return HttpResponse.json(buildCommunityInviteStatus({ is_valid: true }));
   }),
+
+  // A community with no brand, so every picker and menu offers its own list.
+  communityHttp.get("/brand/", () => HttpResponse.json({ colors: {}, fonts: {} })),
 ];

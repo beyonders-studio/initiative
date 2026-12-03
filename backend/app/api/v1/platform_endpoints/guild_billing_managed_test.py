@@ -85,7 +85,7 @@ async def test_where_billing_sets_plans_the_operators_one_change_is_a_suspension
             {"max_users": 10},
             {"max_storage_bytes": 1024},
             {"auth_options": ["providers"]},
-            {"banner_image_enabled": False},
+            {"branding_enabled": False},
             {"support_enabled": False},
         ):
             resp = await client.patch(patch, json=body, headers=operator.headers)

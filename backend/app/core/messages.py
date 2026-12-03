@@ -315,8 +315,13 @@ class GuildMessages:
     BANNER_COLOR_INVALID = "BANNER_COLOR_INVALID"
     # Banner text is black or white; nothing between the two is offered.
     BANNER_TEXT_COLOR_INVALID = "BANNER_TEXT_COLOR_INVALID"
-    # Banner artwork is not part of what this guild has; the colour is.
-    BANNER_IMAGE_NOT_ENTITLED = "BANNER_IMAGE_NOT_ENTITLED"
+    # Branding (banner artwork, brand colors and fonts) is not part of what
+    # this community has; the banner colour is.
+    BRANDING_NOT_ENTITLED = "BRANDING_NOT_ENTITLED"
+    # A brand font is a woff2, woff, ttf or otf file, or the one a role has.
+    BRAND_FONT_INVALID = "BRAND_FONT_INVALID"
+    # A brand font file is at most 2 MB: every member downloads it.
+    BRAND_FONT_TOO_LARGE = "BRAND_FONT_TOO_LARGE"
     # The deployment has taken this setting away from the community.
     COMMUNITY_SURFACE_CLOSED = "COMMUNITY_SURFACE_CLOSED"
     # The deployment sets this rule for the community.

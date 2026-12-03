@@ -14,18 +14,19 @@ import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
+import { colorOfStyle, colorStyle } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
 export function FontBackgroundToolbarPlugin() {
   const { t } = useTranslation("editor");
   const { activeEditor } = useToolbarContext();
 
-  const [bgColor, setBgColor] = useState("#fff");
+  const [bgColor, setBgColor] = useState("");
   const savedSelectionRef = useRef<RangeSelection | null>(null);
 
   const $updateToolbar = (selection: BaseSelection) => {
     if ($isRangeSelection(selection)) {
       setBgColor(
-        $getSelectionStyleValueForProperty(selection, "background-color", "#fff") || "#fff"
+        colorOfStyle($getSelectionStyleValueForProperty(selection, "background-color", ""))
       );
     }
   };
@@ -50,7 +51,7 @@ export function FontBackgroundToolbarPlugin() {
           $setSelection(savedSelectionRef.current!.clone());
           const selection = $getSelection();
           if (selection !== null) {
-            $patchStyleText(selection, { "background-color": color });
+            $patchStyleText(selection, { "background-color": colorStyle(color, true) || null });
           }
         },
         { tag: "historic" }
@@ -76,6 +77,7 @@ export function FontBackgroundToolbarPlugin() {
       onOpenChange={handleOpenChange}
       triggerLabel={t("background")}
       modal
+      alpha
     >
       <Button variant="outline" size="icon-sm" onMouseDown={handleTriggerMouseDown}>
         <PaintBucketIcon className="size-4" />

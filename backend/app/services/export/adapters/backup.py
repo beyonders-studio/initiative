@@ -90,6 +90,7 @@ from app.services.export.adapters.installed import (
 from app.services.export.contract import RenderItem, RenderRequest
 from app.services.export.engine import ExportError
 from app.services.platform.csv_export import safe_filename_component
+from app.services.tenant import brand as brand_service
 from app.services.tenant.initiative_tools import own_switch
 
 # The rung an aggregate export reads each entity at: the initiative or
@@ -670,6 +671,7 @@ class _ScopeBuilder:
                 user=self.user,
                 guild_id=self.guild_id,
                 now=self.now,
+                brand_fonts=await brand_service.font_names(self.session),
             )
             ctx = replace(
                 ctx,
@@ -720,6 +722,7 @@ class _ScopeBuilder:
                     guild_id=self.guild_id,
                     now=self.now,
                     filters=_filters(self.params, section),
+                    brand_fonts=await brand_service.font_names(self.session),
                 )
                 ctx = replace(
                     ctx, prepared=await adapter.prepare(self.session, entities, ctx)

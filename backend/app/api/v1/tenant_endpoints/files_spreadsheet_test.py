@@ -307,8 +307,8 @@ async def test_formatting_is_kept_clamped_or_dropped_but_never_refused(
     assert _sheet(content)["rows"]["0"]["height"] == 16
     assert _sheet(content)["frozen"] == {"rows": 8, "cols": 0}
 
-    # A bad ``align``, bad hex, and an unknown style key are stripped; only the
-    # valid ``bold`` survives and the column entry is kept.
+    # A bad ``align``, a see-through text colour, and an unknown style key are
+    # stripped; only the valid ``bold`` survives and the column entry is kept.
     content = await _stored_content(
         client,
         author,
@@ -318,7 +318,7 @@ async def test_formatting_is_kept_clamped_or_dropped_but_never_refused(
                 "0": {
                     "style": {
                         "align": "diagonal",
-                        "color": "red",
+                        "color": "#ff000080",
                         "squiggly": True,
                         "bold": True,
                     },
@@ -333,8 +333,9 @@ async def test_formatting_is_kept_clamped_or_dropped_but_never_refused(
     assert _sheet(content)["columns"] == {"0": {"style": {"bold": True}}}
     assert _sheet(content)["cellStyles"] == {}
 
-    # Valid border edges round-trip (color lowercased); a bad style enum, a
-    # bad hex, and an unknown edge are dropped.
+    # Colours are kept as the app keeps one: lowercased, a preset by its name,
+    # and see-through only in a fill. Valid border edges round-trip; a bad
+    # style enum, a bad colour, and an unknown edge are dropped.
     content = await _stored_content(
         client,
         author,
@@ -343,12 +344,15 @@ async def test_formatting_is_kept_clamped_or_dropped_but_never_refused(
             cellStyles={
                 "0:0": {
                     "style": {
+                        "color": "Teal",
+                        "fill": "#FFEE0080",
                         "border": {
                             "top": {"style": "thin", "color": "#ABCDEF"},
                             "bottom": {"style": "huge", "color": "#000000"},
                             "left": {"style": "thick", "color": "red"},
+                            "right": {"style": "thin", "color": "#00000080"},
                             "diagonal": {"style": "thin", "color": "#000000"},
-                        }
+                        },
                     }
                 }
             },
@@ -356,7 +360,16 @@ async def test_formatting_is_kept_clamped_or_dropped_but_never_refused(
         name="Borders",
     )
     assert _sheet(content)["cellStyles"] == {
-        "0:0": {"style": {"border": {"top": {"style": "thin", "color": "#abcdef"}}}}
+        "0:0": {
+            "style": {
+                "color": "teal",
+                "fill": "#ffee0080",
+                "border": {
+                    "top": {"style": "thin", "color": "#abcdef"},
+                    "left": {"style": "thick", "color": "red"},
+                },
+            }
+        }
     }
 
     # Underline/strike/valign/fontSize and number-format grouping + negatives

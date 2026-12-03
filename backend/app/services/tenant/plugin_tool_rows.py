@@ -52,6 +52,7 @@ from app.db.tool_rows import Located, ToolRow, load_row, locate, row_of, select_
 from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
 from app.models.tenant.initiative import Initiative
+from app.schemas.color import stored_color
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.plugin_tool import (
     PluginToolActionRead,
@@ -239,8 +240,11 @@ def _invalid(key: str) -> CodedError:
 
 
 def _column_value(field: Mapping[str, Any], raw: Any) -> Any:
-    """``raw`` as ``field``'s column holds it, or a refusal."""
+    """``raw`` as ``field``'s column holds it, or a refusal. An empty colour
+    is no colour, as a null is."""
     key, kind = field["key"], field["kind"]
+    if kind == "color" and raw == "":
+        raw = None
     if raw is None:
         if kind in NEVER_EMPTY or field.get("required"):
             raise _invalid(key)
@@ -258,6 +262,8 @@ def _column_value(field: Mapping[str, Any], raw: Any) -> Any:
         return date.fromisoformat(raw)
     if kind == "datetime":
         return datetime.fromisoformat(raw)
+    if kind == "color":
+        return stored_color(raw)
     return raw
 
 

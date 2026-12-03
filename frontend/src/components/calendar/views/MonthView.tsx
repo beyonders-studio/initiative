@@ -12,6 +12,7 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { colorCss } from "@/ui/lib/colors";
 import { formatCompactTime as formatTime } from "@/ui/lib/timeFormat";
 import { cn } from "@/ui/lib/utils";
 
@@ -148,8 +149,8 @@ export function MonthView({
                               )}
                               style={
                                 entry.kind === "start"
-                                  ? { borderColor: entry.color || "var(--primary)" }
-                                  : { backgroundColor: entry.color || "var(--primary)" }
+                                  ? { borderColor: colorCss(entry.color) ?? "var(--primary)" }
+                                  : { backgroundColor: colorCss(entry.color) ?? "var(--primary)" }
                               }
                             />
                             {entry.kind ? (
@@ -199,7 +200,7 @@ export function MonthView({
                         // Offset below the day number line (~24px)
                         top: 24 + span.lane * (SPAN_BAR_HEIGHT + SPAN_BAR_GAP),
                         height: SPAN_BAR_HEIGHT,
-                        backgroundColor: span.entry.color || "var(--primary)",
+                        backgroundColor: colorCss(span.entry.color) ?? "var(--primary)",
                       }}
                     >
                       <EntryType

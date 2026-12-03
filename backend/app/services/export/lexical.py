@@ -27,6 +27,8 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
+from app.core.palette import PRESET_HEX
+from app.schemas.color import hex_on_white
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 
@@ -36,6 +38,13 @@ _ITALIC = 2
 _STRIKE = 4
 _UNDERLINE = 8
 _CODE = 16
+#: How a document names a brand font: its role, in the page's variable.
+BRAND_VAR = "var(--brand-"
+#: How a document names a preset color: its name, in the page's variable,
+#: with ``-soft`` after it for its pale version.
+PRESET_VAR = "var(--preset-"
+#: What a run keeps each color of its style under.
+_RUN_COLORS = {"color": "color", "background-color": "highlight"}
 
 ReadBlob = Callable[[str], bytes]
 
@@ -45,14 +54,16 @@ ReadBlob = Callable[[str], bytes]
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int
+    content: dict, *, guild_id: int, brand_fonts: dict[str, str] | None = None
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
+    ``brand_fonts`` names the community's brand fonts by role, for text set
+    in one.
     """
-    parser = _Parser(guild_id)
+    parser = _Parser(guild_id, brand_fonts or {})
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -60,8 +71,9 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int) -> None:
+    def __init__(self, guild_id: int, brand_fonts: dict[str, str]) -> None:
         self.guild_id = guild_id
+        self.brand_fonts = brand_fonts
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
@@ -124,11 +136,20 @@ class _Parser:
                 if link:
                     run["link"] = link
                 # The font the text is set in: the first family its style
-                # names, which Word draws where it has the font.
+                # names, which Word draws where it has the font. A brand font
+                # is named by its role. Its colors are kept as hex: Word has
+                # no theme to draw a preset in.
                 for declaration in str(node.get("style") or "").split(";"):
                     prop, _, value = declaration.partition(":")
-                    if prop.strip() == "font-family" and value.strip():
-                        run["font"] = value.split(",")[0].strip().strip("\"'")
+                    prop = prop.strip()
+                    if prop == "font-family" and value.strip():
+                        font = value.split(",")[0].strip().strip("\"'")
+                        if font.startswith(BRAND_VAR) and font.endswith(")"):
+                            font = self.brand_fonts.get(font[len(BRAND_VAR) : -1], "")
+                        if font:
+                            run["font"] = font
+                    elif prop in _RUN_COLORS and (color := _style_color(value)):
+                        run[_RUN_COLORS[prop]] = color
                 runs.append(run)
                 continue
             # Unknown node: recurse if it has children, else drop.
@@ -233,7 +254,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id)
+        inner = _Parser(self.guild_id, self.brand_fonts)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()
@@ -328,6 +349,20 @@ class _Parser:
         elif src:
             # External (or cross-guild) image: never fetched — link only.
             self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
+
+
+def _style_color(value: str) -> str | None:
+    """A text style's color as hex on white, or ``None`` for one that is not a
+    color: a preset is its light value, and its soft version a pale tint of
+    that (a fifth of it on white)."""
+    value = value.strip()
+    if value.startswith(PRESET_VAR) and value.endswith(")"):
+        name = value[len(PRESET_VAR) : -1]
+        if name in PRESET_HEX:
+            return PRESET_HEX[name]
+        name = name.removesuffix("-soft")
+        return hex_on_white(f"{PRESET_HEX[name]}33") if name in PRESET_HEX else None
+    return hex_on_white(value)
 
 
 def _column_widths(template: str, count: int) -> list[int]:
@@ -653,7 +688,9 @@ def _md_runs(runs: list[dict]) -> str:
 def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-    from docx.shared import Inches, Pt
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, RGBColor
 
     document = docx.Document()
     stamp_docx(document, data)
@@ -676,6 +713,15 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 r.font.name = run["font"]
             if run.get("code"):
                 r.font.name = "Consolas"
+            if run.get("color"):
+                r.font.color.rgb = RGBColor.from_string(run["color"][1:].upper())
+            if run.get("highlight"):
+                # Word's own highlight is a handful of named colors; a shade
+                # behind the run is any.
+                shade = OxmlElement("w:shd")
+                shade.set(qn("w:val"), "clear")
+                shade.set(qn("w:fill"), run["highlight"][1:].upper())
+                r._r.get_or_add_rPr().append(shade)
             if run.get("link"):
                 # python-docx has no first-class hyperlink on runs; keep the
                 # text and append the target so it survives visibly.
@@ -700,9 +746,6 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     def set_columns(section, widths: list[int] | None) -> None:
         """Lay a section out in columns at these percentage widths, or back
         in one column with ``None``."""
-        from docx.oxml import OxmlElement
-        from docx.oxml.ns import qn
-
         sect_pr = section._sectPr
         for existing in sect_pr.findall(qn("w:cols")):
             sect_pr.remove(existing)

@@ -36,6 +36,7 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { colorCss } from "@/ui/lib/colors";
 import { collator } from "@/ui/lib/intl";
 import { ListSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import {
@@ -51,8 +52,6 @@ import {
 } from "@/ui/properties/propertyHelpers";
 import { iconForPropertyType } from "@/ui/properties/propertyTypeIcons";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
-
-const DEFAULT_COLOR = "#64748B";
 
 /** A definition as the dialog edits it: its name and colour, and what it is
  *  defined as. */
@@ -175,7 +174,7 @@ const PropertyDialog = ({
         type: formState.type,
         initiative_id: initiativeId,
         ...ownerColumns(owner),
-        color: formState.color ?? null,
+        color: formState.color || null,
         options,
         ...(formState.type === MetadataType.currency ? { currency: formState.currency } : {}),
         ...(formState.type === MetadataType.counter ? { counter: formState.counter } : {}),
@@ -193,7 +192,7 @@ const PropertyDialog = ({
 
     const payload: PropertyDefinitionUpdate = {
       name: trimmedName,
-      color: formState.color ?? null,
+      color: formState.color || null,
       // Type is immutable on edit, so use the existing definition's type to
       // decide whether to include options in the PATCH payload.
       options: typeRequiresOptions(definition.type) ? options : undefined,
@@ -253,7 +252,7 @@ const PropertyDialog = ({
 
           <Field label={t("properties:manager.colorLabel")}>
             <ColorPickerPopover
-              value={formState.color ?? DEFAULT_COLOR}
+              value={formState.color ?? ""}
               onChangeComplete={(value) => setFormState((prev) => ({ ...prev, color: value }))}
             />
           </Field>
@@ -611,7 +610,7 @@ const DefinitionTable = ({
                       <span
                         aria-hidden
                         className="inline-block h-4 w-4 rounded-full border"
-                        style={{ backgroundColor: definition.color }}
+                        style={{ backgroundColor: colorCss(definition.color) }}
                       />
                       <span className="font-mono text-muted-foreground text-xs uppercase">
                         {definition.color}

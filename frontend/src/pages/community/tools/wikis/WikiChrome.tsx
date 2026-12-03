@@ -11,6 +11,7 @@ import { ToolBreadcrumb } from "@/components/tools/ToolBreadcrumb";
 import { toolDetailRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { RelativeTime } from "@/ui/relative-time";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
@@ -81,7 +82,7 @@ export const WikiChrome = ({
   trailing,
 }: WikiChromeProps) => {
   const { t } = useTranslation("wikis");
-  const accent = wiki.accent_color ?? undefined;
+  const accent = colorCss(wiki.accent_color);
 
   return (
     <header

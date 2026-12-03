@@ -31,9 +31,10 @@ async def test_a_project_starts_with_its_categories_looks(
     client: AsyncClient, acting_user
 ):
     """A new project's statuses wear their category's colour and icon, and so
-    does a status added without its own; one given its own keeps it, and a
-    colour that is not a hex is refused. Changing only a status's category
-    keeps its colour and icon."""
+    does a status added without its own; one given its own keeps it, a
+    preset's name among them, and a colour that is neither a preset nor a hex
+    is refused. Changing only a status's category keeps its colour and
+    icon."""
     a = await acting_user(guild_role=CommunityRole.member, initiative=True)
     created = await client.post(
         a.g("/projects/"),
@@ -63,28 +64,30 @@ async def test_a_project_starts_with_its_categories_looks(
     shipping = await add(
         name="Shipping", category="in_progress", color="#FF00AA", icon="rocket"
     )
-    assert (shipping["color"], shipping["icon"]) == ("#FF00AA", "rocket")
+    assert (shipping["color"], shipping["icon"]) == ("#ff00aa", "rocket")
+    assert (await add(name="Green", category="done", color="green"))["color"] == "green"
 
-    bad = await client.post(
-        url,
-        json={"name": "Bad color", "category": "todo", "color": "notcolor"},
-        headers=a.headers,
-    )
-    assert bad.status_code == 422
+    for color in ("notcolor", "#ff00aa80"):
+        bad = await client.post(
+            url,
+            json={"name": "Bad color", "category": "todo", "color": color},
+            headers=a.headers,
+        )
+        assert bad.status_code == 422, color
 
     todo_url = f"{url}{seeded.json()[0]['id']}"
     first = await client.patch(
         todo_url, json={"color": "#ABCDEF", "icon": "flag"}, headers=a.headers
     )
     assert first.status_code == 200
-    assert (first.json()["color"], first.json()["icon"]) == ("#ABCDEF", "flag")
+    assert (first.json()["color"], first.json()["icon"]) == ("#abcdef", "flag")
     second = await client.patch(
         todo_url, json={"category": "in_progress"}, headers=a.headers
     )
     assert second.status_code == 200
     body = second.json()
     assert body["category"] == "in_progress"
-    assert body["color"] == "#ABCDEF"
+    assert body["color"] == "#abcdef"
     assert body["icon"] == "flag"
 
 

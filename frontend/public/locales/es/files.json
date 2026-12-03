@@ -201,8 +201,6 @@
       "alignRight": "Alinear a la derecha",
       "textColor": "Color del texto",
       "fill": "Color de relleno",
-      "clearColor": "Quitar color del texto",
-      "clearFill": "Quitar color de relleno",
       "numberFormat": "Formato de número",
       "preset": {
         "plain": "Sin formato",

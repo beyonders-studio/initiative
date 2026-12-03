@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 
 import { isOwnOrigin } from "@/api/client";
 import { previewRecurrence } from "@/api/generated/recurrence/recurrence";
+import records from "@/api/generated/tools.json";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
 import { toast } from "@/lib/mascotToast";
@@ -34,7 +35,8 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
  * blocker, the phone's browser sheet,
  * the device's storage, the emoji data this app serves, the spelling
  * dictionary, the origins that are its own, how a person a field names is
- * drawn and the server's preview of a repeat's dates.
+ * drawn, the server's preview of a repeat's dates and the server's preset
+ * colors.
  *
  * Each is called through when the kit uses it rather than read here, so the
  * host holds nothing a module would have to hand over at boot.
@@ -75,4 +77,5 @@ export const connectKit = (): void =>
       name: getUserDisplayName(person, `#${person.id}`),
     }),
     previewRecurrence: (request) => previewRecurrence(request),
+    presets: { colors: records.preset_colors, order: records.preset_rainbow },
   });
