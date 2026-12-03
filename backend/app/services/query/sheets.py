@@ -13,7 +13,9 @@ the header, as the grid shows them.
 A range read is kept for :data:`_KEEP_SECONDS`, keyed on the file's last
 save, so a dashboard read by many people opens the workbook once per save. The
 key is asked only after the lookup has found the file for this statement. A
-range the reader refused is not kept.
+read that failed is kept the same way, so a workbook the reader cannot get
+through is not tried again on every load. A range the reader refused is not
+kept.
 """
 
 from __future__ import annotations
@@ -86,8 +88,8 @@ async def read(
             ).one()
             try:
                 answer = await editor_engine.sheet_range(content, call.range)
-            except editor_engine.EditorError as failed:
-                raise QueryError(QueryMessages.SHEET_UNREADABLE) from failed
+            except editor_engine.EditorError:
+                answer = {"failed": True}
             now = time.monotonic()
             for stale in [
                 k for k, held in _kept.items() if now - held[0] > _KEEP_SECONDS
@@ -105,6 +107,8 @@ async def read(
             while _kept and (cells > _KEEP_CELLS or len(_kept) > _KEEP_RANGES):
                 cells -= _kept.popitem(last=False)[1][2]
 
+        if answer.get("failed"):
+            raise QueryError(QueryMessages.SHEET_UNREADABLE)
         refused = answer.get("refused")
         if refused:
             raise QueryError(_REFUSALS[refused], call.range or "")

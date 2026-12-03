@@ -1,15 +1,37 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dateToSerial,
   formatCellValue,
+  formatStoredValue,
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
   sanitizeFormat,
   sanitizeFormatting,
   sanitizeStyle,
+  serialToDate,
   styleToCss,
 } from "./styles";
+
+describe("date serials", () => {
+  it("count days as Excel does, its 29 February 1900 included", () => {
+    const day = (year: number, month: number, d: number) => ({
+      year,
+      month,
+      day: d,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+    });
+    expect(dateToSerial(day(1900, 1, 1))).toBe(1);
+    expect(dateToSerial(day(1900, 2, 28))).toBe(59);
+    expect(dateToSerial(day(1900, 3, 1))).toBe(61);
+    expect(dateToSerial(day(2026, 12, 2))).toBe(46358);
+    expect(serialToDate(1)).toEqual(day(1900, 1, 1));
+    expect(serialToDate(61)).toEqual(day(1900, 3, 1));
+  });
+});
 
 describe("tier-1 style fields (underline/strike/valign/fontSize)", () => {
   it("sanitizes the new fields and clamps font size", () => {
@@ -214,10 +236,19 @@ describe("formatCellValue", () => {
     expect(formatCellValue(5, { type: "currency", currency: "USD", decimals: 2 })).toBe("$5.00");
   });
 
-  it("formats date strings without timezone drift", () => {
-    expect(formatCellValue("2026-05-01", { type: "date", pattern: "iso" })).toBe("2026-05-01");
+  it("shows a date's number as the date, and its time of day when it has one", () => {
+    // 46143 is 2026-05-01, counted in days from 1899-12-30.
+    expect(formatCellValue(46143, { type: "date", pattern: "iso" })).toBe("2026-05-01");
+    expect(formatCellValue(46143, { type: "date", pattern: "us" })).toBe("05/01/2026");
+    expect(formatCellValue(46143, { type: "date", pattern: "eu" })).toBe("01/05/2026");
+    expect(formatCellValue(46143.6045, { type: "date", pattern: "iso" })).toBe(
+      "2026-05-01 14:30:29"
+    );
+    expect(formatCellValue(46143.75, { type: "date", pattern: "eu" })).toBe("01/05/2026 18:00");
+    expect(formatCellValue(61, { type: "date", pattern: "iso" })).toBe("1900-03-01");
+    expect(formatCellValue(1e300, { type: "date", pattern: "iso" })).toBe("1e+300");
+    // Older files stored dates as text, without timezone drift.
     expect(formatCellValue("2026-05-01", { type: "date", pattern: "us" })).toBe("05/01/2026");
-    expect(formatCellValue("2026-05-01", { type: "date", pattern: "eu" })).toBe("01/05/2026");
   });
 
   it("passes non-numeric / empty values through untouched", () => {
@@ -227,6 +258,27 @@ describe("formatCellValue", () => {
     expect(formatCellValue(null, { type: "fixed", decimals: 2 })).toBe("");
     expect(formatCellValue(42, undefined)).toBe("42");
     expect(formatCellValue(42, { type: "plain" })).toBe("42");
+  });
+
+  it("shows text marked with an apostrophe without the mark, whatever the format", () => {
+    expect(formatStoredValue("'=1+1", undefined)).toBe("=1+1");
+    expect(formatStoredValue("'12", { type: "fixed", decimals: 2 })).toBe("12");
+    expect(formatStoredValue("'2026-05-01", { type: "date", pattern: "us" })).toBe("2026-05-01");
+    // A formula's result is text as it is, its apostrophe included.
+    expect(formatCellValue("'hello", undefined)).toBe("'hello");
+  });
+
+  it("draws a format that reached the document out of bounds, within them", () => {
+    const unchecked = (format: unknown) =>
+      formatCellValue(-1.5, format as Parameters<typeof formatCellValue>[1]);
+    expect(unchecked({ type: "fixed", decimals: 500 })).toBe("-1.5000000000");
+    expect(unchecked({ type: "percent", decimals: -3 })).toBe("-150%");
+    expect(unchecked({ type: "fixed", decimals: 1.5, negatives: "parens" })).toBe("(1.50)");
+    expect(unchecked({ type: "currency", currency: "not a code", decimals: 1e9 })).toBe(
+      "-$1.5000000000"
+    );
+    expect(unchecked({ type: "scientific" })).toBe("-1.5");
+    expect(unchecked("fixed")).toBe("-1.5");
   });
 });
 

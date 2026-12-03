@@ -16,6 +16,7 @@ from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.db.session import routed_context, routed_tools
 from app.models.platform.guild import CommunityRole
+from app.services import editor_engine
 from app.services.fields.spec import FieldType
 from app.services.marketplace import builtin
 from app.services.tenant import relationships as relationships_service
@@ -572,13 +573,14 @@ WORKBOOK = {
 
 
 async def test_a_statement_reads_a_spreadsheet_range_like_a_dataset(
-    client, session, acting_user
+    client, session, acting_user, monkeypatch
 ):
     """The header names the columns, a formula gives its value, and the range
     groups, joins and describes as any dataset does; a built query over it
     answers with the range's own fields for the builder to offer. A file
     outside the reader's reach reads as absent, and every other way a call can
-    miss says which."""
+    miss says which. A workbook the reader cannot get through is not tried
+    again on the next read of the same save."""
     actor = await acting_user(guild_role=CommunityRole.member, initiative=True)
     stranger = await acting_user(guild_role=CommunityRole.member, guild=actor.guild)
     sheet = await create_file(
@@ -712,3 +714,19 @@ async def test_a_statement_reads_a_spreadsheet_range_like_a_dataset(
         )
         assert response.status_code == 400, (sql, response.json())
         assert response.json()["detail"] == code, sql
+
+    tries: list[str | None] = []
+
+    async def unreadable(content: dict, range_: str | None) -> dict:
+        tries.append(range_)
+        raise editor_engine.EditorError("the editor gave no answer")
+
+    monkeypatch.setattr(editor_engine, "sheet_range", unreadable)
+    for _ in range(2):
+        response = await client.post(
+            actor.g("/query"),
+            json={"sql": "SELECT region FROM sheet('Q3 Budget', 'A1:A2')"},
+            headers=actor.headers,
+        )
+        assert response.json()["detail"] == QueryMessages.SHEET_UNREADABLE
+    assert tries == ["A1:A2"]

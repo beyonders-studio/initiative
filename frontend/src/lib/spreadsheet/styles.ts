@@ -374,6 +374,18 @@ export const resolveCellFormat = (
 ): NumberFormat | undefined =>
   fmt.cellStyles[`${row}:${col}`]?.format ?? fmt.columns[String(col)]?.format;
 
+/** A cell's look and number format as it shows them, its row's and column's
+ *  included: what goes with it where it is copied or filled to. */
+export const resolveCellFmt = (
+  row: number,
+  col: number,
+  fmt: SpreadsheetFormatting
+): CellFmt | undefined =>
+  sanitizeCellFmt({
+    style: resolveCellStyle(row, col, fmt),
+    format: resolveCellFormat(row, col, fmt),
+  });
+
 /** The brand role a cell's font names as ``brand:<role>``. */
 export const cellBrandRole = (fontFamily: string): BrandFontRole | undefined =>
   BRAND_FONT_ROLES.find((role) => fontFamily === `brand:${role}`);
@@ -432,19 +444,71 @@ const borderCss = (edge: BorderEdge): string =>
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
 
-const extractDate = (raw: CellValue): { y: number; m: number; d: number } | null => {
-  if (raw == null || typeof raw === "boolean") return null;
-  const s = String(raw).trim();
+/** A calendar date and a time of day, as a person reads them. */
+export interface DateParts {
+  year: number;
+  /** 1–12. */
+  month: number;
+  day: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+const SECONDS_PER_DAY = 86_400;
+/** Day 0 of the 1900 date system spreadsheets count in, 1899-12-30. */
+const SERIAL_EPOCH = Date.UTC(1899, 11, 30);
+
+/** The number a date is stored as: days since 1899-12-30, the fraction the
+ *  time of day. */
+export const dateToSerial = ({ year, month, day, hours, minutes, seconds }: DateParts): number => {
+  const serial =
+    (Date.UTC(year, month - 1, day, hours, minutes, seconds) - SERIAL_EPOCH) /
+    (SECONDS_PER_DAY * 1000);
+  // Excel counts a 29 February 1900 that never was, so its days before March
+  // 1900 are one lower than the count from the epoch.
+  return serial < 61 ? serial - 1 : serial;
+};
+
+/** The date and time of day, to the second, a stored number names; `null`
+ *  for one past the dates a `Date` holds. */
+export const serialToDate = (serial: number): DateParts | null => {
+  // See dateToSerial: Excel's days before 29 February 1900 are one lower.
+  const days = serial > 0 && serial < 60 ? serial + 1 : serial;
+  const date = new Date(SERIAL_EPOCH + Math.round(days * SECONDS_PER_DAY) * 1000);
+  if (Number.isNaN(date.getTime())) return null;
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    hours: date.getUTCHours(),
+    minutes: date.getUTCMinutes(),
+    seconds: date.getUTCSeconds(),
+  };
+};
+
+/** A date written as text, as older files stored dates. */
+const dateInText = (text: string): DateParts | null => {
+  const s = text.trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (iso) return { y: Number(iso[1]), m: Number(iso[2]), d: Number(iso[3]) };
+  const midnight = { hours: 0, minutes: 0, seconds: 0 };
+  if (iso) return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]), ...midnight };
   const parsed = new Date(s);
   if (Number.isNaN(parsed.getTime())) return null;
   return {
-    y: parsed.getFullYear(),
-    m: parsed.getMonth() + 1,
-    d: parsed.getDate(),
+    year: parsed.getFullYear(),
+    month: parsed.getMonth() + 1,
+    day: parsed.getDate(),
+    ...midnight,
   };
 };
+
+/** How a value stored in a cell shows: text typed with a leading apostrophe
+ *  as what follows it, whatever the format, and anything else as
+ *  {@link formatCellValue} shows it. A formula's result is shown by that,
+ *  apostrophe and all. */
+export const formatStoredValue = (raw: CellValue, fmt: NumberFormat | undefined): string =>
+  typeof raw === "string" && raw.startsWith("'") ? raw.slice(1) : formatCellValue(raw, fmt);
 
 /**
  * Format a raw cell value for **display** per a resolved number format.
@@ -452,58 +516,53 @@ const extractDate = (raw: CellValue): { y: number; m: number; d: number } | null
  * (formatting a text cell as currency must not corrupt it). Percent
  * follows the spreadsheet convention of multiplying the stored value by
  * 100 (a stored ``0.25`` shows ``25%``), matching xlsx ``numFmt`` and
- * round-tripping cleanly.
+ * round-tripping cleanly. A date is a number (see {@link dateToSerial}),
+ * shown with its time of day when it has one; text an older file stored as
+ * a date still shows as one.
  */
 export const formatCellValue = (raw: CellValue, fmt: NumberFormat | undefined): string => {
   if (raw == null) return "";
-  if (!fmt || fmt.type === "plain") return String(raw);
+  // Held to the bounds a saved format is, so one that reached the live
+  // document unchecked still draws.
+  const format = sanitizeFormat(fmt);
+  if (!format || format.type === "plain") return String(raw);
 
-  if (fmt.type === "date") {
-    const parts = extractDate(raw);
+  if (format.type === "date") {
+    if (typeof raw === "boolean") return String(raw);
+    const parts = typeof raw === "number" ? serialToDate(raw) : dateInText(raw);
     if (!parts) return String(raw);
-    const { y, m, d } = parts;
-    if (fmt.pattern === "us") return `${pad(m)}/${pad(d)}/${y}`;
-    if (fmt.pattern === "eu") return `${pad(d)}/${pad(m)}/${y}`;
-    return `${y}-${pad(m)}-${pad(d)}`;
+    const { year, month, day, hours, minutes, seconds } = parts;
+    const date =
+      format.pattern === "us"
+        ? `${pad(month)}/${pad(day)}/${year}`
+        : format.pattern === "eu"
+          ? `${pad(day)}/${pad(month)}/${year}`
+          : `${year}-${pad(month)}-${pad(day)}`;
+    if (hours === 0 && minutes === 0 && seconds === 0) return date;
+    return `${date} ${pad(hours)}:${pad(minutes)}${seconds ? `:${pad(seconds)}` : ""}`;
   }
 
   const num = typeof raw === "number" ? raw : Number(raw);
   if (typeof raw === "boolean" || !Number.isFinite(num)) return String(raw);
 
-  if (fmt.type === "percent") {
-    return `${(num * 100).toFixed(fmt.decimals)}%`;
+  if (format.type === "percent") {
+    return `${(num * 100).toFixed(format.decimals)}%`;
   }
 
   // currency / fixed share grouping + negative-style handling. The
   // magnitude is formatted unsigned; we add the sign / parentheses so
   // the convention is consistent regardless of locale.
-  const grouped = fmt.type === "currency" ? (fmt.grouping ?? true) : (fmt.grouping ?? false);
-  const abs = Math.abs(num);
-  let body: string;
-  if (fmt.type === "currency") {
-    try {
-      body = numberFormat(undefined, {
-        style: "currency",
-        currency: fmt.currency,
-        minimumFractionDigits: fmt.decimals,
-        maximumFractionDigits: fmt.decimals,
-        useGrouping: grouped,
-        signDisplay: "never",
-      }).format(abs);
-    } catch {
-      // Unknown currency code → fall back to a plain fixed render.
-      body = abs.toFixed(fmt.decimals);
-    }
-  } else {
-    body = numberFormat(undefined, {
-      minimumFractionDigits: fmt.decimals,
-      maximumFractionDigits: fmt.decimals,
-      useGrouping: grouped,
-      signDisplay: "never",
-    }).format(abs);
-  }
+  const grouped =
+    format.type === "currency" ? (format.grouping ?? true) : (format.grouping ?? false);
+  const body = numberFormat(undefined, {
+    ...(format.type === "currency" ? { style: "currency", currency: format.currency } : {}),
+    minimumFractionDigits: format.decimals,
+    maximumFractionDigits: format.decimals,
+    useGrouping: grouped,
+    signDisplay: "never",
+  }).format(Math.abs(num));
   if (num >= 0) return body;
-  const parens = fmt.negatives === "parens" || fmt.negatives === "redParens";
+  const parens = format.negatives === "parens" || format.negatives === "redParens";
   return parens ? `(${body})` : `-${body}`;
 };
 

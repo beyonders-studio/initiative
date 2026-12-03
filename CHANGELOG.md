@@ -55,8 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dates in spreadsheets are dates.** A date you type or paste can have days added to it, sorts by date and fills a run of days. Text you start with an apostrophe stays text, as in other spreadsheets.
+- **Spreadsheet exports and imports match the sheet.** An Excel export keeps each formula's result, dates, number formats as the sheet shows them, and merged cells. A CSV export writes what the cells show, and a CSV import keeps a field starting with `=` as text. An Excel import keeps array formulas, currencies of other regions, column widths, borders and merged cells, and shows Excel's last result for a function Initiative doesn't calculate.
 - **A new color picker.** Every color picker opens on a grid of swatches: No color first where a thing can go without one, then the community's brand colors, then named colors that look right in every theme, light or dark, with a row of your recent colors. **Custom** holds the full picker, where a color can be typed or pasted as HEX, RGB or HSL, and see-through colors only where they make sense: text highlights, spreadsheet fills and the banner fill.
-
 - **Cut and paste moves cells.** Formulas that pointed at the cut cells follow them, and so does the cells' formatting.
 - **Activity says what an edit changed.** An activity card names the fields edited, such as **Due date** or **Text**, and on an item you can edit, **See changes** opens it with its version history beside it.
 - **Catch me up says what changed.** It names the fields people edited, and on items you can edit, what each went from and to, such as a task's status or due date.
@@ -74,6 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Large spreadsheets stay quick.** Formulas over whole columns or long ranges, such as `=SUM(A:A)`, and long running totals no longer freeze the page or show `#ERROR!`.
+- **Find and replace in a spreadsheet replaces the right letters** in text whose lowercase is a different length, such as Turkish İ.
 - **Spreadsheets keep everyone's edits while rows and columns move.** Typing while someone else inserts, deletes or sorts rows lands in the row you meant, two people inserting at once both keep their rows, and undo takes back only your own change. Formulas follow the rows, columns and sheets they point at, whatever moves or is renamed.
 - **Pictures opened full size, dialogs and side panels stay below the desktop app's title bar.** They used to cover it, and the window's own buttons hid their close buttons. Full-screen views, such as a document or a drawing, start below it too, and you can still drag the window by the bar while one is open.
 - **A document rewritten by an AI assistant keeps its lists.** When an AI assistant, a plug-in or a script rewrites a document or wiki page, a list whose items all changed is saved as written; before, it disappeared.

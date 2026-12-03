@@ -1,22 +1,30 @@
-"""Reading a workbook calamine reads, in a worker process, for :mod:`worker_host`.
+"""Reading a workbook, in a worker process, for :mod:`worker_host`.
 
 The host loads this module by path and calls :func:`start` with ``<cells>
 <rows> <cols> <scan> <address space bytes>``; this imports the standard library,
-python-calamine and defusedxml and nothing of Initiative.
+openpyxl, python-calamine and defusedxml and nothing of Initiative.
 
-A request is ``{"path"}``: an ``.xls`` or ``.ods`` workbook on disk. The answer
-is ``{"sheets": [...]}``, each ``{"name", "hidden", "rows", "cols", "cells"}``
-with ``cells`` keyed ``"row:col"`` from zero; ``{"too_large": true}`` for a
-workbook past the bounds (more filled cells, rows or columns than
-``<cells>``, ``<rows>`` and ``<cols>``, or a filled area of more than
-``<scan>`` cells across its sheets); or ``{"error"}`` for one calamine cannot
-read. A cell holds the value it shows, a date its ISO text. Calamine reads no
-formulas, so an ``.ods`` file's are read from its ``content.xml`` and written
-as the grid writes one (:func:`grid_formula`); a cell whose formula can't be
-written so, and every ``.xls`` formula, holds its last result. The process's
-address space is bounded where the platform allows it; a read that runs out of
-memory is answered as too large, with ``"replace": true``, and the worker
-exits.
+A request is ``{"path"}``: an ``.xlsx``/``.xlsm``, ``.xls`` or ``.ods`` workbook
+on disk. The answer is ``{"sheets": [...]}``, each sheet in the shape a
+spreadsheet file holds one (``name``, ``hidden``, ``cells`` keyed ``"row:col"``
+from zero, ``cellStyles``, and for an ``.xlsx`` its ``cached`` formula results,
+``columns``, ``rows``, ``frozen`` panes and ``merges``) with ``extent``, the
+``[rows, cols]`` its content reaches, in place of its dimensions;
+``{"too_large": true}`` for a workbook past the bounds (more cells, rows or
+columns than ``<cells>``, ``<rows>`` and ``<cols>``, or, for one calamine reads,
+a filled area of more than ``<scan>`` cells across its sheets); or ``{"error"}``
+for one that cannot be read.
+
+An ``.xlsx`` is read a cell at a time (:class:`_Cells`), so one holding more
+than the bounds is refused as soon as it passes them. Calamine reads values and
+no formatting or formulas, so an ``.ods`` file's formulas are read from its
+``content.xml`` and written as the grid writes one (:func:`grid_formula`); a
+cell whose formula can't be written so, and every ``.xls`` formula, holds its
+last result. A date is a serial number under a date format, and text that would
+read as a formula, or that Excel marked as typed with a leading apostrophe,
+keeps one. The process's address space is bounded where the platform allows it;
+a read that runs out of memory is answered as too large, with ``"replace":
+true``, and the worker exits.
 """
 
 from __future__ import annotations
@@ -28,6 +36,13 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from defusedxml.ElementTree import iterparse
+from openpyxl import load_workbook
+from openpyxl.cell.read_only import ReadOnlyCell
+from openpyxl.utils.cell import range_boundaries
+from openpyxl.utils.datetime import MAC_EPOCH, to_excel
+from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+from openpyxl.worksheet._reader import VALUE_TAG, WorkSheetParser
+from openpyxl.worksheet.formula import ArrayFormula
 from python_calamine import CalamineWorkbook, SheetTypeEnum, SheetVisibleEnum
 
 
@@ -35,27 +50,51 @@ class _TooLarge(Exception):
     pass
 
 
+#: Day zero of the serial numbers the grid holds dates as.
+_EPOCH = datetime(1899, 12, 30)
+#: The format a date read without one is shown in.
+_DATE = {"format": {"type": "date", "pattern": "iso"}}
+
+
+def _number(value: float) -> int | float:
+    return int(value) if value.is_integer() else value
+
+
+def _serial(value: date | time | timedelta) -> int | float:
+    """A date or a time as the serial number the grid holds it as: the days
+    since :data:`_EPOCH`, the time of day the fraction."""
+    if isinstance(value, timedelta):
+        return _number(value.total_seconds() / 86400)
+    if isinstance(value, time):
+        value = datetime.combine(_EPOCH, value)
+    elif not isinstance(value, datetime):
+        value = datetime.combine(value, time())
+    # Excel's own count, which has a 29 February 1900 the calendar doesn't.
+    return _number(to_excel(value))
+
+
+def _text(value: str, *, typed_as_text: bool = False) -> str:
+    """Text as the grid holds it: with a leading apostrophe when it was typed
+    with one, or would otherwise read as a formula or lose its own."""
+    return f"'{value}" if typed_as_text or value.startswith(("=", "'")) else value
+
+
 def _value(value: Any) -> Any:
-    """A cell's value as the grid holds one, or ``None`` for an empty cell."""
+    """A value calamine read as the grid holds one, or ``None`` for an empty
+    cell."""
     if value is None or value == "":
         return None
     if isinstance(value, bool):
         return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, (int, float, str)):
+    if isinstance(value, float):
+        return _number(value)
+    if isinstance(value, int):
         return value
-    if isinstance(value, datetime):
-        return (
-            value.date().isoformat()
-            if value.time() == time(0, 0)
-            else value.isoformat(sep=" ")
-        )
-    if isinstance(value, (date, time)):
+    if isinstance(value, (date, datetime)):
+        return _serial(value)
+    if isinstance(value, time):
         return value.isoformat()
-    if isinstance(value, timedelta):
-        return str(value)
-    return str(value)
+    return _text(str(value))
 
 
 # ── OpenFormula ──────────────────────────────────────────────────────────────
@@ -71,7 +110,7 @@ _END = re.compile(
     r"(?P<fixed_col>\$?)(?P<col>[A-Za-z]*)(?P<fixed_row>\$?)(?P<row>[0-9]*)$"
 )
 #: A sheet name the grid writes without quotes; anything else is quoted.
-_BARE = re.compile(r"^[A-Za-z_\u007F-￿][A-Za-z0-9_.\u007F-￿]*$")
+_BARE = re.compile(r"^[A-Za-z_\u007F-\U0010FFFF][A-Za-z0-9_.\u007F-\U0010FFFF]*$")
 _LOOKS_LIKE_REFERENCE = re.compile(
     r"^(?:\$?[A-Za-z]{1,3}\$?[1-9][0-9]*|[Rr][0-9]*[Cc][0-9]*|TRUE|FALSE)$",
     re.IGNORECASE,
@@ -82,13 +121,9 @@ _FUNCTION_PREFIXES = re.compile(
 )
 
 
-def _sheet_prefix(spelled: str) -> str:
-    """``Sheet2!`` or ``'Q1 Actuals'!``, from a sheet as OpenFormula spells it."""
-    name = (
-        spelled[1:-1].replace("''", "'")
-        if spelled.startswith("'") and spelled.endswith("'")
-        else spelled
-    )
+def sheet_prefix(name: str) -> str:
+    """``Sheet2!`` or ``'Q1 Actuals'!``: a sheet as a formula names it, quoted
+    when it has to be (``quoteSheetName`` in ``lib/spreadsheet/sheets.ts``)."""
     if _BARE.match(name) and not _LOOKS_LIKE_REFERENCE.match(name):
         return f"{name}!"
     return "'{}'!".format(name.replace("'", "''"))
@@ -155,7 +190,10 @@ def _reference(inner: str, down: int, right: int) -> str | None:
         cells.append(cell)
     if len(cells) > 2 or any(sheet and sheet != sheets[0] for sheet in sheets[1:]):
         return None
-    prefix = _sheet_prefix(sheets[0]) if sheets[0] else ""
+    sheet = sheets[0]
+    if sheet.startswith("'") and sheet.endswith("'"):
+        sheet = sheet[1:-1].replace("''", "'")
+    prefix = sheet_prefix(sheet) if sheet else ""
     return prefix + ":".join(cells)
 
 
@@ -261,6 +299,467 @@ def _ods_formulas(
     return found
 
 
+# ── XLSX ─────────────────────────────────────────────────────────────────────
+# The inverse of the renderer (:mod:`app.services.export.spreadsheet`): the two
+# have to agree about how a fill, a border or a currency is spelled.
+
+# The renderer's conversions, read the other way.
+_PX_TO_POINTS = 0.75
+_PX_PER_WIDTH_UNIT = 7.0
+_VALIGN = {"top": "top", "center": "middle", "bottom": "bottom"}
+_ALIGN = {"left", "center", "right"}
+#: Excel's lines the grid has none of, as the nearest it has.
+_LINES = {
+    "hair": "thin",
+    "mediumDashed": "dashed",
+    "dashDot": "dashed",
+    "mediumDashDot": "dashed",
+    "dashDotDot": "dashed",
+    "mediumDashDotDot": "dashed",
+    "slantDashDot": "dashed",
+}
+#: The size Excel gives a font that names none.
+_DEFAULT_FONT_PT = 11.0
+#: How far the 1904 date system's serial numbers are behind the grid's.
+_DAYS_FROM_1904 = 1462
+
+#: Each currency's symbol as English writes it, which is how the grid shows
+#: it; any other currency is written as its code.
+CURRENCY_SYMBOLS = {
+    "USD": "$",
+    "EUR": "€",
+    "GBP": "£",
+    "JPY": "¥",
+    "INR": "₹",
+    "KRW": "₩",
+    "ILS": "₪",
+    "VND": "₫",
+    "CNY": "CN¥",
+    "CAD": "CA$",
+    "AUD": "A$",
+    "NZD": "NZ$",
+    "HKD": "HK$",
+    "MXN": "MX$",
+    "BRL": "R$",
+    "TWD": "NT$",
+}
+#: The other way round, the longest symbol first, so ``NZ$`` is not read as
+#: ``$``.
+_CURRENCY_OF = {
+    symbol: code
+    for code, symbol in sorted(CURRENCY_SYMBOLS.items(), key=lambda item: -len(item[1]))
+}
+
+
+class _Cells(WorkSheetParser):
+    """A sheet's cells, one row at a time, each as openpyxl reads it with a
+    formula's last result beside it (``"cached"``). It is told of no date
+    formats, so a date stays the serial number the file holds it as."""
+
+    def parse_cell(self, element: Any) -> dict[str, Any]:
+        cell = super().parse_cell(element)
+        if cell["data_type"] == "f":
+            cell["cached"] = self._result(
+                element.get("t", "n"), element.findtext(VALUE_TAG)
+            )
+        return cell
+
+    def _result(self, kind: str, text: str | None) -> Any:
+        if text is None or (text == "" and kind != "str"):
+            return None
+        if kind in ("str", "e"):
+            return text
+        if kind == "b":
+            return text == "1"
+        if kind == "s":
+            return self.shared_strings[int(text)]
+        return _number(float(text))
+
+
+def _hex(value: Any) -> str | None:
+    """openpyxl's ``AARRGGBB`` as ``#rrggbb``; ``None`` for a theme or indexed
+    colour, which has no literal one."""
+    if not isinstance(value, str) or len(value) != 8:
+        return None
+    body = value[2:].lower()
+    return f"#{body}" if all(ch in "0123456789abcdef" for ch in body) else None
+
+
+def _sections(text: str) -> list[str]:
+    """A number format's sections, split at the ``;`` outside its quoted
+    text, escapes and brackets."""
+    sections, start, index = [], 0, 0
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            end = text.find('"', index + 1)
+            index = len(text) if end < 0 else end
+        elif char == "[":
+            end = text.find("]", index + 1)
+            index = len(text) if end < 0 else end
+        elif char == "\\":
+            index += 1
+        elif char == ";":
+            sections.append(text[start:index])
+            start = index + 1
+        index += 1
+    return [*sections, text[start:]]
+
+
+#: What a number format section shows rather than formats: quoted text,
+#: escaped and padded characters, and bracketed codes.
+_SHOWN = re.compile(r'"[^"]*"?|\\.|[_*].|\[[^\]]*\]?')
+
+
+def _currency_of(section: str) -> str | None:
+    """The code of the currency a number format section shows, when it shows
+    one: ``[$€-407]``, ``[$CHF]``, ``"$"`` or a bare ``$``."""
+    named = re.search(r"\[\$([^\]-]+)", section)
+    quoted = re.findall(r'"([^"]*)"', section)
+    for candidate in (
+        *([named.group(1).strip()] if named else []),
+        *(text.strip() for text in quoted),
+    ):
+        if candidate in _CURRENCY_OF:
+            return _CURRENCY_OF[candidate]
+        if len(candidate) == 3 and candidate.isascii() and candidate.isalpha():
+            return candidate.upper()
+    bare = re.sub(r'"[^"]*"?|\[[^\]]*\]?', "", section)
+    return next((code for symbol, code in _CURRENCY_OF.items() if symbol in bare), None)
+
+
+def _format_of(number_format: Any) -> dict[str, Any] | None:
+    """A number format as the grid's format object: the inverse of the
+    renderer's ``_number_format``. One it has no name for is left plain."""
+    if not isinstance(number_format, str) or number_format.lower() == "general":
+        return None
+    sections = _sections(number_format)
+    head = _SHOWN.sub("", sections[0]).lower()
+    if "y" in head or "d" in head:
+        # Ordered as the parts are: year first, day first, or month first.
+        first = next(char for char in head if char in "ymd")
+        return {"type": "date", "pattern": {"y": "iso", "d": "eu"}.get(first, "us")}
+    # A time, or no digits at all, is nothing the grid has a format for.
+    if "h" in head or "s" in head or ("0" not in head and "#" not in head):
+        return None
+    fraction = re.match(r"[0#]*", head.split(".", 1)[1]) if "." in head else None
+    decimals = min(len(fraction.group(0)) if fraction else 0, 10)
+    if "%" in head:
+        return {"type": "percent", "decimals": decimals}
+    currency = _currency_of(sections[0])
+    out: dict[str, Any] = {
+        **(
+            {"type": "currency", "currency": currency}
+            if currency
+            else {"type": "fixed"}
+        ),
+        "decimals": decimals,
+        "grouping": "," in head.split(".", 1)[0],
+    }
+    if len(sections) > 1:
+        red = "[red]" in sections[1].lower()
+        parens = "(" in _SHOWN.sub("", sections[1])
+        if red or parens:
+            out["negatives"] = (
+                "redParens" if red and parens else "red" if red else "parens"
+            )
+    return out
+
+
+def _shows_time(number_format: Any) -> bool:
+    """Whether a number format shows a time of day and no date: a clock, not
+    a count of hours (``[h]:mm``)."""
+    if not isinstance(number_format, str):
+        return False
+    section = _sections(number_format)[0].lower()
+    head = _SHOWN.sub("", section)
+    elapsed = any(code in section for code in ("[h", "[m", "[s"))
+    return (
+        not elapsed
+        and ("h" in head or "s" in head)
+        and not ("y" in head or "d" in head)
+    )
+
+
+def _clock(value: float) -> str:
+    """The time of day a serial number holds, as text: ``18:00:00``."""
+    seconds = round(value * 86400) % 86400
+    return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
+def _look(
+    cell: ReadOnlyCell, default_font: Any
+) -> tuple[dict[str, Any] | None, str | None, bool]:
+    """What a cell's style is to the grid: its entry in ``cellStyles`` (its
+    look under ``style``, its number format under ``format``), ``None`` when
+    it wears the default; whether it shows a ``"date"`` or a ``"time"`` of
+    day; and whether it marks text as typed with a leading apostrophe. ``default_font`` is the
+    workbook's own, which Excel writes on every cell, so a cell in it is in
+    no font of its own."""
+    style: dict[str, Any] = {}
+    font = cell.font
+    for key in ("bold", "italic", "underline", "strike"):
+        if getattr(font, key, None):
+            style[key] = True
+    color = _hex(getattr(font.color, "rgb", None))
+    # Excel writes the default text colour on every cell; carrying it over
+    # would pin each one to black and defeat the theme.
+    if color and color != "#000000":
+        style["color"] = color
+    default_size = getattr(default_font, "sz", None) or _DEFAULT_FONT_PT
+    if isinstance(font.size, (int, float)) and abs(font.size - default_size) > 0.01:
+        style["fontSize"] = round(font.size / _PX_TO_POINTS)
+    if font.name and font.name != getattr(default_font, "name", None):
+        style["fontFamily"] = font.name
+    fill = cell.fill
+    if getattr(fill, "fill_type", None) == "solid":
+        rgb = _hex(getattr(fill.start_color, "rgb", None))
+        # White is Excel's "no fill" as often as it is a choice of one.
+        if rgb and rgb != "#ffffff":
+            style["fill"] = rgb
+    alignment = cell.alignment
+    if alignment.horizontal in _ALIGN:
+        style["align"] = alignment.horizontal
+    if alignment.vertical in _VALIGN:
+        style["valign"] = _VALIGN[alignment.vertical]
+    border = {}
+    for edge in ("top", "right", "bottom", "left"):
+        side = getattr(cell.border, edge, None)
+        if side is not None and side.style:
+            border[edge] = {
+                "style": _LINES.get(side.style, side.style),
+                # A line with no colour of its own is drawn in Excel's black.
+                "color": _hex(getattr(side.color, "rgb", None)) or "#000000",
+            }
+    if border:
+        style["border"] = border
+    number_format = _format_of(cell.number_format)
+    entry = {
+        **({"style": style} if style else {}),
+        **({"format": number_format} if number_format else {}),
+    }
+    shows = (
+        "date"
+        if number_format and number_format["type"] == "date"
+        else "time"
+        if _shows_time(cell.number_format)
+        else None
+    )
+    return entry or None, shows, bool(cell.style_array.quotePrefix)
+
+
+def _xlsx_sheet(
+    ws: ReadOnlyWorksheet,
+    budget: int,
+    rows: int,
+    cols: int,
+    look: Callable[[int], tuple[dict[str, Any] | None, str | None, bool]],
+    days_behind: int,
+) -> tuple[dict[str, Any], int]:
+    """One worksheet, read a row at a time, and the budget it leaves."""
+    found: dict[str, Any] = {}
+    styles: dict[str, Any] = {}
+    cached: dict[str, Any] = {}
+    bottom = right = -1
+    with ws._get_source() as source:
+        parser = _Cells(source, ws._shared_strings)
+        for lines, (_, line) in enumerate(parser.parse(), start=1):
+            if lines > rows:
+                raise _TooLarge
+            for cell in line:
+                budget -= 1
+                r, c = cell["row"] - 1, cell["column"] - 1
+                if budget < 0 or r >= rows or c >= cols:
+                    raise _TooLarge
+                entry, shows, typed_as_text = look(cell["style_id"])
+                value, kind = cell["value"], cell["data_type"]
+                key = f"{r}:{c}"
+                if kind == "f":
+                    formula = value.text if isinstance(value, ArrayFormula) else value
+                    result = cell["cached"]
+                    if shows == "date" and type(result) in (int, float):
+                        result += days_behind
+                    if isinstance(formula, str) and formula != "=":
+                        value = formula
+                        if result is not None:
+                            cached[key] = result
+                    else:
+                        # A data table's cells keep the results they showed.
+                        value = result
+                elif isinstance(value, (date, time, timedelta)):
+                    value = _serial(value)
+                elif isinstance(value, str):
+                    value = _text(value, typed_as_text=typed_as_text) if value else None
+                elif shows == "date" and type(value) in (int, float):
+                    value += days_behind
+                elif shows == "time" and type(value) in (int, float):
+                    # The grid has no format for a time of day: it is kept as
+                    # the clock it showed.
+                    value = _clock(value)
+                if value is not None:
+                    found[key] = value
+                if entry is not None:
+                    styles[key] = entry
+                if value is not None or entry is not None:
+                    bottom, right = max(bottom, r), max(right, c)
+
+    columns: dict[str, Any] = {}
+    for attrs in parser.column_dimensions.values():
+        width = float(attrs.get("width") or 0)
+        # A column's look and number format, which its cells show until they
+        # have their own.
+        worn = look(int(attrs["style"]))[0] if attrs.get("style") else None
+        column = {
+            **({"width": round(width * _PX_PER_WIDTH_UNIT)} if width else {}),
+            **({"hidden": True} if attrs.get("hidden") in ("1", "true") else {}),
+            **(worn or {}),
+        }
+        if column:
+            # One ``<col>`` covers the columns from ``min`` to ``max``.
+            first = int(attrs["min"])
+            for index in range(first - 1, min(int(attrs.get("max", first)), cols)):
+                columns[str(index)] = column
+    heights: dict[str, Any] = {}
+    for number, attrs in parser.row_dimensions.items():
+        height = float(attrs.get("ht") or 0)
+        # A row's look counts only where it says it has one; a row carries
+        # no number format in the grid.
+        worn = (
+            look(int(attrs["s"]))[0]
+            if attrs.get("customFormat") in ("1", "true") and attrs.get("s")
+            else None
+        )
+        line = {
+            **({"height": round(height / _PX_TO_POINTS)} if height else {}),
+            **({"hidden": True} if attrs.get("hidden") in ("1", "true") else {}),
+            **({"style": worn["style"]} if worn and "style" in worn else {}),
+        }
+        if line and 0 < int(number) <= rows:
+            heights[str(int(number) - 1)] = line
+    views = getattr(parser, "views", None)
+    pane = views.sheetView[0].pane if views is not None and views.sheetView else None
+    frozen = (
+        {"rows": int(pane.ySplit or 0), "cols": int(pane.xSplit or 0)}
+        if pane is not None and pane.state in ("frozen", "frozenSplit")
+        else {"rows": 0, "cols": 0}
+    )
+    merges: dict[str, Any] = {}
+    for block in parser.merged_cells.mergeCell if parser.merged_cells else ():
+        budget -= 1
+        if budget < 0:
+            raise _TooLarge
+        left, top, last_col, last_row = range_boundaries(block.ref)
+        # One reaching past the grid, as across a whole row, isn't kept.
+        if last_row > rows or last_col > cols:
+            continue
+        merges[f"{top - 1}:{left - 1}"] = {
+            "rows": last_row - top + 1,
+            "cols": last_col - left + 1,
+        }
+        bottom, right = max(bottom, last_row - 1), max(right, last_col - 1)
+    sheet = {
+        "name": ws.title,
+        "hidden": ws.sheet_state != "visible",
+        "cells": found,
+        "cellStyles": styles,
+        "cached": cached,
+        "columns": columns,
+        "rows": heights,
+        "frozen": frozen,
+        "merges": merges,
+        "extent": [
+            max(bottom + 1, frozen["rows"] + 1),
+            max(right + 1, frozen["cols"] + 1),
+        ],
+    }
+    return sheet, budget
+
+
+def _xlsx(path: str, budget: int, rows: int, cols: int) -> list[dict[str, Any]]:
+    workbook = load_workbook(path, read_only=True, keep_links=False)
+    try:
+        default_font = workbook._fonts[0] if workbook._fonts else None
+        days_behind = _DAYS_FROM_1904 if workbook.epoch == MAC_EPOCH else 0
+        # Styles belong to the workbook, and most cells share a few of them.
+        looks: dict[int, tuple[dict[str, Any] | None, str | None, bool]] = {}
+
+        def look(style_id: int) -> tuple[dict[str, Any] | None, str | None, bool]:
+            if style_id not in looks:
+                cell = ReadOnlyCell(
+                    workbook.worksheets[0], 1, 1, None, style_id=style_id
+                )
+                looks[style_id] = _look(cell, default_font)
+            return looks[style_id]
+
+        sheets = []
+        for ws in workbook.worksheets:
+            sheet, budget = _xlsx_sheet(ws, budget, rows, cols, look, days_behind)
+            sheets.append(sheet)
+        return sheets
+    finally:
+        workbook.close()
+
+
+# ── XLS and ODS ──────────────────────────────────────────────────────────────
+
+
+def _calamine(
+    path: str, cells: int, rows: int, cols: int, scan: int
+) -> list[dict[str, Any]]:
+    formulas = (
+        _ods_formulas(path, cells, rows, cols) if path.lower().endswith(".ods") else {}
+    )
+    workbook = CalamineWorkbook.from_path(path)
+    try:
+        budget = cells
+        sheets = []
+        for meta in workbook.sheets_metadata:
+            # Charts, dialogs and macros hold no grid.
+            if meta.typ != SheetTypeEnum.WorkSheet:
+                continue
+            sheet = workbook.get_sheet_by_name(meta.name)
+            # The last filled cell, so the grid reaches it.
+            bottom, right = sheet.end or (-1, -1)
+            if bottom + 1 > rows or right + 1 > cols:
+                raise _TooLarge
+            scan -= sheet.height * sheet.width
+            if scan < 0:
+                raise _TooLarge
+            # The filled area, from its first filled cell.
+            top, left = sheet.start or (0, 0)
+            found: dict[str, Any] = {}
+            styles: dict[str, Any] = {}
+            for r, row in enumerate(sheet.to_python(), start=top):
+                for c, raw in enumerate(row, start=left):
+                    value = _value(raw)
+                    if value is not None:
+                        found[f"{r}:{c}"] = value
+                        if isinstance(raw, date):
+                            styles[f"{r}:{c}"] = _DATE
+            # A formula takes the place of the value it showed, keeping the
+            # date format a date it showed was given, and one with no value
+            # saved still widens the grid to reach it.
+            for key, formula in formulas.get(meta.name, {}).items():
+                found[key] = formula
+                r, c = (int(part) for part in key.split(":"))
+                bottom, right = max(bottom, r), max(right, c)
+            budget -= len(found)
+            if budget < 0:
+                raise _TooLarge
+            sheets.append(
+                {
+                    "name": meta.name,
+                    "hidden": meta.visible != SheetVisibleEnum.Visible,
+                    "cells": found,
+                    "cellStyles": styles,
+                    "extent": [bottom + 1, right + 1],
+                }
+            )
+        return sheets
+    finally:
+        workbook.close()
+
+
 # ── the workbook ─────────────────────────────────────────────────────────────
 
 
@@ -268,56 +767,12 @@ def answer(
     request: dict[str, Any], cells: int, rows: int, cols: int, scan: int
 ) -> dict[str, Any]:
     """The sheets a workbook holds, or why it can't be read."""
+    path = request["path"]
     try:
-        formulas = (
-            _ods_formulas(request["path"], cells, rows, cols)
-            if request["path"].lower().endswith(".ods")
-            else {}
-        )
-        workbook = CalamineWorkbook.from_path(request["path"])
-        try:
-            budget = cells
-            sheets = []
-            for meta in workbook.sheets_metadata:
-                # Charts, dialogs and macros hold no grid.
-                if meta.typ != SheetTypeEnum.WorkSheet:
-                    continue
-                sheet = workbook.get_sheet_by_name(meta.name)
-                # The last filled cell, so the grid reaches it.
-                bottom, right = sheet.end or (-1, -1)
-                if bottom + 1 > rows or right + 1 > cols:
-                    raise _TooLarge
-                scan -= sheet.height * sheet.width
-                if scan < 0:
-                    raise _TooLarge
-                # The filled area, from its first filled cell.
-                top, left = sheet.start or (0, 0)
-                found: dict[str, Any] = {}
-                for r, row in enumerate(sheet.to_python(), start=top):
-                    for c, raw in enumerate(row, start=left):
-                        value = _value(raw)
-                        if value is not None:
-                            found[f"{r}:{c}"] = value
-                # A formula takes the place of the value it showed, and one
-                # with no value saved still widens the grid to reach it.
-                for key, formula in formulas.get(meta.name, {}).items():
-                    found[key] = formula
-                    r, c = (int(part) for part in key.split(":"))
-                    bottom, right = max(bottom, r), max(right, c)
-                budget -= len(found)
-                if budget < 0:
-                    raise _TooLarge
-                sheets.append(
-                    {
-                        "name": meta.name,
-                        "hidden": meta.visible != SheetVisibleEnum.Visible,
-                        "rows": bottom + 1,
-                        "cols": right + 1,
-                        "cells": found,
-                    }
-                )
-        finally:
-            workbook.close()
+        if path.lower().endswith((".xlsx", ".xlsm")):
+            sheets = _xlsx(path, cells, rows, cols)
+        else:
+            sheets = _calamine(path, cells, rows, cols, scan)
     except _TooLarge:
         return {"too_large": True}
     except MemoryError:
@@ -330,6 +785,10 @@ def answer(
 def start(arguments: list[str]) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """Set the process's bounds, and answer requests within them."""
     cells, rows, cols, scan, address_space = (int(value) for value in arguments)
+    # A sheet's cells are read as they come (``_xlsx_sheet``). openpyxl would
+    # otherwise look ahead for the size of each sheet, which, for one that
+    # does not state its size up front, reads the whole sheet first.
+    ReadOnlyWorksheet._get_size = lambda self: None
     try:
         import resource
 

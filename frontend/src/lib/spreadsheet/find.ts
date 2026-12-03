@@ -29,11 +29,55 @@ export interface CellMatch {
 
 const asText = (value: CellValue): string => (value == null ? "" : String(value));
 
+/**
+ * ``text`` as it is compared — lower-cased a character at a time unless
+ * case matters — with, for each unit of it, where in ``text`` its
+ * character starts and ends. A letter's lower case can be longer than the
+ * letter (Turkish ``İ`` lower-cases to two units), so a match found in the
+ * compared text is cut out of the original by these, not by its own
+ * indices.
+ */
+const fold = (
+  text: string,
+  matchCase: boolean
+): { folded: string; starts: number[]; ends: number[] } => {
+  let folded = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let at = 0;
+  for (const ch of text) {
+    // A final sigma is a sigma: lowercased alone, a capital one can't know
+    // it ends a word.
+    const compared = matchCase ? ch : ch.toLowerCase().replace("ς", "σ");
+    folded += compared;
+    for (let i = 0; i < compared.length; i++) {
+      starts.push(at);
+      ends.push(at + ch.length);
+    }
+    at += ch.length;
+  }
+  return { folded, starts, ends };
+};
+
+/** Where ``query`` occurs in ``text``, as ``[start, end)`` spans of
+ *  ``text``, left to right and not overlapping. */
+const occurrences = (text: string, query: string, matchCase: boolean): [number, number][] => {
+  const { folded, starts, ends } = fold(text, matchCase);
+  const needle = fold(query, matchCase).folded;
+  const spans: [number, number][] = [];
+  for (let hit = folded.indexOf(needle); needle && hit >= 0; ) {
+    const next = hit + needle.length;
+    if (spans.length === 0 || starts[hit] >= spans[spans.length - 1][1])
+      spans.push([starts[hit], ends[next - 1]]);
+    hit = folded.indexOf(needle, next);
+  }
+  return spans;
+};
+
 const matches = (text: string, query: string, options: FindOptions): boolean => {
   if (query === "") return false;
-  const haystack = options.matchCase ? text : text.toLowerCase();
-  const needle = options.matchCase ? query : query.toLowerCase();
-  return options.wholeCell ? haystack === needle : haystack.includes(needle);
+  if (!options.wholeCell) return occurrences(text, query, options.matchCase).length > 0;
+  return fold(text, options.matchCase).folded === fold(query, options.matchCase).folded;
 };
 
 /**
@@ -75,28 +119,25 @@ export const replaceInValue = (
   if (!matches(text, query, options)) return null;
   if (options.wholeCell) return replacement;
 
-  const haystack = options.matchCase ? text : text.toLowerCase();
-  const needle = options.matchCase ? query : query.toLowerCase();
   let out = "";
   let at = 0;
-  for (;;) {
-    const hit = haystack.indexOf(needle, at);
-    if (hit < 0) break;
-    out += text.slice(at, hit) + replacement;
-    at = hit + needle.length;
+  for (const [start, end] of occurrences(text, query, options.matchCase)) {
+    out += text.slice(at, start) + replacement;
+    at = end;
   }
   return out + text.slice(at);
 };
 
-/** Every write a "replace all" would make, keyed by ``"r:c"``. */
-export const replaceAllInCells = (
+/** Every write a "replace all" would make, keyed by ``"r:c"``: what
+ *  ``coerce`` reads the replaced text as, or ``null`` to clear the cell. */
+export const replaceAllInCells = <T>(
   cells: ReadonlyMap<string, CellValue>,
   query: string,
   replacement: string,
   options: FindOptions,
-  coerce: (text: string) => CellValue
-): Record<string, CellValue> => {
-  const writes: Record<string, CellValue> = {};
+  coerce: (text: string) => T
+): Record<string, T | null> => {
+  const writes: Record<string, T | null> = {};
   if (query === "") return writes;
   for (const [key, value] of cells) {
     const at = parseKey(key);

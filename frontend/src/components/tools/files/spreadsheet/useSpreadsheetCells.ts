@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import type * as Y from "yjs";
 
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@/lib/spreadsheet/bounds";
-import { type CellValue, keyOf } from "@/lib/spreadsheet/coords";
+import { type CellValue, keyOf, parseKey } from "@/lib/spreadsheet/coords";
+import type { CellInput } from "@/lib/spreadsheet/csv";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
 import type { SheetId } from "@/lib/spreadsheet/sheets";
-import { type SheetView, writeCells } from "@/lib/spreadsheet/workbookDoc";
+import { resolveCellFormat, sanitizeCellFmt } from "@/lib/spreadsheet/styles";
+import { type SheetView, writeCells, writeFormats } from "@/lib/spreadsheet/workbookDoc";
 
 /**
  * Write access to one sheet's cells by position, plus its grid dimensions.
@@ -28,11 +30,13 @@ import { type SheetView, writeCells } from "@/lib/spreadsheet/workbookDoc";
 export interface SpreadsheetCellsStore {
   dimensions: { rows: number; cols: number };
   setCell: (row: number, col: number, value: CellValue) => void;
-  /** Write into a specific sheet — used when an edit is committed after the
-   *  user has already tabbed away to build a cross-sheet reference. */
-  setCellOn: (sheetId: SheetId, row: number, col: number, value: CellValue) => void;
   setDimensions: (next: { rows: number; cols: number }) => void;
   bulkUpdate: (mutator: (draft: Map<string, CellValue>) => void) => void;
+  /** Write what was typed or pasted, by ``"r:c"``: each value, and the number
+   *  format it was written in (a date, an amount) unless the cell already
+   *  shows that kind of value, so a date typed into a day-first column keeps
+   *  the column's order. */
+  setInputsOn: (sheetId: SheetId, inputs: Iterable<[string, CellInput]>, origin?: string) => void;
 }
 
 interface UseSpreadsheetCellsArgs {
@@ -77,17 +81,11 @@ export const useSpreadsheetCells = ({
     [sheetId]
   );
 
-  const setCellOn = useCallback(
-    (targetSheet: SheetId, row: number, col: number, value: CellValue) =>
-      writeCells(yDoc, targetSheet, [[keyOf(row, col), value]], SPREADSHEET_ORIGINS.EDIT),
-    [yDoc]
-  );
-
   const setCell = useCallback(
     (row: number, col: number, value: CellValue) => {
-      if (sheetId) setCellOn(sheetId, row, col, value);
+      if (sheetId) writeCells(yDoc, sheetId, [[keyOf(row, col), value]], SPREADSHEET_ORIGINS.EDIT);
     },
-    [sheetId, setCellOn]
+    [yDoc, sheetId]
   );
 
   const bulkUpdate = useCallback(
@@ -107,5 +105,47 @@ export const useSpreadsheetCells = ({
     [yDoc, sheetId, views]
   );
 
-  return { dimensions, setCell, setCellOn, setDimensions, bulkUpdate };
+  const setInputsOn = useCallback(
+    (
+      target: SheetId,
+      inputs: Iterable<[string, CellInput]>,
+      origin: string = SPREADSHEET_ORIGINS.EDIT
+    ) => {
+      const view = views.get(target);
+      if (!view) return;
+      const list = [...inputs];
+      yDoc.transact(() => {
+        writeCells(
+          yDoc,
+          target,
+          list.map(([key, input]) => [key, input.value]),
+          origin
+        );
+        for (const [key, { format }] of list) {
+          const [row, col] = parseKey(key) ?? [-1, -1];
+          const shown = resolveCellFormat(row, col, view.formatting);
+          // The kind of value the cell already shows keeps its own way of
+          // showing it (a day-first date stays day-first); a currency typed
+          // is that currency.
+          const same =
+            shown?.type === format?.type &&
+            (shown?.type !== "currency" ||
+              (format?.type === "currency" && shown.currency === format.currency));
+          if (!format || same) continue;
+          writeFormats(
+            yDoc,
+            target,
+            "cellStyles",
+            [key],
+            (prev) =>
+              sanitizeCellFmt({ ...(prev && typeof prev === "object" ? prev : {}), format }),
+            origin
+          );
+        }
+      }, origin);
+    },
+    [yDoc, views]
+  );
+
+  return { dimensions, setCell, setDimensions, bulkUpdate, setInputsOn };
 };

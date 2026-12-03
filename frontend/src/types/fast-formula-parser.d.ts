@@ -67,6 +67,8 @@ declare module "fast-formula-parser" {
      *  Throws a {@link FormulaError} when the value can't be coerced.
      *  ``defValue`` makes the argument optional. */
     accept(param: unknown, type?: number | null, defValue?: unknown): unknown;
+    /** Flatten nested arrays (a range's rows) into one. */
+    flattenDeep(array: unknown[]): unknown[];
   }
 
   /** Argument-type enum (NUMBER, ARRAY, BOOLEAN, …). */

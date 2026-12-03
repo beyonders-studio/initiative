@@ -134,6 +134,15 @@
     "frozen": {
       "rows": 1,
       "cols": 1
+    },
+    "merges": {
+      "3:0": {
+        "rows": 2,
+        "cols": 3
+      }
+    },
+    "cached": {
+      "1:0": 7
     }
   }
 }

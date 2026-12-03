@@ -363,3 +363,42 @@ async def test_a_version_put_back_replaces_the_suggestions_too():
 
     rendered = await editor_engine.render(_merged(state, update), suggestions=True)
     assert _without_defaults(rendered) == _without_defaults(earlier)
+
+
+def test_a_workbooks_formulas_read_as_the_grid_shows_them():
+    """By sheet: a value, an error, a reference across sheets, and the value
+    the workbook's own app computed where the grid does not know the
+    function. Only the sheet asked for is read when one is."""
+    content = {
+        "schema_version": 3,
+        "kind": "spreadsheet",
+        "sheets": [
+            {
+                "id": "s1",
+                "name": "Sums",
+                "cells": {
+                    "0:0": 2,
+                    "0:1": "=A1*3",
+                    "0:2": "=1/0",
+                    "0:3": "=Data!A1+A1",
+                    "0:4": "=XLOOKUP(1,A1:A2,B1:B2)",
+                    "0:5": "=NOSUCHTHING()",
+                    "0:6": "'=A1",
+                },
+                "cached": {"0:4": "found"},
+            },
+            {"id": "s2", "name": "Data", "cells": {"0:0": 5, "1:0": "=A1"}},
+        ],
+    }
+
+    assert editor_engine.sheet_values(content) == [
+        {
+            "0:1": {"value": 6},
+            "0:2": {"error": "#DIV/0!"},
+            "0:3": {"value": 7},
+            "0:4": {"value": "found"},
+            "0:5": {"error": "#NAME?"},
+        },
+        {"1:0": {"value": 5}},
+    ]
+    assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]

@@ -12,14 +12,18 @@ Shape
 -----
 ``{schema_version: 3, kind, sheets: [...]}``, where each sheet carries its
 ``id``, a user-facing ``name``, ``dimensions``, ``cells``, the ``columns`` /
-``rows`` / ``cellStyles`` formatting maps and a ``frozen`` pane hint. Any
-other version is refused, as is a payload with no ``sheets`` and something
-else at its top level, which would otherwise be dropped.
+``rows`` / ``cellStyles`` formatting maps, a ``frozen`` pane hint, and, when
+it has any, its ``merges`` (``{"r:c": {rows, cols}}`` from each block's
+top-left cell) and the ``cached`` values another app last computed for its
+formula cells. Any other version is refused, as is a payload with no
+``sheets`` and something else at its top level, which would otherwise be
+dropped.
 
 Sheet names are load-bearing, not decoration: a formula addresses another
 sheet by name (``=Sheet2!A1``). They are therefore sanitized (the
 characters Excel forbids are the formula grammar's delimiters), capped at
-Excel's 31 characters, and forced unique case-insensitively — mirroring
+Excel's 31 characters, and forced unique case-insensitively, compared by the
+key the browser uses (``sheetNameKey``: trimmed, then lower-cased) — mirroring
 ``frontend/src/lib/spreadsheet/sheets.ts``.
 
 Strictness asymmetry (deliberate)
@@ -74,6 +78,7 @@ MAX_DECIMALS = 10
 MAX_FROZEN = 8
 MIN_FONT_SIZE = 6
 MAX_FONT_SIZE = 96
+MAX_MERGES = 10_000
 
 _CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _INDEX_KEY_RE = re.compile(r"^\d+$")
@@ -219,9 +224,16 @@ def _normalize_sheet(
         "frozen": frozen,
     }
     # A hidden sheet is kept out of the tab strip; only the flag being set
-    # is meaningful, so a shown sheet stores nothing.
+    # is meaningful, so a shown sheet stores nothing. Merges and cached values
+    # are stored only when there are some, the same way.
     if payload.get("hidden") is True:
         out["hidden"] = True
+    merges = _normalize_merges(payload.get("merges", {}))
+    if merges:
+        out["merges"] = merges
+    cached = _normalize_cached(payload.get("cached", {}), cells_out)
+    if cached:
+        out["cached"] = cached
     return out
 
 
@@ -249,6 +261,11 @@ def _empty_snapshot() -> dict[str, Any]:
 # either edge, since it is the quoting character.
 _SHEET_NAME_FORBIDDEN = re.compile(r"[\[\]:*?/\\]")
 _SHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# What the browser's ``\s`` matches, which is not quite what Python's
+# ``str.split`` splits on.
+_JS_SPACE_RUN = re.compile(
+    "[\t\n\v\f\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+)
 
 
 def _unique_sheet_id(value: Any, index: int, used: set[str]) -> str:
@@ -274,7 +291,7 @@ def _sanitize_sheet_name(value: Any) -> str:
     if not isinstance(value, str):
         return ""
     cleaned = _SHEET_NAME_FORBIDDEN.sub("", value)
-    cleaned = " ".join(cleaned.split()).strip("'").strip()
+    cleaned = _JS_SPACE_RUN.sub(" ", cleaned).strip(" ").strip("'").strip(" ")
     # Slicing can re-expose a trailing space or quote.
     return cleaned[:MAX_SHEET_NAME].rstrip("' ")
 
@@ -282,17 +299,20 @@ def _sanitize_sheet_name(value: Any) -> str:
 def _unique_sheet_name(value: Any, index: int, used: set[str]) -> str:
     """Sanitize, then de-duplicate case-insensitively — a formula resolves
     a sheet name case-insensitively, so two sheets sharing one (in any
-    casing) would make ``=Sheet2!A1`` ambiguous."""
+    casing) would make ``=Sheet2!A1`` ambiguous. Names are compared as the
+    browser compares them, lower-cased (``sheetNameKey``): case folding
+    would also equate ``Straße`` and ``STRASSE``, which the browser keeps
+    apart. A sanitized name has nothing left to trim."""
     name = _sanitize_sheet_name(value) or f"Sheet{index + 1}"
-    if name.casefold() not in used:
-        used.add(name.casefold())
+    if name.lower() not in used:
+        used.add(name.lower())
         return name
     counter = 2
     while True:
         suffix = f" {counter}"
-        candidate = f"{name[: MAX_SHEET_NAME - len(suffix)].strip()}{suffix}"
-        if candidate.casefold() not in used:
-            used.add(candidate.casefold())
+        candidate = f"{name[: MAX_SHEET_NAME - len(suffix)].strip(' ')}{suffix}"
+        if candidate.lower() not in used:
+            used.add(candidate.lower())
             return candidate
         counter += 1
 
@@ -516,3 +536,68 @@ def _normalize_frozen(value: Any, *, rows_dim: int, cols_dim: int) -> dict[str, 
         rows = _clamp_int(value.get("rows"), 0, min(MAX_FROZEN, rows_dim)) or 0
         cols = _clamp_int(value.get("cols"), 0, min(MAX_FROZEN, cols_dim)) or 0
     return {"rows": rows, "cols": cols}
+
+
+def _normalize_merges(value: Any) -> dict[str, dict[str, int]]:
+    """Normalize the merged blocks keyed by their top-left ``"row:col"``.
+
+    A block spans ``rows`` x ``cols`` cells, at least two of them, inside
+    the grid's bounds. Blocks are taken in (row, col) order of their corners,
+    and one that overlaps a block already taken is dropped, as is everything
+    past :data:`MAX_MERGES`.
+    """
+    if not isinstance(value, dict):
+        raise FileContentError(FileMessages.SPREADSHEET_INVALID_PAYLOAD)
+    blocks: list[tuple[int, int, int, int]] = []
+    for key, entry in value.items():
+        match = _CELL_KEY_RE.match(key) if isinstance(key, str) else None
+        if match is None or not isinstance(entry, dict):
+            continue
+        row, col = int(match.group(1)), int(match.group(2))
+        height, width = entry.get("rows"), entry.get("cols")
+        if (
+            not isinstance(height, int)
+            or not isinstance(width, int)
+            or isinstance(height, bool)
+            or isinstance(width, bool)
+            or height < 1
+            or width < 1
+            or height * width < 2
+            or row + height > MAX_ROWS
+            or col + width > MAX_COLS
+        ):
+            continue
+        blocks.append((row, col, height, width))
+    blocks.sort()
+    # The last row each column is covered to by a block already taken. Every
+    # block taken starts at or above the one being placed, so the two overlap
+    # exactly when a column they share is covered down to its first row.
+    covered = [-1] * MAX_COLS
+    out: dict[str, dict[str, int]] = {}
+    for row, col, height, width in blocks:
+        if len(out) >= MAX_MERGES:
+            break
+        if max(covered[col : col + width]) >= row:
+            continue
+        covered[col : col + width] = [
+            max(bottom, row + height - 1) for bottom in covered[col : col + width]
+        ]
+        out[f"{row}:{col}"] = {"rows": height, "cols": width}
+    return out
+
+
+def _normalize_cached(value: Any, cells: dict[str, Any]) -> dict[str, Any]:
+    """Normalize the values another app last computed, keyed ``"row:col"``:
+    a scalar, kept only where ``cells`` holds a formula at that key."""
+    if not isinstance(value, dict):
+        raise FileContentError(FileMessages.SPREADSHEET_INVALID_PAYLOAD)
+    out: dict[str, Any] = {}
+    for key, entry in value.items():
+        match = _CELL_KEY_RE.match(key) if isinstance(key, str) else None
+        if match is None or entry is None or not isinstance(entry, _SCALAR_TYPES):
+            continue
+        canonical = f"{int(match.group(1))}:{int(match.group(2))}"
+        formula = cells.get(canonical)
+        if isinstance(formula, str) and formula.startswith("="):
+            out[canonical] = entry
+    return out

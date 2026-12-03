@@ -101,6 +101,44 @@ describe("readRange", () => {
     });
   });
 
+  it("reads a date's number as the date it shows, and marked text without its mark", () => {
+    const dated = {
+      sheets: [
+        {
+          id: "s1",
+          name: "S",
+          cells: {
+            "0:0": "Day",
+            "0:1": "At",
+            "0:2": "Code",
+            "1:0": 46143,
+            "1:1": 46143.75,
+            "1:2": "'007",
+            "2:0": "=A2+1",
+            "2:1": 46144,
+          },
+          columns: { 0: { format: { type: "date", pattern: "us" } } },
+          cellStyles: {
+            "1:1": { format: { type: "date", pattern: "eu" } },
+            "2:1": { format: { type: "date", pattern: "iso" } },
+          },
+        },
+      ],
+    };
+    expect(readRange(dated, "A1:C3")).toEqual({
+      columns: [
+        { name: "Day", type: "date" },
+        { name: "At", type: "datetime" },
+        { name: "Code", type: "text" },
+      ],
+      rows: [
+        ["2026-05-01", "2026-05-01 18:00", "007"],
+        ["2026-05-02", "2026-05-02", null],
+      ],
+      sheets: ["S"],
+    });
+  });
+
   it("says what a range got wrong", () => {
     expect(readRange(workbook, "Q4!A1")).toEqual({
       refused: "unknown_sheet",

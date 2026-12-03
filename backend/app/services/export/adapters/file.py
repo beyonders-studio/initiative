@@ -103,11 +103,9 @@ class FileAdapter(ToolExportAdapter):
 def _file_count(file: File) -> int:
     file_type = file_type_of(file)
     if file_type == FileType.sheet.value:
-        from app.services.export.spreadsheet import sheets_of
+        from app.services.export.spreadsheet import cell_count
 
-        return sum(
-            len(sheet.get("cells") or {}) for sheet in sheets_of(file.content or {})
-        )
+        return cell_count(file.content or {})
     if is_stored(file_type):
         return int(file.current_version.file_size or 0) // _FILE_SIZE_ROW_BYTES
     return 1
