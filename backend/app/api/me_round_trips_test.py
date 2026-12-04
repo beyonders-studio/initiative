@@ -9,6 +9,7 @@ first read. These hold the counts that matter, each where it was measured:
   rows no plug-in has a value on;
 - the calendar enters each community once, for its events and its tasks
   together, and reads the communities and the accounts once;
+- a list of a tool's rows counts each community where it orders it;
 - the task list enters each community at most twice — once to order, once to
   load the page — and reads the accounts once for both;
 
@@ -222,6 +223,19 @@ async def test_the_calendar_reads_the_tasks_the_task_list_reads(
         on_calendar = calendar.json()["tasks"]
         assert len(on_calendar) == min(fetch_all, 4 * COMMUNITIES)
         assert on_calendar == listed.json()["items"]
+
+
+async def test_a_tool_list_counts_where_it_orders(
+    client: AsyncClient, session: AsyncSession
+):
+    """Each community's count comes back beside the keys it orders, not from a
+    statement of its own."""
+    user = await _member_of_three(session)
+    sent = await _sent(client, "/api/v1/me/projects", get_auth_headers(user))
+    assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
+    assert not any(s.startswith("SELECT count(projects.id)") for s in sent)
+    # 66 with a count statement in each community (2026-12-04).
+    assert len(sent) <= 63, "\n".join(sent)
 
 
 @pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])

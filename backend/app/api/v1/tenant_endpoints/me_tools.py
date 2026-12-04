@@ -282,8 +282,8 @@ async def list_across_guilds(
     Two passes, since per-schema ids collide and no statement spans guilds:
 
     1. **Order.** Each guild answers with the sort key and id of its first
-       ``page * page_size`` rows, ordered and limited in SQL, and its count;
-       the page is cut from their merge.
+       ``page * page_size`` rows, ordered and limited in SQL, and its count in
+       the same statement; the page is cut from their merge.
     2. **Load.** Only the rows on that page are loaded and serialized, from
        the guilds that contribute to it. By id alone, so a concurrent edit
        cannot take a row the first pass counted off the page.
@@ -304,25 +304,34 @@ async def list_across_guilds(
     # The accounts are read once, for both passes.
     visits = await plan_visits(session, {current_user.id: target_guilds})
 
-    async def _keys(
-        guild_session: AsyncSession, _guild_id: int, limit: int
-    ) -> tuple[list, int]:
-        conditions = await _conditions(
+    def _ordered(statement, limit: int):
+        """``statement`` in the list's order, cut to ``limit``, with how many
+        rows the guild has in all beside each one: counted over the whole
+        filtered set, before the cut, so one statement answers both."""
+        return (
+            statement.add_columns(func.count().over())
+            .order_by(key.desc() if descending else key.asc(), model.id.desc())
+            .limit(limit)
+        )
+
+    async def _conditions_for(guild_session: AsyncSession) -> list:
+        return await _conditions(
             _live_view(guild_session, current_user, tool, search=search),
             tool,
             created_by_me=created_by_me,
             user_id=current_user.id,
         )
-        rows = await guild_session.exec(
-            select(key, model.id)
-            .where(*conditions)
-            .order_by(key.desc() if descending else key.asc(), model.id.desc())
-            .limit(limit)
-        )
-        count = await guild_session.exec(
-            select(func.count(model.id)).where(*conditions)
-        )
-        return list(rows.all()), count.one()
+
+    async def _keys(
+        guild_session: AsyncSession, _guild_id: int, limit: int
+    ) -> tuple[list, int]:
+        conditions = await _conditions_for(guild_session)
+        rows = (
+            await guild_session.exec(
+                _ordered(select(key, model.id).where(*conditions), limit)
+            )
+        ).all()
+        return [(row[0], row[1]) for row in rows], rows[0][2] if rows else 0
 
     window, total_count = await page_across_guilds(
         session,
