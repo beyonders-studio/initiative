@@ -47,8 +47,10 @@ pytestmark = pytest.mark.budget
 #: it the test tool plug-in's two tables; 5.83 MB on 2026-11-29, with 16 KB for
 #: ``revisions``, the least a table's policies take, and 8 KB more for a body's
 #: save writing its history there on the system engine. 6.39 MB on 2026-12-01,
-#: with the forms tool: 432 KB of it its three tables.
-POLICY_MEMORY_PER_COMMUNITY = 6_544 * 1024
+#: with the forms tool: 432 KB of it its three tables. 6.50 MB on 2026-12-04:
+#: 64 KB for ``initiative_pins``, and 48 KB for a content grant reading the
+#: trash.
+POLICY_MEMORY_PER_COMMUNITY = 6_656 * 1024
 
 #: The same for one table. 272 KB (``metadata_values``, ``task_assignees``) on
 #: 2026-12-01.
@@ -171,8 +173,9 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
 
 #: Plan nodes a metadata value's change capture plans for every value an
 #: update writes: its trigger's lookups, which ``EXECUTE`` plans again each
-#: time. 330 on 2026-11-30.
-CAPTURE_NODES_PER_VALUE = 335
+#: time. 330 on 2026-11-30; 366 on 2026-12-04, when the trash's read policy
+#: let a content grant in, two more sub-selects in each table's read.
+CAPTURE_NODES_PER_VALUE = 370
 
 #: The arguments of ``capture_change`` that are expressions over the row, as
 #: ``event_capture.CAPTURE_FUNCTION_SQL`` lists them.
