@@ -83,7 +83,7 @@ jobs:
         run: |
           expires=""
           for _ in $(seq 12); do
-            expires=$(curl -fsS "$URL" | jq -r .signed.expires) || expires=""
+            expires=$(curl -fsS --connect-timeout 10 --max-time 30 "$URL" | jq -r .signed.expires) || expires=""
             if [ -n "$expires" ]; then
               left=$(( $(date -ud "$expires" +%s) - $(date -u +%s) ))
               echo "public timestamp expires $expires ($((left / 3600))h from now)"
