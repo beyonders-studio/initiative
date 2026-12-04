@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 import { setBrand } from "@/ui/host";
+import { BUILT_IN_THEMES, FileThemeProvider } from "@/ui/theme";
 
 const STATE = {
   root: {
@@ -61,5 +62,20 @@ describe("the font menu", () => {
       expect(JSON.stringify(saved.at(-1))).toContain("font-family: var(--brand-heading)")
     );
     expect(font).toHaveTextContent("Playfair Display");
+  });
+
+  it("offers a document's theme fonts and names the one text falls back to", async () => {
+    const [classic] = BUILT_IN_THEMES;
+    renderPage(() => (
+      <FileThemeProvider theme={classic} brandName="Brand">
+        <Editor editorSerializedState={STATE} />
+      </FileThemeProvider>
+    ));
+
+    const font = await screen.findByRole("combobox", { name: "Font" });
+    expect(font).toHaveTextContent("Default (Times New Roman)");
+    await userEvent.setup().click(font);
+    expect(screen.getByRole("option", { name: "Heading (Georgia)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Body (Times New Roman)" })).toBeInTheDocument();
   });
 });

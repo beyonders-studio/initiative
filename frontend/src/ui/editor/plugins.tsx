@@ -63,34 +63,15 @@ import { BlockInsertPlugin } from "@/ui/editor/plugins/toolbar/block-insert-plug
 import { ClearFormattingToolbarPlugin } from "@/ui/editor/plugins/toolbar/clear-formatting-toolbar-plugin";
 import { CodeLanguageToolbarPlugin } from "@/ui/editor/plugins/toolbar/code-language-toolbar-plugin";
 import { ElementFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
-import { FontBackgroundToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-background-toolbar-plugin";
 import { FontColorToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-color-toolbar-plugin";
 import { FontFamilyToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-family-toolbar-plugin";
 import { FontFormatToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-format-toolbar-plugin";
 import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-toolbar-plugin";
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
 import { LinkToolbarPlugin } from "@/ui/editor/plugins/toolbar/link-toolbar-plugin";
+import { ListToolbarPlugin } from "@/ui/editor/plugins/toolbar/list-toolbar-plugin";
 import { SubSuperToolbarPlugin } from "@/ui/editor/plugins/toolbar/subsuper-toolbar-plugin";
-import {
-  BLOCK_FORMAT_ORDER,
-  type BlockFormatType,
-  type InsertAction,
-} from "@/ui/editor/plugins/toolbar/toolbar-actions";
-import {
-  BlockFormatMenuItems,
-  BlockInsertMenuItems,
-  ClearFormattingMenuItem,
-  CodeLanguageMenuItems,
-  ElementFormatMenuItems,
-  FontBackgroundMenuItems,
-  FontColorMenuItems,
-  FontFamilyMenuItems,
-  FontFormatMenuItems,
-  FontSizeMenuItems,
-  HistoryMenuItems,
-  LinkMenuItem,
-  SubSuperMenuItems,
-} from "@/ui/editor/plugins/toolbar/toolbar-menu-items";
+import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
 import {
   type SuggestionMode,
@@ -99,7 +80,6 @@ import {
 import {
   type EditorSuggestions,
   IfSuggestions,
-  ShowSuggestionsMenuItem,
   ShowSuggestionsToggle,
   SuggestionModeMenu,
   SuggestionsPlugin,
@@ -108,19 +88,16 @@ import type { EditorVariant } from "@/ui/editor/variant";
 import { cn } from "@/ui/lib/utils";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 
-/** The block types a document offers — everything but the deeper headings. */
-const DOCUMENT_BLOCK_TYPES: readonly BlockFormatType[] = BLOCK_FORMAT_ORDER;
-
 /**
- * The row of controls over a document.
+ * The row of controls over a document, laid out as a word processor's.
  *
  * One row, written once. What it can hold is a question about the editor's own
  * width — a document open beside the sidebar is narrower than the window says —
- * so the controls that no longer fit shed into a named menu at its end instead
- * of the row being swapped wholesale at a viewport breakpoint.
+ * so the controls that no longer fit move into a panel at its end instead of
+ * the row being swapped wholesale at a viewport breakpoint.
  *
  * Order is load-bearing, because the row sheds from the right: undo and the
- * block type are the last to go.
+ * text style are the last to go.
  */
 function DocumentToolbar({
   blockType,
@@ -130,19 +107,22 @@ function DocumentToolbar({
   suggestions,
   readOnly,
   mode,
+  surface,
 }: {
   blockType: string;
   variant: EditorVariant;
   insertActions: readonly InsertAction[];
   setIsLinkEditMode: (value: boolean) => void;
-  /** Whether the page lets this document be suggested in: the toolbar then
-   *  leads with the switch between Editing, Suggesting and Viewing, which a
-   *  reader, who only views, goes without. */
-  suggestions: boolean;
+  /** Who suggests here, where the page lets this document be suggested in:
+   *  the toolbar then leads with the switch between Editing, Suggesting and
+   *  Viewing, which a reader, who only views, goes without. */
+  suggestions: EditorSuggestions | null;
   readOnly: boolean;
   /** While suggesting, only what a suggestion can carry is offered, and
    *  while viewing only whether to show the suggestions. */
   mode: SuggestionMode;
+  /** The text, which Alt+F10 leaves for the toolbar and Escape returns to. */
+  surface: HTMLElement | null;
 }) {
   const { t } = useTranslation("editor");
   // The typesetting half of the toolbar. A document is a place to typeset; a
@@ -152,113 +132,61 @@ function DocumentToolbar({
   const insert = { rich, hostActions: insertActions };
 
   const items: OverflowToolbarItem[] = [
-    { id: "history", node: <HistoryToolbarPlugin />, menu: <HistoryMenuItems /> },
-    {
-      id: "blockFormat",
-      startsGroup: true,
-      node: <BlockFormatDropDown types={DOCUMENT_BLOCK_TYPES} />,
-      menu: <BlockFormatMenuItems types={DOCUMENT_BLOCK_TYPES} />,
-    },
+    { id: "history", node: <HistoryToolbarPlugin /> },
+    { id: "blockFormat", startsGroup: true, node: <BlockFormatDropDown /> },
   ];
 
   if (mode === "viewing") {
     items.length = 0;
-    if (suggestions) {
-      items.push({
-        id: "showSuggestions",
-        node: <ShowSuggestionsToggle />,
-        menu: <ShowSuggestionsMenuItem />,
-      });
-    }
+    if (suggestions) items.push({ id: "showSuggestions", node: <ShowSuggestionsToggle /> });
   } else if (mode === "suggesting") {
-    items.splice(1, 1, {
-      id: "fontFormat",
-      startsGroup: true,
-      node: <FontFormatToolbarPlugin />,
-      menu: <FontFormatMenuItems />,
-    });
+    items.splice(1, 1, { id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> });
   } else if (blockType === "code") {
     // Inside a code block there is nothing to typeset — only which language it
     // is written in.
-    items.push({
-      id: "codeLanguage",
-      startsGroup: true,
-      node: <CodeLanguageToolbarPlugin />,
-      menu: <CodeLanguageMenuItems />,
-    });
+    items.push({ id: "codeLanguage", startsGroup: true, node: <CodeLanguageToolbarPlugin /> });
   } else {
     if (rich) {
       items.push(
-        {
-          id: "font",
-          startsGroup: true,
-          node: <FontFamilyToolbarPlugin />,
-          menu: <FontFamilyMenuItems />,
-        },
-        { id: "fontSize", node: <FontSizeToolbarPlugin />, menu: <FontSizeMenuItems /> }
+        { id: "font", startsGroup: true, node: <FontFamilyToolbarPlugin /> },
+        { id: "fontSize", node: <FontSizeToolbarPlugin /> }
       );
     }
 
-    items.push({
-      id: "fontFormat",
-      startsGroup: true,
-      node: <FontFormatToolbarPlugin />,
-      menu: <FontFormatMenuItems />,
-    });
+    items.push({ id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> });
     if (rich) {
-      items.push({
-        id: "subSuper",
-        node: <SubSuperToolbarPlugin />,
-        menu: <SubSuperMenuItems />,
-      });
+      items.push(
+        { id: "subSuper", node: <SubSuperToolbarPlugin /> },
+        { id: "fontColor", node: <FontColorToolbarPlugin /> },
+        { id: "highlight", node: <FontColorToolbarPlugin highlight /> }
+      );
     }
     items.push({
       id: "link",
-      startsGroup: !rich,
+      startsGroup: true,
       node: <LinkToolbarPlugin setIsLinkEditMode={setIsLinkEditMode} />,
-      menu: <LinkMenuItem setIsLinkEditMode={setIsLinkEditMode} />,
     });
 
-    // Clearing formatting, the colours and aligning are one-in-a-hundred on a
-    // notice, so there they live in the menu however wide the composer gets
-    // rather than costing a button above every one. On a document they take
-    // their turn in the row like everything else.
-    items.push({
-      id: "clearFormatting",
-      startsGroup: true,
-      menuOnly: !rich,
-      node: <ClearFormattingToolbarPlugin />,
-      menu: <ClearFormattingMenuItem />,
-    });
-    if (rich) {
-      items.push(
-        {
-          id: "fontColor",
-          startsGroup: true,
-          node: <FontColorToolbarPlugin />,
-          menu: <FontColorMenuItems />,
-        },
-        {
-          id: "fontBackground",
-          node: <FontBackgroundToolbarPlugin />,
-          menu: <FontBackgroundMenuItems />,
-        }
-      );
-    }
-    items.push({
-      id: "elementFormat",
-      startsGroup: true,
-      menuOnly: !rich,
-      node: <ElementFormatToolbarPlugin />,
-      menu: <ElementFormatMenuItems />,
-    });
-
-    items.push({
-      id: "blockInsert",
-      startsGroup: true,
-      node: <BlockInsertPlugin {...insert} />,
-      menu: <BlockInsertMenuItems {...insert} />,
-    });
+    // Aligning and clearing formatting are one-in-a-hundred on a notice, so
+    // there they live in the panel however wide the composer gets rather than
+    // costing a button above every one. On a document they take their turn in
+    // the row like everything else.
+    items.push(
+      {
+        id: "elementFormat",
+        startsGroup: true,
+        panelOnly: !rich,
+        node: <ElementFormatToolbarPlugin />,
+      },
+      { id: "lists", node: <ListToolbarPlugin /> },
+      {
+        id: "clearFormatting",
+        startsGroup: true,
+        panelOnly: !rich,
+        node: <ClearFormattingToolbarPlugin />,
+      },
+      { id: "blockInsert", startsGroup: true, node: <BlockInsertPlugin {...insert} /> }
+    );
   }
 
   // The spreadsheet toolbar's tint (`muted` at 20%), mixed onto the page rather
@@ -270,11 +198,15 @@ function DocumentToolbar({
     <OverflowToolbar
       data-editor-toolbar
       items={items}
-      leading={suggestions && !readOnly ? <SuggestionModeMenu /> : undefined}
+      leading={
+        suggestions && !readOnly ? (
+          <SuggestionModeMenu onChange={suggestions.onModeChange} />
+        ) : undefined
+      }
       label={t("format")}
       moreLabel={t("moreFormatting")}
-      className="vertical-align-middle sticky top-0 z-10 gap-2 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1"
-      rowClassName="gap-2"
+      surface={surface}
+      className="vertical-align-middle sticky top-0 z-10 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1"
     />
   );
 }
@@ -347,6 +279,8 @@ export function Plugins({
   const insertImage = useExtensionDependency(ImagesExtension).config.insert;
   const [isLinkEditMode, setIsLinkEditMode] = useState<boolean>(false);
   const [row, setRow] = useState<HTMLDivElement | null>(null);
+  const [editorRoot, setEditorRoot] = useState<HTMLElement | null>(null);
+  useEffect(() => editor.registerRootListener((root) => setEditorRoot(root)), [editor]);
 
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
@@ -399,9 +333,10 @@ export function Plugins({
           variant={variant}
           insertActions={insertActions}
           setIsLinkEditMode={setIsLinkEditMode}
-          suggestions={suggestions !== null}
+          suggestions={suggestions}
           readOnly={readOnly}
           mode={mode}
+          surface={editorRoot}
         />
       )}
     </ToolbarPlugin>

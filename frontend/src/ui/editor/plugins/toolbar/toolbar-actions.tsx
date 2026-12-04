@@ -23,6 +23,7 @@ import { $isTableSelection } from "@lexical/table";
 import {
   $findMatchingParent,
   $getNearestBlockElementAncestorOrThrow,
+  IS_APPLE,
   mergeRegister,
 } from "@lexical/utils";
 import {
@@ -34,6 +35,7 @@ import {
   CAN_REDO_COMMAND,
   CAN_UNDO_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
+  type ElementNode,
   FORMAT_ELEMENT_COMMAND,
   FORMAT_TEXT_COMMAND,
   INDENT_CONTENT_COMMAND,
@@ -72,6 +74,11 @@ import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
+import {
+  $createSubtitleNode,
+  $createTitleNode,
+  $isTitleOrSubtitleNode,
+} from "@/ui/editor/nodes/title-node";
 import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { EmbedConfigs } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
 import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
@@ -81,13 +88,11 @@ import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-forma
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
+import { isThemeColor, themeVariable } from "@/ui/lib/theme-colors";
 
 /**
- * One thing the toolbar can do, as data rather than as a rendered control.
- *
- * It has to be data because the same action is placed two ways: as a button or
- * a dropdown entry in the row while it fits, and as a labelled menu entry once
- * the row has shed it. Everything here is consumed by both.
+ * One thing the toolbar can do, as data rather than as a rendered control, so
+ * a group of buttons and a menu's entries are drawn from the same list.
  */
 export interface EditorAction {
   id: string;
@@ -96,7 +101,17 @@ export interface EditorAction {
   run: () => void;
   /** Whether the selection already carries this, where that is meaningful. */
   active?: boolean;
+  /** Its name with its keyboard shortcut, for the button's tooltip. */
+  title?: string;
 }
+
+/** A picker in the row drawn flat, like the buttons beside it. */
+export const TOOLBAR_SELECT =
+  "h-8 w-auto gap-1 border-transparent px-2 shadow-none hover:bg-accent";
+
+/** A shortcut on the modifier this platform uses, as its tooltip spells it. */
+export const withShortcut = (label: string, key: string) =>
+  `${label} (${IS_APPLE ? "⌘" : "Ctrl+"}${key})`;
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
@@ -104,20 +119,26 @@ export interface InsertAction extends Omit<EditorAction, "run" | "active"> {
   run: (editor: LexicalEditor, showModal: ShowModal) => void;
 }
 
-/** The block types a body can be set to, in the order the picker offers them. */
+/** The text styles a block can be set to, in the order the picker offers them:
+ *  Google Docs' paragraph styles, then the quote and the code block. */
 export const BLOCK_FORMAT_ORDER = [
   "paragraph",
+  "title",
+  "subtitle",
   "h1",
   "h2",
   "h3",
-  "number",
-  "bullet",
-  "check",
-  "code",
+  "h4",
+  "h5",
+  "h6",
   "quote",
+  "code",
 ] as const;
 
-export type BlockFormatType = (typeof BLOCK_FORMAT_ORDER)[number];
+/** The lists, which have buttons of their own beside the paragraph's alignment. */
+export const LIST_TYPES = ["bullet", "number", "check"] as const;
+
+export type BlockFormatType = (typeof BLOCK_FORMAT_ORDER)[number] | (typeof LIST_TYPES)[number];
 
 export const useBlockFormatActions = (types: readonly BlockFormatType[]): EditorAction[] => {
   const names = useBlockTypeToBlockName();
@@ -134,23 +155,32 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
 
   const apply = (type: BlockFormatType) => {
     if (type === blockType) {
-      // Picking the type a block already is turns it off, so a list or a quote
-      // has a way back to plain text without a second control.
+      // Pressing the list a block already is turns it off, as a word
+      // processor's list buttons do. The text style picker never asks for the
+      // style a block has: there, picking it keeps it, and Normal text undoes it.
       if (type !== "paragraph") toParagraph();
       return;
     }
     setBlockType(type);
+    const toBlock = (create: () => ElementNode) =>
+      activeEditor.update(() => $setBlocksType($getSelection(), create));
     switch (type) {
       case "paragraph":
         toParagraph();
         return;
+      case "title":
+        toBlock($createTitleNode);
+        return;
+      case "subtitle":
+        toBlock($createSubtitleNode);
+        return;
       case "h1":
       case "h2":
       case "h3":
-        activeEditor.update(() => {
-          const selection = $getSelection();
-          $setBlocksType(selection, () => $createHeadingNode(type));
-        });
+      case "h4":
+      case "h5":
+      case "h6":
+        toBlock(() => $createHeadingNode(type));
         return;
       case "number":
         activeEditor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
@@ -162,10 +192,7 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
         activeEditor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined);
         return;
       case "quote":
-        activeEditor.update(() => {
-          const selection = $getSelection();
-          $setBlocksType(selection, () => $createQuoteNode());
-        });
+        toBlock(() => $createQuoteNode());
         return;
       case "code":
         activeEditor.update(() => {
@@ -194,10 +221,10 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
 };
 
 const TEXT_FORMATS = [
-  { id: "bold", labelKey: "bold", Icon: BoldIcon },
-  { id: "italic", labelKey: "italic", Icon: ItalicIcon },
-  { id: "underline", labelKey: "underline", Icon: UnderlineIcon },
-  { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon },
+  { id: "bold", labelKey: "bold", Icon: BoldIcon, key: "B" },
+  { id: "italic", labelKey: "italic", Icon: ItalicIcon, key: "I" },
+  { id: "underline", labelKey: "underline", Icon: UnderlineIcon, key: "U" },
+  { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon, key: null },
 ] as const;
 
 /** The ids, for reading them off a selection. */
@@ -208,9 +235,10 @@ export const useTextFormatActions = (activeFormats: string[]): EditorAction[] =>
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
 
-  return TEXT_FORMATS.map(({ id, labelKey, Icon }) => ({
+  return TEXT_FORMATS.map(({ id, labelKey, Icon, key }) => ({
     id,
     label: t(labelKey),
+    title: key ? withShortcut(t(labelKey), key) : t(labelKey),
     icon: <Icon className="size-4" />,
     active: activeFormats.includes(id),
     run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, id as TextFormatType),
@@ -274,7 +302,7 @@ export const useClearFormatting = () => {
             textNode.setFormat(0);
             $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
           }
-        } else if ($isHeadingNode(node) || $isQuoteNode(node)) {
+        } else if ($isHeadingNode(node) || $isTitleOrSubtitleNode(node) || $isQuoteNode(node)) {
           node.replace($createParagraphNode(), true);
         } else if ($isDecoratorBlockNode(node)) {
           node.setFormat("");
@@ -421,19 +449,26 @@ export const useBlockInsertActions = ({
 };
 
 /** What a kept color writes into a text's style: a preset as its variable,
- *  so it follows the reader's theme, and its pale version for a highlight;
- *  a hex as it is. */
+ *  so it follows the reader's theme, and its pale version for a highlight; a
+ *  file theme's color as its variable, so it follows the file's theme; a hex
+ *  as it is. */
 export const colorStyle = (value: string, highlight = false): string =>
-  isPresetColor(value) ? `var(--preset-${value}${highlight ? "-soft" : ""})` : value;
+  isPresetColor(value)
+    ? `var(--preset-${value}${highlight ? "-soft" : ""})`
+    : (themeVariable(value) ?? value);
 
 /** The kept color a text's style reads back as: a preset's variable, or its
- *  pale version, as the preset's name; anything else as it is. */
+ *  pale version, as the preset's name; a theme color's variable as the theme
+ *  color; anything else as it is. */
 export const colorOfStyle = (style: string): string => {
   const prefix = "var(--preset-";
   const inner =
     style.startsWith(prefix) && style.endsWith(")") ? style.slice(prefix.length, -1) : "";
   const name = inner.endsWith("-soft") ? inner.slice(0, -"-soft".length) : inner;
-  return isPresetColor(name) ? name : style;
+  if (isPresetColor(name)) return name;
+  const theme = style.startsWith("var(--theme-") && style.endsWith(")");
+  const color = theme ? `theme:${style.slice("var(--theme-".length, -1)}` : "";
+  return isThemeColor(color) ? color : style;
 };
 
 /** Paint a style property across the selection, or clear it on an empty value. */
@@ -450,9 +485,6 @@ export const useApplyStyle = () => {
     [activeEditor]
   );
 };
-
-/** The sizes the menu offers, where the row offers a stepper instead. */
-export const FONT_SIZE_PRESETS = [12, 14, 16, 18, 20, 24, 32, 48] as const;
 
 /** The languages a code block can be written in, and how to set one. */
 export const useCodeLanguageActions = (): EditorAction[] => {

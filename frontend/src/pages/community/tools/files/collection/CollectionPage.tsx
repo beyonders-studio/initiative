@@ -17,6 +17,7 @@ import {
   ContentKind,
   FileKind,
   type FileSummary,
+  ItemMode,
   type ListLayoutDefinitionInput,
   type PropertyValueInput,
   SearchEntityType,
@@ -63,7 +64,7 @@ import { type GridToggleOptions, useGridSelection } from "@/hooks/useGridSelecti
 import { useCounterSteps } from "@/hooks/useLayoutEnv";
 import { type ListViewSpec, NO_PART_VIEW, useListView, viewKey } from "@/hooks/useListView";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { propertySaves, useProperties } from "@/hooks/useProperties";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useKnownTagIds } from "@/hooks/useTags";
@@ -79,6 +80,7 @@ import { TABLE_SORT_FIELDS, ToolIndexTable } from "@/pages/community/tools/ToolI
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { DropdownMenuItem } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DropOverlay } from "@/ui/file-drop";
 import { Label } from "@/ui/label";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
@@ -430,9 +432,22 @@ export function CollectionPage() {
       putIn(going);
     }
   };
-  const fileContext = useMemo(() => (collection ? { collection } : null), [collection]);
+  // The file whose values are open, beside the wall or under its picture, in
+  // the mode the reader has it in.
+  const fileMode = useItemMode(
+    ContentKind.file,
+    (hasMetadata && (besideId ?? openId)) || 0,
+    canEdit
+  );
+  const fileContext = collection
+    ? {
+        collection,
+        viewing: fileMode.mode === ItemMode.viewing,
+        actions: canEdit ? <ModeSwitch mode={fileMode.mode} onChange={fileMode.set} /> : null,
+      }
+    : null;
   const drawFile = (file: FileRow) =>
-    fileContext ? (
+    fileContext && fileMode.ready ? (
       <div className="@container">
         <DetailLayoutView
           detail={FILE_DETAIL}

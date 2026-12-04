@@ -222,6 +222,18 @@ Python uses 4-space indentation, full type hints, `snake_case` modules/functions
 
 **Extend before adding.** Before adding a strategy, enum value, column or service, find the mechanism that already does most of it and extend that: a task that repeats "after completion" is the existing `rolling` strategy, not a new one. A request or issue that names a shape (a stored timezone, a new mode) describes the need, not the design; when the existing mechanism covers it differently, say so instead of building the shape as written. A new kind of thing needs a maintainer's agreement on an issue first.
 
+### Logging
+
+A line's level says what it asks of whoever reads the log, and an alert reads nothing else:
+
+- **CRITICAL**: the service can't do its job and won't recover by itself (the database unreachable, boot refused, a required secret missing).
+- **ERROR**: something failed that someone has to look at (an unhandled exception, a job that failed, work or data lost or not saved).
+- **WARNING**: something went wrong and was handled: retried, fell back, or refused on purpose (a plug-in or outside service not answering, a refusal at a signed boundary, a rate limit, a setting ignored).
+- **INFO**: an expected change of state worth a line (started, a job ran, something swept).
+- **DEBUG**: detail for tracing.
+
+A `logger.exception` lowered to WARNING keeps its traceback with `exc_info=True` (`logger.exception` itself writes ERROR). A refusal needs no line of its own: the request's line carries its message code as `code`. A `CodedError` answered with a 5xx is written at WARNING with its `detail`, so say there what failed. Name things by id in a message, never by what somebody typed, and change a message's level without rewording it: log pipelines match on the text.
+
 ### Security-sensitive comments
 
 **Do not write code comments that reference direct security issues** — specific vulnerabilities, exploit or bypass mechanisms, "without this an attacker could…" narratives, or step-by-step descriptions of how a control could be defeated. This source is public, so such comments are an attack-targeting surface: they hand an attacker a roadmap. Keep comments to **simple functional explanations** of what the code does and why, not how a protection works internally or how it could fail. Put exploit-level detail in the private issue tracker or a security doc, not inline.

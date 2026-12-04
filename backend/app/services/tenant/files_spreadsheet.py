@@ -14,8 +14,9 @@ Shape
 ``id``, a user-facing ``name``, ``dimensions``, ``cells``, the ``columns`` /
 ``rows`` / ``cellStyles`` formatting maps, a ``frozen`` pane hint, and, when
 it has any, its ``merges`` (``{"r:c": {rows, cols}}`` from each block's
-top-left cell) and the ``cached`` values another app last computed for its
-formula cells. Any other version is refused, as is a payload with no
+top-left cell), its ``widgets`` (``{id: {cell: "r:c", rows, cols, widget}}``,
+a dashboard widget over the cells from ``cell``) and the ``cached`` values
+another app last computed for its formula cells. Any other version is refused, as is a payload with no
 ``sheets`` and something else at its top level, which would otherwise be
 dropped.
 
@@ -45,9 +46,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.core.cell_styles import CELL_STYLE_NAMES
 from app.core.messages import FileMessages
 from app.schemas.color import stored_color
 from app.schemas.tenant.brand import is_font_name
+from app.services.tenant.dashboard_definition import (
+    MAX_WIDGETS,
+    DashboardDefinitionError,
+    normalize_placed_widget,
+)
 from app.services.tenant.files import FileContentError
 
 SCHEMA_VERSION = 3
@@ -129,8 +136,11 @@ def normalize_spreadsheet_content(payload: Any) -> dict[str, Any]:
     sheets_out: list[dict[str, Any]] = []
     used_ids: set[str] = set()
     used_names: set[str] = set()
+    widget_ids: set[str] = set()
     for index, entry in enumerate(entries):
-        sheets_out.append(_normalize_sheet(entry, index, used_ids, used_names))
+        sheets_out.append(
+            _normalize_sheet(entry, index, used_ids, used_names, widget_ids)
+        )
 
     # A workbook with every sheet hidden has nothing to render and cannot be
     # written as xlsx, so the first one is shown regardless of what the
@@ -150,6 +160,7 @@ def _normalize_sheet(
     index: int,
     used_ids: set[str],
     used_names: set[str],
+    widget_ids: set[str],
 ) -> dict[str, Any]:
     """Normalize one ``sheets[i]`` entry."""
     if payload is None:
@@ -231,6 +242,9 @@ def _normalize_sheet(
     merges = _normalize_merges(payload.get("merges", {}))
     if merges:
         out["merges"] = merges
+    widgets = _normalize_widgets(payload.get("widgets", {}), widget_ids)
+    if widgets:
+        out["widgets"] = widgets
     cached = _normalize_cached(payload.get("cached", {}), cells_out)
     if cached:
         out["cached"] = cached
@@ -347,6 +361,9 @@ def _normalize_style(value: Any) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         return None
     out: dict[str, Any] = {}
+    style = value.get("style")
+    if isinstance(style, str) and style in CELL_STYLE_NAMES:
+        out["style"] = style
     for key in ("bold", "italic", "underline", "strike"):
         flag = value.get(key)
         if isinstance(flag, bool):
@@ -398,7 +415,7 @@ def _style_color(value: Any, *, alpha: bool = False) -> str | None:
     if not isinstance(value, str):
         return None
     try:
-        return stored_color(value, alpha=alpha)
+        return stored_color(value, alpha=alpha, theme=True)
     except ValueError:
         return None
 
@@ -583,6 +600,62 @@ def _normalize_merges(value: Any) -> dict[str, dict[str, int]]:
             max(bottom, row + height - 1) for bottom in covered[col : col + width]
         ]
         out[f"{row}:{col}"] = {"rows": height, "cols": width}
+    return out
+
+
+def _normalize_widgets(value: Any, taken: set[str]) -> dict[str, dict[str, Any]]:
+    """Normalize the widgets over a sheet's cells, keyed by widget id.
+
+    Each covers ``rows`` x ``cols`` cells from ``cell``, inside the grid's
+    bounds, and is checked by the dashboard's own widget normalizer, so a sheet
+    holds exactly the widgets a dashboard does. Its statement is resolved when
+    it is read. A malformed one is dropped, as a formatting entry is, so it
+    never blocks saving the cells; so is one whose id another sheet already
+    took, and everything past :data:`MAX_WIDGETS` in the workbook.
+    """
+    if not isinstance(value, dict):
+        raise FileContentError(FileMessages.SPREADSHEET_INVALID_PAYLOAD)
+    out: dict[str, dict[str, Any]] = {}
+    for widget_id, entry in value.items():
+        if (
+            len(taken) >= MAX_WIDGETS
+            or not isinstance(widget_id, str)
+            or not _SHEET_ID_RE.match(widget_id)
+            or widget_id in taken
+            or not isinstance(entry, dict)
+        ):
+            continue
+        cell = entry.get("cell")
+        match = _CELL_KEY_RE.match(cell) if isinstance(cell, str) else None
+        height, width = entry.get("rows"), entry.get("cols")
+        if (
+            match is None
+            or not isinstance(height, int)
+            or not isinstance(width, int)
+            or isinstance(height, bool)
+            or isinstance(width, bool)
+            or height < 1
+            or width < 1
+            or int(match.group(1)) + height > MAX_ROWS
+            or int(match.group(2)) + width > MAX_COLS
+        ):
+            continue
+        widget = entry.get("widget")
+        try:
+            placed = normalize_placed_widget(
+                {**widget, "id": widget_id} if isinstance(widget, dict) else None,
+                None,
+            )
+        except DashboardDefinitionError:
+            continue
+        placed.pop("id")
+        taken.add(widget_id)
+        out[widget_id] = {
+            "cell": f"{int(match.group(1))}:{int(match.group(2))}",
+            "rows": height,
+            "cols": width,
+            "widget": placed,
+        }
     return out
 
 

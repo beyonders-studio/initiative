@@ -165,7 +165,7 @@ SYSTEM_GUILD_MAINTENANCE_GRANTS: dict[str, tuple[str, ...]] = {
         (
             "INSERT (txn_id, occurred_at, actor_user_id, actor_install_id, "
             "initiative_id, resource_type, resource_id, action, changed, parents, "
-            "dac_tool, dac_id)"
+            "dac_tool, dac_id, person_user_id)"
         ),
         # The poller's candidate scan: which transactions exist, in what order.
         # Nothing of what a row says — that is read per transaction, as the
@@ -216,6 +216,31 @@ SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS: dict[str, tuple[str, ...]] = {
     "event_outbox_id_seq": ("USAGE",),
     "revisions_id_seq": ("USAGE",),
 }
+
+#: The NOLOGIN role ``public.capture_membership()`` runs as (20261203_0646).
+#: In a guild schema it writes a member arriving or leaving into the log, and
+#: holds nothing else.
+MEMBERSHIP_LOG_ROLE = "app_membership_log"
+
+
+def _membership_log_statements(schema: str) -> list[str]:
+    """What :data:`MEMBERSHIP_LOG_ROLE` holds in ``schema``: inserting the
+    columns its trigger writes into the log, and the log's ids."""
+    columns = (
+        "txn_id, occurred_at, actor_user_id, actor_install_id, initiative_id, "
+        "resource_type, resource_id, action, changed, person_user_id"
+    )
+    return [
+        f'GRANT USAGE ON SCHEMA "{schema}" TO "{MEMBERSHIP_LOG_ROLE}"',
+        (
+            f'GRANT INSERT ({columns}) ON TABLE "{schema}"."event_outbox" '
+            f'TO "{MEMBERSHIP_LOG_ROLE}"'
+        ),
+        (
+            f'GRANT USAGE ON SEQUENCE "{schema}"."event_outbox_id_seq" '
+            f'TO "{MEMBERSHIP_LOG_ROLE}"'
+        ),
+    ]
 
 
 #: What provisioning applies to a guild schema, in the order it applies them.
@@ -541,17 +566,19 @@ async def apply_guild_rls(
 
 
 async def apply_guild_trigger_functions(conn: AsyncConnection) -> None:
-    """Re-assert the shared ``public`` functions the capture, search and
-    timer triggers call, from their registries.
+    """Re-assert the shared ``public`` functions the capture, search, timer
+    and row-security triggers call, from their registries.
 
     Migrations create them, but a migration freezes the body it was written
     with; the registries are the current truth, so re-rendering them here is
     what lets a change to the capture or search rule reach existing installs
     on the next boot rather than needing a migration per edit. Runs once per
-    boot, ahead of the guild back-fill, not once per guild. Idempotent
-    ``CREATE OR REPLACE``.
+    boot, ahead of the guild back-fill, not once per guild: guilds are brought
+    up to date several at once, and two writing the same function together
+    would have Postgres refuse one. Idempotent ``CREATE OR REPLACE``.
     """
     from app.db.event_capture import CAPTURE_FUNCTION_SQL
+    from app.db.guild_ddl import render_shared_trigger_fns
     from app.db.search_index import (
         DEPENDENT_FUNCTION_SQL,
         SEARCH_FUNCTION_SQL,
@@ -567,7 +594,8 @@ async def apply_guild_trigger_functions(conn: AsyncConnection) -> None:
         f"{SEARCH_FUNCTION_SQL}\n"
         f"{DEPENDENT_FUNCTION_SQL}\n"
         f"{ARM_FUNCTION_SQL}\n"
-        f"{ARM_ON_WRITE_FUNCTION_SQL}"
+        f"{ARM_ON_WRITE_FUNCTION_SQL}\n"
+        f"{render_shared_trigger_fns()}"
     )
 
 
@@ -863,6 +891,7 @@ def _grant_statements(schema: str, guild_id: int, tools: ToolSet) -> list[str]:
                 SYSTEM_GUILD_MAINTENANCE_SEQUENCE_GRANTS.items()
             )
         ),
+        *_membership_log_statements(schema),
         # Full role: DML on its schema.
         f'GRANT USAGE ON SCHEMA "{schema}" TO "{role}"',
         (

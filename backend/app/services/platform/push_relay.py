@@ -125,7 +125,7 @@ async def _load_stored() -> tuple[str, str] | None:
     try:
         return server_id, decrypt_field(encrypted, SALT_PUSH_RELAY_KEY)
     except InvalidToken:
-        logger.error(
+        logger.warning(
             "push relay: the stored key does not decrypt under SECRET_KEY; "
             "this server will register with the relay again."
         )

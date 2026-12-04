@@ -15,6 +15,7 @@ import type { Layout } from "react-grid-layout";
 import { useTranslation } from "react-i18next";
 
 import { WidgetCanvas } from "@/components/canvas/WidgetCanvas";
+import { HomeTileActions, HomeTileFold } from "@/components/home/HomeWidgetCard";
 import { WidgetBoundary } from "@/components/home/WidgetBoundary";
 import { HOME_WIDGETS } from "@/components/home/widgets";
 import type { HomeLayout, HomeWidget, HomeWidgetOptions } from "@/lib/home/layout";
@@ -98,6 +99,19 @@ function HomeTile({
   const definition = HOME_WIDGETS[widget.type];
   const { Component: Widget } = definition;
   const title = t(`widgets.${widget.type}.title`);
+  const options = widget.options ?? EMPTY_OPTIONS;
+
+  // Stacked, nothing sizes a tile, so the reader folds it instead; the layout
+  // keeps it the way they left it.
+  const fold = stacked
+    ? {
+        open: options.collapsed !== true,
+        onOpenChange: (open: boolean) => {
+          const { collapsed: _was, ...rest } = options;
+          onOptionsChange(open ? rest : { ...rest, collapsed: true });
+        },
+      }
+    : null;
 
   const actions = (
     <>
@@ -115,13 +129,6 @@ function HomeTile({
           />
         </>
       ) : null}
-      {Capacitor.getPlatform() === "electron" ? (
-        <TileButton
-          label={t("tile.popOut", { title })}
-          onClick={onPopOut}
-          icon={<PictureInPicture2 className="size-4" />}
-        />
-      ) : null}
       {definition.Settings ? (
         <TileButton
           label={t("tile.settings", { title })}
@@ -137,12 +144,25 @@ function HomeTile({
     </>
   );
 
+  // In the desktop app the widget's own title row carries a pop-out button,
+  // shown while the tile is hovered or the button has focus.
+  const popOutButton =
+    Capacitor.getPlatform() === "electron" && !editing ? (
+      <span className="opacity-0 focus-within:opacity-100 group-hover/tile:opacity-100">
+        <TileButton
+          label={t("tile.popOut", { title })}
+          onClick={onPopOut}
+          icon={<PictureInPicture2 className="size-4" />}
+        />
+      </span>
+    ) : null;
+
   // The widget sits in the same place in the tree whether or not the page is
   // being customized, so toggling never remounts it (or refetches it).
   return (
     <div
       className={cn(
-        "relative",
+        "group/tile relative",
         !stacked && "h-full",
         stacked && editing && "space-y-2 rounded-xl border-2 border-primary/50 border-dashed p-2"
       )}
@@ -162,14 +182,18 @@ function HomeTile({
         className={cn(!stacked && "h-full", editing && "pointer-events-none select-none")}
       >
         <WidgetBoundary title={title}>
-          <Widget
-            widget={widget}
-            options={widget.options ?? EMPTY_OPTIONS}
-            onOptionsChange={onOptionsChange}
-            stacked={stacked}
-            onConfigure={onConfigure}
-            onRemove={onRemove}
-          />
+          <HomeTileActions value={popOutButton}>
+            <HomeTileFold value={fold}>
+              <Widget
+                widget={widget}
+                options={options}
+                onOptionsChange={onOptionsChange}
+                stacked={stacked}
+                onConfigure={onConfigure}
+                onRemove={onRemove}
+              />
+            </HomeTileFold>
+          </HomeTileActions>
         </WidgetBoundary>
       </div>
 

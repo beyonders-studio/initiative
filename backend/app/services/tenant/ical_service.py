@@ -493,7 +493,7 @@ def build_calendar_events(
                 series[uid] = event
             events.append(event)
         except Exception as exc:
-            logger.error(
+            logger.warning(
                 "iCal import into calendar %s could not read event %s of %s (%s)",
                 calendar_id,
                 position,

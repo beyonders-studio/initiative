@@ -131,7 +131,7 @@ function GalleryTile({ type, markOverride }: { type: string; markOverride: strin
         type={type}
         title={name}
         data={data}
-        slots={resolveMapping(data.columns, shape)}
+        slots={data.source === "rows" ? resolveMapping(data.columns, shape) : undefined}
         config={type === "chart" && markOverride ? { mark: markOverride } : undefined}
       />
     </div>

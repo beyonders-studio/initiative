@@ -145,9 +145,18 @@
     "heading": "Heading",
     "body": "Body"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Pick a color",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Theme",
+    "themeSteps": {
+      "lighter-80": "{{role}}, lighter 80%",
+      "lighter-60": "{{role}}, lighter 60%",
+      "lighter-40": "{{role}}, lighter 40%",
+      "darker-25": "{{role}}, darker 25%",
+      "darker-50": "{{role}}, darker 50%"
+    },
     "swatches": "Swatches",
     "custom": "Custom",
     "colors": "Colors",
@@ -360,6 +369,36 @@
       "more_other": "{{count}} more"
     }
   },
+  "cellStyles": {
+    "label": "Cell styles",
+    "groups": {
+      "good-bad-neutral": "Good, bad and neutral",
+      "data-and-model": "Data and model",
+      "titles-and-headings": "Titles and headings",
+      "themed": "Themed cell styles"
+    },
+    "names": {
+      "normal": "Normal",
+      "good": "Good",
+      "bad": "Bad",
+      "neutral": "Neutral",
+      "input": "Input",
+      "output": "Output",
+      "calculation": "Calculation",
+      "check-cell": "Check cell",
+      "linked-cell": "Linked cell",
+      "note": "Note",
+      "warning-text": "Warning text",
+      "explanatory-text": "Explanatory text",
+      "title": "Title",
+      "heading-1": "Heading 1",
+      "heading-2": "Heading 2",
+      "heading-3": "Heading 3",
+      "heading-4": "Heading 4",
+      "total": "Total"
+    },
+    "themed": "{{percent}}% - {{role}}"
+  },
   "cellFormat": {
     "colors": "Colors",
     "textColor": "Text color",
@@ -372,7 +411,6 @@
     "alignTop": "Align top",
     "alignMiddle": "Align middle",
     "alignBottom": "Align bottom",
-    "fontSize": "Font size",
     "borders": "Borders",
     "borderStyle": "Border style",
     "borderColor": "Border color",
@@ -389,5 +427,54 @@
     "borderDashed": "Dashed",
     "borderDotted": "Dotted",
     "borderDouble": "Double"
+  },
+  "fontSize": {
+    "label": "Font size",
+    "other": "Other size"
+  },
+  "photoEditor": {
+    "title": "Edit picture",
+    "description": "Crop, turn and adjust the picture, then save it.",
+    "loadFailed": "This picture can't be opened for editing.",
+    "saveFailed": "The picture couldn't be saved. Try again.",
+    "preview": "The picture as edited",
+    "original": "The original picture",
+    "cropArea": "Crop area",
+    "cropKeys": "The arrow keys move it, and with Shift they change its size.",
+    "crop": "Crop",
+    "adjust": "Adjust",
+    "filters": "Filters",
+    "shape": "Shape",
+    "shapes": {
+      "free": "Free",
+      "original": "Original",
+      "square": "Square"
+    },
+    "turn": "Turn left",
+    "flip": "Flip",
+    "straighten": "Straighten",
+    "lights": {
+      "brightness": "Brightness",
+      "contrast": "Contrast",
+      "saturation": "Saturation",
+      "warmth": "Warmth"
+    },
+    "filterNames": {
+      "none": "None",
+      "vivid": "Vivid",
+      "warm": "Warm",
+      "cool": "Cool",
+      "faded": "Faded",
+      "mono": "Black and white",
+      "sepia": "Sepia"
+    },
+    "strength": "Strength",
+    "keepOriginal": "Keep the original",
+    "originalKept": "The page keeps the original, so these edits can be changed or undone later. Anyone who can read the page can see it too.",
+    "originalDropped": "The page keeps only the edited picture, so what you cropped out is gone for good.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "compare": "Hold to compare",
+    "reset": "Reset"
   }
 }

@@ -726,7 +726,7 @@ async def _apply_search_operator(conn) -> bool:
         try:
             await conn.execute(text(statement))
         except Exception:
-            logger.exception("database bootstrap: %s failed", label)
+            logger.warning("database bootstrap: %s failed", label, exc_info=True)
             return False
     return await search_operator_present(conn)
 

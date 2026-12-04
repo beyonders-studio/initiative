@@ -6,7 +6,10 @@ import type * as Y from "yjs";
 
 import { writeWithAi } from "@/api/generated/ai/ai";
 import { FileType } from "@/api/generated/initiativeAPI.schemas";
-import { EditorInitiativeContext } from "@/components/editor/context/editor-initiative-context";
+import {
+  EditorInitiativeContext,
+  EditorSubjectContext,
+} from "@/components/editor/context/editor-initiative-context";
 import { DocumentSuggestions } from "@/components/editor/DocumentSuggestions";
 import { InitiativeExtension } from "@/components/editor/initiative-extension";
 import { AIWritingMenu, AIWritingPlugin } from "@/components/editor/plugins/ai-writing-plugin";
@@ -19,6 +22,11 @@ import {
   SmartChipPickerPlugins,
 } from "@/components/editor/plugins/picker/smart-chip-picker-plugin";
 import { SmartChipInsertDialog } from "@/components/editor/plugins/smart-chip-insert-dialog";
+import {
+  WidgetPickerPlugin,
+  WidgetPlugin,
+  widgetInsertAction,
+} from "@/components/editor/plugins/widget-plugin";
 import { WikilinksPlugin } from "@/components/editor/plugins/wikilinks-plugin";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAIEnabled } from "@/hooks/useAIEnabled";
@@ -28,6 +36,7 @@ import type { CollaborationProvider } from "@/lib/yjs/CollaborationProvider";
 import { Editor as CoreEditor, type EditorProps as CoreEditorProps } from "@/ui/editor/editor";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import type { EditorSuggestions } from "@/ui/editor/suggestions/suggestions-plugin";
 import { getUserColorHsl } from "@/ui/lib/userColor";
 
 export interface EditorProps
@@ -60,8 +69,14 @@ export interface EditorProps
   supportsEntityMentions?: boolean;
   onWikilinkNavigate?: (fileId: number) => void;
   /** The document this body is, where its editors may suggest in it: its
-   *  margin then holds the suggestions and what is said about them. */
-  suggestable?: { subjectType: string; subjectId: number } | null;
+   *  margin then holds the suggestions and what is said about them. With it,
+   *  the mode the page has it in, and what hears each switch. */
+  suggestable?:
+    | ({ subjectType: string; subjectId: number } & Pick<
+        EditorSuggestions,
+        "mode" | "onModeChange"
+      >)
+    | null;
 }
 
 /**
@@ -136,6 +151,9 @@ export function Editor({
               <LazyEmbedDialog activeEditor={editor} onClose={onClose} />
             )),
         },
+        // A dashboard widget, set up with the dashboard's own picker and
+        // settings.
+        widgetInsertAction(t),
       ]
     : [];
 
@@ -144,69 +162,84 @@ export function Editor({
     // which the composer portals in itself. Only something above it is an
     // ancestor of all of them.
     <EditorInitiativeContext.Provider value={initiativeId}>
-      <CoreEditor
-        {...props}
-        readOnly={readOnly}
-        extension={InitiativeExtension}
-        collaboration={
-          collaborative && providerFactory
-            ? {
-                providerFactory,
-                username: getUserDisplayName(user, "Anonymous"),
-                cursorColor: cursorColor.current,
-                hasSynced,
-              }
-            : null
-        }
-        suggestions={
-          suggestable && user
-            ? { by: user.id, canSuggest: collaborative && Boolean(providerFactory) }
-            : null
-        }
-        aside={
-          suggestable && initiativeId !== null
-            ? (row) => (
-                <DocumentSuggestions
-                  {...suggestable}
-                  initiativeId={initiativeId}
-                  row={row}
-                  readOnly={readOnly}
-                />
-              )
-            : undefined
-        }
-        plugins={(anchorElem) => (
-          <HostPlugins>
-            {!readOnly && <MentionsPlugin initiativeId={initiativeId ?? undefined} />}
-            {supportsEntityMentions && !readOnly && (
-              <EntityMentionsPlugin initiativeId={initiativeId} subject={subject} />
-            )}
-            <WikilinksPlugin
-              initiativeId={initiativeId}
-              subject={subject}
-              onNavigate={onWikilinkNavigate}
-            />
-            {aiWriting && (
-              <AIWritingPlugin
-                anchorElem={anchorElem}
-                write={(body) => (options, signal) =>
-                  writeWithAi(communityId, body, options, signal)
+      <EditorSubjectContext.Provider value={subject ?? null}>
+        <CoreEditor
+          {...props}
+          readOnly={readOnly}
+          extension={InitiativeExtension}
+          collaboration={
+            collaborative && providerFactory
+              ? {
+                  providerFactory,
+                  username: getUserDisplayName(user, "Anonymous"),
+                  cursorColor: cursorColor.current,
+                  hasSynced,
                 }
+              : null
+          }
+          suggestions={
+            suggestable && user
+              ? {
+                  by: user.id,
+                  canSuggest: collaborative && Boolean(providerFactory),
+                  mode: suggestable.mode,
+                  onModeChange: suggestable.onModeChange,
+                }
+              : null
+          }
+          aside={
+            suggestable && initiativeId !== null
+              ? (row) => (
+                  <DocumentSuggestions
+                    subjectType={suggestable.subjectType}
+                    subjectId={suggestable.subjectId}
+                    initiativeId={initiativeId}
+                    row={row}
+                    readOnly={readOnly}
+                  />
+                )
+              : undefined
+          }
+          plugins={(anchorElem) => (
+            <HostPlugins>
+              {!readOnly && <MentionsPlugin initiativeId={initiativeId ?? undefined} />}
+              {supportsEntityMentions && !readOnly && (
+                <>
+                  <EntityMentionsPlugin initiativeId={initiativeId} subject={subject} />
+                  <WidgetPlugin />
+                </>
+              )}
+              <WikilinksPlugin
+                initiativeId={initiativeId}
+                subject={subject}
+                onNavigate={onWikilinkNavigate}
               />
-            )}
-          </HostPlugins>
-        )}
-        pickerOptions={[
-          // Live chips, offered where `#` is: prose only.
-          ...(supportsEntityMentions
-            ? [...SmartChipPickerPlugins(t, initiativeId), EmbedPickerPlugin(t)]
-            : []),
-          ...(aiWriting ? [ContinueWritingPickerPlugin(t)] : []),
-        ]}
-        insertActions={insertActions}
-        selectionActions={aiWriting ? <AIWritingMenu /> : null}
-        readImport={readExport}
-      />
+              {aiWriting && (
+                <AIWritingPlugin
+                  anchorElem={anchorElem}
+                  write={(body) => (options, signal) =>
+                    writeWithAi(communityId, body, options, signal)
+                  }
+                />
+              )}
+            </HostPlugins>
+          )}
+          pickerOptions={[
+            // Live chips, offered where `#` is: prose only.
+            ...(supportsEntityMentions
+              ? [
+                  ...SmartChipPickerPlugins(t, initiativeId),
+                  EmbedPickerPlugin(t),
+                  WidgetPickerPlugin(t),
+                ]
+              : []),
+            ...(aiWriting ? [ContinueWritingPickerPlugin(t)] : []),
+          ]}
+          insertActions={insertActions}
+          selectionActions={aiWriting ? <AIWritingMenu /> : null}
+          readImport={readExport}
+        />
+      </EditorSubjectContext.Provider>
     </EditorInitiativeContext.Provider>
   );
 }

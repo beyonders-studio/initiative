@@ -32,13 +32,21 @@
  */
 
 import { KeyRound, Plug, ShieldCheck, TriangleAlert } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { CommunityPluginConnectionRead } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  CommunityPluginConnectionRead,
+  CommunityPluginSetupRead,
+} from "@/api/generated/initiativeAPI.schemas";
+import { useReadPluginConnectionSummary } from "@/api/generated/plugins/plugins";
+import { PluginSummaryFigures } from "@/components/communities/PluginSummaryCards";
+import { PluginSetupWizard } from "@/components/plugins/PluginSetupWizard";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import {
   useConnectPlugin,
   useDisconnectPlugin,
+  usePluginSetup,
   useUpdatePluginConfig,
 } from "@/hooks/useCommunityPluginDetail";
 import { useConnectFlow } from "@/hooks/useConnectFlow";
@@ -170,6 +178,46 @@ function CommunityConnection({
   const clear = useDisconnectPlugin(pluginId);
   const connect = useConnectPlugin(pluginId);
   const flow = useConnectFlow();
+  const communityId = useActiveCommunityId();
+
+  // What follows the connection once it is made, for whoever manages it: a
+  // setup its plug-in walks them through, and how it stands. The server
+  // offers either only to them.
+  const made = connection.satisfied;
+  const offersSetup = canManage && connection.setup !== null;
+  const setup = usePluginSetup(pluginId, connection.id, offersSetup && made);
+  const [wizard, setWizard] = useState<CommunityPluginSetupRead | null>(null);
+  const showsSummary = canManage && made && connection.summary_returns.length > 0;
+  const summary = useReadPluginConnectionSummary(communityId, pluginId, connection.id, {
+    query: { enabled: showsSummary },
+  });
+
+  // Just made: ask the plug-in afresh, and open the wizard when it asks
+  // anything. A plug-in that does not answer leaves the row's button to try.
+  const askSetup = async () => {
+    if (!offersSetup) return;
+    try {
+      const asked = await setup.ask();
+      if (asked.steps.length > 0) setWizard(asked);
+    } catch {
+      // Said by the row: it offers no setup until the plug-in answers one.
+    }
+  };
+
+  // A flow started here ends in another tab or window, and the connection
+  // reads as made once this one reads it again: that is when its setup opens.
+  const flowStarted = useRef(false);
+  const wasMade = useRef(made);
+  const askSetupRef = useRef(askSetup);
+  askSetupRef.current = askSetup;
+  useEffect(() => {
+    const justMade = made && !wasMade.current;
+    wasMade.current = made;
+    if (justMade && flowStarted.current) {
+      flowStarted.current = false;
+      void askSetupRef.current();
+    }
+  }, [made]);
 
   // Only what was touched. A secret already stored renders empty, so sending
   // untouched keys would clear the values the admin came here to keep.
@@ -203,6 +251,7 @@ function CommunityConnection({
         // they were. The address is the server's to build — see
         // PersonalConnection.
         if (started.connect_url) {
+          flowStarted.current = true;
           void flow.open(started.connect_url);
           return;
         }
@@ -214,9 +263,13 @@ function CommunityConnection({
     save.mutate(
       { [connection.id]: draft },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           setDraft({});
           toast.success(t("plugins:connections.saved"));
+          // Saved, and checked where the plug-in checks it: made.
+          if (saved.connections.find((one) => one.id === connection.id)?.satisfied) {
+            void askSetup();
+          }
         },
       }
     );
@@ -246,6 +299,15 @@ function CommunityConnection({
               <ShieldCheck className="h-4 w-4 text-muted-foreground" aria-hidden />
               {t("plugins:connections.connectedAs", { account: connection.account_label })}
             </span>
+          )}
+          {showsSummary && (
+            <div className="space-y-2">
+              <PluginSummaryFigures
+                summary={{ returns: connection.summary_returns }}
+                data={summary.data}
+                isError={summary.isError}
+              />
+            </div>
           )}
           {recorded.length > 0 && (
             <dl className="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
@@ -277,6 +339,11 @@ function CommunityConnection({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
+            {made && connection.setup && setup.asked.data && setup.asked.data.steps.length > 0 && (
+              <Button size="sm" onClick={() => setWizard(setup.asked.data ?? null)}>
+                {localized(connection.setup.label, i18n.language) ?? t("plugins:setup.open")}
+              </Button>
+            )}
             {vendorFlow && (
               <Button size="sm" onClick={start} pending={connect.isPending}>
                 {connection.satisfied
@@ -318,6 +385,12 @@ function CommunityConnection({
                 getErrorMessage(save.error, "plugins:error")}
             </p>
           )}
+          <PluginSetupWizard
+            pluginId={pluginId}
+            connectionId={connection.id}
+            setup={wizard}
+            onClose={() => setWizard(null)}
+          />
         </>
       ) : (
         // Not a secret, and useful: a member seeing a widget sit dark should be
@@ -345,7 +418,8 @@ function AccessHintList({ hint }: { hint: AccessHint }) {
           <CopyButton
             className="ml-auto"
             variant="ghost"
-            value={scopes.join(", ")}
+            // Vendors' scope fields take a comma-separated list without spaces.
+            value={scopes.join(",")}
             label={t("plugins:connections.copyScopes")}
             copiedMessage={t("plugins:connections.scopesCopied")}
           />

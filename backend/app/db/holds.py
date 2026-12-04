@@ -115,12 +115,12 @@ def _record_block() -> str:
 
 
 def render_holds_ddl(tools: ToolSet) -> str:
-    """Everything above, for one guild schema with ``tools``: a tool
-    plug-in's tables carry the hold columns from the same mixin. Rendered
-    after every table's own row security is on."""
+    """The policies and triggers above, for one guild schema with ``tools``:
+    a tool plug-in's tables carry the hold columns from the same mixin.
+    Rendered after every table's own row security is on."""
     holdable = HOLDABLE_TABLES | tools.tables_carrying("held_at")
     blocks = [_table_block(table) for table in sorted(holdable)]
-    return "\n\n".join([_SECTION, held_guard_fn(), *blocks, _record_block()])
+    return "\n\n".join([_SECTION, *blocks, _record_block()])
 
 
 class HoldsInForce(Exception):

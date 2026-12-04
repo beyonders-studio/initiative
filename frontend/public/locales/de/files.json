@@ -73,6 +73,29 @@
     "back": "Zurück",
     "noInitiatives": "Keine Initiativen hier, zu denen du Dateien hinzufügen kannst."
   },
+  "theme": {
+    "button": "Design",
+    "brand": "Marke",
+    "custom": "Eigenes Design",
+    "builtIn": {
+      "classic": "Klassisch",
+      "modern": "Modern",
+      "friendly": "Freundlich",
+      "typewriter": "Schreibmaschine"
+    },
+    "yours": "Deine Designs",
+    "saveToMine": "In meinen Designs speichern",
+    "saved": "{{name}} ist jetzt in deinen Designs",
+    "saveFailed": "Deine Designs konnten nicht gespeichert werden.",
+    "changeFailed": "Das Design konnte nicht geändert werden.",
+    "remove": "{{name}} aus deinen Designs entfernen",
+    "customize": "Anpassen",
+    "customizeTitle": "Design anpassen",
+    "customizeDescription": "Änderungen gelten sofort für diese Datei.",
+    "name": "Name",
+    "colors": "Farben",
+    "fonts": "Schriften"
+  },
   "detail": {
     "notFound": "Datei nicht gefunden",
     "notFoundDescription": "Diese Datei wurde möglicherweise gelöscht oder du bist einem fehlerhaften Link gefolgt.",
@@ -167,6 +190,11 @@
     "maxRowsReached": "Hier einzufügen würde Zellen über die letzte mögliche Zeile hinausschieben.",
     "maxColumnsReached": "Hier einzufügen würde Zellen über die letzte mögliche Spalte hinausschieben.",
     "sortMergedBlocked": "Hebe vor dem Sortieren die Verbindung der Zellen auf, die mehr als eine Zeile umfassen.",
+    "cutUnderWidget": "Verschiebe das Widget von diesen Zellen, bevor du sie verschiebst.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Widget einfügen"
+    },
     "formula": {
       "menu": "Funktionen",
       "menuLabel": "Funktion einfügen",
@@ -210,7 +238,7 @@
       "unfreeze": "Alle aufheben",
       "underline": "Unterstrichen",
       "strike": "Durchgestrichen",
-      "fontDefault": "Standard",
+      "fontDefault": "Standard ({{font}})",
       "decimals": "Dezimalstellen",
       "thousandsSeparator": "Tausendertrennzeichen",
       "negatives": "Negative Zahlen",
@@ -320,7 +348,8 @@
     "audio": "Audio",
     "markdownDocument": "Markdown-Dokument",
     "showSource": "Quelltext anzeigen",
-    "showRendered": "Gerendert anzeigen"
+    "showRendered": "Gerendert anzeigen",
+    "editPicture": "Bearbeiten"
   },
   "whiteboard": {
     "syncing": "Whiteboard wird synchronisiert…"

@@ -1,3 +1,9 @@
+/* The words are set in the file theme's Body font. Outside a file the
+   variable is unset, and they take the page's. */
+.ContentEditable__root {
+  font-family: var(--theme-body);
+}
+
 .EditorTheme__code {
   background-color: transparent;
   font-family: Menlo, Consolas, Monaco, monospace;

@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { SerializedEditorState } from "lexical";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   ContentKind,
+  ItemMode,
   SearchEntityType,
   Tool,
   WikiPageKind,
@@ -26,7 +27,7 @@ import { useCollaboration } from "@/hooks/useCollaboration";
 import { itemSaves } from "@/hooks/useFieldSave";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { propertySaves } from "@/hooks/useProperties";
 import { usePropertyEnv } from "@/hooks/usePropertyEnv";
 import { useRouteId } from "@/hooks/useRouteId";
@@ -43,6 +44,7 @@ import { toast } from "@/lib/mascotToast";
 import { toolDetailRoute, toolRouteSegment, wikiPageRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { Card, CardHeader, CardTitle } from "@/ui/card";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { PropertiesField } from "@/ui/layouts/fieldEditors";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { atLeast, useRegionWidthClass } from "@/ui/lib/useWidthClass";
@@ -92,13 +94,6 @@ export const PageView = () => {
   const pageId = useRouteId("pageId");
   const initiativeId = useRouteId("initiativeId");
 
-  // Reading or writing. Kept in the address, because the bar over the page and
-  // the page's row in the tree both offer it from different React trees, and
-  // because a page being edited is then a thing you can link to or reload into.
-  // Reading is where everyone starts, writers included.
-  const { edit } = useSearch({ strict: false }) as { edit?: true };
-  const editWanted = edit === true;
-
   const validIds = wikiId !== null && pageId !== null && initiativeId !== null;
 
   // The newest body regardless of whether it has been sent, which is what the
@@ -106,20 +101,6 @@ export const PageView = () => {
   // about a body on a pause and, in a live room, writes it on a sweep of its
   // own — both of which finish long after the eye does.
   const latestBody = useRef<{ pageId: number; state: SerializedEditorState } | null>(null);
-  // Live co-editing, over the same room files use — a page is just
-  // another body the server keeps a Yjs document for.
-  const collaboration = useCollaboration({
-    socketPath: validIds
-      ? `${toolRouteSegment(SearchEntityType.wiki_page)}/${pageId}/collaborate`
-      : null,
-    // Only while somebody is writing. A wiki is read far more than it is
-    // written, so a reader opens no room and costs the server nothing.
-    enabled: validIds && editWanted,
-    onError: (error) => {
-      toast.error(t("error"), { description: error.message });
-    },
-  });
-
   const wikiQuery = useWiki(validIds ? wikiId : null);
   const pageQuery = useWikiPage(validIds ? pageId : null);
   // `mutate` is referentially stable, so effects can depend on it without
@@ -131,9 +112,28 @@ export const PageView = () => {
   const canWrite = Boolean(wikiQuery.data?.can.edit);
   const initiativeQuery = useInitiative(wikiQuery.data?.initiative_id ?? null);
   const canModerate = Boolean(initiativeQuery.data?.can.moderate);
-  // Editing needs both the right and the intent — somebody who may write is
-  // still reading until they say otherwise.
-  const isEditing = canWrite && editWanted;
+  // Viewing, Editing or Suggesting, as the reader left this page. Viewing is
+  // where everyone starts, writers included, whatever their account says: a
+  // wiki is read far more often than it is written.
+  const itemMode = useItemMode(ContentKind.wiki_page, pageId ?? 0, canWrite, {
+    suggestable: true,
+    opensIn: ItemMode.viewing,
+  });
+  const isEditing = canWrite && itemMode.mode !== ItemMode.viewing;
+
+  // Live co-editing, over the same room files use — a page is just
+  // another body the server keeps a Yjs document for.
+  const collaboration = useCollaboration({
+    socketPath: validIds
+      ? `${toolRouteSegment(SearchEntityType.wiki_page)}/${pageId}/collaborate`
+      : null,
+    // Only while somebody is writing. A wiki is read far more than it is
+    // written, so a reader opens no room and costs the server nothing.
+    enabled: validIds && isEditing,
+    onError: (error) => {
+      toast.error(t("error"), { description: error.message });
+    },
+  });
 
   // The title is edited in place, and saved on a pause rather than on every
   // keystroke — renaming a page rewrites its slug, which is an address.
@@ -460,17 +460,12 @@ export const PageView = () => {
           onRenameCommit={isEditing ? () => rename(draft) : undefined}
           pageUpdatedAt={page?.updated_at}
           canWrite={canWrite}
-          editing={isEditing}
+          modeSwitch={
+            canWrite ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
+          }
           isDraft={page?.is_draft ?? false}
           onPublish={() =>
             savePage({ is_draft: false }, { onSuccess: () => toast.success(t("page.published")) })
-          }
-          onToggleEditing={() =>
-            void navigate({
-              to: gp(wikiPageRoute(initiativeId, wikiId, pageId)),
-              search: isEditing ? {} : { edit: true },
-              replace: true,
-            })
           }
           onOpenComments={() => setCommentsOpen(true)}
           onToggleConnections={() => {
@@ -568,7 +563,7 @@ export const PageView = () => {
             >
               {/* The row has to BE this page: a body from the page before it
                   is not this page's body, however briefly it is held. */}
-              {page && page.id === pageId ? (
+              {page && page.id === pageId && itemMode.ready ? (
                 <>
                   <Suspense fallback={<PageBodySkeleton />}>
                     {/* What others changed since the reader last opened it,
@@ -606,7 +601,12 @@ export const PageView = () => {
                         initiativeId={initiativeId}
                         subject={`wiki_page:${pageId}`}
                         supportsEntityMentions
-                        suggestable={{ subjectType: "wiki_page", subjectId: pageId }}
+                        suggestable={{
+                          subjectType: "wiki_page",
+                          subjectId: pageId,
+                          mode: itemMode.mode,
+                          onModeChange: itemMode.set,
+                        }}
                         // Being read, the body has no sheet of its own and the
                         // reading column is its gutter. Being written, it is back
                         // inside a bordered editor, and words against that border

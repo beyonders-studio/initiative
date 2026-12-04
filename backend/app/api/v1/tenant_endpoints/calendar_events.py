@@ -267,7 +267,7 @@ async def import_ical_events(
                 await session.flush()
             created += 1
         except Exception as exc:
-            logger.error(
+            logger.warning(
                 "iCal import into calendar %s could not save event %s of %s (%s)",
                 calendar.id,
                 position,

@@ -185,9 +185,10 @@ COMMUNITY_HOOK_NAMES: frozenset[str] = frozenset(
 
 #: Hooks whose caller waits on the plug-in's answer, so they are sent at once
 #: (:func:`call_now`) rather than queued: a connection being made, a vendor's
-#: delivery, a schedule's run, and a backup asking for the plug-in's part.
+#: delivery, a schedule's run, a backup asking for the plug-in's part, and a
+#: connection's setup.
 ANSWERED_HOOK_NAMES: frozenset[str] = frozenset(
-    {"after_connect", "webhook", "schedule", "backup"}
+    {"after_connect", "webhook", "schedule", "backup", "setup"}
 )
 
 #: Hooks that state where something stands now, so a newer one replaces one
@@ -863,11 +864,12 @@ async def _deliver_plugin(
                         )
                     )
             except Exception as exc:
-                logger.exception(
+                logger.warning(
                     "community hooks: sending %s to %s in guild %s failed",
                     row.hook,
                     row.public_id,
                     guild_id,
+                    exc_info=True,
                 )
                 outcome = _Outcome(None, type(exc).__name__)
             if not await _settle(row, outcome, sent):

@@ -18,6 +18,7 @@ import {
   AdminSurface,
   type ContactRead,
   ContentKind,
+  ItemMode,
   type RelatedEnd,
   type RelationshipRead,
   RelationshipType,
@@ -43,7 +44,7 @@ import { useContact, useMoveContact, useUpdateContact } from "@/hooks/useContact
 import { useHeldSurfaces } from "@/hooks/useCustomRoles";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { useRelate, useRelationshipsFor } from "@/hooks/useRelationships";
 import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
@@ -71,6 +72,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { dateTimeFormat } from "@/ui/lib/intl";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 import { Skeleton } from "@/ui/skeleton";
@@ -106,8 +108,8 @@ const DetailAction = ({ field, value }: { field: ContactDetailField; value: stri
 };
 
 /** How to reach them, each detail one tap from use, and editable in place by
- *  whoever may change the contact. */
-const ContactReach = ({ contact }: { contact: ContactRead }) => {
+ *  whoever may change the contact and has it in Editing. */
+const ContactReach = ({ contact, canEdit }: { contact: ContactRead; canEdit: boolean }) => {
   const { t } = useTranslation(["contacts", "common"]);
   const [draft, setDraft] = useState<(ContactDetails & { is_organization: boolean }) | null>(null);
   const update = useUpdateContact(contact.id, {
@@ -122,7 +124,7 @@ const ContactReach = ({ contact }: { contact: ContactRead }) => {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="text-base">{t("details.title")}</CardTitle>
-        {contact.can.edit && !draft ? (
+        {canEdit && !draft ? (
           <Button
             type="button"
             variant="ghost"
@@ -143,7 +145,8 @@ const ContactReach = ({ contact }: { contact: ContactRead }) => {
         ) : null}
       </CardHeader>
       <CardContent>
-        {draft ? (
+        {/* A draft outlives a switch to Viewing, which shows the saved details. */}
+        {draft && canEdit ? (
           <div className="space-y-4">
             <ContactKindToggle
               isOrganization={draft.is_organization}
@@ -387,6 +390,8 @@ export function ContactPage() {
   useReadOnOpen(Tool.contact, contact?.id);
   useRecordOpen(Tool.contact, contact?.id);
   const canEdit = Boolean(contact?.can.edit);
+  const itemMode = useItemMode(ContentKind.contact, contactId ?? 0, canEdit);
+  const editing = canEdit && itemMode.ready && itemMode.mode !== ItemMode.viewing;
   const rename = useUpdateContact(contactId ?? 0, {
     onSuccess: () => toast.success(t("details.saved")),
   });
@@ -463,7 +468,7 @@ export function ContactPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {contact ? (
+      {contact && itemMode.ready ? (
         <ToolPageHeader
           tool={Tool.contact}
           initiativeId={contact.initiative_id}
@@ -472,9 +477,12 @@ export function ContactPage() {
             canEdit ? toolSettingsRoute(Tool.contact, initiativeId, contact.id) : undefined
           }
           mark={<ContactAvatar contact={contact} />}
-          chest={<ToolChest tool={Tool.contact} entity={contact} />}
+          chest={<ToolChest tool={Tool.contact} entity={contact} readOnly={!editing} />}
           title={contact.name}
-          onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
+          onRename={editing ? (name) => rename.mutateAsync({ name }) : undefined}
+          modeSwitch={
+            canEdit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
+          }
           titleExtras={
             canMove || history.item ? (
               <DropdownMenu>
@@ -507,9 +515,9 @@ export function ContactPage() {
         <DetailHeaderSkeleton actions={0} description={false} />
       )}
 
-      {contact ? (
+      {contact && itemMode.ready ? (
         <div className="grid grid-cols-fill-80/2 items-start gap-6">
-          <ContactReach key={contact.id} contact={contact} />
+          <ContactReach key={contact.id} contact={contact} canEdit={editing} />
           <ContactStanding contact={contact} links={links} />
           {contact.is_organization ? (
             <ContactPeople contact={contact} links={links} canAdd={canAddPeople} />
@@ -522,7 +530,7 @@ export function ContactPage() {
       <ToolRelationsPanel
         tool={Tool.contact}
         entity={contact}
-        canEdit={canEdit}
+        canEdit={editing}
         entityTitle={contact?.name}
       />
       {contact ? <ToolCommentsPanel tool={Tool.contact} entity={contact} /> : null}

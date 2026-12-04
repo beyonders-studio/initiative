@@ -137,3 +137,11 @@ class EventOutbox(SQLModel, table=True):
     # sits under no tool (a tag), which answers to the initiative gate alone.
     dac_tool: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     dac_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+
+    # The user the change is about, where its table names one: the member who
+    # joined or left an initiative. Weak like ``actor_user_id``. Never sent as
+    # it is: a delivery names the person in the subscriber's own terms, and
+    # only to a plug-in that may read members.
+    person_user_id: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
+    )

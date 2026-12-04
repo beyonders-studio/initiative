@@ -36,7 +36,7 @@ import {
   CellAlignControls,
   CellBorderControls,
   CellColorControls,
-  CellFontSizeSelect,
+  CellStyleGallery,
 } from "@/ui/cell-format-controls";
 import {
   DropdownMenu,
@@ -51,7 +51,9 @@ import {
   $selectedCells,
   $setCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
+import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { themeVariables, useFileTheme } from "@/ui/theme";
 
 interface MenuPosition {
   top: number;
@@ -74,6 +76,7 @@ function $caretCell(): TableCellNode | null {
 function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
+  const fileTheme = useFileTheme();
   const [position, setPosition] = useState<MenuPosition | null>(null);
 
   // Find the active table cell from the selection; only compute DOM position
@@ -254,10 +257,20 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
         <PopoverTrigger className={trigger} aria-label={t("formatCells")}>
           <PaintBucket className="h-3 w-3" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="flex w-auto max-w-[18rem] flex-col gap-3 p-3">
+        {/* It opens over the page, so it sets the file's theme to draw the
+            theme's colors in. */}
+        <PopoverContent
+          align="end"
+          className="flex w-auto max-w-[18rem] flex-col gap-3 p-3"
+          style={fileTheme ? themeVariables(fileTheme) : undefined}
+        >
+          <CellStyleGallery style={position.style} onChange={formatCells} />
           <CellColorControls style={position.style} onChange={formatCells} />
           <CellAlignControls style={position.style} onChange={formatCells} />
-          <CellFontSizeSelect style={position.style} onChange={formatCells} defaultSize={16} />
+          <FontSizePicker
+            value={position.style.fontSize ?? 16}
+            onChange={(fontSize) => formatCells({ fontSize })}
+          />
           <CellBorderControls onBorder={borderCells} />
         </PopoverContent>
       </Popover>

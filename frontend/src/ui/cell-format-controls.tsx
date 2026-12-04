@@ -12,11 +12,12 @@ import {
   Baseline,
   Grid2x2,
   PaintBucket,
+  Paintbrush,
   Square,
   SquareDashed,
   SquareDashedTopSolid,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -27,13 +28,18 @@ import {
   type BorderPreset,
   type CellAlign,
   type CellStyle,
+  type CellStyleSpec,
   type CellVAlign,
+  pickCellStyle,
+  styleToCss,
 } from "@/ui/cell-format";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
+import { host } from "@/ui/host";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { themeVariables, useFileTheme } from "@/ui/theme";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 
 /**
@@ -55,30 +61,40 @@ export interface CellFormatControlProps {
 // and slam any open popover shut mid-edit.
 
 /** One labelled popover per related group of controls, so a toolbar stays a
- *  short row instead of a long horizontal scroll. */
+ *  short row instead of a long horizontal scroll. In a file it opens over the
+ *  page, so it sets the file's theme to draw the theme's colors and fonts. */
 export const GroupPopover = ({
   icon,
   label,
   disabled,
+  className,
   children,
 }: {
   icon: ReactNode;
   label: string;
   disabled?: boolean;
+  className?: string;
   children: ReactNode;
-}) => (
-  <Popover>
-    <PopoverTrigger asChild>
-      <Button type="button" size="sm" variant="ghost" disabled={disabled} className="h-8 gap-1.5">
-        {icon}
-        <span>{label}</span>
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent align="start" className="w-auto max-w-[18rem] p-3">
-      {children}
-    </PopoverContent>
-  </Popover>
-);
+}) => {
+  const fileTheme = useFileTheme();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" size="sm" variant="ghost" disabled={disabled} className="h-8 gap-1.5">
+          {icon}
+          <span>{label}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className={cn("w-auto max-w-[18rem] p-3", className)}
+        style={fileTheme ? themeVariables(fileTheme) : undefined}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+};
 
 interface ColorTriggerProps {
   icon: ReactNode;
@@ -93,10 +109,17 @@ interface ColorTriggerProps {
   disabled?: boolean;
   /** The stored color picked, or "" for No color. */
   onPick: (color: string) => void;
+  /** Told when the picker opens and closes, after a pick is reported. */
+  onOpenChange?: (open: boolean) => void;
 }
 
-// Live ticks only move the swatch here; the colour is applied once, when the
-// picker closes, because applying it re-formats the whole selection.
+/**
+ * A color button as a word processor draws one: the icon over a bar in the
+ * color it holds, opening the picker.
+ *
+ * Live ticks only move the bar here; the colour is applied once, when the
+ * picker closes, because applying it re-formats the whole selection.
+ */
 export const ColorTrigger = ({
   icon,
   label,
@@ -106,11 +129,12 @@ export const ColorTrigger = ({
   required,
   disabled,
   onPick,
+  onOpenChange,
 }: ColorTriggerProps) => {
   const [draft, setDraft] = useState(value);
 
   // The committed value only changes externally (other clients, clear),
-  // never mid-pick — so syncing the swatch here can't fight the drag.
+  // never mid-pick — so syncing the bar here can't fight the drag.
   const [prevValue, setPrevValue] = useState(value);
   if (prevValue !== value) {
     setPrevValue(value);
@@ -118,36 +142,108 @@ export const ColorTrigger = ({
   }
 
   return (
-    <div className="flex items-center" title={label}>
-      <ColorPickerPopover
-        value={value}
-        onChange={setDraft}
-        onChangeComplete={onPick}
+    <ColorPickerPopover
+      value={value}
+      onChange={setDraft}
+      onChangeComplete={onPick}
+      onOpenChange={onOpenChange}
+      disabled={disabled}
+      triggerLabel={label}
+      alpha={alpha}
+      required={required}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
         disabled={disabled}
-        triggerLabel={label}
-        alpha={alpha}
-        required={required}
+        title={label}
+        className="flex-col gap-0.5"
       >
-        <button
-          type="button"
-          disabled={disabled}
-          className={cn(
-            "relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2 hover:bg-accent",
-            disabled && "pointer-events-none opacity-50",
-            active && "ring-2 ring-primary"
-          )}
-        >
-          <span className="text-muted-foreground" aria-hidden>
-            {icon}
-          </span>
-          <span
-            aria-hidden
-            className="h-4 w-4 rounded-sm border border-border"
-            style={{ backgroundColor: active ? colorCss(draft) : "transparent" }}
-          />
-        </button>
-      </ColorPickerPopover>
-    </div>
+        <span aria-hidden className="flex">
+          {icon}
+        </span>
+        <span
+          aria-hidden
+          className={cn("h-1 w-4 rounded-full", !(active && draft) && "border border-border")}
+          style={{ backgroundColor: active ? colorCss(draft) : undefined }}
+        />
+      </Button>
+    </ColorPickerPopover>
+  );
+};
+
+/**
+ * The Cell styles button, opening Excel's gallery of them by its groups, each
+ * style drawn as a small cell in its own look, in the theme's Body font where
+ * it names none. Picking one gives the cells that style and clears their own
+ * formatting, as Excel does.
+ */
+export const CellStyleGallery = ({ style, disabled, onChange }: CellFormatControlProps) => {
+  const { t } = useTranslation("ui");
+  const id = useId();
+  const current = style.style ?? "normal";
+  const groups = new Map<string, CellStyleSpec[]>();
+  for (const spec of host.cellStyles) {
+    groups.set(spec.group, [...(groups.get(spec.group) ?? []), spec]);
+  }
+  // A themed style is named for its role and tint, as Excel's are:
+  // "primary-20" is "20% - Primary", and "primary" the role's color itself.
+  const nameOf = ({ name, group }: CellStyleSpec): string => {
+    if (group !== "themed") return t(`cellStyles.names.${name}` as never) as string;
+    const [role, percent] = name.split("-");
+    const roleName = t(`brandRole.${role}` as never) as string;
+    return percent ? t("cellStyles.themed", { percent, role: roleName }) : roleName;
+  };
+  return (
+    <GroupPopover
+      icon={<Paintbrush className="h-4 w-4" />}
+      label={t("cellStyles.label")}
+      disabled={disabled}
+      className="max-w-[min(28rem,var(--radix-popover-content-available-width))]"
+    >
+      <div className="flex flex-col gap-3">
+        {[...groups].map(([group, specs]) => (
+          <div
+            key={group}
+            role="group"
+            aria-labelledby={`${id}-${group}`}
+            className="flex flex-col gap-1.5"
+          >
+            <p id={`${id}-${group}`} className="font-medium text-muted-foreground text-xs">
+              {t(`cellStyles.groups.${group}` as never)}
+            </p>
+            <div className="grid grid-cols-4 gap-1">
+              {specs.map((spec) => {
+                const name = nameOf(spec);
+                return (
+                  <button
+                    key={spec.name}
+                    type="button"
+                    disabled={disabled}
+                    title={name}
+                    aria-pressed={current === spec.name}
+                    onClick={() => onChange(pickCellStyle(spec.name))}
+                    className={cn(
+                      "h-7 min-w-0 truncate rounded-sm border border-border bg-background px-1.5 text-left text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                      current === spec.name && "ring-2 ring-primary"
+                    )}
+                    // Every style at one size, so the gallery stays a grid.
+                    style={{
+                      fontFamily: "var(--theme-body)",
+                      ...styleToCss(spec.look),
+                      fontSize: undefined,
+                    }}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </GroupPopover>
   );
 };
 
@@ -155,7 +251,7 @@ export const ColorTrigger = ({
 export const CellColorControls = ({ style, disabled, onChange }: CellFormatControlProps) => {
   const { t } = useTranslation("ui");
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex items-center gap-1">
       <ColorTrigger
         icon={<Baseline className="h-4 w-4" />}
         label={t("cellFormat.textColor")}
@@ -219,37 +315,6 @@ export const CellAlignControls = ({ style, disabled, onChange }: CellFormatContr
         </ToggleGroupItem>
       </ToggleGroup>
     </div>
-  );
-};
-
-const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
-
-/** The font size, showing `defaultSize` (the surface's own text size) where
- *  the format sets none. */
-export const CellFontSizeSelect = ({
-  style,
-  disabled,
-  onChange,
-  defaultSize,
-}: CellFormatControlProps & { defaultSize: number }) => {
-  const { t } = useTranslation("ui");
-  return (
-    <Select
-      value={String(style.fontSize ?? defaultSize)}
-      onValueChange={(v) => onChange({ fontSize: Number(v) })}
-      disabled={disabled}
-    >
-      <SelectTrigger className="h-8 w-18" aria-label={t("cellFormat.fontSize")}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {FONT_SIZES.map((s) => (
-          <SelectItem key={s} value={String(s)}>
-            {s}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 };
 

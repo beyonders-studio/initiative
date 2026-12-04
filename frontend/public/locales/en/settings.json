@@ -361,6 +361,10 @@
       "label": "Update the app automatically",
       "description": "When your server needs a newer desktop app, download it and install it on restart."
     },
+    "openInViewing": {
+      "label": "Open things in Viewing",
+      "description": "Open everything you can edit in Viewing. Anything you switch to Editing stays in Editing."
+    },
     "addingTitle": "When you add a task",
     "addingDescription": "How a task you are adding is filled in.",
     "smartTaskTitles": {

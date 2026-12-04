@@ -42,6 +42,7 @@ from app.models.platform.user import Presence, UserRole, UserStatus
 from app.schemas.base import RawTextStr, SanitizedBaseModel
 from app.schemas.platform.guild import NewCommunity
 from app.schemas.query import PageMeta
+from app.schemas.tenant.brand import MAX_CUSTOM_THEMES, Theme, ThemeWrite
 from app.services.platform import user_avatars
 
 # ``avatar_url`` is where a user's picture is: either a path this API serves
@@ -751,10 +752,13 @@ class UserRead(SanitizedBaseModel):
     event_reminder_minutes_before: int | None = 15
     last_overdue_notification_at: datetime | None = None
     color_theme: str = "kobold"
+    #: The themes this account made for documents and spreadsheets.
+    custom_themes: list[Theme] = Field(default_factory=list)
     task_completion_visual_feedback: str = "none"
     task_completion_audio_feedback: bool = True
     task_completion_haptic_feedback: bool = True
     smart_task_titles: bool = True
+    open_in_viewing: bool = False
     locale: str = "en"
     # True when the account has a linked external identity (SSO). Consumed by
     # the profile/deletion UI to hide the password confirmation, since SSO-only
@@ -946,10 +950,15 @@ class UserSelfUpdate(SanitizedBaseModel):
     timezone: str | None = None
     event_reminder_minutes_before: int | None = None
     color_theme: str | None = None
+    #: The whole list at once, as it is shown: a theme left out is removed.
+    custom_themes: list[ThemeWrite] | None = Field(
+        default=None, max_length=MAX_CUSTOM_THEMES
+    )
     task_completion_visual_feedback: str | None = None
     task_completion_audio_feedback: bool | None = None
     task_completion_haptic_feedback: bool | None = None
     smart_task_titles: bool | None = None
+    open_in_viewing: bool | None = None
     locale: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
 
     @field_validator("avatar_url")

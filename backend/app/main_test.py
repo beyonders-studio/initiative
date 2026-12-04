@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +16,7 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 import app.main as main_module
+from app.core import audit_context
 from app.core.config import API_V1_STR, Settings, settings
 from app.core.errors import CodedError
 from app.main import (
@@ -44,6 +46,25 @@ async def test_coded_error_is_answered_with_its_code_and_status() -> None:
         "detail": "SOME_REFUSAL",
         "params": {"kind": "file"},
     }
+
+
+async def test_a_coded_5xx_writes_what_failed_and_names_its_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    context, token = audit_context.begin(request_id="req-1")
+    try:
+        with caplog.at_level(logging.WARNING, logger=main_module.__name__):
+            await coded_error_handler(
+                None, CodedError("SOME_FAILURE", 502, detail="plug-in answered 403")
+            )
+            await coded_error_handler(None, CodedError("SOME_REFUSAL", 409))
+    finally:
+        audit_context.end(token)
+
+    assert context.refusal == "SOME_REFUSAL"
+    (record,) = caplog.records
+    assert record.levelname == "WARNING"
+    assert record.getMessage() == "SOME_FAILURE answered 502: plug-in answered 403"
 
 
 async def test_responses_carry_content_security_policy(client: AsyncClient) -> None:

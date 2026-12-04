@@ -15,7 +15,7 @@
  * a frozen calendar and a preview renders identically every time.
  */
 
-import type { TabularData } from "./dataShapes";
+import type { SummaryData, TabularData, WidgetData } from "./dataShapes";
 
 const DAY = 86_400_000;
 /** A fixed anchor. Live tiles never use this; the host hands them the real
@@ -103,9 +103,31 @@ const cards = rows(
   ]
 );
 
+/** One task in full, which is what a summary draws. */
+const task: SummaryData = {
+  source: "summary",
+  summary: {
+    thing: { community_id: 1, kind: "task", id: 1 },
+    name: "Wire the endpoint",
+    fields: [
+      { key: "status", type: "text", value: "In progress" },
+      { key: "assignees", type: "names", value: ["Ada", "Grace"] },
+      { key: "priority", type: "text", value: "high" },
+      { key: "due", type: "date", value: T0 - DAY, late: true },
+    ],
+    text: {
+      markdown: "Answer the importer's calls with the **same rows** the export writes.",
+    },
+    checklist: [
+      { text: "Draft the schema", done: true },
+      { text: "Write the route", done: false },
+    ],
+  },
+};
+
 /** Which sample previews each widget. Keyed by the shape the widget declares,
  *  which is why several share one. */
-const BY_WIDGET: Record<string, TabularData> = {
+const BY_WIDGET: Record<string, WidgetData> = {
   gantt: spans,
   board: cards,
   heatmap: overTime,
@@ -114,6 +136,7 @@ const BY_WIDGET: Record<string, TabularData> = {
   funnel: labelled,
   stat: labelled,
   table: parts,
+  summary: task,
 };
 
 /** The samples, for a test that wants to run every widget over every shape. */
@@ -126,5 +149,5 @@ export const ALL_SAMPLES: TabularData[] = [labelled, parts, overTime, spans, car
  * a widget this build has no sample for previews as an empty tile rather than
  * taking the dialog down with it.
  */
-export const sampleFor = (widgetType?: string): TabularData =>
+export const sampleFor = (widgetType?: string): WidgetData =>
   (widgetType && BY_WIDGET[widgetType]) || labelled;

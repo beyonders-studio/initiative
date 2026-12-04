@@ -95,7 +95,7 @@ from app.db.plugin_rls import (
     PluginTableKind,
     plugin_table_access,
 )
-from app.db.presence import VIEW as PRESENCE_VIEW
+from app.db.presence import present_in, render_present_fns
 from app.db.soft_delete_filter import SOFT_DELETE_TABLES
 from app.db.tenancy import (
     GUILD_SCOPED_TABLES,
@@ -422,8 +422,8 @@ COMMUNITY_COLUMNS: dict[str, tuple[str, dict[str, AdminSurface], bool]] = {
 }
 
 
-def _community_columns_block(
-    table: str, function: str, columns: dict[str, AdminSurface], whole_row: bool
+def _community_columns_fn(
+    table: str, function: str, columns: dict[str, AdminSurface]
 ) -> str:
     from sqlmodel import SQLModel
 
@@ -443,7 +443,6 @@ def _community_columns_block(
     END IF;"""
         for column, surface in columns.items()
     )
-    events = f"UPDATE OF {', '.join(columns)}"
     return f"""
 CREATE OR REPLACE FUNCTION public.{function}() RETURNS trigger
     LANGUAGE plpgsql AS $community_columns$
@@ -451,7 +450,14 @@ BEGIN
 {checks}
     RETURN COALESCE(NEW, OLD);
 END;
-$community_columns$;
+$community_columns$;"""
+
+
+def _community_columns_block(
+    table: str, function: str, columns: dict[str, AdminSurface], whole_row: bool
+) -> str:
+    events = f"UPDATE OF {', '.join(columns)}"
+    return f"""
 CREATE OR REPLACE TRIGGER tr_{table}_community_columns
     BEFORE {f"INSERT OR {events} OR DELETE" if whole_row else events} ON {table}
     FOR EACH ROW EXECUTE FUNCTION public.{function}();"""
@@ -910,14 +916,12 @@ def _authored_block(tools: ToolSet) -> str:
                 queue,
                 insert=f"({_REQUESTER} AND status = 'pending')",
             ),
-            _STAMP_AUTHOR_FN,
             *(
                 f"CREATE OR REPLACE TRIGGER tr_{t}_stamp_author"
                 f" BEFORE INSERT OR UPDATE OF created_by, created_by_kind ON {t} FOR EACH ROW"
                 " EXECUTE FUNCTION public.fn_stamp_author();"
                 for t in AUTHORED_TABLES
             ),
-            _COMMENT_AUTHOR_GUARD_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_comments_author_guard"
                 " BEFORE UPDATE ON comments FOR EACH ROW"
@@ -936,7 +940,6 @@ def _authored_block(tools: ToolSet) -> str:
                 "CREATE POLICY owner_insert ON calendar_event_answers AS RESTRICTIVE"
                 f" FOR INSERT WITH CHECK ({_REQUESTER} OR ({gucs.IMPORTING}) IS TRUE);"
             ),
-            _ANSWER_OWNER_GUARD_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_calendar_event_answers_owner_guard"
                 " BEFORE UPDATE ON calendar_event_answers FOR EACH ROW"
@@ -1189,7 +1192,6 @@ def _custom_roles_block() -> str:
             "CREATE POLICY custom_role_set_by_delete ON custom_roles AS RESTRICTIVE"
             f" FOR DELETE USING ({communitys});"
         ),
-        CUSTOM_ROLE_RUNG_FIXED_FN,
         (
             "CREATE OR REPLACE TRIGGER tr_custom_roles_rung_fixed"
             " BEFORE UPDATE OF base_rung ON custom_roles FOR EACH ROW"
@@ -1834,10 +1836,13 @@ _REQUEST_MADE = (
     " AND share_requests.resolved_at IS NULL AND share_requests.resolved_by IS NULL"
     f" AND ({ENTITY_INITIATIVE_FN}(share_requests.resource_type,"
     " share_requests.resource_id) = share_requests.initiative_id"
-    f" OR EXISTS (SELECT 1 FROM {PRESENCE_VIEW} ep"
-    " WHERE ep.kind = share_requests.resource_type"
-    " AND ep.id = share_requests.resource_id"
-    " AND ep.initiative_id = share_requests.initiative_id AND NOT ep.trashed)))"
+    " OR "
+    + present_in(
+        "share_requests.resource_type",
+        "share_requests.resource_id",
+        "share_requests.initiative_id",
+    )
+    + "))"
 )
 _REQUEST_ANSWERED = f"({IN_POLICY.system} OR {_REQUEST_SHARES})"
 #: Somebody leaving takes what they asked for with them (the departure
@@ -2115,7 +2120,6 @@ def _forms_block() -> str:
                 "CREATE POLICY published_kept ON form_versions AS RESTRICTIVE"
                 f" FOR DELETE USING (published_at IS NULL OR {_PUBLISHED_EXEMPT});"
             ),
-            _JOIN_REQUEST_ANSWER_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_initiative_join_requests_answer"
                 " BEFORE INSERT OR UPDATE OF user_id, initiative_id, response_id"
@@ -2137,19 +2141,16 @@ def _forms_block() -> str:
                 ),
                 restrictive=True,
             ),
-            _ANSWERS_OWNER_GUARD_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_form_responses_owner_guard"
                 " BEFORE UPDATE ON form_responses FOR EACH ROW"
                 " EXECUTE FUNCTION public.fn_form_response_owner_guard();"
             ),
-            _PUBLISHED_VERSION_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_form_versions_published"
                 " BEFORE UPDATE ON form_versions FOR EACH ROW"
                 " EXECUTE FUNCTION public.fn_form_version_published();"
             ),
-            _PUBLISHED_QUESTION_FN,
             # Only a question a version owns, before or after, is checked.
             (
                 "CREATE OR REPLACE TRIGGER tr_metadata_definitions_published"
@@ -2253,7 +2254,6 @@ def _definitions_block() -> str:
                 " AND (form_version_id IS NULL"
                 f" OR NOT {_published('form_version_id')} OR {_PUBLISHED_EXEMPT}));"
             ),
-            _DEFINITION_RESHAPE_FN,
             (
                 "CREATE OR REPLACE TRIGGER tr_metadata_definitions_reshape"
                 " BEFORE UPDATE ON metadata_definitions FOR EACH ROW"
@@ -2421,6 +2421,48 @@ _FREEZE_SECTION = """\
 -- ==========================================================================="""
 
 
+def render_shared_trigger_fns() -> str:
+    """The ``public`` functions the triggers in :func:`render_guild_rls_ddl`
+    call. Every community's triggers call the same ones, so they are written
+    once per boot (``apply_guild_trigger_functions``) rather than with each
+    community's row security: two communities brought up to date at once
+    would rewrite the same function together, and Postgres refuses one."""
+    from app.db.credits import render_credit_fns
+    from app.db.holds import held_guard_fn
+    from app.db.moderation_log import log_guard_fn, tombstone_guard_fn
+    from app.db.pins import PIN_WHAT_IT_CREATES
+
+    return "\n".join(
+        [
+            render_frozen_guard_fn(),
+            render_frozen_parent_guard_fn(),
+            render_frozen_ancestor_fn(),
+            _STAMP_DELETED_BY_FN,
+            *(
+                _community_columns_fn(table, function, columns)
+                for table, (function, columns, _) in sorted(COMMUNITY_COLUMNS.items())
+            ),
+            _STAMP_AUTHOR_FN,
+            _COMMENT_AUTHOR_GUARD_FN,
+            _ANSWER_OWNER_GUARD_FN,
+            PLUGIN_CONNECTION_SECRET_FIELDS_FN,
+            CUSTOM_ROLE_RUNG_FIXED_FN,
+            PLUGIN_SECRET_FIELDS_FN,
+            AI_KEY_PRESENT_FN,
+            render_credit_fns(),
+            PIN_WHAT_IT_CREATES,
+            _JOIN_REQUEST_ANSWER_FN,
+            _ANSWERS_OWNER_GUARD_FN,
+            _PUBLISHED_VERSION_FN,
+            _PUBLISHED_QUESTION_FN,
+            _DEFINITION_RESHAPE_FN,
+            held_guard_fn(),
+            log_guard_fn(),
+            tombstone_guard_fn(),
+        ]
+    )
+
+
 def render_guild_rls_ddl(tools: ToolSet) -> str:
     from app.db.credits import render_credits_ddl
     from app.db.guest_access import render_guest_rls_ddl
@@ -2443,6 +2485,8 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + "\n"
         + render_entity_initiative_fn(tools)
         + "\n"
+        + render_present_fns()
+        + "\n"
         + render_plugin_field_shown_on_fn()
         + "\n"
         + render_value_facet_fn()
@@ -2456,14 +2500,6 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         + render_resource_frozen_fn(tools)
         + "\n"
         + render_resource_frozen_for_grant_fn(tools)
-        + "\n"
-        + render_frozen_guard_fn()
-        + "\n"
-        + render_frozen_parent_guard_fn()
-        + "\n"
-        + render_frozen_ancestor_fn()
-        + "\n"
-        + _STAMP_DELETED_BY_FN
         + "\n"
         + "\n\n".join(blocks)
     )
@@ -2494,17 +2530,12 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
         for t, (parent, column) in sorted(MEMBER_SECRET_TABLES.items())
     ]
     out += "\n\n" + _MEMBER_CREDENTIAL_SECTION + "\n\n" + "\n\n".join(credentials)
-    out += (
-        "\n"
-        + PLUGIN_CONNECTION_SECRET_FIELDS_FN
-        + "\n"
-        + PLUGIN_CONNECTION_SECRET_FIELDS_TRIGGER
-    )
+    out += "\n" + PLUGIN_CONNECTION_SECRET_FIELDS_TRIGGER
     seats = [_seat_block(t) for t in sorted(SEAT_TABLES)]
     out += "\n\n" + _SEAT_SECTION + "\n\n" + "\n\n".join(seats)
     out += "\n\n" + _CUSTOM_ROLES_SECTION + "\n\n" + _custom_roles_block()
-    out += "\n" + PLUGIN_SECRET_FIELDS_FN + "\n" + PLUGIN_SECRET_FIELDS_TRIGGER
-    out += "\n" + AI_KEY_PRESENT_FN + "\n" + AI_KEY_PRESENT_TRIGGER
+    out += "\n" + PLUGIN_SECRET_FIELDS_TRIGGER
+    out += "\n" + AI_KEY_PRESENT_TRIGGER
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
     out += "\n\n" + render_credits_ddl()

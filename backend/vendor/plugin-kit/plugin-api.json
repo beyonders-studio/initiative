@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.4.1",
+    "version": "11.4.3",
     "x-initiative-source": {
-      "version": "0.80.2",
-      "commit": "35be4634cacdf862d917468f1cf47a561946e0c7"
+      "version": "0.81.1",
+      "commit": "cd9569d7a3d5aa5c36aa1b17da44420037600fba"
     }
   },
   "servers": [
@@ -69,6 +69,7 @@
             "files:read",
             "forms:read",
             "initiatives:read",
+            "members:read",
             "posts:read",
             "projects:read",
             "tags:read",
@@ -150,6 +151,7 @@
             "files:read",
             "forms:read",
             "initiatives:read",
+            "members:read",
             "posts:read",
             "projects:read",
             "tags:read",
@@ -221,6 +223,7 @@
             "files:read",
             "forms:read",
             "initiatives:read",
+            "members:read",
             "posts:read",
             "projects:read",
             "tags:read",
@@ -4768,7 +4771,7 @@
           "comments"
         ],
         "summary": "List Comments",
-        "description": "One page of the thread on one subject: ``limit`` conversations, newest\nfirst, each with every reply under it. Follow ``next_cursor`` for older\nconversations.",
+        "description": "One page of the thread on one subject: ``limit`` conversations, newest\nfirst, each with every reply under it. Follow ``next_cursor`` for older\nconversations. ``audience`` ``editors`` reads the conversations on the\ndocument's suggestions instead, each naming its suggestion: its editors'\nalone.",
         "operationId": "list_comments",
         "security": [
           {
@@ -4844,6 +4847,20 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "name": "audience",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "members",
+                "editors"
+              ],
+              "type": "string",
+              "default": "members",
+              "title": "Audience"
             }
           },
           {
@@ -15483,10 +15500,11 @@
         "type": "string",
         "enum": [
           "members",
-          "filer"
+          "filer",
+          "editors"
         ],
         "title": "CommentAudience",
-        "description": "Who a comment is said to.\n\nEvery comment is said to the people who can read its thread. A comment on\nan operations case can also be said to the person who filed the case, who\nis not one of them: that is the conversation with them, and it is the only\npart of the case they are ever shown. It is kept apart from the thread:\nthe case shows it on its own, and the thread, its counts and its feeds\nnever carry it."
+        "description": "Who a comment is said to.\n\nEvery comment is said to the people who can read its thread. A comment on\nan operations case can also be said to the person who filed the case, who\nis not one of them: that is the conversation with them, and it is the only\npart of the case they are ever shown. A comment on a suggestion in a\ndocument is said to the document's editors, who alone suggest and settle\nsuggestions: its row policy asks edit access of the subject, and it names\nthe suggestion it is about (``suggestion_id``). Each is kept apart from\nthe thread: the case and the suggestion show theirs on their own, and the\nthread, its counts and its feeds never carry them."
       },
       "CommentCreate": {
         "properties": {
@@ -15520,6 +15538,19 @@
           "audience": {
             "$ref": "#/components/schemas/CommentAudience",
             "default": "members"
+          },
+          "suggestion_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Id"
           }
         },
         "type": "object",
@@ -15693,6 +15724,17 @@
             "$ref": "#/components/schemas/CommentAudience",
             "default": "members"
           },
+          "suggestion_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Id"
+          },
           "system_kind": {
             "anyOf": [
               {
@@ -15723,6 +15765,7 @@
           "can_remove",
           "removed",
           "audience",
+          "suggestion_id",
           "system_kind"
         ],
         "title": "CommentRead",
@@ -17293,6 +17336,16 @@
             "x-mentions": "lexical",
             "description": "A Lexical editor state. A person is mentioned by a node whose `mentionUserId` is your reference for them, with `mentionName` and `text` empty: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: an image's `src` and a link's `url` are empty."
           },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Theme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "collection_ids": {
             "items": {
               "type": "integer"
@@ -17362,6 +17415,7 @@
           "height",
           "smart_link_url",
           "content",
+          "theme",
           "collection_ids",
           "content_version",
           "kind",
@@ -17798,6 +17852,11 @@
             ],
             "title": "Content Version"
           },
+          "replaces_suggestions": {
+            "type": "boolean",
+            "title": "Replaces Suggestions",
+            "default": false
+          },
           "featured_image_url": {
             "anyOf": [
               {
@@ -17819,6 +17878,16 @@
               }
             ],
             "title": "Is Template"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThemeWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "current_version_id": {
             "anyOf": [
@@ -18281,8 +18350,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -19632,8 +19700,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#(?:[0-9a-fA-F]{3}){1,2}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -22126,8 +22193,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -22220,8 +22286,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -22415,8 +22480,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -22546,8 +22610,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -22631,8 +22694,7 @@
           "color": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -23259,7 +23321,6 @@
           },
           "color": {
             "type": "string",
-            "pattern": "^#[0-9A-Fa-f]{6}$",
             "title": "Color",
             "default": "#6366F1"
           }
@@ -23280,7 +23341,6 @@
           },
           "color": {
             "type": "string",
-            "pattern": "^#[0-9A-Fa-f]{6}$",
             "title": "Color",
             "default": "#6366F1"
           },
@@ -24462,8 +24522,7 @@
           "color": {
             "type": "string",
             "maxLength": 9,
-            "minLength": 4,
-            "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+            "minLength": 3,
             "title": "Color"
           },
           "icon": {
@@ -24998,6 +25057,93 @@
         },
         "type": "object",
         "title": "TaskUpdate"
+      },
+      "Theme": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/ThemeColors"
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/ThemeFonts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "colors",
+          "fonts"
+        ],
+        "title": "Theme",
+        "description": "A document's or a spreadsheet's colors and fonts, under its name: the\nbrand's roles, each with its value. A file keeps a copy of its own, of a\nbuilt-in theme or of one somebody made; a person keeps the ones they made\non their account."
+      },
+      "ThemeColors": {
+        "properties": {
+          "primary": {
+            "type": "string",
+            "title": "Primary"
+          },
+          "secondary": {
+            "type": "string",
+            "title": "Secondary"
+          },
+          "accent": {
+            "type": "string",
+            "title": "Accent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "primary",
+          "secondary",
+          "accent"
+        ],
+        "title": "ThemeColors"
+      },
+      "ThemeFonts": {
+        "properties": {
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heading",
+          "body"
+        ],
+        "title": "ThemeFonts",
+        "description": "Each by its name: a font the app offers, not an uploaded one."
+      },
+      "ThemeWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/ThemeColors"
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/ThemeFonts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "colors",
+          "fonts"
+        ],
+        "title": "ThemeWrite",
+        "description": "A theme as somebody sends it, its name held to the rules for a name a\nperson types. What is read back is a ``Theme``, so a theme saved before a\nrule changed stays readable."
       },
       "TimelineBucket": {
         "properties": {
@@ -26229,6 +26375,11 @@
             ],
             "title": "Content Version"
           },
+          "replaces_suggestions": {
+            "type": "boolean",
+            "title": "Replaces Suggestions",
+            "default": false
+          },
           "tag_ids": {
             "anyOf": [
               {
@@ -26730,8 +26881,7 @@
           "accent_color": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 32
+                "type": "string"
               },
               {
                 "type": "null"

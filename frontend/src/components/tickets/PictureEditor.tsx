@@ -4,13 +4,17 @@
  * A picture of the page shows the page's copy (`lib/pagePicture`): pointing
  * outlines the part under the pointer and names it, a click paints it over or
  * marks it, and dragging covers any area. The people on it start swapped for
- * stand-ins where the box says so, and one switch shows them again. A picture
- * from elsewhere has no parts to point at, so it is dragged over.
+ * stand-ins where the box says so, and one switch shows them again; where it
+ * says so, everything but the app's own words starts painted over too. A
+ * picture of the page can be taken again after a few seconds, for a menu or
+ * anything else that has to be opened first. A picture from elsewhere has no
+ * parts to point at, so it is dragged over.
  *
  * Attaching draws a fresh picture: what was painted over is painted into it,
  * and nothing else the file carried goes with it.
  */
 
+import { Timer } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -63,12 +67,21 @@ export interface PictureSession {
   source: PictureSource;
   shapes: Shape[];
   peopleHidden: boolean;
+  /** Everything but the app's own words started painted over. */
+  contentHidden: boolean;
 }
 
-export const newSession = (source: PictureSource, peopleHidden = false): PictureSession => ({
+/** A session on ``source``, with each of ``hidden`` painted over to start
+ *  with; where each is is measured as the editor opens. */
+export const newSession = (
+  source: PictureSource,
+  peopleHidden = false,
+  hidden: Element[] = []
+): PictureSession => ({
   source,
-  shapes: [],
+  shapes: hidden.map((part) => ({ tool: "hide", rect: { x: 0, y: 0, w: 0, h: 0 }, part })),
   peopleHidden,
+  contentHidden: hidden.length > 0,
 });
 
 interface PictureEditorProps {
@@ -79,7 +92,13 @@ interface PictureEditorProps {
    *  and the editor stays open. */
   onDone: (file: File, kept: Pick<PictureSession, "shapes" | "peopleHidden">) => string | null;
   onCancel: () => void;
+  /** Take the page again after {@link RETAKE_SECONDS}, offered where the
+   *  box takes pictures of the page. */
+  onRetake?: () => void;
 }
+
+/** How long a retake waits: long enough to open a menu or point at a part. */
+export const RETAKE_SECONDS = 5;
 
 const contains = (rect: Rect, x: number, y: number) =>
   x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
@@ -190,7 +209,13 @@ export const makePicture = async (
   }
 };
 
-export const PictureEditor = ({ session, attached, onDone, onCancel }: PictureEditorProps) => {
+export const PictureEditor = ({
+  session,
+  attached,
+  onDone,
+  onCancel,
+  onRetake,
+}: PictureEditorProps) => {
   const { t } = useTranslation(["intake", "common"]);
   const { source } = session;
   const page = source.kind === "page" ? source : null;
@@ -254,16 +279,19 @@ export const PictureEditor = ({ session, attached, onDone, onCancel }: PictureEd
     return () => observer.disconnect();
   }, [size, stage]);
 
-  /** Where an element of the page's copy is, in the picture's own pixels. */
+  /** Where an element of the page's copy is, in the picture's own pixels:
+   *  measured against the picture as drawn, so the dialog's opening zoom
+   *  does not move it. */
   const measure = (element: Element, pad = 0): Rect => {
-    const origin = holder?.getBoundingClientRect();
+    const origin = drawing.current?.getBoundingClientRect();
+    if (!origin || !size) return { x: 0, y: 0, w: 0, h: 0 };
+    const shown = origin.width / size.w;
     const box = element.getBoundingClientRect();
-    if (!origin) return { x: 0, y: 0, w: 0, h: 0 };
     return {
-      x: (box.left - origin.left) / scale - pad,
-      y: (box.top - origin.top) / scale - pad,
-      w: box.width / scale + pad * 2,
-      h: box.height / scale + pad * 2,
+      x: (box.left - origin.left) / shown - pad,
+      y: (box.top - origin.top) / shown - pad,
+      w: box.width / shown + pad * 2,
+      h: box.height / shown + pad * 2,
     };
   };
 
@@ -510,28 +538,30 @@ export const PictureEditor = ({ session, attached, onDone, onCancel }: PictureEd
                       />
                     ) : null}
                     {/* Covers first, then marks: as the picture is painted. */}
-                    {[...shapes.filter((shape) => shape.tool === "hide"), ...marks].map((shape) =>
+                    {shapes.map((shape, index) =>
                       shape.tool === "hide" ? (
                         <div
-                          key={shapes.indexOf(shape)}
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a cover is its place in the list
+                          key={index}
                           className="pointer-events-none absolute rounded-[5px]"
                           style={{ ...place(shape.rect), background: HIDE }}
                         />
-                      ) : (
-                        <div
-                          key={shapes.indexOf(shape)}
-                          className="pointer-events-none absolute rounded-[9px] border-[3px]"
-                          style={{ ...place(shape.rect), borderColor: MARK }}
-                        >
-                          <span
-                            className="absolute -top-3.5 -left-3.5 grid size-6 place-items-center rounded-full font-bold text-[13px] text-white"
-                            style={{ background: MARK }}
-                          >
-                            {marks.indexOf(shape) + 1}
-                          </span>
-                        </div>
-                      )
+                      ) : null
                     )}
+                    {marks.map((shape, index) => (
+                      <div
+                        key={shapes.indexOf(shape)}
+                        className="pointer-events-none absolute rounded-[9px] border-[3px]"
+                        style={{ ...place(shape.rect), borderColor: MARK }}
+                      >
+                        <span
+                          className="absolute -top-3.5 -left-3.5 grid size-6 place-items-center rounded-full font-bold text-[13px] text-white"
+                          style={{ background: MARK }}
+                        >
+                          {index + 1}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
                 {hover ? (
@@ -598,6 +628,9 @@ export const PictureEditor = ({ session, attached, onDone, onCancel }: PictureEd
               </Button>
             </div>
             <p className="text-muted-foreground text-xs">{hint}</p>
+            {session.contentHidden ? (
+              <p className="text-muted-foreground text-xs">{t("picture.contentHidden")}</p>
+            ) : null}
             {people ? (
               <div className="grid gap-2 border-t pt-3">
                 <div className="flex items-center gap-2">
@@ -638,6 +671,14 @@ export const PictureEditor = ({ session, attached, onDone, onCancel }: PictureEd
                     </li>
                   ))}
                 </ol>
+              </div>
+            ) : null}
+            {page && onRetake ? (
+              <div className="border-t pt-3">
+                <Button variant="outline" size="sm" onClick={onRetake} disabled={saving}>
+                  <Timer aria-hidden="true" />
+                  {t("picture.retake", { count: RETAKE_SECONDS })}
+                </Button>
               </div>
             ) : null}
             {page ? (

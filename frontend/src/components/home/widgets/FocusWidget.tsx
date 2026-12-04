@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 
+import { HomeTileActions, HomeTileFold } from "@/components/home/HomeWidgetCard";
 import { FocusSummary } from "@/components/tasks/FocusSummary";
 import { useTaskColumnLimits } from "@/hooks/useColumnLimits";
 import {
@@ -16,8 +17,7 @@ import type { HomeWidgetProps, PhoneWidgetQuery } from "./types";
  * The focus card: what needs doing now, with today's wins kept in view.
  *
  * On the grid it fills its cell, which the reader sizes instead. Stacked on a
- * narrow screen nothing sizes it, so it folds away as it did on My Tasks, and
- * stays as the reader left it.
+ * narrow screen it folds away like every other tile.
  */
 export const FocusWidget = ({ stacked }: HomeWidgetProps) => {
   const focus = useFocusSummary();
@@ -28,8 +28,12 @@ export const FocusWidget = ({ stacked }: HomeWidgetProps) => {
     [pinned, upcoming, completedToday]
   );
   const columnLimits = useTaskColumnLimits(tasks);
+  const actions = useContext(HomeTileActions);
+  const fold = useContext(HomeTileFold);
   return (
     <FocusSummary
+      actions={actions}
+      fold={fold}
       fill={!stacked}
       focus={focus}
       activeCommunityId={null}

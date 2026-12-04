@@ -31,4 +31,25 @@ describe("SheetContent", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("Sidebar")).toBeInTheDocument();
   });
+
+  it("starts below the desktop title bar, in its overlay or without one", () => {
+    const { rerender } = render(
+      <Sheet open>
+        <SheetContent side="right">
+          <SheetTitle>Anything</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+    // The overlay is `top-app`, so the sheet inside it starts at its top.
+    expect(screen.getByRole("dialog").className).toContain("top-0");
+
+    rerender(
+      <Sheet open modal={false}>
+        <SheetContent side="right">
+          <SheetTitle>Anything</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+    expect(screen.getByRole("dialog").className).toContain("top-app");
+  });
 });

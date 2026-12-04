@@ -268,6 +268,14 @@
     },
     "closeTab": "Vous pouvez fermer cet onglet."
   },
+  "setup": {
+    "open": "Configurer",
+    "step": "Étape {{current}} sur {{total}}",
+    "back": "Retour",
+    "next": "Suivant",
+    "finish": "Terminer",
+    "failed": "La configuration n'a pas pu être envoyée. Réessayez dans un instant."
+  },
   "scopes": {
     "title": "Ce à quoi ce plug-in a accès",
     "description": "Choisissez ce que ce plug-in peut lire et modifier dans cette communauté.",

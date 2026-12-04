@@ -5,7 +5,8 @@ from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityRole
-from app.testing import guild_administration
+from app.services.tenant import brand as brand_service
+from app.testing import guild_administration, route_session_to_guild
 
 #: The start of a TrueType file: enough for its type to be read from it.
 TTF = b"\x00\x01\x00\x00" + struct.pack(">HHHH", 1, 16, 0, 0) + b"head" + bytes(76)
@@ -21,7 +22,7 @@ async def _upload(client: AsyncClient, a, role: str, data: bytes, name: str):
 
 
 async def test_admins_set_the_brand_and_every_member_reads_it(
-    client: AsyncClient, acting_user
+    client: AsyncClient, acting_user, session: AsyncSession
 ) -> None:
     a = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -43,6 +44,14 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
         ("accent", "#c8a24a"),
     ]
     assert read["fonts"] == {"body": {"name": "Georgia", "url": None}}
+    # As a file's theme, a font it has not set is the app's own.
+    await route_session_to_guild(session, a.guild.id)
+    theme = await brand_service.theme(session)
+    assert (theme.name, theme.colors.primary, theme.fonts.model_dump()) == (
+        "Brand",
+        "#1f6f43",
+        {"heading": "Outfit", "body": "Georgia"},
+    )
     bad = {"colors": {"primary": "green"}}
     assert (
         await client.put(a.g("/brand/"), headers=a.headers, json=bad)

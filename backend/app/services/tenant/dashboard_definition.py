@@ -31,13 +31,14 @@ dropped rather than preserved, so a stored definition always has canonical shape
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
 from app.core.errors import CodedError
 from app.core.messages import DashboardMessages
+from app.core.references import format_ref, parse_ref
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.models.platform.marketplace import UID_ALPHABET, UID_LENGTH
 from app.services.fields.spec import FieldType
@@ -128,6 +129,20 @@ def _free(kind: OptionKind) -> WidgetOptionSpec:
 #: widget marks it and says whether the number is on its way there.
 _TARGET_OPTIONS = {"target": _free("number"), "target_date": _free("date")}
 
+#: What a binding may name. A **query** is a statement over this guild's
+#: datasets, its spreadsheets' ranges and its plug-ins' read endpoints; an
+#: **item** is one thing, read in full by its own read (a summary's); and
+#: **plugin** is an installed listing's own widget's endpoint.
+QUERY_SOURCE = "query"
+ITEM_SOURCE = "item"
+TABULAR_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE})
+#: The sources a built-in widget may bind.
+BUILTIN_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE, ITEM_SOURCE})
+#: The longest section a summary names: a heading's words or a sheet's name.
+MAX_SECTION_LENGTH = 200
+#: More headings of the same words than a page holds.
+MAX_SECTION_OCCURRENCE = 10_000
+
 
 #: What may fill a slot, by what the slot is for. Named sets rather than a set
 #: written at each slot: "a thing with a name" is the same answer for a bar's
@@ -169,9 +184,20 @@ class WidgetSpec:
     # Widget-level options this primitive accepts, each with its allowed values.
     # A preset's params and a definition's own options are checked against this.
     options: Mapping[str, WidgetOptionSpec] = field(default_factory=dict)
+    #: What its binding may name.
+    sources: frozenset[str] = TABULAR_SOURCES
 
 
 WIDGET_SPECS: dict[str, WidgetSpec] = {
+    # One thing in full, as each reader may read it. Bound to the thing rather
+    # than to a statement, so it has no shape to fill and no options.
+    "summary": WidgetSpec(
+        min_w=3,
+        min_h=2,
+        default_w=6,
+        default_h=4,
+        sources=frozenset({ITEM_SOURCE}),
+    ),
     # A timeline needs width to be readable at all.
     "gantt": WidgetSpec(
         min_w=6,
@@ -344,14 +370,6 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
         },
     ),
 }
-
-#: What a binding may name. Two, and only the first is ours to write: a
-#: **query** is a statement over this guild's datasets, its spreadsheets'
-#: ranges and its plug-ins' read endpoints, and **plugin** is an installed
-#: listing's own widget's endpoint.
-QUERY_SOURCE = "query"
-TABULAR_SOURCES: frozenset[str] = frozenset({QUERY_SOURCE})
-
 
 # --- plug-in widgets ------------------------------------------------------------
 #
@@ -630,7 +648,7 @@ _DEFINITION_ONLY_KEYS = (
 def _normalize_binding(
     raw: Any,
     spec: WidgetSpec,
-    tools: ToolSet,
+    tools: ToolSet | None,
     *,
     plugin_listing_uid: str | None = None,
 ) -> dict[str, Any]:
@@ -646,8 +664,12 @@ def _normalize_binding(
             _fail(DashboardMessages.BINDING_SOURCE_NOT_ALLOWED)
         return _normalize_plugin_binding(binding, plugin_listing_uid)
 
-    if not isinstance(source, str) or source not in TABULAR_SOURCES:
+    if not isinstance(source, str) or source not in BUILTIN_SOURCES:
         _fail(DashboardMessages.BINDING_SOURCE_UNKNOWN)
+    if source not in spec.sources:
+        _fail(DashboardMessages.BINDING_SOURCE_NOT_ALLOWED)
+    if source == ITEM_SOURCE:
+        return normalize_item_binding(binding)
     params = {
         key: value
         for key, value in binding.items()
@@ -661,7 +683,52 @@ def _normalize_binding(
     return {"source": source, **params}
 
 
-def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
+def normalize_item_binding(binding: dict[str, Any]) -> dict[str, Any]:
+    """An ``item`` binding: the thing it names, as a reference of a kind a
+    summary takes, and the part of it shown: a page's section, by its
+    heading's words and which heading of those words it is, or a
+    spreadsheet's sheet, by its name. A binding naming nothing yet is a
+    summary placed before it is pointed anywhere."""
+    from app.services.tenant.summaries import takes
+
+    cleaned: dict[str, Any] = {"source": ITEM_SOURCE}
+    ref = binding.get("ref")
+    if ref is None or ref == "":
+        return cleaned
+    parsed = parse_ref(ref) if isinstance(ref, str) else None
+    if parsed is None or not takes(parsed[0]):
+        raise DashboardDefinitionError(DashboardMessages.BINDING_INVALID)
+    cleaned["ref"] = format_ref(*parsed)
+    section = binding.get("section")
+    if section is None:
+        return cleaned
+    if not isinstance(section, dict):
+        _fail(DashboardMessages.BINDING_INVALID)
+    heading, occurrence, sheet = (
+        section.get("heading"),
+        section.get("occurrence", 1),
+        section.get("sheet"),
+    )
+    if isinstance(heading, str) and sheet is None:
+        if (
+            not heading.strip()
+            or len(heading) > MAX_SECTION_LENGTH
+            or not isinstance(occurrence, int)
+            or isinstance(occurrence, bool)
+            or not 1 <= occurrence <= MAX_SECTION_OCCURRENCE
+        ):
+            _fail(DashboardMessages.BINDING_INVALID)
+        cleaned["section"] = {"heading": heading.strip(), "occurrence": occurrence}
+    elif isinstance(sheet, str) and heading is None:
+        if not sheet.strip() or len(sheet) > MAX_SECTION_LENGTH:
+            _fail(DashboardMessages.BINDING_INVALID)
+        cleaned["section"] = {"sheet": sheet}
+    else:
+        _fail(DashboardMessages.BINDING_INVALID)
+    return cleaned
+
+
+def _checked_statement(raw: Any, tools: ToolSet | None) -> str | None:
     """The statement, having been read the way the surface will read it.
 
     Checked here rather than at fetch time because a definition that cannot be
@@ -675,7 +742,9 @@ def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
     "not configured" panel rather than anything of anybody's, because there is
     nothing to run.
 
-    *tools* are the community's, whose datasets the statement may name.
+    *tools* are the community's, whose datasets the statement may name;
+    ``None`` where a statement is resolved when it is read instead (a
+    spreadsheet's widget, saved by a room that has no community's tools).
     """
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         return None
@@ -684,6 +753,8 @@ def _checked_statement(raw: Any, tools: ToolSet) -> str | None:
         raise AssertionError  # unreachable; _fail raises
     if len(raw) > MAX_SQL_LENGTH:
         _fail(DashboardMessages.BINDING_SQL_TOO_LONG)
+    if tools is None:
+        return raw
     try:
         resolve(raw, tools=tools)
     except QueryError as refused:
@@ -799,7 +870,9 @@ def _normalize_widget(
     raw: Any,
     index: int,
     seen_ids: set[str],
-    tools: ToolSet,
+    tools: ToolSet | None,
+    *,
+    on_grid: bool = True,
 ) -> dict[str, Any]:
     widget = _require_mapping(raw, DashboardMessages.WIDGET_INVALID)
     declared = widget.get("type")
@@ -828,10 +901,10 @@ def _normalize_widget(
         _fail(DashboardMessages.WIDGET_ID_DUPLICATE)
     seen_ids.add(widget_id)
 
-    cleaned: dict[str, Any] = {
-        "id": widget_id,
-        "type": primitive,
-        "grid": _normalize_grid(widget.get("grid"), spec),
+    cleaned: dict[str, Any] = {"id": widget_id, "type": primitive}
+    if on_grid:
+        cleaned["grid"] = _normalize_grid(widget.get("grid"), spec)
+    cleaned |= {
         "binding": _normalize_binding(
             widget.get("binding"),
             spec,
@@ -852,6 +925,51 @@ def _normalize_widget(
     if mapping:
         cleaned["mapping"] = mapping
     return cleaned
+
+
+def normalize_placed_widget(raw: Any, tools: ToolSet | None) -> dict[str, Any]:
+    """One widget placed in a document or a spreadsheet, checked as a
+    dashboard's is but with no grid: where it sits is its item's to say.
+
+    Its ``id`` is the one it was placed with. With ``tools`` ``None`` its
+    statement is resolved when it is read rather than here.
+    """
+    widget = _require_mapping(raw, DashboardMessages.WIDGET_INVALID)
+    if _clean_text(widget.get("id")) is None:
+        _fail(DashboardMessages.WIDGET_INVALID)
+    return _normalize_widget(widget, 0, set(), tools, on_grid=False)
+
+
+#: The node a document holds a widget as.
+WIDGET_NODE = "widget"
+
+
+def placed_widgets(body: Any) -> Iterator[dict[str, Any]]:
+    """Every widget a saved body holds, in the order it holds them: a
+    document's ``widget`` nodes, or a spreadsheet's widgets sheet by sheet."""
+    if not isinstance(body, dict):
+        return
+    sheets = body.get("sheets")
+    if isinstance(sheets, list):
+        for sheet in sheets:
+            placed = sheet.get("widgets") if isinstance(sheet, dict) else None
+            for widget_id, entry in (
+                placed if isinstance(placed, dict) else {}
+            ).items():
+                widget = entry.get("widget") if isinstance(entry, dict) else None
+                if isinstance(widget, dict):
+                    yield {**widget, "id": widget_id}
+        return
+    stack = [body.get("root")]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == WIDGET_NODE and isinstance(node.get("widget"), dict):
+            yield node["widget"]
+        children = node.get("children")
+        if isinstance(children, list):
+            stack.extend(reversed(children))
 
 
 def normalize_dashboard_definition(

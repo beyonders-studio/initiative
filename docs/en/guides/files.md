@@ -216,6 +216,17 @@ Each sheet in the file arrives as a new sheet here.
 
 **Match case** and **Whole cell** narrow the search.
 
+### Put a chart over a spreadsheet
+
+A [dashboard widget](dashboards.md) can sit over a spreadsheet's cells, so the totals get a chart right beside them that keeps up as the numbers change.
+
+1. Select the cells it should read.
+2. Select **Widget** in the toolbar.
+3. Pick a widget and select **Add Chart** (or whichever widget you picked).
+4. Its settings open on the cells you selected. Pick what to count or total, and select **Save**.
+
+It lands beside those cells. Drag its title bar to move it and its corner to resize it. The cells under a widget can't be typed into while it's there, though what they already hold stays put and formulas keep reading it. Each reader sees the numbers they could already open, the same as on a dashboard.
+
 ## Draw on a whiteboard
 
 A whiteboard is for the thinking that refuses to become a paragraph: a floor plan, a seating chart, boxes and arrows that made complete sense at the time and will need explaining in March.

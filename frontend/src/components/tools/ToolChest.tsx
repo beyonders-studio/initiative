@@ -75,6 +75,8 @@ export interface ToolChestProps {
   kind?: ToolChestKind;
   /** What only this tool has: its own data and buttons, as `ToolChestSegment`s. */
   children?: ReactNode;
+  /** Drawn as content, for someone viewing what they may edit. */
+  readOnly?: boolean;
 }
 
 /** One part of the strip: its label over its value, or just the tool's own
@@ -92,13 +94,20 @@ export const ToolChestSegment = ({
   </div>
 );
 
-export const ToolChest = ({ tool, entity, template, kind, children }: ToolChestProps) => {
+export const ToolChest = ({
+  tool,
+  entity,
+  template,
+  kind,
+  children,
+  readOnly = false,
+}: ToolChestProps) => {
   const { t } = useTranslation(["common", "properties"]);
   const gp = useCommunityPath();
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [tags, setTags] = useState(entity.tags);
   const setToolTags = useSetToolTags(tool);
-  const canEdit = entity.can.edit;
+  const canEdit = entity.can.edit && !readOnly;
   // Definitions belong to an initiative, so a community-level tool has none.
   const propertySave = kind
     ? kind.properties
@@ -130,6 +139,7 @@ export const ToolChest = ({ tool, entity, template, kind, children }: ToolChestP
                 archivable={kind?.archivable ?? tool}
                 entity={entity}
                 template={template}
+                readOnly={readOnly}
               />
             </ToolChestSegment>
             {children}
@@ -231,10 +241,12 @@ const ToolStatus = ({
   archivable,
   entity,
   template,
+  readOnly,
 }: {
   archivable: string;
   entity: ToolChestEntity;
   template?: ToolChestTemplate;
+  readOnly: boolean;
 }) => {
   const { t } = useTranslation("common");
   const archived = entity.archived_at !== null;
@@ -246,7 +258,7 @@ const ToolStatus = ({
   const unarchive = useUnarchiveEntity({
     onSuccess: () => toast.success(t("toolSettings.archive.unarchived", { name: entity.name })),
   });
-  const canChange = archived ? entity.can.unarchive : entity.can.edit;
+  const canChange = !readOnly && (archived ? entity.can.unarchive : entity.can.edit);
 
   if (!canChange) return <StatusLabel status={status} />;
 

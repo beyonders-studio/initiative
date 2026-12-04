@@ -73,6 +73,29 @@
     "back": "Back",
     "noInitiatives": "No initiatives here you can add files to."
   },
+  "theme": {
+    "button": "Theme",
+    "brand": "Brand",
+    "custom": "Custom",
+    "builtIn": {
+      "classic": "Classic",
+      "modern": "Modern",
+      "friendly": "Friendly",
+      "typewriter": "Typewriter"
+    },
+    "yours": "Your themes",
+    "saveToMine": "Save to my themes",
+    "saved": "{{name}} is in your themes",
+    "saveFailed": "Your themes couldn't be saved.",
+    "changeFailed": "The theme couldn't be changed.",
+    "remove": "Remove {{name}} from your themes",
+    "customize": "Customize",
+    "customizeTitle": "Customize the theme",
+    "customizeDescription": "Changes apply to this file as you make them.",
+    "name": "Name",
+    "colors": "Colors",
+    "fonts": "Fonts"
+  },
   "detail": {
     "notFound": "File not found",
     "notFoundDescription": "This file may have been deleted or you may have followed a broken link.",
@@ -167,6 +190,11 @@
     "maxRowsReached": "Inserting here would push cells past the last row a spreadsheet can have.",
     "maxColumnsReached": "Inserting here would push cells past the last column a spreadsheet can have.",
     "sortMergedBlocked": "Unmerge the cells that span more than one row before sorting.",
+    "cutUnderWidget": "Move the widget off these cells before moving them.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Insert widget"
+    },
     "formula": {
       "menu": "Functions",
       "menuLabel": "Insert function",
@@ -210,7 +238,7 @@
       "unfreeze": "Unfreeze all",
       "underline": "Underline",
       "strike": "Strikethrough",
-      "fontDefault": "Default",
+      "fontDefault": "Default ({{font}})",
       "decimals": "Decimal places",
       "thousandsSeparator": "Thousands separator",
       "negatives": "Negative numbers",
@@ -320,7 +348,8 @@
     "audio": "Audio",
     "markdownDocument": "Markdown document",
     "showSource": "View source",
-    "showRendered": "View rendered"
+    "showRendered": "View rendered",
+    "editPicture": "Edit"
   },
   "whiteboard": {
     "syncing": "Syncing whiteboard…"

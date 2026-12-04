@@ -120,8 +120,6 @@ export const FileView = () => {
           // Writing happens where the file lives, so this screen offers no
           // mode to enter.
           canWrite={false}
-          editing={false}
-          onToggleEditing={() => {}}
           onOpenComments={() => setCommentsOpen(true)}
           commentsEnabled={file?.comments_enabled ?? false}
           onToggleConnections={() => {

@@ -1,4 +1,4 @@
-import { BookText, MessageSquare, PanelRight, Pencil, Send } from "lucide-react";
+import { BookText, MessageSquare, PanelRight, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -28,16 +28,16 @@ interface WikiChromeProps {
   onRenameCommit?: () => void;
   /** When that page was last written to, shown when the wiki asks for it. */
   pageUpdatedAt?: string | null;
-  /** Whether the reader may write, which is what makes editing offerable. */
+  /** Whether the reader may write, which is what makes publishing offerable. */
   canWrite: boolean;
-  /** Whether the page is open for editing rather than being read. */
-  editing: boolean;
+  /** The switch between Viewing and Editing, for someone who may write the
+   *  page. Viewing is where a page opens until they switch it. */
+  modeSwitch?: ReactNode;
   /** Whether this page is still a draft — written, but not yet part of the
    *  wiki for the people who only read it. */
   isDraft?: boolean;
   /** Publishes the draft. Absent when there is nothing to publish. */
   onPublish?: () => void;
-  onToggleEditing: () => void;
   onOpenComments: () => void;
   /** Whether there is a thread to open. The wiki answers for its own pages;
    *  a borrowed file answers for itself. */
@@ -71,10 +71,9 @@ export const WikiChrome = ({
   onRenameCommit,
   pageUpdatedAt,
   canWrite,
-  editing,
+  modeSwitch,
   isDraft = false,
   onPublish,
-  onToggleEditing,
   onOpenComments,
   commentsEnabled,
   onToggleConnections,
@@ -178,28 +177,7 @@ export const WikiChrome = ({
           </Button>
         ) : null}
 
-        {/* Reading is the default, and editing is a mode somebody enters. A
-            wiki is read far more often than it is written, and what a reader
-            sees is the thing a writer most needs to check. */}
-        {canWrite ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={editing ? "secondary" : "ghost"}
-                size="icon"
-                className="size-8"
-                onClick={onToggleEditing}
-                aria-pressed={editing}
-                aria-label={editing ? t("viewMode.read") : t("viewMode.edit")}
-              >
-                {/* The pencil either way: pressed while the page is open
-                    for editing. */}
-                <Pencil className="size-4" aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{editing ? t("viewMode.read") : t("viewMode.edit")}</TooltipContent>
-          </Tooltip>
-        ) : null}
+        {modeSwitch}
 
         {(commentsEnabled ?? wiki.comments_enabled) ? (
           <Tooltip>

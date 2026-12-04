@@ -269,6 +269,21 @@ def _within_reach(
     return resource is not None and resource in reach.readable
 
 
+#: The scope resource a plug-in reads the community's people under. A change
+#: names whom it is about only to a plug-in holding it, so the event tells it
+#: nothing about anybody it could not already list.
+PEOPLE_RESOURCE = webhook_events.PEOPLE_RESOURCE
+
+
+def _people_heard(rows: Iterable[EventOutbox], reach: InstallReach | None) -> set[int]:
+    """The users ``rows`` are about that this subscriber may be told of: only
+    for a plug-in that may read members, and nobody for a subscription no
+    plug-in registered."""
+    if reach is None or PEOPLE_RESOURCE not in reach.readable:
+        return set()
+    return {row.person_user_id for row in rows if row.person_user_id is not None}
+
+
 def _matches(
     row: EventOutbox,
     subscription: WebhookSubscription,
@@ -368,6 +383,7 @@ def _envelope(
     actor_plugin: str | None = None,
     plugin_events: Sequence[tuple[PluginEventOutbox, str | None]] = (),
     community: CommunityTools = BUILT_IN,
+    person_refs: Mapping[int, str] | None = None,
 ) -> dict[str, Any]:
     """One transaction's matching rows as a single envelope.
 
@@ -393,7 +409,16 @@ def _envelope(
 
     A tool plug-in's tables, the resource's and its parents', are named by
     their kinds (``community``), as its routes address them.
+
+    ``person_refs`` names, in this subscriber's terms, the users the rows are
+    about that it may be told of (:func:`_people_heard`). A change about one
+    carries ``person_ref``; every other change carries no such key.
+
+    A change to the community itself (someone joined or left it) names it by
+    ``guild_ref``, the reference ``community_ref`` carries, and never by its
+    id.
     """
+    named = person_refs or {}
     first = rows[0] if rows else plugin_events[0][0]
     return {
         "event_id": _event_id(subscription.id, txn_id),
@@ -408,7 +433,13 @@ def _envelope(
                 "initiative_id": row.initiative_id,
                 "resource": {
                     "type": community.name(row.resource_type),
-                    "id": row.resource_id,
+                    # The community itself is named as the envelope names it:
+                    # by this subscriber's reference, never by its id.
+                    "id": (
+                        guild_ref
+                        if row.resource_type == webhook_events.COMMUNITIES
+                        else row.resource_id
+                    ),
                 },
                 # The addressable resources between that one and the
                 # initiative, innermost first. Identifiers only, read back
@@ -419,6 +450,11 @@ def _envelope(
                 ],
                 "action": row.action,
                 "changed": list(row.changed),
+                **(
+                    {"person_ref": named[row.person_user_id]}
+                    if row.person_user_id in named
+                    else {}
+                ),
             }
             for row in rows
         ]
@@ -726,11 +762,12 @@ async def _drain_subscription(
             )
         else:
             actor_id, actor_plugin = None, plugin_events[0][1]
+        people = _people_heard(batch, reach)
         named = await webhook_refs.name_for_subscriber(
             guild_id=guild_id,
             plugin=subscriber,
             subscription_id=subscription.id,
-            actor_ids=() if actor_id is None else (actor_id,),
+            actor_ids={*people, *(() if actor_id is None else (actor_id,))},
         )
         if named is None:
             # Deleted while this pass read it: there is nobody to tell.
@@ -749,6 +786,7 @@ async def _drain_subscription(
                 actor_plugin=actor_plugin,
                 plugin_events=plugin_events,
                 community=community,
+                person_refs={user_id: actor_refs[user_id] for user_id in people},
             ),
         )
         dead_lettered, retry_at = await _settle(

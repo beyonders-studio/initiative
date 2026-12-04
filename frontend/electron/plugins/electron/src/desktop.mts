@@ -149,7 +149,8 @@ export class Desktop {
 
   /**
    * Let the app's window open its Home widgets as windows of their own: small,
-   * without a frame, off the taskbar. Every other window the page asks for is
+   * without a frame, on the taskbar beside the app's own window, so the person
+   * can pick one from there. Every other window the page asks for is
    * a web address, opened in the browser, as before. Answers whether a window
    * can be kept on top here: Wayland keeps that to itself.
    */
@@ -163,8 +164,6 @@ export class Desktop {
             action: "allow",
             overrideBrowserWindowOptions: {
               frame: false,
-              skipTaskbar: true,
-              minimizable: false,
               maximizable: false,
               fullscreenable: false,
               minWidth: 240,

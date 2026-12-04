@@ -53,10 +53,30 @@ from app.testing.schema_harness import install_guild_routing
 CommunityRole = guild_models.CommunityRole
 
 
+async def plans_set_by_billing(session: AsyncSession) -> bool:
+    """Whether the database holds this deployment's plans to its billing
+    service (``public.billing_managed()``), as the last boot rendered it."""
+    connection = await session.connection()
+    if not (
+        await connection.exec_driver_sql(
+            "SELECT to_regprocedure('public.billing_managed()') IS NOT NULL"
+        )
+    ).scalar():
+        return False
+    return bool(
+        (await connection.exec_driver_sql("SELECT public.billing_managed()")).scalar()
+    )
+
+
 async def seed(session: AsyncSession) -> None:
     owner = await create_user(session)
     member = await create_user(session)
-    guild = await create_guild(session, creator=owner)
+    # The factory grants a community every sign-in option as the deployment.
+    # Where billing sets plans, those are billing's to grant, and the database
+    # refuses the deployment's rows, so the community is made holding none, as
+    # a new one there is.
+    by_billing = {"auth_options": []} if await plans_set_by_billing(session) else {}
+    guild = await create_guild(session, creator=owner, **by_billing)
     await create_guild_membership(session, user=member, guild=guild)
     await create_guild_membership(
         session, user=await create_user(session), guild=guild, role=CommunityRole.admin
@@ -128,6 +148,47 @@ async def seed(session: AsyncSession) -> None:
     )
 
 
+async def hand_ai_to_the_communities(session: AsyncSession) -> None:
+    """Where the release still has a deployment-wide AI mode, set it to
+    ``community``, the mode whose upgrade has the most to carry: every
+    community keeps its own connections, and the operator's are turned off
+    ("AI is a switch", 20261129_0623). A release from before 20261029_0559
+    keeps the mode on ``app_settings``; one from then until 0623 keeps it as a
+    platform rule; from 0623 on there is no mode, and nothing to set."""
+    connection = await session.connection()
+    column = (
+        await connection.exec_driver_sql(
+            "SELECT 1 FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'app_settings'"
+            " AND column_name = 'ai_config_mode'"
+        )
+    ).scalar()
+    if column:
+        updated = await connection.exec_driver_sql(
+            "UPDATE public.app_settings SET ai_config_mode = 'community' WHERE id = 1"
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("app_settings has no row 1 to hand AI to communities")
+    elif (
+        await connection.exec_driver_sql(
+            "SELECT to_regclass('public.rule_choices') IS NOT NULL"
+        )
+    ).scalar() and (
+        await connection.exec_driver_sql(
+            "SELECT 1 FROM public.rule_choices"
+            " WHERE key = 'ai_config_mode' AND value = 'community'"
+        )
+    ).scalar():
+        await connection.exec_driver_sql(
+            "DELETE FROM public.platform_rules WHERE key = 'ai_config_mode'"
+        )
+        await connection.exec_driver_sql(
+            "INSERT INTO public.platform_rules (key, choice, updated_at)"
+            " VALUES ('ai_config_mode', 'community', now())"
+        )
+    await session.commit()
+
+
 async def main() -> None:
     install_guild_routing()
     engine = create_async_engine(
@@ -136,6 +197,7 @@ async def main() -> None:
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             await seed(session)
+            await hand_ai_to_the_communities(session)
     finally:
         await engine.dispose()
 

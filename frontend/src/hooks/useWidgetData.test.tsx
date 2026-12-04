@@ -16,7 +16,13 @@ import { WidgetErrorCode } from "@/lib/widgets/errors";
 
 /** The slice of a query result the hook under test reads. `plugin` is a canvas
  *  entry's answer for a plug-in widget. */
-type QueryState = { data: unknown; plugin?: unknown; isLoading: boolean; isError: boolean };
+type QueryState = {
+  data: unknown;
+  plugin?: unknown;
+  isLoading: boolean;
+  isError: boolean;
+  missing?: boolean;
+};
 type QueryHook = (...args: unknown[]) => QueryState;
 
 const idle: QueryState = { data: undefined, isLoading: false, isError: false };
@@ -28,6 +34,7 @@ const usePluginWidgetCatalog = vi.fn<QueryHook>(() => idle);
 vi.mock("@/hooks/useSqlQuery", () => ({
   useSqlQuery: (...args: unknown[]) => useSqlQuery(...args),
   useWidgetQuery: (...args: unknown[]) => useWidgetQuery(...args),
+  useWidgetSummary: () => idle,
 }));
 // Mocked like every other sibling: this file is about how a binding becomes a
 // request, and the app hooks reach for community context a bare renderHook has no
@@ -41,7 +48,7 @@ vi.mock("@/hooks/usePluginData", () => ({
 const asked = (): unknown => useSqlQuery.mock.calls.at(-1)?.[0];
 /** The initiative it was asked to narrow the answer to. */
 const scopedTo = (): unknown => useSqlQuery.mock.calls.at(-1)?.[1];
-/** The dashboard it said the statement is written for. */
+/** What it said the statement is written for. */
 const writtenFor = (): unknown => useSqlQuery.mock.calls.at(-1)?.[2];
 const enabled = (): boolean =>
   Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled);
@@ -69,16 +76,20 @@ describe("a query binding", () => {
     expect(scopedTo()).toBe(4);
   });
 
-  it("names the dashboard the statement is written for", () => {
+  it("names what the statement is written for", () => {
     // A statement that calls a plug-in reads only for somebody who may
-    // change the dashboard it names.
-    renderHook(() => useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, 4, 9));
-    expect(writtenFor()).toBe(9);
+    // change what it names.
+    renderHook(() =>
+      useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, 4, "dashboard:9")
+    );
+    expect(writtenFor()).toBe("dashboard:9");
   });
 
   it("asks a community dashboard's statement with no initiative to narrow it", () => {
     // It reads every initiative its viewer reaches.
-    renderHook(() => useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, null, 9));
+    renderHook(() =>
+      useWidgetData({ source: "query", sql: "SELECT title FROM tasks" }, null, "dashboard:9")
+    );
     expect(enabled()).toBe(true);
     expect(scopedTo()).toBeUndefined();
   });
@@ -138,13 +149,13 @@ describe("a widget already on a dashboard", () => {
    *  dashboard show rows the reader could not otherwise reach. */
   const placed = () =>
     renderHook(() =>
-      useWidgetData({ source: "query", sql: "SELECT 1 AS n FROM tasks" }, 7, 11, "w1")
+      useWidgetData({ source: "query", sql: "SELECT 1 AS n FROM tasks" }, 7, "dashboard:11", "w1")
     );
 
   it("is read by naming it, not by sending its statement", () => {
     placed();
     expect(useWidgetQuery).toHaveBeenCalled();
-    expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual([11, "w1"]);
+    expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual(["dashboard:11", "w1"]);
     // The statement hook is not the one asking.
     expect(
       Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
@@ -157,7 +168,7 @@ describe("a widget already on a dashboard", () => {
     // failure. Asking would be a request that can only come back empty
     // handed — and one that reads as a broken tile if anything downstream
     // treats a refusal as an error.
-    renderHook(() => useWidgetData({ source: "query" }, 7, 11, "w1"));
+    renderHook(() => useWidgetData({ source: "query" }, 7, "dashboard:11", "w1"));
     const asked = useWidgetQuery.mock.calls.at(-1);
     expect(asked?.slice(0, 2)).toEqual([null, null]);
     expect(Boolean((asked?.[2] as { enabled?: boolean } | undefined)?.enabled)).toBe(false);
@@ -169,8 +180,8 @@ describe("a widget already on a dashboard", () => {
     // the tile would blink empty through the other path.
     const binding = { source: "query" as const, sql: "SELECT 1 AS n FROM tasks" };
     const { rerender } = renderHook(
-      ({ id }: { id?: number }) => useWidgetData(binding, 7, id, "w1"),
-      { initialProps: { id: 11 as number | undefined } }
+      ({ id }: { id?: string }) => useWidgetData(binding, 7, id, "w1"),
+      { initialProps: { id: "dashboard:11" as string | undefined } }
     );
     rerender({ id: undefined });
 
@@ -178,6 +189,16 @@ describe("a widget already on a dashboard", () => {
     expect(
       Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
     ).toBe(false);
+  });
+
+  it("sends its statement while what it sits on has not saved it", () => {
+    // A widget placed in a document reaches its canvas when the room saves.
+    useWidgetQuery.mockReturnValue({ ...idle, missing: true });
+    placed();
+    expect(
+      Boolean((useSqlQuery.mock.calls.at(-1)?.[3] as { enabled?: boolean } | undefined)?.enabled)
+    ).toBe(true);
+    useWidgetQuery.mockReturnValue(idle);
   });
 
   it("sends the statement while it is still being written", () => {
@@ -213,9 +234,9 @@ describe("a plug-in widget", () => {
     // nothing about the request says what to read.
     installed();
     useWidgetQuery.mockReturnValue({ ...idle, plugin: answer });
-    const { result } = renderHook(() => useWidgetData(binding, 7, 11, "w1"));
+    const { result } = renderHook(() => useWidgetData(binding, 7, "dashboard:11", "w1"));
 
-    expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual([11, "w1"]);
+    expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual(["dashboard:11", "w1"]);
     expect(previewEnabled()).toBe(false);
     expect(result.current.data).toEqual({
       source: "plugin",
@@ -228,14 +249,14 @@ describe("a plug-in widget", () => {
   it("reads its endpoint itself while it is being configured", () => {
     // No widget id: the config dialog's preview, with the form's parameters.
     installed();
-    renderHook(() => useWidgetData(binding, 7, 11));
+    renderHook(() => useWidgetData(binding, 7, "dashboard:11"));
 
     expect(useWidgetQuery.mock.calls.at(-1)?.slice(0, 2)).toEqual([null, null]);
     expect(previewEnabled()).toBe(true);
     expect(usePluginData.mock.calls.at(-1)?.[0]).toMatchObject({
       pluginId: entry.plugin_id,
       endpointId: "plugin.acme.shop.orders",
-      dashboardId: 11,
+      subject: "dashboard:11",
       params: { range: "30d" },
     });
   });
@@ -247,7 +268,7 @@ describe("a plug-in widget", () => {
     useWidgetQuery.mockReturnValue({ ...idle, plugin: answer });
     const { result, rerender } = renderHook(
       ({ params }: { params: Record<string, unknown> }) =>
-        useWidgetData({ ...binding, params }, 7, 11, "w1"),
+        useWidgetData({ ...binding, params }, 7, "dashboard:11", "w1"),
       { initialProps: { params: { range: "30d" } } }
     );
 
@@ -259,7 +280,7 @@ describe("a plug-in widget", () => {
   it("asks for the plug-in to be reconnected when the catalog no longer lists it", () => {
     usePluginWidgetCatalog.mockReturnValue({ ...idle, data: { items: [] } });
     useWidgetQuery.mockReturnValue({ ...idle, isError: true });
-    const { result } = renderHook(() => useWidgetData(binding, 7, 11, "w1"));
+    const { result } = renderHook(() => useWidgetData(binding, 7, "dashboard:11", "w1"));
     expect(result.current.errorCode).toBe(WidgetErrorCode.PLUGIN_NOT_INSTALLED);
   });
 });

@@ -80,6 +80,8 @@ class RequestContext:
     #: ``public_id`` and the install in the community.
     plugin: str | None = None
     install_id: int | None = None
+    #: The message code the request was refused with, for its request line.
+    refusal: str | None = None
     #: The ASGI scope the request is served under. Routing fills in the route
     #: it matched and the path's parameters, which :func:`route_of` and
     #: :meth:`community_id` read.
@@ -257,6 +259,14 @@ def note_actor(user_id: int) -> None:
     context = _request.get()
     if context is not None:
         context.actor_user_id = user_id
+
+
+def note_refusal(detail: object) -> None:
+    """Record the message code this request was refused with. A detail that
+    is not a code (a list of validation errors, say) is not one."""
+    context = _request.get()
+    if context is not None and isinstance(detail, str):
+        context.refusal = detail
 
 
 def client_ip() -> str | None:

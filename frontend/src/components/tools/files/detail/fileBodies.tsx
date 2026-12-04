@@ -5,7 +5,7 @@ import { type ComponentType, lazy, useCallback, useEffect, useMemo, useState } f
 import { useTranslation } from "react-i18next";
 
 import { importSpreadsheetFile } from "@/api/generated/files/files";
-import type { FileRead, FileType } from "@/api/generated/initiativeAPI.schemas";
+import type { FileRead, FileType, ItemMode } from "@/api/generated/initiativeAPI.schemas";
 import { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import type { SmartLinkContent } from "@/components/tools/files/SmartLinkFileViewer";
 import type { SpreadsheetContent } from "@/components/tools/files/SpreadsheetFileEditor";
@@ -62,6 +62,10 @@ export interface FileBodyProps {
   /** The saved body, in the shape this type reports edits in. */
   saved: unknown;
   canEdit: boolean;
+  /** How the reader has it open, and what keeps each switch: a document is
+   *  switched in its own toolbar. */
+  mode: ItemMode;
+  onModeChange: (mode: ItemMode) => void;
   collaboration: UseCollaborationResult;
   /** Live collaboration is on and its room is ready. */
   live: boolean;
@@ -91,6 +95,8 @@ export interface FileTypeBody {
   Actions?: ComponentType<{ file: FileRead }>;
   /** Sits in the editor frame: toolbar and fullscreen. */
   framed?: boolean;
+  /** Drawn in a theme of its own, which the frame's Theme button picks. */
+  themed?: boolean;
   /** Edited on this page, so the frame carries the save bar. */
   editable?: boolean;
   /**
@@ -135,6 +141,8 @@ const NativeBody = ({
   file,
   saved,
   canEdit,
+  mode,
+  onModeChange,
   collaboration,
   live,
   className,
@@ -169,7 +177,12 @@ const NativeBody = ({
       subject={referenceRef(SearchEntityType.file, file.id)}
       supportsEntityMentions={supportsEntityMentions(file.file_type)}
       onWikilinkNavigate={handleWikilinkNavigate}
-      suggestable={{ subjectType: SearchEntityType.file, subjectId: file.id }}
+      suggestable={{
+        subjectType: SearchEntityType.file,
+        subjectId: file.id,
+        mode,
+        onModeChange,
+      }}
       compact={compact}
     />
   );
@@ -292,6 +305,7 @@ const SpreadsheetBody = ({
         onImportFile={canEdit ? importSheets : undefined}
         onCellHistory={canEdit ? setCell : undefined}
         marks={marks}
+        file={{ id: file.id, initiativeId: file.initiative_id }}
         className={cn("max-h-[70vh]", className)}
       />
       {canEdit ? (
@@ -357,6 +371,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: NativeBody,
     saved: lexicalContent,
     framed: true,
+    themed: true,
     editable: true,
     roomSyncMs: 10_000,
     prose: true,
@@ -374,6 +389,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: SpreadsheetBody,
     saved: rawContent,
     framed: true,
+    themed: true,
     editable: true,
     roomSyncMs: 2000,
     history: "sheet",

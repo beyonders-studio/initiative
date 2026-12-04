@@ -286,6 +286,13 @@ class User(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default="{}"),
     )
+    #: The themes this person made for documents and spreadsheets, offered in
+    #: every community they are in. The shape is a list of
+    #: ``app.schemas.tenant.brand.Theme``.
+    custom_themes: list = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default="[]"),
+    )
     week_starts_on: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),
@@ -409,6 +416,13 @@ class User(SQLModel, table=True):
     smart_task_titles: bool = Field(
         default=True,
         sa_column=Column(Boolean, nullable=False, server_default="true"),
+    )
+    #: Whether what the account can edit opens in Viewing until they switch
+    #: it. Off until the account turns it on; an item they switched keeps the
+    #: mode they left it in (``personal_items.mode``).
+    open_in_viewing: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
 
     # An account has no standing view of guild content. What refers to a person

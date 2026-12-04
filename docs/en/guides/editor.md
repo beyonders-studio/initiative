@@ -15,17 +15,20 @@ A text document or wiki page saves itself, and other people's changes appear as 
 Select the words, then pick from the toolbar along the top:
 
 - **Undo** and **Redo**.
-- The block type: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Numbered list**, **Bulleted list**, **Checklist**, **Code block** or **Blockquote**.
-- **Font size**.
+- **Text style**: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Code block** or **Blockquote**.
+- **Font** and **Font size**. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
 - **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
+- **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
 - **Insert link**.
+- **Align**, then **Bulleted list**, **Numbered list**, **Checklist**, **Outdent** and **Indent**. Selecting a list's button again turns the list back into paragraphs.
 - **Clear Formatting**.
-- **Text Color** and **Background**.
-- **Align**, with **Indent** and **Outdent**.
+- **Insert**, the **+** at the end.
 
-When the editor is narrow, whatever doesn't fit moves into **More formatting** at the end of the toolbar. Selecting words also brings up a small toolbar right beside them.
+When the editor is narrow, whatever doesn't fit moves behind **More formatting** (**…**) at the end of the toolbar, which opens the same buttons as a second row. Selecting words also brings up a small toolbar right beside them.
 
-A post's toolbar keeps undo, the block type, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link** and **Insert**, with **Clear Formatting** and **Align** under **More formatting**.
+A post's toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert**, with **Align** and **Clear Formatting** behind **More formatting**.
+
+From the keyboard, ++alt+f10++ (++option+f10++ on a Mac) moves from the text to the toolbar. The arrow keys move between its buttons, ++tab++ leaves it, and ++esc++ takes you back to where you were typing.
 
 Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a space a bulleted list, `1.` and a space a numbered list, `>` and a space a quote, and `**` around a word makes it bold. A colon and a word (`:tada`) offers emoji.
 
@@ -33,9 +36,9 @@ Markdown shortcuts work as you type: `#` and a space starts a heading, `-` and a
 
 Type `/` at the start of a line, or anywhere, and keep typing to narrow the list. Pick an entry with the mouse or ++enter++.
 
-The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, columns and alignment. Type `3x4` and it offers a table that size.
+The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
-The toolbar's **Insert** menu has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip** and **Embed**.
+The toolbar's **Insert** menu has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
 
 ## Add a callout
 
@@ -171,6 +174,18 @@ To show tasks matching a filter instead of one thing:
 A page that says "Open launch tasks: 7" means it, today and next week. For one thing, **Embed settings** changes **Show as** between **Card** (everything) and **Chosen details** (just the fields you pick).
 
 Embeds read live, like chips: rewrite the task's description and every page embedding it says the new thing. The arrow in an embed's corner folds it to its name, and that's saved with the page; a reader can still open it for themselves. An embedded page's own embeds show as names only, so two pages that embed each other don't go on forever.
+
+## Put a chart or a number in a page { #widgets }
+
+Any widget a [dashboard](dashboards.md) has can sit in a text document, wiki page or post, so the paragraph explaining why there are 40 open tasks can have the chart of them right underneath. It's the same widget with the same settings.
+
+You need to be able to edit the page.
+
+1. Type `/widget`, or choose **Insert** › **Widget**.
+2. Pick a widget and select **Add Chart** (or whichever widget you picked).
+3. [Point it at your data](dashboards.md#point-a-widget-at-your-data) and select **Save**.
+
+It reads the page's own initiative, and each reader sees only the numbers they could already open, so somebody who can't open the project counts none of its tasks. While you're editing you see your changes straight away; everyone else gets them when the page next saves, within about half a minute. The widget's menu has **Configure** and **Remove**, and an exported copy of the page shows the widget's title.
 
 ## Suggest changes instead of making them
 

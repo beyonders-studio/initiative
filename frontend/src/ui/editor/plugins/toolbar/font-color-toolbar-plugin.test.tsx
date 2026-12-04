@@ -65,7 +65,7 @@ describe("the text color pickers", () => {
     const saved = await renderSelected();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Background" }));
+    await user.click(screen.getByRole("button", { name: "Highlight color" }));
     await user.click(await screen.findByRole("radio", { name: "Blue" }));
 
     await waitFor(() =>

@@ -93,6 +93,9 @@ class File(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
+    #: A document's or a spreadsheet's theme (``app.schemas.tenant.brand.Theme``),
+    #: a copy of its own; ``NULL`` for the community's brand.
+    theme: dict | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     yjs_state: bytes | None = Field(default=None, sa_column=_YJS_STATE)
     yjs_updated_at: datetime | None = Field(
         default=None,

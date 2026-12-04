@@ -539,6 +539,46 @@ async def test_a_file_s_content_is_written_in_turn_with_its_live_session(
         )
 
 
+async def test_a_file_keeps_a_copy_of_its_theme(
+    client: AsyncClient, session: AsyncSession, acting_user
+) -> None:
+    """A document's theme is a copy of its own, held to what a brand is held
+    to: hex colors and font names, and a name held to the rules for names
+    when it is sent, not when it is read. ``null`` puts it back on the
+    brand."""
+    owner = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    theme = {
+        "name": "Classic",
+        "colors": {"primary": "#1E3A5F", "secondary": "#7f1d1d", "accent": "#a16207"},
+        "fonts": {"heading": "Georgia", "body": "Times New Roman"},
+    }
+    doc = await create_file(session, owner.initiative, owner.user)
+    doc.theme = {**theme, "name": "Q4 @ Home"}
+    session.add(doc)
+    await session.commit()
+    url = owner.g(f"/files/{doc.id}")
+
+    stored = await client.get(url, headers=owner.headers)
+    assert stored.status_code == 200, stored.text
+    assert stored.json()["theme"]["name"] == "Q4 @ Home"
+    sent = await client.patch(
+        url, headers=owner.headers, json={"theme": {**theme, "name": "Q4 @ Home"}}
+    )
+    assert sent.status_code == 422
+
+    patched = await client.patch(url, headers=owner.headers, json={"theme": theme})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["theme"]["colors"]["primary"] == "#1e3a5f"
+
+    named = {**theme, "colors": {**theme["colors"], "accent": "red"}}
+    refused = await client.patch(url, headers=owner.headers, json={"theme": named})
+    assert refused.status_code == 422
+
+    cleared = await client.patch(url, headers=owner.headers, json={"theme": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["theme"] is None
+
+
 async def test_the_list_and_tag_tree_narrow_by_template_and_type(
     client: AsyncClient, session, acting_user
 ):

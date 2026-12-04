@@ -17,6 +17,11 @@ Anything that is a facet rather than a resource — a project's statuses, a
 file's versions, a task's tags — reports against the parent instead (see
 ``ReportsAs``), so it needs no route of its own and never reaches this test.
 Between the two, a new evented table owes no new API surface.
+
+The community itself (``communities``, someone joining or leaving it) is the
+root of every address, and a delivery names it by the subscriber's own
+reference rather than an id. It is declared in ``webhook_events`` rather than
+captured from a table, so it never reaches this test either.
 """
 
 from __future__ import annotations

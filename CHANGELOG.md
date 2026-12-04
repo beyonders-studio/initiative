@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-03
+
+### Added
+
+- **Themes for documents and spreadsheets.** Each document and spreadsheet has a theme: three colors and a heading and body font. It starts on the community's brand. **Theme** in the editor's top row switches it to Classic, Modern, Friendly or Typewriter, or to one of your own. **Customize** changes the colors, the fonts and the name, and **Save to my themes** keeps the result for any file in any community. A document shared through the marketplace keeps its theme, and installing it adds the theme to yours.
+- **Text styles.** The text style menu has Normal text, Title, Subtitle and Heading 1 to 6 as well as Quote and Code block, and each one takes its font and color from the document's theme. Word, PDF and Markdown downloads keep them.
+- **Cell styles.** **Cell styles** in a spreadsheet's toolbar and on a document table's cells offer Excel's: Good, Bad and Neutral, Input, Output, Note, Titles and Headings, Total, and tints of the theme's colors. A styled cell can still be formatted on its own, as in Excel, and an Excel download keeps the styles.
+- **Lighter and darker theme colors.** In documents and spreadsheets the color picker shows the theme's colors with five lighter and darker steps of each, and text or a cell colored from them follows the theme when it changes.
+- **Edit pictures.** Select a picture in a document and pick **Edit picture** to crop, turn, flip or straighten it, set its light and color, or lay a filter over it. The page keeps the original, so the edits can be changed or put back later. Turn off **Keep the original** to crop something out for good. On an image's page in Files, **Edit** saves the picture as a new version, and the earlier one stays in its history.
+- **Dashboard widgets in documents.** Type `/widget` in a document, wiki page or post to add any dashboard widget with the same picker and settings. Each reader sees their own data.
+- **Picture an open menu.** In the picture editor, **Retake in 5 seconds** sets the panel aside while you open a menu or anything else the picture should show.
+- **Webhooks say when someone joins or leaves an initiative.** A change to an initiative's members also names `member_added` or `member_removed`, and a plug-in that can read members is told who it was.
+- **Webhooks say when someone joins or leaves the community.** A `communities.updated` change names `members` and `member_added` or `member_removed`, and a plug-in that can read members hears it and is told who it was. Guests are not counted: a guest made a member has joined.
+- **Dashboard widgets in documents and spreadsheets.** Type `/widget` in a document, wiki page or post, or pick **Widget** in a spreadsheet's toolbar, to add any dashboard widget with the same picker and settings. Each reader sees their own data. In a spreadsheet the widget sits over cells, which can't be typed into while it's there.
+- **Summary widget.** Show one thing in full on a dashboard, document, wiki page, post or spreadsheet: a task with its fields, description and checklist, a project with a simple board, a page or one section of it, a spreadsheet's sheet, a picture or whiteboard, an event with who's coming, a post with its poll, a form's answers, a contact or a plug-in's row. Each reader sees it as they can see it, and somebody who can't open it gets a button to ask for access, as does somebody who can't open the spreadsheet any other widget reads. Click its name to open it.
+- **Viewing mode.** Tasks, events, documents, spreadsheets, whiteboards, files, wiki pages, posts, contacts and plug-in items have a switch between **Editing** and **Viewing**, and documents and wiki pages keep **Suggesting** too. Viewing shows the page as a reader sees it, so a click lands on the content rather than in a field. Each thing reopens in the mode you left it in. To open everything you can edit in Viewing, turn on **Open things in Viewing** in **My Settings › Interface**. Anything you switch to Editing stays in Editing.
+- **A plug-in can walk you through its setup.** Once a community credential is connected, a plug-in may ask a few more choices, in a short setup with its suggestions already chosen. Close it, and a button under the credential opens it again until there's nothing left to set up. A credential can also show how it stands, such as whether it has synced.
+
+### Changed
+
+- **Documents are drawn in the community's brand.** Where a community set brand fonts, a document's text is in its Body font and its headings in its Heading font. Heading 1 and 2 are in its Primary color. Pick another theme, or recolor them, to change that.
+- **The document toolbar looks like a word processor's.** Flat icon buttons, with lists and indenting as buttons of their own, **Insert** as a **+**, and text color and highlight showing their color in a bar under the icon. When the editor is narrow, **More formatting** opens the same buttons as a second row, color pickers included, rather than a list of names. Font size is a list you can also type any size into, in spreadsheets too, and the font menus say which font **Default** is.
+- **The document toolbar works from the keyboard.** Alt+F10 (Option+F10 on a Mac) moves from the text to the toolbar, the arrow keys move along it, Tab leaves it and Esc goes back to the text.
+- **A picture sent with feedback or a help request shows only the app's own words to start with.** Everything else is painted over. Click a part to show it.
+- **A board card counts a plug-in's lists.** A task's pull requests, branches and other plug-in lists show on its card as how many there are and how many are in each state, like **Failing 2 · Pending 1**, instead of every one running past the card's edge. The task's page still lists them all.
+- **Every Home widget folds away,** like Focus. Tap the arrow beside a widget's title and it stays folded until you open it again.
+- **A plug-in's page fills the window,** rather than a column down the middle of it.
+- **Server logs say what to act on.** Each line's level follows one rule, set out in the configuration docs, so `ERROR` and above is safe to alert on. A refused request's line names its code, and a plug-in that fails says how.
+
+### Fixed
+
+- **A backup made while a plug-in's data is still being restored waits for it,** rather than leave that data out.
+- **Highlighted text in a shared document is saved and shows for everyone,** and a highlight can be undone. Before, it only showed on the screen of whoever added it.
+- **Text style, Insert and a code block's language take Enter,** so they can be picked from the keyboard. Picking from any list with Enter no longer also adds a line break to the text.
+- **Opening a tag no longer runs the database out of memory.** Counting what carries a tag planned every tool's rules once per kind it counted, over a gigabyte for one page, so two at once restarted the database and the whole community saw errors until it came back. It now plans a small fraction of that, and so does anything else that reads links between items.
+- **A server with several communities brings every one up to date when it starts.** Two updated at once could clash, and one kept its old access rules until the next restart.
+- **A backup keeps each initiative's pins.** Restoring it pins the same wikis, calendars, dashboards, files and forms, not only projects.
+- **Copying a connection's permissions gives them without spaces,** so they paste straight into an app's scopes field.
+- **Nothing covers the desktop app's title bar any more.** Version history, shown beside the page, drew over it; menus and tooltips now open clear of it too.
+- **My tasks works when popped out** of Home in the desktop app, rather than saying it couldn't be shown.
+- **A document's mode menu spaces its icons from their labels,** like every other menu.
+
 ## [0.81.1] - 2026-12-03
 
 ### Security

@@ -2,11 +2,11 @@ import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { getAuthToken } from "@/api/client";
-import type { DashboardDataResponse } from "@/api/generated/initiativeAPI.schemas";
+import type { DashboardDataResponse, QueryResponse } from "@/api/generated/initiativeAPI.schemas";
 import { readMe } from "@/api/generated/users/users";
 import { compose, invalidate, q, type Spec } from "@/api/query-keys";
 import { syncComments } from "@/hooks/useComments";
-import { canvasIsStale, dashboardDataKey } from "@/hooks/useSqlQuery";
+import { answerIsStale, canvasDataKey, canvasIsStale, thingsChanged } from "@/hooks/useSqlQuery";
 import { openLiveSocket } from "@/lib/liveSocket";
 import { queryClient } from "@/lib/queryClient";
 import { isToolPluginKind } from "@/lib/toolPlugins";
@@ -238,17 +238,40 @@ export const applyChanges = (changes: readonly RealtimeChange[], communityId: nu
     void syncComments(communityId, parent, [...commentIds]);
   }
 
-  // A dashboard's answer is keyed by the dashboard, not by anything a change
-  // names, so it is matched by what its widgets read: stale when a change is
-  // to one of those tables, in its initiative. Initiative ids are per community,
-  // so only this community's canvases are asked.
-  const [scope, kind] = dashboardDataKey(communityId, 0);
+  // A widget's answer is keyed by what it sits on and what it asks, not by
+  // anything a change names, so it is matched by what it read: stale when a
+  // change is to one of those tables, in its initiative, or to the thing it
+  // sits on (a spreadsheet's cells, a document's saved widgets). That holds
+  // for a canvas and for a statement its editor is reading as they write.
+  // Initiative ids are per community, so only this community's are asked.
+  const [scope, kind] = canvasDataKey(communityId, "");
+  const changed = new Set(
+    changes.flatMap(({ resource }) =>
+      resource ? [`${singularOf(resource.type)}:${resource.id}`] : []
+    )
+  );
+  const things = thingsChanged(changes);
   void queryClient.invalidateQueries({
-    predicate: (query) =>
-      query.queryKey[0] === scope &&
-      query.queryKey[1] === kind &&
-      query.queryKey[2] === communityId &&
-      canvasIsStale(query.state.data as DashboardDataResponse | undefined, changes),
+    predicate: ({ queryKey: key, state }) => {
+      if (key[0] !== scope) return false;
+      if (key[1] === kind) {
+        return (
+          key[2] === communityId &&
+          (changed.has(key[3] as string) ||
+            canvasIsStale(state.data as DashboardDataResponse | undefined, changes))
+        );
+      }
+      // widgetSummaryKey: community, the thing it shows.
+      if (key[1] === "summary") {
+        return key[2] === communityId && things.has(key[3] as string);
+      }
+      // sqlQueryKey: community, statement, initiative, what it sits on.
+      return (
+        key[1] === communityId &&
+        (changed.has(key[4] as string) ||
+          answerIsStale(state.data as QueryResponse | undefined, key[3] as number | null, changes))
+      );
+    },
   });
 };
 

@@ -79,6 +79,7 @@ const prefsOf = (user: UserRead) => ({
   task_completion_audio_feedback: user.task_completion_audio_feedback ?? true,
   task_completion_haptic_feedback: user.task_completion_haptic_feedback ?? true,
   smart_task_titles: user.smart_task_titles ?? true,
+  open_in_viewing: user.open_in_viewing ?? false,
 });
 type InterfacePrefs = ReturnType<typeof prefsOf>;
 
@@ -210,6 +211,16 @@ export const InterfacePage = ({ user, acceptUser }: UserSettingsInterfacePagePro
             }}
             disabled={pending}
             className="sm:w-24"
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={t("interface.openInViewing.label")}
+          description={t("interface.openInViewing.description")}
+        >
+          <Switch
+            checked={prefs.open_in_viewing}
+            onCheckedChange={(next) => savePrefs({ open_in_viewing: next })}
+            disabled={pending}
           />
         </SettingsRow>
       </SettingsSection>

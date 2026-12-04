@@ -145,9 +145,18 @@
     "heading": "Título",
     "body": "Cuerpo"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Elegir un color",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Tema",
+    "themeSteps": {
+      "lighter-80": "{{role}}, más claro 80 %",
+      "lighter-60": "{{role}}, más claro 60 %",
+      "lighter-40": "{{role}}, más claro 40 %",
+      "darker-25": "{{role}}, más oscuro 25 %",
+      "darker-50": "{{role}}, más oscuro 50 %"
+    },
     "swatches": "Muestras",
     "custom": "Personalizado",
     "colors": "Colores",
@@ -360,6 +369,36 @@
       "more_other": "{{count}} más"
     }
   },
+  "cellStyles": {
+    "label": "Estilos de celda",
+    "groups": {
+      "good-bad-neutral": "Bueno, malo y neutral",
+      "data-and-model": "Datos y modelo",
+      "titles-and-headings": "Títulos y encabezados",
+      "themed": "Estilos de celda temáticos"
+    },
+    "names": {
+      "normal": "Normal",
+      "good": "Bueno",
+      "bad": "Incorrecto",
+      "neutral": "Neutral",
+      "input": "Entrada",
+      "output": "Salida",
+      "calculation": "Cálculo",
+      "check-cell": "Celda de comprobación",
+      "linked-cell": "Celda vinculada",
+      "note": "Notas",
+      "warning-text": "Texto de advertencia",
+      "explanatory-text": "Texto explicativo",
+      "title": "Título",
+      "heading-1": "Encabezado 1",
+      "heading-2": "Encabezado 2",
+      "heading-3": "Encabezado 3",
+      "heading-4": "Encabezado 4",
+      "total": "Total"
+    },
+    "themed": "{{percent}} % - {{role}}"
+  },
   "cellFormat": {
     "colors": "Colores",
     "textColor": "Color del texto",
@@ -372,7 +411,6 @@
     "alignTop": "Alinear arriba",
     "alignMiddle": "Alinear al medio",
     "alignBottom": "Alinear abajo",
-    "fontSize": "Tamaño de fuente",
     "borders": "Bordes",
     "borderStyle": "Estilo de borde",
     "borderColor": "Color de borde",
@@ -389,5 +427,54 @@
     "borderDashed": "Discontinuo",
     "borderDotted": "Punteado",
     "borderDouble": "Doble"
+  },
+  "fontSize": {
+    "label": "Tamaño de fuente",
+    "other": "Otro tamaño"
+  },
+  "photoEditor": {
+    "title": "Editar imagen",
+    "description": "Recorta, gira y ajusta la imagen, y luego guárdala.",
+    "loadFailed": "Esta imagen no se puede abrir para editarla.",
+    "saveFailed": "No se pudo guardar la imagen. Inténtalo de nuevo.",
+    "preview": "La imagen editada",
+    "original": "La imagen original",
+    "cropArea": "Zona de recorte",
+    "cropKeys": "Las flechas la mueven y, con Mayús, cambian su tamaño.",
+    "crop": "Recortar",
+    "adjust": "Ajustar",
+    "filters": "Filtros",
+    "shape": "Formato",
+    "shapes": {
+      "free": "Libre",
+      "original": "Original",
+      "square": "Cuadrado"
+    },
+    "turn": "Girar a la izquierda",
+    "flip": "Voltear",
+    "straighten": "Enderezar",
+    "lights": {
+      "brightness": "Brillo",
+      "contrast": "Contraste",
+      "saturation": "Saturación",
+      "warmth": "Calidez"
+    },
+    "filterNames": {
+      "none": "Ninguno",
+      "vivid": "Intenso",
+      "warm": "Cálido",
+      "cool": "Frío",
+      "faded": "Desvaído",
+      "mono": "Blanco y negro",
+      "sepia": "Sepia"
+    },
+    "strength": "Intensidad",
+    "keepOriginal": "Conservar el original",
+    "originalKept": "La página conserva el original, así que estos cambios se pueden modificar o deshacer más tarde. Quien pueda leer la página también puede verlo.",
+    "originalDropped": "La página conserva solo la imagen editada, así que lo que recortaste desaparece para siempre.",
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "compare": "Mantén pulsado para comparar",
+    "reset": "Restablecer"
   }
 }

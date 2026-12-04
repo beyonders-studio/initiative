@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, ItemMode, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ModerationMenu } from "@/components/moderation/ModerationMenu";
 import { ReportButton } from "@/components/moderation/ReportButton";
 import { useVersionHistoryMenu } from "@/components/tools/history/VersionHistory";
@@ -13,7 +13,7 @@ import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
 import { useFieldRestore } from "@/hooks/useHistory";
 import { useInitiative } from "@/hooks/useInitiatives";
 import { useReadOnOpen } from "@/hooks/useNotifications";
-import { useRecordOpen } from "@/hooks/usePersonalItems";
+import { useItemMode, useRecordOpen } from "@/hooks/usePersonalItems";
 import { POST_SAVES, usePost, useUpdatePost } from "@/hooks/usePosts";
 import { useRouteId } from "@/hooks/useRouteId";
 import { sharedTarget, useToolLayouts } from "@/hooks/useToolLayouts";
@@ -29,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { ModeSwitch } from "@/ui/editor/suggestions/mode-switch";
 import { DetailLayoutView } from "@/ui/layouts/DetailLayoutView";
 import type { StoredRegions } from "@/ui/layouts/detailLayout";
 import { detailLayoutOf } from "@/ui/layouts/layoutSet";
@@ -56,6 +57,8 @@ export function PostPage() {
   useReadOnOpen(Tool.post, post?.id);
   useRecordOpen(Tool.post, post?.id);
   const canEdit = Boolean(post?.can.edit);
+  const itemMode = useItemMode(ContentKind.post, postId ?? 0, canEdit);
+  const editing = canEdit && itemMode.ready && itemMode.mode !== ItemMode.viewing;
   const initiativeQuery = useInitiative(post?.initiative_id ?? null);
   const canPin = Boolean(initiativeQuery.data?.can.manage);
   const canModerate = Boolean(initiativeQuery.data?.can.moderate);
@@ -89,14 +92,14 @@ export function PostPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      {post ? (
+      {post && itemMode.ready ? (
         <ToolPageHeader
           tool={Tool.post}
           initiativeId={post.initiative_id}
           starId={post.id}
           settingsTo={canEdit ? toolSettingsRoute(Tool.post, initiativeId, post.id) : undefined}
           chest={
-            <ToolChest tool={Tool.post} entity={post}>
+            <ToolChest tool={Tool.post} entity={post} readOnly={!editing}>
               {canPin ? (
                 <ToolChestSegment>
                   <PostPinButton post={post} labelled />
@@ -105,7 +108,10 @@ export function PostPage() {
             </ToolChest>
           }
           title={post.name}
-          onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
+          onRename={editing ? (name) => rename.mutateAsync({ name }) : undefined}
+          modeSwitch={
+            canEdit ? <ModeSwitch mode={itemMode.mode} onChange={itemMode.set} /> : undefined
+          }
           titleExtras={
             <div className="flex items-center gap-1">
               <ReportButton targetType="post" targetId={post.id} authorId={post.created_by} />
@@ -146,12 +152,12 @@ export function PostPage() {
       ) : (
         <DetailHeaderSkeleton actions={0} description={false} />
       )}
-      {post ? (
+      {post && itemMode.ready ? (
         <DetailLayoutView
           detail={POST_DETAIL}
           item={post}
           layout={detailLayoutOf(layouts.data, "post") as StoredRegions | null}
-          context={{ canEdit, canPin }}
+          context={{ canEdit: editing, canPin }}
         />
       ) : (
         <Skeleton className="h-40 w-full" />

@@ -176,26 +176,33 @@ def detach_envelope_references(data: Any, *, guild_id: int) -> None:
 # -- import ------------------------------------------------------------------
 
 
-def _statements(definition: Any) -> list[dict[str, Any]]:
-    """The bindings of a dashboard definition that hold a statement."""
-    widgets = definition.get("widgets") if isinstance(definition, dict) else None
+def _bindings(content: Any) -> list[dict[str, Any]]:
+    """The widget bindings that name rows by id, a statement or the thing a
+    summary shows: a dashboard definition's, or those of the widgets a
+    document or a spreadsheet holds."""
+    from app.services.tenant.dashboard_definition import placed_widgets
+
+    listed = content.get("widgets") if isinstance(content, dict) else None
+    widgets = [*(listed if isinstance(listed, list) else ()), *placed_widgets(content)]
     return [
-        widget["binding"]
-        for widget in widgets or ()
+        binding
+        for widget in widgets
         if isinstance(widget, dict)
-        and isinstance(widget.get("binding"), dict)
-        and widget["binding"].get("source") == "query"
-        and isinstance(widget["binding"].get("sql"), str)
+        and isinstance(binding := widget.get("binding"), dict)
+        and (
+            (binding.get("source") == "query" and isinstance(binding.get("sql"), str))
+            or (binding.get("source") == "item" and isinstance(binding.get("ref"), str))
+        )
     ]
 
 
 def has_source_references(content: Any) -> bool:
     """Whether a body holds a reference still waiting to be placed. A
-    dashboard's statements may name rows by id, so a definition holding one
-    does."""
+    widget's statement or summary may name rows by id, so a dashboard
+    definition, a document or a spreadsheet holding one does."""
     if isinstance(content, str):
         return _EXPORTED_TEXT_REFERENCE.search(content) is not None
-    if _statements(content):
+    if _bindings(content):
         return True
     found = False
 
@@ -279,16 +286,24 @@ def note_or_settle(
 def _settle(content: Any, resolve: Callable[[str], int | None]) -> Any:
     if isinstance(content, str):
         return place_markdown_references(content, resolve)
-    if _statements(content):
+    if _bindings(content):
         from app.services.query.resolve import remap_ids
 
-        placed = copy.deepcopy(content)
-        for binding in _statements(placed):
-            binding["sql"] = remap_ids(
-                binding["sql"],
-                lambda kind, entity_id: resolve(format_ref(kind, entity_id)) or 0,
-            )
-        return placed
+        content = copy.deepcopy(content)
+        for binding in _bindings(content):
+            if binding["source"] == "query":
+                binding["sql"] = remap_ids(
+                    binding["sql"],
+                    lambda kind, entity_id: resolve(format_ref(kind, entity_id)) or 0,
+                )
+                continue
+            # A summary of a thing the import did not carry names nothing.
+            target = resolve(binding["ref"])
+            if target is None:
+                del binding["ref"]
+                binding.pop("section", None)
+            else:
+                binding["ref"] = format_ref(binding["ref"].partition(":")[0], target)
     return place_editor_references(content, resolve)
 
 

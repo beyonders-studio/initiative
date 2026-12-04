@@ -73,6 +73,29 @@
     "back": "Atrás",
     "noInitiatives": "No hay iniciativas aquí a las que puedas añadir archivos."
   },
+  "theme": {
+    "button": "Tema",
+    "brand": "Marca",
+    "custom": "Personalizado",
+    "builtIn": {
+      "classic": "Clásico",
+      "modern": "Moderno",
+      "friendly": "Amigable",
+      "typewriter": "Máquina de escribir"
+    },
+    "yours": "Tus temas",
+    "saveToMine": "Guardar en mis temas",
+    "saved": "{{name}} ya está en tus temas",
+    "saveFailed": "No se pudieron guardar tus temas.",
+    "changeFailed": "No se pudo cambiar el tema.",
+    "remove": "Quitar {{name}} de tus temas",
+    "customize": "Personalizar",
+    "customizeTitle": "Personalizar el tema",
+    "customizeDescription": "Los cambios se aplican a este archivo en cuanto los haces.",
+    "name": "Nombre",
+    "colors": "Colores",
+    "fonts": "Fuentes"
+  },
   "detail": {
     "notFound": "Archivo no encontrado",
     "notFoundDescription": "Este archivo puede haber sido eliminado o el enlace está roto.",
@@ -167,6 +190,11 @@
     "maxRowsReached": "Insertar aquí empujaría celdas más allá de la última fila posible.",
     "maxColumnsReached": "Insertar aquí empujaría celdas más allá de la última columna posible.",
     "sortMergedBlocked": "Separa las celdas combinadas que abarcan más de una fila antes de ordenar.",
+    "cutUnderWidget": "Mueve el widget fuera de estas celdas antes de moverlas.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Insertar widget"
+    },
     "formula": {
       "menu": "Funciones",
       "menuLabel": "Insertar función",
@@ -210,7 +238,7 @@
       "unfreeze": "Liberar todo",
       "underline": "Subrayado",
       "strike": "Tachado",
-      "fontDefault": "Predeterminada",
+      "fontDefault": "Predeterminada ({{font}})",
       "decimals": "Decimales",
       "thousandsSeparator": "Separador de miles",
       "negatives": "Números negativos",
@@ -320,7 +348,8 @@
     "audio": "Audio",
     "markdownDocument": "Documento Markdown",
     "showSource": "Ver código fuente",
-    "showRendered": "Ver renderizado"
+    "showRendered": "Ver renderizado",
+    "editPicture": "Editar"
   },
   "whiteboard": {
     "syncing": "Sincronizando pizarra…"

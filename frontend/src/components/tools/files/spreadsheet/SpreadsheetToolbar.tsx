@@ -1,5 +1,6 @@
 import {
   AlignLeft,
+  BarChart3,
   Bold,
   Eraser,
   Hash,
@@ -34,7 +35,7 @@ import {
   CellAlignControls,
   CellBorderControls,
   CellColorControls,
-  CellFontSizeSelect,
+  CellStyleGallery,
   GroupPopover,
 } from "@/ui/cell-format-controls";
 import {
@@ -45,15 +46,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { FONTS, fontOf } from "@/ui/fonts";
-import { brandFamily, useBrand } from "@/ui/host";
-import {
-  OverflowMenuItem,
-  OverflowSubmenu,
-  OverflowToolbar,
-  type OverflowToolbarItem,
-} from "@/ui/overflow-toolbar";
+import { FontSizePicker } from "@/ui/font-size-picker";
+import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { themeVariables, useFileTheme } from "@/ui/theme";
 
 import type { SpreadsheetFormattingStore } from "./useSpreadsheetFormatting";
 
@@ -94,6 +92,9 @@ interface SpreadsheetToolbarProps {
   /** Merge the selected cells into one, or (``false``) unmerge the blocks in
    *  the selection. */
   onMerge: (merge: boolean) => void;
+  /** Place a dashboard widget beside the selection; absent where none can be
+   *  placed. */
+  onInsertWidget?: () => void;
 }
 
 const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
@@ -119,9 +120,10 @@ export const SpreadsheetToolbar = ({
   canUndo,
   canRedo,
   onMerge,
+  onInsertWidget,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
-  const brand = useBrand();
+  const fileTheme = useFileTheme();
   const { mode, r1, r2, c1, c2, focusRow, focusCol } = selection;
   const isRows = mode === "rows";
 
@@ -276,6 +278,15 @@ export const SpreadsheetToolbar = ({
 
   const cellFont = scopeStyle.fontFamily;
   const cellRole = cellFont ? cellBrandRole(cellFont) : undefined;
+  // A cell that names no font is set in the theme's Body font.
+  const fontDefault = t("files:spreadsheet.format.fontDefault", {
+    font: fileTheme?.theme.fonts.body ?? DEFAULT_FONT_NAME,
+  });
+  // The theme's fonts go by their role and their name: "Heading (Georgia)".
+  const roleFont = (role: BrandFontRole): string =>
+    fileTheme
+      ? t("ui:roleFont", { role: t(`ui:brandRole.${role}`), font: fileTheme.theme.fonts[role] })
+      : t(`ui:brandRole.${role}`);
 
   const fontControls = (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -285,25 +296,22 @@ export const SpreadsheetToolbar = ({
         disabled={readOnly}
       >
         <SelectTrigger className="h-8 w-36" aria-label={t("files:spreadsheet.format.font")}>
-          {/* A brand font goes by the community's name for it, or by its role
-              where it set none. */}
-          <span>
-            {cellRole
-              ? (brand?.fonts.find((font) => font.role === cellRole)?.name ??
-                t(`ui:brandRole.${cellRole}`))
-              : (cellFont ?? t("files:spreadsheet.format.fontDefault"))}
-          </span>
+          <span>{cellRole ? roleFont(cellRole) : (cellFont ?? fontDefault)}</span>
         </SelectTrigger>
-        <SelectContent>
-          {brand?.fonts.map((font) => (
-            <SelectItem key={font.role} value={`brand:${font.role}`}>
-              <span style={{ fontFamily: brandFamily(font.role) }}>{font.name}</span>{" "}
-              <span className="ml-1 text-muted-foreground text-xs">
-                {t(`ui:brandRole.${font.role}`)}
-              </span>
-            </SelectItem>
-          ))}
-          <SelectItem value="default">{t("files:spreadsheet.format.fontDefault")}</SelectItem>
+        {/* The menu opens over the page, so it sets the theme to draw its
+            fonts in. */}
+        <SelectContent style={fileTheme ? themeVariables(fileTheme) : undefined}>
+          {fileTheme &&
+            BRAND_FONT_ROLES.map((role) => (
+              <SelectItem
+                key={role}
+                value={`brand:${role}`}
+                style={{ fontFamily: brandFamily(role) }}
+              >
+                {roleFont(role)}
+              </SelectItem>
+            ))}
+          <SelectItem value="default">{fontDefault}</SelectItem>
           {FONTS.map((font) => (
             <SelectItem key={font.name} value={font.name} style={{ fontFamily: font.family }}>
               {font.name}
@@ -315,11 +323,10 @@ export const SpreadsheetToolbar = ({
           ) : null}
         </SelectContent>
       </Select>
-      <CellFontSizeSelect
-        style={scopeStyle}
+      <FontSizePicker
+        value={scopeStyle.fontSize ?? 14}
         disabled={readOnly}
-        onChange={applyStyle}
-        defaultSize={14}
+        onChange={(fontSize) => applyStyle({ fontSize })}
       />
       <Button
         type="button"
@@ -629,8 +636,29 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
-  // A group as one entry of the row, and the same controls as a named branch
-  // of the overflow menu — one definition, two placements.
+  const widgetItems: OverflowToolbarItem[] =
+    onInsertWidget && !readOnly
+      ? [
+          {
+            id: "widget",
+            node: (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={onInsertWidget}
+                className="h-8 gap-1.5"
+                aria-label={t("files:spreadsheet.widget.insertLabel")}
+              >
+                <BarChart3 className="h-4 w-4" />
+                <span>{t("files:spreadsheet.widget.insert")}</span>
+              </Button>
+            ),
+          },
+        ]
+      : [];
+
+  // A group of related controls as one entry of the row.
   const group = (
     id: string,
     icon: ReactNode,
@@ -644,30 +672,14 @@ export const SpreadsheetToolbar = ({
         {controls}
       </GroupPopover>
     ),
-    menu: (
-      <OverflowSubmenu id={id} icon={icon} label={label} className="max-w-72 p-3">
-        {controls}
-      </OverflowSubmenu>
-    ),
   });
 
   // Ordered by reach, because the row sheds from the right: the formula menu
   // is the last to go, and the group a sheet is least likely to want mid-edit
   // is the first.
   const groups: OverflowToolbarItem[] = [
-    {
-      id: "formula",
-      node: functionMenu,
-      menu: (
-        <OverflowSubmenu
-          id="formula"
-          icon={<Sigma className="h-4 w-4" />}
-          label={t("files:spreadsheet.formula.menu")}
-        >
-          {functionItems}
-        </OverflowSubmenu>
-      ),
-    },
+    { id: "formula", node: functionMenu },
+    ...widgetItems,
     {
       ...group(
         "font",
@@ -676,6 +688,10 @@ export const SpreadsheetToolbar = ({
         fontControls
       ),
       startsGroup: true,
+    },
+    {
+      id: "cellStyles",
+      node: <CellStyleGallery style={focusStyle} disabled={readOnly} onChange={applyStyle} />,
     },
     group(
       "alignment",
@@ -708,27 +724,8 @@ export const SpreadsheetToolbar = ({
       t("files:spreadsheet.format.freeze"),
       freezeControls
     ),
-    {
-      id: "merge",
-      startsGroup: true,
-      node: mergeButton,
-      menu: (
-        <OverflowMenuItem onSelect={() => onMerge(!holdsMerge)} disabled={readOnly || !canMerge}>
-          <MergeIcon className="h-4 w-4" />
-          <span>{mergeLabel}</span>
-        </OverflowMenuItem>
-      ),
-    },
-    {
-      id: "clear",
-      node: clearButton,
-      menu: (
-        <OverflowMenuItem onSelect={clearScope} disabled={readOnly}>
-          <Eraser className="h-4 w-4" />
-          <span>{t("files:spreadsheet.format.clear")}</span>
-        </OverflowMenuItem>
-      ),
-    },
+    { id: "merge", startsGroup: true, node: mergeButton },
+    { id: "clear", node: clearButton },
   ];
 
   return (

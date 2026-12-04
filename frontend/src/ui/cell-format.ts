@@ -4,9 +4,11 @@
  *
  * The spreadsheet stores it per row, column and cell (row, then column, then
  * cell, later winning per property); a document's table cell keeps it on the
- * cell. Both write it into the HTML they copy with {@link styleToCss} and read
- * it back with {@link styleFromCss}, so a table copied from one to the other
- * keeps its look.
+ * cell. Picking a cell style copies its look in and names the style, as
+ * Excel's cells keep theirs, so the cell's formatting then changes on its own.
+ * Both write it into the HTML they copy with {@link styleToCss} and
+ * read it back with {@link styleFromCss}, so a table copied from one to the
+ * other keeps its look.
  *
  * Mirrors the backend normalizer in
  * ``backend/app/services/tenant/files_spreadsheet.py``: the caps and enums are
@@ -15,9 +17,11 @@
 
 import type { CSSProperties } from "react";
 
+import type { Theme } from "@/api/generated/initiativeAPI.schemas";
 import { fontName, fontOf } from "@/ui/fonts";
-import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily, host } from "@/ui/host";
 import { colorCss, colorHex, isPresetColor } from "@/ui/lib/colors";
+import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 
 export type CellAlign = "left" | "center" | "right";
 export type CellVAlign = "top" | "middle" | "bottom";
@@ -68,6 +72,16 @@ export interface CellStyle {
    *  brought in, drawn where the device has it. */
   fontFamily?: string;
   border?: CellBorder;
+  /** A cell style's name (`host.cellStyles`): its look, which the rest of
+   *  this draws over. */
+  style?: string;
+}
+
+/** A cell style: its name, the gallery group it is in, and what it sets. */
+export interface CellStyleSpec {
+  name: string;
+  group: string;
+  look: CellStyle;
 }
 
 const MIN_FONT_SIZE = 6;
@@ -83,12 +97,39 @@ const VALIGN_VALUES: ReadonlySet<string> = new Set(["top", "middle", "bottom"]);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A color as it is kept, in lower case: a preset's name or ``#rrggbb``, and
- *  with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for anything else. */
+const cellStyleOf = (name: string | undefined): CellStyleSpec | undefined =>
+  name ? host.cellStyles.find((spec) => spec.name === name) : undefined;
+
+/**
+ * What picking a cell style changes: the selection's formatting becomes the
+ * style's look, under the style's name, as Excel sets it. Normal clears to
+ * plain. A number format is not part of the look, so it stays.
+ */
+export const pickCellStyle = (name: string): Partial<CellStyle> => {
+  const cleared: Record<keyof CellStyle, undefined> = {
+    bold: undefined,
+    italic: undefined,
+    underline: undefined,
+    strike: undefined,
+    color: undefined,
+    fill: undefined,
+    align: undefined,
+    valign: undefined,
+    fontSize: undefined,
+    fontFamily: undefined,
+    border: undefined,
+    style: undefined,
+  };
+  return { ...cleared, ...cellStyleOf(name)?.look, style: name };
+};
+
+/** A color as it is kept, in lower case: a preset's name, a theme color or
+ *  ``#rrggbb``, and with ``alpha`` (a fill) also ``#rrggbbaa``; undefined for
+ *  anything else. */
 const styleColor = (value: unknown, alpha = false): string | undefined => {
   if (typeof value !== "string") return undefined;
   const color = value.trim().toLowerCase();
-  if (isPresetColor(color) || HEX_COLOR_RE.test(color)) return color;
+  if (isPresetColor(color) || isThemeColor(color) || HEX_COLOR_RE.test(color)) return color;
   return alpha && HEX_ALPHA_COLOR_RE.test(color) ? color : undefined;
 };
 
@@ -123,6 +164,7 @@ export const sanitizeStyle = (value: unknown): CellStyle | undefined => {
     out.fontFamily = font;
   const border = sanitizeBorder(value.border);
   if (border) out.border = border;
+  if (typeof value.style === "string" && cellStyleOf(value.style)) out.style = value.style;
   return Object.keys(out).length > 0 ? out : undefined;
 };
 
@@ -215,15 +257,25 @@ export const styleToCss = (style: CellStyle): CSSProperties => {
   return css;
 };
 
-/** ``style`` with each color as the hex it draws on a light page, for HTML
- *  that leaves the app: another app has no theme to draw a preset in. */
-export const portableStyle = (style: CellStyle): CellStyle => {
-  const out: CellStyle = { ...style, color: colorHex(style.color), fill: colorHex(style.fill) };
+/** ``style`` for HTML that leaves the app, which has no theme to draw it in:
+ *  each color as the hex it draws on a light page or in the file's `theme`,
+ *  and a theme's font by its name. */
+export const portableStyle = (style: CellStyle, theme?: Theme | null): CellStyle => {
+  const hex = (color: string | undefined) =>
+    (color && theme && themeHex(color, theme)) || colorHex(color);
+  const role = style.fontFamily ? cellBrandRole(style.fontFamily) : undefined;
+  const out: CellStyle = {
+    ...style,
+    color: hex(style.color),
+    fill: hex(style.fill),
+    fontFamily: role && theme ? theme.fonts[role] : style.fontFamily,
+    style: undefined,
+  };
   if (style.border) {
     out.border = Object.fromEntries(
       Object.entries(style.border).map(([side, edge]) => [
         side,
-        { ...edge, color: colorHex(edge.color) ?? edge.color },
+        { ...edge, color: hex(edge.color) ?? edge.color },
       ])
     );
   }

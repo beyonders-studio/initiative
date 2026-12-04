@@ -9,20 +9,21 @@ authored against the version the guild chose.
 
 ``/plugins/{plugin_id}/endpoints/{endpoint_id}`` is the preview an editor sees
 while configuring a plug-in widget, with the parameters on the form; a placed
-widget is read with the canvas (``/dashboards/{id}/data``), with the parameters
-it stores. A widget never names an address — it names a read endpoint on an
-installed plug-in, and this route turns that into one bounded call to the
-plug-in's own service. The request carries the dashboard the widget sits on,
-and that is what makes the gates run **before** anything else:
+widget is read with the canvas (``/widget-data/{reference}``), with the
+parameters it stores. A widget never names an address — it names a read
+endpoint on an installed plug-in, and this route turns that into one bounded
+call to the plug-in's own service. The request carries what the widget sits on
+(a dashboard, a document, a spreadsheet), and that is what makes the gates run
+**before** anything else:
 
 * the URL is ``/c/{community_id}/…`` under a session that assumes the guild's own
   Postgres role, so the install row is reachable only from inside the guild;
-* the dashboard is loaded through the ordinary resource path for writing, so
+* that thing is loaded through the ordinary resource path for writing, so
   only somebody who may change its widgets previews one;
-* the dashboard has to actually bind this endpoint, so holding one dashboard is
-  not a key to every endpoint a plug-in offers;
-* an endpoint naming a permission is then read by those who hold it in the
-  dashboard's initiative.
+* a widget saved on it has to display this endpoint, so holding one dashboard
+  or document is not a key to every endpoint a plug-in offers;
+* an endpoint naming a permission is then read by those who hold it in its
+  initiative.
 
 Only after all of that does the service layer look at the response cache, which
 is why the cache is a cache of *responses* rather than of decisions.
@@ -33,6 +34,9 @@ as its ``community_summary``, drawn on the community's Usage settings. Both are
 on the settings rung, so the list is not the content-gated install list. The caller names the install and nothing else — which endpoint
 is read comes from the pinned definition — and it is the settings rung that
 decides who may ask, the same as the storage figure beside it.
+``/plugins/{plugin_id}/connections/{connection_id}/summary`` reads the one a
+community connection names as its ``summary``, drawn under the connection in
+the plug-in's settings, for the seat that manages it.
 
 ``/plugins/{plugin_id}/actions/{action_id}`` runs one of a plug-in's actions on
 one item for the caller. What it checks before the plug-in is called is
@@ -50,7 +54,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import select
 
-from app.api import resource_access
 from app.api.deps import (
     AgeViewerDep,
     CurrentUser,
@@ -58,13 +61,13 @@ from app.api.deps import (
     GuildContextDep,
     RLSSessionDep,
     SettingsRLSSessionDep,
+    require_seat,
     require_surface,
 )
 from app.core.audit_events import AuditEventType
 from app.core.errors import CodedError
 from app.core.messages import GuildPluginMessages, PluginDataMessages
 from app.core.rate_limit import PLUGIN_ACTIONS_PER_MEMBER, take_allowance
-from app.core.tools import Tool
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.plugin_data import (
@@ -87,7 +90,7 @@ from app.services.marketplace.registration_lookup import (
     registration_for_definition,
 )
 from app.services.marketplace.service_plugins import plugin_widget_type
-from app.services.tenant import plugin_age, view_as
+from app.services.tenant import plugin_age, widget_canvas
 
 
 def _projected_sample(raw: Any, endpoints: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -117,42 +120,6 @@ UsageContext = Annotated[
 ]
 
 router = APIRouter()
-
-
-def _bound_bindings(
-    definition: dict[str, Any] | None,
-    config: dict[str, Any] | None,
-    *,
-    plugin_uid: str,
-    endpoint_id: str,
-) -> dict[str, dict[str, Any]]:
-    """The widgets of this dashboard that display this endpoint, by widget id.
-
-    The instance config layers over the definition's binding exactly as the
-    canvas resolves it, so a slot a listing left open and the guild filled in
-    counts the same as one the definition named outright.
-    """
-    widgets = (definition or {}).get("widgets")
-    if not isinstance(widgets, list):
-        return {}
-    stored = config if isinstance(config, dict) else {}
-    overrides = stored.get("widgets") or {}
-    bound: dict[str, dict[str, Any]] = {}
-    for widget in widgets:
-        if not isinstance(widget, dict):
-            continue
-        binding = widget.get("binding")
-        if not isinstance(binding, dict):
-            continue
-        override = overrides.get(widget.get("id"))
-        effective = {**binding, **(override if isinstance(override, dict) else {})}
-        if (
-            effective.get("source") == "plugin"
-            and effective.get("plugin_uid") == plugin_uid
-            and effective.get("endpoint_id") == endpoint_id
-        ):
-            bound[str(widget.get("id"))] = effective
-    return bound
 
 
 # Declared before ``/{plugin_id}`` on the plug-ins router so the literal path wins the
@@ -261,13 +228,15 @@ async def read_plugin_data(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
     viewer: AgeViewerDep,
-    dashboard_id: Annotated[
-        int,
+    subject: Annotated[
+        str,
         Query(
+            min_length=1,
+            max_length=200,
             description=(
-                "The dashboard the widget sits on. Previewing a widget takes "
-                "write access to it."
-            )
+                "What the widget sits on, as a reference (`dashboard:7`, "
+                "`file:12`). Previewing a widget takes write access to it."
+            ),
         ),
     ],
     params: Annotated[
@@ -276,20 +245,16 @@ async def read_plugin_data(
     ] = None,
 ) -> PluginDataResponse:
     """One of a plug-in's read endpoints, as a widget being configured would
-    show it, made as the dashboard's view mode says.
+    show it: in the initiative of what it sits on, and, on a dashboard, as
+    its view mode says.
 
     Returns the plug-in's rows verbatim with the time they were obtained. A plug-in
     that is unreachable, slow, oversized, or answering in a shape this build
     does not accept comes back as a named message code, so the preview draws one
     error tile instead of the request becoming a server fault.
     """
-    dashboard = await resource_access.load_authorized(
-        session,
-        Tool.dashboard,
-        dashboard_id,
-        current_user,
-        guild_context,
-        access="write",
+    canvas = await widget_canvas.load_canvas(
+        session, subject, current_user, guild_context, access="write"
     )
 
     plugin = (
@@ -306,12 +271,7 @@ async def read_plugin_data(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildPluginMessages.AGE_RESTRICTED,
         )
-    if not _bound_bindings(
-        dashboard.definition,
-        dashboard.config,
-        plugin_uid=plugin.listing_uid,
-        endpoint_id=endpoint_id,
-    ):
+    if not canvas.displays(plugin.listing_uid, endpoint_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=PluginDataMessages.ENDPOINT_NOT_FOUND,
@@ -323,8 +283,8 @@ async def read_plugin_data(
         endpoint_id=endpoint_id,
         raw_params=params,
         user_id=current_user.id,
-        initiative_id=dashboard.initiative_id,
-        as_installation=view_as.runs_as_initiative(dashboard),
+        initiative_id=canvas.initiative_id,
+        as_installation=canvas.as_installation,
     )
     return PluginDataResponse(
         rows=result.rows,
@@ -360,8 +320,48 @@ async def read_plugin_summary(
     rather than failing. The settings rung is the community's admin standing,
     which is what an admin-only summary asks for.
     """
-    return await plugin_data_service.read_community_summary(
+    return await plugin_data_service.read_summary(
         session, plugin_id=plugin_id, user_id=current_user.id
+    )
+
+
+@router.get(
+    "/{plugin_id}/connections/{connection_id}/summary",
+    response_model=PluginDataResponse,
+)
+async def read_plugin_connection_summary(
+    plugin_id: int,
+    connection_id: str,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
+    viewer: AgeViewerDep,
+) -> PluginDataResponse:
+    """How one of the community's connections to a plug-in stands.
+
+    The endpoint is the one the pinned definition names as the connection's
+    ``summary``, read as the installation. A community connection is the
+    seat's to manage, and so is reading how it stands; a member's own
+    connection names no summary. One that names none, or an install switched
+    off, answers 404, and a plug-in that does not answer comes back as the
+    proxy's own message code, as the community's summary does.
+    """
+    require_seat(guild_context)
+    plugin = (
+        await session.exec(select(GuildPlugin).where(GuildPlugin.id == plugin_id))
+    ).first()
+    # What the summary shows is the plug-in's, so a viewer too young for it
+    # reads none.
+    if plugin is not None and not plugin_age.age_allows(plugin.definition, viewer):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=GuildPluginMessages.AGE_RESTRICTED,
+        )
+    return await plugin_data_service.read_summary(
+        session,
+        plugin_id=plugin_id,
+        user_id=current_user.id,
+        connection_id=connection_id,
     )
 
 

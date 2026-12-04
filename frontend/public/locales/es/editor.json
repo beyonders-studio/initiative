@@ -4,13 +4,18 @@
   "alignJustify": "Justificar",
   "alignLeft": "Alinear a la izquierda",
   "alignRight": "Alinear a la derecha",
-  "background": "Fondo",
+  "background": "Color de resaltado",
   "blockCode": "Bloque de código",
   "blockH1": "Encabezado 1",
   "blockH2": "Encabezado 2",
   "blockH3": "Encabezado 3",
-  "blockNormal": "Párrafo",
+  "blockH4": "Encabezado 4",
+  "blockH5": "Encabezado 5",
+  "blockH6": "Encabezado 6",
+  "blockNormal": "Texto normal",
   "blockQuote": "Cita",
+  "blockSubtitle": "Subtítulo",
+  "blockTitle": "Título",
   "bold": "Negrita",
   "bulletedList": "Lista con viñetas",
   "callout": "Aviso",
@@ -42,7 +47,7 @@
   "embedContent": "Insertar {{contentName}}",
   "expandCallout": "Expandir aviso",
   "font": "Fuente",
-  "fontDefault": "Predeterminada",
+  "fontDefault": "Predeterminada ({{font}})",
   "fontSize": "Tamaño de fuente",
   "format": "Formato",
   "formatCells": "Formato de celdas",
@@ -306,6 +311,7 @@
   },
   "suggestions": {
     "mode": "Modo: {{mode}}",
+    "switch": "Modo: {{mode}}. Cambiar a {{next}}",
     "modes": {
       "editing": "Edición",
       "suggesting": "Sugerencias",
@@ -330,5 +336,9 @@
     "newParagraph": "Párrafo nuevo",
     "joinParagraphs": "Unir párrafos",
     "margin": "Sugerencias"
-  }
+  },
+  "widgets": {
+    "insert": "Widget"
+  },
+  "editPicture": "Editar imagen"
 }

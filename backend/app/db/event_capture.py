@@ -165,6 +165,12 @@ class CaptureSpec:
     #: The chain this report carries, read off the row, where it is not the
     #: resource's own. ``None`` borrows the resource's.
     own_parents: str | None = None
+    #: The labels a row arriving and a row going add beside ``facet``
+    #: (``ReportsAs.direction``). ``None`` adds nothing.
+    direction: tuple[str, str] | None = None
+    #: Row expression yielding the user the row is about
+    #: (``ReportsAs.person``). ``None`` names nobody.
+    person_expr: str | None = None
     #: The paths of the community the trigger is rendered for
     #: (``initiative_rls.paths_for``).
     paths: Mapping[str, InitiativePath] = field(
@@ -399,6 +405,10 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
                         own_parents=(
                             report.parents(ROW) if report.parents is not None else None
                         ),
+                        direction=report.direction,
+                        person_expr=(
+                            report.person(ROW) if report.person is not None else None
+                        ),
                         paths=paths,
                     )
                 )
@@ -463,6 +473,12 @@ def build_specs(tools: ToolSet = BUILTIN_TOOLS) -> list[CaptureSpec]:
 #:       table writes no revisions
 #:  13 — expression that is true for a row whose changes are history, or ''
 #:       for every row
+#:  14 — array literal of the labels a facet row arriving and going adds
+#:       beside arg 3, or '' for none
+#:  15 — expression resolving the user the row is about, or '' for nobody
+#:
+#: A trigger rendered before an argument existed passes fewer, and reading one
+#: past the end is NULL: hence the COALESCE on every argument from 10 on.
 CAPTURE_FUNCTION_SQL = f"""
 CREATE OR REPLACE FUNCTION {CAPTURE_FUNCTION}() RETURNS trigger
     LANGUAGE plpgsql AS $capture$
@@ -491,6 +507,7 @@ DECLARE
     v_source_id  bigint;
     v_filed      jsonb;
     v_unheard    boolean := false;
+    v_person     integer;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_row := OLD;
@@ -616,6 +633,13 @@ BEGIN
     -- owning resource being updated in one respect.
     IF v_facet <> '' THEN
         v_changed := ARRAY[v_facet];
+        -- Which way the row went, beside the label rather than instead of it,
+        -- for a junction whose direction is news.
+        IF COALESCE(TG_ARGV[14], '') <> '' AND v_action <> 'updated' THEN
+            v_changed := v_changed || (TG_ARGV[14]::text[])[
+                CASE v_action WHEN 'created' THEN 1 ELSE 2 END
+            ];
+        END IF;
         IF v_action <> 'updated' THEN
             v_action := 'updated';
         END IF;
@@ -733,6 +757,13 @@ BEGIN
         RETURN NULL;
     END IF;
 
+    -- The user the row is about, where the table names one: the member who
+    -- joined or left. An id here; the poller names the person for whoever
+    -- may hear it.
+    IF COALESCE(TG_ARGV[15], '') <> '' THEN
+        EXECUTE 'SELECT ' || TG_ARGV[15] INTO v_person USING v_row;
+    END IF;
+
     -- Write to the outbox of the schema the CHANGED ROW lives in, named from
     -- TG_TABLE_SCHEMA rather than resolved through the caller's search_path.
     -- The row's own schema is the authoritative answer to which guild this
@@ -740,11 +771,13 @@ BEGIN
     EXECUTE format(
         'INSERT INTO %I.event_outbox ('
         '  txn_id, occurred_at, actor_user_id, actor_install_id, initiative_id,'
-        '  resource_type, resource_id, action, changed, parents, dac_tool, dac_id'
-        ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+        '  resource_type, resource_id, action, changed, parents, dac_tool, dac_id,'
+        '  person_user_id'
+        ') VALUES (txid_current(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,'
+        '  $11)',
         TG_TABLE_SCHEMA
     ) USING v_actor, v_install, v_initiative, v_type, v_resource, v_action,
-            v_changed, v_parents, v_dac_tool, v_dac_id;
+            v_changed, v_parents, v_dac_tool, v_dac_id, v_person;
 
     -- Wake whoever is holding sockets for this guild. A hint, not the message:
     -- the row above is the truth, and one that reaches nobody costs a listener
@@ -842,6 +875,15 @@ def _history_args(spec: CaptureSpec, tools: ToolSet) -> list[str]:
     return [f"'{{{excluded}}}'", _quoted(rule(ROW) if callable(rule) else "")]
 
 
+def _direction_literal(direction: tuple[str, str] | None) -> str:
+    """Trigger argument 14: the labels a row arriving and going adds, as an
+    array literal, or '' for a table that adds none."""
+    if direction is None:
+        return "''"
+    added, removed = direction
+    return f"'{{{added},{removed}}}'"
+
+
 def _tools_named(spec: CaptureSpec, tools: ToolSet) -> str:
     """The tools among the types an event from ``spec`` can name, each
     table to its kind: what the capture function reads the governing tool
@@ -873,7 +915,9 @@ def _trigger_block(spec: CaptureSpec, tools: ToolSet) -> str:
             f"    '{'anonymous' if source.anonymous else ''}',",
             f"    {_quoted(spec.facet_expr or '')},",
             f"    {_tools_named(spec, tools)},",
-            "    " + ",\n    ".join(_history_args(spec, tools)),
+            "    " + ",\n    ".join(_history_args(spec, tools)) + ",",
+            f"    {_direction_literal(spec.direction)},",
+            f"    {_quoted(spec.person_expr or '')}",
             "  );",
         ]
     )

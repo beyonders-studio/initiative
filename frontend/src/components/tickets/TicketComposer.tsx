@@ -4,6 +4,9 @@
  * paste or drop them on. Where the box is in a panel over the page, a camera
  * takes a picture of the page behind it, and any picture attached opens in
  * the picture editor (`PictureEditor`) to hide parts of it or mark them.
+ * Retaking it sets every panel with a box in it aside (`usePictureAside`)
+ * while the page is set up, and the box that opens again opens the new
+ * picture in the editor.
  *
  * Choosing is held to what the stream takes — how many, how large, of which
  * kinds — so a refusal is said before anything is sent; the server still reads
@@ -17,6 +20,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,10 +31,14 @@ import {
   newSession,
   PictureEditor,
   type PictureSession,
+  RETAKE_SECONDS,
 } from "@/components/tickets/PictureEditor";
 import { useAuth } from "@/hooks/useAuth";
+import { toast } from "@/lib/mascotToast";
 import {
+  appWords,
   blankAvatar,
+  contentParts,
   findPeople,
   loadedPeople,
   pictureOf,
@@ -59,12 +67,40 @@ const mayTake = (file: File, types: string[]) =>
 const acceptFor = (types: string[]) =>
   (types.includes("text/plain") ? [...types, "text/*"] : types).join(",");
 
+/** The toast that says a retake is coming. */
+const RETAKE_TOAST = "picture-retake";
+
 /** One chosen file, told apart from the rest without its place in the list. */
 const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
 
 /** The editor's work on each picture it made, so the picture opens again
  *  where it was left. */
 const sessions = new WeakMap<File, PictureSession>();
+
+/** A picture in the editor, and the file it is to replace, if any. */
+type Editing = { session: PictureSession; target: File | null };
+
+// A retake under way, kept outside React: the panels the box is in close
+// while the page is set up, which takes the box with them, and the new
+// picture waits here for its box once they are back. Its box is the one
+// holding the same list of files: the draft's own, which outlives the box,
+// so a box in another panel open beneath does not take it. It is kept from
+// the start, so the box coming back knows it is not opening anew.
+let aside = false;
+let retaken: { files: File[]; target: File | null; session?: PictureSession } | null = null;
+const asideListeners = new Set<() => void>();
+const setAside = (next: boolean) => {
+  aside = next;
+  for (const listener of asideListeners) listener();
+};
+const subscribeAside = (listener: () => void) => {
+  asideListeners.add(listener);
+  return () => asideListeners.delete(listener);
+};
+
+/** Whether a picture of the page is being retaken: a panel with a box in it
+ *  stays closed meanwhile, keeping what was written in it. */
+export const usePictureAside = () => useSyncExternalStore(subscribeAside, () => aside);
 
 type TicketComposerProps = Omit<ComponentProps<typeof Textarea>, "className"> & {
   /** What the stream takes. No files are offered while it is not known, or
@@ -73,10 +109,11 @@ type TicketComposerProps = Omit<ComponentProps<typeof Textarea>, "className"> & 
   files: File[];
   onFilesChange: (files: File[]) => void;
   /** Offer a picture of the page behind the panel the box is in, with the
-   *  people on it hidden to start with or not. With ``takenOf`` the picture
-   *  is taken and attached as the box opens: of that element, drawn whole,
-   *  or of the page where it is null. */
-  pagePicture?: { hidePeople: boolean; takenOf?: Element | null };
+   *  people on it hidden to start with or not, and with ``hideContent``
+   *  everything but the app's own words. With ``takenOf`` the picture is
+   *  taken and attached as the box opens: of that element, drawn whole, or
+   *  of the page where it is null. A retake pictures the page. */
+  pagePicture?: { hidePeople: boolean; hideContent?: boolean; takenOf?: Element | null };
 };
 
 /** Write, and attach files, in one box. */
@@ -88,16 +125,22 @@ export const TicketComposer = ({
   disabled,
   ...textarea
 }: TicketComposerProps) => {
-  const { t } = useTranslation("intake");
+  const { t, i18n } = useTranslation("intake");
   const { user } = useAuth();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const limitsId = useId();
   const [refusal, setRefusal] = useState<string | null>(null);
   const [picturing, setPicturing] = useState(false);
-  const [editing, setEditing] = useState<{ session: PictureSession; target: File | null } | null>(
-    null
-  );
+  const [editing, setEditing] = useState<Editing | null>(null);
+  // A retake done: the box that asked for it opens it in the editor.
+  const isAside = usePictureAside();
+  useEffect(() => {
+    if (isAside || !retaken || retaken.files !== files) return;
+    const { session, target } = retaken;
+    retaken = null;
+    if (session) setEditing({ session, target });
+  }, [isAside, files]);
   const takes = Boolean(policy && policy.max_files > 0);
   const taking = takes && !disabled;
 
@@ -141,7 +184,11 @@ export const TicketComposer = ({
       email: t("picture.emailHidden"),
       phone: t("picture.phoneHidden"),
     });
-    return newSession({ kind: "page", picture: drawn, people }, pagePicture?.hidePeople);
+    return newSession(
+      { kind: "page", picture: drawn, people },
+      pagePicture?.hidePeople,
+      pagePicture?.hideContent ? contentParts(drawn.svg, appWords(i18n.store.data)) : []
+    );
   };
 
   const takePicture = async () => {
@@ -156,11 +203,38 @@ export const TicketComposer = ({
     }
   };
 
+  /** Set the panels aside while the page is set up, then picture it for the
+   *  box that opens next, to replace ``target`` or be attached beside the rest. */
+  const retake = (target: File | null) => {
+    const mine: NonNullable<typeof retaken> = { files, target };
+    retaken = mine;
+    setEditing(null);
+    setAside(true);
+    toast(t("picture.retaking", { count: RETAKE_SECONDS }), {
+      id: RETAKE_TOAST,
+      duration: Number.POSITIVE_INFINITY,
+    });
+    window.setTimeout(async () => {
+      toast.dismiss(RETAKE_TOAST);
+      try {
+        mine.session = await picture(null);
+      } catch {
+        toast.error(t("picture.failed"));
+      }
+      setAside(false);
+      // Unopened, it is not kept for some later box.
+      window.setTimeout(() => {
+        if (retaken === mine) retaken = null;
+      }, 1000);
+    }, RETAKE_SECONDS * 1000);
+  };
+
   // Taken as the box opens: attached as it is, after whatever is attached by
   // then, and only while the stream still takes pictures.
   const latest = useRef({ files, policy });
   latest.current = { files, policy };
-  const taken = useRef(false);
+  // A box coming back from a retake was pictured as it first opened.
+  const taken = useRef(retaken?.files === files);
   const takenOf = pagePicture?.takenOf;
   const takesPictures = takes && Boolean(policy?.types.includes("image/png"));
   // biome-ignore lint/correctness/useExhaustiveDependencies: taken once, when the stream's policy says it may be
@@ -333,6 +407,7 @@ export const TicketComposer = ({
           attached={editing.target !== null}
           onDone={edited}
           onCancel={() => setEditing(null)}
+          onRetake={pagePicture ? () => retake(editing.target) : undefined}
         />
       ) : null}
     </div>

@@ -1,7 +1,8 @@
+import { Capacitor } from "@capacitor/core";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildOwnedDecoration,
@@ -16,6 +17,7 @@ import { keepViewPreferences } from "@/__tests__/helpers/viewPreferences";
 import type { PersonalItemRead } from "@/api/generated/initiativeAPI.schemas";
 import type { HomeLayout } from "@/lib/home/layout";
 import { HOME_VIEWS_KEY, type HomeViews, homeViewKey, MAIN_VIEW_ID } from "@/lib/home/views";
+import { closePopOut, homePopOuts } from "@/lib/homePopOuts";
 import { readingOrder } from "@/lib/widgets/definition";
 
 import { HomePage } from "./HomePage";
@@ -67,19 +69,29 @@ describe("HomePage", () => {
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
-  it("folds the focus card away in the stack a narrow screen shows, and keeps it folded", async () => {
+  it("folds widgets away in the stack a narrow screen shows, and keeps them folded", async () => {
     const user = userEvent.setup();
     stubNoTasks();
     const kept = keepLayout();
     renderHome();
 
-    // Stacked, nothing sizes the card, so it folds as it did on My Tasks.
-    const toggle = await screen.findByRole("button", { name: "Focus" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await user.click(toggle);
+    // Stacked, nothing sizes a tile, so the reader folds it instead: Focus and
+    // the cards alike.
+    for (const name of ["Focus", "My Tasks"]) {
+      const toggle = await screen.findByRole("button", { name });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    }
 
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await waitFor(() => expect(kept["my-tasks:focus"]).toMatchObject({ open: false }));
+    await waitFor(() =>
+      expect(
+        keptLayout(kept)
+          ?.widgets.filter((widget) => widget.options?.collapsed === true)
+          .map((widget) => widget.type)
+          .sort()
+      ).toEqual(["focus", "tasks"])
+    );
   });
 
   it("adds a widget while customizing, and keeps it for next time", async () => {
@@ -245,6 +257,19 @@ describe("HomePage", () => {
     ) as HTMLElement;
     // Already in it, so the card opens it rather than joining.
     expect(await within(widget).findAllByRole("button", { name: "Open" })).not.toHaveLength(0);
+  });
+
+  it("pops a widget out from its own title row in the desktop app, without customizing", async () => {
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("electron");
+    const user = userEvent.setup();
+    keepLayout(comingUpAndCommunities);
+    renderHome();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Pop My communities out into its own window" })
+    );
+    expect(homePopOuts()).toEqual([{ view: MAIN_VIEW_ID, id: "communities" }]);
+    closePopOut(MAIN_VIEW_ID, "communities");
   });
 
   it("runs a timer that is still running after a reload", async () => {

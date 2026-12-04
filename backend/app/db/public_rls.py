@@ -320,6 +320,7 @@ SHARED_ROLES = frozenset(
         "app_guild_base_ro",
         "app_billing_log",
         "app_dm_reader",
+        "app_membership_log",
         "app_presence_reader",
         "app_profile_reader",
         "app_superadmin",
@@ -1490,6 +1491,11 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                     using=billing_scoped("id"),
                 ),
                 Policy("dm_reader_read", SELECT, ("app_dm_reader",), using=OPEN),
+                # The membership log's writer asks whether a community is still
+                # open (20261203_0646).
+                Policy(
+                    "membership_log_read", SELECT, ("app_membership_log",), using=OPEN
+                ),
                 # Before routing and on the platform path: the communities the
                 # reader belongs to.
                 Policy(
@@ -3091,7 +3097,7 @@ async def apply_public_rls_if_changed(conn: AsyncConnection) -> bool:
     await apply_public_rls(conn)
     stray = await unregistered_policies(conn)
     if stray:
-        logger.warning(
+        logger.error(
             "policies on shared tables that app.db.public_rls does not name: %s",
             ", ".join(f"{t}.{p}" for t, p in stray),
         )

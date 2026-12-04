@@ -67,7 +67,7 @@ from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import Guild
 from app.models.platform.marketplace import MarketplaceListing
-from app.models.tenant.data_job import DataJob
+from app.models.tenant.data_job import DataJob, DataJobDirection
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.schemas.tenant.backup_export import PluginPartState
 from app.services.export.limits import EXPORT_MAX_BACKUP_UPLOAD_BYTES
@@ -96,6 +96,7 @@ __all__ = [
     "report",
     "restore_body",
     "restore_unanswered",
+    "restoring",
 ]
 
 #: How long a plug-in has to upload its part once it is asked.
@@ -183,6 +184,27 @@ def parts_of(job: DataJob) -> list[Part]:
     """The parts ``job`` records, oldest deadline first."""
     parts = [_part(part_id, entry) for part_id, entry in job.plugin_parts.items()]
     return sorted((p for p in parts if p is not None), key=lambda p: p.expires_at)
+
+
+async def restoring(session: AsyncSession, install_id: int) -> bool:
+    """Whether a restore into the community is still writing the install
+    ``install_id``'s part: one of its restore parts waits before its deadline.
+    ``session`` is routed into the community."""
+    now = datetime.now(UTC)
+    imports = await session.exec(
+        select(DataJob).where(
+            DataJob.direction == DataJobDirection.import_,
+            col(DataJob.created_at) > now - RESTORE_DEADLINE,
+        )
+    )
+    return any(
+        part.install_id == install_id
+        and part.direction is PartDirection.restore
+        and part.state is PluginPartState.pending
+        and part.expires_at > now
+        for job in imports
+        for part in parts_of(job)
+    )
 
 
 # --- tokens, ids and addresses -------------------------------------------------

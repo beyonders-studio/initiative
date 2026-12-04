@@ -7,6 +7,26 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.81.1
+
+### A widget's preview names what it sits on
+
+A widget can sit in a document, wiki page, post or spreadsheet as well as on a
+dashboard, so its previews name what it sits on by reference (`dashboard:7`,
+`file:12`) in place of a dashboard id: `subject` replaces `dashboard_id` here
+and in `POST /query`.
+
+- GET /api/v1/c/{community_id}/plugins/{plugin_id}/endpoints/{endpoint_id} added the new required `query` request parameter `subject`
+
+### The summary widget
+
+The widget catalog offers a new built-in widget, `summary`, which shows one
+thing in full. A client draws a widget type it does not know as a tile asking
+for a newer app.
+
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `summary` enum value to the `presets/items/primitive` response property for the response status `200`
+- GET /api/v1/c/{community_id}/dashboards/widget-catalog added the new `summary` enum value to the `widgets/items/type` response property for the response status `200`
+
 ## After 0.80.2
 
 ### Branding

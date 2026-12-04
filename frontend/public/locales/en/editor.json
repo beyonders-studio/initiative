@@ -4,13 +4,18 @@
   "alignJustify": "Justify Align",
   "alignLeft": "Left Align",
   "alignRight": "Right Align",
-  "background": "Background",
+  "background": "Highlight color",
   "blockCode": "Code block",
   "blockH1": "Heading 1",
   "blockH2": "Heading 2",
   "blockH3": "Heading 3",
-  "blockNormal": "Paragraph",
-  "blockQuote": "Blockquote",
+  "blockH4": "Heading 4",
+  "blockH5": "Heading 5",
+  "blockH6": "Heading 6",
+  "blockNormal": "Normal text",
+  "blockQuote": "Quote",
+  "blockSubtitle": "Subtitle",
+  "blockTitle": "Title",
   "bold": "Bold",
   "bulletedList": "Bulleted list",
   "callout": "Callout",
@@ -42,7 +47,7 @@
   "embedContent": "Embed {{contentName}}",
   "expandCallout": "Expand callout",
   "font": "Font",
-  "fontDefault": "Default",
+  "fontDefault": "Default ({{font}})",
   "fontSize": "Font size",
   "format": "Format",
   "formatCells": "Format cells",
@@ -306,6 +311,7 @@
   },
   "suggestions": {
     "mode": "Mode: {{mode}}",
+    "switch": "Mode: {{mode}}. Switch to {{next}}",
     "modes": {
       "editing": "Editing",
       "suggesting": "Suggesting",
@@ -330,5 +336,9 @@
     "newParagraph": "New paragraph",
     "joinParagraphs": "Join paragraphs",
     "margin": "Suggestions"
-  }
+  },
+  "widgets": {
+    "insert": "Widget"
+  },
+  "editPicture": "Edit picture"
 }

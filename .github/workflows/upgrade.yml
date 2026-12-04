@@ -147,11 +147,13 @@ jobs:
           sudo iptables -A image-egress -j REJECT
           sudo iptables -I OUTPUT -m owner --uid-owner 1999 ! -o lo -j image-egress
 
-      - name: Upgrade a release's database to this tree (explicit logins)
+      - name: Upgrade a release's database to this tree (explicit logins, billing)
         # As a larger deployment runs: this tree's image pooled through
         # PgBouncer with communities in cohorts and a query URL, uploads in
         # Garage, and served over HTTPS by Caddy on initiative.test
-        # (upgrade_from_release.py, _explicit_logins).
+        # (upgrade_from_release.py, _explicit_logins). Billing sets its plans,
+        # as on every deployment that runs billing beside it (--billing), so
+        # each upgrade migrates a billing-managed database.
         id: explicit
         if: matrix.arch == 'amd64'
         env:
@@ -159,15 +161,16 @@ jobs:
         run: |
           echo "127.0.0.1 initiative.test" | sudo tee -a /etc/hosts
           cd backend
-          uv run python scripts/upgrade_from_release.py --image initiative:ci \
+          uv run python scripts/upgrade_from_release.py --image initiative:ci --billing \
             $([[ "$MODE" == "walk" ]] && echo --walk) \
             --server postgresql://initiative:initiative@localhost:5432 \
             --fresh-server postgresql://initiative:initiative@localhost:5433
 
       - name: Upgrade a release's database to this tree (one DATABASE_URL)
         # How docker-compose.example.yml runs it: the app derives its logins
-        # from one owner URL. Its fresh install must be the same database as the
-        # explicit run's, roles and privileges included, so a fix reaches both
+        # from one owner URL, with no billing. Its fresh install must be the
+        # same database as the explicit run's, roles and privileges included
+        # (billing's answer aside), so a fix reaches both
         # setups alike. Runs even when the explicit run failed, so each setup
         # reports on its own, and compares with it only when it passed.
         if: ${{ !cancelled() }}

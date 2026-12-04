@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SCENE_LIMITS, WIDGET_API_VERSION } from "./sceneSpec";
+import { type RichNode, SCENE_LIMITS, WIDGET_API_VERSION } from "./sceneSpec";
 import { SceneErrorCode, validateScene } from "./validateScene";
 
 const wrap = (scene: unknown) => ({ v: WIDGET_API_VERSION, scene });
@@ -142,6 +142,49 @@ describe("validateScene — the trust boundary", () => {
         SceneErrorCode.NODE_INVALID
       );
     }
+  });
+
+  it("keeps only the kit editor's own nodes in rich text, and only safe addresses", () => {
+    const text = (value: string) => ({ type: "text", text: value, format: 0 });
+    const result = validateScene(
+      wrap({
+        kind: "rich",
+        doc: {
+          root: {
+            children: [
+              text("loose inline"),
+              { type: "youtube", videoID: "x" },
+              {
+                type: "paragraph",
+                children: [
+                  { type: "link", url: "javascript:alert(1)", children: [text("go")] },
+                  text("styled"),
+                ],
+                style: "color: red; background-image: url(x)",
+                onclick: { nested: true },
+              },
+              { type: "image", src: "https://elsewhere.test/a.png" },
+              { type: "image", src: "/uploads/3/a.png" },
+            ],
+          },
+        },
+      })
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = result.spec.scene as RichNode;
+    const [paragraph, picture, ...rest] = (scene.doc?.root.children ?? []) as Record<
+      string,
+      unknown
+    >[];
+    expect(rest).toEqual([]);
+    expect(paragraph).not.toHaveProperty("onclick");
+    expect(paragraph.style).toBe("color: red;");
+    expect((paragraph.children as Record<string, unknown>[])[0].url).toBe("about:blank");
+    expect(picture.src).toBe("/uploads/3/a.png");
+
+    expectCode(wrap({ kind: "rich" }), SceneErrorCode.NODE_INVALID);
+    expectCode(wrap({ kind: "rich", doc: { root: [] } }), SceneErrorCode.NODE_INVALID);
   });
 
   it("rejects an unknown node kind", () => {

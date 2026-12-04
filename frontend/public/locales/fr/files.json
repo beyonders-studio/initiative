@@ -73,6 +73,29 @@
     "back": "Retour",
     "noInitiatives": "Aucune initiative ici à laquelle vous pouvez ajouter des fichiers."
   },
+  "theme": {
+    "button": "Thème",
+    "brand": "Image de marque",
+    "custom": "Personnalisé",
+    "builtIn": {
+      "classic": "Classique",
+      "modern": "Moderne",
+      "friendly": "Convivial",
+      "typewriter": "Machine à écrire"
+    },
+    "yours": "Vos thèmes",
+    "saveToMine": "Enregistrer dans mes thèmes",
+    "saved": "{{name}} est dans vos thèmes",
+    "saveFailed": "Impossible d’enregistrer vos thèmes.",
+    "changeFailed": "Impossible de changer le thème.",
+    "remove": "Retirer {{name}} de vos thèmes",
+    "customize": "Personnaliser",
+    "customizeTitle": "Personnaliser le thème",
+    "customizeDescription": "Les modifications s’appliquent à ce fichier dès que vous les faites.",
+    "name": "Nom",
+    "colors": "Couleurs",
+    "fonts": "Polices"
+  },
   "detail": {
     "notFound": "Fichier introuvable",
     "notFoundDescription": "Ce fichier a peut-être été supprimé ou vous avez suivi un lien invalide.",
@@ -167,6 +190,11 @@
     "maxRowsReached": "Insérer ici pousserait des cellules au-delà de la dernière ligne possible.",
     "maxColumnsReached": "Insérer ici pousserait des cellules au-delà de la dernière colonne possible.",
     "sortMergedBlocked": "Annulez la fusion des cellules qui couvrent plusieurs lignes avant de trier.",
+    "cutUnderWidget": "Déplacez le widget hors de ces cellules avant de les déplacer.",
+    "widget": {
+      "insert": "Widget",
+      "insertLabel": "Insérer un widget"
+    },
     "formula": {
       "menu": "Fonctions",
       "menuLabel": "Insérer une fonction",
@@ -210,7 +238,7 @@
       "unfreeze": "Libérer tout",
       "underline": "Souligné",
       "strike": "Barré",
-      "fontDefault": "Par défaut",
+      "fontDefault": "Par défaut ({{font}})",
       "decimals": "Décimales",
       "thousandsSeparator": "Séparateur de milliers",
       "negatives": "Nombres négatifs",
@@ -320,7 +348,8 @@
     "audio": "Audio",
     "markdownDocument": "Document Markdown",
     "showSource": "Voir la source",
-    "showRendered": "Voir le rendu"
+    "showRendered": "Voir le rendu",
+    "editPicture": "Modifier"
   },
   "whiteboard": {
     "syncing": "Synchronisation du tableau blanc…"

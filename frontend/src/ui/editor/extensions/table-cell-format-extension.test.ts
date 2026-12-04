@@ -21,7 +21,7 @@ import {
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
-import { type CellStyle, styleFromCss } from "@/ui/cell-format";
+import { type CellStyle, pickCellStyle, styleFromCss } from "@/ui/cell-format";
 import {
   $borderCells,
   $getCellStyle,
@@ -135,6 +135,20 @@ describe("a table cell's format", () => {
       valign: "middle",
       fontSize: 18,
     });
+  });
+
+  it("takes a cell style's look in place of its own formatting", () => {
+    const editor = makeEditor();
+    const root = document.createElement("div");
+    editor.setRootElement(root);
+    update(editor, () => {
+      const [[cell]] = $table(1, 1);
+      $setCellStyle(cell, FORMAT);
+      $setCellStyle(cell, pickCellStyle("good"));
+      expect($getCellStyle(cell)).toEqual({ style: "good", color: "#006100", fill: "#c6efce" });
+    });
+    const td = root.querySelector("th, td") as HTMLElement;
+    expect(styleFromCss(td.style)).toEqual({ color: "#006100", fill: "#c6efce" });
   });
 
   it("is copied out with the cell and pasted back as it was, its words left alone", () => {

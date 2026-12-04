@@ -908,7 +908,7 @@ async def _served_key_set(
     try:
         document = await read_key_set(url, transport=transport)
     except KeySetUnreadableError as exc:
-        logger.info("plug-in services: %s could not be read (%s)", url, exc)
+        logger.warning("plug-in services: %s could not be read (%s)", url, exc)
         raise HTTPException(
             status_code=http_status.HTTP_502_BAD_GATEWAY,
             detail=PluginServiceMessages.KEYS_UNREADABLE,

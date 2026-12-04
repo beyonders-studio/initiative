@@ -480,11 +480,12 @@ async def expire_files(session: AsyncSession, guild_id: int) -> None:
                 # Expire the row anyway: a permanently failing delete (key
                 # already gone, bucket misconfig) must not pin the job and
                 # re-fail every pass.
-                logger.exception(
+                logger.warning(
                     "data job gc: file delete failed job=%s ref=%s guild=%s",
                     job.id,
                     job.file_ref,
                     guild_id,
+                    exc_info=True,
                 )
         job.status = DataJobStatus.expired
         job.file_ref = None

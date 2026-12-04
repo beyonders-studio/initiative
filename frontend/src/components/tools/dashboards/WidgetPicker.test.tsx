@@ -21,6 +21,8 @@ const catalog = {
   widgets: [
     {
       type: "chart",
+      sources: ["query"],
+      kinds: [],
       min_w: 3,
       min_h: 3,
       default_w: 6,
@@ -41,6 +43,8 @@ const catalog = {
     },
     {
       type: "stat",
+      sources: ["query"],
+      kinds: [],
       min_w: 2,
       min_h: 2,
       default_w: 3,

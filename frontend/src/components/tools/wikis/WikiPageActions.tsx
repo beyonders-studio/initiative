@@ -15,7 +15,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { WikiPageSummary, WikiRead } from "@/api/generated/initiativeAPI.schemas";
-import { Tool, WikiPageKind } from "@/api/generated/initiativeAPI.schemas";
+import { ItemMode, Tool, WikiPageKind } from "@/api/generated/initiativeAPI.schemas";
+import { useKeepItemMode } from "@/hooks/usePersonalItems";
 import {
   useDeleteWikiPage,
   useDuplicateWikiPage,
@@ -62,6 +63,7 @@ export const WikiPageActions = ({
   const { t } = useTranslation(["wikis", "common"]);
   const gp = useCommunityPath();
   const navigate = useNavigate();
+  const keepMode = useKeepItemMode();
   const updateWiki = useUpdateWiki(wiki.id);
   const deletePage = useDeleteWikiPage(wiki.id);
   const updatePage = useUpdateWikiPage(wiki.id, page.id);
@@ -117,12 +119,11 @@ export const WikiPageActions = ({
               this is the one you reach for from the tree, without opening the
               page to read first. */}
               <DropdownMenuItem
-                onSelect={() => {
-                  void navigate({
-                    to: gp(wikiPageRoute(initiativeId, wiki.id, page.id)),
-                    search: { edit: true },
-                  });
-                }}
+                onSelect={() =>
+                  void keepMode("wiki_page", page.id, ItemMode.editing).then(() =>
+                    navigate({ to: gp(wikiPageRoute(initiativeId, wiki.id, page.id)) })
+                  )
+                }
               >
                 <Pencil className="size-4" aria-hidden />
                 {t("viewMode.edit")}

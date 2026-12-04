@@ -145,9 +145,18 @@
     "heading": "Überschrift",
     "body": "Fließtext"
   },
+  "roleFont": "{{role}} ({{font}})",
   "colorPicker": {
     "pick": "Farbe auswählen",
     "brandColor": "{{role}}, {{color}}",
+    "theme": "Design",
+    "themeSteps": {
+      "lighter-80": "{{role}}, heller 80 %",
+      "lighter-60": "{{role}}, heller 60 %",
+      "lighter-40": "{{role}}, heller 40 %",
+      "darker-25": "{{role}}, dunkler 25 %",
+      "darker-50": "{{role}}, dunkler 50 %"
+    },
     "swatches": "Farbfelder",
     "custom": "Eigene",
     "colors": "Farben",
@@ -360,6 +369,36 @@
       "more_other": "{{count}} weitere"
     }
   },
+  "cellStyles": {
+    "label": "Zellenformatvorlagen",
+    "groups": {
+      "good-bad-neutral": "Gut, schlecht und neutral",
+      "data-and-model": "Daten und Modell",
+      "titles-and-headings": "Titel und Überschriften",
+      "themed": "Zellenformatvorlagen mit Design"
+    },
+    "names": {
+      "normal": "Standard",
+      "good": "Gut",
+      "bad": "Schlecht",
+      "neutral": "Neutral",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "calculation": "Berechnung",
+      "check-cell": "Zelle überprüfen",
+      "linked-cell": "Verknüpfte Zelle",
+      "note": "Notiz",
+      "warning-text": "Warnender Text",
+      "explanatory-text": "Erklärender Text",
+      "title": "Titel",
+      "heading-1": "Überschrift 1",
+      "heading-2": "Überschrift 2",
+      "heading-3": "Überschrift 3",
+      "heading-4": "Überschrift 4",
+      "total": "Ergebnis"
+    },
+    "themed": "{{percent}} % - {{role}}"
+  },
   "cellFormat": {
     "colors": "Farben",
     "textColor": "Textfarbe",
@@ -372,7 +411,6 @@
     "alignTop": "Oben ausrichten",
     "alignMiddle": "Mittig ausrichten",
     "alignBottom": "Unten ausrichten",
-    "fontSize": "Schriftgröße",
     "borders": "Rahmen",
     "borderStyle": "Rahmenstil",
     "borderColor": "Rahmenfarbe",
@@ -389,5 +427,54 @@
     "borderDashed": "Gestrichelt",
     "borderDotted": "Gepunktet",
     "borderDouble": "Doppelt"
+  },
+  "fontSize": {
+    "label": "Schriftgröße",
+    "other": "Andere Größe"
+  },
+  "photoEditor": {
+    "title": "Bild bearbeiten",
+    "description": "Bild zuschneiden, drehen und anpassen, dann speichern.",
+    "loadFailed": "Dieses Bild lässt sich nicht zum Bearbeiten öffnen.",
+    "saveFailed": "Das Bild konnte nicht gespeichert werden. Versuche es noch einmal.",
+    "preview": "Das bearbeitete Bild",
+    "original": "Das Originalbild",
+    "cropArea": "Zuschnitt",
+    "cropKeys": "Die Pfeiltasten verschieben ihn, mit Umschalt ändern sie seine Größe.",
+    "crop": "Zuschneiden",
+    "adjust": "Anpassen",
+    "filters": "Filter",
+    "shape": "Format",
+    "shapes": {
+      "free": "Frei",
+      "original": "Original",
+      "square": "Quadrat"
+    },
+    "turn": "Nach links drehen",
+    "flip": "Spiegeln",
+    "straighten": "Begradigen",
+    "lights": {
+      "brightness": "Helligkeit",
+      "contrast": "Kontrast",
+      "saturation": "Sättigung",
+      "warmth": "Wärme"
+    },
+    "filterNames": {
+      "none": "Keiner",
+      "vivid": "Lebendig",
+      "warm": "Warm",
+      "cool": "Kühl",
+      "faded": "Verblasst",
+      "mono": "Schwarzweiß",
+      "sepia": "Sepia"
+    },
+    "strength": "Stärke",
+    "keepOriginal": "Original behalten",
+    "originalKept": "Die Seite behält das Original, damit sich die Änderungen später ändern oder zurücknehmen lassen. Alle, die die Seite lesen können, sehen es ebenfalls.",
+    "originalDropped": "Die Seite behält nur das bearbeitete Bild. Was du weggeschnitten hast, ist endgültig weg.",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "compare": "Zum Vergleichen halten",
+    "reset": "Zurücksetzen"
   }
 }

@@ -1,0 +1,73 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { $getRoot, $isTextNode, type LexicalEditor, type SerializedEditorState } from "lexical";
+import { describe, expect, it } from "vitest";
+
+import { renderPage } from "@/__tests__/helpers/render";
+import { Editor } from "@/ui/editor/editor";
+
+const STATE = {
+  root: {
+    type: "root",
+    version: 1,
+    direction: null,
+    format: "",
+    indent: 0,
+    children: [
+      {
+        type: "paragraph",
+        version: 1,
+        direction: null,
+        format: "",
+        indent: 0,
+        textFormat: 0,
+        textStyle: "",
+        children: [
+          { type: "text", version: 1, detail: 0, format: 0, mode: "normal", style: "", text: "Hi" },
+        ],
+      },
+    ],
+  },
+} as unknown as SerializedEditorState;
+
+type Editable = HTMLElement & { __lexicalEditor: LexicalEditor };
+
+describe("the text style menu", () => {
+  it("offers Google Docs' styles and sets the block in the one picked", async () => {
+    const saved: SerializedEditorState[] = [];
+    const { container } = renderPage(() => (
+      <Editor editorSerializedState={STATE} onSerializedChange={(state) => saved.push(state)} />
+    ));
+    const editable = await waitFor(() => {
+      const element = container.querySelector<Editable>('[data-lexical-editor="true"]');
+      if (!element?.textContent?.includes("Hi")) throw new Error("the editor has not rendered");
+      return element;
+    });
+    editable.__lexicalEditor.update(() => {
+      const text = $getRoot().getFirstDescendant();
+      if ($isTextNode(text)) text.select(0, 0);
+    });
+
+    const user = userEvent.setup();
+    const style = screen.getByRole("combobox", { name: "Text style" });
+    await waitFor(() => expect(style).toHaveTextContent("Normal text"));
+    await user.click(style);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Normal text",
+      "Title",
+      "Subtitle",
+      "Heading 1",
+      "Heading 2",
+      "Heading 3",
+      "Heading 4",
+      "Heading 5",
+      "Heading 6",
+      "Quote",
+      "Code block",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Title" }));
+
+    await waitFor(() => expect(saved.at(-1)?.root.children[0]).toMatchObject({ type: "title" }));
+    expect(style).toHaveTextContent("Title");
+  });
+});

@@ -186,6 +186,9 @@ def maximal_manifest() -> dict:
                     {"key": "token", "type": "secret", "label": {"en": "Token"}}
                 ],
                 "after_connect": True,
+                # What follows connecting it: a setup, and how it stands.
+                "setup": {"label": {"en": "Set it up"}},
+                "summary": READ_ENDPOINT,
             },
         ],
         "webhooks": {
@@ -1187,12 +1190,17 @@ def test_every_declared_field_survives_a_publish_and_nothing_else_is_stored(
 
 
 def test_every_inline_term_survives_a_publish(published):
-    """``service``, ``sign_in`` and a node's props are written inline rather than
-    as named objects, so the inventory above does not reach them; their fields
-    are measured here, for every component the contract offers."""
+    """``service``, ``sign_in``, a connection's ``setup`` and a node's props are
+    written inline rather than as named objects, so the inventory above does not
+    reach them; their fields are measured here, for every component the contract
+    offers."""
     properties = contract.manifest_schema()["properties"]
     assert set(properties["service"]["properties"]) == set(published["service"])
     assert set(properties["sign_in"]["properties"]) == set(published["sign_in"])
+    connection_setup = contract.objects()["connection"]["properties"]["setup"]
+    assert set(connection_setup["properties"]) == set(
+        published["connections"][1]["setup"]
+    )
     assert published["service"]["scopes"] == [
         "comments:read",
         "plugins:acme.github",

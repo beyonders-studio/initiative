@@ -201,8 +201,9 @@ async def make_pitch(
                 else None,
                 people_map=seated,
                 # The pitch is made from the bundle, so it takes the bundle's
-                # community settings and pictures too.
+                # community settings, pictures and plug-ins too.
                 restore_community=True,
+                install_plugins=[plugin.listing_uid for plugin in plan.plugins],
             )
             await session.commit()
             job_id = cast(int, job.id)
