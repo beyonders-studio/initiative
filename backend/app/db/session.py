@@ -331,8 +331,17 @@ def _search_path(*schemas: str) -> str:
 #: guild role. It writes every variable in ``app.db.gucs.REQUEST_GUCS``, so a
 #: routing always states the standing too: nothing, until the statement that
 #: computes it has run (``app.db.guild_standing``).
+#:
+#: It turns JIT off for the transaction too. Compiling a statement repays
+#: itself over many rows, and a community's reads are small ones whose plans
+#: carry every policy they reach, so their estimated cost passes
+#: ``jit_above_cost`` long before their rows would. Postgres as it ships, the
+#: docker example's included, then compiles them: 0.7 s and more a statement.
+#: Here rather than on the connection, which a transaction-mode pooler does
+#: not keep for us; the query executor does the same for reader-written SQL.
 _CONTEXT_SQL = (
     "SELECT set_config('role', 'none', true), "
+    "set_config('jit', 'off', true), "
     + "".join(
         f"set_config('{guc.name}', :{guc.bind}, true), " for guc in gucs.REQUEST_GUCS
     )
