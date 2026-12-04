@@ -1283,6 +1283,84 @@ async def test_each_file_type_exports_in_the_formats_it_offers(
     ]
 
 
+async def test_a_documents_widgets_export_as_the_pictures_its_exporter_took(
+    client: AsyncClient, acting_user, session
+):
+    """A widget is drawn as the picture of it the exporting person stored as
+    the export began, in every report format; a widget without one, or with
+    one they may not read (another member's, saved nowhere yet), prints its
+    title. A backup keeps the widgets as they are."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    b = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    storage = get_guild_storage(a.guild.id)
+    for uploader, name in ((a, "mine.png"), (b, "theirs.png")):
+        storage.write(name, _png(), content_type="image/png")
+        await create_upload(
+            session, a.guild, uploader.user, filename=name, content_type="image/png"
+        )
+
+    def widget(widget_id: str, title: str) -> dict:
+        return {
+            "type": "widget",
+            "widget": {"id": widget_id, "type": "summary", "title": title},
+            "text": title,
+        }
+
+    notes = await create_file(
+        session,
+        a.initiative,
+        a.user,
+        name="Board Notes",
+        content={
+            "root": {
+                "type": "root",
+                "children": [
+                    widget("w1", "Overview"),
+                    widget("w2", "Budget"),
+                    widget("w3", "Timeline"),
+                ],
+            }
+        },
+    )
+    filters = json.dumps(
+        {
+            "widgets": {
+                "pictures": {
+                    "w1": f"/uploads/{a.guild.id}/mine.png",
+                    "w2": f"/uploads/{a.guild.id}/theirs.png",
+                }
+            }
+        }
+    )
+
+    resp = await _export(
+        client, a, "file", ids=[notes.id], format="md", filters=filters
+    )
+    archive = _zip(resp)
+    assert "assets/mine.png" in archive.namelist()
+    assert "assets/theirs.png" not in archive.namelist()
+    md = archive.read(next(n for n in archive.namelist() if n.endswith(".md")))
+    text = md.decode("utf-8")
+    assert "![Overview](assets/mine.png)" in text
+    assert "**Budget**" in text and "**Timeline**" in text
+
+    resp = await _export(
+        client, a, "file", ids=[notes.id], format="docx", filters=filters
+    )
+    assert len(docx.Document(io.BytesIO(resp.content)).inline_shapes) == 1
+
+    resp = await _export(
+        client, a, "file", ids=[notes.id], format="json", filters=filters
+    )
+    envelope = json.loads(_assert_export(resp, "json"))
+    assert envelope["content"] == notes.content
+
+
 async def test_an_uploaded_file_exports_as_its_stored_bytes(
     client: AsyncClient, acting_user, session, monkeypatch, role_session
 ):

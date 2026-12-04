@@ -23,6 +23,7 @@ import { DashboardWidget } from "@/components/tools/dashboards/DashboardWidget";
 import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
 import { useWidgetCatalog } from "@/hooks/useDashboards";
 import { catalogEntry, type PlacedWidget } from "@/lib/widgets/definition";
+import { WIDGET_ID_ATTR } from "@/lib/widgets/pictures";
 import { widgetHeight } from "@/lib/widgets/size";
 
 export interface WidgetBlockProps {
@@ -46,6 +47,7 @@ export default function WidgetBlock({ widget, nodeKey }: WidgetBlockProps) {
 
   return (
     <div
+      {...{ [WIDGET_ID_ATTR]: widget.id }}
       className="my-2 h-(--widget-height) w-full has-[[data-long-read]]:h-auto"
       style={
         {

@@ -36,6 +36,10 @@ caller's RLS session.
 
 from __future__ import annotations
 
+from typing import Annotated, Any, ClassVar
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import FileType, export_formats, is_stored
@@ -43,6 +47,7 @@ from app.core.messages import ExportMessages
 from app.core.tools import Tool
 from app.models.platform.user import User
 from app.models.tenant.file import File
+from app.models.tenant.upload import Upload
 from app.schemas.tenant.brand import Theme
 from app.services.export.adapters._common import (
     BuildContext,
@@ -52,10 +57,24 @@ from app.services.export.adapters._common import (
 )
 from app.services.export.contract import RenderItem
 from app.services.export.engine import ExportError
+from app.services.tenant.dashboard_definition import MAX_WIDGETS
 
 # The size proxy divisor for file passthroughs: one "row" per MiB, so the
 # inline threshold (rows) doubles as an inline size cap in MiB.
 _FILE_SIZE_ROW_BYTES = 1_048_576
+
+
+class WidgetPictures(BaseModel):
+    """A document's widgets as the exporting person saw them when the export
+    began: by each widget's id, the address of a picture of it they stored.
+    Only the browser draws a widget, so a widget without one prints its title."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pictures: dict[
+        Annotated[str, StringConstraints(max_length=64)],
+        Annotated[str, StringConstraints(max_length=255)],
+    ] = Field(default_factory=dict, max_length=MAX_WIDGETS)
 
 
 class FileAdapter(ToolExportAdapter):
@@ -67,6 +86,7 @@ class FileAdapter(ToolExportAdapter):
             fmt for file_type in FileType for fmt in export_formats(file_type)
         )
     )
+    content_filters: ClassVar[dict[str, type[BaseModel]]] = {"widgets": WidgetPictures}
 
     async def load(
         self,
@@ -88,6 +108,44 @@ class FileAdapter(ToolExportAdapter):
     def rows(self, file: File, /) -> int:
         return _file_count(file)
 
+    async def prepare(
+        self, session: AsyncSession, entities: list[Any], ctx: BuildContext, /
+    ) -> dict[str, str]:
+        """The widget pictures the export draws, by widget id: those the
+        exporting person may read, which for a picture nothing has saved yet
+        means one they stored themselves."""
+        widgets = getattr(ctx.filters, "widgets", None)
+        if widgets is None or ctx.format == "json":
+            return {}
+        prefix = f"/uploads/{ctx.guild_id}/"
+        named = {
+            widget_id: url.removeprefix(prefix)
+            for widget_id, url in widgets.pictures.items()
+            if url.startswith(prefix) and "/" not in url.removeprefix(prefix)
+        }
+        if not named:
+            return {}
+        readable = set(
+            (
+                await session.exec(
+                    select(Upload.filename).where(
+                        Upload.filename.in_(set(named.values()))  # type: ignore[attr-defined]
+                    )
+                )
+            ).all()
+        )
+        return {
+            widget_id: prefix + name
+            for widget_id, name in named.items()
+            if name in readable
+        }
+
+    @property
+    def prepares(self) -> bool:
+        # Only a selection carries pictures, so a backup gains nothing by
+        # holding an initiative's files at once.
+        return False
+
     def item(self, file: File, ctx: BuildContext, /) -> RenderItem:
         from app.services.export.i18n import export_locale
 
@@ -98,6 +156,7 @@ class FileAdapter(ToolExportAdapter):
             date=ctx.date,
             loc=export_locale(ctx.user),
             brand=ctx.brand,
+            pictures=ctx.prepared or {},
         )
 
 
@@ -120,10 +179,12 @@ def build_file_item(
     date: str,
     loc: str,
     brand: Theme,
+    pictures: dict[str, str] | None = None,
 ) -> RenderItem:
     """One file's render item — a selection export is just a batch of
     these (the engine zips a batch of N into a single download). A document
-    or a spreadsheet is drawn in its own theme, else in ``brand``."""
+    or a spreadsheet is drawn in its own theme, else in ``brand``, and a
+    document's widgets as ``pictures`` holds them."""
     from app.services.export.i18n import et
 
     file_type = file_type_of(file)
@@ -134,7 +195,7 @@ def build_file_item(
         from app.services.export.lexical import blocks_from_editor_state
 
         blocks, assets = blocks_from_editor_state(
-            file.content or {}, guild_id=guild_id, theme=theme
+            file.content or {}, guild_id=guild_id, theme=theme, pictures=pictures
         )
         data = {
             # Title/footer are the file's own name (user data).

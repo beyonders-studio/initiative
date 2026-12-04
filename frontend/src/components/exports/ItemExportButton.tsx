@@ -4,8 +4,9 @@
  * dialog both offer it, so both offer the same thing.
  *
  * Everything is derived from the tool and the item: a file's formats follow
- * its type, a whiteboard adds pictures only the browser can draw, and a
- * project starts from the exporting person's view of its tasks. A tool
+ * its type, a whiteboard adds pictures only the browser can draw, a
+ * document's report draws its widgets as the page shows them, and a project
+ * starts from the exporting person's view of its tasks. A tool
  * plug-in's row's formats come with its settings.
  */
 
@@ -18,11 +19,13 @@ import type { ExportExtraAction, ExportFormatOption } from "@/components/exports
 import type { ExportContentSeed } from "@/components/exports/ExportWizard";
 import { selectionExportFormats } from "@/components/exports/formats";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
+import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useProjectTaskExportView } from "@/hooks/useProjectTaskView";
 import { downloadBlob } from "@/lib/csv";
 import { exportFilenameStem } from "@/lib/exportDownload";
 import { toast } from "@/lib/mascotToast";
 import { isBuiltInTool, toolEnvelopeType, toolKebabSingular } from "@/lib/tools";
+import { pictureWidgets } from "@/lib/widgets/pictures";
 
 export interface ExportableItem {
   id: number;
@@ -41,6 +44,8 @@ interface ItemExportProps {
   /** A tool plug-in's row's formats, which come with its settings. */
   formats?: ExportFormatOption[];
   variant?: "outline" | "default";
+  /** Its words, in place of "Export". */
+  label?: string;
 }
 
 /** What one item exports as; nothing for one of a tool with no export. */
@@ -51,13 +56,16 @@ export const itemExportFormats = (
 ): ExportFormatOption[] =>
   formats ?? (isBuiltInTool(tool) ? selectionExportFormats(tool, [item]) : null) ?? [];
 
-export function ItemExportButton({ tool, item, formats, variant }: ItemExportProps) {
+export function ItemExportButton({ tool, item, formats, variant, label }: ItemExportProps) {
   const offered = itemExportFormats(tool, item, formats);
   if (!item.can.export || offered.length === 0) return null;
-  const props = { tool, item, formats: offered, variant };
+  const props = { tool, item, formats: offered, variant, label };
   if (tool === Tool.project) return <ProjectExport {...props} />;
   if (tool === Tool.file && item.file_type === FileType.excalidraw) {
     return <WhiteboardExport {...props} />;
+  }
+  if (tool === Tool.file && item.file_type === FileType.lexical) {
+    return <DocumentExport {...props} />;
   }
   return <Export {...props} />;
 }
@@ -66,6 +74,14 @@ type ExportProps = ItemExportProps & {
   formats: ExportFormatOption[];
   extraActions?: ExportExtraAction[];
   content?: ExportContentSeed;
+  pictures?: () => Promise<Record<string, string>>;
+};
+
+/** A document's report draws its widgets as the exporting person sees them
+ *  on its page; exported from anywhere else, each prints its title. */
+const DocumentExport = (props: ExportProps) => {
+  const communityId = useActiveCommunityId();
+  return <Export {...props} pictures={() => pictureWidgets(communityId, props.item.content)} />;
 };
 
 /** A project's export lists the tasks the exporting person's view of it does. */
@@ -77,7 +93,16 @@ const WhiteboardExport = (props: ExportProps) => (
   <Export {...props} extraActions={useWhiteboardPictures(props.item)} />
 );
 
-function Export({ tool, item, formats, variant, extraActions, content }: ExportProps) {
+function Export({
+  tool,
+  item,
+  formats,
+  variant,
+  label,
+  extraActions,
+  content,
+  pictures,
+}: ExportProps) {
   const builtIn = isBuiltInTool(tool) ? tool : null;
   // A tool plug-in's rows are named by their table's key, as its bulk export
   // names them.
@@ -101,7 +126,9 @@ function Export({ tool, item, formats, variant, extraActions, content }: ExportP
       filenameStem={stem}
       extraActions={extraActions}
       content={content}
+      pictures={pictures}
       variant={variant}
+      label={label}
     />
   );
 }

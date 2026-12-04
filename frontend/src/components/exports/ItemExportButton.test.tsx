@@ -23,6 +23,13 @@ vi.mock("@excalidraw/excalidraw", () => ({
   }),
 }));
 
+vi.mock("modern-screenshot", () => ({
+  domToBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+}));
+vi.mock("@/lib/attachmentUtils", () => ({
+  uploadPastedImage: vi.fn(async () => "/uploads/1/widget.png"),
+}));
+
 import { exportToBlob } from "@excalidraw/excalidraw";
 
 import { ownerCan } from "@/__tests__/factories";
@@ -103,6 +110,42 @@ describe("a file's export", () => {
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
     // The server name wins over the client's {stem}.{format} fallback.
     expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe("notes-2026-07-13.json");
+  });
+
+  it("sends a document's report the widgets its page shows, pictured", async () => {
+    let filters: string | null = null;
+    server.use(
+      communityHttp.get("/exports/file", ({ request }) => {
+        filters = new URL(request.url).searchParams.get("filters");
+        return new HttpResponse("pdf", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      })
+    );
+    const shown = document.createElement("div");
+    shown.setAttribute("data-widget-id", "w1");
+    document.body.append(shown);
+    const widget = (id: string) => ({ type: "widget", widget: { id, type: "summary" } });
+    renderWithProviders(
+      <FileExportCard
+        fileId={5}
+        fileType="lexical"
+        title="Notes"
+        content={{ root: { type: "root", children: [widget("w1"), widget("w2")] } }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /export/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /pdf/i }));
+    await userEvent.click(screen.getByRole("button", { name: /start export/i }));
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    // The one its page shows; the other prints its title.
+    expect(JSON.parse(filters ?? "")).toEqual({
+      widgets: { pictures: { w1: "/uploads/1/widget.png" } },
+    });
+    shown.remove();
   });
 
   it("renders whiteboard PNG client-side without touching the engine", async () => {
