@@ -26,32 +26,41 @@ const lendOverlay = () => {
   });
 };
 
-const history = Object.assign(new EventTarget(), { canGoBack: false, canGoForward: false });
+const windowNavigation = Object.assign(new EventTarget(), {
+  canGoBack: false,
+  canGoForward: false,
+});
 
 describe("DesktopTitleBar", () => {
   beforeEach(() => {
     lendOverlay();
-    Object.assign(history, { canGoBack: false, canGoForward: false });
-    vi.stubGlobal("navigation", history);
+    Object.assign(windowNavigation, { canGoBack: false, canGoForward: false });
+    vi.stubGlobal("navigation", windowNavigation);
   });
   afterEach(() => {
     Reflect.deleteProperty(navigator, "windowControlsOverlay");
   });
 
-  it("offers Back and Forward only while there is a page that way", async () => {
-    history.canGoBack = true;
-    renderPage(DesktopTitleBar, { initialRoute: "/" });
+  it("goes back and forward only while there is a page that way", async () => {
+    const user = userEvent.setup();
+    windowNavigation.canGoBack = true;
+    const { router } = renderPage(DesktopTitleBar, { initialRoute: "/" });
+    act(() => router.history.push("/?page=2"));
 
-    expect(await screen.findByRole("button", { name: "Back" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
+    const back = await screen.findByRole("button", { name: "Back" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    expect(forward).toBeDisabled();
+    await user.click(back);
+    await waitFor(() => expect(router.state.location.href).toBe("/"));
 
     act(() => {
-      Object.assign(history, { canGoBack: false, canGoForward: true });
-      history.dispatchEvent(new Event("currententrychange"));
+      Object.assign(windowNavigation, { canGoBack: false, canGoForward: true });
+      windowNavigation.dispatchEvent(new Event("currententrychange"));
     });
 
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeEnabled();
+    expect(back).toBeDisabled();
+    await user.click(forward);
+    await waitFor(() => expect(router.state.location.href).toBe("/?page=2"));
   });
 
   it("copies the page's address on the server the app is signed in to", async () => {
