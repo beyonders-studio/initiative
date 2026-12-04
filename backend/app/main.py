@@ -204,7 +204,11 @@ async def lifespan(app: FastAPI):
         notice_outbox.hint,
         on_connect=notice_outbox.on_bus_connected,
     )
-    notify_bus.register(email_outbox.CHANNEL, email_outbox.hint)
+    notify_bus.register(
+        email_outbox.CHANNEL,
+        email_outbox.hint,
+        on_connect=email_outbox.on_bus_connected,
+    )
     # A committed change row: billing is pinged to read its change log.
     notify_bus.register(billing_changes.CHANNEL, billing_changes.hint)
     # A plug-in suspended or lifted, or an install's status set, by any

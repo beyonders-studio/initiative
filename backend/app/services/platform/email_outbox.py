@@ -57,12 +57,21 @@ from app.services.platform import notification_policy, notification_prefs, user_
 
 logger = logging.getLogger(__name__)
 
-#: How often the worker looks for due mail. Mail due at once wakes it
-#: (:data:`CHANNEL`); this is for mail that comes due later, and a lost wake.
+#: How often the worker looks for due mail while its bus connection is down,
+#: and no wake can reach it.
 EMAIL_OUTBOX_POLL_SECONDS = 15
 
-#: Where writing mail that is due at once wakes the worker.
+#: How long it waits while the bus is up. Mail written or re-timed anywhere
+#: wakes it (:data:`CHANNEL`), the bus coming back up wakes it, and each pass
+#: answers when the next mail it knows of comes due, so looking is only for a
+#: wake that went astray on a connection the bus has not yet seen drop.
+EMAIL_OUTBOX_IDLE_SECONDS = 300
+
+#: Where writing or re-timing mail wakes the worker.
 CHANNEL = "email_outbox"
+
+#: Where a session notes the transaction it last woke the worker from.
+_WOKEN = "email_outbox.woken"
 
 _TABLE: Table = EmailOutboxItem.__table__
 
@@ -149,14 +158,30 @@ async def enqueue(
         )
         .inline()
     )
-    await _wake_if_due(session, due)
+    await _wake(session)
     return True
 
 
-async def _wake_if_due(session: AsyncSession, due: datetime) -> None:
-    """Wake the worker once ``session`` commits, when the mail is due now."""
-    if due <= datetime.now(UTC):
-        await session.exec(select(func.pg_notify(CHANNEL, "")))
+async def _wake(session: AsyncSession) -> None:
+    """Wake the worker on every process once ``session`` commits.
+
+    Whenever the mail is due: a woken pass reads when the next mail comes
+    due, so mail due later goes at its time whichever process wrote it, and
+    the worker may sleep past its interval in between.
+
+    Once per transaction is enough, as Postgres sends a transaction's identical
+    notifications once, so a fan-out to a thousand people sends one. A
+    savepoint is a transaction of its own here: one rolled back takes its
+    notification with it.
+    """
+    sync = session.sync_session
+    woken = session.info.get(_WOKEN)
+    if woken is not None and woken is (
+        sync.get_nested_transaction() or sync.get_transaction()
+    ):
+        return
+    await session.exec(select(func.pg_notify(CHANNEL, "")))
+    session.info[_WOKEN] = sync.get_nested_transaction() or sync.get_transaction()
 
 
 async def enqueue_account_letter(
@@ -223,7 +248,7 @@ async def enqueue_account_letter(
         )
         .inline()
     )
-    await _wake_if_due(session, now)
+    await _wake(session)
 
 
 async def recompute_pending(
@@ -255,7 +280,6 @@ async def recompute_pending(
     ).all()
     now = datetime.now(UTC)
     moved = 0
-    soonest: datetime | None = None
     for row in rows:
         record = row[0] if isinstance(row, tuple) else row
         try:
@@ -273,10 +297,9 @@ async def recompute_pending(
             record.deliver_after = due
             session.add(record)
             moved += 1
-            soonest = due if soonest is None else min(soonest, due)
-    if soonest is not None:
+    if moved:
         await session.flush()
-        await _wake_if_due(session, soonest)
+        await _wake(session)
     return moved
 
 
@@ -628,16 +651,28 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> None:
 
 
 async def hint(_payload: str) -> None:
-    """Mail due at once was written. Registered on :data:`CHANNEL`."""
+    """Mail was written or re-timed. Registered on :data:`CHANNEL`."""
     loop.wake()
 
 
-async def process_email_outbox() -> None:
+async def on_bus_connected() -> None:
+    """The bus is up, so it was down, and mail written meanwhile woke nobody:
+    look now. Registered with :func:`hint`."""
+    loop.wake()
+
+
+async def process_email_outbox() -> datetime | None:
+    """Send whatever is due, and answer when the next mail comes due: mail
+    waiting for its cadence or to be tried again, or now while another pass
+    holds some (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
         await _run_pass(session, now=datetime.now(UTC))
+        return await outbox_ledger.next_due(
+            session, EmailOutboxItem, now=datetime.now(UTC), still_open=_OPEN
+        )
 
 
 def oldest_due() -> ScalarSelect[float]:
@@ -662,6 +697,12 @@ async def sweep_settled(session: AsyncSession, *, now: datetime | None = None) -
     return result.rowcount or 0
 
 
-#: The worker's loop: woken as mail due at once is written, and run every
-#: :data:`EMAIL_OUTBOX_POLL_SECONDS` for the rest.
-loop = Loop("email-outbox", interval=EMAIL_OUTBOX_POLL_SECONDS)
+#: The worker's loop: woken as mail is written, run when the next mail it knows
+#: of comes due, and otherwise every :data:`EMAIL_OUTBOX_IDLE_SECONDS` in case
+#: a wake went missing (every :data:`EMAIL_OUTBOX_POLL_SECONDS` while the bus
+#: is down).
+loop = Loop(
+    "email-outbox",
+    interval=EMAIL_OUTBOX_POLL_SECONDS,
+    idle=EMAIL_OUTBOX_IDLE_SECONDS,
+)
