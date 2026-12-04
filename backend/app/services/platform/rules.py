@@ -36,6 +36,7 @@ from app.core.rules import (
     StoredRule,
     writers,
 )
+from app.db.session import routed_context
 from app.models.platform.rule import CommunityRule, PlatformRule
 from app.services.platform import guild_entitlements
 
@@ -73,13 +74,48 @@ def _slots(rule: StoredRule, value: Any) -> dict[str, Any]:
     return {rule.slot.value: value}
 
 
+#: The deployment's rules as ``session``'s open transaction read them, with
+#: that transaction and the routing they were read under. Kept on
+#: ``Session.info`` so concurrent requests never share one.
+_PLATFORM_VALUES = "platform_rule_values"
+
+
+def _routing(session: AsyncSession) -> object | None:
+    try:
+        return routed_context(session)
+    except RuntimeError:
+        return None
+
+
 async def platform_values(session: AsyncSession) -> Values:
-    """Every rule the deployment keeps, each its own value or its default."""
+    """Every rule the deployment keeps, each its own value or its default.
+
+    Read once per transaction of ``session``, under one routing: a request
+    that asks several questions of the rules (``/me`` asks three) reads the
+    table once, and the next transaction reads it again, so a rule changed in
+    between applies to it. A write through :func:`put` forgets what was read.
+    Each caller gets its own copy, so none can change another's answer.
+    """
+    transaction = session.sync_session.get_transaction()
+    routing = _routing(session)
+    held = session.info.get(_PLATFORM_VALUES)
+    if (
+        transaction is not None
+        and held is not None
+        and held[0] is transaction
+        and held[1] is routing
+    ):
+        return dict(held[2])
     values = {key: rule.default for key, rule in PLATFORM_RULES.items()}
     for row in (await session.exec(select(PlatformRule))).all():
         rule = PLATFORM_RULES.get(row.key)
         if rule is not None:
             values[row.key] = _value(rule, row)
+    # The read itself opens a transaction where none was, so it is the one
+    # the values belong to.
+    transaction = session.sync_session.get_transaction()
+    if transaction is not None:
+        session.info[_PLATFORM_VALUES] = (transaction, routing, dict(values))
     return values
 
 
@@ -241,6 +277,8 @@ async def put(
     community to."""
     catalog = PLATFORM_RULES if guild_id is None else COMMUNITY_RULES
     rule = catalog[key]
+    if guild_id is None:
+        session.info.pop(_PLATFORM_VALUES, None)
     model = PlatformRule if guild_id is None else CommunityRule
     where = [model.key == key]
     if guild_id is not None:

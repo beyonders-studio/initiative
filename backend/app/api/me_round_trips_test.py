@@ -13,6 +13,7 @@ first read. These hold the counts that matter, each where it was measured:
   calendars list enters each community once;
 - the task list enters each community at most twice — once to order, once to
   load the page — and reads the accounts once for both;
+- the account's own record reads the deployment's rules once.
 
 Counted on the request's own logins only, so the fixtures' superuser setup is
 left out, and from the second of two identical requests, so the process's own
@@ -298,3 +299,13 @@ async def test_the_task_list_reads_the_accounts_once(
     assert not any(s.startswith("SELECT task_statuses") for s in sent)
     # 89 for four communities and a page of twenty before (2026-12-04).
     assert len(sent) <= ceiling, "\n".join(sent)
+
+
+async def test_the_account_reads_the_rules_once(
+    client: AsyncClient, session: AsyncSession
+):
+    """``/me`` asks three questions of the deployment's rules, and reads the
+    table once to answer them."""
+    user = await create_user(session, email="rules-once@example.com")
+    sent = await _sent(client, "/api/v1/me", get_auth_headers(user))
+    assert sum(s.startswith("SELECT platform_rules.key") for s in sent) == 1
