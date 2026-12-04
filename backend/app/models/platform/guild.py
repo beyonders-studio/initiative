@@ -662,6 +662,11 @@ class GuildInvite(SQLModel, table=True):
         default=None,
         sa_column=Column(SQLEnum(CommunityRole, name="guild_role"), nullable=True),
     )
+    # A demo link's: the billing tier each copy it opens is asked to be put
+    # on. NULL asks for the plan of the pitch it copies.
+    plan_tier: str | None = Field(
+        default=None, sa_column=Column(String(32), nullable=True)
+    )
 
     @property
     def invitee_email(self) -> str | None:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A demo link can name a plan.** The demo plug-in's links take a `plan`, a billing tier, and each copy opened from one asks billing to put it on that plan, or on the pitch's own plan when the link names none.
+
 ### Fixed
 
 - **A demo link opens whatever plan the demo's communities are on.** The visitor and the pitch's personas are seated past the plan's member and guest limits, so a pool of one-member communities no longer turns every visitor away.

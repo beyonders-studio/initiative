@@ -394,13 +394,20 @@ async def make_demo_link(
     payload: DemoLinkCreate, install: SalesInstallDep, session: SystemSessionDep
 ) -> DemoLinkCreated:
     """Make a link to a pitch, an invite into it: each opening gets its own
-    copy, with ``role``. It ends at ``expires_at``, 30 days from now by
-    default."""
+    copy, with ``role``, which billing is asked to put on the tier ``plan``
+    names, or on the pitch's plan. It ends at ``expires_at``, 30 days from now
+    by default. 400 ``DEMO_LINK_PLAN_INVALID`` for a ``plan`` that is not a
+    tier id."""
     now = datetime.now(UTC)
     if payload.expires_at is not None and payload.expires_at <= now:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=DemoMessages.DEMO_LINK_EXPIRY_INVALID,
+        )
+    if payload.plan is not None and not pitches.is_tier(payload.plan):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=DemoMessages.DEMO_LINK_PLAN_INVALID,
         )
     await set_rls_context(session, Unattributed())
     pitch_id = (
@@ -417,6 +424,7 @@ async def make_demo_link(
             if payload.expires_at is None
             else payload.expires_at - now,
             max_redemptions=payload.max_redemptions,
+            plan=payload.plan,
         )
     except ValueError:
         raise _not_found(DemoMessages.DEMO_PITCH_NOT_FOUND)

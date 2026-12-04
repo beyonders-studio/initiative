@@ -33,7 +33,12 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   community once it has erased its data there
   (``app.services.marketplace.plugin_refs.forget_plugin``). The plug-in's name
   for the community, which billing signs that listing's statements with
-  (``plugin-refs/read``), is gone, and the one it is given next is new.
+  (``plugin-refs/read``), is gone, and the one it is given next is new;
+* by :func:`plan_asked`, from the system engine: ``community.plan_asked`` in
+  the transaction that claims a demo copy (``app.demo.copies.redeem``), with
+  ``tier``, the billing tier id its link names, or else ``like_guild_id``, the
+  pitch it is copied from, served as ``like_community_ref``: put it on that
+  community's plan. Billing reads it only where it is the demo's billing.
 
 A new kind is a trigger (or a call to ``billing_change_row`` on the system
 engine) plus a line in billing's ``billing/sync/changes.py``. Every count is a
@@ -219,6 +224,11 @@ async def _served(
         )
         if owner is not None:
             data["owner_user_ref"] = await billing_ref(IdentityEntity.user, int(owner))
+        like = data.pop("like_guild_id", None)
+        if like is not None:
+            data["like_community_ref"] = await billing_ref(
+                IdentityEntity.guild, int(like)
+            )
         out.append({"id": int(row.id), "kind": row.kind, "community_ref": ref, **data})
     return out
 
@@ -275,17 +285,26 @@ async def _report_storage(guild_id: int) -> None:
     try:
         stored = await get_guild_storage_usage(guild_id)
         async with SystemSessionLocal() as session:
-            await session.exec(
-                text(
-                    "SELECT public.billing_change_row("
-                    "CAST(:g AS integer), 'community.storage', CAST(:d AS jsonb))"
-                ),
-                params={"g": guild_id, "d": json.dumps({"bytes": int(stored)})},
-            )
+            await _write(session, guild_id, "community.storage", {"bytes": int(stored)})
             await session.commit()
     except Exception:
         # Billing's reconciliation reads usage too; a lost report costs latency.
         logger.exception("billing: storage report for guild %s not written", guild_id)
+
+
+async def _write(
+    session: AsyncSession, guild_id: int, kind: str, data: dict[str, Any]
+) -> None:
+    """Write one change in ``session``'s transaction on the system engine.
+    Nothing is written unless billing manages plans
+    (``public.billing_change_row``)."""
+    await session.exec(
+        text(
+            "SELECT public.billing_change_row("
+            "CAST(:g AS integer), :k, CAST(:d AS jsonb))"
+        ),
+        params={"g": guild_id, "k": kind, "d": json.dumps(data)},
+    )
 
 
 # --- a plug-in's names dropped ---------------------------------------------------
@@ -295,14 +314,24 @@ async def plugin_forgotten(
     session: AsyncSession, *, guild_id: int, listing_uid: str
 ) -> None:
     """Write ``plugin.forgotten`` for the listing's plug-in in the community,
-    in ``session``'s transaction on the system engine. Nothing is written
-    unless billing manages plans (``public.billing_change_row``)."""
-    await session.exec(
-        text(
-            "SELECT public.billing_change_row("
-            "CAST(:g AS integer), 'plugin.forgotten', CAST(:d AS jsonb))"
-        ),
-        params={"g": guild_id, "d": json.dumps({"listing_uid": listing_uid})},
+    in ``session``'s transaction on the system engine."""
+    await _write(session, guild_id, "plugin.forgotten", {"listing_uid": listing_uid})
+
+
+# --- a demo copy's plan ----------------------------------------------------------
+
+
+async def plan_asked(
+    session: AsyncSession, *, guild_id: int, tier: str | None, like_guild_id: int
+) -> None:
+    """Write ``community.plan_asked`` for a demo copy, in ``session``'s
+    transaction on the system engine: put it on ``tier`` when its link names
+    one, and on the plan of ``like_guild_id``, its pitch, otherwise."""
+    await _write(
+        session,
+        guild_id,
+        "community.plan_asked",
+        {"tier": tier} if tier is not None else {"like_guild_id": like_guild_id},
     )
 
 

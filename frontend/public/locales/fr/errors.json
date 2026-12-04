@@ -893,6 +893,7 @@
   "DEMO_PITCH_HELD": "Cette présentation contient du contenu en cours d'examen et ne peut pas encore être supprimée.",
   "DEMO_PERSONA_TAKEN": "Cet identifiant appartient à un vrai compte.",
   "DEMO_LINK_EXPIRY_INVALID": "Un lien de démonstration ne peut pas se terminer dans le passé.",
+  "DEMO_LINK_PLAN_INVALID": "Le forfait d'un lien de démonstration doit être l'identifiant d'un niveau de facturation : jusqu'à 32 lettres minuscules, chiffres, _ ou -.",
   "INVALID_RECURRENCE_LIMIT": "Un maximum quotidien nécessite une répétition horaire après achèvement et une date d’échéance. Saisissez un maximum entier de 1 à 24, ou laissez le champ vide.",
   "TASK_PARENT_IS_PART": "Une tâche ne peut pas faire partie d’elle-même ni de l’une de ses sous-tâches.",
   "CHECKLIST_ITEM_UNTITLED": "Cet élément ne nomme que des personnes ou des liens : il ne laisse aucun titre pour une tâche.",

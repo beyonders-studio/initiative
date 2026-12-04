@@ -2206,6 +2206,8 @@ class DemoMessages:
     DEMO_PERSONA_TAKEN = "DEMO_PERSONA_TAKEN"
     #: A link's end is in the past.
     DEMO_LINK_EXPIRY_INVALID = "DEMO_LINK_EXPIRY_INVALID"
+    #: A link's plan is not a billing tier id.
+    DEMO_LINK_PLAN_INVALID = "DEMO_LINK_PLAN_INVALID"
 
 
 class ViewPreferenceMessages:

@@ -25,6 +25,7 @@ from app.models.platform.guild import (
     GuildInvite,
     GuildMembership,
 )
+from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.user import User
 from app.models.tenant.data_job import DataJob, DataJobStatus
 from app.models.tenant.guild_plugin import GuildPlugin
@@ -47,6 +48,7 @@ from app.services.platform import guilds as guilds_service
 from app.services.platform import rules
 from app.services.platform import users as users_service
 from app.services.platform.app_settings import get_app_settings
+from app.services.platform.identity_refs import billing_ref
 from app.services.tenant.webhook_subscriptions_test import _grant_scopes
 from app.testing import (
     create_export_job,
@@ -62,6 +64,8 @@ from app.testing import (
     get_auth_headers,
     route_session_to_guild,
 )
+from app.testing.billing_boundary import change_rows, served_changes
+from app.testing.billing_managed import billing_manages_plans
 from app.testing.plugin_clients import InstalledPlugin, install_headers, install_plugin
 
 ADMIN = LEVEL_SCOPES[InstallLevel.community_admin]
@@ -262,6 +266,39 @@ async def test_a_link_seats_the_visitor_in_its_role(
         tasks = await client.get(f"/api/v1/c/{copy_id}/tasks/", headers=headers)
         assert tasks.status_code == 200, tasks.text
         assert [t["title"] for t in tasks.json()["items"]] == ["Proof the dough"]
+
+
+async def test_a_copy_asks_billing_for_the_plan_its_link_names(pitch, client, session):
+    """Opening a link asks billing to put the copy on the tier the link names,
+    or else on the pitch's plan, which is served as the pitch's reference."""
+    _link, _bea, source = pitch
+    asked = {}
+    async with billing_manages_plans(session):
+        for plan in ("team-pro_2", None):
+            _invite, token = await pitches.make_link(
+                session, pitch_id=source, plan=plan
+            )
+            await session.commit()
+            copy_id = await copies.build_copy()
+            await _open(client, token)
+            asked[plan] = (
+                copy_id,
+                await change_rows(session, copy_id, kinds=("community.plan_asked",)),
+            )
+        served, _cursor = await served_changes()
+
+    assert asked["team-pro_2"][1] == [("community.plan_asked", {"tier": "team-pro_2"})]
+    like_copy, rows = asked[None]
+    assert rows == [("community.plan_asked", {"like_guild_id": source})]
+    copy_ref = await billing_ref(IdentityEntity.guild, like_copy)
+    (told,) = [
+        change
+        for change in served
+        if change["kind"] == "community.plan_asked"
+        and change["community_ref"] == copy_ref
+    ]
+    assert told["like_community_ref"] == await billing_ref(IdentityEntity.guild, source)
+    assert "like_guild_id" not in told
 
 
 async def test_a_copy_ends_a_day_after_its_claim_whatever_its_guest_holds(
@@ -762,6 +799,14 @@ async def test_the_demo_api_answers_only_the_operations_install_with_admin_stand
         headers=headers,
     )
     assert naive.status_code == 422
+    for plan in ("Team", "", "t" * 33, "tëam", "team pro"):
+        unplanned = await client.post(
+            _api(ops, "links"),
+            json={"pitch_ref": "dplu_unknown", "plan": plan},
+            headers=headers,
+        )
+        assert unplanned.status_code == 400, plan
+        assert unplanned.json()["detail"] == DemoMessages.DEMO_LINK_PLAN_INVALID
     unscoped = await client.post(
         links_read, json=refs, headers=install_headers(installed, [])
     )
@@ -850,7 +895,7 @@ async def test_a_pitch_from_the_api_its_links_and_its_deletion(
     await export_worker.jobs.process()
     linked = await client.post(
         _api(ops, "links"),
-        json={"pitch_ref": made.json()["pitch_ref"]},
+        json={"pitch_ref": made.json()["pitch_ref"], "plan": "team"},
         headers=headers,
     )
     assert linked.status_code == 200, linked.text
@@ -859,6 +904,10 @@ async def test_a_pitch_from_the_api_its_links_and_its_deletion(
 
     await copies.build_copy()
     opened, visitor, _me = await _open(client, token, email="Rosie@Example.com")
+    sandbox = await session.get(DemoSandbox, opened["community_id"])
+    assert sandbox is not None
+    planned = await session.get(GuildInvite, sandbox.invite_id)
+    assert planned is not None and planned.plan_tier == "team"
     copy = await client.get("/api/v1/demo/copy", headers=visitor)
     assert copy.json()["community_id"] == opened["community_id"]
     assert copy.json()["ready"] is False

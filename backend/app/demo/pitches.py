@@ -14,6 +14,7 @@ nobody signs in as, which holds their seat.
 from __future__ import annotations
 
 import asyncio
+import string
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -64,6 +65,9 @@ COPY_DAYS = 1
 #: How long making a pitch waits for its import, and how often it looks.
 IMPORT_TIMEOUT_SECONDS = 30 * 60
 IMPORT_POLL_SECONDS = 1.0
+#: The longest billing tier id a link may name, and what one is made of.
+TIER_MAX_LENGTH = 32
+_TIER_CHARS = frozenset(string.ascii_lowercase + string.digits + "_-")
 
 
 _COMMUNITY_ROLE = {
@@ -81,6 +85,12 @@ def link_url(token: str) -> str:
     """The address a link's token is handed out at. The token rides in the
     fragment, which the browser keeps to itself."""
     return f"{settings.APP_URL.rstrip('/')}/demo#{token}"
+
+
+def is_tier(plan: str) -> bool:
+    """Whether ``plan`` reads as a billing tier's id: 1 to
+    :data:`TIER_MAX_LENGTH` lowercase letters, digits, ``_`` and ``-``."""
+    return 0 < len(plan) <= TIER_MAX_LENGTH and set(plan) <= _TIER_CHARS
 
 
 def link_state(link: GuildInvite, now: datetime) -> LinkState:
@@ -458,16 +468,19 @@ async def make_link(
     role: CommunityRole = CommunityRole.admin,
     lifetime: timedelta = LINK_LIFETIME,
     max_redemptions: int | None = None,
+    plan: str | None = None,
 ) -> tuple[GuildInvite, str]:
     """A new guest invite into the pitch ``pitch_id`` for ``lifetime``, opened
     at most ``max_redemptions`` times, and its code, which is the link's token.
     Each opening is a copy of the pitch with the visitor in it as a ``role``
-    guest for :data:`COPY_DAYS`. Staged; the caller commits."""
+    guest for :data:`COPY_DAYS`, which billing is asked to put on the tier
+    ``plan`` names, or on the pitch's plan without one. Staged; the caller
+    commits."""
     if role not in LINK_ROLES:
         raise ValueError(f"a link gives member, admin or superadmin, not {role}")
     if not await is_pitch(session, pitch_id):
         raise ValueError(f"community {pitch_id} is not a pitch")
-    return await guilds_service.create_guild_invite(
+    link, token = await guilds_service.create_guild_invite(
         session,
         guild_id=pitch_id,
         created_by=None,
@@ -476,6 +489,9 @@ async def make_link(
         guest_days=COPY_DAYS,
         guest_role=role,
     )
+    link.plan_tier = plan
+    session.add(link)
+    return link, token
 
 
 async def revoke_link(session: AsyncSession, invite_id: int) -> bool:

@@ -43,7 +43,7 @@ from app.models.platform.user import User, UserRole, UserStatus
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.services.import_engine import backup as backup_service
 from app.services.import_engine import engine as import_engine
-from app.services.platform import guild_images, guild_purge
+from app.services.platform import billing_changes, guild_images, guild_purge
 from app.services.platform import guilds as guilds_service
 from app.services.platform import legal as legal_service
 from app.services.platform import users as users_service
@@ -94,8 +94,9 @@ async def redeem(
     """Open the link ``token`` names: claim a pooled community as the visitor's
     copy, seat their account in it as a guest on the link's terms (its rung,
     for its days) and the pitch's personas as members, past the copy's plan's
-    caps, keep ``email`` as a lead on the link when one is given, and queue
-    the import of the pitch's newest export, its dates moved from the pitch's
+    caps, ask billing to put the copy on the link's plan or else the pitch's,
+    keep ``email`` as a lead on the link when one is given, and queue the
+    import of the pitch's newest export, its dates moved from the pitch's
     creation to now. The sales plug-in hears of the link's first opening and
     of a new lead. ``session`` is a platform system session."""
     await set_rls_context(session, Unattributed())
@@ -180,6 +181,12 @@ async def redeem(
             sandbox.claimed_at = now
             sandbox.visitor_id = visitor_id
             session.add(sandbox)
+            await billing_changes.plan_asked(
+                session,
+                guild_id=guild_id,
+                tier=link.plan_tier,
+                like_guild_id=source_id,
+            )
             first_open = link.uses == 0
             link.uses += 1
             if link.max_uses is not None and link.uses >= link.max_uses:

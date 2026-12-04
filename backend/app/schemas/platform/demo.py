@@ -147,6 +147,10 @@ class DemoLinkCreate(SanitizedBaseModel):
     #: When the link stops opening copies, with its zone; 30 days from now
     #: when omitted.
     expires_at: AwareDatetime | None = None
+    #: The billing tier id each copy is asked to be put on: up to 32
+    #: lowercase letters, digits, ``_`` and ``-``. The pitch's plan when
+    #: omitted.
+    plan: str | None = None
 
 
 class DemoLinkCreated(SanitizedBaseModel):
