@@ -73,6 +73,23 @@ async def test_context_dies_with_transaction(session, role_session):
     assert "guild_" not in (await _scalar(s, "SELECT current_setting('search_path')"))
 
 
+async def test_a_routed_transaction_runs_without_jit(session, role_session):
+    """Each routed transaction turns JIT off, whatever the server's own
+    setting (Postgres ships with it on, as the test database has it).
+
+    Not that the connection is back to the server's setting afterwards:
+    asyncpg's own type lookups set ``jit`` for the session and put back what
+    they found, which inside a routed transaction is off."""
+    user = await create_user(session)
+    guild = await create_guild(session, creator=user)
+
+    s = await role_session("app_user")
+    await route_as(s, user_id=user.id, guild_id=guild.id)
+    assert await _scalar(s, "SELECT current_setting('jit')") == "off"
+    await s.commit()
+    assert await _scalar(s, "SELECT current_setting('jit')") == "off"
+
+
 async def test_stale_user_snapshot_fails_closed(session, role_session):
     """A user-derived snapshot past the freshness floor refuses to begin a
     transaction — the DB-layer floor under the realtime spine."""

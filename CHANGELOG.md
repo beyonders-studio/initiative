@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A mail server that stops answering no longer holds up email.** A send now gives up after 30 seconds without a reply and is tried again later, where before it could wait forever and stall every notification and sign-in email behind it.
+- **Filtering by a custom field no longer takes seconds on a server set up from the docker example.** Postgres as it ships compiles a statement to machine code once it looks expensive, and the access rules make a community's reads look expensive long before they are. Filtering 2,000 tasks by a custom field took 8 seconds, nearly all of it compiling. Initiative now turns that off for its own reads, and the same filter takes 0.16 seconds. Nothing to change on your server.
 
 ## [0.82.0] - 2026-12-03
 
