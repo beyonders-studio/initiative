@@ -53,7 +53,14 @@ than it can name — and the room reads the guild again. Rare, coarse, and the
 only part of this that is.
 
 Both are scoped to the guilds this process actually holds a socket for, so a
-deployment with nobody connected reads nothing.
+deployment with nobody connected reads nothing. What a guild's sockets have
+been sent is remembered per guild, and the record is begun as the first socket
+for a guild arrives: the register asks for a sweep, which marks what is already
+in the window as seen, since whoever just connected fetched as they mounted.
+Until that sweep has run there is nothing to tell a missed row from one that
+came before them, so a hint that goes astray in that moment, or the bus coming
+back up, leaves the room told that more happened than this process can name —
+never marked as having seen it.
 
 A socket that has just come back asks the log one more question, of the rooms
 it was just seated in: whether anything happened in them in the gap it was gone
@@ -142,6 +149,15 @@ _MEMBERS_FACET = "members"
 #: Set when the bus comes up, cleared by the sweep that acts on it. True means
 #: hints went missing for some unknown stretch before it.
 _missed_hints = False
+
+
+#: Guilds a hint went astray for here: its rows could not be read, so they were
+#: not sent. Where the guild already has a record the sweep finds those rows in
+#: the window, unsent, and sends them; where it has none yet, nothing in the
+#: window can be told apart from what came before whoever arrived, so the room
+#: is told it missed something instead. Cleared, guild by guild, once a sweep
+#: has read the guild and written its record.
+_failed_hints: set[int] = set()
 
 
 async def on_bus_connected() -> None:
@@ -261,7 +277,12 @@ async def _fan_out(
             sockets.emit_json(guild_room(guild_id), message)
         else:
             sockets.emit_json(initiative_room(guild_id, initiative_id), message)
-    _delivered.setdefault(guild_id, set()).update(_ids(rows))
+    # Added to a record already begun, never the start of one: a record is
+    # begun by reading the window, and a hint's rows say nothing of the rest
+    # of it — least of all one that went astray before them.
+    sent = _delivered.get(guild_id)
+    if sent is not None:
+        sent.update(_ids(rows))
 
 
 def _ids(rows: list[EventOutbox]) -> set[int]:
@@ -343,17 +364,22 @@ async def deliver(payload: str) -> None:
         async with cohorts.system_session(guild_id) as session:
             await set_rls_context(session, SystemGuild(guild_id))
             rows = await _rows_of_transaction(session, int(txn))
-            if guild_id not in _delivered:
+            if guild_id not in _delivered and guild_id not in _failed_hints:
                 # First read of this guild here. Everything else already in the
                 # window belongs to before whoever just connected, who fetched
                 # as they mounted — so that is marked seen rather than sent,
-                # and this transaction, which is news, is not.
+                # and this transaction, which is news, is not. Unless a hint
+                # for it has already gone astray: then the window holds a row
+                # nobody was sent, and marking it seen would lose it for good.
+                # That one is left to the sweep, which says so.
                 _delivered[guild_id] = _ids(await _rows_in_window(session)) - _ids(rows)
             await _open_new_rooms(session, guild_id, rows)
             await _fan_out(session, guild_id, rows)
     except Exception:
         logger.exception("room sink: fan-out failed for guild %s", guild_id)
-        # Its rows are in the window, unsent: the sweep finds them.
+        # Its rows are in the window, unsent: the sweep finds them, or, where
+        # it failed before the guild had a record, says that it cannot.
+        _failed_hints.add(guild_id)
         loop.wake()
 
 
@@ -378,6 +404,9 @@ async def process_room_sweep() -> datetime | None:
         # socket to arrive is brought up to the log's current end rather than
         # told everything that happened while nobody was looking.
         _delivered.pop(guild_id, None)
+    # Nor is a hint that went astray for a guild nobody here watches owed to
+    # anyone: whoever arrives next fetches as they mount.
+    _failed_hints.intersection_update(watched)
     for guild_id in watched:
         async with cohorts.system_session(guild_id) as session:
             try:
@@ -385,16 +414,20 @@ async def process_room_sweep() -> datetime | None:
                 rows = await _rows_in_window(session)
                 await _open_new_rooms(session, guild_id, rows)
                 sent = _delivered.get(guild_id)
-                if sent is None:
+                if sent is None and not (deaf or guild_id in _failed_hints):
                     # First sight of this guild. Mark what is there and send
                     # nothing: whoever just connected fetched as they mounted.
                     _delivered[guild_id] = _ids(rows)
                     continue
-                if deaf:
+                if deaf or sent is None:
                     # Whatever the hints carried while the bus was rebuilding
                     # reached nobody, and a transaction that began before this
-                    # window cannot be found by reading it. What was missed is
-                    # not knowable, so the room is told that much.
+                    # window cannot be found by reading it. A guild read for
+                    # the first time after a hint for it went astray is no
+                    # better off: with no record, the row that was missed
+                    # cannot be told from one that came before whoever is
+                    # watching. Either way what was missed is not knowable,
+                    # so the room is told that much.
                     sockets.emit_json(guild_room(guild_id), EVERYTHING)
                 else:
                     await _fan_out(
@@ -402,11 +435,20 @@ async def process_room_sweep() -> datetime | None:
                     )
                 # Everything in the window has now been sent, and anything that
                 # has fallen out of it will not be read again — so this is both
-                # the record and the pruning of it.
+                # the record and the pruning of it. A hint that goes astray
+                # from here on leaves its rows outside the record, where the
+                # next sweep finds them, so none is owed any more.
                 _delivered[guild_id] = _ids(rows)
+                _failed_hints.discard(guild_id)
             except Exception:
                 logger.exception("room sink: sweep failed for guild %s", guild_id)
                 failed = True
+                if deaf:
+                    # What the deaf pass owed this guild is still owed, and the
+                    # next pass will not be deaf: without its record, and
+                    # counted as a hint gone astray, it is told the same.
+                    _delivered.pop(guild_id, None)
+                    _failed_hints.add(guild_id)
     return datetime.now(UTC) if failed else None
 
 
@@ -420,3 +462,17 @@ loop = Loop(
     idle=ROOM_SWEEP_IDLE_SECONDS,
     settle=1.0,
 )
+
+
+def _first_socket_in(_guild_id: int) -> None:
+    """Somebody has arrived in a guild nobody here was watching: begin its
+    record now rather than at the next look, which may be minutes off. The
+    sweep settles a moment first, so a page opening several guilds at once is
+    served by one pass."""
+    loop.wake()
+
+
+# Registered as the module loads rather than in the app's lifespan: anything
+# that imports the sink to deliver hints has the record begun on arrival, and
+# nothing has to remember to wire it.
+sockets.on_first_in_guild(_first_socket_in)

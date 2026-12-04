@@ -269,6 +269,7 @@ class ContentSockets:
         # guild_id -> user_id -> how many of that user's presence sockets are
         # open here. Two tabs are one person.
         self._present: dict[int, dict[int, int]] = {}
+        self._first_in_guild: list[Callable[[int], None]] = []
         self._loop_task: asyncio.Task[None] | None = None
 
     # ── membership ─────────────────────────────────────────────────────────
@@ -289,8 +290,11 @@ class ContentSockets:
         )
         for key in sub.rooms:
             self._rooms.setdefault(key, set()).add(sub)
+        new_guild: int | None = None
         if sub.presence:
             if sub.guild_id is not None:
+                if sub.guild_id not in self._present:
+                    new_guild = sub.guild_id
                 present = self._present.setdefault(sub.guild_id, {})
                 present[sub.user_id] = present.get(sub.user_id, 0) + 1
             presence.online.arrived(
@@ -298,6 +302,21 @@ class ContentSockets:
             )
         sub.writer = asyncio.create_task(self._write(sub))
         self._ensure_loop()
+        if new_guild is not None:
+            for callback in self._first_in_guild:
+                callback(new_guild)
+
+    def on_first_in_guild(self, callback: Callable[[int], None]) -> None:
+        """Call ``callback(guild_id)`` whenever this process seats an events-bus
+        socket in a guild it held none for.
+
+        For whatever keeps a per-guild account of what this process's sockets
+        have been told, and has to begin one as somebody arrives rather than
+        whenever it next looks. Called from inside :meth:`join`, once the
+        register is whole again, so it must neither await nor change the
+        register: asking a loop for a pass is the shape of it.
+        """
+        self._first_in_guild.append(callback)
 
     def leave(self, websocket: WebSocket) -> None:
         """Forget a socket. Idempotent: the endpoint's ``finally`` and a
