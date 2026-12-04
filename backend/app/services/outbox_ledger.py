@@ -135,28 +135,30 @@ async def next_due[RowT: (EmailOutboxItem, NoticeOutboxItem)](
     session: AsyncSession,
     model: type[RowT],
     *,
-    now: datetime,
     still_open: Sequence[ColumnElement[bool]] = (),
 ) -> datetime | None:
     """When the queue next has a row to take, read once a pass has finished,
     so its worker can sleep until then: the earliest open row's due time, or
     ``None`` when there is none.
 
-    While any row is held by a live claim the answer is ``now``: the pass
-    holding it, here or in another process, may put it back to be tried again
-    sooner than anything in the table says, and no wake announces that. The
-    worker then looks again after its interval, as it always has.
+    A row held by a live claim needs no look of its own. The pass holding it,
+    here or in another process, may put it back to be tried again sooner than
+    anything else in the table says, and no wake announces that — but a claim
+    takes only rows already due and never moves their due time, so while any
+    row is held the earliest due time is already past. A worker reads a past
+    answer as "look again after the interval", which is the wait a held row
+    needs and the one it has always had.
+
+    Read as the first entry of the queue's due index, however long the queue
+    is, so ``still_open`` has to be the index's own predicate.
     """
     table: Table = model.__table__
-    earliest, held = (
-        await session.exec(
-            select(
-                func.min(table.c.deliver_after),
-                func.bool_or(table.c.claimed_at >= now - LEASE),
-            ).where(*still_open)
-        )
-    ).one()
-    return now if held else earliest
+    return await session.scalar(
+        select(table.c.deliver_after)
+        .where(*still_open)
+        .order_by(table.c.deliver_after)
+        .limit(1)
+    )
 
 
 def waited(

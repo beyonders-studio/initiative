@@ -449,9 +449,10 @@ async def test_a_reaction_alerts_the_desktop_once_per_line(
 
 async def test_the_worker_sleeps_until_its_next_row_is_due(session: AsyncSession, fcm):
     """A pass answers when the worker next has a row: nothing for an empty
-    queue, the end of its wait for a push waiting to be tried again, and now
-    while a pass holds a row, which that pass may put back sooner than anything
-    the table says."""
+    queue, and the end of its wait for a push waiting to be tried again. While
+    a pass holds a row, which that pass may put back sooner than anything the
+    table says, the answer is already past: a claim takes only rows that are
+    due, and leaves their due time where it was."""
     _pushed, answer = fcm
     actor = await create_user(session)
     recipient = await create_user(session)
@@ -470,12 +471,18 @@ async def test_the_worker_sleeps_until_its_next_row_is_due(session: AsyncSession
     assert due == row.deliver_after
     assert due is not None and due > datetime.now(UTC)
 
-    row.claimed_at = datetime.now(UTC)
+    row.deliver_after = datetime.now(UTC) - timedelta(seconds=1)
     session.add(row)
     await session.commit()
-    now = datetime.now(UTC)
     await set_rls_context(session, Unattributed())
-    assert await outbox_ledger.next_due(session, NoticeOutboxItem, now=now) == now
+    [held] = await outbox_ledger.claim(
+        session, NoticeOutboxItem, [recipient.id], now=datetime.now(UTC)
+    )
+    await session.commit()
+    await set_rls_context(session, Unattributed())
+    due = await outbox_ledger.next_due(session, NoticeOutboxItem)
+    assert due == held.deliver_after
+    assert due is not None and due <= datetime.now(UTC)
 
 
 async def test_a_notice_written_anywhere_wakes_the_worker(session: AsyncSession, bus):

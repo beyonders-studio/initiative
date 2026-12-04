@@ -663,16 +663,14 @@ async def on_bus_connected() -> None:
 
 async def process_email_outbox() -> datetime | None:
     """Send whatever is due, and answer when the next mail comes due: mail
-    waiting for its cadence or to be tried again, or now while another pass
-    holds some (:func:`~app.services.outbox_ledger.next_due`)."""
+    waiting for its cadence or to be tried again, or a time already past while
+    a pass holds some (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
         await _run_pass(session, now=datetime.now(UTC))
-        return await outbox_ledger.next_due(
-            session, EmailOutboxItem, now=datetime.now(UTC), still_open=_OPEN
-        )
+        return await outbox_ledger.next_due(session, EmailOutboxItem, still_open=_OPEN)
 
 
 def oldest_due() -> ScalarSelect[float]:

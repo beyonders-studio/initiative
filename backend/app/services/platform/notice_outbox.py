@@ -441,8 +441,8 @@ async def _push(
 
 async def process_notice_outbox() -> datetime | None:
     """Deliver everything that is due, a batch at a time, and answer when the
-    next row comes due: one waiting to be tried again, or one another pass
-    holds (:func:`~app.services.outbox_ledger.next_due`)."""
+    next row comes due: one waiting to be tried again, or a time already past
+    while a pass holds one (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
@@ -451,9 +451,7 @@ async def process_notice_outbox() -> datetime | None:
         # all.
         while await _run_pass(session, now=datetime.now(UTC)):
             loop.beat()
-        return await outbox_ledger.next_due(
-            session, NoticeOutboxItem, now=datetime.now(UTC)
-        )
+        return await outbox_ledger.next_due(session, NoticeOutboxItem)
 
 
 def oldest_due() -> ScalarSelect[float]:
