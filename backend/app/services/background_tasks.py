@@ -240,7 +240,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         TOKEN_PURGE_POLL_SECONDS,
         process_expired_token_purge,
     )
-    from app.services.tenant.room_sink import ROOM_SWEEP_SECONDS, process_room_sweep
+    from app.services.tenant import room_sink
 
     tasks = [
         # Every sweep that works community by community, in only the
@@ -321,9 +321,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         # pg_notify; this covers the hints raised while a worker's bus
         # connection was rebuilding, and reads nothing for a guild this
         # process holds no socket for.
-        asyncio.create_task(
-            Loop("room-sweep", interval=ROOM_SWEEP_SECONDS).run(process_room_sweep)
-        ),
+        asyncio.create_task(room_sink.loop.run(room_sink.process_room_sweep)),
         asyncio.create_task(
             Loop("token-purge", interval=TOKEN_PURGE_POLL_SECONDS).run(
                 process_expired_token_purge
