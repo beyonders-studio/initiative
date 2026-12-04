@@ -14,7 +14,8 @@
  * Output is `TableNode`s, which is the vocabulary the trusted table renderer
  * already draws. A `stack` becomes one table per child rather than a merged
  * grid: the children are separate pictures, and interleaving their rows would
- * invent a relationship the scene never claimed.
+ * invent a relationship the scene never claimed. Words are not pictures: text,
+ * rich text and an item's picture read the same either way, so they stay.
  */
 
 import type { TFunction } from "i18next";
@@ -53,12 +54,6 @@ const flattenLanes = (
   }
 };
 
-/**
- * One scene as one or more tables.
- *
- * Returns an empty list for a scene with nothing in it — the caller draws the
- * scene's own empty state rather than an empty grid.
- */
 /** A card's date for a column of local dates: a calendar date (UTC midnight)
  *  moves to its own day's local midnight, so it reads as that day anywhere. */
 function cardDate(card: BoardCard): number | null {
@@ -68,6 +63,27 @@ function cardDate(card: BoardCard): number | null {
   return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime();
 }
 
+/**
+ * The scene as tables, in the order it drew its parts: each picture as its
+ * table, words as they are.
+ *
+ * Returns an empty list for a scene with nothing in it — the caller draws the
+ * scene's own empty state rather than an empty grid.
+ */
+export function sceneAsTables(node: SceneNode, t: SceneTableT): SceneNode[] {
+  switch (node.kind) {
+    case "stack":
+      return node.children.flatMap((child) => sceneAsTables(child, t));
+    case "text":
+    case "rich":
+    case "image":
+      return [node];
+    default:
+      return sceneToTables(node, t);
+  }
+}
+
+/** One picture as its table, or nothing for a node that is not one. */
 export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
   switch (node.kind) {
     case "table":
@@ -231,12 +247,6 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
           }))
         ),
       ];
-
-    case "text":
-      return [table([{ key: "text", label: t("scene.table.label") }], [{ text: node.text }])];
-
-    case "stack":
-      return node.children.flatMap((child) => sceneToTables(child, t));
 
     default:
       return [];

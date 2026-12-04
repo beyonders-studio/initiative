@@ -70,7 +70,7 @@ function TextNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "text" }>>
   return (
     <p className={cn(TEXT_CLASSES[node.variant ?? "body"], toneTextClass(node.tone))}>
       {path ? (
-        <host.Link to={path} hash={node.open?.anchor} className="hover:underline">
+        <host.Link to={path} hash={node.open?.anchor} className="text-primary hover:underline">
           {node.text}
         </host.Link>
       ) : (

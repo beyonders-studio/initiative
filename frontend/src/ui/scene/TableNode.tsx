@@ -31,6 +31,7 @@ const renderCell = (
  * dashboard shows what is there and working with it is a project view's job.
  */
 export function TableNode({ node }: { node: Node }) {
+  const record = node.columns.some((column) => column.header);
   return (
     <div className="h-full w-full overflow-auto">
       <table className="w-full border-collapse text-sm">
@@ -57,11 +58,15 @@ export function TableNode({ node }: { node: Node }) {
             <tr key={index} className="border-border/50 border-b last:border-0">
               {node.columns.map((column) => {
                 const cell = readCell(row[column.key] ?? null);
+                const Cell = column.header ? "th" : "td";
                 return (
-                  <td
+                  <Cell
                     key={column.key}
+                    scope={column.header ? "row" : undefined}
                     className={cn(
-                      "max-w-[16rem] truncate px-2 py-1.5",
+                      "px-2 py-1.5",
+                      record ? "break-words align-top" : "max-w-[16rem] truncate",
+                      column.header && "font-semibold",
                       column.align === "end" ? "text-right tabular-nums" : "text-left",
                       // A toned cell wears a text token, never the raw color —
                       // a light categorical hue is illegible as text.
@@ -69,7 +74,7 @@ export function TableNode({ node }: { node: Node }) {
                     )}
                   >
                     {renderCell(cell.value, cell.format ?? column.format)}
-                  </td>
+                  </Cell>
                 );
               })}
             </tr>

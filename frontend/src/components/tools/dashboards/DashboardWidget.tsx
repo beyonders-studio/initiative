@@ -185,6 +185,7 @@ export function DashboardWidget({
             variant="ghost"
             className="h-6 w-6 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/widget:opacity-100"
             aria-label={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
+            title={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => setView(view === "scene" ? "table" : "scene")}
           >

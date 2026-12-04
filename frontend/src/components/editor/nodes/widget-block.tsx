@@ -1,6 +1,8 @@
 /**
  * A widget node on the page: the dashboard's widget, drawn by the dashboard's
- * own code, the full width of the text at the height it takes on a dashboard.
+ * own code, the full width of the text at the height it takes on a dashboard;
+ * a long read, such as a summary, as tall as what it holds instead, since a
+ * page is read by scrolling it rather than the widget.
  *
  * Its editors read what they are writing, as the settings dialog's preview
  * does, since the room saves the document only every so often; everybody else
@@ -10,7 +12,7 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { $getNodeByKey, type NodeKey } from "lexical";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 
 import {
   useEditorInitiative,
@@ -44,8 +46,12 @@ export default function WidgetBlock({ widget, nodeKey }: WidgetBlockProps) {
 
   return (
     <div
-      className="my-2 w-full"
-      style={{ height: widgetHeight(catalogEntry(catalog, widget.type)?.default_h) }}
+      className="my-2 h-(--widget-height) w-full has-[[data-long-read]]:h-auto"
+      style={
+        {
+          "--widget-height": `${widgetHeight(catalogEntry(catalog, widget.type)?.default_h)}px`,
+        } as CSSProperties
+      }
     >
       <DashboardWidget
         widget={widget}
