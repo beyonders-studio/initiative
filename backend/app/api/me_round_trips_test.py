@@ -7,6 +7,8 @@ first read. These hold the counts that matter, each where it was measured:
 
 - a property value is read with its definition, and no install is read for
   rows no plug-in has a value on;
+- the task list enters each community at most twice — once to order, once to
+  load the page — and reads the accounts once for both;
 
 Counted on the request's own logins only, so the fixtures' superuser setup is
 left out, and from the second of two identical requests, so the process's own
@@ -18,6 +20,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx2 import AsyncClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -71,6 +74,16 @@ async def _sent(client: AsyncClient, url: str, headers: dict, **kw) -> list[str]
         again = await client.get(url, headers=headers, **kw)
         assert again.status_code == 200, again.text
     return sent
+
+
+def _visits(sent: list[str]) -> int:
+    """How many times a community was entered: each entry opens its own
+    read-only transaction."""
+    return sum(stmt == "SET TRANSACTION READ ONLY" for stmt in sent)
+
+
+def _account_reads(sent: list[str]) -> int:
+    return sum(stmt.startswith("SELECT users.id, users.username") for stmt in sent)
 
 
 async def _member_of_three(session: AsyncSession):
@@ -135,3 +148,25 @@ async def test_a_value_is_read_with_its_definition(
     assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
         COMMUNITIES + 1
     )
+
+
+@pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])
+async def test_the_task_list_reads_the_accounts_once(
+    client: AsyncClient, session: AsyncSession, page_size: int, ceiling: int
+):
+    """A page across communities orders on one visit to each and loads on a
+    second to those it draws from; one reading of the accounts serves both."""
+    user = await _member_of_three(session)
+    sent = await _sent(
+        client,
+        "/api/v1/me/tasks",
+        get_auth_headers(user),
+        params={"page_size": page_size},
+    )
+    assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
+    assert _account_reads(sent) == 2
+    assert not any(s.startswith("SELECT guilds.id, guilds.name") for s in sent)
+    # The status rides on the task's own row.
+    assert not any(s.startswith("SELECT task_statuses") for s in sent)
+    # 89 for four communities and a page of twenty before (2026-12-04).
+    assert len(sent) <= ceiling, "\n".join(sent)

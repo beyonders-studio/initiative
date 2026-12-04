@@ -64,6 +64,8 @@ from app.services.cross_guild import (
     gather_across_guilds,
     member_guild_ids,
     page_across_guilds,
+    plan_visits,
+    visit_guilds,
 )
 from app.services.tenant import my_tools as my_tools_service
 
@@ -299,6 +301,8 @@ async def list_across_guilds(
     target_guilds = await member_guild_ids(
         session, current_user.id, restrict_to=guild_ids
     )
+    # The accounts are read once, for both passes.
+    visits = await plan_visits(session, {current_user.id: target_guilds})
 
     async def _keys(
         guild_session: AsyncSession, _guild_id: int, limit: int
@@ -322,8 +326,7 @@ async def list_across_guilds(
 
     window, total_count = await page_across_guilds(
         session,
-        current_user.id,
-        target_guilds,
+        visits,
         _keys,
         order=lambda row: (row[0], row[1]),
         descending=descending,
@@ -354,9 +357,7 @@ async def list_across_guilds(
         items = await tool_list.serialize(tool_list, request, rows)
         return [(placement[(guild_id, item.id)], item) for item in items]
 
-    loaded = await gather_across_guilds(
-        session, {current_user.id: sorted(wanted)}, _load
-    )
+    loaded = await visit_guilds(session, visits.only(wanted), _load)
     loaded.sort(key=lambda pair: pair[0])
     return [item for _, item in loaded], total_count
 

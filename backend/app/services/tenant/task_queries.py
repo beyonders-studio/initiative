@@ -44,7 +44,6 @@ from app.db.query import (
     parse_sort_fields,
 )
 from app.db.session import require_guild_context, routed_guild_id, routed_tools
-from app.models.platform.guild import Guild
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, in_thread, said_on
@@ -56,7 +55,13 @@ from app.schemas.query import FilterCondition, FilterGroup, FilterOp, SortDir
 from app.schemas.tenant.task import TaskListRead
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
-from app.services.cross_guild import gather_across_guilds, member_guild_ids
+from app.services.cross_guild import (
+    gather_across_guilds,
+    member_guild_ids,
+    member_guild_names,
+    plan_visits,
+    visit_guilds,
+)
 from app.services.export.markdown import blocks_from_markdown, runs_of
 from app.services.fields.spec import FieldContext, SortContext
 from app.services.permissions import with_tool
@@ -657,14 +662,15 @@ def _global_task_options():
     project → initiative → guild is a chain of many-to-one links, so it is
     joined onto the row rather than fetched with a query per level: a
     ``selectinload`` there cost three extra round trips per guild the page draws
-    from, and this endpoint is bounded by round trips. The collections stay on
-    ``selectinload``, which is what it is for.
+    from, and this endpoint is bounded by round trips. The status and the type
+    are many-to-one too, and joined for the same reason. The collections stay
+    on ``selectinload``, which is what it is for.
     """
     return (
         defer(Task.description),
         joinedload(Task.project).joinedload(Project.initiative),
         selectinload(Task.assignees),
-        selectinload(Task.task_status),
+        joinedload(Task.task_status),
         joinedload(Task.task_type),
     )
 
@@ -699,28 +705,24 @@ async def _gather_global_task_reads(
     rather than to everything the filter matches: a reader with hundreds of
     assigned tasks across half a dozen guilds used to pay the relationship
     loads, comment counts, tag and property annotation for every one of them to
-    show twenty.
+    show twenty. It costs a second visit to each guild the page draws from, and
+    no other: which rows make the page is known only once every guild has
+    answered, and hydrating a guild's candidates on the first visit would
+    hydrate them in every guild the filter matches, the page's or not — a
+    count asked for with a page of one among them. Both visits are made with
+    one reading of the accounts (:func:`plan_visits`).
 
     ``build_query(guild_id, *selectables)`` receives the guild id so it can
     compile the guild-local filter fields (tag/property subqueries resolve
     against that guild's schema), and what to select.
     """
-    target_guilds = await member_guild_ids(
+    # Names for the guild column of each row, read with the memberships that
+    # admit the guilds, before the session starts routing into schemas.
+    guild_names = await member_guild_names(
         session, current_user.id, restrict_to=guild_ids
     )
-    # Names for the guild column of each row, read once on the user context
-    # before the session starts routing into schemas.
-    guild_names: dict[int, str] = (
-        dict(
-            (
-                await session.exec(
-                    select(Guild.id, Guild.name).where(Guild.id.in_(target_guilds))
-                )
-            ).all()
-        )
-        if target_guilds
-        else {}
-    )
+    # The accounts are read once, for both passes.
+    visits = await plan_visits(session, {current_user.id: list(guild_names)})
 
     ordering = _global_ordering_selectables(tz, sort_fields)
 
@@ -730,9 +732,7 @@ async def _gather_global_task_reads(
         rows = (await guild_session.exec(build_query(_guild_id, *ordering))).all()
         return [(_guild_id, row) for row in rows]
 
-    keys = await gather_across_guilds(
-        session, {current_user.id: target_guilds}, _order_keys
-    )
+    keys = await visit_guilds(session, visits, _order_keys)
     # Sort across ALL guilds before slicing — the per-guild queries return rows
     # unordered, so this is where global ordering is established.
     keys = _sort_global_task_keys(keys, sort_fields)
@@ -804,9 +804,7 @@ async def _gather_global_task_reads(
             for task, _comments, _blockers, head, has_description in rows
         ]
 
-    hydrated = await gather_across_guilds(
-        session, {current_user.id: sorted(wanted)}, _hydrate
-    )
+    hydrated = await visit_guilds(session, visits.only(wanted), _hydrate)
     hydrated.sort(key=lambda pair: pair[0])
     return [read for _, read in hydrated], total_count, actual_page
 

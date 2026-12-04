@@ -11,7 +11,8 @@ with its first rows in the list's order and how many it has, and the page is
 cut from their merge.
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import not_
@@ -54,8 +55,28 @@ async def member_guild_ids(
     guests: bool = True,
 ) -> list[int]:
     """Guild ids the user belongs to, sorted (optionally intersected with
-    ``restrict_to``). Routes to the user-only context so the user's own rows in
-    the shared ``guild_memberships`` table are visible.
+    ``restrict_to``): :func:`member_guild_names` without the names."""
+    return list(
+        await member_guild_names(
+            session, user_id, restrict_to=restrict_to, guests=guests
+        )
+    )
+
+
+async def member_guild_names(
+    session: AsyncSession,
+    user_id: int,
+    *,
+    restrict_to: Sequence[int] | None = None,
+    guests: bool = True,
+) -> dict[int, str]:
+    """The guilds the user belongs to, by id in ascending order, with their
+    names (optionally intersected with ``restrict_to``). Routes to the
+    user-only context so the user's own rows in the shared
+    ``guild_memberships`` table are visible.
+
+    The name rides on the row that admits the guild, so a list that labels its
+    rows by community needs no read of its own for it.
 
     Suspended guilds are excluded for every membership role: content access is
     cut for members AND guild admins alike (admins keep only the settings
@@ -110,16 +131,16 @@ async def member_guild_ids(
     if pinned is not None:
         conditions.append(GuildMembership.guild_id == pinned)
     rows = await session.exec(
-        select(GuildMembership.guild_id)
+        select(GuildMembership.guild_id, Guild.name)
         .join(Guild, Guild.id == GuildMembership.guild_id)
         .join(User, User.id == GuildMembership.user_id)
         .where(*conditions)
     )
-    ids = sorted(rows)
+    names = dict(sorted(rows.all()))
     if restrict_to is not None:
         allowed = set(restrict_to)
-        ids = [gid for gid in ids if gid in allowed]
-    return ids
+        names = {gid: name for gid, name in names.items() if gid in allowed}
+    return names
 
 
 async def gather_across_guilds[T](
@@ -162,26 +183,62 @@ async def gather_across_guilds[T](
     (``app.db.cohorts``), which is closed before the next one opens. It is
     read-only unless ``writes`` is set, in which case each reader's writes are
     committed once their ``fetch`` returns, a transaction of their own rather
-    than the caller's."""
-    wanted = {user_id: guild_ids for user_id, guild_ids in readers.items() if guild_ids}
-    if not wanted:
-        return []
-    from app.api.deps import (
-        GuildAccessError,
-        apply_guild_session_context,
-        establish_guild_access,
+    than the caller's.
+
+    This is :func:`plan_visits` and one :func:`visit_guilds`. A read that has
+    to go round the communities twice — a page cut from what each one answered
+    — makes the plan once and visits with it twice."""
+    return await visit_guilds(
+        session,
+        await plan_visits(session, readers),
+        fetch,
+        on_behalf=on_behalf,
+        for_settings=for_settings,
+        writes=writes,
     )
 
-    # One shared-table read for the readers' accounts before routing into any
-    # schema: a request reads its own account under its own context, and a job
-    # reads all of them in one statement.
+
+@dataclass(frozen=True)
+class GuildVisits:
+    """Who enters which community: each reader's account, as
+    :func:`plan_visits` read it, and the readers of each community."""
+
+    accounts: Mapping[int, User]
+    readers: Mapping[int, Sequence[int]]
+
+    def only(self, guild_ids: Collection[int]) -> GuildVisits:
+        """The same visits, to ``guild_ids`` alone: a second pass over the
+        communities a first one found something in."""
+        kept = set(guild_ids)
+        return GuildVisits(
+            self.accounts,
+            {
+                guild_id: users
+                for guild_id, users in self.readers.items()
+                if guild_id in kept
+            },
+        )
+
+
+async def plan_visits(
+    session: AsyncSession, readers: Mapping[int, Sequence[int]]
+) -> GuildVisits:
+    """The accounts of ``readers`` (user id → the communities to read them
+    in), read in one shared-table statement before routing into any schema,
+    and the readers of each community.
+
+    A request reads its own account under its own context, and a job reads all
+    of them in one statement. A suspended account reaches no community, so it
+    is left out here, and there is nothing across them to gather for it:
+    checked here rather than only in :func:`member_guild_ids` because a caller
+    may assemble its own guild list."""
+    wanted = {user_id: guild_ids for user_id, guild_ids in readers.items() if guild_ids}
+    if not wanted:
+        return GuildVisits({}, {})
     await set_rls_context(
         session,
         Platform(user_id=next(iter(wanted))) if len(wanted) == 1 else Unattributed(),
     )
-    # A suspended account reaches no community, so there is nothing across them
-    # to gather. Checked here rather than only in ``member_guild_ids`` because a
-    # caller may assemble its own guild list and reach this directly.
     accounts = {
         user.id: user
         for user in (
@@ -197,7 +254,30 @@ async def gather_across_guilds[T](
         if user_id in accounts:
             for guild_id in guild_ids:
                 by_guild.setdefault(guild_id, []).append(user_id)
+    return GuildVisits(accounts, by_guild)
 
+
+async def visit_guilds[T](
+    session: AsyncSession,
+    visits: GuildVisits,
+    fetch: Callable[[AsyncSession, int], Awaitable[list[T]]],
+    *,
+    on_behalf: bool = False,
+    for_settings: bool = False,
+    writes: bool = False,
+) -> list[T]:
+    """Enter each community ``visits`` names as each of its readers, call
+    ``fetch(session, guild_id)``, and concatenate the results: the visits of
+    :func:`gather_across_guilds`, which says how each is made."""
+    if not visits.readers:
+        return []
+    from app.api.deps import (
+        GuildAccessError,
+        apply_guild_session_context,
+        establish_guild_access,
+    )
+
+    accounts = visits.accounts
     contexts: dict[tuple[int, int, bool], GuildContext] = session.info.setdefault(
         _CONTEXT_CACHE_KEY, {}
     )
@@ -235,7 +315,7 @@ async def gather_across_guilds[T](
     results: list[T] = []
     # Each community is read on a session from its own cohort's pool, so the
     # caller's connection never opens another cohort's schema.
-    for guild_id, user_ids in sorted(by_guild.items()):
+    for guild_id, user_ids in sorted(visits.readers.items()):
         async with cohorts.community_session(
             session, guild_id, read_only=not writes
         ) as routed:
@@ -252,8 +332,7 @@ async def gather_across_guilds[T](
 
 async def page_across_guilds[R](
     session: AsyncSession,
-    user_id: int,
-    guild_ids: Sequence[int],
+    visits: GuildVisits,
     fetch: Callable[[AsyncSession, int, int], Awaitable[tuple[Sequence[R], int]]],
     *,
     order: Callable[[R], tuple[Any, Any]],
@@ -262,7 +341,7 @@ async def page_across_guilds[R](
     page_size: int,
 ) -> tuple[list[tuple[int, R]], int]:
     """One page of a list ordered across guilds, as ``(guild_id, row)`` pairs,
-    and the list's total.
+    and the list's total, from one visit to each community ``visits`` names.
 
     ``fetch(session, guild_id, limit)`` answers with the guild's first ``limit``
     rows in the list's order and how many rows it has in all. ``order(row)`` is
@@ -271,6 +350,10 @@ async def page_across_guilds[R](
     fetch ran. Across guilds the guild id breaks a tie. No page reaches past a
     guild's first ``page * page_size`` rows, so none is read further, and the
     merge keeps no more than that many between guilds.
+
+    A caller that loads the page's rows in a second visit makes it with the
+    same ``visits``, narrowed to the guilds the page draws from
+    (:meth:`GuildVisits.only`), so the accounts are read once for both.
     """
     limit = max(page, 1) * effective_page_size(page_size)
     total = 0
@@ -286,5 +369,5 @@ async def page_across_guilds[R](
         del merged[limit:]
         return []
 
-    await gather_across_guilds(session, {user_id: guild_ids}, _fetch)
+    await visit_guilds(session, visits, _fetch)
     return paginate_sequence(merged, page, page_size), total

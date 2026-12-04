@@ -20,7 +20,11 @@ from app.api.v1.tenant_endpoints.trash import TrashPage, TrashPageSize, trash_pa
 from app.db.query import build_paginated_response
 from app.models.platform.user import User
 from app.schemas.tenant.trash import TrashItem, TrashListResponse
-from app.services.cross_guild import member_guild_ids, page_across_guilds
+from app.services.cross_guild import (
+    member_guild_ids,
+    page_across_guilds,
+    plan_visits,
+)
 
 # Mounted under /api/v1/me (no guild path segment) — see api.py.
 me_router = APIRouter()
@@ -53,8 +57,7 @@ async def list_my_trash(
 
     window, total_count = await page_across_guilds(
         session,
-        current_user.id,
-        target_guilds,
+        await plan_visits(session, {current_user.id: target_guilds}),
         _newest,
         order=lambda item: (item.deleted_at, (item.entity_type, item.entity_id)),
         descending=True,
