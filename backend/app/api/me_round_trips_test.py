@@ -9,7 +9,8 @@ first read. These hold the counts that matter, each where it was measured:
   rows no plug-in has a value on;
 - the calendar enters each community once, for its events and its tasks
   together, and reads the communities and the accounts once;
-- a list of a tool's rows counts each community where it orders it;
+- a list of a tool's rows counts each community where it orders it, and the
+  calendars list enters each community once;
 - the task list enters each community at most twice — once to order, once to
   load the page — and reads the accounts once for both;
 
@@ -22,6 +23,7 @@ lowers the ceiling with it.
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -30,6 +32,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.api.v1.tenant_endpoints import me_tools
 from app.core.tools import Tool
 from app.db import query as query_module
 from app.models.platform.guild import CommunityRole
@@ -236,6 +239,43 @@ async def test_a_tool_list_counts_where_it_orders(
     assert not any(s.startswith("SELECT count(projects.id)") for s in sent)
     # 66 with a count statement in each community (2026-12-04).
     assert len(sent) <= 63, "\n".join(sent)
+
+
+async def test_the_calendars_list_enters_each_community_once(
+    client: AsyncClient, session: AsyncSession
+):
+    """The panel's list is read whole, so each community's calendars are
+    loaded where they are ordered and counted."""
+    user = await _member_of_three(session)
+    sent = await _sent(client, "/api/v1/me/calendars", get_auth_headers(user))
+    assert _visits(sent) == COMMUNITIES
+    assert _account_reads(sent) == 2
+    # The order, the cut and the count are one statement.
+    assert not any(s.startswith("SELECT count(calendars.id)") for s in sent)
+    # 76 for four communities before (2026-12-04).
+    assert len(sent) <= 6 + 11 * COMMUNITIES, "\n".join(sent)
+
+
+async def test_the_calendars_list_is_the_same_page_read_either_way(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """Loading the calendars on the visit that orders them gives the page the
+    two passes give."""
+    user = await _member_of_three(session)
+    headers = get_auth_headers(user)
+    for params in ({}, {"sort_by": "updated_at", "sort_dir": "desc", "page_size": 2}):
+        whole = await client.get("/api/v1/me/calendars", headers=headers, params=params)
+        spec = me_tools.MY_TOOL_LISTS[Tool.calendar]
+        with monkeypatch.context() as patched:
+            patched.setitem(
+                me_tools.MY_TOOL_LISTS, Tool.calendar, replace(spec, whole=False)
+            )
+            paged = await client.get(
+                "/api/v1/me/calendars", headers=headers, params=params
+            )
+        assert whole.status_code == 200, whole.text
+        assert paged.status_code == 200, paged.text
+        assert whole.json() == paged.json()
 
 
 @pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])

@@ -133,6 +133,11 @@ class MyToolList:
     page_size: ListParam
     list_doc: str
     default_desc: bool = True
+    #: The list is read whole: its first page holds everything a reader has
+    #: (the My Calendar panel asks for the calendars by the page of 200), so
+    #: that page's rows are loaded on the one visit to each community that
+    #: orders them rather than on a second (:func:`list_across_guilds`).
+    whole: bool = False
 
 
 MY_TOOL_LISTS: dict[Tool, MyToolList] = {
@@ -165,6 +170,7 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
         # grouping panel, which is read down rather than scanned for what moved.
         default_key=my_tools_service.name_key,
         default_desc=False,
+        whole=True,
         page_size=page_size_param(200, ge=1, le=200),
         list_doc=(
             "List the calendars visible to the user across all their guilds — "
@@ -287,6 +293,13 @@ async def list_across_guilds(
     2. **Load.** Only the rows on that page are loaded and serialized, from
        the guilds that contribute to it. By id alone, so a concurrent edit
        cannot take a row the first pass counted off the page.
+
+    Which rows make the page is known only once every guild has answered, so
+    loading them on the first visit would load, in a guild the page does not
+    reach, rows nobody is shown. A list read whole (:attr:`MyToolList.whole`)
+    is the exception on its first page: every guild's rows are on it, so they
+    are loaded and serialized where they are ordered, and no guild is visited
+    twice. The page is the same either way.
     """
     spec = MY_TOOL_LISTS[tool]
     tool_list = TOOL_LISTS[tool]
@@ -321,6 +334,41 @@ async def list_across_guilds(
             created_by_me=created_by_me,
             user_id=current_user.id,
         )
+
+    if spec.whole and page == 1:
+
+        async def _rows(
+            guild_session: AsyncSession, guild_id: int, limit: int
+        ) -> tuple[list, int]:
+            conditions = await _conditions_for(guild_session)
+            request = _live_view(guild_session, current_user, tool)
+            rows = (
+                await guild_session.exec(
+                    _ordered(select(model, key).where(*conditions), limit).options(
+                        *tool_list.loader_options(request)
+                    )
+                )
+            ).all()
+            # Serialized by the tool's own list, inside the routed session, as
+            # the second pass below does.
+            items = await tool_list.serialize(
+                tool_list, request, [row[0] for row in rows]
+            )
+            return (
+                [(row[1], row[0].id, item) for row, item in zip(rows, items)],
+                rows[0][2] if rows else 0,
+            )
+
+        whole, total_count = await page_across_guilds(
+            session,
+            visits,
+            _rows,
+            order=lambda row: (row[0], row[1]),
+            descending=descending,
+            page=page,
+            page_size=page_size,
+        )
+        return [row[2] for _, row in whole], total_count
 
     async def _keys(
         guild_session: AsyncSession, _guild_id: int, limit: int
