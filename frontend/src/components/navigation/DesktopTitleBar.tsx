@@ -1,6 +1,6 @@
-import { useLocation } from "@tanstack/react-router";
-import { type LucideIcon, RotateCw, Share2 } from "lucide-react";
-import { Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, type LucideIcon, RotateCw, Share2 } from "lucide-react";
+import { Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LogoIcon } from "@/components/icons/LogoIcon";
@@ -48,19 +48,22 @@ const TitleBarButton = ({
   icon: Icon,
   label,
   onClick,
+  disabled,
 }: {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
+  disabled?: boolean;
 }) => (
   <TooltipProvider delayDuration={300}>
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
+          className="text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:text-foreground disabled:opacity-50"
           aria-label={label}
           onClick={onClick}
+          disabled={disabled}
         >
           <Icon className="size-4" />
         </button>
@@ -72,15 +75,42 @@ const TitleBarButton = ({
   </TooltipProvider>
 );
 
-/** Reloads the page, which a browser's own toolbar offers and the desktop app's window does not. */
-const ReloadButton = () => {
+const onEntryChange = (onChange: () => void) => {
+  navigation.addEventListener("currententrychange", onChange);
+  return () => navigation.removeEventListener("currententrychange", onChange);
+};
+
+/**
+ * Back, Forward and Reload, which a browser's toolbar offers and the desktop
+ * app's window does not. The bar draws only in Chromium, so the window's own
+ * history says whether there is a page either way.
+ */
+const NavigationButtons = () => {
   const { t } = useTranslation("common");
+  const router = useRouter();
+  const canGoBack = useSyncExternalStore(onEntryChange, () => navigation.canGoBack);
+  const canGoForward = useSyncExternalStore(onEntryChange, () => navigation.canGoForward);
+
   return (
-    <TitleBarButton
-      icon={RotateCw}
-      label={t("reloadPage")}
-      onClick={() => window.location.reload()}
-    />
+    <div className="flex items-center gap-2 [app-region:no-drag]">
+      <TitleBarButton
+        icon={ArrowLeft}
+        label={t("back")}
+        disabled={!canGoBack}
+        onClick={() => router.history.back()}
+      />
+      <TitleBarButton
+        icon={ArrowRight}
+        label={t("forward")}
+        disabled={!canGoForward}
+        onClick={() => router.history.forward()}
+      />
+      <TitleBarButton
+        icon={RotateCw}
+        label={t("reloadPage")}
+        onClick={() => window.location.reload()}
+      />
+    </div>
   );
 };
 
@@ -100,10 +130,10 @@ const ShareButton = () => {
 };
 
 /**
- * The desktop app's title bar, which the window leaves to the page: the app's
- * name, then the update it is waiting on, Share, Reload and Help, with the computer's own
- * window buttons drawn at its end. The bar drags the window and a double click
- * maximizes it. Everything under it, pop-ups included, is placed and sized by
+ * The desktop app's title bar, which the window leaves to the page: Back,
+ * Forward and Reload, the app's name, then the update it is waiting on, Share
+ * and Help, with the computer's own window buttons drawn at its end. The bar
+ * drags the window and a double click maximizes it. Everything under it, pop-ups included, is placed and sized by
  * `--title-bar-height` (`top-app`, `h-app`, `min-h-app`, `max-h-app`), and
  * the kit's menus and tooltips keep clear of it (`useCollisionPadding`). The
  * bar paints above every layer all the same, so nothing can draw over it.
@@ -142,19 +172,21 @@ export const DesktopTitleBar = () => {
       {/* The stretch of the bar the window's buttons leave free: from the
           Mac's traffic lights to the Windows and Linux buttons. */}
       <div className="absolute inset-y-0 left-[env(titlebar-area-x,0px)] flex w-[env(titlebar-area-width,100%)] items-center gap-2 px-3">
-        <LogoIcon className="size-4 shrink-0" aria-hidden="true" focusable="false" />
-        <span className="truncate font-medium text-sidebar-foreground text-xs">{t("appName")}</span>
-        <Suspense fallback={null}>
-          <div ref={setButtons} className="ml-auto flex items-center gap-3 [app-region:no-drag]">
-            {/* Their tooltips open in the bar's layer, as the bar is above the body's. */}
-            <PortalContainer value={buttons}>
+        {/* Its tooltips open in the bar's layer, as the bar is above the body's. */}
+        <PortalContainer value={buttons}>
+          <NavigationButtons />
+          <LogoIcon className="size-4 shrink-0" aria-hidden="true" focusable="false" />
+          <span className="truncate font-medium text-sidebar-foreground text-xs">
+            {t("appName")}
+          </span>
+          <Suspense fallback={null}>
+            <div ref={setButtons} className="ml-auto flex items-center gap-3 [app-region:no-drag]">
               <UpdateButton />
               <ShareButton />
-              <ReloadButton />
               <HelpButton />
-            </PortalContainer>
-          </div>
-        </Suspense>
+            </div>
+          </Suspense>
+        </PortalContainer>
       </div>
     </header>
   );
