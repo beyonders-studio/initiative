@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-03
+
 ### Added
 
 - **Themes for documents and spreadsheets.** Each document and spreadsheet has a theme: three colors and a heading and body font. It starts on the community's brand. **Theme** in the editor's top row switches it to Classic, Modern, Friendly or Typewriter, or to one of your own. **Customize** changes the colors, the fonts and the name, and **Save to my themes** keeps the result for any file in any community. A document shared through the marketplace keeps its theme, and installing it adds the theme to yours.
