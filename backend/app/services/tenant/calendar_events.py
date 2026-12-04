@@ -37,7 +37,6 @@ from app.schemas.tenant.calendar_event import (
     serialize_calendar_event_summary,
 )
 from app.services import permissions as permissions_service
-from app.services.cross_guild import gather_across_guilds, member_guild_ids
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
@@ -340,47 +339,55 @@ async def query_guild_calendar_events(
     )
 
 
-async def query_my_calendar_events(
-    session: AsyncSession,
-    current_user: User,
-    *,
-    guild_ids: list[int] | None = None,
-    start_after: datetime,
-    start_before: datetime,
-    tz: str | None = None,
-) -> list[CalendarEventSummary]:
-    """Shared cross-guild calendar-event query for the ``/me/calendar-entries``
-    aggregate: each repeating event is expanded into its occurrences in the
-    window (``occurrences``), inside the guild whose rows say which have one of
-    their own.
+class WindowEvents:
+    """The events in a calendar window across the reader's guilds, read on
+    visits the caller makes — the ``/me`` calendar reads its tasks on the same
+    ones (``calendar_entries``) — each repeating one expanded into its
+    occurrences there (``occurrences``), inside the guild whose rows say which
+    have one of their own.
 
     Schema-per-guild: events live in per-guild schemas, so no single query can
-    span guilds. Visit each of the user's
-    guild schemas (routed to the user's own RLS context, so guild isolation +
-    DAC still hold) and merge, sorted by ``(start_at, guild_id, id)``. Each
-    event is serialized inside the guild it was read from, so the summary
-    carries that guild and the level the reader holds there. The guilds share
-    one ``recurrence.MAX_EXPANDED`` budget of occurrences.
+    span guilds. Each visit is routed to the user's own RLS context, so guild
+    isolation and DAC still hold, and the guilds' events are merged, sorted by
+    ``(start_at, guild_id, id)``. Each event is serialized inside the guild it
+    was read from, so the summary carries that guild and the level the reader
+    holds there. The guilds share one ``recurrence.MAX_EXPANDED`` budget of
+    occurrences, spent in the order they are visited.
     """
-    budget = recurrence.MAX_EXPANDED
 
-    async def _fetch(guild_session, guild_id):  # type: ignore[no-untyped-def]
-        nonlocal budget
+    def __init__(
+        self,
+        current_user: User,
+        *,
+        start_after: datetime,
+        start_before: datetime,
+        tz: str | None = None,
+    ) -> None:
+        self._user = current_user
+        self._start_after = start_after
+        self._start_before = start_before
+        self._tz = tz
+        self._budget = recurrence.MAX_EXPANDED
+        self._found: list[CalendarEventSummary] = []
+
+    async def read(self, guild_session: AsyncSession, guild_id: int) -> None:
+        """This guild's events in the window, on ``guild_session``, routed into
+        it as the reader."""
         context = require_guild_context(guild_session)
         # Guild calendars included: this is the user's own calendar view, one of
         # the two places their events show (the plug-in's page is the other).
         # The sharing gate is the per-guild list's, read from the standing the
-        # gather established for this guild.
+        # visit established for this guild.
         stmt = (
             select(CalendarEvent)
             .join(Calendar, Calendar.id == CalendarEvent.calendar_id)
             .where(
                 initiative_switch_clause(Tool.calendar, Calendar),
-                *starts_in_window(start_after, start_before, tz),
+                *starts_in_window(self._start_after, self._start_before, self._tz),
                 permissions_service.granted_scope_clause(
                     Tool.calendar,
                     CalendarEvent.calendar_id,
-                    current_user.id,
+                    self._user.id,
                     context=context,
                 ),
             )
@@ -393,32 +400,27 @@ async def query_my_calendar_events(
         events = await _exec_events(guild_session, stmt)
         summaries = [
             serialize_calendar_event_summary(
-                event, context=context, user_id=current_user.id, guild_id=guild_id
+                event, context=context, user_id=self._user.id, guild_id=guild_id
             )
             for event in events
         ]
         found = occurrences(
             summaries,
-            start_after,
-            start_before,
-            tz,
+            self._start_after,
+            self._start_before,
+            self._tz,
             await occurrences_service.changed_starts(
                 guild_session, [e.id for e in events if e.recurrence]
             ),
-            budget,
+            self._budget,
         )
-        budget -= sum(1 for event in found if event.recurrence)
-        return found
+        self._budget -= sum(1 for event in found if event.recurrence)
+        self._found.extend(found)
 
-    target_guilds = await member_guild_ids(
-        session, current_user.id, restrict_to=guild_ids
-    )
-    events = await gather_across_guilds(
-        session, {current_user.id: target_guilds}, _fetch
-    )
-    # Merge-sort across guilds (per-schema SQL can't order across schemas).
-    events.sort(key=lambda e: (e.start_at, e.community_id, e.id))
-    return events
+    def merged(self) -> list[CalendarEventSummary]:
+        """The events read so far, by start across guilds (per-schema SQL
+        can't order across schemas)."""
+        return sorted(self._found, key=lambda e: (e.start_at, e.community_id, e.id))
 
 
 # ---------------------------------------------------------------------------

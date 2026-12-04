@@ -1,17 +1,22 @@
 """A background loop's heartbeat: each pass it starts, and each step it beats,
-counts as it coming round, against the bound it declares."""
+counts as it coming round, against the bound it declares. And how long it
+sleeps between passes: until its next work is due, and past its interval only
+while the bus can wake it."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
 from prometheus_client import REGISTRY
 
 from app.core import metrics
+from app.services import background_tasks
 from app.services.background_tasks import BUSY_SECONDS, Loop
 
 
@@ -96,3 +101,114 @@ async def test_a_loop_only_woken_is_not_watched(clock: list[float]):
         await asyncio.sleep(0)
 
     assert _since("test_woken") is None
+
+
+# ---------------------------------------------------------------------------
+# Sleeping until the work is due
+# ---------------------------------------------------------------------------
+#
+# A pass may say when the loop next has work. These run on the real clock with
+# short intervals, and wait for what they expect rather than for a set time,
+# so a slow machine makes them slower rather than wrong.
+
+
+@pytest.fixture
+def hearing(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """Whether the notify bus is up, set by hand: down until the test says."""
+    up = [False]
+    monkeypatch.setattr(background_tasks, "_hearing", lambda: up[0])
+    return up
+
+
+def _counting(answer: Callable[[], object] = lambda: None):
+    """A pass that counts itself and answers ``answer()``."""
+    passes: list[float] = []
+
+    async def work() -> object:
+        passes.append(asyncio.get_running_loop().time())
+        return answer()
+
+    return passes, work
+
+
+async def _until(passes: list[float], count: int) -> None:
+    """Wait for the loop to have made ``count`` passes."""
+    async with asyncio.timeout(5):
+        while len(passes) < count:
+            await asyncio.sleep(0.01)
+
+
+async def test_a_pass_that_knows_its_next_work_sleeps_until_then(clock, hearing):
+    passes, work = _counting(lambda: datetime.now(UTC) + timedelta(seconds=0.1))
+
+    async with _running(Loop("test-due", interval=3600), work):
+        await _until(passes, 3)
+
+    # Not an hour apart, and not sooner than each pass's answer.
+    assert all(0.09 <= b - a < 5 for a, b in pairwise(passes))
+
+
+async def test_work_a_pass_left_due_waits_the_interval(clock, hearing):
+    """An answer whose moment has come is work still waiting after the pass,
+    a retry that keeps failing, say: it is looked at again after the
+    interval, not at once and again."""
+    passes, work = _counting(lambda: datetime.now(UTC) - timedelta(seconds=1))
+
+    async with _running(Loop("test-left-due", interval=0.2), work):
+        await _until(passes, 2)
+        await asyncio.sleep(0.1)
+
+    assert len(passes) == 2
+    assert passes[1] - passes[0] >= 0.19
+
+
+async def test_idle_holds_only_while_the_bus_is_up(clock, hearing):
+    """With the bus down a loop that is woken over it is not woken at all, so
+    it looks every interval, as it would without the bus; with the bus up it
+    sleeps until it is woken."""
+    loop = Loop("test-idle", interval=0.05, idle=3600)
+    passes, work = _counting()
+
+    async with _running(loop, work):
+        await _until(passes, 3)
+
+        hearing[0] = True
+        await asyncio.sleep(0.1)
+        heard = len(passes)
+        await asyncio.sleep(0.3)
+        assert len(passes) == heard
+
+        loop.wake()
+        await _until(passes, heard + 1)
+
+
+async def test_the_bus_going_down_mid_sleep_ends_the_sleep(clock, hearing):
+    """The bus is asked again every interval of a long sleep, so going deaf
+    costs no more than an interval."""
+    hearing[0] = True
+    passes, work = _counting()
+
+    async with _running(Loop("test-deaf", interval=0.1, idle=3600), work):
+        await _until(passes, 1)
+        await asyncio.sleep(0.25)
+        assert len(passes) == 1
+
+        hearing[0] = False
+        await _until(passes, 2)
+
+
+async def test_a_known_due_time_beats_idle(clock, hearing):
+    hearing[0] = True
+    passes, work = _counting(lambda: datetime.now(UTC) + timedelta(seconds=0.1))
+
+    async with _running(Loop("test-due-idle", interval=60, idle=3600), work):
+        await _until(passes, 2)
+
+
+def test_idle_is_a_longer_sleep_and_bounds_the_watch():
+    loop = Loop("notice-outbox", interval=15, idle=300)
+    assert loop.stale_after == 300 + BUSY_SECONDS
+    with pytest.raises(ValueError):
+        Loop("shorter", interval=15, idle=5)
+    with pytest.raises(ValueError):
+        Loop("woken-only", idle=300)

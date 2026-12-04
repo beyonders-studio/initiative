@@ -74,7 +74,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased, joinedload, selectinload
 from sqlmodel import SQLModel, col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -1422,12 +1422,14 @@ async def summaries_by_id(
             col(MetadataDefinition.install_id).is_(None),
             col(MetadataDefinition.form_version_id).is_(None),
         )
+    # A value is read with its definition joined onto it: each row has one,
+    # and a list pays per statement rather than per row.
     rows = (
         await session.exec(
             select(MetadataValue)
             .where(_of(target, ids), _values_of(owned))
             .options(
-                selectinload(MetadataValue.definition),
+                joinedload(MetadataValue.definition),
                 selectinload(MetadataValue.value_user),
                 selectinload(MetadataValue.value_file).undefer(File.smart_link_url),
             )
@@ -3322,7 +3324,8 @@ async def _plugin_summaries(
     an array (:func:`assembled`): those of installs that are on and placed in
     the item's initiative, whose field's permission the reader holds there and
     whose plug-in they are old enough for (:class:`_Offered`). One query for
-    the page, and one for its installs' declarations.
+    the page, and one for its installs' declarations when any of them has a
+    value on it.
 
     ``session`` is the reader's, so which values it reads is the table's
     policies' answer; which installs' values are drawn is decided here. An
@@ -3357,6 +3360,9 @@ async def _plugin_summaries(
             .order_by(MetadataDefinition.id, *NEWEST_FIRST)
         )
     ).all()
+    if not rows:
+        # No plug-in has a value here, so no install has anything to declare.
+        return {}
     # Each install's fields, permissions and minimum age, read once each.
     declares = {
         install_id: (fields, permissions, minimum)

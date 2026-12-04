@@ -42,7 +42,7 @@ from app.schemas.tenant.personal_item import ListedMark
 from app.services.cross_guild import gather_across_guilds, member_guild_ids
 from app.services.platform import notification_policy
 from app.services.tenant import activity_feed, stats_service, task_queries
-from app.services.tenant.calendar_events import query_my_calendar_events
+from app.services.tenant import calendar_entries as my_calendar
 from app.services.tenant.tags import TOOL_TAG_LINKS
 
 me_router = APIRouter()
@@ -134,6 +134,14 @@ async def _coming_up(
     """Events and task dates from today through the window, soonest first."""
     start = _midnight(tz)
     end = start + timedelta(days=days)
+    events, open_tasks = await my_calendar.read_my_calendar_entries(
+        session,
+        user,
+        start_after=start,
+        start_before=end,
+        tz=tz,
+        conditions=json.dumps([_STILL_OPEN]),
+    )
     dated: list[tuple[datetime, Scene]] = [
         (
             event.start_at,
@@ -149,22 +157,9 @@ async def _coming_up(
                 caption=words("kind.event"),
             ),
         )
-        for event in await query_my_calendar_events(
-            session, user, start_after=start, start_before=end, tz=tz
-        )
+        for event in events
     ]
-    tasks, occurrences = task_queries.projected_occurrences(
-        await task_queries.query_my_tasks_list(
-            session,
-            user,
-            conditions=json.dumps([_STILL_OPEN]),
-            tz=tz,
-            start_after=start,
-            start_before=end,
-        ),
-        start,
-        end,
-    )
+    tasks, occurrences = task_queries.projected_occurrences(open_tasks, start, end)
     for task in [*tasks, *occurrences]:
         for kind, date in (("starts", task.start_date), ("due", task.due_date)):
             if date is not None and start <= date < end:

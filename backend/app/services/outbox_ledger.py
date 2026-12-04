@@ -14,6 +14,9 @@ share the rules here:
   count.
 * **A schedule lists every wait.** Each is waited once; a row that fails again
   after the last is given up.
+* **A worker sleeps until the queue's next due row** (:func:`next_due`), so a
+  row waiting to be tried again, or mail waiting for its cadence, goes at its
+  time rather than at the worker's next look.
 
 How long a queue's oldest due row has waited (:func:`waited`) is read the same
 way for any queue table, these and the sweep timers, for the scrape.
@@ -126,6 +129,36 @@ async def claim[RowT: (EmailOutboxItem, NoticeOutboxItem)](
     for row in rows:
         session.expunge(row)
     return rows
+
+
+async def next_due[RowT: (EmailOutboxItem, NoticeOutboxItem)](
+    session: AsyncSession,
+    model: type[RowT],
+    *,
+    still_open: Sequence[ColumnElement[bool]] = (),
+) -> datetime | None:
+    """When the queue next has a row to take, read once a pass has finished,
+    so its worker can sleep until then: the earliest open row's due time, or
+    ``None`` when there is none.
+
+    A row held by a live claim needs no look of its own. The pass holding it,
+    here or in another process, may put it back to be tried again sooner than
+    anything else in the table says, and no wake announces that — but a claim
+    takes only rows already due and never moves their due time, so while any
+    row is held the earliest due time is already past. A worker reads a past
+    answer as "look again after the interval", which is the wait a held row
+    needs and the one it has always had.
+
+    Read as the first entry of the queue's due index, however long the queue
+    is, so ``still_open`` has to be the index's own predicate.
+    """
+    table: Table = model.__table__
+    return await session.scalar(
+        select(table.c.deliver_after)
+        .where(*still_open)
+        .order_by(table.c.deliver_after)
+        .limit(1)
+    )
 
 
 def waited(
