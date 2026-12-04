@@ -1498,7 +1498,8 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
     admin reads which initiatives have each one on of their own.
 
     Switching a tool off or changing what a role may do re-checks the open
-    connections of the people it applies to once it commits."""
+    connections of the people it applies to once it commits; a community's
+    default, every open connection in the community, on every process."""
     from app.api.v1.tenant_endpoints import initiatives as initiatives_routes
 
     admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
@@ -1518,11 +1519,18 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
     defaults_url = admin.g("/initiatives/defaults")
     initiative_url = pm.g(f"/initiatives/{initiative_id}")
     rechecked: list[set[int]] = []
+    rechecked_guilds: list[int] = []
 
     async def _record(guild_id, user_ids):
         rechecked.append(set(user_ids))
 
+    async def _record_guild(guild_id):
+        rechecked_guilds.append(guild_id)
+
     monkeypatch.setattr(initiatives_routes.content_sockets, "refresh_users", _record)
+    monkeypatch.setattr(
+        initiatives_routes.content_sockets, "recheck_guild", _record_guild
+    )
     own = await client.patch(
         initiative_url, headers=pm.headers, json={"tools": {"post": False}}
     )
@@ -1573,6 +1581,7 @@ async def test_a_communitys_defaults_stand_over_every_initiative(
     made = await client.patch(defaults_url, headers=admin.headers, json=set_)
     assert made.status_code == 200, made.text
     assert made.json() == {**set_, **no_own}
+    assert rechecked_guilds == [admin.guild.id]
     read = await client.get(member.g("/initiatives/defaults"), headers=member.headers)
     assert read.json() == {**set_, **no_own}
     seen = await members_view()

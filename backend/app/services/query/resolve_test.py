@@ -309,6 +309,8 @@ def test_only_the_listed_functions_are_accepted():
             "dblink('', '')",
             "query_to_xml('SELECT 1', true, true, '')",
             "lo_import('/etc/passwd')",
+            "pg_notify('content_sockets', '')",
+            "pg_catalog.pg_notify('content_sockets', '')",
         )
         if refusal(f"SELECT {call} FROM tasks") != QueryMessages.UNSUPPORTED_FUNCTION
     ]

@@ -183,6 +183,8 @@ Several copies of Initiative can serve one address from one database. They share
 
 Each copy keeps live editing sessions, cursors and who's here for the people connected to it. People editing a document through the same copy see each other type. Through different copies, each copy saves what changed every 30 seconds and takes in what the others saved on the same pass, so an edit reaches people on another copy within about a minute, and nobody's edits are lost.
 
+Taking someone out of a community or an initiative, changing what they may do or see, or ending one of their sign-ins reaches their open connections on every copy at once: the copy that made the change tells the others over its `DATABASE_URL_LISTEN` connection, and each checks the connections it holds against the database. A copy whose listening connection was down checks all of its connections when it's back, and every copy checks all of its connections every 30 seconds whatever happens.
+
 Each process runs the document editor in a helper process that starts the first time somebody there edits a document and stops after 5 idle minutes. Its JavaScript heap is capped at 512 MB. A process where nobody edits never starts one.
 
 Storage settings saved in the app reach the other copies within 30 seconds.

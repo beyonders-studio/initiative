@@ -194,7 +194,8 @@ async def _open_new_rooms(
     room for it, and nothing about that person's own session changed to prompt
     a reconnect — but the roster moving is in the log like everything else, and
     every worker reads the log. Their sockets are re-checked, which recomputes
-    their rooms from the same rule that seated them.
+    their rooms from the same rule that seated them. Here only: every process
+    holding a socket in the guild reads the same rows and re-checks its own.
     """
     moved = {
         row.resource_id
@@ -213,7 +214,7 @@ async def _open_new_rooms(
             )
         )
     )
-    await sockets.refresh_users(guild_id, watching & members)
+    await sockets.refresh_users(guild_id, watching & members, announce=False)
 
 
 async def _fan_out(
