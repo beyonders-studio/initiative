@@ -58,7 +58,10 @@ from app.models.platform.access_grant import (
 from app.models.platform.community_timer import CommunityTimer
 from app.models.platform.guild import CommunityRole, CommunityStatus, GuildMembership
 from app.models.platform.plugin_install import PluginInstall
-from app.models.platform.plugin_service_registration import RegistrationKind
+from app.models.platform.plugin_service_registration import (
+    PluginServiceRegistration,
+    RegistrationKind,
+)
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
@@ -68,7 +71,12 @@ from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.plugin_schedule_run import PluginScheduleRun
 from app.services.marketplace import declarative as declarative_service
-from app.services.marketplace import expressions, plugin_installs
+from app.services.marketplace import (
+    expressions,
+    platform_connections,
+    plugin_installs,
+    registration_lookup,
+)
 from app.services.marketplace.registration_lookup import (
     invalidate_registrations,
     load_registrations,
@@ -3372,6 +3380,37 @@ class TestPlatformConnection:
             patched.setattr(declarative_service, "map_delivery", busy)
             assert await removed_after(1, 42, status=503) is False
         assert await removed_after(1, 42) is True
+
+    async def test_a_due_check_asks_whether_the_plug_in_is_live_as_it_reads(
+        self, client: AsyncClient, acting_user, session, vendor, declarative
+    ):
+        """The worker finds each connection whose check is due on a live
+        registration, and asks whether it is live in the statement that reads
+        it: it loads no registration snapshot, which runs out between two of
+        its passes and would be loaded afresh each time. A suspended
+        plug-in's connection is not checked."""
+        await _declarative_listing(session)
+        owner = await acting_user()
+        vendor.api_answers = [_installations((42, "acme"))]
+        landing = await _connect_for_every_community(
+            client, owner, declarative.id, vendor
+        )
+        assert landing["outcome"] == "connected"
+
+        invalidate_registrations()
+        due = await platform_connections._due(datetime.now(UTC))
+        assert [(public_id, connection) for public_id, connection, *_ in due] == [
+            (DECLARATIVE_ID, "workspace")
+        ]
+        assert registration_lookup._cache is None
+
+        await session.exec(
+            update(PluginServiceRegistration)
+            .where(PluginServiceRegistration.id == declarative.id)
+            .values(suspended_at=datetime.now(UTC))
+        )
+        await session.commit()
+        assert await platform_connections._due(datetime.now(UTC)) == []
 
 
 def _syncing(**schedule: str) -> dict:

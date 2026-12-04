@@ -2,7 +2,8 @@
 
 The worker is the only thing that sends notification email, so these cover the
 four decisions it makes — what is due, what has been superseded, what the
-account still wants, and whether one message or several.
+account still wants, and whether one message or several — and when it next
+looks.
 """
 
 import re
@@ -11,7 +12,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 from prometheus_client import REGISTRY
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.engine import Engine
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -577,3 +579,84 @@ async def test_going_back_to_instant_releases_what_a_digest_was_holding(
     assert moved == 1
     (row,) = await _rows(session, user.id)
     assert row.deliver_after <= datetime.now(UTC) + timedelta(seconds=5)
+
+
+async def test_the_worker_sleeps_until_the_next_mail_is_due(
+    session: AsyncSession, configured
+):
+    """A pass answers when the next mail it knows of comes due, so mail waiting
+    for its cadence goes at its time rather than at the worker's next look.
+    Mail already sent is not waited for."""
+    assert await email_outbox.process_email_outbox() is None
+
+    user = await create_user(session, email="sleeps@example.com", timezone="UTC")
+    await set_notification_prefs(
+        session, user, {"email": {"cadence": "daily", "at": "08:00"}}
+    )
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.subscriptions, pieces=_pieces()
+    )
+    await session.commit()
+    (row,) = await _rows(session, user.id)
+
+    assert await email_outbox.process_email_outbox() == row.deliver_after
+
+    row.sent_at = datetime.now(UTC)
+    session.add(row)
+    await session.commit()
+    assert await email_outbox.process_email_outbox() is None
+
+
+async def test_mail_written_anywhere_wakes_the_worker(
+    session: AsyncSession, configured, bus
+):
+    """Mail due later wakes the worker as mail due now does, so every process
+    learns when it comes due, and a fan-out wakes it once. The bus coming up
+    wakes it too, for what was written while nobody was listening; only while
+    the bus is up does the worker sleep past its interval."""
+    loop = email_outbox.loop
+    bus.register(
+        email_outbox.CHANNEL,
+        email_outbox.hint,
+        on_connect=email_outbox.on_bus_connected,
+    )
+    loop._woken.clear()
+    await bus.come_up(email_outbox.CHANNEL)
+    assert loop._woken.is_set()
+    assert loop._longest() == email_outbox.EMAIL_OUTBOX_IDLE_SECONDS
+
+    daily = {"email": {"cadence": "daily", "at": "08:00"}}
+    readers = [
+        await create_user(session, email=f"digest-{n}@example.com", timezone="UTC")
+        for n in range(2)
+    ]
+    for reader in readers:
+        await set_notification_prefs(session, reader, daily)
+    loop._woken.clear()
+    wakes: list[str] = []
+
+    def _count(_conn, _cursor, statement, *_args) -> None:
+        if "pg_notify" in statement:
+            wakes.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", _count)
+    try:
+        for reader in readers:
+            await email_outbox.enqueue(
+                session,
+                reader,
+                category=NotificationCategory.subscriptions,
+                pieces=_pieces(),
+            )
+        await session.commit()
+    finally:
+        event.remove(Engine, "before_cursor_execute", _count)
+    for reader in readers:
+        (row,) = await _rows(session, reader.id)
+        assert row.deliver_after > datetime.now(UTC)
+    assert len(wakes) == 1
+    await bus.hear(email_outbox.CHANNEL)
+    assert loop._woken.is_set()
+
+    await bus.stop()
+    assert loop._longest() == email_outbox.EMAIL_OUTBOX_POLL_SECONDS
