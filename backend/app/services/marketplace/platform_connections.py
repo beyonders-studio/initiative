@@ -51,6 +51,7 @@ from app.models.platform.plugin_service_registration import (
     PluginServiceRegistration,
     RegistrationKind,
 )
+from app.models.platform.publisher import Publisher
 from app.models.platform.user import User
 from app.services import audit as audit_service
 from app.services.marketplace import registration_lookup
@@ -348,25 +349,28 @@ async def set_state(
 
 async def _due(now: datetime) -> list[tuple[str, str, dict, dict[str, Any]]]:
     """Each platform connection whose check is due: its registration's
-    public id, the connection id, its health and its values."""
+    public id, the connection id, its health and its values.
+
+    Whether a registration is live is asked in the same statement, by the
+    rule the registration snapshot asks it with, rather than of the snapshot:
+    the snapshot lives about as long as the wait between two passes, so each
+    pass would otherwise load it afresh, three statements more on an idle
+    deployment for an answer this statement can give.
+    """
     async with db_session.SystemSessionLocal() as session:
         rows = (
             await session.exec(
-                select(PluginServiceRegistration).where(
-                    PluginServiceRegistration.kind == RegistrationKind.DECLARATIVE
+                select(PluginServiceRegistration)
+                .join(Publisher, Publisher.id == PluginServiceRegistration.publisher_id)
+                .where(
+                    PluginServiceRegistration.kind == RegistrationKind.DECLARATIVE,
+                    # A suspended plug-in, or one whose publisher is switched
+                    # off, calls no vendor.
+                    registration_lookup.live_registration_clause(),
                 )
             )
         ).all()
-        live = await registration_lookup.load_registrations()
-        # A suspended plug-in, or one whose publisher is switched off, calls
-        # no vendor.
-        rows = [
-            row
-            for row in rows
-            if row.platform_connections
-            and (snapshot := live.get(row.public_id)) is not None
-            and snapshot.live
-        ]
+        rows = [row for row in rows if row.platform_connections]
         definitions = await listing_definitions(
             session, [row.listing_uid for row in rows]
         )
