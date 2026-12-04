@@ -178,7 +178,7 @@ async def lifespan(app: FastAPI):
     # background and a deployment that cannot reach it still delivers every
     # frame to the sockets this process holds.
     from app.db import timers
-    from app.services import sweep_timers
+    from app.services import content_sockets, sweep_timers
     from app.services.platform import (
         billing_changes,
         email_outbox,
@@ -195,6 +195,13 @@ async def lifespan(app: FastAPI):
     )
     notify_bus.register(
         room_sink.CHANNEL, room_sink.deliver, on_connect=room_sink.on_bus_connected
+    )
+    # A membership, grant or sign-in ended on any process: every process
+    # re-checks the open sockets it holds for it.
+    notify_bus.register(
+        content_sockets.CHANNEL,
+        content_sockets.sockets.hear,
+        on_connect=content_sockets.sockets.on_bus_connected,
     )
     # The same hint wakes the webhook drain in a subscribed community.
     notify_bus.register(room_sink.CHANNEL, outbox_poller.hint)

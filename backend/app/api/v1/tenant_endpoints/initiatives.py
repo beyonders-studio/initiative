@@ -421,11 +421,9 @@ async def update_initiative_defaults(
         actor_user_id=current_user.id,
     )
     await session.commit()
-    # What each open connection may see and edit has moved with the switches.
-    guild_id = guild_context.guild_id
-    await content_sockets.refresh_users(
-        guild_id, content_sockets.users_in_guild(guild_id)
-    )
+    # What each open connection may see and edit has moved with the switches,
+    # on every process holding one.
+    await content_sockets.recheck_guild(guild_context.guild_id)
     return defaults
 
 
