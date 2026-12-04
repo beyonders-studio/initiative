@@ -680,6 +680,45 @@ class Legs:
             return f"((SELECT standing_{name}())::{_STANDING_TYPES[name]})"
         return f"({self.standing}).{name}"
 
+    def bare(self, name: str) -> str:
+        """A field inside :meth:`fold`: the bare call, which the fold's one
+        sub-select runs, or the parameter's field in a gate's body."""
+        if name not in _STANDING_NAMES:
+            raise ValueError(f"public.standing has no attribute {name!r}")
+        if self.per_field:
+            return f"standing_{name}()"
+        return f"({self.standing}).{name}"
+
+    def fold(self, expr: str) -> str:
+        """Legs that read the standing and nothing of the row, as one.
+
+        Inside a policy, each sub-select is an initplan the planner builds on
+        its own, and a statement plans one for every field of every policy it
+        reaches, through every table those policies read: a value's read
+        planned 703 of them. So legs that ask nothing of the row are read as
+        one sub-select over the fields' calls, still evaluated once for the
+        statement. In a gate's body they are the parameter's fields.
+        """
+        if self.per_field:
+            return f"(SELECT {expr})"
+        return f"({expr})"
+
+    def in_this_guild(self, name: str) -> str:
+        """An array field of the standing as this community has it, and the
+        empty array in any other: ``x = ANY`` of it is what
+        ``this_guild AND x = ANY (field)`` is (``this_guild`` is never null),
+        read as one."""
+        sqltype = _STANDING_TYPES[name]
+        if not sqltype.endswith("[]"):
+            raise ValueError(f"public.standing.{name} is no array")
+        expr = (
+            f"CASE WHEN {self.bare('this_guild')} THEN {self.bare(name)}"
+            f" ELSE ARRAY[]::{sqltype} END"
+        )
+        if self.per_field:
+            return f"((SELECT {expr})::{sqltype})"
+        return f"({expr})"
+
     @property
     def system(self) -> str:
         return self.field("system_session")
@@ -753,7 +792,7 @@ class Legs:
 
     @property
     def pam_any(self) -> str:
-        return f"({self.pam_read} OR {self.pam_write})"
+        return self.fold(f"{self.bare('pam_read')} OR {self.bare('pam_write')}")
 
     def pam_at_level(self, need_write: str) -> str:
         return (
@@ -763,19 +802,36 @@ class Legs:
 
     @property
     def system_or_admin(self) -> str:
-        return f"({self.system} OR {self.admin})"
+        return self.fold(f"{self.bare('system_session')} OR {self.bare('guild_admin')}")
+
+    @property
+    def reaches_everything(self) -> str:
+        """The system engine, the community's admin, or a live content grant
+        at either level: whoever reaches every row whatever initiative it is
+        in. :attr:`system_or_admin` and :attr:`pam_any` together, read as
+        one."""
+        return self.fold(
+            " OR ".join(
+                self.bare(name)
+                for name in ("system_session", "guild_admin", "pam_read", "pam_write")
+            )
+        )
+
+    def _unnarrowed_install(self, surface: AdminSurface) -> str:
+        member_surfaces = self.bare("member_surfaces")
+        return (
+            f"({self.bare('install_id')} IS NOT NULL"
+            f" AND {self.bare('scope_initiative_id')} IS NULL"
+            f" AND {self.bare('this_guild')} AND {self.bare('guild_auth_ok')}"
+            f" AND ({member_surfaces} IS NULL"
+            f" OR '{surface.value}' = ANY ({member_surfaces})))"
+        )
 
     def unnarrowed_install(self, surface: AdminSurface) -> str:
         """An installed plug-in acting in this community on a token that is not
         narrowed to one initiative, for a part of the community ``surface``
         administers: as itself, or for a member who holds ``surface``."""
-        member_surfaces = self.field("member_surfaces")
-        return (
-            f"({self.install_id} IS NOT NULL AND {self.scope} IS NULL"
-            f" AND {self.this_guild} AND {self.auth_ok}"
-            f" AND ({member_surfaces} IS NULL"
-            f" OR '{surface.value}' = ANY ({member_surfaces})))"
-        )
+        return self.fold(self._unnarrowed_install(surface))
 
     def guild_row_writer(self, surface: AdminSurface) -> str:
         """Who makes and changes a row that belongs to the whole community
@@ -783,9 +839,10 @@ class Legs:
         holder of ``surface``, a live write grant, or an installed plug-in on
         a token not narrowed to one initiative, as itself or for a member
         holding ``surface``."""
-        return (
-            f"({self.system} OR {self.holds(surface)}"
-            f" OR {self.pam_write} OR {self.unnarrowed_install(surface)})"
+        return self.fold(
+            f"{self.bare('system_session')}"
+            f" OR '{surface.value}' = ANY ({self.bare('held_surfaces')})"
+            f" OR {self.bare('pam_write')} OR {self._unnarrowed_install(surface)}"
         )
 
 
@@ -865,18 +922,18 @@ def plugin_scope(resource: str, write: bool, legs: Legs) -> str:
         name = value
     else:
         name = PluginScopeResource(value).value
-    held = legs.field("install_write" if write else "install_read")
-    return f"({legs.install_id} IS NULL OR '{name}' = ANY ({held}))"
+    held = legs.bare("install_write" if write else "install_read")
+    return legs.fold(f"{legs.bare('install_id')} IS NULL OR '{name}' = ANY ({held})")
 
 
 def plugin_narrowed(initiative_expr: str, legs: Legs) -> str:
     """A token narrowed to one initiative reaches rows that belong to an
     initiative, and none that belong to the community as a whole.
     ``initiative_access`` already keeps it to the one it names."""
-    return (
-        f"({legs.install_id} IS NULL OR {legs.scope} IS NULL"
-        f" OR {initiative_expr} IS NOT NULL)"
+    unnarrowed = legs.fold(
+        f"{legs.bare('install_id')} IS NULL OR {legs.bare('scope_initiative_id')} IS NULL"
     )
+    return f"({unnarrowed} OR {initiative_expr} IS NOT NULL)"
 
 
 def plugin_refused(legs: Legs) -> str:
@@ -889,12 +946,16 @@ def in_body(sql: str) -> str:
 
     ``entity_access`` answers each kind with the predicate that kind's own
     policy renders, and inside the function the standing is its parameter: the
-    statement's standing becomes ``p_st``, and each field a policy reads on its
-    own becomes a field of ``p_st``. The longest field text first, so one that
-    contains another is replaced whole.
+    statement's standing becomes ``p_st``, and each field a policy reads, on
+    its own or inside a fold, becomes a field of ``p_st``. The longest field
+    text first, so one that contains another is replaced whole.
     """
     swaps = sorted(
-        ((IN_POLICY.field(name), IN_BODY.field(name)) for name in _STANDING_NAMES),
+        (
+            *((IN_POLICY.field(name), IN_BODY.field(name)) for name in _STANDING_NAMES),
+            # A field read inside a fold (:meth:`Legs.fold`).
+            *((IN_POLICY.bare(name), IN_BODY.field(name)) for name in _STANDING_NAMES),
+        ),
         key=lambda pair: -len(pair[0]),
     )
     for policy_text, body_text in swaps:

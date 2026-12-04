@@ -158,8 +158,7 @@ _PURGE_GUARD_PREDICATE = f"({IN_POLICY.system} OR {_HOLDS_TRASH})"
 # it: a trashed row is still only visible to someone who could see it alive.
 _TRASH_READ_PREDICATE = (
     "deleted_at IS NULL"
-    f" OR {IN_POLICY.system_or_admin}"
-    f" OR {IN_POLICY.pam_any}"
+    f" OR {IN_POLICY.reaches_everything}"
     f" OR (deleted_by_kind = 'member' AND deleted_by = {gucs.USER_ID.once})"
     f" OR (deleted_by_kind = 'plugin' AND deleted_by = {IN_POLICY.install_id})"
 )
@@ -386,7 +385,7 @@ _MANAGED_SECTION = """\
 #: the standing statement is still computing when it reads initiatives.
 _PRIVATE_INITIATIVE_READ = (
     f"(initiatives.join_policy <> '{InitiativeJoinPolicy.private.value}'"
-    f" OR {IN_POLICY.system} OR {IN_POLICY.admin} OR {IN_POLICY.pam_any}"
+    f" OR {IN_POLICY.reaches_everything}"
     f" OR {POLICY_SETTINGS_ADMIN} OR {IN_POLICY.install_id} IS NOT NULL"
     " OR pg_trigger_depth() > 0"
     " OR initiatives.id = ANY ((SELECT reader_initiatives())::integer[]))"
@@ -1978,7 +1977,7 @@ def _form_writer(row: str) -> str:
     system engine: what a form's writers read that its other readers do
     not."""
     return (
-        f"{IN_POLICY.system_or_admin} OR {IN_POLICY.pam_any}"
+        f"{IN_POLICY.reaches_everything}"
         f" OR EXISTS (SELECT 1 FROM forms f WHERE f.id = {row}.form_id"
         f" AND resource_access('{Tool.form.value}', f.id, {_PLUGIN_MEMBER},"
         f" f.initiative_id, true, {STANDING}))"

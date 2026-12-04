@@ -51,7 +51,9 @@ from app.testing import (
     route_session_to_guild,
 )
 
-_INSTALL_LEG = IN_POLICY.install_id
+#: The install, as a policy reads it: on its own, or inside a fold of legs
+#: that ask nothing of the row (``Legs.fold``).
+_INSTALL_LEG = IN_POLICY.bare("install_id")
 
 
 # ---------------------------------------------------------------------------

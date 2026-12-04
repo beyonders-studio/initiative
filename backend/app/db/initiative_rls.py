@@ -201,9 +201,9 @@ def _switch_leg(tool: ToolRecord, initiative: str, write: bool = False) -> str:
     tool plug-in's is first asked whether its install's state leaves it there
     at all (:func:`tool_present`), which nobody's standing overrides."""
     leg = (
-        f"({_GUILD_ADMIN} OR {_PAM_ANY} OR {initiative} IS NULL"
-        f" OR ({_P.this_guild} AND ({initiative}::text || ':{tool.kind}')"
-        f" = ANY ({_P.field('enabled_tools')})))"
+        f"({_P.reaches_everything} OR {initiative} IS NULL"
+        f" OR ({initiative}::text || ':{tool.kind}')"
+        f" = ANY ({_P.in_this_guild('enabled_tools')}))"
     )
     if not tool.installed:
         return leg
@@ -1676,11 +1676,10 @@ def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
     # The switch no longer needs an arm per tool: the pair the standing carries
     # is ``<initiative>:<tool>``, and the row names its own tool in a column.
     switch = (
-        f"({_GUILD_ADMIN} OR {_PAM_ANY} OR {t}.initiative_id IS NULL"
+        f"({_P.reaches_everything} OR {t}.initiative_id IS NULL"
         f" OR {t}.dac_tool IS NULL"
-        f" OR ({_P.this_guild}"
-        f" AND ({t}.initiative_id::text || ':' || {t}.dac_tool)"
-        f" = ANY ({_P.field('enabled_tools')})))"
+        f" OR ({t}.initiative_id::text || ':' || {t}.dac_tool)"
+        f" = ANY ({_P.in_this_guild('enabled_tools')}))"
     )
     if tools.installed:
         installed = sql_values(tool.kind for tool in tools.installed)

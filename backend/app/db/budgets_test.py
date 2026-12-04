@@ -47,12 +47,15 @@ pytestmark = pytest.mark.budget
 #: it the test tool plug-in's two tables; 5.83 MB on 2026-11-29, with 16 KB for
 #: ``revisions``, the least a table's policies take, and 8 KB more for a body's
 #: save writing its history there on the system engine. 6.39 MB on 2026-12-01,
-#: with the forms tool: 432 KB of it its three tables.
-POLICY_MEMORY_PER_COMMUNITY = 6_544 * 1024
+#: with the forms tool: 432 KB of it its three tables. 6.50 MB on 2026-12-04:
+#: 64 KB for ``initiative_pins``, and 48 KB for a content grant reading the
+#: trash. 5.68 MB the same day, once a policy's legs that ask nothing of the
+#: row read the standing in one sub-select (``Legs.fold``).
+POLICY_MEMORY_PER_COMMUNITY = 5_824 * 1024
 
 #: The same for one table. 272 KB (``metadata_values``, ``task_assignees``) on
-#: 2026-12-01.
-POLICY_MEMORY_PER_TABLE = 280 * 1024
+#: 2026-12-01; 264 KB (``metadata_values``) on 2026-12-04.
+POLICY_MEMORY_PER_TABLE = 272 * 1024
 
 _POLICY_MEMORY = (
     "SELECT ident, total_bytes FROM pg_backend_memory_contexts "
@@ -171,8 +174,11 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
 
 #: Plan nodes a metadata value's change capture plans for every value an
 #: update writes: its trigger's lookups, which ``EXECUTE`` plans again each
-#: time. 330 on 2026-11-30.
-CAPTURE_NODES_PER_VALUE = 335
+#: time. 330 on 2026-11-30; 366 on 2026-12-04, when the trash's read policy
+#: let a content grant in, two more sub-selects in each table's read. 237 the
+#: same day, once a policy's legs that ask nothing of the row read the
+#: standing in one sub-select.
+CAPTURE_NODES_PER_VALUE = 240
 
 #: The arguments of ``capture_change`` that are expressions over the row, as
 #: ``event_capture.CAPTURE_FUNCTION_SQL`` lists them.
@@ -244,14 +250,17 @@ async def test_a_values_capture_plans_little_per_value(session: AsyncSession):
 #: presence view through a function (``app.db.presence``): a count over the
 #: fifteen kinds a tag can be on read it fifteen times, and two of those
 #: counts at once took more memory to plan than prod's database had. 171
-#: (``search_entries``) on 2026-12-03.
-TABLE_READ_NODES = 200
+#: (``search_entries``) on 2026-12-03; 115 on 2026-12-04, once a policy's legs
+#: that ask nothing of the row read the standing in one sub-select: each read
+#: of a standing field is an InitPlan of its own, which Postgres never shares.
+TABLE_READ_NODES = 120
 
 #: The tables a read of still plans more, by what it planned. A value's read
 #: asks of the thing it is on with an ``EXISTS`` per kind, inline on purpose
 #: (``app.db.initiative_rls._entity_readable``), and reads its definition
-#: twice, each with that table's own policies: 741 on 2026-12-03.
-TABLE_READ_NODES_OVER = {"metadata_values": 745}
+#: twice, each with that table's own policies: 741 on 2026-12-03, 471 on
+#: 2026-12-04.
+TABLE_READ_NODES_OVER = {"metadata_values": 475}
 
 
 async def test_a_read_of_any_table_plans_little(session: AsyncSession):
