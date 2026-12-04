@@ -199,7 +199,11 @@ async def lifespan(app: FastAPI):
     # The same hint wakes the webhook drain in a subscribed community.
     notify_bus.register(room_sink.CHANNEL, outbox_poller.hint)
     notify_bus.register(timers.WAKE_CHANNEL, sweep_timers.hint)
-    notify_bus.register(notice_outbox.CHANNEL, notice_outbox.hint)
+    notify_bus.register(
+        notice_outbox.CHANNEL,
+        notice_outbox.hint,
+        on_connect=notice_outbox.on_bus_connected,
+    )
     notify_bus.register(email_outbox.CHANNEL, email_outbox.hint)
     # A committed change row: billing is pinged to read its change log.
     notify_bus.register(billing_changes.CHANNEL, billing_changes.hint)

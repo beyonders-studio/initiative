@@ -14,6 +14,9 @@ share the rules here:
   count.
 * **A schedule lists every wait.** Each is waited once; a row that fails again
   after the last is given up.
+* **A worker sleeps until the queue's next due row** (:func:`next_due`), so a
+  row waiting to be tried again, or mail waiting for its cadence, goes at its
+  time rather than at the worker's next look.
 
 How long a queue's oldest due row has waited (:func:`waited`) is read the same
 way for any queue table, these and the sweep timers, for the scrape.
@@ -126,6 +129,34 @@ async def claim[RowT: (EmailOutboxItem, NoticeOutboxItem)](
     for row in rows:
         session.expunge(row)
     return rows
+
+
+async def next_due[RowT: (EmailOutboxItem, NoticeOutboxItem)](
+    session: AsyncSession,
+    model: type[RowT],
+    *,
+    now: datetime,
+    still_open: Sequence[ColumnElement[bool]] = (),
+) -> datetime | None:
+    """When the queue next has a row to take, read once a pass has finished,
+    so its worker can sleep until then: the earliest open row's due time, or
+    ``None`` when there is none.
+
+    While any row is held by a live claim the answer is ``now``: the pass
+    holding it, here or in another process, may put it back to be tried again
+    sooner than anything in the table says, and no wake announces that. The
+    worker then looks again after its interval, as it always has.
+    """
+    table: Table = model.__table__
+    earliest, held = (
+        await session.exec(
+            select(
+                func.min(table.c.deliver_after),
+                func.bool_or(table.c.claimed_at >= now - LEASE),
+            ).where(*still_open)
+        )
+    ).one()
+    return now if held else earliest
 
 
 def waited(

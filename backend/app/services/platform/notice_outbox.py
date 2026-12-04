@@ -49,9 +49,15 @@ logger = logging.getLogger(__name__)
 #: The channel a committed enqueue wakes the worker on.
 CHANNEL = "notice_outbox"
 
-#: How long the worker waits without a wake before looking anyway, for a wake
-#: lost while its bus connection was being rebuilt.
+#: How long the worker waits without a wake before looking anyway, while its
+#: bus connection is down and no wake can reach it.
 NOTICE_OUTBOX_POLL_SECONDS = 15
+
+#: How long it waits while the bus is up. Every notice written wakes it, the
+#: bus coming back up wakes it, and each pass answers when the next row it
+#: knows of comes due, so looking is only for a wake that went astray on a
+#: connection the bus has not yet seen drop.
+NOTICE_OUTBOX_IDLE_SECONDS = 300
 
 #: The waits between attempts, in seconds. A push that fails after the last
 #: is given up; a bell line never is, and keeps trying at the last step.
@@ -433,8 +439,10 @@ async def _push(
     await _back_off(session, sorted(retry), now=now, give_up=True)
 
 
-async def process_notice_outbox() -> None:
-    """Deliver everything that is due, a batch at a time."""
+async def process_notice_outbox() -> datetime | None:
+    """Deliver everything that is due, a batch at a time, and answer when the
+    next row comes due: one waiting to be tried again, or one another pass
+    holds (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
@@ -443,6 +451,9 @@ async def process_notice_outbox() -> None:
         # all.
         while await _run_pass(session, now=datetime.now(UTC)):
             loop.beat()
+        return await outbox_ledger.next_due(
+            session, NoticeOutboxItem, now=datetime.now(UTC)
+        )
 
 
 def oldest_due() -> ScalarSelect[float]:
@@ -453,11 +464,23 @@ def oldest_due() -> ScalarSelect[float]:
     return outbox_ledger.waited(_TABLE.c.deliver_after)
 
 
-#: The worker's loop: woken as notices are committed, and run every
-#: :data:`NOTICE_OUTBOX_POLL_SECONDS` in case a wake went missing.
-loop = Loop("notice-outbox", interval=NOTICE_OUTBOX_POLL_SECONDS)
+#: The worker's loop: woken as notices are committed, run when the next row it
+#: knows of comes due, and otherwise every :data:`NOTICE_OUTBOX_IDLE_SECONDS`
+#: in case a wake went missing (every :data:`NOTICE_OUTBOX_POLL_SECONDS` while
+#: the bus is down).
+loop = Loop(
+    "notice-outbox",
+    interval=NOTICE_OUTBOX_POLL_SECONDS,
+    idle=NOTICE_OUTBOX_IDLE_SECONDS,
+)
 
 
 async def hint(_payload: str) -> None:
     """A committed transaction wrote notices. Registered on :data:`CHANNEL`."""
+    loop.wake()
+
+
+async def on_bus_connected() -> None:
+    """The bus is up, so it was down, and a notice written meanwhile woke
+    nobody: look now. Registered with :func:`hint`."""
     loop.wake()

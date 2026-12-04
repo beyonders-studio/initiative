@@ -1,6 +1,8 @@
 """The notice worker: a notice waits for the request that caused it, is
 delivered once, says no more than the community allows, and a push nobody
-answered is tried again without a second bell line."""
+answered is tried again without a second bell line. The worker sleeps until
+its next row is due, and past its interval only while a notice written
+anywhere wakes it."""
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -16,7 +18,7 @@ from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notice_outbox import NoticeOutboxItem
 from app.models.platform.notification import Notification, NotificationType
 from app.services import email as email_service
-from app.services import notifications
+from app.services import notifications, outbox_ledger
 from app.services.platform import (
     notice_outbox,
     notification_policy,
@@ -443,3 +445,67 @@ async def test_a_reaction_alerts_the_desktop_once_per_line(
 
     [line] = await _lines(session, recipient.id)
     assert [alert["ids"] for alert in _alerts(app)] == [{"notifications": [line.id]}]
+
+
+async def test_the_worker_sleeps_until_its_next_row_is_due(session: AsyncSession, fcm):
+    """A pass answers when the worker next has a row: nothing for an empty
+    queue, the end of its wait for a push waiting to be tried again, and now
+    while a pass holds a row, which that pass may put back sooner than anything
+    the table says."""
+    _pushed, answer = fcm
+    actor = await create_user(session)
+    recipient = await create_user(session)
+    guild = await create_guild(session, creator=actor)
+    await create_push_token(session, recipient)
+    await session.commit()
+
+    assert await notice_outbox.process_notice_outbox() is None
+
+    answer["now"] = (False, False)
+    await _mention(session, guild.id, recipient, actor)
+    await session.commit()
+    due = await notice_outbox.process_notice_outbox()
+    [row] = await _waiting(session)
+    assert row.attempts == 1
+    assert due == row.deliver_after
+    assert due is not None and due > datetime.now(UTC)
+
+    row.claimed_at = datetime.now(UTC)
+    session.add(row)
+    await session.commit()
+    now = datetime.now(UTC)
+    await set_rls_context(session, Unattributed())
+    assert await outbox_ledger.next_due(session, NoticeOutboxItem, now=now) == now
+
+
+async def test_a_notice_written_anywhere_wakes_the_worker(session: AsyncSession, bus):
+    """The worker sleeps past its interval only while every notice written, in
+    any process, wakes it: the bus coming up wakes it too, for what was written
+    while nobody was listening, and while the bus is down it looks every
+    interval."""
+    loop = notice_outbox.loop
+    bus.register(
+        notice_outbox.CHANNEL,
+        notice_outbox.hint,
+        on_connect=notice_outbox.on_bus_connected,
+    )
+    assert loop._longest() == notice_outbox.NOTICE_OUTBOX_POLL_SECONDS
+    loop._woken.clear()
+
+    await bus.come_up(notice_outbox.CHANNEL)
+    assert loop._woken.is_set()
+    assert loop._longest() == notice_outbox.NOTICE_OUTBOX_IDLE_SECONDS
+
+    loop._woken.clear()
+    recipient = await create_user(session)
+    await session.commit()
+    await set_rls_context(session, Unattributed())
+    await notice_outbox.enqueue(
+        session, [notice_outbox.row(recipient.id, None, NotificationType.mention, {})]
+    )
+    await session.commit()
+    await bus.hear(notice_outbox.CHANNEL)
+    assert loop._woken.is_set()
+
+    await bus.stop()
+    assert loop._longest() == notice_outbox.NOTICE_OUTBOX_POLL_SECONDS
