@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import ColumnElement, func, literal, union_all
+from sqlalchemy import ColumnElement, Select, func, literal, union_all
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -64,6 +64,8 @@ from app.services.cross_guild import (
     gather_across_guilds,
     member_guild_ids,
     page_across_guilds,
+    plan_visits,
+    visit_guilds,
 )
 from app.services.tenant import my_tools as my_tools_service
 
@@ -131,6 +133,11 @@ class MyToolList:
     page_size: ListParam
     list_doc: str
     default_desc: bool = True
+    #: The list is read whole: its first page holds everything a reader has
+    #: (the My Calendar panel asks for the calendars by the page of 200), so
+    #: that page's rows are loaded on the one visit to each community that
+    #: orders them rather than on a second (:func:`list_across_guilds`).
+    whole: bool = False
 
 
 MY_TOOL_LISTS: dict[Tool, MyToolList] = {
@@ -163,6 +170,7 @@ MY_TOOL_LISTS: dict[Tool, MyToolList] = {
         # grouping panel, which is read down rather than scanned for what moved.
         default_key=my_tools_service.name_key,
         default_desc=False,
+        whole=True,
         page_size=page_size_param(200, ge=1, le=200),
         list_doc=(
             "List the calendars visible to the user across all their guilds — "
@@ -280,11 +288,18 @@ async def list_across_guilds(
     Two passes, since per-schema ids collide and no statement spans guilds:
 
     1. **Order.** Each guild answers with the sort key and id of its first
-       ``page * page_size`` rows, ordered and limited in SQL, and its count;
-       the page is cut from their merge.
+       ``page * page_size`` rows, ordered and limited in SQL, and its count in
+       the same statement; the page is cut from their merge.
     2. **Load.** Only the rows on that page are loaded and serialized, from
        the guilds that contribute to it. By id alone, so a concurrent edit
        cannot take a row the first pass counted off the page.
+
+    Which rows make the page is known only once every guild has answered, so
+    loading them on the first visit would load, in a guild the page does not
+    reach, rows nobody is shown. A list read whole (:attr:`MyToolList.whole`)
+    is the exception on its first page: every guild's rows are on it, so they
+    are loaded and serialized where they are ordered, and no guild is visited
+    twice. The page is the same either way.
     """
     spec = MY_TOOL_LISTS[tool]
     tool_list = TOOL_LISTS[tool]
@@ -299,31 +314,76 @@ async def list_across_guilds(
     target_guilds = await member_guild_ids(
         session, current_user.id, restrict_to=guild_ids
     )
+    # The accounts are read once, for both passes.
+    visits = await plan_visits(session, {current_user.id: target_guilds})
 
-    async def _keys(
-        guild_session: AsyncSession, _guild_id: int, limit: int
-    ) -> tuple[list, int]:
-        conditions = await _conditions(
+    def _ordered(statement: Select[Any], limit: int) -> Select[Any]:
+        """``statement`` in the list's order, cut to ``limit``, with how many
+        rows the guild has in all beside each one: counted over the whole
+        filtered set, before the cut, so one statement answers both."""
+        return (
+            statement.add_columns(func.count().over())
+            .order_by(key.desc() if descending else key.asc(), model.id.desc())
+            .limit(limit)
+        )
+
+    async def _conditions_for(guild_session: AsyncSession) -> list[ColumnElement[bool]]:
+        return await _conditions(
             _live_view(guild_session, current_user, tool, search=search),
             tool,
             created_by_me=created_by_me,
             user_id=current_user.id,
         )
-        rows = await guild_session.exec(
-            select(key, model.id)
-            .where(*conditions)
-            .order_by(key.desc() if descending else key.asc(), model.id.desc())
-            .limit(limit)
+
+    if spec.whole and page == 1:
+
+        async def _rows(
+            guild_session: AsyncSession, guild_id: int, limit: int
+        ) -> tuple[list[tuple[Any, int, Any]], int]:
+            conditions = await _conditions_for(guild_session)
+            request = _live_view(guild_session, current_user, tool)
+            rows = (
+                await guild_session.exec(
+                    _ordered(select(model, key).where(*conditions), limit).options(
+                        *tool_list.loader_options(request)
+                    )
+                )
+            ).all()
+            # Serialized by the tool's own list, inside the routed session, as
+            # the second pass below does.
+            items = await tool_list.serialize(
+                tool_list, request, [row[0] for row in rows]
+            )
+            return (
+                [(row[1], row[0].id, item) for row, item in zip(rows, items)],
+                rows[0][2] if rows else 0,
+            )
+
+        whole, total_count = await page_across_guilds(
+            session,
+            visits,
+            _rows,
+            order=lambda row: (row[0], row[1]),
+            descending=descending,
+            page=page,
+            page_size=page_size,
         )
-        count = await guild_session.exec(
-            select(func.count(model.id)).where(*conditions)
-        )
-        return list(rows.all()), count.one()
+        return [row[2] for _, row in whole], total_count
+
+    async def _keys(
+        guild_session: AsyncSession, _guild_id: int, limit: int
+    ) -> tuple[list[tuple[Any, int]], int]:
+        conditions = await _conditions_for(guild_session)
+        rows = (
+            await guild_session.exec(
+                _ordered(select(key, model.id).where(*conditions), limit)
+            )
+        ).all()
+        return [(row[0], row[1]) for row in rows], rows[0][2] if rows else 0
 
     window, total_count = await page_across_guilds(
         session,
-        current_user.id,
-        target_guilds,
+        visits,
         _keys,
         order=lambda row: (row[0], row[1]),
         descending=descending,
@@ -354,9 +414,7 @@ async def list_across_guilds(
         items = await tool_list.serialize(tool_list, request, rows)
         return [(placement[(guild_id, item.id)], item) for item in items]
 
-    loaded = await gather_across_guilds(
-        session, {current_user.id: sorted(wanted)}, _load
-    )
+    loaded = await visit_guilds(session, visits.only(wanted), _load)
     loaded.sort(key=lambda pair: pair[0])
     return [item for _, item in loaded], total_count
 

@@ -8,8 +8,9 @@ them client-side. These endpoints return the union in a single round trip.
 This is a **union under the existing gates**, not a new authorization surface:
 each leg delegates to the exact query path of
 ``calendar_events.query_guild_calendar_events`` / ``list_tasks`` (guild) and
-``query_my_calendar_events`` / ``list_my_tasks`` (me), so RLS + per-resource
-DAC are identical. The client keeps the merge, so the
+``calendar_entries.read_my_calendar_entries`` (me, the event list's and
+``/me/tasks``' reads on one visit to each guild), so RLS + per-resource DAC are
+identical. The client keeps the merge, so the
 response reuses the existing ``CalendarEventSummary`` and ``TaskListRead`` shapes.
 A repeating event or task is expanded into its occurrences in the window here,
 from rows those queries returned. Projects whose dates fall in the window and
@@ -42,6 +43,7 @@ from app.schemas.tenant.calendar_entry import CalendarEntriesResponse
 from app.schemas.tenant.calendar_event import serialize_calendar_event_summary
 from app.schemas.tenant.post import PostRead
 from app.schemas.tenant.tool import serialize_tool
+from app.services.tenant import calendar_entries as my_calendar
 from app.services.tenant import calendar_events as events_service
 from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import posts as posts_service
@@ -225,36 +227,26 @@ async def list_my_calendar_entries(
     """Cross-guild events + assigned-task markers for the My Calendar page.
 
     Both legs run on the caller's own ``platform_<tier>`` session, as
-    ``/me/tasks`` does: the event leg enters each
-    member guild with the membership role held there (``gather_across_guilds``)
-    and the task leg is the ``/me/tasks`` query, fetch-all over the window.
+    ``/me/tasks`` does, and are read on one visit to each member guild, made
+    with the membership role held there (``calendar_entries``): the event leg,
+    and the task leg as ``/me/tasks`` reads it, fetch-all over the window.
     """
-    events_out = []
-    if include_events:
-        events = await events_service.query_my_calendar_events(
-            session,
-            current_user,
-            guild_ids=guild_ids,
-            start_after=window.start_after,
-            start_before=window.start_before,
-            tz=tz,
-        )
-        # Already serialized and expanded inside each guild's own routed fetch.
-        events_out = events
+    events_out, tasks = await my_calendar.read_my_calendar_entries(
+        session,
+        current_user,
+        start_after=window.start_after,
+        start_before=window.start_before,
+        tz=tz,
+        guild_ids=guild_ids,
+        conditions=conditions,
+        include_events=include_events,
+        include_tasks=include_tasks,
+    )
 
     tasks_out, task_occurrences = [], []
     if include_tasks:
         tasks_out, task_occurrences = task_queries.projected_occurrences(
-            await task_queries.query_my_tasks_list(
-                session,
-                current_user,
-                conditions=conditions,
-                tz=tz,
-                start_after=window.start_after,
-                start_before=window.start_before,
-            ),
-            window.start_after,
-            window.start_before,
+            tasks, window.start_after, window.start_before
         )
 
     return CalendarEntriesResponse(
