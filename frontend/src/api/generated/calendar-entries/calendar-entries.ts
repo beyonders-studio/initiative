@@ -209,9 +209,9 @@ export function useListCalendarEntries<
  * Cross-guild events + assigned-task markers for the My Calendar page.
  *
  * Both legs run on the caller's own ``platform_<tier>`` session, as
- * ``/me/tasks`` does: the event leg enters each
- * member guild with the membership role held there (``gather_across_guilds``)
- * and the task leg is the ``/me/tasks`` query, fetch-all over the window.
+ * ``/me/tasks`` does, and are read on one visit to each member guild, made
+ * with the membership role held there (``calendar_entries``): the event leg,
+ * and the task leg as ``/me/tasks`` reads it, fetch-all over the window.
  * @summary List My Calendar Entries
  */
 export const listMyCalendarEntries = (
