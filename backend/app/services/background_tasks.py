@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -22,6 +23,14 @@ HOURLY_PASS_SECONDS = 3600
 BUSY_SECONDS = 600
 
 
+def _hearing() -> bool:
+    """Whether this process's notify bus is up, so that a wake any process
+    sends reaches it. Asked of whichever bus is in place at the time."""
+    from app.services.platform import notify_bus
+
+    return notify_bus.bus.running
+
+
 class Loop:
     """One background worker's loop.
 
@@ -29,6 +38,24 @@ class Loop:
     called. A woken pass waits ``settle`` seconds first, so wakes arriving
     together are served by one pass. Without an ``interval`` it runs only when
     woken. A pass that fails is logged, and the loop carries on.
+
+    A pass may answer when the loop next has work, as a ``datetime``: the loop
+    then sleeps until that moment if it comes before the next pass would, so
+    work whose time is known is done at its time. An answer whose moment has
+    already come is work the pass left due, such as a retry that keeps
+    failing, and it is looked at again after the interval, as is everything
+    after a pass that failed.
+
+    ``idle`` lets a loop sleep longer than the interval when it knows of
+    nothing sooner. It is for a loop that every new piece of work wakes over
+    the notify bus, whichever process wrote it, and whose pass answers every
+    due time it would otherwise find by looking: such a loop looks only to
+    catch a wake that went astray. Those wakes reach it only while the bus is
+    up, so the bus is asked before each sleep and at least every interval
+    during one, and while it is down the loop sleeps no longer than the
+    interval, as if it had no wakes at all. A loop with ``idle`` registers a
+    wake for the bus coming up as well, since what went past while it was down
+    was heard by nobody.
 
     A timed loop is watched (``initiative_runner_*`` in
     :mod:`app.core.metrics`, under :attr:`runner`): each pass it starts, and
@@ -45,11 +72,15 @@ class Loop:
         interval: float | None = None,
         settle: float = 0.0,
         busy: float = BUSY_SECONDS,
+        idle: float | None = None,
     ) -> None:
+        if idle is not None and (interval is None or idle < interval):
+            raise ValueError("idle is a longer sleep than the interval")
         self.name = name
         self.interval = interval
         self.settle = settle
         self.busy = busy
+        self.idle = idle
         self._woken = asyncio.Event()
 
     @property
@@ -64,7 +95,15 @@ class Loop:
         that runs only when woken, which may rightly sleep for ever."""
         if self.interval is None:
             return None
-        return self.interval + self.settle + self.busy
+        return (self.idle or self.interval) + self.settle + self.busy
+
+    def _longest(self) -> float:
+        """The longest the loop may sleep now, from the end of its last pass:
+        ``idle`` while the bus can wake it, the interval otherwise."""
+        assert self.interval is not None
+        if self.idle is not None and _hearing():
+            return self.idle
+        return self.interval
 
     def wake(self) -> None:
         """Ask for a pass. Returns at once."""
@@ -77,32 +116,57 @@ class Loop:
         metrics.runner_passed(self.runner)
 
     async def run(self, work: Callable[[], Awaitable[object]]) -> None:
-        logger.info("%s worker started (interval=%ss)", self.name, self.interval)
+        logger.info(
+            "%s worker started (interval=%ss, idle=%ss)",
+            self.name,
+            self.interval,
+            self.idle,
+        )
         if self.stale_after is not None:
             metrics.watch_runner(self.runner, stale_after=self.stale_after)
         try:
             # A timed loop starts with a pass; one that is only woken waits.
             if self.interval is None:
-                await self._wait()
+                await self._wait(None)
             while True:
                 self._woken.clear()
                 self.beat()
                 with audit_context.job(self.name):
                     try:
-                        await work()
+                        answer = await work()
                     except Exception:  # pragma: no cover
                         logger.exception("%s worker encountered an error", self.name)
-                await self._wait()
+                        # What the pass was doing is still to do.
+                        answer = datetime.now(UTC)
+                await self._wait(answer if isinstance(answer, datetime) else None)
         except asyncio.CancelledError:  # pragma: no cover
             logger.info("%s worker cancelled", self.name)
             raise
 
-    async def _wait(self) -> None:
-        try:
-            await asyncio.wait_for(self._woken.wait(), timeout=self.interval)
-        except TimeoutError:
+    async def _wait(self, due: datetime | None) -> None:
+        """Sleep until woken, until ``due``, or for as long as the loop may."""
+        if self.interval is None:
+            await self._woken.wait()
+            await asyncio.sleep(self.settle)
             return
-        await asyncio.sleep(self.settle)
+        clock = asyncio.get_running_loop().time
+        began = clock()
+        until = math.inf
+        if due is not None:
+            ahead = (due - datetime.now(UTC)).total_seconds()
+            until = began + (ahead if ahead > 0 else self.interval)
+        while True:
+            left = min(until, began + self._longest()) - clock()
+            if left <= 0:
+                return
+            try:
+                await asyncio.wait_for(
+                    self._woken.wait(), timeout=min(left, self.interval)
+                )
+            except TimeoutError:
+                continue
+            await asyncio.sleep(self.settle)
+            return
 
 
 async def hourly_pass() -> None:
