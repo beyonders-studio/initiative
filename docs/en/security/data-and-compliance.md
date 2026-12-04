@@ -127,7 +127,7 @@ The breach check and the registry are on by default, and whoever runs the server
 
 ### Getting your data out
 
-- **Export any tool**, such as a project, file, wiki or calendar, to a portable file you can keep or import elsewhere, from its settings' **Advanced** tab. Exporting belongs to whoever can delete the thing: its owner, a community admin, or somebody with full access in its initiative. An initiative with **Block exports, and copies and moves to other initiatives** turned on exports none of its items.
+- **Export any tool**, such as a project, file, wiki or calendar, to a portable file you can keep or import elsewhere, from **Send** on its page or its settings' **Advanced** tab. Exporting belongs to whoever can delete the thing: its owner, a community admin, or somebody with full access in its initiative. An initiative with **Block exports, and copies and moves to other initiatives** turned on exports none of its items.
 - **Export a whole initiative** from its settings, and a whole community with **Export this community**, which only its superadmin can use. Each export holds what the person exporting can see. A community can export everything once every 48 hours, unless the server changes that.
 - **Export spreadsheets** as CSV, Excel (XLSX) or JSON, projects and counter groups as CSV or XLSX, and contacts as CSV.
 - **Export calendar events** as standard `.ics` files.

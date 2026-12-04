@@ -258,7 +258,7 @@ If you host Initiative yourself, it's wherever your server runs, and uploads go 
 
 ### Can I get my data out?
 
-Yes. Each project, file and other tool exports from its own **Settings** › **Advanced** › **Export**, for whoever can delete it. Projects come out as an importable file, PDF, CSV or Excel, spreadsheets as CSV, Excel or JSON, calendars as iCalendar (`.ics`), and text documents as PDF, Markdown or Word.
+Yes. Each project, file and other tool exports from **Send** › **Export** on its own page, or from its **Settings** › **Advanced** › **Export**, for whoever can delete it. Projects come out as an importable file, PDF, CSV or Excel, spreadsheets as CSV, Excel or JSON, calendars as iCalendar (`.ics`), and text documents as PDF, Markdown or Word.
 
 A community's superadmin can also export the whole community at once, from **Community Settings** › **Data**. See [Data & compliance](security/data-and-compliance.md).
 

@@ -8,11 +8,8 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import type { FileType } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
-import type { WhiteboardScene } from "@/components/tools/files/WhiteboardFileEditor";
-import { ToolExportCard } from "@/pages/community/tools/settings/ToolExportCard";
-import { ToolSettingsProvider } from "@/pages/community/tools/settings/ToolSettingsContext";
 
-import { useFileExportOptions } from "./useFileExportOptions";
+import { ItemExportButton } from "./ItemExportButton";
 
 vi.mock("@/lib/csv", () => ({ downloadBlob: vi.fn() }));
 vi.mock("@/lib/mascotToast", () => ({
@@ -31,46 +28,27 @@ import { exportToBlob } from "@excalidraw/excalidraw";
 import { ownerCan } from "@/__tests__/factories";
 import { downloadBlob } from "@/lib/csv";
 
-const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
-
-/** A file's export card, as its settings page mounts it. */
+/** A file's export, as its settings and its Send dialog offer it. */
 function FileExportCard({
   fileId,
   fileType,
   title,
-  whiteboardScene,
+  content,
 }: {
   fileId: number;
   fileType: FileType;
   title: string;
-  whiteboardScene?: WhiteboardScene;
+  content?: unknown;
 }) {
-  const exportOptions = useFileExportOptions(fileType, title, whiteboardScene);
   return (
-    <ToolSettingsProvider
-      value={{
-        tool: Tool.file,
-        entity: {
-          id: fileId,
-          name: title,
-          initiative_id: 1,
-          can: ownerCan(),
-          tags: [],
-          grants: [],
-          comments_enabled: true,
-          archived_at: null,
-        },
-        setGrants: noopMutation(),
-        remove: noopMutation(),
-        exportOptions,
-      }}
-    >
-      <ToolExportCard />
-    </ToolSettingsProvider>
+    <ItemExportButton
+      tool={Tool.file}
+      item={{ id: fileId, name: title, can: ownerCan(), file_type: fileType, content }}
+    />
   );
 }
 
-describe("a file's export card", () => {
+describe("a file's export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -140,7 +118,7 @@ describe("a file's export card", () => {
         fileId={4}
         fileType="excalidraw"
         title="Board"
-        whiteboardScene={{ elements: [], appState: {}, files: {} }}
+        content={{ elements: [], appState: {}, files: {} }}
       />
     );
 

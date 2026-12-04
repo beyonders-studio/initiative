@@ -16,8 +16,7 @@ import type {
   TagSummary,
   ToolCan,
 } from "@/api/generated/initiativeAPI.schemas";
-import type { ExportExtraAction, ExportFormatOption } from "@/components/exports/ExportButton";
-import type { ExportContentSeed } from "@/components/exports/ExportWizard";
+import type { ExportFormatOption } from "@/components/exports/ExportButton";
 import type { GrantsChange } from "@/hooks/toolHooks";
 import type { InstalledTool, ToolFieldDecl, ToolTable } from "@/lib/toolPlugins";
 
@@ -47,20 +46,6 @@ export interface ToolSettingsEntity {
    * from the owner grant.
    */
   owner_plugin?: OwnerPluginSummary | null;
-}
-
-/**
- * What a tool's export card offers when the tool's registry formats are not
- * the whole answer — a file's formats follow its type, a whiteboard adds
- * pictures only the browser can draw, and a project starts from the
- * exporting person's view of its tasks.
- */
-export interface ToolExportOptions {
-  formats?: ExportFormatOption[];
-  extraActions?: ExportExtraAction[];
-  /** The exporting person's own view of its content, which the export
-   *  starts from: a project's task filters and order. */
-  content?: ExportContentSeed;
 }
 
 /** Per-call callbacks so the sections — not each wrapper — own toasts and routing. */
@@ -100,8 +85,8 @@ export interface ToolSettingsContextValue {
   /** Extra fields inside the Details card itself, below the description. Each
    *  saves on its own; the card's Save button is for the name and description. */
   detailsInline?: ReactNode;
-  /** Overrides for the Advanced section's export card. */
-  exportOptions?: ToolExportOptions;
+  /** A tool plug-in's row's export formats, which come with its settings. */
+  exportFormats?: ExportFormatOption[];
 }
 
 const ToolSettingsContext = createContext<ToolSettingsContextValue | null>(null);

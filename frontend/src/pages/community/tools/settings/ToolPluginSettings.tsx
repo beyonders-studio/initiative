@@ -79,7 +79,7 @@ export const ToolPluginSettings = () => {
       update={update}
       setGrants={useSetPluginToolRowGrants(kind, rowId ?? 0)}
       remove={useDeletePluginToolRow(kind)}
-      exportOptions={formats ? { formats: genericFormatOptions(formats) } : undefined}
+      exportFormats={formats ? genericFormatOptions(formats) : undefined}
     />
   );
 };

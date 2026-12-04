@@ -1,8 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readerCan } from "@/__tests__/factories/can";
+import { buildFileSummary } from "@/__tests__/factories/file.factory";
 import { buildUser, buildUserPublic } from "@/__tests__/factories/user.factory";
+import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 
@@ -89,6 +94,29 @@ describe("SendToDialog", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ level: null, note: null }));
+  });
+
+  it("offers an export beside the link to whoever may export it", async () => {
+    server.use(
+      communityHttp.get("/files/:id", () =>
+        HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
+      )
+    );
+    await renderDialog({ kind: "file", entityId: 12 });
+
+    expect(await screen.findByRole("button", { name: "Export" })).toBeInTheDocument();
+  });
+
+  it("offers no export to a reader who may not", async () => {
+    server.use(
+      communityHttp.get("/files/:id", () =>
+        HttpResponse.json(buildFileSummary({ id: 12, can: readerCan() }))
+      )
+    );
+    await renderDialog({ kind: "file", entityId: 12 });
+
+    await screen.findByRole("button", { name: "Copy link" });
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
   // A tool plug-in's row's link is a built-in item's.

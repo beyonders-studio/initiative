@@ -6,6 +6,9 @@
  * is let in by a sender who may share it, at the rung chosen here; otherwise
  * the line tells them it is there, and opening it offers to ask for access.
  * The server decides who is which and refuses anybody it may not tell.
+ *
+ * Beside sending it are the other ways of handing it over: copying its link,
+ * and exporting it for whoever may.
  */
 
 import { useLocation } from "@tanstack/react-router";
@@ -13,8 +16,10 @@ import { Eye, Link2, MessageCircleQuestion, Pencil, Send, X } from "lucide-react
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ContentKind, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
+import type { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ItemExportButton } from "@/components/exports/ItemExportButton";
 import { MemberAvatar, type MemberLike } from "@/components/members/MemberSearchSelect";
+import { useToolDetail } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useCopyLink } from "@/hooks/useCopyLink";
@@ -23,7 +28,7 @@ import { type MemberSearchScope, useMemberSearch } from "@/hooks/useUsers";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
 import { toast } from "@/lib/mascotToast";
-import { entityRefRoute } from "@/lib/tools";
+import { entityRefRoute, isBuiltInTool } from "@/lib/tools";
 import { getUserDisplayName, getUserHandle } from "@/lib/userDisplay";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
@@ -233,10 +238,13 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
             />
           </Field>
           <div className="flex flex-wrap justify-between gap-2">
-            <Button type="button" variant="outline" onClick={() => void copyLink(link)}>
-              <Link2 />
-              {t("send.copyLink")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => void copyLink(link)}>
+                <Link2 />
+                {t("send.copyLink")}
+              </Button>
+              {isBuiltInTool(kind) ? <ExportItem tool={kind} entityId={entityId} /> : null}
+            </div>
             <Button type="submit" pending={sendTo.isPending} disabled={chosen.length === 0}>
               <Send />
               {t("send.submit")}
@@ -246,4 +254,11 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
       </DialogContent>
     </Dialog>
   );
+};
+
+/** Exporting it, for whoever may, from the read its page has already made. A
+ *  file's read carries the type and content its formats follow. */
+const ExportItem = ({ tool, entityId }: { tool: Tool; entityId: number }) => {
+  const item = useToolDetail(tool, entityId).data;
+  return item ? <ItemExportButton tool={tool} item={item} /> : null;
 };
