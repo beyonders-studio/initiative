@@ -47,6 +47,7 @@ from app.db.session import routed_guild_id, set_rls_context
 from app.models.platform.guild import LIVE_STATUS_VALUES, Guild
 from app.models.platform.user import User
 from app.models.tenant.engagement_level import LEVEL_MAX, EngagementLevel
+from app.models.tenant.event_outbox import EventOutbox
 from app.models.tenant.personal_item import ViewSource
 from app.services.guild_sweeps import Visit
 from app.services.platform import rules
@@ -226,6 +227,67 @@ async def prepare() -> Visit:
         )
 
     return visit
+
+
+#: The newest changes in an initiative :func:`most_active` counts: enough to
+#: tell its busiest people apart, and a bound on what one read costs.
+ACTIVE_CANDIDATES = 2000
+
+
+async def most_active(session: AsyncSession, initiative_id: int) -> list[int]:
+    """The people who changed the most in an initiative lately, most first.
+
+    Counted from the change log on the reader's own session, which keeps a
+    week, so only the changes its policies let the reader see count, and only
+    people's own (never a plug-in's). Nobody is ranked where the deployment or
+    the community turned ranking off, nor anybody who asked not to be counted,
+    which only the platform reads, as the hourly pass does.
+    """
+    guild_id = routed_guild_id(session)
+    if guild_id is None or not (
+        (await rules.platform_values(session))["engagement_ranking_enabled"]
+        and await rules.community_value(session, guild_id, "allow_engagement_ranking")
+    ):
+        return []
+    recent = (
+        select(EventOutbox.actor_user_id)
+        .where(
+            EventOutbox.initiative_id == initiative_id,
+            EventOutbox.actor_user_id.is_not(None),  # type: ignore[union-attr]
+            EventOutbox.actor_install_id.is_(None),  # type: ignore[union-attr]
+        )
+        .order_by(EventOutbox.occurred_at.desc())  # type: ignore[attr-defined]
+        .limit(ACTIVE_CANDIDATES)
+        .subquery()
+    )
+    counted = list(
+        (
+            await session.exec(
+                select(recent.c.actor_user_id)
+                .group_by(recent.c.actor_user_id)
+                .order_by(func.count().desc(), recent.c.actor_user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not counted:
+        return []
+    async with cohorts.system_session(None) as system:
+        await set_rls_context(system, Unattributed())
+        uncounted = set(
+            (
+                await system.exec(
+                    select(User.id).where(
+                        User.id.in_(counted),  # type: ignore[union-attr]
+                        User.count_toward_engagement_ranking.is_(False),  # type: ignore[attr-defined]
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return [user_id for user_id in counted if user_id not in uncounted]
 
 
 async def purge_for_entities(
