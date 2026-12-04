@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A demo link opens whatever plan the demo's communities are on.** The visitor and the pitch's personas are seated past the plan's member and guest limits, so a pool of one-member communities no longer turns every visitor away.
+
 ## [0.82.0] - 2026-12-03
 
 ### Added

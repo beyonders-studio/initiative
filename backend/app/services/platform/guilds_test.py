@@ -9,8 +9,9 @@ Tests the business logic in app.services.guilds including:
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import text
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -157,6 +158,36 @@ async def test_concurrent_joins_cannot_exceed_user_cap(session: AsyncSession, en
     # Exactly one winner, and the guild sits at — never above — its cap.
     assert sum(results) == 1
     assert await guild_service.count_members(session, guild_id=guild.id) == 1
+
+
+async def test_skip_caps_seats_past_the_member_and_guest_caps(session: AsyncSession):
+    """A community with no room refuses a member and a guest, and seats both
+    when the caller skips the caps, as the demo does for its own people."""
+    guild_id = (await create_guild(session, max_users=0, max_guests=0)).id
+    until = datetime.now(UTC) + timedelta(days=1)
+    joining = [
+        ((await create_user(session)).id, None),
+        ((await create_user(session)).id, until),
+    ]
+
+    for user_id, guest_until in joining:
+        with pytest.raises(guild_service.GuildCapacityError):
+            await guild_service.ensure_membership(
+                session, guild_id=guild_id, user_id=user_id, guest_until=guest_until
+            )
+    seated = [
+        await guild_service.ensure_membership(
+            session,
+            guild_id=guild_id,
+            user_id=user_id,
+            guest_until=guest_until,
+            skip_caps=True,
+        )
+        for user_id, guest_until in joining
+    ]
+
+    assert [membership.guest_until for membership in seated] == [None, until]
+    assert await guild_service.count_members(session, guild_id=guild_id) == 1
 
 
 async def test_ensure_membership_force_role_updates(session: AsyncSession):

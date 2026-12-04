@@ -403,6 +403,7 @@ async def ensure_membership(
     invite_id: int | None = None,
     guest_until: datetime | None = None,
     auto_join: bool = True,
+    skip_caps: bool = False,
 ) -> GuildMembership:
     """Put ``user_id`` in ``guild_id``, or return the membership they hold.
 
@@ -415,6 +416,8 @@ async def ensure_membership(
     initiative on its own. ``auto_join=False``
     leaves the guild's auto-join initiatives to the caller, for one that places
     the person in initiatives itself and enrols them afterwards.
+    ``skip_caps`` seats them past the member and guest caps: the demo seats
+    its own people so, whatever plan the community is on.
 
     A refusal is one of :data:`ADMISSION_REFUSALS`, raised before anything is
     written.
@@ -445,7 +448,9 @@ async def ensure_membership(
     # New member: enforce the per-guild cap. Only reached on a genuine insert
     # (re-joins / role updates return above), so an existing member is never
     # blocked.
-    if guest_until is None:
+    if skip_caps:
+        pass
+    elif guest_until is None:
         await assert_member_capacity(session, guild_id=guild_id)
     else:
         await _assert_guest_capacity(session, guild_id=guild_id)

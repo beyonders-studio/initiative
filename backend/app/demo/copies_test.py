@@ -13,6 +13,7 @@ from app.core import webhook_events
 from app.core.config import settings
 from app.core.messages import DemoMessages, GuildMessages
 from app.core.plugin_scopes import LEVEL_SCOPES, InstallLevel
+from app.core.rules import SetBy
 from app.db import cohorts
 from app.demo import accounts, copies, pitches
 from app.models.platform.auth_session import AuthSession
@@ -42,6 +43,7 @@ from app.services.guild_sweeps import Scope, each_guild
 from app.services.import_engine import engine as import_engine
 from app.services.import_engine import worker as import_worker
 from app.services.platform import app_settings as app_settings_service
+from app.services.platform import guilds as guilds_service
 from app.services.platform import rules
 from app.services.platform import users as users_service
 from app.services.platform.app_settings import get_app_settings
@@ -151,6 +153,22 @@ async def _roster(session, guild_id: int) -> dict[int, CommunityRole]:
     }
 
 
+def _on_a_plan(monkeypatch, members: int) -> None:
+    """Every community the demo makes from now on starts on a plan of
+    ``members`` members and no guests, as billing may start it."""
+    made = guilds_service.provision_new_guild
+
+    async def on_the_plan(session, **terms):
+        guild = await made(session, **terms)
+        for key, cap in (("max_users", members), ("max_guests", 0)):
+            await rules.put(
+                session, key, cap, guild_id=guild.id, set_by=SetBy.deployment
+            )
+        return guild
+
+    monkeypatch.setattr(guilds_service, "provision_new_guild", on_the_plan)
+
+
 async def test_two_openings_make_two_copies_apart(pitch, client, session):
     """With the pool empty a link answers busy; with two copies pooled, two
     openings take one each."""
@@ -196,11 +214,16 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
     assert joined.json()["detail"] == GuildMessages.INVITE_NOT_FOUND
 
 
-async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
+async def test_a_link_seats_the_visitor_in_its_role(
+    pitch, client, session, monkeypatch
+):
     """Whatever its role, the visitor's copy holds the pitch's work and its
-    plug-in, installed by whoever holds the copy's seat."""
-    link, _bea, _source = pitch
+    plug-in, installed by whoever holds the copy's seat. On a plan of one
+    member and no guests, which the demo host fills, the visitor and the
+    pitch's personas are seated past it."""
+    link, bea, _source = pitch
     host_id = (await accounts.demo_host(session)).id
+    _on_a_plan(monkeypatch, members=1)
     for role in (CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin):
         token = await link(role)
         copy_id = await copies.build_copy()
@@ -209,6 +232,8 @@ async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
 
         roster = await _roster(session, copy_id)
         assert roster[me["id"]] is role
+        assert roster[bea] is CommunityRole.member, role
+        assert await rules.community_value(session, copy_id, "max_users") == 1
         if role is CommunityRole.superadmin:
             assert host_id not in roster
         else:
@@ -416,12 +441,15 @@ async def test_links_open_nothing_outside_demo_mode(client):
 async def test_a_pitch_seats_each_named_account_where_it_says(
     pitch, session, monkeypatch
 ):
-    _link, _bea, source = pitch
+    """On a plan with room for the demo host and the accounts it names, the
+    bundle's personas are seated past it."""
+    _link, bea, source = pitch
     named = {
         seat: await create_user(session, username=f"pt-{seat.value}", discriminator=1)
         for seat in PitchSeat
     }
     await session.commit()
+    _on_a_plan(monkeypatch, members=1 + len(PitchSeat))
     newest = await pitches.newest_export(source)
     assert newest is not None
     async with import_engine.open_payload(source, newest[0]) as bundle:
@@ -442,6 +470,11 @@ async def test_a_pitch_seats_each_named_account_where_it_says(
     assert roster[named[PitchSeat.admin].id] is CommunityRole.admin
     assert roster[named[PitchSeat.superadmin].id] is CommunityRole.superadmin
     assert roster[(await accounts.demo_host(session)).id] is CommunityRole.superadmin
+    assert roster[bea] is CommunityRole.member
+    assert (
+        await rules.community_value(session, pitch_id, "max_users")
+        == len(PitchSeat) + 1
+    )
     await route_session_to_guild(session, pitch_id)
     assert PITCH_PLUGIN in (await session.exec(select(GuildPlugin.listing_uid))).all()
     held = (

@@ -101,8 +101,8 @@ async def seat_cast(
     actor_id: int,
 ) -> dict[str, int]:
     """Seat as members of the community the personas among ``people``, the
-    people a bundle names, under the names it gives them. Returns their ids by
-    handle, as an import maps people.
+    people a bundle names, under the names it gives them, past its plan's
+    caps. Returns their ids by handle, as an import maps people.
 
     A persona is an account nobody signs in to that is not the demo host and
     not a visitor, who is a guest of their copy."""
@@ -125,7 +125,11 @@ async def seat_cast(
     for user in personas.all():
         person = named[(user.username.lower(), user.discriminator)]
         await guilds_service.ensure_membership(
-            session, guild_id=guild_id, user_id=user.id, actor_user_id=actor_id
+            session,
+            guild_id=guild_id,
+            user_id=user.id,
+            actor_user_id=actor_id,
+            skip_caps=True,
         )
         if person.name:
             await guilds_service.set_member_display_name(
@@ -149,8 +153,8 @@ async def make_pitch(
 
     The accounts ``editors`` names by handle are made its admins, those
     ``seats`` names sit where it says (:class:`PitchSeat`), the personas the
-    bundle names are seated in it, and its dates move from the bundle's
-    export to now. Raises ``ValueError`` for a handle that names no account. With ``directory`` it is listed in the community
+    bundle names are seated in it past its plan's caps, and its dates move
+    from the bundle's export to now. Raises ``ValueError`` for a handle that names no account. With ``directory`` it is listed in the community
     directory with that card, and its initiatives take the card's join
     policy. The import runs here; the export is queued once it is done."""
     icon = validate_image(IMAGE_SPECS[GuildImageVariant.icon], logo) if logo else None

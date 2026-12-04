@@ -93,10 +93,11 @@ async def redeem(
 ) -> Redemption:
     """Open the link ``token`` names: claim a pooled community as the visitor's
     copy, seat their account in it as a guest on the link's terms (its rung,
-    for its days), keep ``email`` as a lead on the link when one is given, and
-    queue the import of the pitch's newest export, its dates moved from the
-    pitch's creation to now. The sales plug-in hears of the link's first
-    opening and of a new lead. ``session`` is a platform system session."""
+    for its days) and the pitch's personas as members, past the copy's plan's
+    caps, keep ``email`` as a lead on the link when one is given, and queue
+    the import of the pitch's newest export, its dates moved from the pitch's
+    creation to now. The sales plug-in hears of the link's first opening and
+    of a new lead. ``session`` is a platform system session."""
     await set_rls_context(session, Unattributed())
     source_id = (await _live(session, await _link(session, token))).guild_id
     if not await _count(session, DemoSandbox.state == DemoSandboxState.pooled):
@@ -146,6 +147,7 @@ async def redeem(
             via="demo",
             invite_id=link.id,
             guest_until=expires_at,
+            skip_caps=True,
         )
         seated = await pitches.seat_cast(
             session, guild_id=guild_id, people=plan.people, actor_id=host.id
