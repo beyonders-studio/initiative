@@ -2,8 +2,12 @@
 
 import logging
 import smtplib
+import socket
+import threading
+import time
 from dataclasses import replace
 from datetime import UTC
+from email.message import EmailMessage
 from types import SimpleNamespace
 
 import pytest
@@ -273,3 +277,43 @@ async def test_a_refused_send_logs_its_type_and_code_and_raises_without_it(
     assert "someone@example.com" not in caplog.text
     assert raised.value.__cause__ is None
     assert raised.value.__suppress_context__
+
+
+@pytest.mark.parametrize("secure", [False, True], ids=["starttls", "tls"])
+def test_a_relay_that_stops_answering_fails_the_send_in_time(monkeypatch, secure):
+    """A server that takes the connection and never speaks. Without a timeout
+    the send waits on it for good, holding the email outbox pass; with one it
+    raises, and the outbox backs the mail off."""
+    monkeypatch.setattr(email_service, "SMTP_TIMEOUT_SECONDS", 0.5)
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0))
+    # The kernel completes the connection from the backlog; nothing answers.
+    silent.listen(1)
+    config = email_service.SMTPConfig(
+        host="127.0.0.1",
+        port=silent.getsockname()[1],
+        secure=secure,
+        reject_unauthorized=True,
+        username=None,
+        password=None,
+        from_address="no-reply@example.com",
+    )
+    raised: list[BaseException] = []
+
+    def send() -> None:
+        try:
+            email_service._deliver(config, EmailMessage())
+        except BaseException as exc:
+            raised.append(exc)
+
+    worker = threading.Thread(target=send, daemon=True)
+    started = time.monotonic()
+    try:
+        worker.start()
+        worker.join(timeout=10)
+    finally:
+        # Also frees a send still waiting, so a failure here never hangs.
+        silent.close()
+    assert not worker.is_alive(), "the send was still waiting on a silent relay"
+    assert time.monotonic() - started < 10
+    assert raised and isinstance(raised[0], OSError)
