@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Views across your communities go into each one with a statement fewer.** My tasks, the calendar, your calendars and the other lists across communities sent the same routing to the database twice each time they went into one of your communities, and now send it once: one statement fewer for every community a view goes into.
 - **Reads spend less time getting planned, custom fields most of all.** The access rules that ask only who you are, such as whether you're an admin or on staff access, are now worked out together in one step instead of one step each. The database works out how to run a read of a list's custom fields in about 40% less time, and most other reads in about a third less. Each community a database connection has served also takes 13% less of that connection's memory.
 
 ### Fixed
