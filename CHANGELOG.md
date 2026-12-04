@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A server nobody is using asks its database far less.** The workers that send notices and email, and the one that tells open tabs what changed, looked for work every 15 seconds. Every change already wakes them, so now they look every five minutes, and a retry or a digest goes out at its time rather than at the next look. While a server can't hear those wakes, it looks every 15 seconds as before. With one tab open and nothing happening, a server makes about 1,500 fewer database statements an hour, and about 450 fewer for each further community someone has open. Nothing to change on your server.
 - **Reads spend less time getting planned, custom fields most of all.** The access rules that ask only who you are, such as whether you're an admin or on staff access, are now worked out together in one step instead of one step each. The database works out how to run a read of a list's custom fields in about 40% less time, and most other reads in about a third less. Each community a database connection has served also takes 13% less of that connection's memory.
 
 ### Fixed
