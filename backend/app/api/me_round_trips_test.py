@@ -7,6 +7,8 @@ first read. These hold the counts that matter, each where it was measured:
 
 - a property value is read with its definition, and no install is read for
   rows no plug-in has a value on;
+- the calendar enters each community once, for its events and its tasks
+  together, and reads the communities and the accounts once;
 - the task list enters each community at most twice — once to order, once to
   load the page — and reads the accounts once for both;
 
@@ -16,6 +18,7 @@ first-use reads are too. A total is held as a ceiling: a change that lowers it
 lowers the ceiling with it.
 """
 
+import json
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -27,6 +30,7 @@ from sqlalchemy.engine import Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
+from app.db import query as query_module
 from app.models.platform.guild import CommunityRole
 from app.testing import (
     create_calendar,
@@ -44,6 +48,10 @@ from app.testing import (
 )
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
+WINDOW = {
+    "start_after": (NOW - timedelta(days=5)).isoformat(),
+    "start_before": (NOW + timedelta(days=35)).isoformat(),
+}
 COMMUNITIES = 3
 
 #: The request path's logins.
@@ -80,6 +88,10 @@ def _visits(sent: list[str]) -> int:
     """How many times a community was entered: each entry opens its own
     read-only transaction."""
     return sum(stmt == "SET TRANSACTION READ ONLY" for stmt in sent)
+
+
+def _standings(sent: list[str]) -> int:
+    return sum(stmt.lstrip().startswith("WITH my_row") for stmt in sent)
 
 
 def _account_reads(sent: list[str]) -> int:
@@ -148,6 +160,68 @@ async def test_a_value_is_read_with_its_definition(
     assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
         COMMUNITIES + 1
     )
+
+
+async def test_the_calendar_enters_each_community_once(
+    client: AsyncClient, session: AsyncSession
+):
+    """Events and tasks are read on one visit to each community, the
+    communities named and the accounts read once for both."""
+    user = await _member_of_three(session)
+    sent = await _sent(
+        client,
+        "/api/v1/me/calendar-entries",
+        get_auth_headers(user),
+        params=WINDOW,
+    )
+    assert _visits(sent) == COMMUNITIES
+    assert _standings(sent) == COMMUNITIES
+    # The communities and their names in one read; the request's own account
+    # and the visits' accounts in one each.
+    assert sum("FROM guild_memberships JOIN guilds" in s for s in sent) == 1
+    assert not any(s.startswith("SELECT guilds.id, guilds.name") for s in sent)
+    assert _account_reads(sent) == 2
+    # Nothing a plug-in shows is on these rows, so no install is read.
+    assert not any("FROM guild_plugins" in s.split(" WHERE ")[0] for s in sent)
+    # A value's definition comes with the value rather than in a read of its
+    # own: what is left naming the table is the plug-in values' own read.
+    assert (
+        sum(s.startswith("SELECT metadata_definitions") for s in sent)
+        == 2 * COMMUNITIES
+    )
+    # 145 for four communities before (2026-12-04).
+    assert len(sent) <= 6 + 20 * COMMUNITIES, "\n".join(sent)
+
+
+async def test_the_calendar_reads_the_tasks_the_task_list_reads(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """The calendar's one-visit task read answers with what ``/me/tasks``,
+    fetching all, answers for the same window: the same rows in the same
+    order, cut at the same place when the window holds more than a fetch."""
+    user = await _member_of_three(session)
+    headers = get_auth_headers(user)
+    window = [
+        {"field": "due_date", "op": "gte", "value": WINDOW["start_after"]},
+        {"field": "due_date", "op": "lte", "value": WINDOW["start_before"]},
+    ]
+    for fetch_all in (query_module.FETCH_ALL_WINDOW, 5, 3):
+        monkeypatch.setattr(query_module, "FETCH_ALL_WINDOW", fetch_all)
+        calendar = await client.get(
+            "/api/v1/me/calendar-entries",
+            headers=headers,
+            params={**WINDOW, "include_events": "false"},
+        )
+        listed = await client.get(
+            "/api/v1/me/tasks",
+            headers=headers,
+            params={"page_size": 0, "conditions": json.dumps(window)},
+        )
+        assert calendar.status_code == 200, calendar.text
+        assert listed.status_code == 200, listed.text
+        on_calendar = calendar.json()["tasks"]
+        assert len(on_calendar) == min(fetch_all, 4 * COMMUNITIES)
+        assert on_calendar == listed.json()["items"]
 
 
 @pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])

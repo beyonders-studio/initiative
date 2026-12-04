@@ -9,7 +9,7 @@ matches the list on screen.
 """
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -17,8 +17,8 @@ from operator import attrgetter
 from typing import Any, Final
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, exists, func, or_
-from sqlalchemy.orm import defer, joinedload, selectinload
+from sqlalchemy import Float, and_, cast, exists, func, or_
+from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -37,6 +37,7 @@ from app.db.query import (
     apply_sorting,
     check_ops,
     clamp_page,
+    effective_page_size,
     extract_condition_value,
     iter_leaf_conditions,
     paginate_sequence,
@@ -710,7 +711,9 @@ async def _gather_global_task_reads(
     answered, and hydrating a guild's candidates on the first visit would
     hydrate them in every guild the filter matches, the page's or not — a
     count asked for with a page of one among them. Both visits are made with
-    one reading of the accounts (:func:`plan_visits`).
+    one reading of the accounts (:func:`plan_visits`). A read that wants every
+    row rather than a page has no second visit to make
+    (:class:`WindowTasks`).
 
     ``build_query(guild_id, *selectables)`` receives the guild id so it can
     compile the guild-local filter fields (tag/property subqueries resolve
@@ -832,6 +835,39 @@ async def list_global_tasks(
     window travels as explicit params so a caller never has to encode it in
     ``conditions``).
     """
+    return await _gather_global_task_reads(
+        session,
+        current_user,
+        build_query=_global_task_builder(
+            current_user,
+            q,
+            created=created,
+            include_archived=include_archived,
+            start_after=start_after,
+            start_before=start_before,
+        ),
+        guild_ids=q.guild_ids,
+        page=page,
+        page_size=page_size,
+        sort_fields=q.sort_fields,
+        tz=q.tz,
+    )
+
+
+def _global_task_builder(
+    current_user: User,
+    q: TaskListQuery,
+    *,
+    created: bool = False,
+    include_archived: bool = False,
+    start_after: datetime | None = None,
+    start_before: datetime | None = None,
+):
+    """The cross-guild task set — assigned to the user or, ``created``, made by
+    them, windowed and filtered by ``q`` — as ``build(guild_id,
+    *selectables)``, a statement selecting ``selectables`` from it in one
+    guild. ``guild_id`` is the guild the statement runs in, so the guild-local
+    filter fields (tag and property subqueries) compile against its schema."""
     base_conditions = [
         and_(
             Task.created_by_kind == ActorKind.member, Task.created_by == current_user.id
@@ -848,9 +884,8 @@ async def list_global_tasks(
         base_conditions.append(window)
 
     def _build(guild_id: int, *selectables):
-        # Defines the filtered set for the ordering pass, which selects the
-        # sort keys from it. ORDER BY is omitted — _sort_global_task_keys orders
-        # the merged set, which no single schema's query can do.
+        # ORDER BY is omitted — _sort_global_task_keys orders the merged set,
+        # which no single schema's query can do.
         stmt = select(*selectables)
         if not created:
             stmt = stmt.join(TaskAssignee, TaskAssignee.task_id == Task.id)
@@ -867,16 +902,94 @@ async def list_global_tasks(
             ),
         )
 
-    return await _gather_global_task_reads(
-        session,
-        current_user,
-        build_query=_build,
-        guild_ids=q.guild_ids,
-        page=page,
-        page_size=page_size,
-        sort_fields=q.sort_fields,
-        tz=q.tz,
-    )
+    return _build
+
+
+class WindowTasks:
+    """Every task assigned to the reader whose dates fall in a calendar window,
+    across their guilds, read on visits the caller makes: the ``/me`` calendar
+    reads its events on the same ones (``calendar_entries``).
+
+    The window is the list, not a page of it, so there is nothing to order
+    before loading: each guild answers in one statement with its rows loaded,
+    their counts beside them and the sort keys the merge orders by, and the
+    merge is cut to the fetch-all window as ``/me/tasks`` would cut it. Where
+    the order is the default one, each guild reads no further than that window
+    in it, which is all of its rows the cut can keep.
+    """
+
+    def __init__(
+        self,
+        current_user: User,
+        q: TaskListQuery,
+        *,
+        start_after: datetime,
+        start_before: datetime,
+        guild_names: Mapping[int, str],
+    ) -> None:
+        self._build = _global_task_builder(
+            current_user, q, start_after=start_after, start_before=start_before
+        )
+        self._sort_fields = q.sort_fields
+        self._ordering = _global_ordering_selectables(q.tz, q.sort_fields)
+        self._guild_names = guild_names
+        self._keys: list[tuple[int, Any]] = []
+        self._reads: dict[tuple[int, int], TaskListRead] = {}
+
+    async def read(self, guild_session: AsyncSession, guild_id: int) -> None:
+        """This guild's tasks in the window, on ``guild_session``, routed into
+        it as the reader."""
+        statement = self._build(
+            guild_id,
+            Task,
+            _comment_count_expression(),
+            _open_blocker_count_expression(routed_tools(guild_session)),
+            *_DESCRIPTION_COLUMNS,
+            *self._ordering,
+        ).options(
+            defer(Task.description),
+            # The project and its initiative are already joined by the filter.
+            contains_eager(Task.project).contains_eager(Project.initiative),
+            selectinload(Task.assignees),
+            joinedload(Task.task_status),
+            joinedload(Task.task_type),
+        )
+        if not self._sort_fields:
+            # The merge's own order, (position, id), compared as the merge
+            # compares it: no row past this guild's first window of it can
+            # survive the cut.
+            statement = statement.order_by(cast(Task.position, Float), Task.id).limit(
+                effective_page_size(0)
+            )
+        rows = list((await guild_session.exec(statement)).all())
+        tasks = [row[0] for row in rows]
+        await _annotate_tasks(
+            guild_session,
+            tasks,
+            comment_counts={row[0].id: row[1] for row in rows},
+            blocker_counts={row[0].id: row[2] for row in rows},
+        )
+        await tags_service.annotate_tags(guild_session, tasks)
+        await metadata_service.annotate_properties(guild_session, tasks)
+        for row in rows:
+            task = row[0]
+            self._keys.append((guild_id, row))
+            self._reads[(guild_id, task.id)] = _task_to_list_read(
+                task,
+                row[3],
+                row[4],
+                guild_id=guild_id,
+                guild_name=self._guild_names.get(guild_id),
+            )
+
+    def merged(self) -> list[TaskListRead]:
+        """The tasks read so far, in ``/me/tasks``' order, cut to its fetch-all
+        window."""
+        ordered = _sort_global_task_keys(self._keys, self._sort_fields)
+        return [
+            self._reads[(guild_id, row.id)]
+            for guild_id, row in paginate_sequence(ordered, 1, 0)
+        ]
 
 
 @dataclass
@@ -1430,38 +1543,3 @@ async def query_guild_tasks(
         statement = statement.where(Project.initiative_id == initiative_id)
     rows = list((await session.exec(statement)).all())
     return await list_reads(session, rows, routed_guild_id(session))
-
-
-async def query_my_tasks_list(
-    session: AsyncSession,
-    current_user: User,
-    *,
-    conditions: str | None = None,
-    sorting: str | None = None,
-    tz: str | None = None,
-    include_archived: bool = False,
-    start_after: datetime | None = None,
-    start_before: datetime | None = None,
-) -> list[TaskListRead]:
-    """Fetch every cross-guild assigned task matching the filter (no paging).
-
-    Shared by the ``/me/calendar-entries`` aggregate; mirrors ``list_my_tasks``
-    with ``page_size=0`` (the global path's fetch-all).
-    ``start_after``/``start_before`` bound the result to the calendar window —
-    the global path applies only extracted scalar filters, so the window can
-    only be expressed through these params, never through ``conditions``.
-    """
-    q = await parse_task_list_query(
-        session, conditions, sorting, tz, across_guilds_for=current_user
-    )
-    items, _total, _page = await list_global_tasks(
-        session,
-        current_user,
-        q,
-        include_archived=include_archived,
-        page=1,
-        page_size=0,
-        start_after=start_after,
-        start_before=start_before,
-    )
-    return items
