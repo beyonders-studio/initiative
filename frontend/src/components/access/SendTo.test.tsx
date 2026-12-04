@@ -50,8 +50,7 @@ const renderDialog = async (
 };
 
 const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole("combobox", { name: "People" }));
-  await user.click(await screen.findByText("Alice"));
+  await user.click(await screen.findByRole("option", { name: /Alice/ }));
 };
 
 describe("SendToDialog", () => {
@@ -76,10 +75,11 @@ describe("SendToDialog", () => {
       note: "For Thursday",
       level: "write",
     });
-    // The thing's initiative is whose people are offered, the sender left out.
+    // The thing's initiative is whose people are offered, its most active
+    // first, the sender left out.
     expect(memberSearch).toHaveBeenCalledWith(
       { type: "initiative", initiativeId: 5 },
-      expect.anything()
+      expect.objectContaining({ activeFirst: true })
     );
     expect(screen.queryByText("Me")).not.toBeInTheDocument();
   });
@@ -96,6 +96,17 @@ describe("SendToDialog", () => {
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ level: null, note: null }));
   });
 
+  it("unpicks somebody picked again", async () => {
+    const user = userEvent.setup();
+    await renderDialog({ kind: "task", entityId: 7 });
+
+    await pickAlice(user);
+    expect(screen.getByRole("option", { name: /Alice/ })).toHaveAttribute("aria-checked", "true");
+    await pickAlice(user);
+
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
   it("offers an export beside the link to whoever may export it", async () => {
     server.use(
       communityHttp.get("/files/:id", () =>
@@ -104,7 +115,7 @@ describe("SendToDialog", () => {
     );
     await renderDialog({ kind: "file", entityId: 12 });
 
-    expect(await screen.findByRole("button", { name: "Export" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Export as…" })).toBeInTheDocument();
   });
 
   it("offers no export to a reader who may not", async () => {
@@ -116,7 +127,7 @@ describe("SendToDialog", () => {
     await renderDialog({ kind: "file", entityId: 12 });
 
     await screen.findByRole("button", { name: "Copy link" });
-    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export as…" })).not.toBeInTheDocument();
   });
 
   // A tool plug-in's row's link is a built-in item's.
