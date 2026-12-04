@@ -6,7 +6,7 @@ request may operate in this guild, and route the session into it. Both are
 made of database calls, so the cost is round trips, and the preamble is paid
 by every guild-addressed request there is.
 
-Two rules keep it from creeping back:
+Three rules keep it from creeping back:
 
 - ``guild_memberships`` and ``guilds`` both live in ``public`` and are both
   keyed on the guild the request addresses, so the gate reads them together —
@@ -16,16 +16,34 @@ Two rules keep it from creeping back:
 - The routing is written once. The "Full access" initiative set is the one
   value that is only knowable after the routing lands, so the statement that
   resolves it writes its own GUC and leaves the other twelve alone.
+- A transaction's first routing is the one it needs. A session that began a
+  transaction without a connection (attaching an account to it does) is
+  routed by the replay hook when the connection comes, and not again.
+
+The lookup stays a statement of its own, ahead of the routing into the
+community, rather than folded into the standing. Which role the routing
+assumes is the lookup's answer, and a reader the lookup refuses never assumes
+one. A statement is also planned under the role and search path in force when
+it starts, so a standing sent with the lookup would be worked out as the
+platform reader rather than as the reader in the community.
 """
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Any
 
+from httpx2 import AsyncClient
 from sqlalchemy import event, text
+from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import establish_guild_access
+from app.db import cohorts
+from app.db.request_context import Platform
+from app.db.schema_provisioning import guild_role_name
+from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
+from app.services.cross_guild import gather_across_guilds
 
 
 @contextmanager
@@ -121,3 +139,98 @@ async def test_full_access_initiative_reaches_the_guc(
     assert (
         await t.exec(text("SELECT current_setting('app.override_initiatives', true)"))
     ).scalar() == ""
+
+
+@contextmanager
+def _every_statement() -> Generator[list[str]]:
+    """Every statement any session sends while the block runs, for work that
+    opens sessions of its own."""
+    seen: list[str] = []
+
+    def record(
+        conn: Connection,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+
+def _routings(sent: list[str]) -> int:
+    return sum("set_config('role', 'none'" in stmt for stmt in sent)
+
+
+async def test_a_visit_routes_each_step_once(
+    session: AsyncSession, role_session: Any, acting_user: Any
+) -> None:
+    """Entering a community from a read across communities: the transaction
+    begins read-only, the lookup's context is its first routing, then the
+    lookup, the routing into the community and the standing. The account
+    attached to the visit's session began its transaction before any
+    connection, and the routing the connection's arrival replays is not sent
+    again behind it. Five, where it was six, and the read after them runs in
+    the community as its member."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+
+    s = await role_session("app_user")
+    cohorts.mark_request_session(s)
+    await set_rls_context(s, Platform(user_id=a.user.id))
+    await s.exec(text("SELECT 1"))
+
+    landed: list[tuple] = []
+
+    async def where_am_i(routed: AsyncSession, _guild_id: int) -> list[None]:
+        landed.append(
+            tuple(
+                (
+                    await routed.exec(
+                        text(
+                            "SELECT current_user, "
+                            "current_setting('app.current_guild_id', true), "
+                            "current_setting('app.current_user_id', true)"
+                        )
+                    )
+                ).one()
+            )
+        )
+        return []
+
+    with _every_statement() as sent:
+        await gather_across_guilds(s, {a.user.id: [a.guild.id]}, where_am_i)
+
+    visit = sent[sent.index("SET TRANSACTION READ ONLY") :]
+    assert len(visit) == 6, "a visit's round trips:\n" + "\n".join(visit)
+    assert _routings(visit) == 2
+    assert "guild_memberships" in visit[2]
+    assert visit[4].lstrip().startswith("WITH my_row")
+    assert landed == [(guild_role_name(a.guild.id), str(a.guild.id), str(a.user.id))]
+
+
+async def test_a_simple_read_is_the_preamble_and_itself(
+    client: AsyncClient, acting_user: Any
+) -> None:
+    """A ``/c/{community_id}`` read of one table: the account, the lookup's
+    context, the lookup, the routing into the community, the standing, and
+    the read. Six, and the first five are every guild request's."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    url = a.g("/initiatives/pins")
+    headers = a.headers
+    assert (await client.get(url, headers=headers)).status_code == 200
+
+    with _every_statement() as sent:
+        response = await client.get(url, headers=headers)
+    assert response.status_code == 200, response.text
+
+    assert len(sent) == 6, "a simple read's round trips:\n" + "\n".join(sent)
+    assert sent[0].startswith("SELECT users.")
+    assert _routings(sent) == 2
+    assert sent[4].lstrip().startswith("WITH my_row")
+    assert "initiative_pins" in sent[5]
