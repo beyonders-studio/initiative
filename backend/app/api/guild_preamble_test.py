@@ -19,12 +19,20 @@ Three rules keep it from creeping back:
 - A transaction's first routing is the one it needs. A session that began a
   transaction without a connection (attaching an account to it does) is
   routed by the replay hook when the connection comes, and not again.
+
+The lookup stays a statement of its own, ahead of the routing into the
+community, rather than folded into the standing. Which role the routing
+assumes is the lookup's answer, and a reader the lookup refuses never assumes
+one. A statement is also planned under the role and search path in force when
+it starts, so a standing sent with the lookup would be worked out as the
+platform reader rather than as the reader in the community.
 """
 
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
+from httpx2 import AsyncClient
 from sqlalchemy import event, text
 from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -204,3 +212,25 @@ async def test_a_visit_routes_each_step_once(
     assert "guild_memberships" in visit[2]
     assert visit[4].lstrip().startswith("WITH my_row")
     assert landed == [(guild_role_name(a.guild.id), str(a.guild.id), str(a.user.id))]
+
+
+async def test_a_simple_read_is_the_preamble_and_itself(
+    client: AsyncClient, acting_user: Any
+) -> None:
+    """A ``/c/{community_id}`` read of one table: the account, the lookup's
+    context, the lookup, the routing into the community, the standing, and
+    the read. Six, and the first five are every guild request's."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    url = a.g("/initiatives/pins")
+    headers = a.headers
+    assert (await client.get(url, headers=headers)).status_code == 200
+
+    with _every_statement() as sent:
+        response = await client.get(url, headers=headers)
+    assert response.status_code == 200, response.text
+
+    assert len(sent) == 6, "a simple read's round trips:\n" + "\n".join(sent)
+    assert sent[0].startswith("SELECT users.")
+    assert _routings(sent) == 2
+    assert sent[4].lstrip().startswith("WITH my_row")
+    assert "initiative_pins" in sent[5]
