@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Reads spend less time getting planned, custom fields most of all.** The access rules that ask only who you are, such as whether you're an admin or on staff access, are now worked out together in one step instead of one step each. The database works out how to run a read of a list's custom fields in about 40% less time, and most other reads in about a third less. Each community a database connection has served also takes 13% less of that connection's memory.
+- **Your calendar, My tasks and your calendars across communities ask the database for less.** The calendar went into each of your communities three times, once for events and twice for tasks, and now goes in once for both, as does the list of your calendars beside it. My tasks and the lists of your projects, files and other things across communities read your account once rather than once per pass, and count in the same step as they sort. For someone in four communities the calendar takes 86 database statements where it took 145, your calendars 50 instead of 76, and My tasks 74 instead of 89. Opening your own account reads the server's settings once rather than three times, and a list with custom fields reads each field's definition with its value. What each one shows is unchanged.
 
 ### Fixed
 
