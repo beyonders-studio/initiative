@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx2 import AsyncClient
 from prometheus_client import REGISTRY
+from sqlalchemy import text
 
 from app.api.v1.platform_endpoints import health
+from app.core import metrics
 from app.core.config import settings
+from app.core.notification_categories import NotificationCategory
 from app.core.rate_limit import build_limiter
-from app.testing import create_user
+from app.models.platform.email_outbox import EmailOutboxItem
+from app.models.platform.notice_outbox import NoticeOutboxItem
+from app.models.platform.notification import NotificationType
+from app.testing import create_guild, create_user
 
 
 @pytest.fixture(autouse=True)
@@ -216,6 +224,93 @@ async def test_metrics_answers_only_a_scrape_presenting_the_token(
     assert 'initiative_active_users{window="1d"} 1.0' in body
     assert 'initiative_active_users{window="7d"} 2.0' in body
     assert 'initiative_active_users{window="30d"} 2.0' in body
+    assert 'initiative_queue_oldest_due_seconds{queue="email_outbox"} 0.0' in body
+    assert 'initiative_email_outbox_sends_total{outcome="dead_lettered"}' in body
+    assert "# TYPE initiative_runner_seconds_since_pass gauge" in body
+    assert "# TYPE initiative_runner_stale_after_seconds gauge" in body
+
+
+def _queue_age(queue: str) -> float | None:
+    return REGISTRY.get_sample_value(
+        "initiative_queue_oldest_due_seconds", {"queue": queue}
+    )
+
+
+async def test_a_scrape_ages_the_oldest_item_due_in_each_platform_queue(
+    client: AsyncClient, session, monkeypatch: pytest.MonkeyPatch
+):
+    """From when it came due: mail sent, given up or waiting to be tried
+    again is not due, and a queue with nothing due reads 0."""
+    monkeypatch.setattr(settings, "METRICS_TOKEN", "s3cret-token")
+    user = await create_user(session)
+    community = await create_guild(session, creator=user)
+    now = datetime.now(UTC)
+
+    def mail(**fields) -> EmailOutboxItem:
+        return EmailOutboxItem(
+            user_id=user.id,
+            category=NotificationCategory.mentions.value,
+            subject="s",
+            headline="h",
+            body="b",
+            **fields,
+        )
+
+    session.add_all(
+        [
+            mail(deliver_after=now - timedelta(minutes=20)),
+            mail(deliver_after=now - timedelta(hours=2), sent_at=now),
+            mail(deliver_after=now - timedelta(hours=3), failed_at=now),
+            mail(deliver_after=now + timedelta(minutes=10), attempts=1),
+            NoticeOutboxItem(
+                user_id=user.id,
+                type=NotificationType.task_assignment.value,
+                data={},
+                deliver_after=now + timedelta(minutes=5),
+            ),
+        ]
+    )
+    await session.exec(
+        text(
+            "INSERT INTO public.community_timers (community_id, kind, due_at)"
+            " VALUES (:community, 'posts', now() - interval '5 minutes')"
+        ).bindparams(community=community.id)
+    )
+    await session.commit()
+
+    resp = await client.get(METRICS, headers={"Authorization": "Bearer s3cret-token"})
+
+    assert resp.status_code == 200, resp.text
+    assert 20 * 60 <= (_queue_age("email_outbox") or 0) < 21 * 60
+    assert _queue_age("notice_outbox") == 0
+    assert 5 * 60 <= (_queue_age("community_timers") or 0) < 6 * 60
+
+
+async def test_a_queue_reading_that_hangs_is_abandoned_and_the_last_kept(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """A slow database costs the scrape its timeout, never the scrape."""
+    from app.db import session as db_session
+
+    class Stuck:
+        def connect(self) -> Stuck:
+            return self
+
+        async def __aenter__(self) -> None:
+            await asyncio.Event().wait()
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    metrics.record_queue_ages({"email_outbox": 42.0})
+    monkeypatch.setattr(db_session, "system_engine", Stuck())
+    monkeypatch.setattr(health, "CHECK_TIMEOUT_SECONDS", 0.05)
+
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        await health._measure_queues()
+
+    assert _queue_age("email_outbox") == 42
+    assert "metrics: queue ages not measured" in caplog.text
 
 
 async def test_page_views_are_counted_by_route_template(

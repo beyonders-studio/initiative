@@ -48,7 +48,17 @@ from datetime import UTC, datetime, timedelta
 from functools import cache, partial
 from typing import Any
 
-from sqlalchemy import Table, case, delete, exists, func, literal, or_, text
+from sqlalchemy import (
+    ScalarSelect,
+    Table,
+    case,
+    delete,
+    exists,
+    func,
+    literal,
+    or_,
+    text,
+)
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -58,7 +68,9 @@ from app.db import cohorts
 from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.db.timers import TimerSource, on_insert, on_row
+from app.models.platform.community_timer import CommunityTimer
 from app.models.tenant.timer_mark import TimerMark
+from app.services import outbox_ledger
 from app.services.background_tasks import Loop
 from app.services.guild_sweeps import Scan, Scope, Visit, each_guild
 
@@ -1033,6 +1045,8 @@ def _visit_and_rearm(
     finish, and so does the next timer unless the visit answers it."""
 
     async def run(session: AsyncSession, guild_id: int) -> None:
+        # Each visit is a step of the lane's pass, which may visit thousands.
+        (outward_loop if sweep.calls_out else loop).beat()
         # Taken: a write from here on arms afresh rather than counting on the
         # timer this visit is.
         await session.exec(delete(TimerMark).where(col(TimerMark.kind) == sweep.kind))
@@ -1266,12 +1280,24 @@ async def process_due_timers(*, outward: bool = False) -> None:
     for kind in [kind for kind in _woken if (kind in _outward()) == outward]:
         await arm_in(kind, _woken.pop(kind))
     while True:
+        (outward_loop if outward else loop).beat()
         now = datetime.now(UTC)
         claimed = await _claim(now, outward=outward)
         if claimed:
             await _run(claimed, now, outward=outward)
         if len(claimed) < BATCH:
             return
+
+
+def oldest_due() -> ScalarSelect[float]:
+    """Seconds the oldest timer due now has waited since it came due, 0 when
+    none is: the scrape's ``community_timers`` queue, every community's sweeps
+    and both lanes together, read from the first entry of
+    ``ix_community_timers_due`` and never from a community's schema. Claiming
+    a timer moves it a lease ahead, so a visit under way is not counted, and
+    one that never finished is, from when its lease ran out."""
+    table: Table = CommunityTimer.__table__
+    return outbox_ledger.waited(table.c.due_at, table.c.community_id.is_not(None))
 
 
 async def _pending_kinds(guild_id: int) -> set[str]:

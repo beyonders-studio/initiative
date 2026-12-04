@@ -10,16 +10,19 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from prometheus_client import REGISTRY
 from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import metrics
 from app.core.encryption import hash_email
 from app.core.notification_categories import NotificationCategory
 from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notification import NotificationType
 from app.models.platform.user_token import UserToken, UserTokenPurpose
 from app.services import email as email_service
+from app.services import outbox_ledger
 from app.services.auth import account_changes, addresses
 from app.services.platform import email_outbox, rules, user_notifications
 from app.testing import create_guild, create_user, set_notification_prefs
@@ -337,6 +340,148 @@ async def test_a_failed_send_backs_off_rather_than_vanishing(
     assert row.failed_at is None
     assert row.deliver_after > now
     assert row.claimed_at is None
+
+
+def _sends() -> dict[str, float]:
+    return {
+        outcome: REGISTRY.get_sample_value(
+            "initiative_email_outbox_sends_total", {"outcome": outcome}
+        )
+        or 0.0
+        for outcome in metrics.EMAIL_SEND_OUTCOMES
+    }
+
+
+def _counted(before: dict[str, float]) -> dict[str, float]:
+    after = _sends()
+    return {outcome: after[outcome] - before[outcome] for outcome in after}
+
+
+async def test_sent_mail_is_counted_by_the_item(
+    session: AsyncSession, configured, sent
+):
+    """A digest of two is one message and two items sent."""
+    user = await create_user(session, email="counted@example.com")
+    for body in ("<strong>Alpha</strong> happened", "<strong>Beta</strong> happened"):
+        await email_outbox.enqueue(
+            session,
+            user,
+            category=NotificationCategory.subscriptions,
+            pieces=_pieces(body),
+        )
+    await session.commit()
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    assert len(sent) == 1
+    assert _counted(before) == {"sent": 2, "failed": 0, "dead_lettered": 0}
+
+
+async def test_a_failed_send_is_counted_and_its_last_is_dead_lettered(
+    session: AsyncSession, configured, monkeypatch
+):
+    user = await create_user(session, email="given-up@example.com")
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service, "deliver", AsyncMock(side_effect=RuntimeError("smtp down"))
+    )
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+    assert _counted(before) == {"sent": 0, "failed": 1, "dead_lettered": 0}
+
+    # Every wait spent: the next failure gives it up.
+    await session.exec(
+        text(
+            "UPDATE email_outbox SET attempts = :spent,"
+            " deliver_after = now() - interval '1 second' WHERE user_id = :user"
+        ).bindparams(spent=len(outbox_ledger.BACKOFF_SECONDS), user=user.id)
+    )
+    await session.commit()
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user.id)
+    assert row.failed_at is not None
+    assert _counted(before) == {"sent": 0, "failed": 0, "dead_lettered": 1}
+
+
+async def test_a_dead_letter_is_counted_only_once_it_commits(
+    session: AsyncSession, configured, monkeypatch
+):
+    """A give-up whose transaction rolls back leaves the row queued, so it is
+    not counted; the retry that does commit is counted, once."""
+    user = await create_user(session, email="rolled-back@example.com")
+    # The rollback below expires every loaded object.
+    user_id = user.id
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    await session.exec(
+        text(
+            "UPDATE email_outbox SET attempts = :spent WHERE user_id = :user"
+        ).bindparams(spent=len(outbox_ledger.BACKOFF_SECONDS), user=user_id)
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service, "deliver", AsyncMock(side_effect=RuntimeError("smtp down"))
+    )
+    before = _sends()
+
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            session, "commit", AsyncMock(side_effect=RuntimeError("commit lost"))
+        )
+        with pytest.raises(RuntimeError, match="commit lost"):
+            await email_outbox._run_pass(session, now=datetime.now(UTC))
+    await session.rollback()
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is None and row.sent_at is None
+    assert _counted(before)["dead_lettered"] == 0
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is not None
+    assert _counted(before)["dead_lettered"] == 1
+
+
+async def test_mail_held_while_no_server_is_configured_is_not_a_failed_send(
+    session: AsyncSession, configured, monkeypatch
+):
+    user = await create_user(session, email="held@example.com")
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service,
+        "deliver",
+        AsyncMock(side_effect=email_service.EmailNotConfiguredError("no host")),
+    )
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user.id)
+    assert row.attempts == 1 and row.failed_at is None
+    assert _counted(before) == {"sent": 0, "failed": 0, "dead_lettered": 0}
 
 
 async def test_changing_when_you_read_re_times_what_is_waiting(

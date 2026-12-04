@@ -62,7 +62,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import GuildAccessError, establish_guild_access
-from app.core import auth_context
+from app.core import auth_context, metrics
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db import post_commit
@@ -71,6 +71,7 @@ from app.db.cohorts import request_sessionmaker
 from app.db.session import RLS_CONTEXT_MAX_AGE_SECONDS
 from app.models.platform.user import Presence, User, UserStatus
 from app.services.auth import sessions as session_service
+from app.services.background_tasks import BUSY_SECONDS
 from app.services.platform import presence
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,10 @@ logger = logging.getLogger(__name__)
 #: open socket. Half the session layer's snapshot-age bound, so a healthy loop
 #: re-validates every socket well before a held context could go stale.
 REAUTH_INTERVAL_SECONDS = RLS_CONTEXT_MAX_AGE_SECONDS // 2
+
+#: The re-check loop as a watched runner (``app.core.metrics``), from the
+#: first socket this process holds.
+REAUTH_RUNNER = "content_socket_reauth"
 
 #: Groups re-checked at once. Each holds one pooled connection while it runs.
 RECHECK_CONCURRENCY = 8
@@ -610,8 +615,12 @@ class ContentSockets:
     async def _reauth_loop(self) -> None:
         """Re-check every socket every interval: the bound on how long a change
         nobody announced can take to reach an open socket."""
+        metrics.watch_runner(
+            REAUTH_RUNNER, stale_after=REAUTH_INTERVAL_SECONDS + BUSY_SECONDS
+        )
         while True:
             await asyncio.sleep(REAUTH_INTERVAL_SECONDS)
+            metrics.runner_passed(REAUTH_RUNNER)
             try:
                 await self._recheck(list(self._subs.values()))
             except Exception:

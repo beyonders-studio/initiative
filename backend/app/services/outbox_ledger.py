@@ -14,6 +14,9 @@ share the rules here:
   count.
 * **A schedule lists every wait.** Each is waited once; a row that fails again
   after the last is given up.
+
+How long a queue's oldest due row has waited (:func:`waited`) is read the same
+way for any queue table, these and the sweep timers, for the scrape.
 """
 
 from __future__ import annotations
@@ -24,10 +27,14 @@ from datetime import datetime, timedelta
 from sqlalchemy import (
     ColumnElement,
     DateTime,
+    Float,
     Interval,
+    ScalarSelect,
     Table,
     Update,
     case,
+    cast,
+    extract,
     func,
     literal,
     literal_column,
@@ -119,6 +126,25 @@ async def claim[RowT: (EmailOutboxItem, NoticeOutboxItem)](
     for row in rows:
         session.expunge(row)
     return rows
+
+
+def waited(
+    due: ColumnElement[datetime], *still_open: ColumnElement[bool]
+) -> ScalarSelect[float]:
+    """Seconds since the oldest open row due now came due, or 0 when none is.
+
+    ``due`` is the column a row waits on, which a failure moves past its
+    back-off wait, so a row waiting to be tried again is not due. A row a pass
+    holds still counts: it has not gone. ``still_open`` narrows the table to
+    the rows not yet settled, as the queue's due index does, so ``min`` is
+    read from that index's first entry however long the queue is.
+    """
+    age = cast(extract("epoch", func.now() - func.min(due)), Float)
+    return (
+        select(func.coalesce(age, 0.0))
+        .where(due <= func.now(), *still_open)
+        .scalar_subquery()
+    )
 
 
 def given_up(

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Prometheus can tell a stuck background worker from a quiet night.** Each worker reports how long since it last came round and how long it may go without (`initiative_runner_seconds_since_pass`, `initiative_runner_stale_after_seconds`), the email outbox, the notice outbox and the communities' scheduled work report how long their oldest due item has waited (`initiative_queue_oldest_due_seconds`), and notification email is counted as sent, failed or given up (`initiative_email_outbox_sends_total`). The monitoring docs have two alert rules to start from.
+
+### Fixed
+
+- **A mail server that stops answering no longer holds up email.** A send now gives up after 30 seconds without a reply and is tried again later, where before it could wait forever and stall every notification and sign-in email behind it.
+
 ## [0.82.0] - 2026-12-03
 
 ### Added

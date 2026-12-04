@@ -253,6 +253,45 @@ async def test_a_sweep_that_calls_out_runs_in_its_own_lane(
         sweep_timers.sweeps.cache_clear()
 
 
+async def test_each_batch_and_visit_is_a_step_of_its_own_lane(
+    session: AsyncSession, monkeypatch
+):
+    """A lane working through thousands of visits beats at each one, so it
+    reads as busy rather than wedged; the other lane is not touched."""
+    _author, _initiative, community_id = await _community(session)
+    await _due_now(session, community_id, "webhooks")
+
+    async def drain(_session, _guild_id, **_kwargs):
+        return None
+
+    beats: list[str] = []
+    monkeypatch.setattr(outbox_poller, "drain_guild", drain)
+    monkeypatch.setattr(sweep_timers.loop, "beat", lambda: beats.append("timers"))
+    monkeypatch.setattr(
+        sweep_timers.outward_loop, "beat", lambda: beats.append("outward")
+    )
+    sweep_timers.sweeps.cache_clear()
+    try:
+        await sweep_timers.process_due_timers(outward=True)
+    finally:
+        sweep_timers.sweeps.cache_clear()
+
+    # The claimed batch, then the one visit in it.
+    assert beats == ["outward", "outward"]
+
+
+def test_a_visit_that_runs_its_whole_lease_reads_as_busy():
+    """A visit runs at most a lease before its timer is taken again; a lane in
+    the middle of one must not count as wedged."""
+    for lane in (sweep_timers.loop, sweep_timers.outward_loop):
+        assert lane.stale_after is not None
+        assert lane.stale_after > (
+            sweep_timers.TICK_SECONDS
+            + sweep_timers.WAKE_SETTLE_SECONDS
+            + sweep_timers.LEASE.total_seconds()
+        )
+
+
 async def test_a_failed_visit_keeps_its_timer(session: AsyncSession, monkeypatch):
     author, initiative, community_id = await _community(session)
     await _scheduled(session, initiative, author, due_in=-timedelta(minutes=1))
