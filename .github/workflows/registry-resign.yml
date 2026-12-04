@@ -1,26 +1,43 @@
 name: Registry re-sign
 
 # Starts the public plug-in registry's Registry workflow in
-# beyonders-studio/initiative-developer once a day. Its timestamp role expires after a
-# day, so the registry is re-signed and republished daily even when nothing
-# merges there. The schedule lives here because GitHub turns a repository's
-# schedules off after 60 days without a commit, and this one is never that
-# quiet. A schedule starts from the workflow on the default branch, dev.
+# beyonders-studio/initiative-developer every six hours, waits for it, retries
+# it once if it fails, and then checks that the published timestamp is fresh.
+# The timestamp role expires a day after it is signed, so the registry is
+# re-signed and republished even when nothing merges there. While it is
+# expired, every deployment's plug-in update checks fail, and so does
+# initiative-packages' build, which reads it.
+#
+# Why every six hours, not daily: GitHub starts scheduled runs late, and on a
+# busy day very late (this org's ran 8 to 25 hours late in late November and
+# early December 2026). With a one-day signature and a daily run, any day the
+# lateness grew, the gap between two signings passed 24 hours and the index
+# lapsed. Four runs a day keep the signature one day long and still survive
+# three missed or failed runs in a row.
+#
+# The schedule lives here because GitHub turns a repository's schedules off
+# after 60 days without a commit, and this one is never that quiet. A schedule
+# starts from the workflow on the default branch, dev. A failed scheduled run
+# mails whoever last changed the schedule line.
 #
 # The release app needs "Actions: read and write" on initiative-developer.
 
 on:
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions: {}
+
+concurrency:
+  group: registry-resign
+  cancel-in-progress: false
 
 jobs:
   dispatch:
     if: vars.RELEASE_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - name: Get the release app's token
         id: app
@@ -32,7 +49,47 @@ jobs:
           repositories: initiative-developer
           permission-actions: write
 
-      - name: Run the Registry workflow
+      # A transient Pages failure ("No artifacts named github-pages were
+      # found") failed three daily runs in late 2026, and each time the index
+      # stayed lapsed until the next run. One rerun of the failed jobs
+      # recovers it.
+      - name: Run the Registry workflow, wait for it, retry it once
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: gh workflow run registry.yml --repo beyonders-studio/initiative-developer --ref main
+          REPO: beyonders-studio/initiative-developer
+        run: |
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run registry.yml --repo "$REPO" --ref main
+          id=""
+          for _ in $(seq 30); do
+            sleep 10
+            id=$(gh run list --repo "$REPO" --workflow registry.yml --event workflow_dispatch \
+                   --created ">=$since" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::the dispatched Registry run never appeared"; exit 1; }
+          echo "Registry run: https://github.com/$REPO/actions/runs/$id"
+          gh run watch "$id" --repo "$REPO" --interval 15 --exit-status >/dev/null && exit 0
+          echo "::warning::Registry run $id failed; rerunning its failed jobs once"
+          gh run rerun "$id" --repo "$REPO" --failed
+          sleep 15
+          gh run watch "$id" --repo "$REPO" --interval 15 --exit-status >/dev/null
+
+      # What clients read, once Pages' cache (up to 10 minutes) has caught up:
+      # a timestamp this run signed expires about 24 hours from now.
+      - name: Check that the published timestamp is fresh
+        env:
+          URL: https://beyonders-studio.github.io/initiative-developer/public/metadata/timestamp.json
+        run: |
+          expires=""
+          for _ in $(seq 12); do
+            expires=$(curl -fsS "$URL" | jq -r .signed.expires) || expires=""
+            if [ -n "$expires" ]; then
+              left=$(( $(date -ud "$expires" +%s) - $(date -u +%s) ))
+              echo "public timestamp expires $expires ($((left / 3600))h from now)"
+              [ "$left" -ge $((20 * 3600)) ] && exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::the public timestamp was not re-signed: it expires ${expires:-(unreadable)}"
+          exit 1
