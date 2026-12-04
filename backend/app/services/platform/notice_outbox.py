@@ -25,7 +25,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import Table, delete, func, insert, update
+from sqlalchemy import ScalarSelect, Table, delete, func, insert, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -439,8 +439,18 @@ async def process_notice_outbox() -> None:
 
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
+        # Each batch after the first is a step of the pass, which drains them
+        # all.
         while await _run_pass(session, now=datetime.now(UTC)):
-            pass
+            loop.beat()
+
+
+def oldest_due() -> ScalarSelect[float]:
+    """Seconds the oldest notice due now has waited since it came due, 0 when
+    none is: the scrape's ``notice_outbox`` queue, read from the first entry
+    of ``ix_notice_outbox_due``. A delivered notice is deleted, and one waiting
+    to be tried again is not due yet."""
+    return outbox_ledger.waited(_TABLE.c.deliver_after)
 
 
 #: The worker's loop: woken as notices are committed, and run every

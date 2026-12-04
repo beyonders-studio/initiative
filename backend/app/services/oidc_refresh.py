@@ -22,6 +22,7 @@ from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.user import User
+from app.services.background_tasks import Loop
 from app.services.oidc_sync import (
     extract_claim_values,
     placement_claims,
@@ -230,6 +231,7 @@ async def process_oidc_refresh_sync() -> None:
     # transaction into the next, and a failure would leave every provider after
     # it querying a session that has nothing to give.
     for provider_id in provider_ids:
+        loop.beat()
         try:
             async with db_session.SystemSessionLocal() as session:
                 provider = await session.get(AuthProvider, provider_id)
@@ -302,6 +304,9 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
     succeeded = 0
     revoked = 0
     for identity, secret, user in due:
+        # Each identity is two calls to the provider under their own timeouts,
+        # so a provider with many people is a long pass.
+        loop.beat()
         ok = await _refresh_and_sync_identity(
             session,
             identity=identity,
@@ -327,3 +332,7 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
         succeeded,
         revoked,
     )
+
+
+#: The sync's loop.
+loop = Loop("oidc-refresh-sync", interval=OIDC_SYNC_POLL_SECONDS)

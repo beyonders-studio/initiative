@@ -6,12 +6,20 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
 
-from app.core import audit_context
+from app.core import audit_context, metrics
 
 logger = logging.getLogger(__name__)
 
 #: How often the hourly pass runs.
 HOURLY_PASS_SECONDS = 3600
+
+#: The longest one step of a background pass may take before its runner
+#: counts as wedged, unless the loop declares longer. A step is a few
+#: statements, or a call out under its own timeout, which take seconds, so this
+#: is a wide margin. A loop whose pass works through a list (a batch, a
+#: recipient, a community at a time) beats between the items
+#: (:meth:`Loop.beat`), so the bound is for one item and not the whole list.
+BUSY_SECONDS = 600
 
 
 class Loop:
@@ -21,28 +29,64 @@ class Loop:
     called. A woken pass waits ``settle`` seconds first, so wakes arriving
     together are served by one pass. Without an ``interval`` it runs only when
     woken. A pass that fails is logged, and the loop carries on.
+
+    A timed loop is watched (``initiative_runner_*`` in
+    :mod:`app.core.metrics`, under :attr:`runner`): each pass it starts, and
+    each :meth:`beat` inside one, counts as it coming round, and
+    :attr:`stale_after` is how long it may go without. ``busy`` is the longest
+    step it may legitimately take, when that is longer than
+    :data:`BUSY_SECONDS`.
     """
 
     def __init__(
-        self, name: str, *, interval: float | None = None, settle: float = 0.0
+        self,
+        name: str,
+        *,
+        interval: float | None = None,
+        settle: float = 0.0,
+        busy: float = BUSY_SECONDS,
     ) -> None:
         self.name = name
         self.interval = interval
         self.settle = settle
+        self.busy = busy
         self._woken = asyncio.Event()
+
+    @property
+    def runner(self) -> str:
+        """The name the loop is reported under."""
+        return self.name.replace("-", "_")
+
+    @property
+    def stale_after(self) -> float | None:
+        """Seconds without a pass past which the loop counts as wedged: the
+        longest it sleeps, then the longest step it takes. ``None`` for a loop
+        that runs only when woken, which may rightly sleep for ever."""
+        if self.interval is None:
+            return None
+        return self.interval + self.settle + self.busy
 
     def wake(self) -> None:
         """Ask for a pass. Returns at once."""
         self._woken.set()
 
+    def beat(self) -> None:
+        """Count the start of a step of a long pass as the loop coming round,
+        so a loop working through a long list reads as busy rather than
+        wedged, and one stuck on a single item still reads as stuck."""
+        metrics.runner_passed(self.runner)
+
     async def run(self, work: Callable[[], Awaitable[object]]) -> None:
         logger.info("%s worker started (interval=%ss)", self.name, self.interval)
+        if self.stale_after is not None:
+            metrics.watch_runner(self.runner, stale_after=self.stale_after)
         try:
             # A timed loop starts with a pass; one that is only woken waits.
             if self.interval is None:
                 await self._wait()
             while True:
                 self._woken.clear()
+                self.beat()
                 with audit_context.job(self.name):
                     try:
                         await work()
@@ -73,7 +117,7 @@ async def hourly_pass() -> None:
 
 
 def start_background_tasks() -> list[asyncio.Task]:
-    from app.services import sweep_timers
+    from app.services import oidc_refresh, sweep_timers
     from app.services.auth.held_changes import (
         HOLD_SWEEP_POLL_SECONDS,
         process_due_holds,
@@ -90,10 +134,6 @@ def start_background_tasks() -> list[asyncio.Task]:
     from app.services.notifications import (
         HOLD_SUMMARY_POLL_SECONDS,
         process_hold_summaries,
-    )
-    from app.services.oidc_refresh import (
-        OIDC_SYNC_POLL_SECONDS,
-        process_oidc_refresh_sync,
     )
     from app.services.platform import email_outbox, notice_outbox, security_signals
     from app.services.platform.access_grants import (
@@ -189,17 +229,17 @@ def start_background_tasks() -> list[asyncio.Task]:
             ).run(security_signals.process_flush)
         ),
         asyncio.create_task(
-            Loop("oidc-refresh-sync", interval=OIDC_SYNC_POLL_SECONDS).run(
-                process_oidc_refresh_sync
-            )
+            oidc_refresh.loop.run(oidc_refresh.process_oidc_refresh_sync)
         ),
+        # A community's schema and stored files go in one step of its purge,
+        # and an account is erased from every community it was in in one.
         asyncio.create_task(
-            Loop("guild-purge", interval=GUILD_PURGE_POLL_SECONDS).run(
+            Loop("guild-purge", interval=GUILD_PURGE_POLL_SECONDS, busy=3600).run(
                 process_guild_purges
             )
         ),
         asyncio.create_task(
-            Loop("account-purge", interval=ACCOUNT_PURGE_POLL_SECONDS).run(
+            Loop("account-purge", interval=ACCOUNT_PURGE_POLL_SECONDS, busy=3600).run(
                 process_account_purges
             )
         ),
@@ -262,7 +302,12 @@ def start_background_tasks() -> list[asyncio.Task]:
     if settings.DEMO_MODE:
         from app.demo.copies import pool_pass
 
-        tasks.append(asyncio.create_task(Loop("demo-pool", interval=60).run(pool_pass)))
+        # A pass builds the pool up one community at a time.
+        tasks.append(
+            asyncio.create_task(
+                Loop("demo-pool", interval=60, busy=1800).run(pool_pass)
+            )
+        )
 
     # The marketplace registry needs a trusted root. A build without one runs
     # no worker at all. Each pass asks the platform switch first, so turning
@@ -282,14 +327,18 @@ def start_background_tasks() -> list[asyncio.Task]:
 
     # Encrypting what was stored before STORAGE_ENCRYPTION was set. A
     # deployment that leaves it unset runs no worker. The first pass is at
-    # boot; once every community is caught up a pass is one query.
+    # boot; once every community is caught up a pass is one query. Until then
+    # one pass re-writes every object stored in the clear, which takes as long
+    # as the storage does, so it may take as long as the wait between passes.
     if settings.STORAGE_ENCRYPTION:
         from app.services import storage_encryption
 
         tasks.append(
             asyncio.create_task(
                 Loop(
-                    "storage-encryption", interval=storage_encryption.PASS_SECONDS
+                    "storage-encryption",
+                    interval=storage_encryption.PASS_SECONDS,
+                    busy=storage_encryption.PASS_SECONDS,
                 ).run(storage_encryption.encrypt_existing)
             )
         )

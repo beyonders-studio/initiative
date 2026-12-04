@@ -28,10 +28,11 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Table, func, insert, text
+from sqlalchemy import ScalarSelect, Table, func, insert, text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import metrics
 from app.core.email_i18n import email_t
 from app.core.encryption import (
     SALT_EMAIL,
@@ -478,16 +479,33 @@ async def _send_one(
             # Mail that was configured when these were written and is not now
             # is held the same way: nothing has been lost, and a later pass
             # finds them once it is configured again.
-            if not isinstance(exc, email_service.EmailNotConfiguredError):
+            failed = not isinstance(exc, email_service.EmailNotConfiguredError)
+            if failed:
                 logger.exception("email-outbox: send failed for user %s", user.id)
-            await session.exec(
-                outbox_ledger.back_off(
-                    _TABLE, _TABLE.c.id.in_(ids), now=now, spent="failed_at"
+            backed_off = (
+                await session.exec(
+                    outbox_ledger.back_off(
+                        _TABLE, _TABLE.c.id.in_(ids), now=now, spent="failed_at"
+                    ).returning(_TABLE.c.failed_at)
                 )
-            )
+            ).all()
+            _count_failure([failed_at for (failed_at,) in backed_off], failed=failed)
             continue
         await _settle(session, ids, now=now)
         logger.info("email-outbox: sent %d item(s) to user %s", len(ids), user.id)
+        metrics.email_outbox_sends.labels(outcome="sent").inc(len(ids))
+
+
+def _count_failure(failed_at: Sequence[datetime | None], *, failed: bool) -> None:
+    """Count the rows a send that raised has put back: each one its back-off
+    stamped ``failed_at`` on is dead-lettered, whatever the cause, and the
+    rest are failed when the send itself failed. Mail held while no server is
+    configured is not a failed send, and is not counted until it is given up."""
+    dead = sum(1 for stamp in failed_at if stamp is not None)
+    if dead:
+        metrics.email_outbox_sends.labels(outcome="dead_lettered").inc(dead)
+    if failed and len(failed_at) > dead:
+        metrics.email_outbox_sends.labels(outcome="failed").inc(len(failed_at) - dead)
 
 
 async def _answer_link(
@@ -573,6 +591,9 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> None:
         still_open=_OPEN,
     )
     for user_id in user_ids:
+        # Each recipient is a step of the pass: their mail is a call to the
+        # mail server, and a pass may serve fifty.
+        loop.beat()
         # One recipient at a time, held until their mail is settled.
         rows = await outbox_ledger.claim(
             session, EmailOutboxItem, [user_id], now=now, still_open=_OPEN
@@ -602,6 +623,14 @@ async def process_email_outbox() -> None:
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
         await _run_pass(session, now=datetime.now(UTC))
+
+
+def oldest_due() -> ScalarSelect[float]:
+    """Seconds the oldest mail due now has waited since it came due, 0 when
+    none is: the scrape's ``email_outbox`` queue, read from the first entry of
+    ``ix_email_outbox_due``. Mail waiting for its cadence, or to be tried
+    again, is not due yet; mail given up is not open."""
+    return outbox_ledger.waited(_TABLE.c.deliver_after, *_OPEN)
 
 
 async def sweep_settled(session: AsyncSession, *, now: datetime | None = None) -> int:

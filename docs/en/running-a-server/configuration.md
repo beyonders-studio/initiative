@@ -567,6 +567,10 @@ No label ever names a community or a person.
 | `initiative_sweep_timer_lag_seconds` | Histogram | How late a scheduled sweep was picked up, by `sweep` |
 | `initiative_sweep_timer_repairs_total` | Counter | Sweep timers the daily check had to set because nothing else had, by `sweep` |
 | `initiative_plugin_hook_deliveries_total` | Counter | Webhooks arriving for plug-ins, by `outcome`: `refused`, `unroutable`, `delivered` or `failed` |
+| `initiative_runner_seconds_since_pass` | Gauge | Seconds since each background worker last started a pass, or a step of a long one, by `runner` (`email_outbox`, `timers`, `notify_bus`, …). A worker that died or is stuck keeps growing. |
+| `initiative_runner_stale_after_seconds` | Gauge | How long each worker may go without one before it counts as stuck, by `runner`: its longest wait plus its longest step |
+| `initiative_queue_oldest_due_seconds` | Gauge | How long the oldest item due now has waited since it came due, by `queue`: `email_outbox`, `notice_outbox` or `community_timers` (the communities' scheduled work). 0 when nothing is due; mail waiting to be tried again isn't due yet. |
+| `initiative_email_outbox_sends_total` | Counter | Notification emails sent, by `outcome`: `sent`, `failed` (tried again later) or `dead_lettered` (given up after the last try). A digest of five counts five. |
 | `initiative_users`, `initiative_guilds` | Gauge | Accounts and communities, by `status` |
 | `initiative_sessions_active` | Gauge | Sign-ins that haven't expired or been signed out |
 | `initiative_active_users` | Gauge | Accounts that did something in the last day, week and month, by `window`: `1d`, `7d` or `30d` |
@@ -577,7 +581,18 @@ No label ever names a community or a person.
 
 `engine` is `request` (people's requests), `system` (background work and start-up), `provisioning` (setting up a community's tables, never counted as slow) or `query` (SQL people write in dashboard widgets). With `DB_COHORTS` above 1, each group's pools report as `request/0`, `system/0`, `query/0` and so on.
 
-Every series is per process. With several copies running, Prometheus scrapes each one: add request and statement series with `sum`, and take `initiative_users`, `initiative_guilds` and `initiative_sessions_active` with `max`, since every copy counts the same accounts.
+Every series is per process. With several copies running, Prometheus scrapes each one: add request and statement series with `sum`, and take `initiative_users`, `initiative_guilds`, `initiative_sessions_active` and `initiative_queue_oldest_due_seconds` with `max`, since every copy counts the same accounts and reads the same queues. Each copy runs its own background workers, so read the runner series per copy.
+
+**Knowing a worker is stuck.** Background work (sending email, delivering notices, each community's scheduled sweeps) runs inside the server, so a worker that stops doesn't take the site down with it: the pages still load and the work quietly piles up. Two rules catch it, the first for a worker that has stopped and the second for work that is waiting anyway:
+
+```yaml
+- alert: InitiativeWorkerStuck
+  expr: initiative_runner_seconds_since_pass > initiative_runner_stale_after_seconds
+  for: 2m
+- alert: InitiativeQueueBehind
+  expr: max by (queue) (initiative_queue_oldest_due_seconds) > 900
+  for: 5m
+```
 
 **A dashboard to start from.** Download the [starter Grafana dashboard](assets/initiative-grafana-dashboard.json) and import it under **Dashboards → New → Import**, choosing your Prometheus data source. It opens with the headline counts, then traffic, errors, response times, the database and the process.
 

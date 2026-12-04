@@ -50,7 +50,7 @@ import anyio
 from fastapi import APIRouter, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import ScalarSelect, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core import metrics
@@ -245,6 +245,48 @@ async def _count_platform_totals() -> None:
         logger.warning("metrics: platform totals not counted", exc_info=True)
 
 
+def queue_ages() -> dict[str, ScalarSelect[float]]:
+    """The platform queues whose oldest due item each scrape ages, each as the
+    one-value query its worker's module defines.
+
+    Only tables in ``public``, each read from its due index: a community's own
+    outboxes live in its schema, and a scrape that walked every schema would
+    cost what the deployment has communities. Their work arms a sweep timer
+    (``community_timers``), and the runner that drains them is watched.
+    """
+    from app.services import sweep_timers
+    from app.services.platform import email_outbox, notice_outbox
+
+    return {
+        "email_outbox": email_outbox.oldest_due(),
+        "notice_outbox": notice_outbox.oldest_due(),
+        "community_timers": sweep_timers.oldest_due(),
+    }
+
+
+async def _measure_queues() -> None:
+    """Age each platform queue's oldest due item for this scrape, in one
+    statement on the system engine. A reading that fails leaves the previous
+    one standing and says why in the log, like the totals."""
+    from app.db import session as db_session
+
+    queues = queue_ages()
+
+    async def measure() -> None:
+        async with db_session.system_engine.connect() as connection:
+            ages = (
+                await connection.execute(
+                    select(*(query.label(name) for name, query in queues.items()))
+                )
+            ).one()
+        metrics.record_queue_ages(dict(zip(queues, ages)))
+
+    try:
+        await asyncio.wait_for(measure(), timeout=CHECK_TIMEOUT_SECONDS)
+    except Exception:
+        logger.warning("metrics: queue ages not measured", exc_info=True)
+
+
 @router.get("/metrics", include_in_schema=False)
 @limiter.exempt
 async def prometheus_metrics(request: Request) -> Response:
@@ -260,6 +302,7 @@ async def prometheus_metrics(request: Request) -> Response:
             headers={"WWW-Authenticate": "Bearer"},
         )
     await _count_platform_totals()
+    await _measure_queues()
     return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 

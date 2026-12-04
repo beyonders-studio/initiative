@@ -43,8 +43,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
 
+from app.core import metrics
 from app.core.config import settings
 from app.db import post_commit
+from app.services.background_tasks import BUSY_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,13 @@ logger = logging.getLogger(__name__)
 #: than hammering a database that may be the reason it dropped.
 _RECONNECT_DELAY_SECONDS = 5.0
 _RECONNECT_MAX_SECONDS = 60.0
+
+#: The bus as a watched runner (``app.core.metrics``). It comes round every
+#: second while it holds its connection, and at each try while it has none,
+#: so the longest it may go without is the wait between two tries and then
+#: one try: a connect under its own timeout and the subscribers' catch-up.
+RUNNER = "notify_bus"
+STALE_AFTER_SECONDS = _RECONNECT_MAX_SECONDS + BUSY_SECONDS
 
 #: What a subscriber hands over: the payload as it was sent, nothing else.
 Handler = Callable[[str], Awaitable[None]]
@@ -171,7 +180,9 @@ class NotifyBus:
     async def _maintain(self) -> None:
         """Keep a listening connection up, reconnecting with backoff."""
         delay = _RECONNECT_DELAY_SECONDS
+        metrics.watch_runner(RUNNER, stale_after=STALE_AFTER_SECONDS)
         while not self._stopping:
+            metrics.runner_passed(RUNNER)
             connection: asyncpg.Connection | None = None
             try:
                 connection = await asyncpg.connect(dsn=_dsn())
@@ -188,6 +199,7 @@ class NotifyBus:
                 # its own reader task, so there is nothing to poll here — this
                 # waits until the connection goes away.
                 while not self._stopping and not connection.is_closed():
+                    metrics.runner_passed(RUNNER)
                     await asyncio.sleep(1.0)
             except asyncio.CancelledError:
                 raise
