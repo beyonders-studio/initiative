@@ -26,17 +26,19 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
 from sqlalchemy import event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.tenant_endpoints import me_tools
 from app.core.tools import Tool
 from app.db import query as query_module
 from app.models.platform.guild import CommunityRole
+from app.models.platform.user import User
 from app.testing import (
     create_calendar,
     create_calendar_event,
@@ -68,7 +70,14 @@ def _statements() -> Generator[list[str]]:
     """Every statement the request path sends while the block runs."""
     seen: list[str] = []
 
-    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+    def record(
+        conn: Connection,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         if conn.engine.url.username in _REQUEST_LOGINS:
             seen.append(statement)
 
@@ -79,7 +88,9 @@ def _statements() -> Generator[list[str]]:
         event.remove(Engine, "before_cursor_execute", record)
 
 
-async def _sent(client: AsyncClient, url: str, headers: dict, **kw) -> list[str]:
+async def _sent(
+    client: AsyncClient, url: str, headers: dict[str, str], **kw: Any
+) -> list[str]:
     """The statements the second of two identical requests sends."""
     first = await client.get(url, headers=headers, **kw)
     assert first.status_code == 200, first.text
@@ -103,7 +114,7 @@ def _account_reads(sent: list[str]) -> int:
     return sum(stmt.startswith("SELECT users.id, users.username") for stmt in sent)
 
 
-async def _member_of_three(session: AsyncSession):
+async def _member_of_three(session: AsyncSession) -> User:
     """A member of three communities, each with a calendar holding two events
     in the window and a project holding four of their tasks due in it."""
     user = await create_user(session, email="round-trips@example.com")
@@ -138,7 +149,7 @@ async def _member_of_three(session: AsyncSession):
 
 async def test_a_value_is_read_with_its_definition(
     client: AsyncClient, session: AsyncSession
-):
+) -> None:
     """A task's property values come with their definitions joined onto them,
     and the plug-ins' installs are read only when a plug-in has a value there:
     a list of tasks with plain properties reads neither again."""
@@ -169,7 +180,7 @@ async def test_a_value_is_read_with_its_definition(
 
 async def test_the_calendar_enters_each_community_once(
     client: AsyncClient, session: AsyncSession
-):
+) -> None:
     """Events and tasks are read on one visit to each community, the
     communities named and the accounts read once for both."""
     user = await _member_of_three(session)
@@ -199,8 +210,8 @@ async def test_the_calendar_enters_each_community_once(
 
 
 async def test_the_calendar_reads_the_tasks_the_task_list_reads(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
+    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The calendar's one-visit task read answers with what ``/me/tasks``,
     fetching all, answers for the same window: the same rows in the same
     order, cut at the same place when the window holds more than a fetch."""
@@ -231,7 +242,7 @@ async def test_the_calendar_reads_the_tasks_the_task_list_reads(
 
 async def test_a_tool_list_counts_where_it_orders(
     client: AsyncClient, session: AsyncSession
-):
+) -> None:
     """Each community's count comes back beside the keys it orders, not from a
     statement of its own."""
     user = await _member_of_three(session)
@@ -244,7 +255,7 @@ async def test_a_tool_list_counts_where_it_orders(
 
 async def test_the_calendars_list_enters_each_community_once(
     client: AsyncClient, session: AsyncSession
-):
+) -> None:
     """The panel's list is read whole, so each community's calendars are
     loaded where they are ordered and counted."""
     user = await _member_of_three(session)
@@ -258,8 +269,8 @@ async def test_the_calendars_list_enters_each_community_once(
 
 
 async def test_the_calendars_list_is_the_same_page_read_either_way(
-    client: AsyncClient, session: AsyncSession, monkeypatch
-):
+    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Loading the calendars on the visit that orders them gives the page the
     two passes give."""
     user = await _member_of_three(session)
@@ -282,7 +293,7 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
 @pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])
 async def test_the_task_list_reads_the_accounts_once(
     client: AsyncClient, session: AsyncSession, page_size: int, ceiling: int
-):
+) -> None:
     """A page across communities orders on one visit to each and loads on a
     second to those it draws from; one reading of the accounts serves both."""
     user = await _member_of_three(session)
@@ -303,7 +314,7 @@ async def test_the_task_list_reads_the_accounts_once(
 
 async def test_the_account_reads_the_rules_once(
     client: AsyncClient, session: AsyncSession
-):
+) -> None:
     """``/me`` asks three questions of the deployment's rules, and reads the
     table once to answer them."""
     user = await create_user(session, email="rules-once@example.com")

@@ -36,6 +36,7 @@ from app.core.rules import (
     StoredRule,
     writers,
 )
+from app.db.request_context import RequestContext
 from app.db.session import routed_context
 from app.models.platform.rule import CommunityRule, PlatformRule
 from app.services.platform import guild_entitlements
@@ -80,7 +81,8 @@ def _slots(rule: StoredRule, value: Any) -> dict[str, Any]:
 _PLATFORM_VALUES = "platform_rule_values"
 
 
-def _routing(session: AsyncSession) -> object | None:
+def _routing(session: AsyncSession) -> RequestContext | None:
+    """The routing ``session`` holds, or ``None`` before it is routed."""
     try:
         return routed_context(session)
     except RuntimeError:

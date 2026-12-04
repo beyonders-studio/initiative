@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
 from operator import attrgetter
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from fastapi import HTTPException, status
-from sqlalchemy import Float, and_, cast, exists, func, or_
+from sqlalchemy import Float, Select, and_, cast, exists, func, or_
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -676,11 +676,19 @@ def _global_task_options():
     )
 
 
+class TaskSet(Protocol):
+    """A statement selecting ``selectables`` from a cross-guild task set in the
+    guild ``guild_id``, which the guild-local filter fields compile against
+    (:func:`_global_task_builder`)."""
+
+    def __call__(self, guild_id: int, *selectables: Any) -> Select: ...
+
+
 async def _gather_global_task_reads(
     session: AsyncSession,
     current_user: User,
     *,
-    build_query,
+    build_query: TaskSet,
     guild_ids: list[int] | None,
     page: int,
     page_size: int,
@@ -862,7 +870,7 @@ def _global_task_builder(
     include_archived: bool = False,
     start_after: datetime | None = None,
     start_before: datetime | None = None,
-):
+) -> TaskSet:
     """The cross-guild task set — assigned to the user or, ``created``, made by
     them, windowed and filtered by ``q`` — as ``build(guild_id,
     *selectables)``, a statement selecting ``selectables`` from it in one
@@ -883,7 +891,7 @@ def _global_task_builder(
     if window is not None:
         base_conditions.append(window)
 
-    def _build(guild_id: int, *selectables):
+    def _build(guild_id: int, *selectables: Any) -> Select:
         # ORDER BY is omitted — _sort_global_task_keys orders the merged set,
         # which no single schema's query can do.
         stmt = select(*selectables)

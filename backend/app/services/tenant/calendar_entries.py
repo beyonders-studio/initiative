@@ -78,7 +78,7 @@ async def read_my_calendar_entries(
         else None
     )
 
-    async def _visit(guild_session: AsyncSession, guild_id: int) -> list:
+    async def _visit(guild_session: AsyncSession, guild_id: int) -> list[None]:
         if guild_id in event_guilds:
             await events.read(guild_session, guild_id)
         if tasks is not None and guild_id in task_guilds:

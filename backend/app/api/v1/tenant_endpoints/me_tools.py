@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import ColumnElement, func, literal, union_all
+from sqlalchemy import ColumnElement, Select, func, literal, union_all
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -317,7 +317,7 @@ async def list_across_guilds(
     # The accounts are read once, for both passes.
     visits = await plan_visits(session, {current_user.id: target_guilds})
 
-    def _ordered(statement, limit: int):
+    def _ordered(statement: Select[Any], limit: int) -> Select[Any]:
         """``statement`` in the list's order, cut to ``limit``, with how many
         rows the guild has in all beside each one: counted over the whole
         filtered set, before the cut, so one statement answers both."""
@@ -327,7 +327,7 @@ async def list_across_guilds(
             .limit(limit)
         )
 
-    async def _conditions_for(guild_session: AsyncSession) -> list:
+    async def _conditions_for(guild_session: AsyncSession) -> list[ColumnElement[bool]]:
         return await _conditions(
             _live_view(guild_session, current_user, tool, search=search),
             tool,
@@ -339,7 +339,7 @@ async def list_across_guilds(
 
         async def _rows(
             guild_session: AsyncSession, guild_id: int, limit: int
-        ) -> tuple[list, int]:
+        ) -> tuple[list[tuple[Any, int, Any]], int]:
             conditions = await _conditions_for(guild_session)
             request = _live_view(guild_session, current_user, tool)
             rows = (
@@ -372,7 +372,7 @@ async def list_across_guilds(
 
     async def _keys(
         guild_session: AsyncSession, _guild_id: int, limit: int
-    ) -> tuple[list, int]:
+    ) -> tuple[list[tuple[Any, int]], int]:
         conditions = await _conditions_for(guild_session)
         rows = (
             await guild_session.exec(
