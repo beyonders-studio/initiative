@@ -414,6 +414,51 @@ async def test_a_failed_send_is_counted_and_its_last_is_dead_lettered(
     assert _counted(before) == {"sent": 0, "failed": 0, "dead_lettered": 1}
 
 
+async def test_a_dead_letter_is_counted_only_once_it_commits(
+    session: AsyncSession, configured, monkeypatch
+):
+    """A give-up whose transaction rolls back leaves the row queued, so it is
+    not counted; the retry that does commit is counted, once."""
+    user = await create_user(session, email="rolled-back@example.com")
+    # The rollback below expires every loaded object.
+    user_id = user.id
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    await session.exec(
+        text(
+            "UPDATE email_outbox SET attempts = :spent WHERE user_id = :user"
+        ).bindparams(spent=len(outbox_ledger.BACKOFF_SECONDS), user=user_id)
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service, "deliver", AsyncMock(side_effect=RuntimeError("smtp down"))
+    )
+    before = _sends()
+
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            session, "commit", AsyncMock(side_effect=RuntimeError("commit lost"))
+        )
+        with pytest.raises(RuntimeError, match="commit lost"):
+            await email_outbox._run_pass(session, now=datetime.now(UTC))
+    await session.rollback()
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is None and row.sent_at is None
+    assert _counted(before)["dead_lettered"] == 0
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is not None
+    assert _counted(before)["dead_lettered"] == 1
+
+
 async def test_mail_held_while_no_server_is_configured_is_not_a_failed_send(
     session: AsyncSession, configured, monkeypatch
 ):

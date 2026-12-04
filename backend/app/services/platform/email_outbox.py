@@ -366,8 +366,9 @@ async def _send_one(
     user: User,
     rows: list[EmailOutboxItem],
     now: datetime,
-) -> None:
-    """Compose and send one account's due mail, then settle it.
+) -> int:
+    """Compose and send one account's due mail, then settle it. Returns how
+    many rows it gave up on, for the caller to count once they are committed.
 
     A security letter goes on its own, to every address the account has proved,
     and nothing drops it. The rest is notification mail: anything read in the
@@ -418,6 +419,7 @@ async def _send_one(
         rows = [row for row in rows if row.id not in stale and row.id not in refused]
 
     _settings, accent = await email_service.email_context(session)
+    dead_lettered = 0
     for batch in [[letter] for letter in letters] + ([rows] if rows else []):
         ids = [row.id for row in batch]
         try:
@@ -489,23 +491,32 @@ async def _send_one(
                     ).returning(_TABLE.c.failed_at)
                 )
             ).all()
-            _count_failure([failed_at for (failed_at,) in backed_off], failed=failed)
+            dead_lettered += _count_failure(
+                [failed_at for (failed_at,) in backed_off], failed=failed
+            )
             continue
         await _settle(session, ids, now=now)
         logger.info("email-outbox: sent %d item(s) to user %s", len(ids), user.id)
         metrics.email_outbox_sends.labels(outcome="sent").inc(len(ids))
+    return dead_lettered
 
 
-def _count_failure(failed_at: Sequence[datetime | None], *, failed: bool) -> None:
-    """Count the rows a send that raised has put back: each one its back-off
-    stamped ``failed_at`` on is dead-lettered, whatever the cause, and the
-    rest are failed when the send itself failed. Mail held while no server is
-    configured is not a failed send, and is not counted until it is given up."""
+def _count_failure(failed_at: Sequence[datetime | None], *, failed: bool) -> int:
+    """Count the rows a send that raised has put back, and return how many
+    were given up on.
+
+    ``sent`` and ``failed`` count what happened at the mail server, so they
+    are counted as it happens: a row whose transaction then rolls back is
+    tried again, and that is another send. A row the back-off stamped
+    ``failed_at`` on is dead-lettered whatever the cause, but that is a claim
+    about the row, true only once the stamp commits, so the caller counts it
+    after the commit. The rest are failed when the send itself failed. Mail
+    held while no server is configured is not a failed send, and is not
+    counted until it is given up."""
     dead = sum(1 for stamp in failed_at if stamp is not None)
-    if dead:
-        metrics.email_outbox_sends.labels(outcome="dead_lettered").inc(dead)
     if failed and len(failed_at) > dead:
         metrics.email_outbox_sends.labels(outcome="failed").inc(len(failed_at) - dead)
+    return dead
 
 
 async def _answer_link(
@@ -608,8 +619,12 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> None:
             # the rows, and there is nobody to send to meanwhile.
             await session.commit()
             continue
-        await _send_one(session, user=user, rows=rows, now=now)
+        dead_lettered = await _send_one(session, user=user, rows=rows, now=now)
         await session.commit()
+        if dead_lettered:
+            metrics.email_outbox_sends.labels(outcome="dead_lettered").inc(
+                dead_lettered
+            )
 
 
 async def hint(_payload: str) -> None:
