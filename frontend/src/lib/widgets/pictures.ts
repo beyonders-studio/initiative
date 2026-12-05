@@ -40,7 +40,15 @@ export const pictureWidgets = async (
   const taken = await Promise.all(
     shown.map(async ([id, element]) => {
       try {
-        const blob = await domToBlob(element, { type: "image/png", scale: 2, backgroundColor });
+        const blob = await domToBlob(element, {
+          type: "image/png",
+          scale: 2,
+          backgroundColor,
+          // Its header's buttons (its menu, its table switch) are for the
+          // page, not the picture.
+          filter: (node) =>
+            !(node instanceof HTMLButtonElement && element.contains(node.closest("header"))),
+        });
         const file = new File([blob], "widget.png", { type: "image/png" });
         return [[id, await uploadPastedImage(communityId, file)] as const];
       } catch {

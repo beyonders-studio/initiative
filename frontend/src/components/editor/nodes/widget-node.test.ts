@@ -17,17 +17,29 @@ const tally: PlacedWidget = {
 };
 
 describe("a widget in a document", () => {
-  it("is read as its title and keeps the widget it was saved with", () => {
+  it("is read as its title and keeps the widget and height it was saved with", () => {
     const editor = createEditor({
       nodes: [WidgetNode],
       onError: (error) => {
         throw error;
       },
     });
-    editor.update(() => $getRoot().append($createWidgetNode(tally)), { discrete: true });
+    editor.update(() => $getRoot().append($createWidgetNode(tally), $createWidgetNode(tally, 6)), {
+      discrete: true,
+    });
 
-    const [saved] = editor.getEditorState().toJSON().root.children as unknown[];
-    expect(saved).toMatchObject({ type: "widget", widget: tally, text: "Open tasks" });
+    const saved = editor.getEditorState().toJSON();
+    const [fits, sized] = saved.root.children as unknown[];
+    expect(fits).toMatchObject({ type: "widget", widget: tally, text: "Open tasks" });
+    expect(fits).not.toHaveProperty("rows");
+    expect(sized).toMatchObject({ widget: tally, rows: 6 });
+    const rows = editor.parseEditorState(saved).read(() =>
+      $getRoot()
+        .getChildren()
+        .filter($isWidgetNode)
+        .map((node) => node.__rows)
+    );
+    expect(rows).toEqual([undefined, 6]);
   });
 
   it("takes an id of its own when a copy is pasted beside it", () => {
