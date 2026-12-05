@@ -91,7 +91,7 @@ from app.models.tenant.post import Post
 from app.models.tenant.project import Project
 from app.models.tenant.wiki import Wiki
 from app.schemas.kinds import require_kind
-from app.schemas.query import FilterOp
+from app.schemas.query import CONDITION_FORMS, FilterOp
 from app.schemas.tenant.calendar import (
     CalendarListResponse,
     CalendarRead,
@@ -132,7 +132,7 @@ from app.schemas.tenant.wiki import (
     WikiSummary,
 )
 from app.services import fields as fields_registry
-from app.services.fields.spec import FieldSpec
+from app.services.fields.spec import FieldContext, FieldSpec
 from app.services.permissions import Action
 from app.services.tenant import archive as archive_service
 from app.services.tenant import calendars as calendars_service
@@ -286,7 +286,8 @@ def _conditions() -> ListParam:
                 '{"field": "<column>", "op": "<operator>", "value": <val>}. '
                 'An object with a "conditions" key is an AND/OR group: '
                 '{"logic": "or", "conditions": [...]}. A column the list does '
-                "not return, or an operator its type does not take, is refused."
+                "not return, or an operator its type does not take, is refused. "
+                f"{CONDITION_FORMS}"
             ),
         ),
     )
@@ -499,9 +500,11 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
 
 def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
     """The WHERE a list's ``conditions`` add, parsed and applied as the task
-    list's are, on :func:`condition_fields`. A field the list does not take,
-    or an operator its type does not, is a 400. An installed plug-in names a
-    person by its own reference, as it does in every field typed as one."""
+    list's are, on :func:`condition_fields`, with its linked and named_in
+    conditions read through the field registry. A field the list does not
+    take, or an operator its type does not, is a 400. An installed plug-in
+    names a person by its own reference, as it does in every field typed as
+    one."""
     raw = req.values.get("conditions")
     if not raw:
         return []
@@ -536,6 +539,14 @@ def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
             name: _matching(field.column) for name, field in fields.items()
         },
         allowed_ops=ops,
+        joins=fields_registry.joins(
+            spec.tool.plural,
+            FieldContext(
+                guild_id=req.guild_id,
+                user_id=req.user_id,
+                tools=req.guild_context.tools,
+            ),
+        ),
     ).whereclause
     return [] if narrowed is None else [narrowed]
 

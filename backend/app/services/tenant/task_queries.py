@@ -52,7 +52,7 @@ from app.models.tenant.metadata import PERSON_TYPES, MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import RecurrenceStrategy, Task, TaskAssignee, TaskPriority
-from app.schemas.query import FilterCondition, FilterGroup, FilterOp, SortDir
+from app.schemas.query import ConditionItem, FilterCondition, FilterOp, SortDir
 from app.schemas.tenant.task import TaskListRead
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
@@ -196,28 +196,22 @@ def _sort_global_task_keys(
     return rows
 
 
-def _build_task_filter_fields(
-    *,
-    guild_id: int,
-    current_user_id: int | None,
-    property_definitions: dict[int, MetadataDefinition] | None = None,
-    plugin_fields: dict | None = None,
-) -> dict:
-    """The ``allowed_fields`` mapping for a task filter, from the field registry.
+def _apply_task_conditions(stmt: Select, q: TaskListQuery, ctx: FieldContext) -> Select:
+    """``q``'s conditions on a task statement, for the request ``ctx`` names,
+    from the field registry.
 
     Every column and every virtual field is declared once in
     ``app.services.fields.tasks`` — the same declaration the filter UI and the
     query surface read — so this is the binding of that declaration to one
     request rather than a catalog of its own.
     """
-    return fields_registry.allowed_fields(
-        "tasks",
-        FieldContext(
-            guild_id=guild_id,
-            user_id=current_user_id,
-            property_definitions=property_definitions or {},
-            plugin_fields=plugin_fields or {},
-        ),
+    return apply_filters(
+        stmt,
+        Task,
+        q.user_conditions,
+        allowed_fields=fields_registry.allowed_fields("tasks", ctx),
+        allowed_ops=_condition_ops(),
+        joins=fields_registry.joins("tasks", ctx),
     )
 
 
@@ -584,7 +578,7 @@ async def load_task(session: AsyncSession, task_id: int) -> Task | None:
 
 
 def _confining_project_id(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
 ) -> int | None:
     """The single project this request is narrowed to, or ``None``.
 
@@ -600,7 +594,7 @@ def _confining_project_id(
     that decides it is the one that actually holds for every row returned.
     """
     for cond in conditions:
-        if isinstance(cond, FilterGroup) or cond.field != "project_id":
+        if not isinstance(cond, FilterCondition) or cond.field != "project_id":
             continue
         if cond.negate or cond.op is not FilterOp.eq:
             return None
@@ -898,14 +892,14 @@ def _global_task_builder(
         if not created:
             stmt = stmt.join(TaskAssignee, TaskAssignee.task_id == Task.id)
         stmt = stmt.join(Task.project).join(Project.initiative).where(*base_conditions)
-        return apply_filters(
+        # Across communities a linked or named_in condition names the built-in
+        # kinds alone, as the list draws no plug-in's values.
+        return _apply_task_conditions(
             stmt,
-            Task,
-            q.user_conditions,
-            allowed_ops=_condition_ops(),
-            allowed_fields=_build_task_filter_fields(
+            q,
+            FieldContext(
                 guild_id=guild_id,
-                current_user_id=current_user.id,
+                user_id=current_user.id,
                 property_definitions=q.property_definitions,
             ),
         )
@@ -1019,10 +1013,15 @@ class TaskListQuery:
 
 
 def _property_value_leaves(
-    conditions: list[FilterCondition | FilterGroup], field: str = "property_values"
+    conditions: list[ConditionItem], field: str = "property_values"
 ) -> list[FilterCondition]:
-    """Every ``property_values`` leaf, or ``plugin_values``, wherever it sits."""
-    return [cond for cond in iter_leaf_conditions(conditions) if cond.field == field]
+    """Every ``property_values`` leaf, or ``plugin_values``, wherever it sits,
+    a linked or named_in condition's included."""
+    return [
+        cond
+        for cond in iter_leaf_conditions(conditions, joined=True)
+        if cond.field == field
+    ]
 
 
 @cache
@@ -1038,7 +1037,7 @@ def _condition_ops() -> dict[str, frozenset[FilterOp]]:
 
 def check_task_conditions(
     conditions: str | None,
-) -> list[FilterCondition | FilterGroup]:
+) -> list[ConditionItem]:
     """The task list's ``conditions``, parsed and checked without a database:
     the operators each field takes, and how many property filters one list
     compiles. Raises ``ValueError`` on anything the list refuses."""
@@ -1140,8 +1139,9 @@ _PERSON_FILTER_FIELDS = frozenset({"assignee_ids", "created_by"})
 def read_person_filters(q: TaskListQuery) -> None:
     """Read, for an installed plug-in, the people a filter names by reference
     as their row ids: ``assignee_ids`` and ``created_by`` (bar asking whether
-    there is one), and a person-valued custom property's value."""
-    for cond in iter_leaf_conditions(q.user_conditions):
+    there is one), and a person-valued custom property's value, a linked or
+    named_in condition's included."""
+    for cond in iter_leaf_conditions(q.user_conditions, joined=True):
         if cond.op is FilterOp.is_null:
             continue
         if cond.field in _PERSON_FILTER_FIELDS:
@@ -1243,23 +1243,18 @@ async def guild_task_query_builder(
             return None
         access_conditions.append(Task.project_id.in_(tuple(allowed_ids)))
 
-    filter_fields = _build_task_filter_fields(
+    ctx = FieldContext(
         guild_id=context.guild_id,
-        current_user_id=current_user.id if current_user is not None else None,
+        user_id=current_user.id if current_user is not None else None,
         property_definitions=q.property_definitions,
         plugin_fields=q.plugin_fields,
+        tools=context.tools,
     )
 
     def build(stmt):
         stmt = stmt.join(Task.project).join(Project.initiative)
         stmt = stmt.where(*access_conditions)
-        return apply_filters(
-            stmt,
-            Task,
-            q.user_conditions,
-            allowed_fields=filter_fields,
-            allowed_ops=_condition_ops(),
-        )
+        return _apply_task_conditions(stmt, q, ctx)
 
     return build
 
