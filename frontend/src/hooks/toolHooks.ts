@@ -84,6 +84,7 @@ import {
 import type {
   ListFilesParams,
   ResourceGrantSchema,
+  ToolCan,
   ToolDuplicateRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -559,8 +560,12 @@ const wikiEndpoints = {
 interface ToolQueries {
   listQuery: (communityId: number, params?: ToolListParams) => ReadQuery<ToolListPage>;
   myListQuery: (params?: ToolMyListParams) => ReadQuery<ToolListPage>;
-  /** Reads one — what the page title asks of whichever tool the route is in. */
-  detailQuery: (communityId: number, id: number) => ReadQuery<{ name: string }>;
+  /** Reads one — what the page title asks of whichever tool the route is in,
+   *  and what the Send dialog asks before it offers an export. */
+  detailQuery: (
+    communityId: number,
+    id: number
+  ) => ReadQuery<{ id: number; name: string; can: ToolCan }>;
   /** Makes one from a name and its initiative — what `useCreateTool` sends every tool. */
   create: (
     communityId: number,
@@ -608,6 +613,10 @@ export const toolDetailQuery = (tool: Tool, communityId: number, id: number) => 
   const detailQuery: ToolQueries["detailQuery"] = TOOL_HOOKS[tool].detailQuery;
   return detailQuery(communityId, id);
 };
+
+/** That row, read: for a caller that holds the tool as a value. */
+export const useToolDetail = (tool: Tool, id: number) =>
+  useQuery(toolDetailQuery(tool, useActiveCommunityId(), id));
 
 /**
  * Copy one of `tool` into an initiative, its own unless `data` names another.

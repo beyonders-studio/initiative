@@ -7,7 +7,9 @@
  * dashboard's widgets are read from what the dashboard saves
  * (`/widget-data/{reference}`), so a reader only ever replays what an editor
  * saved. Its `text` is its title, which is what an export, the search index and
- * a copied selection read.
+ * a copied selection read. Its `rows` are how tall an editor made it, in a
+ * dashboard's grid rows; without them it is as tall as on a dashboard, or as
+ * what it holds for a long read.
  *
  * Drawn by a lazily loaded block, so neither the editor's chunk nor the
  * server's editor carries the widget runtime until a page holds one.
@@ -34,18 +36,21 @@ export type SerializedWidgetNode = Spread<
     widget: PlacedWidget;
     /** Its title, for whatever reads the page as text. */
     text: string;
+    rows?: number;
   },
   SerializedLexicalNode
 >;
 
 const WIDGET_ATTR = "data-lexical-widget";
+const ROWS_ATTR = "data-lexical-widget-rows";
 
 const WidgetBlock = lazy(() => import("@/components/editor/nodes/widget-block"));
 
 function $convertWidgetElement(domNode: HTMLElement): DOMConversionOutput | null {
   try {
     const widget = JSON.parse(domNode.getAttribute(WIDGET_ATTR) ?? "") as PlacedWidget;
-    return typeof widget?.type === "string" ? { node: $createWidgetNode(widget) } : null;
+    const rows = Number(domNode.getAttribute(ROWS_ATTR)) || undefined;
+    return typeof widget?.type === "string" ? { node: $createWidgetNode(widget, rows) } : null;
   } catch {
     return null;
   }
@@ -53,22 +58,24 @@ function $convertWidgetElement(domNode: HTMLElement): DOMConversionOutput | null
 
 export class WidgetNode extends DecoratorNode<JSX.Element> {
   __widget: PlacedWidget;
+  __rows: number | undefined;
 
   static getType(): string {
     return "widget";
   }
 
   static clone(node: WidgetNode): WidgetNode {
-    return new WidgetNode(node.__widget, node.__key);
+    return new WidgetNode(node.__widget, node.__rows, node.__key);
   }
 
   static importJSON(serialized: SerializedWidgetNode): WidgetNode {
-    return new WidgetNode(serialized.widget);
+    return new WidgetNode(serialized.widget, serialized.rows);
   }
 
-  constructor(widget: PlacedWidget, key?: NodeKey) {
+  constructor(widget: PlacedWidget, rows?: number, key?: NodeKey) {
     super(key);
     this.__widget = widget;
+    this.__rows = rows;
   }
 
   exportJSON(): SerializedWidgetNode {
@@ -76,6 +83,7 @@ export class WidgetNode extends DecoratorNode<JSX.Element> {
       ...super.exportJSON(),
       widget: this.__widget,
       text: this.getTextContent(),
+      ...(this.__rows ? { rows: this.__rows } : {}),
       type: "widget",
       version: 1,
     };
@@ -88,6 +96,13 @@ export class WidgetNode extends DecoratorNode<JSX.Element> {
   setWidget(widget: PlacedWidget): this {
     const writable = this.getWritable();
     writable.__widget = widget;
+    return writable;
+  }
+
+  /** Make it `rows` grid rows tall, or as tall as it is anywhere else. */
+  setRows(rows: number | undefined): this {
+    const writable = this.getWritable();
+    writable.__rows = rows;
     return writable;
   }
 
@@ -106,6 +121,7 @@ export class WidgetNode extends DecoratorNode<JSX.Element> {
   exportDOM(): DOMExportOutput {
     const element = document.createElement("div");
     element.setAttribute(WIDGET_ATTR, JSON.stringify(this.__widget));
+    if (this.__rows) element.setAttribute(ROWS_ATTR, String(this.__rows));
     element.textContent = this.getTextContent();
     return { element };
   }
@@ -131,14 +147,14 @@ export class WidgetNode extends DecoratorNode<JSX.Element> {
   decorate(): JSX.Element {
     return (
       <Suspense fallback={<Skeleton className="h-56 w-full" />}>
-        <WidgetBlock widget={this.__widget} nodeKey={this.getKey()} />
+        <WidgetBlock widget={this.__widget} rows={this.__rows} nodeKey={this.getKey()} />
       </Suspense>
     );
   }
 }
 
-export function $createWidgetNode(widget: PlacedWidget): WidgetNode {
-  return new WidgetNode(widget);
+export function $createWidgetNode(widget: PlacedWidget, rows?: number): WidgetNode {
+  return new WidgetNode(widget, rows);
 }
 
 export function $isWidgetNode(node: LexicalNode | null | undefined): node is WidgetNode {

@@ -11,8 +11,9 @@ Degradation contract: any unknown node with ``text`` renders as text (this
 covers mentions, references, hashtags, emojis, keywords — all TextNode
 subclasses); unknown containers recurse into their children; embeds
 (YouTube/Tweet) degrade to a link; a reference embed (``![[ ]]``) to a note
-callout holding its name; anything else is dropped silently. A new
-editor node can never break an export, it just exports as its text.
+callout holding its name; a widget to the picture of it the exporting person
+took, or its title; anything else is dropped silently. A new editor node can
+never break an export, it just exports as its text.
 
 Images: only same-guild uploads (``/uploads/{community_id}/…``) are collected as
 assets and embedded — an external URL is never fetched; it renders as a plain
@@ -74,16 +75,21 @@ _HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
 
 def blocks_from_editor_state(
-    content: dict, *, guild_id: int, theme: Theme | None = None
+    content: dict,
+    *,
+    guild_id: int,
+    theme: Theme | None = None,
+    pictures: dict[str, str] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Walk the serialized editor state into (blocks, assets).
 
     ``assets`` lists the same-guild upload blobs the document references:
     ``{"key": <storage key>, "name": <archive-safe file name>}``.
     ``theme`` is the document's, for text and cells set in one of its colors
-    or fonts; without one, those are left out.
+    or fonts; without one, those are left out. ``pictures`` holds, by widget
+    id, the address of each widget's picture.
     """
-    parser = _Parser(guild_id, theme)
+    parser = _Parser(guild_id, theme, pictures or {})
     root = (content or {}).get("root") or {}
     parser.walk_children(root.get("children") or [])
     parser.flush_paragraph()
@@ -91,9 +97,12 @@ def blocks_from_editor_state(
 
 
 class _Parser:
-    def __init__(self, guild_id: int, theme: Theme | None) -> None:
+    def __init__(
+        self, guild_id: int, theme: Theme | None, pictures: dict[str, str]
+    ) -> None:
         self.guild_id = guild_id
         self.theme = theme
+        self.pictures = pictures
         self.colors = theme.colors.model_dump() if theme else {}
         self.fonts = theme.fonts.model_dump() if theme else {}
         self.blocks: list[dict] = []
@@ -267,6 +276,17 @@ class _Parser:
             )
         elif ntype == "image":
             self.image_block(node)
+        elif ntype == "widget":
+            self.flush_paragraph()
+            widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
+            title = str(widget.get("title") or node.get("text") or "")
+            picture = self.pictures.get(str(widget.get("id") or ""))
+            if picture:
+                self.image_block({"src": picture, "altText": title})
+            elif title:
+                self.blocks.append(
+                    {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
+                )
         elif ntype in ("youtube", "tweet"):
             url = _embed_url(node)
             if url:
@@ -281,7 +301,7 @@ class _Parser:
     def nested(self, children: list) -> list[dict]:
         """Blocks inside a block — a callout's, a column's — sharing this
         document's one asset list, however deep an image sits."""
-        inner = _Parser(self.guild_id, self.theme)
+        inner = _Parser(self.guild_id, self.theme, self.pictures)
         inner.assets = self.assets
         inner.walk_children(children)
         inner.flush_paragraph()

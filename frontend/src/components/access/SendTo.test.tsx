@@ -1,8 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readerCan } from "@/__tests__/factories/can";
+import { buildFileSummary } from "@/__tests__/factories/file.factory";
 import { buildUser, buildUserPublic } from "@/__tests__/factories/user.factory";
+import { communityHttp } from "@/__tests__/helpers/communityHttp";
+import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
 import type { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 
@@ -45,8 +50,7 @@ const renderDialog = async (
 };
 
 const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole("combobox", { name: "People" }));
-  await user.click(await screen.findByText("Alice"));
+  await user.click(await screen.findByRole("option", { name: /Alice/ }));
 };
 
 describe("SendToDialog", () => {
@@ -71,10 +75,11 @@ describe("SendToDialog", () => {
       note: "For Thursday",
       level: "write",
     });
-    // The thing's initiative is whose people are offered, the sender left out.
+    // The thing's initiative is whose people are offered, its most active
+    // first, the sender left out.
     expect(memberSearch).toHaveBeenCalledWith(
       { type: "initiative", initiativeId: 5 },
-      expect.anything()
+      expect.objectContaining({ activeFirst: true })
     );
     expect(screen.queryByText("Me")).not.toBeInTheDocument();
   });
@@ -89,6 +94,44 @@ describe("SendToDialog", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ level: null, note: null }));
+  });
+
+  it("unpicks somebody picked again", async () => {
+    const user = userEvent.setup();
+    await renderDialog({ kind: "task", entityId: 7 });
+
+    await pickAlice(user);
+    expect(screen.getByRole("option", { name: /Alice/ })).toHaveAttribute("aria-checked", "true");
+    await pickAlice(user);
+
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("offers an export beside the link to whoever may export it, which sends nothing", async () => {
+    server.use(
+      communityHttp.get("/files/:id", () =>
+        HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
+      )
+    );
+    const user = userEvent.setup();
+    await renderDialog({ kind: "file", entityId: 12 });
+
+    await pickAlice(user);
+    await user.click(await screen.findByRole("button", { name: "Export as…" }));
+
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("offers no export to a reader who may not", async () => {
+    server.use(
+      communityHttp.get("/files/:id", () =>
+        HttpResponse.json(buildFileSummary({ id: 12, can: readerCan() }))
+      )
+    );
+    await renderDialog({ kind: "file", entityId: 12 });
+
+    await screen.findByRole("button", { name: "Copy link" });
+    expect(screen.queryByRole("button", { name: "Export as…" })).not.toBeInTheDocument();
   });
 
   // A tool plug-in's row's link is a built-in item's.

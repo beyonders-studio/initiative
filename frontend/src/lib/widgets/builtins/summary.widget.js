@@ -116,9 +116,10 @@ const strings = {
  * Built-in: summary — one thing in full, read-only.
  *
  * The server reads the thing as the person reading, whatever the dashboard
- * runs as, and answers in the parts every tool shares: fields, a picture, a
- * progress, words, a checklist, a board, a list, tables and answers. This
- * draws whichever parts arrive, in that order, and knows nothing of kinds.
+ * runs as, and answers in the parts every tool shares: a picture, words, a
+ * checklist, a progress, fields, a board, a list, tables and answers. This
+ * draws whichever parts arrive, in that order, and knows nothing of kinds:
+ * what it says first, then what it is, then what it holds.
  *
  * @param {import("../dataShapes").WidgetData} data
  */
@@ -179,39 +180,7 @@ function render(data, _config, context) {
   ];
   if (summary.section_missing) parts.push(caption(say("sectionMissing"), "warning"));
 
-  const fields = summary.fields || [];
-  if (fields.length) {
-    parts.push({
-      kind: "table",
-      columns: [
-        { key: "name", label: "" },
-        { key: "value", label: "" },
-      ],
-      rows: fields.map((field) => {
-        const value = cell(field.type, field.value, field.key);
-        return {
-          name: { value: field.label || say("field." + field.key) || field.key, tone: "muted" },
-          value:
-            field.late && value && typeof value === "object"
-              ? { ...value, tone: "negative" }
-              : value,
-        };
-      }),
-    });
-  }
-
   if (summary.picture) parts.push({ kind: "image", item: ref(summary.thing) });
-
-  const progress = summary.progress;
-  if (progress?.total) {
-    parts.push({
-      kind: "progress",
-      value: progress.done,
-      max: progress.total,
-      label: say("done"),
-      caption: progress.done + "/" + progress.total,
-    });
-  }
 
   const text = summary.text;
   if (text && (text.markdown || text.doc)) {
@@ -265,6 +234,45 @@ function render(data, _config, context) {
     });
   }
 
+  const progress = summary.progress;
+  if (progress?.total) {
+    parts.push({
+      kind: "progress",
+      value: progress.done,
+      max: progress.total,
+      label: say("done"),
+      caption: progress.done + "/" + progress.total,
+    });
+  }
+
+  // Two fields to a row, each name heading its value, so they take half the
+  // height one to a row would.
+  const fields = (summary.fields || []).map((field) => {
+    const value = cell(field.type, field.value, field.key);
+    return [
+      field.label || say("field." + field.key) || field.key,
+      field.late && value && typeof value === "object" ? { ...value, tone: "negative" } : value,
+    ];
+  });
+  if (fields.length) {
+    const across = Math.min(fields.length, 2);
+    const columns = [];
+    for (let at = 0; at < across; at++) {
+      columns.push({ key: "name" + at, label: "", header: true }, { key: "value" + at, label: "" });
+    }
+    const rows = [];
+    for (let at = 0; at < fields.length; at += across) {
+      const row = {};
+      for (let pair = 0; pair < across; pair++) {
+        const [name, value] = fields[at + pair] || ["", ""];
+        row["name" + pair] = name;
+        row["value" + pair] = value;
+      }
+      rows.push(row);
+    }
+    parts.push({ kind: "table", columns, rows });
+  }
+
   if (summary.board?.length) {
     parts.push({
       kind: "board",
@@ -297,7 +305,8 @@ function render(data, _config, context) {
       rows: table.rows.map((row) => {
         const out = {};
         table.columns.forEach((column, index) => {
-          out[keys[index]] = cell(column.type, row[index]);
+          // An empty cell of a sheet stays empty.
+          out[keys[index]] = cell(column.type, row[index]) ?? "";
         });
         return out;
       }),

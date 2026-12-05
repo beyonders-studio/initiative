@@ -164,7 +164,7 @@ Members keep their own [notification settings](../guides/notifications.md). Thes
 
 ## Ranking search by engagement
 
-**Rank search by engagement** puts what more members have recently opened or worked on a little higher in search, the command palette and pickers. It reorders results and never adds one.
+**Rank search by engagement** puts what more members have recently opened or worked on a little higher in search, the command palette and pickers, and lists the people who changed the most in an initiative this week first in **Send to…**. It reorders results and never adds one.
 
 What's kept is a rough level for each item, worked out every hour from the last 7 days of opens and changes in this community. An item gets a level only once three different people have engaged with it. The level names nobody and holds no count, and it's read only beside items the reader can already open. See [What Initiative keeps about use](data-and-compliance.md#what-initiative-keeps-about-use).
 

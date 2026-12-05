@@ -338,7 +338,9 @@
     "margin": "Sugerencias"
   },
   "widgets": {
-    "insert": "Widget"
+    "insert": "Widget",
+    "height": "Altura del widget",
+    "heightHint": "Arrastra para cambiar su altura. Haz doble clic para ajustarla a lo que contiene."
   },
   "editPicture": "Editar imagen"
 }

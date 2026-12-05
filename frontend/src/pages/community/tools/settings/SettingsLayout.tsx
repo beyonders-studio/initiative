@@ -16,7 +16,7 @@ type ToolSettingsPageProps = {
    * edited on its own page and which has no description: contacts and files.
    */
   detailsForm?: boolean;
-} & Pick<ToolSettingsLayoutProps, "detailsExtra" | "detailsInline" | "exportOptions" | "extraTabs">;
+} & Pick<ToolSettingsLayoutProps, "detailsExtra" | "detailsInline" | "extraTabs">;
 
 /**
  * Every tool's settings. Its data comes from the tool's `TOOL_HOOKS` entry, for

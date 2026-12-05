@@ -111,6 +111,9 @@ export interface UserSearchOptions {
   communityIdOverride?: number;
   /** List the reader first, ahead of whatever order the rest takes. */
   selfFirst?: boolean;
+  /** An initiative's roster, unsearched: who changed the most there lately
+   *  first, where the community ranks engagement. */
+  activeFirst?: boolean;
 }
 
 /** Shared query params for the three slim member-search endpoints. */
@@ -259,6 +262,7 @@ export const useInitiativeMemberSearch = (
     pageSize = USER_SEARCH_PAGE_SIZE,
     enabled = true,
     communityIdOverride,
+    activeFirst,
   }: UserSearchOptions = {}
 ) => {
   const activeCommunityId = useActiveCommunityId();
@@ -274,6 +278,7 @@ export const useInitiativeMemberSearch = (
     {
       ...memberSearchParams(search, userIds),
       page_size: pageSize,
+      ...(activeFirst ? { sort_by: "active" as const } : {}),
     },
     {
       query: {
@@ -310,6 +315,7 @@ export const useMemberSearch = (
     userIds,
     pageSize = USER_SEARCH_PAGE_SIZE,
     enabled = true,
+    activeFirst,
   }: Omit<UserSearchOptions, "communityIdOverride" | "canOpen"> = {}
 ) => {
   const communityQuery = useUserSearch({
@@ -322,7 +328,7 @@ export const useMemberSearch = (
   });
   const initiativeQuery = useInitiativeMemberSearch(
     scope.type === "initiative" ? scope.initiativeId : undefined,
-    { search, userIds, pageSize, enabled: enabled && scope.type === "initiative" }
+    { search, userIds, pageSize, activeFirst, enabled: enabled && scope.type === "initiative" }
   );
 
   return scope.type === "initiative" ? initiativeQuery : communityQuery;

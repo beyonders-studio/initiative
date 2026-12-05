@@ -62,11 +62,15 @@ describe("summary widget", () => {
     expect(missing).toMatchObject({ kind: "text", tone: "warning" });
     expect(fields).toMatchObject({
       kind: "table",
+      columns: [{ header: true }, {}, { header: true }, {}],
       rows: [
-        { name: { value: "Priorität" }, value: "Dringend" },
-        { name: { value: "Fällig" }, value: { format: "date", tone: "negative" } },
-        { name: { value: "Budget" }, value: 12 },
-        { value: "Ja" },
+        {
+          name0: "Priorität",
+          value0: "Dringend",
+          name1: "Fällig",
+          value1: { format: "date", tone: "negative" },
+        },
+        { name0: "Budget", value0: 12, name1: "Wiederholt sich", value1: "Ja" },
       ],
     });
     expect(board).toMatchObject({
@@ -75,15 +79,59 @@ describe("summary widget", () => {
     });
   });
 
-  it("draws a checklist as the editor's check list", async () => {
+  it("reads its words and checklist before its fields", async () => {
     const scene = (await draw({
       thing,
       name: "Task",
+      text: { markdown: "What we agreed" },
       checklist: [{ text: "Ship it", done: true }],
+      fields: [
+        { key: "status", type: "text", value: "Doing" },
+        { key: "priority", type: "text", value: "high" },
+        { key: "type", type: "text", value: "Task" },
+      ],
     })) as StackNode;
-    expect(scene.children[1]).toMatchObject({
+    const [heading, words, checklist, fields] = scene.children;
+    expect(heading).toMatchObject({ kind: "text", text: "Task" });
+    expect(words).toMatchObject({ kind: "rich", markdown: "What we agreed" });
+    expect(checklist).toMatchObject({
       kind: "rich",
       doc: { root: { children: [{ type: "list", listType: "check" }] } },
+    });
+    // An odd field out leaves the rest of its row empty.
+    expect(fields).toMatchObject({
+      kind: "table",
+      rows: [
+        { name0: "Status", value0: "Doing", name1: "Priority", value1: "High" },
+        { name0: "Type", value0: "Task", name1: "", value1: "" },
+      ],
+    });
+  });
+
+  it("leaves a sheet's empty cells empty", async () => {
+    const scene = (await draw({
+      thing: { ...thing, kind: "file" },
+      name: "Budget",
+      tables: [
+        {
+          title: "Sheet1",
+          columns: [
+            { name: "Item", type: "text" },
+            { name: "Cost", type: "number" },
+          ],
+          rows: [
+            ["Venue", 300],
+            ["Snacks", null],
+          ],
+        },
+      ],
+    })) as StackNode;
+    expect(scene.children.at(-1)).toMatchObject({
+      kind: "table",
+      rows: [
+        { c0: "Venue", c1: 300 },
+        { c0: "Snacks", c1: "" },
+      ],
     });
   });
 });

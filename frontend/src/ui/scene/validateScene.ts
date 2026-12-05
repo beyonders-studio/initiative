@@ -225,6 +225,7 @@ const parseColumn = (raw: unknown): TableColumn => {
     label: optText(raw.label),
     align: oneOf(raw.align, ["start", "end"] as const),
     format: optFormat(raw.format),
+    header: optBool(raw.header),
   });
 };
 

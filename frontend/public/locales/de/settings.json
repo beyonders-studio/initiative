@@ -2133,7 +2133,7 @@
     "engagementRanking": {
       "title": "Suchreihenfolge",
       "label": "Meine Aktivität für die Suchreihenfolge zählen",
-      "help": "Eingeschaltet helfen die Elemente, die du öffnest und änderst, zu entscheiden, was die Suche deiner Communities zuerst zeigt. Niemand kann sehen, was du geöffnet hast. Schalte es aus, und deine Aktivität zählt ab der nächsten stündlichen Aktualisierung nicht mehr.",
+      "help": "Eingeschaltet helfen die Elemente, die du öffnest und änderst, zu entscheiden, was die Suche deiner Communities zuerst zeigt, und deine Änderungen, wen Senden zuerst zeigt. Niemand kann sehen, was du geöffnet hast. Schalte es aus, und Senden zählt dich sofort nicht mehr, die Suche ab der nächsten stündlichen Aktualisierung.",
       "saved": "Suchreihenfolge gespeichert.",
       "error": "Deine Auswahl zur Suchreihenfolge konnte nicht gespeichert werden. Versuch es noch einmal."
     }
@@ -2293,7 +2293,7 @@
     },
     "ranking": {
       "label": "Suche nach Beteiligung ordnen",
-      "help": "Die Suche zeigt weiter oben, was mehr Mitglieder in letzter Zeit geöffnet oder bearbeitet haben. Für jedes Element wird nur eine grobe Stufe gespeichert, nie wer es geöffnet hat oder wie oft, und sie wird nie außerhalb dieser Community geteilt.",
+      "help": "Die Suche zeigt weiter oben, was mehr Mitglieder in letzter Zeit geöffnet oder bearbeitet haben, und Senden zeigt zuerst, wer in einer Initiative diese Woche am meisten geändert hat. Für jedes Element wird nur eine grobe Stufe gespeichert, nie wer es geöffnet hat oder wie oft, und sie wird nie außerhalb dieser Community geteilt.",
       "platformHelp": "dein Server hat die Ordnung nach Beteiligung für alle Communities ausgeschaltet"
     }
   },

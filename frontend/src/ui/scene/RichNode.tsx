@@ -50,6 +50,8 @@ export default function RichNode({ node }: { node: Node }) {
     <Editor
       key={key}
       editorSerializedState={doc as never}
+      // Under a widget's title, which is larger than any heading in it.
+      className="[&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-sm"
       readOnly
       showToolbar={false}
       variant="post"

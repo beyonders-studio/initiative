@@ -8,11 +8,8 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import type { FileType } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
-import type { WhiteboardScene } from "@/components/tools/files/WhiteboardFileEditor";
-import { ToolExportCard } from "@/pages/community/tools/settings/ToolExportCard";
-import { ToolSettingsProvider } from "@/pages/community/tools/settings/ToolSettingsContext";
 
-import { useFileExportOptions } from "./useFileExportOptions";
+import { ItemExportButton } from "./ItemExportButton";
 
 vi.mock("@/lib/csv", () => ({ downloadBlob: vi.fn() }));
 vi.mock("@/lib/mascotToast", () => ({
@@ -26,51 +23,39 @@ vi.mock("@excalidraw/excalidraw", () => ({
   }),
 }));
 
+vi.mock("modern-screenshot", () => ({
+  domToBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+}));
+vi.mock("@/lib/attachmentUtils", () => ({
+  uploadPastedImage: vi.fn(async () => "/uploads/1/widget.png"),
+}));
+
 import { exportToBlob } from "@excalidraw/excalidraw";
 
 import { ownerCan } from "@/__tests__/factories";
 import { downloadBlob } from "@/lib/csv";
 
-const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
-
-/** A file's export card, as its settings page mounts it. */
+/** A file's export, as its settings and its Send dialog offer it. */
 function FileExportCard({
   fileId,
   fileType,
   title,
-  whiteboardScene,
+  content,
 }: {
   fileId: number;
   fileType: FileType;
   title: string;
-  whiteboardScene?: WhiteboardScene;
+  content?: unknown;
 }) {
-  const exportOptions = useFileExportOptions(fileType, title, whiteboardScene);
   return (
-    <ToolSettingsProvider
-      value={{
-        tool: Tool.file,
-        entity: {
-          id: fileId,
-          name: title,
-          initiative_id: 1,
-          can: ownerCan(),
-          tags: [],
-          grants: [],
-          comments_enabled: true,
-          archived_at: null,
-        },
-        setGrants: noopMutation(),
-        remove: noopMutation(),
-        exportOptions,
-      }}
-    >
-      <ToolExportCard />
-    </ToolSettingsProvider>
+    <ItemExportButton
+      tool={Tool.file}
+      item={{ id: fileId, name: title, can: ownerCan(), file_type: fileType, content }}
+    />
   );
 }
 
-describe("a file's export card", () => {
+describe("a file's export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -127,6 +112,42 @@ describe("a file's export card", () => {
     expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe("notes-2026-07-13.json");
   });
 
+  it("sends a document's report the widgets its page shows, pictured", async () => {
+    let filters: string | null = null;
+    server.use(
+      communityHttp.get("/exports/file", ({ request }) => {
+        filters = new URL(request.url).searchParams.get("filters");
+        return new HttpResponse("pdf", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        });
+      })
+    );
+    const shown = document.createElement("div");
+    shown.setAttribute("data-widget-id", "w1");
+    document.body.append(shown);
+    const widget = (id: string) => ({ type: "widget", widget: { id, type: "summary" } });
+    renderWithProviders(
+      <FileExportCard
+        fileId={5}
+        fileType="lexical"
+        title="Notes"
+        content={{ root: { type: "root", children: [widget("w1"), widget("w2")] } }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /export/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /pdf/i }));
+    await userEvent.click(screen.getByRole("button", { name: /start export/i }));
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    // The one its page shows; the other prints its title.
+    expect(JSON.parse(filters ?? "")).toEqual({
+      widgets: { pictures: { w1: "/uploads/1/widget.png" } },
+    });
+    shown.remove();
+  });
+
   it("renders whiteboard PNG client-side without touching the engine", async () => {
     const engineHit = vi.fn();
     server.use(
@@ -140,7 +161,7 @@ describe("a file's export card", () => {
         fileId={4}
         fileType="excalidraw"
         title="Board"
-        whiteboardScene={{ elements: [], appState: {}, files: {} }}
+        content={{ elements: [], appState: {}, files: {} }}
       />
     );
 

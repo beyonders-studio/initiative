@@ -2133,7 +2133,7 @@
     "engagementRanking": {
       "title": "Orden de búsqueda",
       "label": "Contar mi actividad en el orden de búsqueda",
-      "help": "Si está activado, los elementos que abres y modificas ayudan a decidir qué muestra primero la búsqueda de tus comunidades. Nadie puede ver lo que abriste. Desactívalo y tu actividad deja de contar a partir de la próxima actualización horaria.",
+      "help": "Si está activado, los elementos que abres y modificas ayudan a decidir qué muestra primero la búsqueda de tus comunidades, y tus cambios, a quién muestra primero Enviar. Nadie puede ver lo que abriste. Desactívalo y Enviar deja de contarte al momento, y la búsqueda a partir de la próxima actualización horaria.",
       "saved": "Orden de búsqueda guardado.",
       "error": "No se pudo guardar tu elección sobre el orden de búsqueda. Inténtalo de nuevo."
     }
@@ -2293,7 +2293,7 @@
     },
     "ranking": {
       "label": "Ordenar la búsqueda por participación",
-      "help": "La búsqueda muestra más arriba lo que más miembros han abierto o trabajado recientemente. Solo se guarda un nivel aproximado de cada elemento, nunca quién lo abrió ni cuántas veces, y nunca se comparte fuera de esta comunidad.",
+      "help": "La búsqueda muestra más arriba lo que más miembros han abierto o trabajado recientemente, y Enviar muestra primero a quienes más han cambiado en una iniciativa esta semana. Solo se guarda un nivel aproximado de cada elemento, nunca quién lo abrió ni cuántas veces, y nunca se comparte fuera de esta comunidad.",
       "platformHelp": "tu servidor ha desactivado el orden por participación en todas las comunidades"
     }
   },

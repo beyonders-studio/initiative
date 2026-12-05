@@ -1,8 +1,9 @@
 from collections.abc import Iterable
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import ColumnElement, Select, func
+from sqlalchemy import ColumnElement, Integer, Select, bindparam, func
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, selectinload, undefer
 from sqlmodel import select
 
@@ -81,6 +82,7 @@ from app.services.platform import accounts as accounts_service
 from app.services.platform import guilds as guilds_service
 from app.services.platform import presence
 from app.services.platform import users as users_service
+from app.services.tenant import engagement_levels
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import initiatives as initiatives_service
@@ -1516,6 +1518,13 @@ async def search_initiative_members(
         description="Case-insensitive substring match on the member's name.",
     ),
     user_id: Annotated[list[int] | None, Query(max_length=MAX_ID_FILTER_VALUES)] = None,
+    sort_by: Literal["name", "active"] = Query(
+        default="name",
+        description=(
+            "Unsearched, ``active`` lists first the people who changed the most "
+            "in the initiative lately, where the community ranks engagement."
+        ),
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=0, le=100),
 ) -> UserSummaryListResponse:
@@ -1541,6 +1550,15 @@ async def search_initiative_members(
     )
     if user_id:
         base = base.where(MemberProfile.id.in_(user_id))
+    if (
+        sort_by == "active"
+        and not (search and search.strip())
+        and (ranked := await engagement_levels.most_active(session, initiative_id))
+    ):
+        rank = func.array_position(
+            bindparam("ranked", ranked, type_=ARRAY(Integer)), MemberProfile.id
+        )
+        order = (rank.asc().nulls_last(), *order)
 
     count_stmt = select(func.count()).select_from(base.subquery())
     users, total_count, actual_page = await paginated_query(
