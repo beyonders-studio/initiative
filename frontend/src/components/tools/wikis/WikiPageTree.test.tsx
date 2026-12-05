@@ -11,7 +11,11 @@ import { describe, expect, it } from "vitest";
 
 import { buildWikiPage } from "@/__tests__/factories";
 import { renderPage } from "@/__tests__/helpers/render";
-import { WikiPageKind, type WikiPageSummary } from "@/api/generated/initiativeAPI.schemas";
+import {
+  WikiPageKind,
+  WikiPageOrder,
+  type WikiPageSummary,
+} from "@/api/generated/initiativeAPI.schemas";
 import { SidebarProvider } from "@/components/sidebar/sidebar";
 
 import { placesFor, type RowBox, useWikiTreeExpansion, WikiPageTree } from "./WikiPageTree";
@@ -228,6 +232,15 @@ describe("where a drag may file a row", () => {
       spot(3, 0, 13, 30),
       spot(null, 1, 0, 32),
       spot(null, 2, 0, 60),
+    ]);
+  });
+
+  it("offers one place under each page in a sorted wiki, where the sort puts it", () => {
+    expect(placesFor(file, filed, boxes, 13, WikiPageOrder.title)).toEqual([
+      spot(1, 0, 13, 30),
+      spot(2, 0, 26, 58),
+      spot(null, 1, 0, 62),
+      spot(3, 0, 13, 90),
     ]);
   });
 });

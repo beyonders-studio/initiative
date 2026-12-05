@@ -16,6 +16,7 @@ import {
   Tool,
   type WikiPageHeading,
   WikiPageKind,
+  WikiPageOrder,
   type WikiPageSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
@@ -56,6 +57,16 @@ export interface RowBox {
 /** A place, and where the dragged row's top left corner would be drawn there. */
 export type Spot = Place & { x: number; y: number };
 
+/** How the server sorts a wiki's rows when nobody arranges them by hand. */
+const SORTED: Partial<Record<WikiPageOrder, (a: WikiPageSummary, b: WikiPageSummary) => number>> = {
+  [WikiPageOrder.title]: (a, b) => {
+    const [x, y] = [a.title.toLowerCase(), b.title.toLowerCase()];
+    return x < y ? -1 : x > y ? 1 : a.id - b.id;
+  },
+  [WikiPageOrder.recently_updated]: (a, b) =>
+    Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id,
+};
+
 /**
  * Every place a dragged row may be filed, and where it would be drawn there,
  * top to bottom.
@@ -64,7 +75,8 @@ export type Spot = Place & { x: number; y: number };
  * row or anything filed under it: that would take the branch out of the wiki,
  * and the server refuses it too. A borrowed file is filed like a page but
  * holds nothing. An open page offers each gap between what is filed under it;
- * a closed one, the end of it.
+ * a closed one, the end of it. A wiki sorted by title or by date offers one
+ * place under each page, where the sort puts it.
  *
  * Where it would be drawn is worked out from the tree as it stood when the drag
  * began, so the places hold still while the tree makes room for the drag.
@@ -73,8 +85,10 @@ export const placesFor = (
   dragged: WikiPageSummary,
   filed: ReadonlyMap<number | null, readonly WikiPageSummary[]>,
   boxes: ReadonlyMap<string, RowBox>,
-  indent: number
+  indent: number,
+  order?: WikiPageOrder
 ): Spot[] => {
+  const compare = order && SORTED[order];
   const own = boxes.get(rowKey(dragged));
   if (!own) return [];
   // Taken out of its place, the rows after it close up by its height.
@@ -90,18 +104,21 @@ export const placesFor = (
     const x = left + depth * indent;
     const place = (index: number, y: number) =>
       spots.push({ parent: parent?.id ?? null, index, x, y: drawnAt(y) });
+    const sortedAt = compare && others.filter((row) => compare(row, dragged) < 0).length;
     if (box && box.end <= box.bottom) {
-      place(others.length, box.bottom);
+      place(sortedAt ?? others.length, box.bottom);
       return;
     }
-    others.forEach((row, index) => {
-      const top = boxes.get(rowKey(row))?.top;
-      if (top !== undefined) place(index, top);
-    });
-    place(
-      others.length,
-      box?.end ?? Math.max(...rows.map((row) => boxes.get(rowKey(row))?.end ?? 0))
-    );
+    const topOf = (row?: WikiPageSummary) => row && boxes.get(rowKey(row))?.top;
+    const end = box?.end ?? Math.max(...rows.map((row) => boxes.get(rowKey(row))?.end ?? 0));
+    if (sortedAt !== undefined) place(sortedAt, topOf(others[sortedAt]) ?? end);
+    else {
+      others.forEach((row, index) => {
+        const top = topOf(row);
+        if (top !== undefined) place(index, top);
+      });
+      place(others.length, end);
+    }
     for (const row of others) if (row.kind === WikiPageKind.page) visit(row, depth + 1);
   };
   visit(null, 0);
@@ -385,6 +402,8 @@ interface WikiPageTreeProps {
   homePageId?: number | null;
   /** The wiki's accent, so its branches read as its own the way an initiative's do. */
   accentColor?: string | null;
+  /** How the wiki sorts its rows, so a drop is shown where the sort will put it. */
+  pageOrder?: WikiPageOrder;
   /** Builds the link for a page. The list does not know the route shape. */
   hrefOf: (page: WikiPageSummary) => string;
   /**
@@ -474,6 +493,7 @@ export const WikiPageTree = ({
   activePageId,
   homePageId,
   accentColor,
+  pageOrder,
   hrefOf,
   renderRowMenu,
   onMove,
@@ -581,7 +601,7 @@ export const WikiPageTree = ({
     // A row under a page sits in by BRANCH's `ml-3` and its line.
     const indent =
       Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.75 + 1;
-    spots.current = placesFor(page, filed, boxes, indent);
+    spots.current = placesFor(page, filed, boxes, indent, pageOrder);
     setDrag({ page, place: null });
   };
 

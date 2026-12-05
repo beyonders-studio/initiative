@@ -238,6 +238,7 @@ export const WikiSidebarContent = ({
                 pages={pages}
                 activePageId={activePageId}
                 homePageId={wikiQuery.data?.home_page_id}
+                pageOrder={wikiQuery.data?.page_order}
                 hrefOf={(page) =>
                   gp(
                     page.kind === WikiPageKind.file
