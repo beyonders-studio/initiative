@@ -14,7 +14,8 @@ plug-ins.
   choices, ``redact_community_notices`` and ``redact_community_plugins``,
   admitted by a policy for this revision's role and those rows alone,
   dropped before it commits. A downgrade leaves the rows, and any rule rows
-  naming them, which a release without the rules passes over.
+  naming them, which a release without the rules passes over and an upgrade
+  after it keeps.
 * ``email_outbox.initiative_id`` and ``email_outbox.tool`` — where a
   notification email's notice happened, as its bell line places it, so it is
   redacted where it happened when it is sent.
@@ -22,9 +23,12 @@ plug-ins.
 In ``guild_template`` and every ``guild_<id>``, ``batched_notices.initiative_id``
 and ``batched_notices.tool``, the same for a line waiting for its digest.
 
-Every new column starts empty, so nothing is backfilled. A downgrade deletes
-the rows that name an initiative first, since the narrower subject would
-otherwise collide.
+An email still waiting that names its bell line takes that line's place, read
+through a policy for this revision's role and those lines alone, dropped
+before it commits. A line waiting for its digest is left unplaced: its batch
+is due within half an hour of it, so it goes at the first sweep after the
+upgrade. A downgrade deletes the rows that name an initiative first, since the
+narrower subject would otherwise collide.
 
 Revision ID: 20261205_0648
 Revises: 20261204_0647
@@ -75,7 +79,8 @@ def upgrade() -> None:
         " FOR INSERT TO CURRENT_USER"
         f" WITH CHECK (key IN ({keys}) AND set_by = 'community')",
         "INSERT INTO public.rule_key_writers (key, set_by) VALUES "
-        + ", ".join(f"('{key}', 'community')" for key in _PARTS),
+        + ", ".join(f"('{key}', 'community')" for key in _PARTS)
+        + " ON CONFLICT DO NOTHING",
         "DROP POLICY rule_key_writers_0648 ON public.rule_key_writers",
     ):
         op.execute(statement)
@@ -89,6 +94,17 @@ def upgrade() -> None:
         sa.Column("tool", sa.String(length=32), nullable=True),
         schema="public",
     )
+    waiting = "SELECT notification_id FROM public.email_outbox WHERE sent_at IS NULL"
+    for statement in (
+        "CREATE POLICY notifications_0648 ON public.notifications"
+        f" FOR SELECT TO CURRENT_USER USING (id IN ({waiting}))",
+        "UPDATE public.email_outbox AS e"
+        " SET initiative_id = n.initiative_id, tool = n.tool"
+        " FROM public.notifications AS n"
+        " WHERE n.id = e.notification_id AND e.sent_at IS NULL",
+        "DROP POLICY notifications_0648 ON public.notifications",
+    ):
+        op.execute(statement)
     run_for_each_guild_schema(op.get_bind(), _apply_upgrade)
 
 
