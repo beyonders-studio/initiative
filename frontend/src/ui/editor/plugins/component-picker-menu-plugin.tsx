@@ -98,14 +98,12 @@ export function ComponentPickerMenuPlugin({
       return baseOptions;
     }
 
-    const regex = new RegExp(queryString, "i");
+    const query = queryString.toLowerCase();
+    const matches = (text: string) => text.toLowerCase().includes(query);
 
     return [
       ...(dynamicOptionsFn?.({ queryString }) || []),
-      ...baseOptions.filter(
-        (option) =>
-          regex.test(option.title) || option.keywords.some((keyword) => regex.test(keyword))
-      ),
+      ...baseOptions.filter((option) => matches(option.title) || option.keywords.some(matches)),
     ];
   }, [queryString, baseOptions, dynamicOptionsFn]);
 
