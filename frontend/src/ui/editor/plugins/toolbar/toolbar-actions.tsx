@@ -103,15 +103,22 @@ export interface EditorAction {
   active?: boolean;
   /** Its name with its keyboard shortcut, for the button's tooltip. */
   title?: string;
+  /** Its keyboard shortcut alone, for a menu entry's end. */
+  shortcut?: string;
 }
 
 /** A picker in the row drawn flat, like the buttons beside it. */
 export const TOOLBAR_SELECT =
   "h-8 w-auto gap-1 border-transparent px-2 shadow-none hover:bg-accent";
 
-/** A shortcut on the modifier this platform uses, as its tooltip spells it. */
-export const withShortcut = (label: string, key: string) =>
-  `${label} (${IS_APPLE ? "⌘" : "Ctrl+"}${key})`;
+/** A shortcut on the modifier this platform uses: ⌘B on a Mac, Ctrl+B elsewhere. */
+export const shortcutOf = (key: string) => `${IS_APPLE ? "⌘" : "Ctrl+"}${key}`;
+
+/** A name with its shortcut, as a tooltip spells it. */
+export const withShortcut = (label: string, key: string) => `${label} (${shortcutOf(key)})`;
+
+export const UNDO_SHORTCUT = shortcutOf("Z");
+export const REDO_SHORTCUT = IS_APPLE ? "⇧⌘Z" : "Ctrl+Y";
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
@@ -239,6 +246,7 @@ export const useTextFormatActions = (activeFormats: string[]): EditorAction[] =>
     id,
     label: t(labelKey),
     title: key ? withShortcut(t(labelKey), key) : t(labelKey),
+    shortcut: key ? shortcutOf(key) : undefined,
     icon: <Icon className="size-4" />,
     active: activeFormats.includes(id),
     run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, id as TextFormatType),

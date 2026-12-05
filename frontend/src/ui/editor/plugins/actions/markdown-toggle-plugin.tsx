@@ -6,11 +6,6 @@ import {
 } from "@lexical/markdown";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $createTextNode, $getRoot } from "lexical";
-import { FileTextIcon } from "lucide-react";
-import { useCallback } from "react";
-import { useTranslation } from "react-i18next";
-
-import { Button } from "@/ui/button";
 
 // Both directions use Lexical's CommonMark default (false). This is the
 // only configuration that round-trips:
@@ -26,17 +21,23 @@ import { Button } from "@/ui/button";
 const PRESERVE_NEWLINES_ON_IMPORT = false;
 const PRESERVE_NEWLINES_ON_EXPORT = false;
 
-export function MarkdownTogglePlugin({ transformers }: { transformers: Array<Transformer> }) {
-  const [editor] = useLexicalComposerContext();
-  const { t } = useTranslation("editor");
+/** Whether the body is its own Markdown source, as the toggle below leaves it. */
+export const $isMarkdownSource = (): boolean => {
+  const firstChild = $getRoot().getFirstChild();
+  return $isCodeNode(firstChild) && firstChild.getLanguage() === "markdown";
+};
 
-  const handleMarkdownToggle = useCallback(() => {
+/** Swaps the body for its Markdown source in a code block, or back. */
+export function useMarkdownToggle(transformers: Array<Transformer>) {
+  const [editor] = useLexicalComposerContext();
+
+  return () => {
     editor.update(() => {
       const root = $getRoot();
       const firstChild = root.getFirstChild();
-      if ($isCodeNode(firstChild) && firstChild.getLanguage() === "markdown") {
+      if ($isMarkdownSource()) {
         $convertFromMarkdownString(
-          firstChild.getTextContent(),
+          firstChild?.getTextContent() ?? "",
           transformers,
           undefined, // node
           PRESERVE_NEWLINES_ON_IMPORT
@@ -55,23 +56,5 @@ export function MarkdownTogglePlugin({ transformers }: { transformers: Array<Tra
         }
       }
     });
-    // transformers is intentionally omitted: both call sites pass an
-    // inline array literal so a new reference would arrive every parent
-    // render, defeating the memoization. The transformer set is
-    // effectively constant for the lifetime of the editor instance, so
-    // capturing the first value is safe.
-  }, [editor, transformers]);
-
-  return (
-    <Button
-      variant={"ghost"}
-      onClick={handleMarkdownToggle}
-      title={t("actions.markdownTitle")}
-      aria-label={t("actions.markdownLabel")}
-      size={"sm"}
-      className="p-2"
-    >
-      <FileTextIcon className="size-4" />
-    </Button>
-  );
+  };
 }

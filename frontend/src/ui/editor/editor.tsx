@@ -44,6 +44,7 @@ export interface EditorProps
     | "readImport"
     | "suggestions"
     | "aside"
+    | "menus"
   > {
   editorState?: EditorState;
   editorSerializedState?: SerializedEditorState;
@@ -86,6 +87,7 @@ export function Editor({
   readImport,
   suggestions,
   aside,
+  menus,
 }: EditorProps) {
   const { t } = useTranslation("editor");
   const cursorsContainerRef = useRef<HTMLDivElement>(null!);
@@ -161,6 +163,7 @@ export function Editor({
               readImport={readImport}
               suggestions={suggestions}
               aside={aside}
+              menus={menus}
             />
 
             {/* Publishes the headings to a `DocumentOutlineScope`, where the

@@ -1,6 +1,7 @@
 {
   "export": {
     "button": "Exportar",
+    "as": "Exportar como",
     "preparing": "Exportando…",
     "queued": "Exportación iniciada: la descarga comenzará cuando esté lista.",
     "success": "Exportación descargada.",

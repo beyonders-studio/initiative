@@ -18,6 +18,7 @@ import { invalidate, q } from "@/api/query-keys";
 import { type AISummary, SummarySheet, useSummarySheet } from "@/components/ai/SummarySheet";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
+import { useExportAsMenu } from "@/components/exports/ItemExportButton";
 import { fileBody } from "@/components/tools/files/detail/fileBodies";
 import { ReadOnlyFileBody } from "@/components/tools/files/detail/ReadOnlyFileBody";
 import { clearWhiteboardSceneCache } from "@/components/tools/files/whiteboardSceneCache";
@@ -45,6 +46,7 @@ import { toolDetailRoute, toolListRoute, toolRouteSegment, toolSettingsRoute } f
 import { CollaborationError } from "@/lib/yjs/CollaborationProvider";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
+import { DropdownMenuCheckboxItem } from "@/ui/dropdown-menu";
 import { FeaturedImageProvider } from "@/ui/editor/context/featured-image-context";
 import {
   DocumentOutlinePanel,
@@ -63,7 +65,7 @@ import { FileThemeProvider } from "@/ui/theme";
 import { CollaborationStatusBadge } from "./CollaborationStatusBadge";
 import { FileCollections } from "./FileCollections";
 import { FileFeaturedImage } from "./FileFeaturedImage";
-import { ThemeMenu } from "./ThemeMenu";
+import { useThemeMenu } from "./ThemeMenu";
 
 export const FilePage = () => {
   const { t } = useTranslation(["files", "properties", "common", "editor"]);
@@ -284,6 +286,8 @@ export const FilePage = () => {
         : undefined,
     uploads: file && isStoredFileType(file.file_type) ? { canDelete: file.can.delete } : undefined,
   });
+  const exportAs = useExportAsMenu(Tool.file, file);
+  const theme = useThemeMenu(file);
   const saveFile = useUpdateFile(fileId ?? 0, {
     onSuccess: (_updated, sent) => {
       // Only if the field still holds the name this save carried: an autosave
@@ -604,10 +608,62 @@ export const FilePage = () => {
     );
   }
 
-  const { Body, Actions, framed, themed, editable, prose } = fileBody(file.file_type);
+  const { Body, Actions, framed, themed, editable, prose, menus } = fileBody(file.file_type);
   // A picture or a video is shown as itself, so it takes no featured image.
   const showsItself = file.kind === FileKind.image || file.kind === FileKind.video;
   const showSummaryTab = prose && isAIEnabled;
+  const collaborationStatus =
+    joinsRoom || !isOnline ? (
+      <CollaborationStatusBadge
+        connectionStatus={collaboration.connectionStatus}
+        collaborators={collaboration.collaborators}
+        isCollaborating={collaboration.isCollaborating}
+        isSynced={collaboration.isSynced}
+        isOnline={isOnline}
+      />
+    ) : null;
+  // A body with menus takes the frame's controls into them, where a word
+  // processor keeps each: export and history under File, the contents and
+  // full screen under View, the theme under Format, the summary under Tools.
+  const pageMenus = menus
+    ? {
+        file: [exportAs, history.item],
+        view: [
+          prose ? (
+            <DropdownMenuCheckboxItem
+              key="outline"
+              checked={outline.isOpen}
+              onCheckedChange={outline.setIsOpen}
+            >
+              <ListTree />
+              {t("outline.show")}
+            </DropdownMenuCheckboxItem>
+          ) : null,
+          <DropdownMenuCheckboxItem
+            key="fullscreen"
+            checked={isFullscreen}
+            onCheckedChange={setIsFullscreen}
+          >
+            <Maximize2 />
+            {t("detail.enterFullscreen")}
+          </DropdownMenuCheckboxItem>,
+        ],
+        format: themed ? [theme.item] : [],
+        tools: showSummaryTab
+          ? [
+              <DropdownMenuCheckboxItem
+                key="summary"
+                checked={sidePanel.isOpen}
+                onCheckedChange={sidePanel.setIsOpen}
+              >
+                <Sparkles />
+                {t("editor:summary.title")}
+              </DropdownMenuCheckboxItem>,
+            ]
+          : [],
+        end: collaborationStatus,
+      }
+    : undefined;
   const body = (
     <Suspense
       fallback={
@@ -642,6 +698,7 @@ export const FilePage = () => {
         title={title}
         className={cn(isFullscreen && "h-full max-h-none min-h-0 flex-1")}
         onChange={handleBodyChange}
+        menus={pageMenus}
       />
     </Suspense>
   );
@@ -764,63 +821,31 @@ export const FilePage = () => {
               >
                 {/* Collaboration status - shown between featured image and editor.
                   Also shown when offline even in non-collaborative mode, so the
-                  user sees an explicit offline indicator at the top of the editor. */}
-                {/* Wraps rather than overflows: the row carries up to five
-                  controls and none of them shrink. */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {prose && (
+                  user sees an explicit offline indicator at the top of the editor.
+                  A body with menus shows it at their end instead. */}
+                {menus ? null : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {collaborationStatus}
+                    {Actions ? <Actions file={file} /> : null}
                     <Button
                       type="button"
-                      variant={outline.isOpen ? "secondary" : "ghost"}
+                      variant="ghost"
                       size="sm"
-                      onClick={outline.toggle}
-                      aria-expanded={outline.isOpen}
-                      title={t(outline.isOpen ? "outline.hide" : "outline.show")}
+                      onClick={() => setIsFullscreen((value) => !value)}
+                      aria-label={t(
+                        isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen"
+                      )}
+                      className={cn(!Actions && "ml-auto")}
                     >
-                      <ListTree className="h-4 w-4" />
-                      {t("editor:outline.title")}
+                      {isFullscreen ? (
+                        <Minimize2 className="h-4 w-4" />
+                      ) : (
+                        <Maximize2 className="h-4 w-4" />
+                      )}
+                      {t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen")}
                     </Button>
-                  )}
-                  {showSummaryTab && (
-                    <Button
-                      type="button"
-                      variant={sidePanel.isOpen ? "secondary" : "ghost"}
-                      size="sm"
-                      onClick={sidePanel.toggle}
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      {t("editor:summary.title")}
-                    </Button>
-                  )}
-                  {(joinsRoom || !isOnline) && (
-                    <CollaborationStatusBadge
-                      connectionStatus={collaboration.connectionStatus}
-                      collaborators={collaboration.collaborators}
-                      isCollaborating={collaboration.isCollaborating}
-                      isSynced={collaboration.isSynced}
-                      isOnline={isOnline}
-                    />
-                  )}
-                  {themed ? <ThemeMenu file={file} /> : null}
-                  {Actions ? <Actions file={file} /> : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsFullscreen((value) => !value)}
-                    aria-label={t(
-                      isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen"
-                    )}
-                    className={cn(!Actions && "ml-auto")}
-                  >
-                    {isFullscreen ? (
-                      <Minimize2 className="h-4 w-4" />
-                    ) : (
-                      <Maximize2 className="h-4 w-4" />
-                    )}
-                    {t(isFullscreen ? "detail.exitFullscreen" : "detail.enterFullscreen")}
-                  </Button>
-                </div>
+                  </div>
+                )}
                 <div className={cn("flex min-w-0 gap-4", isFullscreen && "min-h-0 flex-1")}>
                   {prose && (
                     <DocumentOutlinePanel
@@ -927,6 +952,7 @@ export const FilePage = () => {
       </FeaturedImageProvider>
 
       {history.sheet}
+      {theme.dialog}
       {/* Side panel for the AI summary */}
       {showSummaryTab && (
         <SummarySheet

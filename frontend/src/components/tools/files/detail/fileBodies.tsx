@@ -31,6 +31,7 @@ import { Button } from "@/ui/button";
 import { type EditorFileType, isStoredFileType } from "@/ui/lib/fileTypes";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 import { cn } from "@/ui/lib/utils";
+import type { PageMenus } from "@/ui/menu-bar";
 
 const Editor = lazy(() =>
   import("@/components/editor/editor").then((m) => ({ default: m.Editor }))
@@ -83,6 +84,8 @@ export interface FileBodyProps {
   /** A spreadsheet's cells tinted where they changed, in the colour of
    *  whoever changed them: a version of it, as its history shows it. */
   marks?: CellTints | null;
+  /** What the page adds to the body's menus, for a type that has them. */
+  menus?: PageMenus;
 }
 
 /** One file type's body, and what the page around it does for that type.
@@ -93,9 +96,12 @@ export interface FileTypeBody {
   saved: (file: FileRead) => unknown;
   /** Controls of its own in the editor's toolbar row, before fullscreen. */
   Actions?: ComponentType<{ file: FileRead }>;
+  /** Has menus of its own, File, View and the rest, which take what the
+   *  frame's row would hold. */
+  menus?: boolean;
   /** Sits in the editor frame: toolbar and fullscreen. */
   framed?: boolean;
-  /** Drawn in a theme of its own, which the frame's Theme button picks. */
+  /** Drawn in a theme of its own, which Format › Theme picks. */
   themed?: boolean;
   /** Edited on this page, so the frame carries the save bar. */
   editable?: boolean;
@@ -148,6 +154,7 @@ const NativeBody = ({
   className,
   compact,
   onChange,
+  menus,
 }: FileBodyProps) => {
   const navigate = useNavigate();
   const gp = useCommunityPath();
@@ -184,6 +191,7 @@ const NativeBody = ({
         onModeChange,
       }}
       compact={compact}
+      menus={menus}
     />
   );
 };
@@ -271,6 +279,7 @@ const SpreadsheetBody = ({
   className,
   onChange,
   marks,
+  menus,
 }: FileBodyProps) => {
   const room = useRoomProvider(collaboration, live);
   const currentUser = usePresenceUser();
@@ -306,6 +315,7 @@ const SpreadsheetBody = ({
         onCellHistory={canEdit ? setCell : undefined}
         marks={marks}
         file={{ id: file.id, initiativeId: file.initiative_id }}
+        menus={menus}
         className={cn("max-h-[70vh]", className)}
       />
       {canEdit ? (
@@ -371,6 +381,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: NativeBody,
     saved: lexicalContent,
     framed: true,
+    menus: true,
     themed: true,
     editable: true,
     roomSyncMs: 10_000,
@@ -389,6 +400,7 @@ const EDITOR_BODIES: Record<EditorFileType, FileTypeBody> = {
     Body: SpreadsheetBody,
     saved: rawContent,
     framed: true,
+    menus: true,
     themed: true,
     editable: true,
     roomSyncMs: 2000,

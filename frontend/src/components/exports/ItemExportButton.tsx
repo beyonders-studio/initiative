@@ -1,6 +1,7 @@
 /**
  * Exporting one item, for whoever may: the button that opens the export
- * wizard for it, in the formats it has, from its settings' export card.
+ * wizard for it, in the formats it has, from its settings' export card, and
+ * Export as in the menus on its own page.
  *
  * Everything is derived from the tool and the item: a file's formats follow
  * its type, a whiteboard adds pictures only the browser can draw, a
@@ -9,7 +10,8 @@
  * plug-in's row's formats come with its settings.
  */
 
-import { useRef } from "react";
+import { FileDown } from "lucide-react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FileType, Tool, type ToolCan } from "@/api/generated/initiativeAPI.schemas";
@@ -19,12 +21,24 @@ import type { ExportContentSeed } from "@/components/exports/ExportWizard";
 import { selectionExportFormats } from "@/components/exports/formats";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useExportJob } from "@/hooks/useExportJob";
 import { useProjectTaskExportView } from "@/hooks/useProjectTaskView";
 import { downloadBlob } from "@/lib/csv";
 import { exportFilenameStem } from "@/lib/exportDownload";
 import { toast } from "@/lib/mascotToast";
-import { isBuiltInTool, toolEnvelopeType, toolKebabSingular } from "@/lib/tools";
+import {
+  isBuiltInTool,
+  toolEnvelopeType,
+  toolExportEndpoint,
+  toolKebabSingular,
+} from "@/lib/tools";
 import { pictureWidgets } from "@/lib/widgets/pictures";
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/ui/dropdown-menu";
 
 export interface ExportableItem {
   id: number;
@@ -92,6 +106,75 @@ const WhiteboardExport = (props: ExportProps) => (
   <Export {...props} extraActions={useWhiteboardPictures(props.item)} />
 );
 
+/** What one item's downloads are called: its name, and the importable
+ *  envelope by the name the importer answers to. */
+const downloadNames = (tool: string, item: ExportableItem, formats: ExportFormatOption[]) => {
+  const builtIn = isBuiltInTool(tool) ? tool : null;
+  // A tool plug-in's rows are named by their table's key, as its bulk export
+  // names them.
+  const stem = exportFilenameStem(
+    item.name,
+    builtIn ? toolKebabSingular(builtIn) : tool.split(".")[0]
+  );
+  const named = builtIn
+    ? formats.map((option) =>
+        option.format === "json" && !option.filenameStem
+          ? { ...option, filenameStem: `${stem}.${toolEnvelopeType(builtIn)}` }
+          : option
+      )
+    : formats;
+  return { stem, named };
+};
+
+/**
+ * Export as, for the menus on an item's own page: each format downloads at
+ * once, with nothing to choose on the way, and a document's report draws its
+ * widgets as the page shows them. The page calls it, and outlives its menus,
+ * so an export that takes a while still arrives.
+ */
+export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): ReactNode {
+  const { t } = useTranslation("exports");
+  const communityId = useActiveCommunityId();
+  const { busy, start } = useExportJob();
+  const offered = item ? itemExportFormats(tool, item) : [];
+  if (!item?.can.export || offered.length === 0) return null;
+  const { stem, named } = downloadNames(tool, item, offered);
+  const isDocument = tool === Tool.file && item.file_type === FileType.lexical;
+
+  const exportAs = async (option: ExportFormatOption) => {
+    const pictures =
+      isDocument && option.format !== "json"
+        ? await pictureWidgets(communityId, item.content)
+        : null;
+    await start({
+      endpoint: toolExportEndpoint(tool),
+      params: {
+        ids: [item.id],
+        format: option.format,
+        ...option.extraParams,
+        ...(pictures ? { filters: JSON.stringify({ widgets: { pictures } }) } : {}),
+      },
+      fallbackFilename: `${option.filenameStem ?? stem}.${option.format}`,
+    });
+  };
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={busy}>
+        <FileDown />
+        {t("export.as")}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        {named.map((option) => (
+          <DropdownMenuItem key={option.labelKey} onSelect={() => void exportAs(option)}>
+            {t(option.labelKey as never)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
 function Export({
   tool,
   item,
@@ -102,21 +185,7 @@ function Export({
   content,
   pictures,
 }: ExportProps) {
-  const builtIn = isBuiltInTool(tool) ? tool : null;
-  // A tool plug-in's rows are named by their table's key, as its bulk export
-  // names them.
-  const stem = exportFilenameStem(
-    item.name,
-    builtIn ? toolKebabSingular(builtIn) : tool.split(".")[0]
-  );
-  // The importable envelope keeps the name the importer answers to.
-  const named = builtIn
-    ? formats.map((option) =>
-        option.format === "json" && !option.filenameStem
-          ? { ...option, filenameStem: `${stem}.${toolEnvelopeType(builtIn)}` }
-          : option
-      )
-    : formats;
+  const { stem, named } = downloadNames(tool, item, formats);
   return (
     <EntitiesExportButton
       tool={tool}

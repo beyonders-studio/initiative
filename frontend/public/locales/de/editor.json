@@ -291,23 +291,17 @@
     "subscript": "Tiefgestellt umschalten",
     "superscript": "Hochgestellt umschalten"
   },
-  "actions": {
-    "importTitle": "Importieren",
-    "importLabel": "Editorinhalt aus JSON importieren",
-    "importTooltip": "Inhalt importieren",
-    "speechToText": "Spracheingabe",
-    "enableSpeechToText": "Spracheingabe einschalten",
-    "disableSpeechToText": "Spracheingabe ausschalten",
-    "markdownTitle": "Aus Markdown umwandeln",
-    "markdownLabel": "Aus Markdown umwandeln",
-    "readOnlyMode": "Nur-Lese-Modus",
-    "lockReadOnly": "Nur-Lese-Modus einschalten",
-    "unlockReadOnly": "Nur-Lese-Modus ausschalten",
-    "viewOnlyMode": "Nur ansehen",
-    "editMode": "Bearbeiten",
-    "clearEditor": "Editor leeren",
-    "clearEditorConfirm": "Möchtest du den Editor wirklich leeren?",
-    "treeView": "Baumansicht"
+  "menus": {
+    "clearDocument": "Dokument leeren…",
+    "clearDocumentTitle": "Dokument leeren?",
+    "clearDocumentConfirm": "Alles darin wird entfernt. Mit Rückgängig holst du es zurück.",
+    "markdownSource": "Markdown-Quelltext",
+    "link": "Link",
+    "paragraphStyles": "Absatzformate",
+    "alignIndent": "Ausrichtung und Einzug",
+    "lists": "Aufzählung und Nummerierung",
+    "dictate": "Diktieren",
+    "stopDictating": "Diktieren beenden"
   },
   "suggestions": {
     "mode": "Modus: {{mode}}",

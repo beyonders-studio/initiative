@@ -291,23 +291,17 @@
     "subscript": "Toggle subscript",
     "superscript": "Toggle superscript"
   },
-  "actions": {
-    "importTitle": "Import",
-    "importLabel": "Import editor state from JSON",
-    "importTooltip": "Import Content",
-    "speechToText": "Speech To Text",
-    "enableSpeechToText": "Enable speech to text",
-    "disableSpeechToText": "Disable speech to text",
-    "markdownTitle": "Convert From Markdown",
-    "markdownLabel": "Convert from markdown",
-    "readOnlyMode": "Read-Only Mode",
-    "lockReadOnly": "Lock read-only mode",
-    "unlockReadOnly": "Unlock read-only mode",
-    "viewOnlyMode": "View Only Mode",
-    "editMode": "Edit Mode",
-    "clearEditor": "Clear Editor",
-    "clearEditorConfirm": "Are you sure you want to clear the editor?",
-    "treeView": "Tree View"
+  "menus": {
+    "clearDocument": "Clear document…",
+    "clearDocumentTitle": "Clear the document?",
+    "clearDocumentConfirm": "Everything in it is removed. Undo brings it back.",
+    "markdownSource": "Markdown source",
+    "link": "Link",
+    "paragraphStyles": "Paragraph styles",
+    "alignIndent": "Align & indent",
+    "lists": "Bullets & numbering",
+    "dictate": "Dictate",
+    "stopDictating": "Stop dictating"
   },
   "suggestions": {
     "mode": "Mode: {{mode}}",
