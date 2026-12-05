@@ -107,15 +107,19 @@ describe("SendToDialog", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
-  it("offers an export beside the link to whoever may export it", async () => {
+  it("offers an export beside the link to whoever may export it, which sends nothing", async () => {
     server.use(
       communityHttp.get("/files/:id", () =>
         HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
       )
     );
+    const user = userEvent.setup();
     await renderDialog({ kind: "file", entityId: 12 });
 
-    expect(await screen.findByRole("button", { name: "Export as…" })).toBeInTheDocument();
+    await pickAlice(user);
+    await user.click(await screen.findByRole("button", { name: "Export as…" }));
+
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("offers no export to a reader who may not", async () => {
