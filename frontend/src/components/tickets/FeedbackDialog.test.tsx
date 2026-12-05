@@ -85,11 +85,13 @@ describe("FeedbackDialog", () => {
     voteMutate.mockReset();
   });
 
-  const openAgain = async () => {
-    // An open dialog hides the page behind it, the menu's item included.
-    const button = await screen.findByRole("button", { name: "Open feedback", hidden: true });
+  // An open dialog hides the page behind it, the menu's items included, and
+  // whether it is open outlives a test, as it does a remount.
+  const press = async (name: string) => {
+    const button = await screen.findByRole("button", { name, hidden: true });
     act(() => button.click());
   };
+  const openAgain = () => press("Open feedback");
 
   // Each test signs in somebody new, whose draft starts empty.
   const open = async (user = buildUser()) => {
@@ -110,23 +112,23 @@ describe("FeedbackDialog", () => {
   });
 
   it("offers the Suggestions page on Cloud, and Cloud's from a server sending feedback there", async () => {
-    const user = userEvent.setup();
     const onCloud = renderPage(Menu, {
       auth: { user: buildUser() },
       server: { getServerOrigin: () => CLOUD_ORIGIN },
     });
-    await user.click(await screen.findByRole("button", { name: "Suggestions" }));
+    await press("Suggestions");
     expect(onCloud.router.state.location.pathname).toBe("/suggestions");
     onCloud.unmount();
 
     // Feedback taken here, off Cloud: there is no board to reach.
     const elsewhere = renderPage(Menu, { auth: { user: buildUser() } });
-    expect(screen.queryByRole("button", { name: "Suggestions" })).toBeNull();
+    await screen.findByRole("button", { name: "Open feedback", hidden: true });
+    expect(screen.queryByRole("button", { name: "Suggestions", hidden: true })).toBeNull();
     elsewhere.unmount();
 
     feedbackMode.current = "cloud";
     renderPage(Menu, { auth: { user: buildUser() } });
-    await user.click(await screen.findByRole("button", { name: "Suggestions" }));
+    await press("Suggestions");
     expect(openExternal).toHaveBeenCalledWith(`${CLOUD_ORIGIN}/suggestions`);
   });
 
