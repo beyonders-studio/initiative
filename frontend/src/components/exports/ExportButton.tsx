@@ -1,4 +1,5 @@
 import { ChevronDown, FileDown } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useExportJob } from "@/hooks/useExportJob";
@@ -76,9 +77,20 @@ export function useExportFormat({
   "endpoint" | "params" | "filenameStem" | "pictures" | "resumePending" | "onExport"
 >) {
   const { busy, start } = useExportJob({ resumePending });
+  // Picturing the widgets comes before the job, and is part of it.
+  const [drawing, setDrawing] = useState(false);
   const exportAs = async (option: ExportFormatOption) => {
+    if (busy || drawing) return;
     onExport?.();
-    const drawn = pictures && option.format !== "json" ? await pictures() : null;
+    let drawn: Record<string, string> | null = null;
+    if (pictures && option.format !== "json") {
+      setDrawing(true);
+      try {
+        drawn = await pictures();
+      } finally {
+        setDrawing(false);
+      }
+    }
     return start({
       endpoint,
       params: {
@@ -90,7 +102,7 @@ export function useExportFormat({
       fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
     });
   };
-  return { busy, exportAs };
+  return { busy: busy || drawing, exportAs };
 }
 
 export function ExportButton({
