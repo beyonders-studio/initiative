@@ -14,7 +14,7 @@ import { renderPage } from "@/__tests__/helpers/render";
 import { WikiPageKind, type WikiPageSummary } from "@/api/generated/initiativeAPI.schemas";
 import { SidebarProvider } from "@/components/sidebar/sidebar";
 
-import { dropIntents, useWikiTreeExpansion, WikiPageTree } from "./WikiPageTree";
+import { placesFor, type RowBox, useWikiTreeExpansion, WikiPageTree } from "./WikiPageTree";
 
 const page = buildWikiPage({
   id: 11,
@@ -187,47 +187,47 @@ describe("files filed under pages", () => {
   });
 });
 
-describe("what a drag may land on", () => {
-  const none = new Set<number>();
-  const asPage = { id: 11, kind: WikiPageKind.page, parent_page_id: null };
-  const nestedPage = { id: 12, kind: WikiPageKind.page, parent_page_id: 11 };
-  const borrowed = { id: 7, kind: WikiPageKind.file, parent_page_id: null };
+describe("where a drag may file a row", () => {
+  // Page 1 is open on page 2; page 3 and a file numbered 2 sit beside it.
+  const opened = buildWikiPage({ id: 1, title: "Opened" });
+  const inside = buildWikiPage({ id: 2, parent_page_id: 1, title: "Inside" });
+  const closed = buildWikiPage({ id: 3, title: "Closed" });
+  const file = buildWikiPage({ id: 2, kind: WikiPageKind.file, title: "File" });
+  const filed = new Map<number | null, WikiPageSummary[]>([
+    [null, [opened, closed, file]],
+    [1, [inside]],
+  ]);
+  const boxes = new Map<string, RowBox>([
+    ["page:1", { top: 0, bottom: 28, end: 60, left: 0 }],
+    ["page:2", { top: 30, bottom: 58, end: 58, left: 13 }],
+    ["page:3", { top: 62, bottom: 90, end: 90, left: 0 }],
+    ["file:2", { top: 92, bottom: 120, end: 120, left: 0 }],
+  ]);
+  const spot = (parent: number | null, index: number, x: number, y: number) => ({
+    parent,
+    index,
+    x,
+    y,
+  });
 
-  it.each([
-    ["files a borrowed file under a page", borrowed, asPage, none, ["before", "into", "after"]],
-    [
-      "files a borrowed file beside a page at any depth",
-      borrowed,
-      nestedPage,
-      none,
-      ["before", "into", "after"],
-    ],
-    [
-      "files nothing inside a file",
-      borrowed,
-      { id: 8, kind: WikiPageKind.file, parent_page_id: 11 },
-      none,
-      ["before", "after"],
-    ],
-    // Page 12 is under the dragged page; file 12 is not.
-    [
-      "does not mistake a file for a page that shares its number",
-      asPage,
-      { id: 12, kind: WikiPageKind.file, parent_page_id: null },
-      new Set([12]),
-      ["before", "after"],
-    ],
-    [
-      "offers a page the middle of another page",
-      asPage,
-      nestedPage,
-      none,
-      ["before", "into", "after"],
-    ],
-    ["offers a page only the edges of a file", asPage, borrowed, none, ["before", "after"]],
-    ["offers a page nothing on itself", asPage, asPage, none, []],
-    ["offers a page nothing on what is filed under it", asPage, nestedPage, new Set([12]), []],
-  ])("%s", (_label, dragged, target, under, expected) => {
-    expect(dropIntents(dragged, target, under)).toEqual(expected);
+  it("offers every gap of an open page, the end of a closed one, and nothing in a file", () => {
+    expect(placesFor(closed, filed, boxes, 13)).toEqual([
+      spot(null, 0, 0, 0),
+      spot(1, 0, 13, 30),
+      spot(2, 0, 26, 58),
+      spot(1, 1, 13, 60),
+      // Where it is now: the rows below it close up by its height.
+      spot(null, 1, 0, 64),
+      spot(null, 2, 0, 92),
+    ]);
+  });
+
+  it("offers a page nothing inside itself, and a file of the same number all the same", () => {
+    expect(placesFor(opened, filed, boxes, 13)).toEqual([
+      spot(null, 0, 0, 2),
+      spot(3, 0, 13, 30),
+      spot(null, 1, 0, 32),
+      spot(null, 2, 0, 60),
+    ]);
   });
 });

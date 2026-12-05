@@ -119,18 +119,15 @@ export const WikiSidebarContent = ({
 
   const addPage = () => createPage.mutate({});
 
-  // A drop tells the server where the page landed; the tree is then redrawn
-  // from what comes back rather than from what the drag guessed.
-  const movePageTo = (page: WikiPageSummary, parentPageId: number | null, position: number) => {
+  // A drop tells the server where the page landed; the tree shows it there
+  // at once and is redrawn from what comes back.
+  const movePageTo = (page: WikiPageSummary, parentPageId: number | null, position: number) =>
     // Both kinds of row sit in one tree; which endpoint keeps their place is
     // the only thing that differs, because a file's place belongs to the
     // wiki rather than to the file.
-    if (page.kind === WikiPageKind.file) {
-      moveFile.mutate({ fileId: page.id, parent_page_id: parentPageId, position });
-    } else {
-      movePage.mutate({ pageId: page.id, parent_page_id: parentPageId, position });
-    }
-  };
+    page.kind === WikiPageKind.file
+      ? moveFile.mutateAsync({ fileId: page.id, parent_page_id: parentPageId, position })
+      : movePage.mutateAsync({ pageId: page.id, parent_page_id: parentPageId, position });
 
   return (
     <>
