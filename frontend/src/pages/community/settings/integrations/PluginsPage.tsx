@@ -39,6 +39,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ListingKind } from "@/api/generated/initiativeAPI.schemas";
+import { EmailAddressField } from "@/components/email/EmailAddressField";
 import { ListingTermsBadge } from "@/components/plugins/ListingTermsBadge";
 import { PluginPlanEnded } from "@/components/plugins/PluginOffer";
 import { PluginSettingsDialog } from "@/components/plugins/PluginSettingsDialog";
@@ -54,7 +55,7 @@ import {
 } from "@/hooks/useCommunityPlugins";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
-import { hasInitiativeSurfaces } from "@/lib/pluginSurfaces";
+import { hasInitiativeSurfaces, pluginTakesEmail } from "@/lib/pluginSurfaces";
 import { resolveArtworkUrl } from "@/lib/uploadUrl";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Badge } from "@/ui/badge";
@@ -390,7 +391,8 @@ function RemovalNotice({ pluginId, locale }: { pluginId: number; locale: string 
 /**
  * The plug-in's connections, and — for the seat — a version waiting for its
  * answer first, then its settings, where it appears and who opens it there,
- * what it can reach, who has connected to it and how it takes new versions.
+ * what it can reach, its email address, who has connected to it and how it
+ * takes new versions.
  */
 function PluginDetailPanels({
   pluginId,
@@ -432,6 +434,10 @@ function PluginDetailPanels({
 
           {(detail.data.requested_scopes ?? []).length > 0 && (
             <PluginScopesPanel plugin={detail.data} />
+          )}
+
+          {pluginTakesEmail(detail.data.definition) && (
+            <EmailAddressField target={{ kind: "install_id", id: pluginId }} canEdit />
           )}
         </>
       )}

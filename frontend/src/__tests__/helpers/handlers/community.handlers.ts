@@ -19,4 +19,9 @@ export const communityHandlers = [
 
   // A community with no brand, so every picker and menu offers its own list.
   communityHttp.get("/brand/", () => HttpResponse.json({ colors: {}, fonts: {} })),
+
+  // A server that receives no email, so no address field or panel shows.
+  communityHttp.get("/email/", () =>
+    HttpResponse.json({ domain: null, enabled: false, mail_name: null })
+  ),
 ];

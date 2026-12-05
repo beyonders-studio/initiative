@@ -93,6 +93,23 @@
     "duplicating": "Duplicating…",
     "done": "Duplicated"
   },
+  "emailAddress": {
+    "label": "Email address",
+    "placeholder": "name",
+    "hint": {
+      "project_id": "Email a member sends or forwards here becomes a task in this project, and a reply to that email a comment on the task. Mail from anyone else is refused.",
+      "calendar_id": "Invitations a member forwards here become events on this calendar, and their updates and cancellations change them. Mail from anyone else is refused.",
+      "install_id": "Email a member sends or forwards here goes to this plug-in. Mail from anyone else is refused."
+    },
+    "needsMailName": "Your community needs a mail name before anything in it gets an email address. An admin picks it in the community's settings.",
+    "save": "Save address",
+    "remove": "Remove address",
+    "copy": "Copy address",
+    "copied": "Address copied",
+    "saved": "Email address saved",
+    "removed": "Email address removed",
+    "failed": "Couldn't save the email address"
+  },
   "toolSettings": {
     "archive": {
       "title": "Archive",

@@ -15,6 +15,7 @@ import { Textarea } from "@/ui/textarea";
 import { CommunityArtworkPanel } from "./CommunityArtworkPanel";
 import { CommunityBrandPanel } from "./CommunityBrandPanel";
 import { CommunityDiscoveryPanel } from "./CommunityDiscoveryPanel";
+import { CommunityEmailPanel } from "./CommunityEmailPanel";
 import { CommunityLocationPanel } from "./CommunityLocationPanel";
 
 export const CommunityPage = () => {
@@ -85,6 +86,7 @@ export const CommunityPage = () => {
       <CommunityLocationPanel />
       <CommunityArtworkPanel community={activeCommunity} />
       <CommunityBrandPanel community={activeCommunity} />
+      <CommunityEmailPanel community={activeCommunity} />
       <CommunityDiscoveryPanel />
     </div>
   );
