@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SceneNode } from "./sceneSpec";
-import { type SceneTableT, sceneAsTables, sceneToTables } from "./sceneTable";
+import { type SceneTableT, sceneAsTables, sceneIsTabular, sceneToTables } from "./sceneTable";
 
 const t = ((key: string) => key) as unknown as SceneTableT;
 
@@ -112,6 +112,18 @@ describe("sceneToTables", () => {
     expect(parts.map((part) => part.kind)).toEqual(["text", "table", "rich", "table"]);
     expect(parts[0]).toBe(heading);
     expect(parts[2]).toBe(words);
+  });
+
+  it("knows a scene of words and tables, which its table view draws as it is", () => {
+    const words: SceneNode = { kind: "rich", markdown: "Minutes" };
+    const table: SceneNode = { kind: "table", columns: [{ key: "a" }], rows: [] };
+    const stack = (child: SceneNode): SceneNode => ({
+      kind: "stack",
+      direction: "column",
+      children: [words, table, child],
+    });
+    expect(sceneIsTabular(stack({ kind: "text", text: "Notes" }))).toBe(true);
+    expect(sceneIsTabular(stack({ kind: "progress", value: 1, max: 2 }))).toBe(false);
   });
 
   it("returns nothing for a scene with nothing to tabulate", () => {

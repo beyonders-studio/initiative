@@ -66,7 +66,9 @@ export function TableNode({ node }: { node: Node }) {
                     className={cn(
                       "px-2 py-1.5",
                       record ? "break-words align-top" : "max-w-[16rem] truncate",
-                      column.header && "font-semibold",
+                      // A record's names take the room they need and no more,
+                      // so each value sits beside its name.
+                      column.header && "w-px whitespace-nowrap font-semibold",
                       column.align === "end" ? "text-right tabular-nums" : "text-left",
                       // A toned cell wears a text token, never the raw color —
                       // a light categorical hue is illegible as text.

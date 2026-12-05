@@ -183,7 +183,8 @@ export function DashboardWidget({
           <Button
             size="icon"
             variant="ghost"
-            className="h-6 w-6 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/widget:opacity-100"
+            // A scene of words and tables reads the same as a table.
+            className="h-6 w-6 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/widget:opacity-100 group-has-[[data-tabular]]/widget:hidden"
             aria-label={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
             title={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
             onPointerDown={(event) => event.stopPropagation()}

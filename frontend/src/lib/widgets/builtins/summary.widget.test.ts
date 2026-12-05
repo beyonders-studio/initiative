@@ -107,4 +107,31 @@ describe("summary widget", () => {
       ],
     });
   });
+
+  it("leaves a sheet's empty cells empty", async () => {
+    const scene = (await draw({
+      thing: { ...thing, kind: "file" },
+      name: "Budget",
+      tables: [
+        {
+          title: "Sheet1",
+          columns: [
+            { name: "Item", type: "text" },
+            { name: "Cost", type: "number" },
+          ],
+          rows: [
+            ["Venue", 300],
+            ["Snacks", null],
+          ],
+        },
+      ],
+    })) as StackNode;
+    expect(scene.children.at(-1)).toMatchObject({
+      kind: "table",
+      rows: [
+        { c0: "Venue", c1: 300 },
+        { c0: "Snacks", c1: "" },
+      ],
+    });
+  });
 });

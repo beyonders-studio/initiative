@@ -83,6 +83,23 @@ export function sceneAsTables(node: SceneNode, t: SceneTableT): SceneNode[] {
   }
 }
 
+/** Whether the scene is words and tables already, which its table view would
+ *  draw just as they are. */
+export function sceneIsTabular(node: SceneNode): boolean {
+  switch (node.kind) {
+    case "stack":
+      return node.children.every(sceneIsTabular);
+    case "text":
+    case "rich":
+    case "image":
+    case "table":
+    case "empty":
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** One picture as its table, or nothing for a node that is not one. */
 export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
   switch (node.kind) {

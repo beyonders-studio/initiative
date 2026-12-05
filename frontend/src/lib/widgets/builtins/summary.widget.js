@@ -305,7 +305,8 @@ function render(data, _config, context) {
       rows: table.rows.map((row) => {
         const out = {};
         table.columns.forEach((column, index) => {
-          out[keys[index]] = cell(column.type, row[index]);
+          // An empty cell of a sheet stays empty.
+          out[keys[index]] = cell(column.type, row[index]) ?? "";
         });
         return out;
       }),
