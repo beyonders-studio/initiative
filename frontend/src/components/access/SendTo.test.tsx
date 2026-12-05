@@ -127,7 +127,7 @@ describe("SendToDialog", () => {
   });
 
   it("exports in the format picked from its menu and closes, sending nothing", async () => {
-    let exported: URLSearchParams | null = null;
+    let exported = null as URLSearchParams | null;
     const content = {
       root: { type: "root", children: [{ type: "widget", widget: { id: "w1", type: "summary" } }] },
     };
