@@ -1429,6 +1429,8 @@
       "supportLabel": "Demandes d'aide",
       "supportHelp": "Permet à leurs membres d'envoyer une demande d'aide. Désactivé, le bouton Demander de l'aide ouvre la FAQ.",
       "supportNeedsIntake": "Aucune destination pour une demande d’aide pour l’instant. Reliez le flux de support à un projet dans Paramètres de la plateforme › Réception, et ceci pourra être activé.",
+      "emailLabel": "E-mail",
+      "emailHelp": "Laissez-la choisir un nom de messagerie et donner des adresses e-mail à ses projets, calendriers et plug-ins. Désactivé, ces adresses refusent le courrier.",
       "aiConnectionsLabel": "Ses propres connexions d'IA",
       "aiConnectionsHelp": "Permet à la communauté de configurer ses propres fournisseurs d'IA. Ils passent avant les vôtres. Désactivé, ceux qu'elle a sont conservés et ne servent plus.",
       "platformAILabel": "IA de la plateforme",

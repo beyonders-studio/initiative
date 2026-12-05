@@ -928,5 +928,13 @@
   "TIMEOUT_MUST_END_LATER": "Choisissez une fin dans le futur.",
   "SEND_NOBODY": "Choisissez à qui l’envoyer",
   "SEND_NOT_IN_INITIATIVE": "Une personne choisie ne fait pas partie de cette initiative",
-  "SEND_NOTHING_TO_SHARE": "Ceci ne peut pas être partagé, personne ne peut donc y avoir accès"
+  "SEND_NOTHING_TO_SHARE": "Ceci ne peut pas être partagé, personne ne peut donc y avoir accès",
+  "EMAIL_NOT_RECEIVED": "Ce serveur ne reçoit pas d'e-mails",
+  "EMAIL_NOT_ENTITLED": "La formule de votre communauté n'inclut pas l'e-mail",
+  "MAIL_LABEL_INVALID": "Utilisez des lettres minuscules, des chiffres et des tirets, 63 caractères au plus, sans tiret au début ni à la fin",
+  "MAIL_NAME_TAKEN": "Une autre communauté a ce nom de messagerie. Choisissez-en un autre.",
+  "MAIL_NAME_REQUIRED": "Choisissez d'abord le nom de messagerie de votre communauté dans ses réglages",
+  "EMAIL_ADDRESS_TAKEN": "Autre chose dans cette communauté a cette adresse",
+  "EMAIL_ADDRESS_ONE_TARGET": "Une adresse appartient à un projet ou à un calendrier",
+  "PLUGIN_TAKES_NO_EMAIL": "Ce plug-in n'accepte pas d'e-mails"
 }

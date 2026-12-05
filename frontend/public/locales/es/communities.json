@@ -177,6 +177,17 @@
       "saved": "Marca guardada",
       "failed": "No se pudo guardar la marca.",
       "loadFailed": "No se pudo cargar la marca."
+    },
+    "email": {
+      "title": "Correo",
+      "description": "Tus proyectos, calendarios y complementos pueden tener cada uno una dirección de correo bajo el nombre de correo de tu comunidad. Los miembros les envían o reenvían trabajo. Se rechaza el correo de cualquier otra persona.",
+      "mailName": "Nombre de correo",
+      "mailNamePlaceholder": "tu-comunidad",
+      "example": "Las direcciones se ven así: {{address}}. Cuando un nombre es tuyo, ninguna otra comunidad puede quedárselo.",
+      "save": "Guardar nombre de correo",
+      "saved": "Nombre de correo guardado",
+      "failed": "No se pudo guardar el nombre de correo",
+      "notIncluded": "El plan de tu comunidad no incluye correo."
     }
   },
   "users": {

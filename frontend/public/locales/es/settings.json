@@ -1429,6 +1429,8 @@
       "supportLabel": "Solicitudes de ayuda",
       "supportHelp": "Permite que sus miembros envíen una solicitud de ayuda. Desactivado, el control Pedir ayuda abre las preguntas frecuentes.",
       "supportNeedsIntake": "Todavía no hay dónde enviar una solicitud de ayuda. Vincule el flujo de soporte a un proyecto en Configuración de la plataforma › Entradas y esto podrá activarse.",
+      "emailLabel": "Correo",
+      "emailHelp": "Deja que elijan un nombre de correo y den direcciones de correo a sus proyectos, calendarios y complementos. Desactivado, esas direcciones rechazan el correo.",
       "aiConnectionsLabel": "Sus propias conexiones de IA",
       "aiConnectionsHelp": "Permite que la comunidad configure sus propios proveedores de IA. Se usan antes que los tuyos. Desactivado, los que tiene se conservan y no se usan.",
       "platformAILabel": "IA de la plataforma",

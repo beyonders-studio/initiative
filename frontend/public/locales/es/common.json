@@ -93,6 +93,23 @@
     "duplicating": "Duplicando…",
     "done": "Duplicado"
   },
+  "emailAddress": {
+    "label": "Dirección de correo",
+    "placeholder": "nombre",
+    "hint": {
+      "project_id": "El correo que un miembro envía o reenvía aquí se convierte en una tarea de este proyecto, y una respuesta a ese correo, en un comentario en la tarea. Se rechaza el correo de cualquier otra persona.",
+      "calendar_id": "Las invitaciones que un miembro reenvía aquí se convierten en eventos de este calendario, y sus cambios y cancelaciones los modifican. Se rechaza el correo de cualquier otra persona.",
+      "install_id": "El correo que un miembro envía o reenvía aquí va a este complemento. Se rechaza el correo de cualquier otra persona."
+    },
+    "needsMailName": "Tu comunidad necesita un nombre de correo antes de que algo en ella tenga una dirección de correo. Un administrador lo elige en la configuración de la comunidad.",
+    "save": "Guardar dirección",
+    "remove": "Quitar dirección",
+    "copy": "Copiar dirección",
+    "copied": "Dirección copiada",
+    "saved": "Dirección de correo guardada",
+    "removed": "Dirección de correo quitada",
+    "failed": "No se pudo guardar la dirección de correo"
+  },
   "toolSettings": {
     "archive": {
       "title": "Archivo",
