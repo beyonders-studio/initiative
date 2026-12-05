@@ -53,6 +53,7 @@ import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
 import { useAuth } from "@/hooks/useAuth";
+import { inTurns } from "@/hooks/useBulk";
 import {
   type FieldSaveKind,
   type FieldSaveOptions,
@@ -503,53 +504,11 @@ export const useSkipTask = (options?: MutationOpts<TaskRead, number>) =>
     options
   );
 
-export const useBulkDeleteTasks = (options?: MutationOpts<void, number[]>) =>
-  useCommunityMutation<void, number[]>(
-    {
-      mutationFn: async (communityId, taskIds) => {
-        await Promise.all(taskIds.map((id) => deleteTask(communityId, id)));
-      },
-      invalidate: () => invalidate(q.allTasks()),
-      errorKey: "projects:tasks.bulkDeleteError",
-    },
-    options
-  );
-
-export const useBulkUpdateTasks = (
-  options?: MutationOpts<
-    TaskRead[],
-    { taskIds: number[]; changes: Parameters<typeof updateTask>[2] }
-  >
-) =>
-  useCommunityMutation<
-    TaskRead[],
-    { taskIds: number[]; changes: Parameters<typeof updateTask>[2] }
-  >(
-    {
-      mutationFn: (communityId, { taskIds, changes }) =>
-        Promise.all(taskIds.map((taskId) => updateTask(communityId, taskId, withZone(changes)))),
-      invalidate: () => invalidate(q.allTasks()),
-      errorKey: "projects:tasks.bulkUpdateError",
-    },
-    options
-  );
-
-/** The most items one bulk archive names (`ArchiveBulkRequest.entity_ids`). */
-const ARCHIVE_CHUNK = 500;
-
 export const useBulkArchiveTasks = (options?: MutationOpts<BulkResponse, number[]>) =>
   useCommunityMutation<BulkResponse, number[]>(
     {
-      mutationFn: async (communityId, taskIds) => {
-        // The server takes so many at a time; a larger selection goes in turns.
-        let updated_count = 0;
-        for (let start = 0; start < taskIds.length; start += ARCHIVE_CHUNK) {
-          const entity_ids = taskIds.slice(start, start + ARCHIVE_CHUNK);
-          updated_count += (await archiveEntities(communityId, "task", { entity_ids }))
-            .updated_count;
-        }
-        return { updated_count };
-      },
+      mutationFn: (communityId, taskIds) =>
+        inTurns(taskIds, (entity_ids) => archiveEntities(communityId, "task", { entity_ids })),
       invalidate: () => invalidate(q.allTasks()),
       errorKey: "projects:tasks.archiveError",
     },

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![Home on a laptop with Focus folded down to its title row and My Tasks moved up under it](docs/images/releases/home-fold.webp)
 
+- **Change or delete many things at once, all of them or none.** Editing or deleting the tasks, tags or tool items you've selected is one request, checked for each one as if you'd changed it on its own: if any one can't change, nothing does. Plug-ins can edit and delete in bulk too, through `/edit/{kind}/bulk` and `/delete/{kind}/bulk`.
 - **Suggestions from the command palette.** Search for Suggestions in the command palette to open Initiative Cloud's board of ideas, where you can see what others have asked for and vote for what you want too.
 
 ### Changed

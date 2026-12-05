@@ -13,7 +13,7 @@ import type {
   TaskStatusRead,
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import {
   buildTaskCalendarEntries,
@@ -44,6 +44,7 @@ import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
+import { useDeleteMany, useEditMany } from "@/hooks/useBulk";
 import { useColumnLimits } from "@/hooks/useColumnLimits";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -58,8 +59,6 @@ import {
   type UpdateTaskVariables,
   useArchiveDoneTasks,
   useBulkArchiveTasks,
-  useBulkDeleteTasks,
-  useBulkUpdateTasks,
   useCreateTask,
   useReorderTasks,
   useTasks,
@@ -89,6 +88,7 @@ import { presetName } from "@/ui/layouts/presets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { withZone } from "@/ui/recurrence/recurrence";
 import { StatusMessage } from "@/ui/status-message";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
@@ -491,9 +491,8 @@ export const ProjectTasksSection = ({
     onSuccess: applyTaskUpdateToLocal,
   });
 
-  const bulkUpdateTasks = useBulkUpdateTasks({
-    onSuccess: (updatedTasks) => {
-      const count = updatedTasks.length;
+  const bulkUpdateTasks = useEditMany(ContentKind.task, {
+    onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.bulkUpdated", { count }));
       // setSelectedTasks([]);
       setIsBulkEditDialogOpen(false);
@@ -501,9 +500,8 @@ export const ProjectTasksSection = ({
     },
   });
 
-  const bulkDeleteTasks = useBulkDeleteTasks({
-    onSuccess: (_data, taskIds) => {
-      const count = taskIds.length;
+  const bulkDeleteTasks = useDeleteMany(ContentKind.task, {
+    onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.bulkDeleted", { count }));
       setSelectedTasks([]);
       setLocalOverride(null);
@@ -1186,8 +1184,8 @@ export const ProjectTasksSection = ({
               isSubmitting={bulkUpdateTasks.isPending}
               onApply={(changes) => {
                 bulkUpdateTasks.mutate({
-                  taskIds: selectedTasks.map((t) => t.id),
-                  changes: changes as Parameters<typeof bulkUpdateTasks.mutate>[0]["changes"],
+                  ids: selectedTasks.map((t) => t.id),
+                  changes: withZone(changes),
                 });
               }}
             />

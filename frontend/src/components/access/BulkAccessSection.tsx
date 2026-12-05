@@ -9,8 +9,9 @@ import {
 } from "@/components/access/BulkEditAccessDialog";
 import { BulkExportButton } from "@/components/exports/BulkExportButton";
 import { BulkEditTagsDialog } from "@/components/shared/BulkEditTagsDialog";
-import { useDeleteTools, useDuplicateTools } from "@/hooks/toolHooks";
+import { useDuplicateTools } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useDeleteMany } from "@/hooks/useBulk";
 import { toast } from "@/lib/mascotToast";
 import { everyCan } from "@/lib/permissions";
 import { Button } from "@/ui/button";
@@ -78,9 +79,9 @@ export function BulkAccessSection<T extends BulkItem>({
       selection.exit();
     },
   });
-  const remove = useDeleteTools(tool, {
-    onSuccess: (_, ids) => {
-      toast.success(t("common:bulkActions.deleted", { count: ids.length }));
+  const remove = useDeleteMany(tool, {
+    onSuccess: ({ updated_count: count }) => {
+      toast.success(t("common:bulkActions.deleted", { count }));
       selection.exit();
     },
   });

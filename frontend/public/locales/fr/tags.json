@@ -38,7 +38,6 @@
     "bulkDeleteDescription_other": "{{count}} étiquettes seront envoyées à la corbeille et masquées de toutes les tâches, projets et fichiers qui les utilisent. Vous pouvez les restaurer depuis Paramètres → Corbeille avant la fin de la période de rétention.",
     "bulkDeleted_one": "{{count}} étiquette supprimée.",
     "bulkDeleted_other": "{{count}} étiquettes supprimées.",
-    "bulkDeleteError": "Certaines étiquettes n'ont pas pu être supprimées.",
     "selectAll": "Sélectionner toutes les étiquettes"
   },
   "picker": {
