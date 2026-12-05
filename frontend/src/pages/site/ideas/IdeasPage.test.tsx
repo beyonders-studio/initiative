@@ -138,6 +138,11 @@ describe("IdeasPage", () => {
     });
     expect(signedOut).toBeEnabled();
     expect(signedOut).toHaveAccessibleDescription("Sign in to vote");
+    // The header's sign-in comes back here too, not to the app.
+    expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute(
+      "href",
+      "/login?next=%2Fsuggestions"
+    );
     await user.click(signedOut);
     expect(out.router.state.location.pathname).toBe("/login");
     expect(out.router.state.location.search).toEqual({ next: "/suggestions" });

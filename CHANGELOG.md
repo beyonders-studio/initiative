@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![Home on a laptop with Focus folded down to its title row and My Tasks moved up under it](docs/images/releases/home-fold.webp)
 
-- **Suggestions from the account menu.** Your account menu and the command palette open Suggestions, Initiative Cloud's board of ideas, where you can see what others have asked for and vote for what you want too.
+- **Suggestions from the command palette.** Search for Suggestions in the command palette to open Initiative Cloud's board of ideas, where you can see what others have asked for and vote for what you want too.
 
 ### Changed
 
@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A mail server that stops answering no longer holds up email.** A send now gives up after 30 seconds without a reply and is tried again later, where before it could wait forever and stall every notification and sign-in email behind it.
 - **Filtering by a custom field no longer takes seconds on a server set up from the docker example.** Postgres as it ships compiles a statement to machine code once it looks expensive, and the access rules make a community's reads look expensive long before they are. Filtering 2,000 tasks by a custom field took 8 seconds, nearly all of it compiling. Initiative now turns that off for its own reads, and the same filter takes 0.16 seconds. Nothing to change on your server.
 - **On a server running more than one copy, taking someone out reaches every copy at once.** Removing someone from a community or an initiative, changing their role, ending a staff grant, changing who something is shared with, changing a community's defaults for its initiatives, or signing out closed or narrowed the open pages held by the copy that made the change at once, and the other copies' up to 30 seconds later. Every copy now checks its own as soon as the change is saved. A server running one copy is unchanged, and there's nothing to set.
+- **Signing in from Suggestions brings you back to Suggestions.** **Sign in** and **Sign up** at the top of Suggestions, Pricing, Download and What's new return you to that page once you're in, instead of taking you to Home.
+- **The command palette's actions answer to their names in your language.** Typing Hilfe, Aide or Ayuda now finds Help, and the same goes for Send feedback and the other actions, which answered only to English words before.
 
 ## [0.82.0] - 2026-12-03
 

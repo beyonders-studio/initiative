@@ -455,11 +455,13 @@ export function CommandCenter() {
         )}
 
         {/* Actions — Help always, the rest only when the user can land its
-            wizard or form somewhere. */}
+            wizard or form somewhere. Each is found by the words it shows,
+            in whatever language those are. */}
         <CommandGroup heading={t("groups.actions")}>
           {globalCreate.task && (
             <CommandItem
               value="action-add-task"
+              keywords={[t("actions.addTask")]}
               onSelect={() => {
                 setOpen(false);
                 getOpenCreateTaskWizard()?.();
@@ -472,6 +474,7 @@ export function CommandCenter() {
           {globalCreate.tool && (
             <CommandItem
               value="action-add-file"
+              keywords={[t("actions.addFile")]}
               onSelect={() => {
                 setOpen(false);
                 getOpenCreateToolWizard(Tool.file)?.();
@@ -484,6 +487,7 @@ export function CommandCenter() {
           {(securityReporting.form || securityReporting.contact) && (
             <CommandItem
               value="action-report-security-problem"
+              keywords={[t("actions.reportSecurityProblem")]}
               onSelect={() => {
                 setOpen(false);
                 void router.navigate({ to: "/my-tickets", search: { report: "security" } });
@@ -495,6 +499,7 @@ export function CommandCenter() {
           )}
           <CommandItem
             value="action-help"
+            keywords={[t("common:help")]}
             onSelect={() => {
               setOpen(false);
               openHelp();
@@ -506,6 +511,7 @@ export function CommandCenter() {
           {feedback.offered && (
             <CommandItem
               value="action-send-feedback"
+              keywords={[t("actions.sendFeedback")]}
               onSelect={() => {
                 setOpen(false);
                 feedback.open();
@@ -518,6 +524,7 @@ export function CommandCenter() {
           {feedback.openIdeas && (
             <CommandItem
               value="action-suggestions"
+              keywords={[t("actions.suggestions")]}
               onSelect={() => {
                 setOpen(false);
                 feedback.openIdeas?.();
