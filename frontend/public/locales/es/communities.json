@@ -169,7 +169,6 @@
       "colors": "Colores",
       "fonts": "Fuentes",
       "remove": "Quitar {{role}}",
-      "fontNone": "Elige una fuente",
       "upload": "Subir una fuente",
       "uploadHint": "Un archivo .woff2, .woff, .ttf u .otf de hasta 2 MB. Sube una fuente variable para tener todos los grosores en un solo archivo.",
       "fontName": "Nombre de la fuente de {{role}}",

@@ -47,6 +47,17 @@ describe("CommunityBrandPanel", () => {
     );
   });
 
+  it("shows a font the brand left unset as Outfit, and picking Outfit unsets it", async () => {
+    const saved = serve(true);
+    renderWithProviders(<CommunityBrandPanel community={buildCommunity({ id: 1 })} />);
+
+    expect(await screen.findByRole("combobox", { name: "Body" })).toHaveTextContent("Outfit");
+    await userEvent.click(screen.getByRole("combobox", { name: "Heading" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Outfit" }));
+
+    await waitFor(() => expect(saved).toEqual([{ colors: brand.colors, fonts: {} }]));
+  });
+
   it("without branding on the plan, shows the brand and lets only its fonts go", async () => {
     serve(false);
     renderWithProviders(<CommunityBrandPanel community={buildCommunity({ id: 1 })} />);
@@ -56,6 +67,8 @@ describe("CommunityBrandPanel", () => {
     expect(screen.queryByRole("button", { name: "Remove Primary" })).not.toBeInTheDocument();
     expect(screen.getByText("Acme Grotesk")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove Heading" })).toBeInTheDocument();
+    expect(screen.getByText("Outfit")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Body" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload a font" })).not.toBeInTheDocument();
   });
 });

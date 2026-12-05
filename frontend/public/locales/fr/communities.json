@@ -169,7 +169,6 @@
       "colors": "Couleurs",
       "fonts": "Polices",
       "remove": "Retirer {{role}}",
-      "fontNone": "Choisir une police",
       "upload": "Envoyer une police",
       "uploadHint": "Un fichier .woff2, .woff, .ttf ou .otf de 2 Mo maximum. Envoie une police variable pour avoir toutes les graisses dans un seul fichier.",
       "fontName": "Nom de la police {{role}}",
