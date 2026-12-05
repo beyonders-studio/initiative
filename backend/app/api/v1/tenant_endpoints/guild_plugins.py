@@ -482,6 +482,9 @@ async def list_community_plugins(
         plugin.id: await plugin_config_service.platform_held(plugin)
         for plugin in plugins
     }
+    asking = await consents_service.installs_asking_member(
+        session, user_id=current_user.id
+    )
     return CommunityPluginListResponse(
         items=[
             serialize_guild_plugin(
@@ -493,6 +496,7 @@ async def list_community_plugins(
                 context=guild_context,
                 placements=placements.get(plugin.id, []),
                 artifacts=artifacts.get(plugin.id, []),
+                asks_viewer=plugin.id in asking,
             )
             for plugin in plugins
         ]

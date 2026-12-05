@@ -154,6 +154,20 @@ async def list_member_consents(
     )
 
 
+async def installs_asking_member(session: AsyncSession, *, user_id: int) -> set[int]:
+    """The installs that have asked this member to act as them, whatever the
+    answer: each is somewhere the member can go to give or change it."""
+    return set(
+        (
+            await session.exec(
+                select(PluginMemberConsent.install_id)
+                .where(PluginMemberConsent.user_id == user_id)
+                .distinct()
+            )
+        ).all()
+    )
+
+
 async def list_install_consents(
     session: AsyncSession,
     *,

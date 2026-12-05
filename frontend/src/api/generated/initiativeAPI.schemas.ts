@@ -4577,6 +4577,7 @@ export interface CommunityPluginDetail {
   mandatory: boolean;
   available: boolean;
   read_only: boolean;
+  asks_viewer: boolean;
   created_by: number;
   created_at: string;
   updated_at: string;
@@ -4660,6 +4661,7 @@ export interface CommunityPluginRead {
   mandatory: boolean;
   available: boolean;
   read_only: boolean;
+  asks_viewer: boolean;
   created_by: number;
   created_at: string;
   updated_at: string;

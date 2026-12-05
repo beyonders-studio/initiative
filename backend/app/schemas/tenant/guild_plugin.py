@@ -408,6 +408,9 @@ class CommunityPluginRead(SanitizedBaseModel):
     #: The platform set this install read-only: its pages and data still
     #: read, and nothing it would write is taken.
     read_only: bool = False
+    #: Whether this plug-in has asked the viewer to act as them, whatever they
+    #: answered, so the client offers a way back to the answer.
+    asks_viewer: bool = False
     created_by: PersonId
     created_at: datetime
     updated_at: datetime
@@ -714,6 +717,7 @@ def serialize_guild_plugin(
     artifacts: Sequence[dict[str, Any]] = (),
     viewer: AgeViewer,
     platform: Mapping[str, Mapping[str, Any]] | None = None,
+    asks_viewer: bool = False,
 ) -> CommunityPluginRead:
     """One install as the client sees it.
 
@@ -789,6 +793,7 @@ def serialize_guild_plugin(
         mandatory=service_state.mandatory,
         available=service_state.available,
         read_only=service_state.state is PluginState.read_only,
+        asks_viewer=asks_viewer,
         created_by=plugin.created_by,
         created_at=plugin.created_at,
         updated_at=plugin.updated_at,
@@ -916,6 +921,7 @@ def serialize_guild_plugin_detail(
         artifacts=artifacts,
         viewer=viewer,
         platform=platform,
+        asks_viewer=bool(consent_rows),
     )
     connections = [
         serialize_connection(

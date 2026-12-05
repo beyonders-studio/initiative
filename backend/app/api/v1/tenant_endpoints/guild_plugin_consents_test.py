@@ -213,3 +213,40 @@ async def test_the_seat_sees_and_ends_answers_that_last_as_long_as_the_relations
     # The answered, the declined and the kept: the leaver's went with them.
     assert row["detail"]["consents"] == 3
     assert await _rows_for(session, installed.guild.id, kept.user.id) == []
+
+
+async def test_a_declined_request_can_still_be_found_and_allowed(
+    client: AsyncClient, session: AsyncSession, acting_user, role_session
+):
+    """The community's plug-in list tells a member which installs asked them,
+    whatever they answered, so a request declined by mistake leads somewhere
+    it can be allowed. Nobody else is told it asked them."""
+    installed = await _installed(session, acting_user, role_session)
+    asked = await _member(acting_user, installed)
+    other = await _member(acting_user, installed)
+    consent_id = await _asked(client, installed, asked)
+
+    declined = await client.delete(
+        asked.g(f"/plugins/{installed.plugin.id}/consents/{consent_id}"),
+        headers=asked.headers,
+    )
+    assert declined.status_code == 204, declined.text
+
+    async def asks(member) -> bool:
+        listed = await client.get(member.g("/plugins/"), headers=member.headers)
+        assert listed.status_code == 200, listed.text
+        (row,) = [
+            item for item in listed.json()["items"] if item["id"] == installed.plugin.id
+        ]
+        return row["asks_viewer"]
+
+    assert await asks(asked) is True
+    assert await asks(other) is False
+
+    allowed = await client.put(
+        asked.g(f"/plugins/{installed.plugin.id}/consents/{consent_id}"),
+        headers=asked.headers,
+        json={"access": "read"},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["status"] == "granted"

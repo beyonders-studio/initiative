@@ -91,8 +91,7 @@ export function PluginsSection({ isCommunityAdmin, open, onOpenChange }: Plugins
   // readable sidebar. A surface the server says this reader cannot open is not
   // somewhere they can go, so for them it does not count as one.
   const actionable = plugins.filter(
-    (plugin) =>
-      communityPluginPath(plugin) !== null || pluginHasMemberConnections(plugin.definition)
+    (plugin) => communityPluginPath(plugin) !== null || hasSomethingOfYours(plugin)
   );
   const inert = plugins.filter((plugin) => !actionable.includes(plugin));
 
@@ -216,13 +215,14 @@ function PluginEntry({
     <Blocks className="h-4 w-4" />
   );
 
-  // A plug-in that asks each member for an account opens its connections here.
-  // Without one there is nothing of the member's to set up: the seat's gear
+  // A plug-in that asks each member for an account, or asked this member to act
+  // as them, opens those here, where the answer can be given or changed.
+  // Without either there is nothing of the member's to set up: the seat's gear
   // goes straight to the plug-in's community settings, and anyone else gets none.
   // The two say which: sliders for something of the member's to connect or
   // answer, which always shows so it reads as something to do; a gear for the
   // seat's settings alone, which waits for a hover (or a keyboard focus).
-  const personal = pluginHasMemberConnections(plugin.definition);
+  const personal = hasSomethingOfYours(plugin);
   const label = t("plugins:settings.open", { name: plugin.name });
   const settings =
     personal || holdsTheSeat ? (
@@ -295,4 +295,10 @@ function PluginEntry({
       {settings}
     </SidebarMenuItem>
   );
+}
+
+/** Whether the plug-in has something of the reader's to set up or answer: an
+ * account of their own to connect, or a request to act as them. */
+function hasSomethingOfYours(plugin: CommunityPluginRead): boolean {
+  return pluginHasMemberConnections(plugin.definition) || plugin.asks_viewer;
 }

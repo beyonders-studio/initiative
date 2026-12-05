@@ -138,6 +138,7 @@ export function buildToolPlugin(overrides: Partial<CommunityPluginRead> = {}): C
     mandatory: false,
     available: true,
     read_only: false,
+    asks_viewer: false,
     created_by: 1,
     created_at: "2026-11-01T00:00:00.000Z",
     updated_at: "2026-11-01T00:00:00.000Z",

@@ -15,8 +15,9 @@
  * And every visible entry leads somewhere: a plug-in with a surface opens it, a
  * plug-in that asks each member for an account opens that, and a plug-in with
  * neither waits under "show more" rather than spending a row on a dead click.
- * The gear is there only when it opens something: the member's own account, or
- * for the seat, the plug-in's community settings.
+ * The gear is there only when it opens something: the member's own account or
+ * answer to a request to act as them, or for the seat, the plug-in's community
+ * settings.
  */
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -226,5 +227,17 @@ describe("PluginsSection", () => {
       "href",
       expect.stringContaining("/settings/integrations?plugin=5")
     );
+  });
+
+  // Declining from the notification leaves no notification to come back to, so
+  // the plug-in's own row has to lead to the answer, the seat's included.
+  it.each([
+    [false, undefined],
+    [true, "superadmin" as const],
+  ])("opens the answer to a request to act as the reader (seat: %s)", async (admin, role) => {
+    plugins = [plugin({ id: 7, name: "Hoard", asks_viewer: true })];
+    render(admin, role);
+    await screen.findByText("Hoard");
+    expect(screen.getByRole("button", { name: "Hoard settings" })).toBeInTheDocument();
   });
 });
