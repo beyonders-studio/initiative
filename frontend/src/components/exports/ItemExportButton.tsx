@@ -1,7 +1,6 @@
 /**
  * Exporting one item, for whoever may: the button that opens the export
- * wizard for it, in the formats it has. Its settings' export card and the Send
- * dialog both offer it, so both offer the same thing.
+ * wizard for it, in the formats it has, from its settings' export card.
  *
  * Everything is derived from the tool and the item: a file's formats follow
  * its type, a whiteboard adds pictures only the browser can draw, a
@@ -43,11 +42,9 @@ interface ItemExportProps {
   item: ExportableItem;
   /** A tool plug-in's row's formats, which come with its settings. */
   formats?: ExportFormatOption[];
-  variant?: "outline" | "default" | "ghost";
+  variant?: "outline" | "default";
   /** Its words, in place of "Export". */
   label?: string;
-  /** Picks the format from a menu before the wizard opens. */
-  menu?: boolean;
 }
 
 /** What one item exports as; nothing for one of a tool with no export. */
@@ -58,10 +55,10 @@ export const itemExportFormats = (
 ): ExportFormatOption[] =>
   formats ?? (isBuiltInTool(tool) ? selectionExportFormats(tool, [item]) : null) ?? [];
 
-export function ItemExportButton({ tool, item, formats, variant, label, menu }: ItemExportProps) {
+export function ItemExportButton({ tool, item, formats, variant, label }: ItemExportProps) {
   const offered = itemExportFormats(tool, item, formats);
   if (!item.can.export || offered.length === 0) return null;
-  const props = { tool, item, formats: offered, variant, label, menu };
+  const props = { tool, item, formats: offered, variant, label };
   if (tool === Tool.project) return <ProjectExport {...props} />;
   if (tool === Tool.file && item.file_type === FileType.excalidraw) {
     return <WhiteboardExport {...props} />;
@@ -101,7 +98,6 @@ function Export({
   formats,
   variant,
   label,
-  menu,
   extraActions,
   content,
   pictures,
@@ -132,7 +128,6 @@ function Export({
       pictures={pictures}
       variant={variant}
       label={label}
-      menu={menu}
     />
   );
 }

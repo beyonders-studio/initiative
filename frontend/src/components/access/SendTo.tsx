@@ -25,7 +25,8 @@ import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
-import { ItemExportButton } from "@/components/exports/ItemExportButton";
+import { ExportButton } from "@/components/exports/ExportButton";
+import { itemExportFormats } from "@/components/exports/ItemExportButton";
 import { MemberAvatar, type MemberLike } from "@/components/members/MemberSearchSelect";
 import { useToolDetail } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -35,8 +36,9 @@ import { useSendTo, useShareStanding } from "@/hooks/useShareRequests";
 import { type MemberSearchScope, useMemberSearch } from "@/hooks/useUsers";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
+import { exportFilenameStem } from "@/lib/exportDownload";
 import { toast } from "@/lib/mascotToast";
-import { entityRefRoute, isBuiltInTool } from "@/lib/tools";
+import { entityRefRoute, isBuiltInTool, toolExportEndpoint, toolKebabSingular } from "@/lib/tools";
 import { getUserDisplayName, getUserHandle } from "@/lib/userDisplay";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
@@ -293,7 +295,9 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
             disabled={sendTo.isPending}
           />
           <div className="flex items-center gap-2">
-            {isBuiltInTool(kind) ? <ExportItem tool={kind} entityId={entityId} /> : null}
+            {isBuiltInTool(kind) ? (
+              <ExportItem tool={kind} entityId={entityId} onExport={() => onOpenChange(false)} />
+            ) : null}
             <Button
               type="submit"
               className="ml-auto"
@@ -318,12 +322,30 @@ const LetInOption = ({ icon: Icon, label }: { icon: LucideIcon; label: string })
   </span>
 );
 
-/** Exporting it, for whoever may, from the read its page has already made. A
- *  file's read carries the type and content its formats follow. */
-const ExportItem = ({ tool, entityId }: { tool: Tool; entityId: number }) => {
+/** Exporting it, for whoever may, in one of its formats, from the read its
+ *  page has already made. A file's read carries the type its formats follow. */
+const ExportItem = ({
+  tool,
+  entityId,
+  onExport,
+}: {
+  tool: Tool;
+  entityId: number;
+  onExport: () => void;
+}) => {
   const { t } = useTranslation("access");
   const item = useToolDetail(tool, entityId).data;
-  return item ? (
-    <ItemExportButton tool={tool} item={item} label={t("send.exportAs")} variant="ghost" menu />
-  ) : null;
+  const formats = item ? itemExportFormats(tool, item) : [];
+  if (!item?.can.export || formats.length === 0) return null;
+  return (
+    <ExportButton
+      endpoint={toolExportEndpoint(tool)}
+      params={{ ids: [entityId] }}
+      formats={formats}
+      filenameStem={exportFilenameStem(item.name, toolKebabSingular(tool))}
+      label={t("send.exportAs")}
+      variant="ghost"
+      onExport={onExport}
+    />
+  );
 };

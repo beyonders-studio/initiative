@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,14 +35,22 @@ vi.mock("@/hooks/useShareRequests", () => ({
   useSendTo: () => ({ mutate, isPending: false }),
 }));
 
+// An export downloads what it is sent rather than saving it.
+vi.mock("@/lib/csv", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/csv")>()),
+  downloadBlob: vi.fn(),
+}));
+
 import { SendToDialog } from "./SendTo";
+
+const onOpenChange = vi.fn();
 
 /** Mounts the dialog in a router, which the link it copies reads, and waits for it. */
 const renderDialog = async (
   props: { kind: ContentKind; entityId: number },
   options: Parameters<typeof renderPage>[1] = {}
 ) => {
-  renderPage(() => <SendToDialog open onOpenChange={vi.fn()} {...props} />, {
+  renderPage(() => <SendToDialog open onOpenChange={onOpenChange} {...props} />, {
     auth: { user: me },
     ...options,
   });
@@ -110,11 +118,16 @@ describe("SendToDialog", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
-  it("exports in the format picked from its menu, which sends nothing", async () => {
+  it("exports in the format picked from its menu and closes, sending nothing", async () => {
+    let exported: string | null = null;
     server.use(
       communityHttp.get("/files/:id", () =>
         HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
-      )
+      ),
+      communityHttp.get("/exports/file", ({ request }) => {
+        exported = new URL(request.url).searchParams.get("format");
+        return new HttpResponse("%PDF", { headers: { "Content-Type": "application/pdf" } });
+      })
     );
     const user = userEvent.setup();
     await renderDialog({ kind: "file", entityId: 12 });
@@ -123,10 +136,8 @@ describe("SendToDialog", () => {
     await user.click(await screen.findByRole("button", { name: "Export as…" }));
     await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
 
-    // The wizard opens past its own format step, at the one picked.
-    expect(await screen.findByRole("button", { name: "Start export" })).toBeInTheDocument();
-    expect(screen.getByText("PDF document")).toBeInTheDocument();
-    expect(screen.queryByText("What kind of export?")).not.toBeInTheDocument();
+    await waitFor(() => expect(exported).toBe("pdf"));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mutate).not.toHaveBeenCalled();
   });
 
