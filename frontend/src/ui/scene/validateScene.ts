@@ -258,13 +258,13 @@ const parseTableCell = (value: unknown): TableCell => {
 const parseFacts = (raw: unknown): Fact[] | undefined =>
   raw === undefined || raw === null
     ? undefined
-    : arrayOf(raw, SCENE_LIMITS.maxColumns).map((fact) => {
+    : arrayOf(raw, SCENE_LIMITS.maxFacts).map((fact) => {
         if (!isPlainObject(fact)) fail(SceneErrorCode.NODE_INVALID);
         const { label, value } = fact as Record<string, unknown>;
         return compact({
           label: optText(label),
           value: Array.isArray(value)
-            ? arrayOf(value, SCENE_LIMITS.maxColumns).map(text)
+            ? arrayOf(value, SCENE_LIMITS.maxFactValues).map(text)
             : parseTableCell(value),
         });
       });

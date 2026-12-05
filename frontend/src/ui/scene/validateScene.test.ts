@@ -103,6 +103,16 @@ describe("validateScene — the trust boundary", () => {
     });
   });
 
+  it("keeps a fact's whole list, up to its own cap", () => {
+    const names = (count: number) => Array.from({ length: count }, (_, at) => `Guest ${at}`);
+    const guests = validateScene(wrap({ kind: "facts", lines: [{ value: names(40) }] }));
+    expect(guests.ok).toBe(true);
+    expectCode(
+      wrap({ kind: "facts", lines: [{ value: names(SCENE_LIMITS.maxFactValues + 1) }] }),
+      SceneErrorCode.TOO_LARGE
+    );
+  });
+
   it("drops row keys the columns never declared", () => {
     const result = validateScene(
       wrap({

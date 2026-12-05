@@ -42,14 +42,22 @@ export function FactsNode({ node }: { node: Node }) {
       ) : null}
       {node.badges?.length ? (
         <ul className="flex flex-wrap gap-1.5">
-          {node.badges.flatMap((fact, index) => {
-            // Several values (its tags) are a badge each, as on a card.
+          {node.badges.map((fact, index) => {
+            // Several values (its tags) are a badge each, as on a card, after
+            // the name of the list where it has one.
             if (Array.isArray(fact.value)) {
-              return fact.value.map((entry, at) => (
-                <li key={`${index}.${at}`}>
-                  <Badge variant="secondary">{entry}</Badge>
+              return (
+                <li key={index} className="flex flex-wrap items-center gap-1.5">
+                  {fact.label ? (
+                    <span className="text-muted-foreground text-xs">{fact.label}</span>
+                  ) : null}
+                  {fact.value.map((entry, at) => (
+                    <Badge key={at} variant="secondary">
+                      {entry}
+                    </Badge>
+                  ))}
                 </li>
-              ));
+              );
             }
             const { text, tone } = factValue(fact);
             return (
