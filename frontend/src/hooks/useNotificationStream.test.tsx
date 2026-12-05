@@ -11,6 +11,7 @@ import { renderWithProviders } from "@/__tests__/helpers/render";
 import { setAuthToken } from "@/api/client";
 import type { NotificationListResponse, UserRead } from "@/api/generated/initiativeAPI.schemas";
 import { getListNotificationsQueryKey } from "@/api/generated/notifications/notifications";
+import { getListCommunityPluginsQueryKey } from "@/api/generated/plugins/plugins";
 import { q } from "@/api/query-keys";
 import { AuthContext } from "@/hooks/useAuth";
 import { CommunityContext } from "@/hooks/useCommunities";
@@ -162,6 +163,39 @@ describe("useNotificationStream", () => {
     socket.receive({ resource: "notification", action: "created", ids: {} });
 
     await waitFor(() => expect(queryClient.getQueryState(inboxKey)?.isInvalidated).toBe(true));
+    queryClient.clear();
+  });
+
+  it("re-reads the plug-in list when a plug-in asks to act as the reader", async () => {
+    // A request arriving gives its plug-in a way back to the answer in the
+    // sidebar; the list held before it arrived does not know it asked.
+    const inboxKey = [...getListNotificationsQueryKey({ limit: 50, unread_only: true }), "history"];
+    const held = [buildNotification()];
+    queryClient.setQueryData<InfiniteData<NotificationListResponse>>(inboxKey, {
+      pages: [{ notifications: held, unread_count: 1, next_cursor: null }],
+      pageParams: [undefined],
+    });
+    const pluginsKey = getListCommunityPluginsQueryKey(4);
+    const otherKey = getListCommunityPluginsQueryKey(5);
+    queryClient.setQueryData(pluginsKey, { items: [{ id: 7, asks_viewer: false }] });
+    queryClient.setQueryData(otherKey, { items: [{ id: 7, asks_viewer: false }] });
+    const asked = buildNotification({
+      type: "plugin_consent_requested",
+      data: { community_id: 4, plugin_id: 7, plugin_name: "Hoard", label: "Anything" },
+    });
+    server.use(
+      http.get("/api/v1/notifications/", () =>
+        HttpResponse.json({ notifications: [asked, ...held], unread_count: 2, next_cursor: null })
+      )
+    );
+    renderWithProviders(<Probe />);
+    const socket = latestSocket();
+    socket.open();
+
+    socket.receive({ resource: "notification", action: "created", ids: {} });
+
+    await waitFor(() => expect(queryClient.getQueryState(pluginsKey)?.isInvalidated).toBe(true));
+    expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
     queryClient.clear();
   });
 

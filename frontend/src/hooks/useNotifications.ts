@@ -9,6 +9,7 @@ import {
 import { useEffect, useMemo } from "react";
 
 import type {
+  CommunityPluginListResponse,
   NotificationCountResponse,
   NotificationListResponse,
   NotificationRead,
@@ -26,6 +27,7 @@ import {
   useListNotifications,
   useUnreadNotificationPlaces,
 } from "@/api/generated/notifications/notifications";
+import { getListCommunityPluginsQueryKey } from "@/api/generated/plugins/plugins";
 import { describes, invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation } from "@/hooks/useApiMutation";
@@ -171,7 +173,58 @@ let inboxRead: Promise<unknown> = Promise.resolve();
  * rather than every page it holds. Any other change, or a popover that has not
  * finished loading, reads it whole.
  */
-export const refreshNotifications = (action?: string) => {
+export const refreshNotifications = (action?: string) =>
+  Promise.resolve(readNotificationsAgain(action)).then(refreshAskingPlugins);
+
+/**
+ * Read the plug-in list again where a notification asks the reader to let a
+ * plug-in act as them and the list held does not know it asked yet, so the
+ * sidebar offers the way back to the answer without a reload.
+ */
+const refreshAskingPlugins = () => {
+  const stale = new Set<number>();
+  for (const [, data] of queryClient.getQueriesData({
+    predicate: (query) => describes(q.notifications())(query.queryKey),
+  })) {
+    for (const row of notificationRows(data)) {
+      const communityId = row.data.community_id;
+      const pluginId = row.data.plugin_id;
+      if (
+        row.type !== "plugin_consent_requested" ||
+        typeof communityId !== "number" ||
+        typeof pluginId !== "number"
+      ) {
+        continue;
+      }
+      const held = queryClient.getQueryData<CommunityPluginListResponse>(
+        getListCommunityPluginsQueryKey(communityId)
+      );
+      if (held?.items.some((plugin) => plugin.id === pluginId && !plugin.asks_viewer)) {
+        stale.add(communityId);
+      }
+    }
+  }
+  for (const communityId of stale) {
+    void queryClient.invalidateQueries({
+      queryKey: getListCommunityPluginsQueryKey(communityId),
+      exact: true,
+    });
+  }
+};
+
+/** The notification rows a cached notification read holds, paged or not. */
+const notificationRows = (data: unknown): NotificationRead[] => {
+  if (!data || typeof data !== "object") return [];
+  if ("pages" in data && Array.isArray(data.pages)) {
+    return (data.pages as NotificationListResponse[]).flatMap((page) => page.notifications ?? []);
+  }
+  if ("notifications" in data && Array.isArray(data.notifications)) {
+    return data.notifications as NotificationRead[];
+  }
+  return [];
+};
+
+const readNotificationsAgain = (action?: string) => {
   const key = unreadInboxKey();
   const inbox = queryClient.getQueryCache().find({ queryKey: key, exact: true });
   const held = inbox?.state.data as InfiniteData<NotificationListResponse> | undefined;
