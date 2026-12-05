@@ -16,8 +16,8 @@ import type { HomeWidgetProps, PhoneWidgetQuery } from "./types";
 /**
  * The focus card: what needs doing now, with today's wins kept in view.
  *
- * On the grid it fills its cell, which the reader sizes instead. Stacked on a
- * narrow screen it folds away like every other tile.
+ * On the grid it fills its cell, which the reader sizes. It folds away like
+ * every other tile.
  */
 export const FocusWidget = ({ stacked }: HomeWidgetProps) => {
   const focus = useFocusSummary();
