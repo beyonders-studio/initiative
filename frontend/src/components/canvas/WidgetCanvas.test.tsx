@@ -14,32 +14,46 @@ vi.mock("react-grid-layout", async (importOriginal) => ({
 
 import { WidgetCanvas } from "./WidgetCanvas";
 
-const widgets = [
-  { id: "top", grid: { x: 0, y: 0, w: 12, h: 4 }, folded: true },
-  { id: "below", grid: { x: 0, y: 4, w: 12, h: 2 }, folded: false },
-];
+const onArrange = vi.fn();
 
-/** Where the widget under the folded one is drawn. */
-const placeOfBelow = (arranging: boolean) => {
-  const { unmount } = render(
-    <WidgetCanvas
-      widgets={widgets}
-      arranging={arranging}
-      minimum={() => ({ minW: 1, minH: 1 })}
-      folded={(widget) => widget.folded}
-      onArrange={vi.fn()}
-      renderWidget={(widget) => <span>{widget.id}</span>}
-    />
-  );
-  const place = screen.getByText("below").parentElement?.style.transform;
-  unmount();
-  return place;
-};
+/** A four-row widget, folded or not, with a widget under it. */
+const canvas = (folded: boolean, arranging: boolean) => (
+  <WidgetCanvas
+    widgets={[
+      { id: "top", grid: { x: 0, y: 0, w: 12, h: 4 }, folded },
+      { id: "below", grid: { x: 0, y: 4, w: 12, h: 2 }, folded: false },
+    ]}
+    arranging={arranging}
+    minimum={() => ({ minW: 3, minH: 3 })}
+    folded={(widget) => widget.folded}
+    onArrange={onArrange}
+    renderWidget={(widget) => <span>{widget.id}</span>}
+  />
+);
+
+const style = (id: string) => screen.getByText(id).parentElement?.style;
 
 describe("WidgetCanvas", () => {
-  it("closes the space under a folded widget, and shows it at full size while arranging", () => {
-    // One row and its gap is 72px.
-    expect(placeOfBelow(false)).toContain("72px");
-    expect(placeOfBelow(true)).toContain("288px");
+  it("folds a widget to one row and back, moving the one under it, and arranges nothing", () => {
+    // A row is 56px and the gap under it 16px.
+    const { rerender } = render(canvas(false, false));
+    expect(style("below")?.transform).toContain("288px");
+
+    rerender(canvas(true, false));
+    expect(style("top")?.height).toBe("56px");
+    expect(style("below")?.transform).toContain("72px");
+
+    // Arranging, it shows at the size it is being given.
+    rerender(canvas(true, true));
+    expect(style("top")?.height).toBe("272px");
+    expect(style("below")?.transform).toContain("288px");
+
+    rerender(canvas(true, false));
+    expect(style("below")?.transform).toContain("72px");
+
+    rerender(canvas(false, false));
+    expect(style("top")?.height).toBe("272px");
+    expect(style("below")?.transform).toContain("288px");
+    expect(onArrange).not.toHaveBeenCalled();
   });
 });

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Back and Forward in the desktop app.** The title bar has back and forward buttons before the app's name, greyed out when there's no page that way, and Reload has moved beside them.
 - **Fold Home's widgets on a wide screen too.** The arrow before a widget's title folds it down to that title on any screen, not only a narrow one, and the widgets under it move up into the space. Unfold it and everything goes back where you put it. While you customize, a folded widget shows at its full size so you can move and resize it.
 
+  ![Home on a laptop with Focus folded down to its title row and My Tasks moved up under it](docs/images/releases/home-fold.webp)
+
 ### Changed
 
 - **Send to… is one panel: a link, an export and people.** On anything with a page of its own, **Send to…** opens with its link to copy, **Export as…** for whoever may export it (still in **Settings › Advanced** too), and the initiative's people to pick, those who changed the most there this week first. That order follows **Rank search by engagement**, and anyone who turned off **Count my activity toward search ranking** is listed by name.
