@@ -1615,7 +1615,6 @@ export const SpreadsheetFileEditor = ({
         canAdd={sheets.length < MAX_SHEETS}
         onSelect={selectSheet}
         onAdd={handleAddSheet}
-        onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
         onRename={workbook.renameSheet}
         onDelete={handleDeleteSheet}
         onDuplicate={handleDuplicateSheet}

@@ -270,7 +270,6 @@
       "hiddenCount_one": "{{count}} hidden sheet",
       "hiddenCount_other": "{{count}} hidden sheets",
       "unhideNamed": "Show “{{name}}”",
-      "import": "Import a file",
       "imported_one": "{{count}} sheet imported.",
       "imported_other": "{{count}} sheets imported.",
       "importFailed": "That file could not be imported.",

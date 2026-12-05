@@ -270,7 +270,6 @@
       "hiddenCount_one": "{{count}} ausgeblendetes Blatt",
       "hiddenCount_other": "{{count}} ausgeblendete Blätter",
       "unhideNamed": "„{{name}}“ einblenden",
-      "import": "Datei importieren",
       "imported_one": "{{count}} Blatt importiert.",
       "imported_other": "{{count}} Blätter importiert.",
       "importFailed": "Diese Datei konnte nicht importiert werden.",

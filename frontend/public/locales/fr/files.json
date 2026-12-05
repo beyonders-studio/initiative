@@ -270,7 +270,6 @@
       "hiddenCount_one": "{{count}} feuille masquée",
       "hiddenCount_other": "{{count}} feuilles masquées",
       "unhideNamed": "Afficher « {{name}} »",
-      "import": "Importer un fichier",
       "imported_one": "{{count}} feuille importée.",
       "imported_other": "{{count}} feuilles importées.",
       "importFailed": "Ce fichier n'a pas pu être importé.",

@@ -184,7 +184,7 @@ Click other cells while you type to point at them, and a formula can read anothe
 
 ### Bring in a sheet from a file
 
-1. Select **Import a file** beside the sheet tabs, or choose **File** › **Import…**.
+1. Choose **File** › **Import…**.
 2. Pick a `.csv`, `.tsv`, `.xlsx` or `.xlsm` file.
 
 Each sheet in the file arrives as a new sheet here.

@@ -270,7 +270,6 @@
       "hiddenCount_one": "{{count}} hoja oculta",
       "hiddenCount_other": "{{count}} hojas ocultas",
       "unhideNamed": "Mostrar «{{name}}»",
-      "import": "Importar un archivo",
       "imported_one": "{{count}} hoja importada.",
       "imported_other": "{{count}} hojas importadas.",
       "importFailed": "No se pudo importar ese archivo.",
