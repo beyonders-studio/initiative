@@ -98,10 +98,9 @@ export const useUpdateCommunityAuthSettings = (communityId: number) => {
   return useMutation({
     mutationFn: (data: CommunityAuthSettingsUpdate) =>
       updateCommunityAuthSettings(communityId, data),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: getGetCommunityAuthSettingsQueryKey(communityId),
-      }),
+    // The answer is the page's whole state, so the next change builds on it.
+    onSuccess: (settings) =>
+      queryClient.setQueryData(getGetCommunityAuthSettingsQueryKey(communityId), settings),
   });
 };
 

@@ -2285,9 +2285,17 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
+      "everything": "Tout",
+      "chosen": "Seulement ce que je choisis",
+      "everythingHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
       "offHelp": "Les notifications concernant cette communauté indiquent de quoi il s'agit une fois sorties de l'application.",
-      "platformHelp": "votre serveur masque les détails des notifications partout"
+      "platformHelp": "votre serveur masque les détails des notifications partout",
+      "chosenHelp": "Les notifications sur ce que vous cochez ci-dessous disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone l'omettent. Tout le reste indique de quoi il s'agit.",
+      "pick": "Ce qu'il faut masquer",
+      "redact_community_notices": "Avis de la communauté",
+      "redact_community_noticesHelp": "Avis sur la communauté elle-même, comme qui l'a rejointe ou demandé à la rejoindre.",
+      "redact_community_plugins": "Plug-ins de toute la communauté",
+      "redact_community_pluginsHelp": "Tout ce qui se trouve dans les plug-ins utilisés par toute la communauté, comme son calendrier ou ses contacts."
     },
     "ai": {
       "label": "Fonctions d'IA",
