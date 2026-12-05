@@ -3,6 +3,7 @@
  *
  * It is the dashboards' canvas (`WidgetCanvas`). Narrow, each widget is as tall
  * as it needs, and customizing moves them up and down instead of dragging.
+ * Either way the reader can fold a widget down to its title row.
  *
  * While customizing, a widget's own content is inert — a tile full of
  * checkboxes and links is not a drag surface anyone could use otherwise.
@@ -51,6 +52,7 @@ export function HomeCanvas({
       widgets={layout.widgets}
       arranging={editing}
       minimum={(widget) => HOME_WIDGET_SIZES[widget.type]}
+      folded={(widget) => widget.options?.collapsed === true}
       onArrange={onArrange}
       renderWidget={(widget, stacked) => (
         <HomeTile
@@ -101,17 +103,18 @@ function HomeTile({
   const title = t(`widgets.${widget.type}.title`);
   const options = widget.options ?? EMPTY_OPTIONS;
 
-  // Stacked, nothing sizes a tile, so the reader folds it instead; the layout
-  // keeps it the way they left it.
-  const fold = stacked
-    ? {
-        open: options.collapsed !== true,
-        onOpenChange: (open: boolean) => {
-          const { collapsed: _was, ...rest } = options;
-          onOptionsChange(open ? rest : { ...rest, collapsed: true });
-        },
-      }
-    : null;
+  // The layout keeps a tile folded the way the reader left it. Arranging the
+  // grid shows it at full size, the size being given to it.
+  const fold =
+    stacked || !editing
+      ? {
+          open: options.collapsed !== true,
+          onOpenChange: (open: boolean) => {
+            const { collapsed: _was, ...rest } = options;
+            onOptionsChange(open ? rest : { ...rest, collapsed: true });
+          },
+        }
+      : null;
 
   const actions = (
     <>

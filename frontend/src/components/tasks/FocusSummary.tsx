@@ -37,7 +37,7 @@ export type FocusSummaryProps = {
   columnLimits?: TaskColumnLimits;
   /** Fill a home page tile on the grid, its list scrolling inside the tile. */
   fill?: boolean;
-  /** Home's fold, in the narrow stack; open and unfoldable without one. */
+  /** Home's fold; open and unfoldable without one. */
   fold?: HomeTileFoldState | null;
   /** Controls after its settings in the title row (Home's pop-out). */
   actions?: ReactNode;
@@ -227,7 +227,8 @@ export const FocusSummary = ({
         <CardHeader
           className={cn(
             "flex flex-row items-center justify-between space-y-0 py-3",
-            fill && "min-h-12 border-b px-4 py-2"
+            fill && "min-h-12 px-4 py-2",
+            fill && (open ? "border-b" : "flex-1")
           )}
         >
           <div className="flex min-w-0 items-center gap-3">

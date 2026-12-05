@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Widgets in a document's downloads.** A text document exported from **Send to…** on its own page shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, it shows the widget's title as before.
 - **Set a widget's height in a document.** Drag the bar along a widget's bottom edge, or select it and use the arrow keys. Double-click it to fit the widget to what it holds again.
 - **Back and Forward in the desktop app.** The title bar has back and forward buttons before the app's name, greyed out when there's no page that way, and Reload has moved beside them.
+- **Fold Home's widgets on a wide screen too.** The arrow before a widget's title folds it down to that title on any screen, not only a narrow one, and the widgets under it move up into the space. Unfold it and everything goes back where you put it. While you customize, a folded widget shows at its full size so you can move and resize it.
 
 ### Changed
 
