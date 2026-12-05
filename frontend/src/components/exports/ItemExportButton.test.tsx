@@ -35,7 +35,7 @@ import { exportToBlob } from "@excalidraw/excalidraw";
 import { ownerCan } from "@/__tests__/factories";
 import { downloadBlob } from "@/lib/csv";
 
-/** A file's export, as its settings and its Send dialog offer it. */
+/** A file's export, as its settings offer it. */
 function FileExportCard({
   fileId,
   fileType,

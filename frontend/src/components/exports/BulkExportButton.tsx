@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import type { FileType, ToolCan } from "@/api/generated/initiativeAPI.schemas";
 import { useReadPluginTool } from "@/api/generated/plugin-tools/plugin-tools";
-import { ExportFormatMenuItems, type ExportFormatOption } from "@/components/exports/ExportButton";
 import { ExportWizard, type ExportWizardScope } from "@/components/exports/ExportWizard";
 import { genericFormatOptions, selectionExportFormats } from "@/components/exports/formats";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -13,16 +12,12 @@ import { everyCan } from "@/lib/permissions";
 import { toolText } from "@/lib/toolPlugins";
 import { isBuiltInTool, toolRouteSegment } from "@/lib/tools";
 import { Button } from "@/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/ui/dropdown-menu";
 
 type EntitiesExportButtonProps = Omit<Extract<ExportWizardScope, { kind: "entities" }>, "kind"> & {
-  variant?: "outline" | "default" | "ghost";
+  variant?: "outline" | "default";
   /** Its words, shown at every width; otherwise "Export", beside its icon
    *  from a tablet up. */
   label?: string;
-  /** Picks the format from a menu, and the wizard opens past its own format
-   *  step. */
-  menu?: boolean;
 };
 
 /** Opens the export wizard for named entities of one tool. The wizard stays
@@ -31,60 +26,24 @@ type EntitiesExportButtonProps = Omit<Extract<ExportWizardScope, { kind: "entiti
 export function EntitiesExportButton({
   variant = "outline",
   label: shown,
-  menu = false,
   ...entities
 }: EntitiesExportButtonProps) {
   const { t } = useTranslation("exports");
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<ExportFormatOption | null>(null);
   const label = shown ?? t("export.button");
-  const extraActions = entities.extraActions ?? [];
-  const asMenu = menu && entities.formats.length + extraActions.length > 1;
-  const button = (
-    <Button
-      type="button"
-      variant={variant}
-      size="sm"
-      aria-label={label}
-      title={label}
-      onClick={asMenu ? undefined : () => setOpen(true)}
-    >
-      <FileDown className="h-4 w-4" />
-      <span className={shown ? undefined : "hidden sm:inline"}>{label}</span>
-    </Button>
-  );
   return (
     <>
-      {asMenu ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <ExportFormatMenuItems
-              formats={entities.formats}
-              extraActions={extraActions}
-              onSelect={(option) => {
-                setPicked(option);
-                setOpen(true);
-              }}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        button
-      )}
-      {/* From a menu, the wizard waits for its first pick, and from then on
-          is offered only the one picked. */}
-      {asMenu && !picked ? null : (
-        <ExportWizard
-          scope={{
-            kind: "entities",
-            ...entities,
-            ...(asMenu && picked ? { formats: [picked], extraActions: [] } : {}),
-          }}
-          open={open}
-          onOpenChange={setOpen}
-        />
-      )}
+      <Button
+        variant={variant}
+        size="sm"
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <FileDown className="h-4 w-4" />
+        <span className={shown ? undefined : "hidden sm:inline"}>{label}</span>
+      </Button>
+      <ExportWizard scope={{ kind: "entities", ...entities }} open={open} onOpenChange={setOpen} />
     </>
   );
 }
