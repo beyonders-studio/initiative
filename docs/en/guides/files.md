@@ -150,7 +150,7 @@ Changes save themselves. While **Live collaboration** is ticked (it starts ticke
 
 If your connection drops, keep going. A live file says you're offline and syncs what you did once you're back.
 
-**Fullscreen**, above the file, gives it the whole window, and **Exit fullscreen** gives the window back.
+**View** › **Fullscreen** gives a text document or spreadsheet the whole window, and choosing it again gives the window back. A whiteboard has **Fullscreen** and **Exit fullscreen** above it.
 
 ## Give a file a featured image
 
@@ -174,7 +174,7 @@ Spreadsheets cover the everyday essentials. One holds up to 64 sheets, each up t
 2. Type `=` and the formula, like `=SUM(B2:B20)`.
 3. Press ++enter++.
 
-Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Functions** in the toolbar inserts the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
+Click other cells while you type to point at them, and a formula can read another sheet: `=SUM(Data!A1:A20)`. **Insert function** (the **Σ** in the toolbar, or **Insert** › **Insert function**) inserts the common ones (**SUM**, **AVERAGE**, **MIN**, **MAX**, **COUNT**, **IF**, **ROUND** and a few more). Select a range first and an aggregate like **SUM** fills it in for you. The usual spreadsheet functions all work when typed.
 
 ### Add, rename, move or hide a sheet
 
@@ -184,7 +184,7 @@ Click other cells while you type to point at them, and a formula can read anothe
 
 ### Bring in a sheet from a file
 
-1. Select **Import a file** beside the sheet tabs.
+1. Select **Import a file** beside the sheet tabs, or choose **File** › **Import…**.
 2. Pick a `.csv`, `.tsv`, `.xlsx` or `.xlsm` file.
 
 Each sheet in the file arrives as a new sheet here.
@@ -197,16 +197,16 @@ Each sheet in the file arrives as a new sheet here.
 ### Format cells
 
 1. Select the cells.
-2. Use the toolbar: font size, **Bold**, **Italic**, **Underline**, **Strikethrough**, alignment, **Text color**, **Fill color**, **Borders**, and a **Number format** (**Number**, **Currency**, **Percent**, **Date**) with its **Decimal places**, **Thousands separator** and how **Negative numbers** look.
+2. Use the toolbar: the font and its size, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Text color**, **Fill color**, **Borders**, **Merge cells**, alignment, and a **Number format** (**Number**, **Currency**, **Percent**, **Date**) with its **Decimal places**, **Thousands separator** and how **Negative numbers** look.
 
-**Clear formatting** puts the cells back to plain.
+The **Format** menu has the number formats, the text styles and **Merge cells** too, and **Format** › **Clear formatting** puts the cells back to plain.
 
 ### Freeze the header rows
 
 1. Select a cell in the last row (or column) that should stay put.
-2. In the toolbar's **Freeze** group, select **Freeze first 1 row** (the number counts up to your cell) or the column version.
+2. Choose **View** › **Freeze**, then **Freeze first 1 row** (the number counts up to your cell) or the column version.
 
-**Unfreeze all**, beside them, lets everything scroll again. On a narrow screen these sit in the **Format** menu at the end of the toolbar.
+**Unfreeze all**, beside them, lets everything scroll again.
 
 ### Find and replace
 
@@ -221,7 +221,7 @@ Each sheet in the file arrives as a new sheet here.
 A [dashboard widget](dashboards.md) can sit over a spreadsheet's cells, so the totals get a chart right beside them that keeps up as the numbers change.
 
 1. Select the cells it should read.
-2. Select **Widget** in the toolbar.
+2. Select **Insert widget** in the toolbar (the chart), or choose **Insert** › **Insert widget**.
 3. Pick a widget and select **Add Chart** (or whichever widget you picked).
 4. Its settings open on the cells you selected. Pick what to count or total, and select **Save**.
 

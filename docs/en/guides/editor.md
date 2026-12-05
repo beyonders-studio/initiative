@@ -12,21 +12,30 @@ A text document or wiki page saves itself, and other people's changes appear as 
 
 ## Format text
 
-Select the words, then pick from the toolbar along the top:
+A text document or wiki page has menus along the top, each command where Word keeps it, and a toolbar under them for what you reach for every few words. Select the words, then pick from the toolbar:
 
 - **Undo** and **Redo**.
 - **Text style**: **Paragraph**, **Heading 1**, **Heading 2**, **Heading 3**, **Code block** or **Blockquote**.
 - **Font** and **Font size**. Pick a size from the list, or type any other at the bottom of it and press ++enter++.
-- **Bold**, **Italic**, **Underline**, **Strikethrough**, **Subscript** and **Superscript**.
+- **Bold**, **Italic**, **Underline** and **Strikethrough**.
 - **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
 - **Insert link**.
-- **Align**, then **Bulleted list**, **Numbered list**, **Checklist**, **Outdent** and **Indent**. Selecting a list's button again turns the list back into paragraphs.
-- **Clear Formatting**.
-- **Insert**, the **+** at the end.
+- **Align**, then **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs.
+
+The rest is in the menus, with each one's keyboard shortcut beside it:
+
+- **File**: **Export as** and **Version history** in a text document, and **Import…**.
+- **Edit**: **Undo**, **Redo** and **Clear document…**.
+- **View**: **Show contents** and **Fullscreen** in a text document, and **Markdown source**.
+- **Insert**: **Link**, then pictures, tables, embeds, widgets and the rest of what's [below](#insert-anything-with).
+- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Align & indent**, **Bullets & numbering**, **Clear formatting**, and **Theme** in a text document.
+- **Tools**: **Dictate**, and a text document's **Summary**.
+
+Once one menu is open, pointing at another opens it, and the left and right arrow keys move between them. Somebody who can only read a text document still gets **File** and **View**, to export it or read it full screen.
 
 When the editor is narrow, whatever doesn't fit moves behind **More formatting** (**…**) at the end of the toolbar, which opens the same buttons as a second row. Selecting words also brings up a small toolbar right beside them.
 
-A post's toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert**, with **Align** and **Clear Formatting** behind **More formatting**.
+A post has no menus. Its toolbar keeps undo, the text style, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Insert link**, the lists and **Insert** (the **+** at the end), with **Align** and **Clear Formatting** behind **More formatting**.
 
 From the keyboard, ++alt+f10++ (++option+f10++ on a Mac) moves from the text to the toolbar. The arrow keys move between its buttons, ++tab++ leaves it, and ++esc++ takes you back to where you were typing.
 
@@ -38,7 +47,7 @@ Type `/` at the start of a line, or anywhere, and keep typing to narrow the list
 
 The list holds paragraphs, headings, tables, lists, quotes, callouts, code, a divider, YouTube videos and tweets, pictures, drawings, diagrams, statuses, smart chips, embeds, widgets, columns and alignment. Type `3x4` and it offers a table that size.
 
-The toolbar's **Insert** menu has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
+The **Insert** menu (in a post, **Insert** at the end of the toolbar) has the same things for people who'd rather click: **Horizontal rule**, **Image**, **Table**, **Status**, **Drawing**, **Callout**, **Columns Layout**, the video and tweet embeds, **Smart chip**, **Embed** and **Widget**.
 
 ## Add a callout
 
@@ -189,7 +198,7 @@ It reads the page's own initiative, and each reader sees only the numbers they c
 
 To make a widget taller or shorter, drag the bar along its bottom edge, or select the bar and press the up and down arrow keys. Double-click the bar to fit it to what it holds again.
 
-A text document exported from **Send to…** › **Export as…** on its own page shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
+A text document exported from **File** › **Export as** on its own page shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
 
 ## Suggest changes instead of making them
 
@@ -201,7 +210,7 @@ Anyone who can edit a text document or wiki page can suggest in it. In a documen
 2. Select **Editing** at the start of the toolbar, then **Suggesting**.
 3. Edit.
 
-What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar wait until you switch back to **Editing**.
+What you type shows in your color, underlined, and what you delete stays put, struck through. Bold, italic, underline and strikethrough show with a dotted underline, and a paragraph you split or join gets a ¶ where it happens. Each suggestion gets a card in the margin with your name on it. Delete words you suggested yourself and they just go. Headings, lists, tables, links, pictures and the rest of the toolbar and menus wait until you switch back to **Editing**.
 
 Pick **Viewing** under the same switch to read the document with typing off. It starts with the suggestions hidden, so you read it as it stands, and **Show suggestions** in the toolbar brings them back. People who can only read the document are always in Viewing, and get **Show suggestions** above it whenever it holds any. They see the cards, but not **Accept**, **Reject** or the conversations.
 
@@ -221,34 +230,32 @@ Select a suggestion and write in the box on its card. Only people who can edit t
 
 ## Jump around a long document
 
-**Contents**, above a text document, lists its headings, nested the way you wrote them. Pick one and the page scrolls there, and the list marks where you are as you read. It stays open or closed the way you last left it. On a phone it opens over the document.
+**View** › **Show contents**, in a text document, lists its headings, nested the way you wrote them. Pick one and the page scrolls there, and the list marks where you are as you read. It stays open or closed the way you last left it. On a phone it opens over the document.
 
 A wiki page lists its headings in the page tree instead. See [Wikis](wikis.md).
 
 ## See a page as Markdown
 
-The Markdown button along the bottom of the editor (hover it and it says **Convert From Markdown**) turns the whole page into its Markdown text. Press it again to turn the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and press the button again.
+**View** › **Markdown source** turns the whole page into its Markdown text. Choose it again to turn the text back into a page. To bring in Markdown from somewhere else, turn the page into Markdown, paste it in, and choose it again.
 
-The button isn't there while the page holds suggestions, because Markdown has no way to write one down. Accept or reject them first.
+It's greyed out while the page holds suggestions, because Markdown has no way to write one down. Accept or reject them first.
 
 ??? techspec "How the editor writes things in Markdown"
     Everything round-trips: callouts are written as Obsidian and GitHub write them (`> [!warning]`, `> [!warning]-` when folded), merged table cells as MultiMarkdown does (`||` and `^^`), columns as Pandoc fenced divs (`:::: {.columns}`), a drawing as its scene in an `excalidraw` code block, a `#` link as `[[task:12|Roll call]]`, a smart chip as `[[task:12:status|Roll call]]`, an embed as `![[task:12|Roll call]]` and a mention as `@[](4)`. An export to Markdown keeps each drawing's scene; Word and PDF exports leave drawings out.
 
-## More tools along the bottom of the editor
+## Dictate, import or start over
 
-A text document or wiki page has these along the bottom:
+- **Tools** › **Dictate** (where your browser can do it) types what you say, until you select **Stop dictating** at the end of the menus.
+- **File** › **Import…** loads a document you exported as **Importable file (.json)** back into the page.
+- **Edit** › **Clear document…** empties the page, after asking. **Undo** brings it back.
 
-- **Speech To Text** (the microphone, where your browser can do it) types what you say.
-- **Import Content** (the upload arrow) loads a document you exported as **Importable file (.json)** back into the page.
-- **Read-Only Mode** (the lock) stops you typing by accident while you read. Select it again to unlock.
-- **Clear Editor** (the bin) empties the page, after asking.
-- The count shows how many characters and words there are.
+To read without typing by accident, switch to **Viewing** (see [Suggest changes](#suggest-changes-instead-of-making-them)).
 
-A post has only the count, which shows how many of its 10,000 characters are left.
+The count under the text shows how many characters and words there are. Under a post, it shows how many of its 10,000 characters are left.
 
 ## Get help writing from AI
 
-Where your community has AI switched on, select some text for **Writing help** (**Rewrite**, **Shorten**, **Fix spelling and grammar**, **Translate…**), or type `/` and pick **Continue writing**. A text document also gets **Summary** above it. Nothing goes in until you choose **Insert** or **Replace**. See [AI features](../account/ai-features.md).
+Where your community has AI switched on, select some text for **Writing help** (**Rewrite**, **Shorten**, **Fix spelling and grammar**, **Translate…**), or type `/` and pick **Continue writing**. A text document also has **Tools** › **Summary**. Nothing goes in until you choose **Insert** or **Replace**. See [AI features](../account/ai-features.md).
 
 ## Mention people and link to things
 
