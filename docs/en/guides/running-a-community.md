@@ -78,6 +78,20 @@ Everything saves as soon as you pick it. Your colors then sit at the top of ever
 
 One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely.
 
+## Pick your community's mail name
+
+Your projects, calendars and plug-ins can each have an email address, so members can forward work straight into them. The addresses all sit under one mail name for the whole community, like `orders@acme.in.example.com`. You'll only see this where your server receives email.
+
+Admins can pick it, and so can anyone whose custom role includes **Profile**.
+
+1. Open Community settings and select **Community**.
+2. Under **Email**, type a **Mail name**, in lowercase letters, digits and hyphens.
+3. Select **Save mail name**.
+
+Once a name is yours, no other community can have it. You can change it later, but the old one stops taking mail, so anyone who saved an old address will need the new one. If **Email** says your plan doesn't include it, whoever runs your server can switch it on.
+
+Then give things their addresses: see [Email tasks into a project](project-setup.md#email-tasks-into-a-project), [Forward invitations to a calendar](calendar.md#forward-invitations-to-a-calendar) and [Give a plug-in an email address](managing-plugins.md#give-a-plug-in-an-email-address).
+
 ## Say where your community is
 
 Some communities are about a place, like the youth soccer league, or the Thursday trivia team that meets at the one bar with parking. **Location** says where, as vaguely or exactly as you like. Admins can set it, and so can anyone whose custom role includes **Profile**.
