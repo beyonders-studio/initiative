@@ -510,8 +510,10 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
     when the next comes due. A delivery whose install is gone, off, no
     longer the registration's, or no longer routing by the value it came by
     (the community connected another installation since) is dropped, its id and
-    digest remembered. What a delivery emits and sets is committed with its
-    settlement, so a visit that stops leaves it waiting whole."""
+    digest remembered; an email, which its sender was told is taken, waits out
+    an install that is off or a plug-in that is not live until it expires.
+    What a delivery emits and sets is committed with its settlement, so a
+    visit that stops leaves it waiting whole."""
     live = {
         registration.listing_uid: registration
         for registration in (await registration_lookup.load_registrations()).values()
@@ -526,6 +528,14 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
             if plugin
             else None
         )
+        if (
+            email
+            and plugin is not None
+            and isinstance(pinned, dict)
+            and (registration is None or not plugin.enabled)
+        ):
+            await _settle(session, row, done=False)
+            continue
         if (
             plugin is None
             or registration is None

@@ -446,9 +446,11 @@ def build_calendar_events(
     calendar_id: int,
     guild_id: int,
     tz: str | None = None,
+    known: Mapping[str, CalendarEvent] | None = None,
 ) -> tuple[list[CalendarEvent], list[ICalImportError], int]:
     """Parse .ics content and build CalendarEvent model instances attached to
-    the target calendar.
+    the target calendar. ``known`` is the series the calendar already has, by
+    UID, which a changed occurrence sent without its series points at.
 
     Returns (events, errors, skipped_count). Does NOT persist — caller handles that.
     """
@@ -507,7 +509,7 @@ def build_calendar_events(
             skipped += 1
 
     for event, uid, original in changed:
-        if (parent := series.get(uid)) is None:
+        if (parent := series.get(uid) or (known or {}).get(uid)) is None:
             continue  # its series isn't in the file: an event of its own
         if isinstance(original, datetime):
             at = original if original.tzinfo else original.replace(tzinfo=zone)

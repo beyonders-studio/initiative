@@ -11,7 +11,8 @@ nothing is sent back afterwards:
 
 * an address no community has, or one whose community may not receive email
   now, is refused at ``RCPT``;
-* an address past :data:`RATE` is told to try later;
+* an address past :data:`RATE`, counted in its members' messages, is told to
+  try later;
 * a message whose sender is not a member of the community, proven by DMARC
   passing for its From address, and allowed to do what the address does, is
   refused once it has arrived;
@@ -55,10 +56,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import CodedError
-from app.core.rate_limit import take_allowance
+from app.core.rate_limit import allowance_left, take_allowance
 from app.core.tools import Tool
 from app.core.user_input_validators import validate_mail_label
 from app.db import cohorts
+from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityStatus, Guild
@@ -136,8 +138,9 @@ def parse_recipient(address: str) -> tuple[str, str] | None:
 
 
 async def find_route(recipient: str) -> Route:
-    """Where mail to ``recipient`` goes, or :class:`Refused`. Counts one
-    message against the address's rate."""
+    """Where mail to ``recipient`` goes, or :class:`Refused`, which includes
+    an address past its rate. Counts nothing: a member's message does
+    (:func:`_deliver`)."""
     parsed = parse_recipient(recipient)
     if parsed is None:
         raise Refused(UNKNOWN)
@@ -163,7 +166,7 @@ async def find_route(recipient: str) -> Route:
     # A name the community has moved off, like one it never had, is nobody's.
     if current != mail_name or address is None or not receives:
         raise Refused(UNKNOWN)
-    if not await take_allowance(RATE, "inbound_email", f"{guild_id}:{name}"):
+    if not await allowance_left(RATE, "inbound_email", f"{guild_id}:{name}"):
         raise Refused(RATE_REPLY)
     return Route(
         guild_id=guild_id,
@@ -273,20 +276,29 @@ def title_of(message: EmailMessage, text: str, sender: str) -> str:
 
 
 def _attachments(message: EmailMessage) -> Iterator[tuple[EmailMessage, bytes]]:
-    for part in message.iter_attachments():
+    """Every attachment and inline image the message carries, however deep
+    in its parts: each part but its text and HTML bodies."""
+    for part in message.walk():
+        if part.is_multipart() or (
+            part.get_content_type() in ("text/plain", "text/html")
+            and not part.is_attachment()
+        ):
+            continue
         data = part.get_payload(decode=True)
         if isinstance(data, bytes) and data:
             yield part, data
 
 
 async def _store_attachments(
-    session: AsyncSession, guild_id: int, message: EmailMessage
+    session: AsyncSession, guild_id: int, message: EmailMessage, stored: list[str]
 ) -> tuple[list[str], dict[str, str]]:
-    """Store the message's attachments and inline images as uploads. Returns a
-    markdown link to each attachment, and each inline image's URL by its
-    Content-ID. A type Initiative refuses is left out."""
+    """Store the message's attachments and inline images as uploads, adding
+    each URL to ``stored``. Returns a markdown link to each attachment, and
+    each inline image's URL by its Content-ID. A type Initiative refuses is
+    left out."""
     from app.services import storage_config
     from app.services.tenant.attachments import (
+        StorageQuotaExceededError,
         display_filename,
         enforce_storage_quota,
         new_upload_filename,
@@ -294,21 +306,28 @@ async def _store_attachments(
         validate_file,
     )
 
-    links: list[str] = []
-    inline: dict[str, str] = {}
+    kept: list[tuple[EmailMessage, bytes, str, str, str]] = []
     for part, data in _attachments(message):
         name = display_filename(part.get_filename()) or "attachment"
         try:
             content_type, extension = validate_file(data, name)
         except ValueError:
             continue
-        try:
-            await enforce_storage_quota(
-                session, guild_id=guild_id, incoming_bytes=len(data)
-            )
-        except HTTPException:
-            raise Refused(FULL)
-        await storage_config.ensure_storage_config_fresh(session)
+        kept.append((part, data, name, content_type, extension))
+    links: list[str] = []
+    inline: dict[str, str] = {}
+    if not kept:
+        return links, inline
+    try:
+        await enforce_storage_quota(
+            session,
+            guild_id=guild_id,
+            incoming_bytes=sum(len(data) for _part, data, *_rest in kept),
+        )
+    except StorageQuotaExceededError:
+        raise Refused(FULL)
+    await storage_config.ensure_storage_config_fresh(session)
+    for part, data, name, content_type, extension in kept:
         url = await store_upload(
             session,
             guild_id=guild_id,
@@ -316,6 +335,7 @@ async def _store_attachments(
             data=data,
             content_type=content_type,
         )
+        stored.append(url)
         content_id = _ids(str(part.get("Content-ID") or ""))
         if content_id:
             inline[content_id[0]] = url
@@ -327,11 +347,15 @@ async def _store_attachments(
 
 
 async def _markdown(
-    session: AsyncSession, guild_id: int, message: EmailMessage, text: str
+    session: AsyncSession,
+    guild_id: int,
+    message: EmailMessage,
+    text: str,
+    stored: list[str],
 ) -> str:
     """The message's words with its attachments stored and linked at the end,
     and its inline images pointed at their uploads."""
-    links, inline = await _store_attachments(session, guild_id, message)
+    links, inline = await _store_attachments(session, guild_id, message, stored)
     for content_id, url in inline.items():
         text = text.replace(f"cid:{content_id}", url)
     return "\n\n".join(piece for piece in (text, "\n".join(links)) if piece)
@@ -347,9 +371,11 @@ async def _into_project(
     address: str,
     route: Route,
     message: EmailMessage,
+    stored: list[str],
 ) -> None:
     """A task from a new email; a comment on the task from a reply to it.
-    ``address`` is the sender's, from its From header."""
+    ``address`` is the sender's, from its From header; each file stored is
+    added to ``stored``."""
     from app.services.tenant import comments, required_fields, task_creation
 
     assert route.project_id is not None
@@ -358,14 +384,17 @@ async def _into_project(
         task = (
             await session.exec(
                 select(Task)
-                .where(col(Task.email_message_id).in_(refs))
+                .where(
+                    Task.project_id == route.project_id,
+                    col(Task.email_message_id).in_(refs),
+                )
                 .order_by(col(Task.id))
                 .limit(1)
             )
         ).first()
         if task is not None:
             assert task.id is not None
-            content = await _markdown(session, route.guild_id, message, text)
+            content = await _markdown(session, route.guild_id, message, text, stored)
             await comments.create_comment(
                 session,
                 author=sender,
@@ -390,7 +419,9 @@ async def _into_project(
         task_in = TaskCreate(
             project_id=route.project_id,
             title=title_of(message, text, address),
-            description=await _markdown(session, route.guild_id, message, text) or None,
+            description=(
+                await _markdown(session, route.guild_id, message, text, stored) or None
+            ),
         )
     except ValidationError:
         raise Refused(NOT_ALLOWED)
@@ -492,8 +523,8 @@ async def _keep(
 ) -> None:
     """Add the invite's events, or change the ones the calendar has from the
     same invite, whose own changed occurrences the invite's replace. An
-    occurrence sent without its series, of a series the calendar has, is
-    passed over."""
+    occurrence sent without its series, of a series the calendar has, changes
+    that occurrence."""
     from app.api import resource_access
     from app.services.permissions import Action
     from app.services.tenant import calendar_occurrences, ical_service
@@ -506,9 +537,17 @@ async def _keep(
     lone_uids = {
         str(c.get("uid")) for c in components if c.get("recurrence-id") is not None
     } - series_uids
+    known: dict[str, CalendarEvent] = {}
+    for uid in lone_uids:
+        existing = await _existing(session, calendar, uid)
+        if existing is not None and existing.recurrence:
+            assert existing.id is not None
+            known[uid] = await resource_access.load_child(
+                session, CalendarEvent, existing.id, action=Action.contribute
+            )
     try:
         events, _errors, _skipped = ical_service.build_calendar_events(
-            content, calendar.id, guild_id
+            content, calendar.id, guild_id, known=known
         )
     except ValueError:
         raise Refused(NO_INVITE)
@@ -520,6 +559,9 @@ async def _keep(
             session.add(event)
             continue
         if event.original_start is not None:
+            if uid in known:
+                await _change_occurrence(session, known[uid], event)
+                continue
             if (series := changed.get(uid)) is not None:
                 event.series = series
             session.add(event)
@@ -527,8 +569,6 @@ async def _keep(
         existing = await _existing(session, calendar, uid)
         if existing is None:
             session.add(event)
-            continue
-        if uid in lone_uids:
             continue
         assert existing.id is not None
         series = await resource_access.load_child(
@@ -541,6 +581,27 @@ async def _keep(
         for override in await calendar_occurrences.overrides(session, series):
             await trash(session, override, deleted_by_user_id=sender.id)
         changed[uid] = series
+
+
+async def _change_occurrence(
+    session: AsyncSession, series: CalendarEvent, event: CalendarEvent
+) -> None:
+    """Give the series' occurrence ``event`` names (its ``original_start``)
+    what the invite says for it. One that is not among the series' starts is
+    passed over."""
+    from app.services.tenant import calendar_occurrences
+
+    try:
+        override = await calendar_occurrences.occurrence(
+            session, series, event.original_start
+        )
+    except HTTPException:
+        return
+    for field in ("title", "description", "location", "start_at", "end_at", "all_day"):
+        setattr(override, field, getattr(event, field))
+    override.updated_at = datetime.now(UTC)
+    calendar_occurrences.mark(override, event.overridden_fields)
+    session.add(override)
 
 
 async def _cancel(
@@ -613,6 +674,7 @@ async def _deliver(
     """Do what ``route``'s address does with the message, as ``sender``,
     whose From address is ``address``."""
     from app.api.deps import GuildAccessError, establish_guild_access
+    from app.services.tenant import attachments, file_versions
 
     async with cohorts.request_sessionmaker(route.guild_id)() as session:
         account = await session.merge(sender, load=False)
@@ -626,14 +688,37 @@ async def _deliver(
             raise Refused(NOT_ALLOWED)
         if context.membership is None or context.routes_as_guest:
             raise Refused(NOT_ALLOWED)
+        # Counted here, once the sender is a member; RCPT only reads it.
+        await take_allowance(RATE, "inbound_email", f"{route.guild_id}:{route.name}")
+        if route.install_id is not None:
+            await _to_plugin(account, route, raw)
+            return
+        stored: list[str] = []
         try:
-            if route.project_id is not None:
-                await _into_project(session, context, account, address, route, message)
-            elif route.calendar_id is not None:
-                await _into_calendar(session, context, account, route, message)
-            else:
-                await _to_plugin(account, route, raw)
-            await session.commit()
+            try:
+                if (own_id := message_id(message)) is not None:
+                    await advisory_lock(
+                        session,
+                        LockNamespace.INBOUND_EMAIL,
+                        f"{route.guild_id}:{route.name}:{own_id}",
+                    )
+                if route.project_id is not None:
+                    await _into_project(
+                        session, context, account, address, route, message, stored
+                    )
+                else:
+                    await _into_calendar(session, context, account, route, message)
+            except BaseException:
+                # Nothing has committed, so the files stored so far are nobody's.
+                attachments.delete_blobs(
+                    route.guild_id, attachments.upload_names(stored)
+                )
+                raise
+            try:
+                await session.commit()
+            except BaseException as failed:
+                file_versions.discard_orphans(route.guild_id, list(stored), failed)
+                raise
         except (HTTPException, CodedError) as exc:
             if exc.status_code >= 500:
                 raise

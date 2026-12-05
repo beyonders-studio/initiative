@@ -189,6 +189,8 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "search_entries": {"chunk_ix": 99},
     # One binding per stream.
     "intake_bindings": {"stream": _DISTINCT},
+    # An address names exactly one project, calendar or install.
+    "email_addresses": {"project_id": _Parent("projects")},
 }
 
 #: A row of the table on the left is read only with a row of the one on the

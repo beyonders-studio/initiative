@@ -71,8 +71,8 @@ The addresses themselves aren't secret, and don't need to be. Who may send is th
 | Address belongs to | What a message becomes |
 |---|---|
 | A project | A task. Its title is the subject (or the first line, or the sender's address), and its description is the message's text, or its HTML turned into text. Attachments are stored with the task and linked at the end of its description, and inline images show in place. A reply to that email, matched by its `In-Reply-To` and `References` headers, becomes a comment on the task instead. |
-| A calendar | Events, from the invitations (`text/calendar` parts or `.ics` attachments) it carries. A later invitation with the same UID changes the event, and a cancellation removes the event or the one date it names. A message with no invitation is refused. |
-| A plug-in | The whole message, as received, for the plug-in's `email` hook, naming the member who sent it. It waits up to 7 days for the plug-in to take it, tried again with a growing wait capped at an hour. |
+| A calendar | Events, from the invitations (`text/calendar` parts or `.ics` attachments) it carries. A later invitation with the same UID changes the event, or the one date of it that the invitation names, and a cancellation removes the event or the one date it names. A message with no invitation is refused. |
+| A plug-in | The whole message, as received, for the plug-in's `email` hook, naming the member who sent it. It waits up to 7 days for the plug-in to take it, including while the plug-in is turned off or can't be reached, tried again with a growing wait capped at an hour. |
 
 The task, comment or event is made as the member who sent it, and carries their name. Attachments count against the community's [storage limit](object-storage.md#per-community-storage-limits).
 
@@ -84,7 +84,7 @@ The same email arriving twice (a sending server retrying, say) makes one task, o
 |---|---|
 | Largest message | 25 MiB |
 | Recipients in one message | 20 |
-| Messages to one address | 100 an hour, while `RATE_LIMIT_ENABLED` is on |
+| Messages from members to one address | 100 an hour, while `RATE_LIMIT_ENABLED` is on |
 
 An address name and a mail name are lowercase letters, digits and hyphens, 63 characters at most, and can't start or end with a hyphen. Addresses with a `+tag` aren't recognized.
 
@@ -97,7 +97,7 @@ Every refusal is an SMTP reply, given while the sending server is still connecte
 | `550 5.7.1 The sender may not send to this address` | The sender isn't a member who may do what the address does. |
 | `550 5.6.0 This address takes calendar invites only` | A calendar's address got a message with no invitation it could read. |
 | `552 5.2.2 The community's storage is full` | Its attachments would go over the community's storage limit. |
-| `451 4.7.1 Too much mail for this address, try again later` | The address is past 100 messages this hour. |
+| `451 4.7.1 Too much mail for this address, try again later` | Members have sent the address 100 messages this hour. |
 | `452 4.5.3 Too many recipients` | The message names more than 20 of your addresses. |
 | `451 4.3.0 Could not take the message now, try again later` | Something failed while saving. The sending server tries again later, and the failure is logged at WARNING. |
 
