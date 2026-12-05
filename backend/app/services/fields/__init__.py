@@ -10,6 +10,8 @@ from app.services.fields.registry import (
     default_filters,
     describe,
     joins,
+    read_joined_people,
+    read_people,
     sort_expression,
     sort_fields,
 )
@@ -36,6 +38,8 @@ __all__ = [
     "default_filters",
     "describe",
     "joins",
+    "read_joined_people",
+    "read_people",
     "sort_expression",
     "sort_fields",
 ]
