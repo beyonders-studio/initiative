@@ -171,7 +171,9 @@ async def read_notification_alert(
     )
     if notification is None:
         raise HTTPException(status_code=404, detail=NotificationMessages.NOT_FOUND)
-    policy = await notification_policy.for_send(session, notification.guild_id)
+    policy = (await notification_policy.for_send(session, notification.guild_id)).at(
+        notification.initiative_id, notification.tool
+    )
     redacted = None
     if policy.redact or not policy.push:
         title, body = notification_policy.redacted_line(

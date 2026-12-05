@@ -215,7 +215,8 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
     session: AsyncSession, configured, sent
 ):
     """By the recipient or by the row's community, which may also have started
-    redacting since; a security letter goes regardless, on its own."""
+    redacting since where the row happened; a security letter goes
+    regardless, on its own."""
     user = await create_user(session, email="switched-off@example.com")
     quiet = await create_guild(session, creator=user)
     redacting = await create_guild(session, creator=user)
@@ -228,6 +229,8 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
             user,
             category=NotificationCategory.subscriptions,
             guild_id=guild.id,
+            initiative_id=7,
+            tool="project",
             pieces=_pieces(body="<strong>Alice</strong> replied on Q3 budget"),
         )
     await set_notification_prefs(
@@ -236,7 +239,9 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
         {"categories": {"mentions": {"email": False}, "account": {"email": False}}},
     )
     await rules.put(session, "allow_email_notifications", False, guild_id=quiet.id)
-    await rules.put(session, "redact_notification_content", True, guild_id=redacting.id)
+    await rules.put_initiatives(
+        session, redacting.id, "redact_notification_content", frozenset({7})
+    )
     session.add_all([quiet, redacting])
     await session.commit()
     await email_outbox.enqueue_account_letter(
