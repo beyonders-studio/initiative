@@ -27,6 +27,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collap
 import { colorCss } from "@/ui/lib/colors";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
 
 /**
@@ -37,6 +38,33 @@ import { cn } from "@/ui/lib/utils";
  * drag on one marks the other.
  */
 const rowKey = (row: Pick<WikiPageSummary, "id" | "kind">) => `${row.kind}:${row.id}`;
+
+/** The rows filed in each place, in the order they arrived — which is the
+ *  order the server sent, and therefore reading order. */
+const fileRows = (pages: readonly WikiPageSummary[]) => {
+  const byParent = new Map<number | null, WikiPageSummary[]>();
+  for (const page of pages) {
+    const parent = page.parent_page_id ?? null;
+    const group = byParent.get(parent);
+    if (group) group.push(page);
+    else byParent.set(parent, [page]);
+  }
+  return byParent;
+};
+
+/** Where each row is: what it is filed under, and its place in reading order. */
+const rowPlaces = (pages: readonly WikiPageSummary[]) => {
+  const filed = fileRows(pages);
+  const places = new Map<string, string>();
+  const visit = (parent: number | null) => {
+    for (const row of filed.get(parent) ?? []) {
+      places.set(rowKey(row), `${parent}:${places.size}`);
+      if (row.kind === WikiPageKind.page) visit(row.id);
+    }
+  };
+  visit(null);
+  return places;
+};
 
 /** Where a dragged row would be filed: under `parent` (the top of the wiki
  *  when null), at `index` among what else is filed there. */
@@ -290,7 +318,7 @@ const WikiPageRow = ({
       <Collapsible open={open} onOpenChange={onToggle}>
         <div
           ref={draggable.setNodeRef}
-          data-row-key={key}
+          data-move-key={key}
           {...draggable.listeners}
           {...draggable.attributes}
           className={cn(
@@ -539,22 +567,12 @@ export const WikiPageTree = ({
     // caller's — so naming it here costs nothing and keeps the rule honest.
   }, [activePageId, pages, setExpanded]);
 
-  /** The rows filed in each place, in the order they arrived — which is the
-   *  order the server sent, and therefore reading order. */
-  const filed = useMemo(() => {
-    const byParent = new Map<number | null, WikiPageSummary[]>();
-    for (const page of pages) {
-      const parent = page.parent_page_id ?? null;
-      const group = byParent.get(parent) ?? [];
-      group.push(page);
-      byParent.set(parent, group);
-    }
-    return byParent;
-  }, [pages]);
-
   // A drag: the row, and the place it would be filed if dropped now. Kept
   // after the drop until the move is answered, so the row stays where it went.
   const [drag, setDrag] = useState<{ page: WikiPageSummary; place: Place | null } | null>(null);
+  // A page somebody else moves, or a sorted wiki re-sorts, slides to its new place.
+  const shownPages = useMoveTransition(pages, rowPlaces, drag === null);
+  const filed = useMemo(() => fileRows(shownPages), [shownPages]);
   const tree = useRef<HTMLElement>(null);
   const spots = useRef<Spot[]>([]);
 
@@ -580,18 +598,18 @@ export const WikiPageTree = ({
   const sensors = useDragSensors({ keyboard: stepPlaces });
 
   const rowFor = (key: string | number | null) =>
-    pages.find((candidate) => rowKey(candidate) === String(key)) ?? null;
+    shownPages.find((candidate) => rowKey(candidate) === String(key)) ?? null;
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const page = rowFor(active.id);
     const origin = tree.current?.getBoundingClientRect();
     if (!page || !origin || !tree.current) return;
     const boxes = new Map<string, RowBox>();
-    for (const row of tree.current.querySelectorAll<HTMLElement>("[data-row-key]")) {
+    for (const row of tree.current.querySelectorAll<HTMLElement>("[data-move-key]")) {
       const line = row.getBoundingClientRect();
       // The row's item holds what is open under it.
       const item = row.closest("li")?.getBoundingClientRect() ?? line;
-      boxes.set(row.dataset.rowKey ?? "", {
+      boxes.set(row.dataset.moveKey ?? "", {
         top: line.top - origin.top,
         bottom: line.bottom - origin.top,
         end: item.bottom - origin.top,
