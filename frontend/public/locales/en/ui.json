@@ -478,5 +478,16 @@
     "redo": "Redo",
     "compare": "Hold to compare",
     "reset": "Reset"
+  },
+  "menuBar": {
+    "label": "Menus",
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "insert": "Insert",
+    "format": "Format",
+    "tools": "Tools",
+    "import": "Import…",
+    "text": "Text"
   }
 }
