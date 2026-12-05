@@ -2285,9 +2285,17 @@
     },
     "redact": {
       "label": "Hide notification details",
-      "onHelp": "Notifications about this community say the kind of thing that happened once they leave the app, and phone widgets show nothing of it. Members see all of it here.",
+      "everything": "Everything",
+      "chosen": "Only what I choose",
+      "everythingHelp": "Notifications about this community say the kind of thing that happened once they leave the app, and phone widgets show nothing of it. Members see all of it here.",
       "offHelp": "Notifications about this community name what they are about once they leave the app.",
-      "platformHelp": "your server hides notification details everywhere"
+      "platformHelp": "your server hides notification details everywhere",
+      "chosenHelp": "Notifications about what you tick below say only the kind of thing that happened once they leave the app, and phone widgets leave it out. Everything else names what it is about.",
+      "pick": "What to hide",
+      "redact_community_notices": "Community notices",
+      "redact_community_noticesHelp": "Notices about the community itself, like who joined or asked to join.",
+      "redact_community_plugins": "Community-wide plug-ins",
+      "redact_community_pluginsHelp": "Everything in the plug-ins the whole community uses, like its calendar or contacts."
     },
     "ai": {
       "label": "AI features",

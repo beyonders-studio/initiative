@@ -36,7 +36,11 @@ FACTOR_REQUIREMENT = SignInRequirement("required", None, frozenset({LoginMethod.
 
 async def _put(session: AsyncSession, guild_id: int | None, key: str, value: Any):
     """Put ``value`` in place directly, as a rule's own write would leave it."""
-    await rules.put(session, key, value, guild_id=guild_id)
+    of = getattr(COMMUNITY_RULES.get(key), "of", None) if guild_id else None
+    if of:
+        await rules.put_initiatives(session, guild_id, of, value)
+    else:
+        await rules.put(session, key, value, guild_id=guild_id)
     await session.commit()
 
 
@@ -125,6 +129,11 @@ CASES: dict[tuple[str, str], Case] = {
     ("community", "allow_push_notifications"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_email_notifications"): Case(True, False, GUILD_SETTINGS),
     ("community", "redact_notification_content"): Case(False, True, GUILD_SETTINGS),
+    ("community", "redact_notification_initiatives"): Case(
+        frozenset(), frozenset({1}), GUILD_SETTINGS
+    ),
+    ("community", "redact_community_notices"): Case(False, True, GUILD_SETTINGS),
+    ("community", "redact_community_plugins"): Case(False, True, GUILD_SETTINGS),
     ("community", "allow_engagement_ranking"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_ai"): Case(True, False, GUILD_SETTINGS),
     ("community", "use_platform_ai"): Case(True, False, GUILD_SETTINGS),

@@ -3482,6 +3482,9 @@ export interface CommunityAuthSettingsRead {
   allow_push_notifications: boolean;
   allow_email_notifications: boolean;
   redact_notification_content: boolean;
+  redact_notification_initiatives: number[];
+  redact_community_notices: boolean;
+  redact_community_plugins: boolean;
   push_allowed_by_platform: boolean;
   email_allowed_by_platform: boolean;
   redacted_by_platform: boolean;
@@ -3513,6 +3516,9 @@ export interface CommunityAuthSettingsUpdate {
   allow_push_notifications?: boolean | null;
   allow_email_notifications?: boolean | null;
   redact_notification_content?: boolean | null;
+  redact_notification_initiatives?: number[] | null;
+  redact_community_notices?: boolean | null;
+  redact_community_plugins?: boolean | null;
   allow_engagement_ranking?: boolean | null;
   allow_ai?: boolean | null;
   use_platform_ai?: boolean | null;

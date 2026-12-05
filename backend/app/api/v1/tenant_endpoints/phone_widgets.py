@@ -11,8 +11,10 @@ the day it is asked, in the reader's zone.
 Read with the device's key and nothing else (``WidgetSessionDep``), on the
 reader's own platform session, through the cross-guild aggregates, which leave
 out a community whose notifications may not reach a phone or say what they are
-about. A deployment whose notifications may not do either has phone widgets
-off, and every widget says so.
+about. A community that redacts only what it chose stays in, without the items
+its notifications would redact (``Shown``). A deployment whose notifications
+may not reach a phone or say anything has phone widgets off, and every widget
+says so.
 
 Left out of the API description: only the phone apps ask it.
 """
@@ -76,6 +78,24 @@ class PhoneWidget(str, Enum):
 
 Words = Callable[..., str]
 Scene = dict[str, Any]
+#: Whether a widget may show an item: its community, its initiative and its
+#: kind.
+Shown = Callable[[int | None, int | None, str], bool]
+
+
+async def _shown(
+    session: AsyncSession, system_session: AsyncSession, user: User
+) -> Shown:
+    """What the reader's communities let their widgets show: everything but
+    what one redacts by choice."""
+    ids = await member_guild_ids(session, user.id)
+    policies = await notification_policy.resolve_many(system_session, ids)
+
+    def shown(community_id: int | None, initiative_id: int | None, kind: str) -> bool:
+        policy = policies.get(community_id)
+        return policy is None or not policy.chosen.covers(initiative_id, kind)
+
+    return shown
 
 
 def _scene(node: Scene) -> Scene:
@@ -129,7 +149,14 @@ def _card(
 
 
 async def _coming_up(
-    session: AsyncSession, user: User, words: Words, *, days: int, tz: str, limit: int
+    session: AsyncSession,
+    user: User,
+    words: Words,
+    shown: Shown,
+    *,
+    days: int,
+    tz: str,
+    limit: int,
 ) -> Scene:
     """Events and task dates from today through the window, soonest first."""
     start = _midnight(tz)
@@ -158,9 +185,12 @@ async def _coming_up(
             ),
         )
         for event in events
+        if shown(event.community_id, event.initiative_id, "calendar_event")
     ]
     tasks, occurrences = task_queries.projected_occurrences(open_tasks, start, end)
     for task in [*tasks, *occurrences]:
+        if not shown(task.community_id, task.initiative_id, "task"):
+            continue
         for kind, date in (("starts", task.start_date), ("due", task.due_date)):
             if date is not None and start <= date < end:
                 dated.append(
@@ -302,6 +332,7 @@ async def _focus(
     session: AsyncSession,
     user: User,
     words: Words,
+    shown: Shown,
     *,
     horizons: str | None,
     pins: list[str],
@@ -352,11 +383,15 @@ async def _focus(
         limit,
     )
     now = datetime.now(UTC)
-    shown = pinned + [
+    listed = pinned + [
         task for task in due if (task.community_id, task.id) not in pinned_keys
     ]
     return _list(
-        [_task_card(task, now) for task in shown],
+        [
+            _task_card(task, now)
+            for task in listed
+            if shown(task.community_id, task.initiative_id, "task")
+        ],
         limit,
         words("focus.empty"),
         total + len(pinned) - counted,
@@ -366,6 +401,7 @@ async def _focus(
 async def _marked(
     session: AsyncSession,
     user: User,
+    shown: Shown,
     mark: ListedMark,
     tools: list[Tool],
     limit: int,
@@ -376,7 +412,8 @@ async def _marked(
     items = [
         item
         for item in await list_my_marked(session, user, mark)
-        if not kinds or item.entity_type in kinds
+        if (not kinds or item.entity_type in kinds)
+        and shown(item.community_id, item.initiative_id, item.entity_type)
     ]
     return _list(
         [
@@ -395,7 +432,12 @@ async def _marked(
 
 
 async def _changed(
-    session: AsyncSession, user: User, tools: list[Tool], limit: int, empty: str
+    session: AsyncSession,
+    user: User,
+    shown: Shown,
+    tools: list[Tool],
+    limit: int,
+    empty: str,
 ) -> Scene:
     """What changed lately, across the reader's tools of these kinds."""
     rows: list[tuple[Tool, Any]] = []
@@ -414,7 +456,11 @@ async def _changed(
             page=1,
             page_size=limit,
         )
-        rows.extend((tool, row) for row in found)
+        rows.extend(
+            (tool, row)
+            for row in found
+            if shown(row.community_id, row.initiative_id, tool.value)
+        )
     rows.sort(key=lambda pair: pair[1].updated_at, reverse=True)
     return _list(
         [
@@ -436,6 +482,7 @@ async def _activity(
     session: AsyncSession,
     user: User,
     words: Words,
+    shown: Shown,
     *,
     community_id: int | None,
     view: activity_feed.FeedView,
@@ -480,6 +527,7 @@ async def _activity(
                 chips=[display_name(actor) for actor in entry.actors[:1]],
             )
             for entry in entries
+            if shown(guild_id, entry.initiative_id, entry.entity_type)
         ]
 
     cards = await gather_across_guilds(session, {user.id: [chosen]}, _fetch)
@@ -551,6 +599,7 @@ async def read_phone_widget(
     deployment = await notification_policy.resolve(system_session, None)
     if not deployment.push or deployment.redact:
         return _empty(words("off"))
+    shown = await _shown(session, system_session, user)
     zone = resolve_zone(tz or user.timezone).key
     match widget:
         case PhoneWidget.coming_up:
@@ -558,6 +607,7 @@ async def read_phone_widget(
                 session,
                 user,
                 words,
+                shown,
                 days=days if days in COMING_UP_DAYS else 7,
                 tz=zone,
                 limit=limit,
@@ -573,25 +623,45 @@ async def read_phone_widget(
             )
             now = datetime.now(UTC)
             return _list(
-                [_task_card(task, now) for task in tasks],
+                [
+                    _task_card(task, now)
+                    for task in tasks
+                    if shown(task.community_id, task.initiative_id, "task")
+                ],
                 limit,
                 words("tasks.empty"),
                 total,
             )
         case PhoneWidget.focus:
             return await _focus(
-                session, user, words, horizons=horizons, pins=pins, tz=zone, limit=limit
+                session,
+                user,
+                words,
+                shown,
+                horizons=horizons,
+                pins=pins,
+                tz=zone,
+                limit=limit,
             )
         case PhoneWidget.recent if mode == "changed":
-            return await _changed(session, user, tools, limit, words("recent.empty"))
+            return await _changed(
+                session, user, shown, tools, limit, words("recent.empty")
+            )
         case PhoneWidget.recent:
             return await _marked(
-                session, user, ListedMark.view, tools, limit, words("recent.empty")
+                session,
+                user,
+                shown,
+                ListedMark.view,
+                tools,
+                limit,
+                words("recent.empty"),
             )
         case PhoneWidget.bookmarks:
             return await _marked(
                 session,
                 user,
+                shown,
                 ListedMark.bookmark,
                 tools,
                 limit,
@@ -599,7 +669,13 @@ async def read_phone_widget(
             )
         case PhoneWidget.activity:
             return await _activity(
-                session, user, words, community_id=community_id, view=view, limit=limit
+                session,
+                user,
+                words,
+                shown,
+                community_id=community_id,
+                view=view,
+                limit=limit,
             )
         case PhoneWidget.progress:
             return await _progress(session, user, words)

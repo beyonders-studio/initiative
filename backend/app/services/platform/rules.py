@@ -5,8 +5,10 @@ counts only while it holds the option the rule needs, which every reader that
 enforces a rule asks for (``applied``); the seat's own settings page reads
 what it wrote whether or not it applies (``applied=False``).
 
-A community's row says something of the whole community, or of one member
-(``user_id``). For a member, their own row wins over the community's.
+A community's row says something of the whole community, of one member
+(``user_id``), or of one initiative (``initiative_id``). For a member, their
+own row wins over the community's. A rule's initiative rows are read and
+written together, as the set its ``per_initiative`` field names.
 
 :func:`community_rule_sql` is the same answer as a SQL expression, for a query
 that has to ask it of many communities or members at once, and
@@ -151,7 +153,14 @@ async def community_values(
     """
     wanted = set(guild_ids)
     values = {
-        gid: {key: rule.default for key, rule in COMMUNITY_RULES.items()}
+        gid: {
+            **{key: rule.default for key, rule in COMMUNITY_RULES.items()},
+            **{
+                rule.per_initiative: frozenset()
+                for rule in COMMUNITY_RULES.values()
+                if rule.per_initiative
+            },
+        }
         for gid in wanted
     }
     if not wanted:
@@ -174,6 +183,12 @@ async def community_values(
             )
         )
     ).all()
+    # What the deployment holds: the rule, its initiatives and its parts.
+    held_by_deployment = {
+        (row.guild_id, row.key)
+        for row, *_ in rows
+        if row.set_by == SetBy.deployment.value
+    }
     # The community's own rows first, so a deployment row for the same rule
     # is the one left standing.
     for row, *held in sorted(rows, key=lambda r: r[0].set_by == SetBy.deployment):
@@ -183,7 +198,12 @@ async def community_values(
         holds = dict(zip(sorted(options), held))
         if applied and rule.entitlement is not None and not holds[rule.entitlement]:
             continue
-        values[row.guild_id][row.key] = _value(rule, row)
+        if (row.guild_id, rule.part_of) in held_by_deployment:
+            continue
+        if row.initiative_id is None:
+            values[row.guild_id][row.key] = _value(rule, row)
+        elif rule.per_initiative and (row.guild_id, row.key) not in held_by_deployment:
+            values[row.guild_id][rule.per_initiative] |= {row.initiative_id}
     return values
 
 
@@ -204,7 +224,12 @@ def community_rule_sql(
     subject = CommunityRule.user_id.is_(None)  # type: ignore[union-attr]
     if user_id is not None:
         subject = or_(subject, CommunityRule.user_id == user_id)
-    conditions = [CommunityRule.guild_id == guild_id, CommunityRule.key == key, subject]
+    conditions = [
+        CommunityRule.guild_id == guild_id,
+        CommunityRule.key == key,
+        subject,
+        CommunityRule.initiative_id.is_(None),  # type: ignore[union-attr]
+    ]
     if applied and rule.entitlement is not None:
         conditions.append(guild_entitlements.holds_option(guild_id, rule.entitlement))
     found = (
@@ -244,20 +269,46 @@ async def member_value(
 
 async def set_by_deployment(session: AsyncSession, guild_id: int) -> frozenset[str]:
     """The community's rules the deployment sets for the whole community that
-    its seat could otherwise set: shown to the seat, not changed by it."""
-    keys = (
-        await session.exec(
-            select(CommunityRule.key).where(
-                CommunityRule.guild_id == guild_id,
-                CommunityRule.set_by == SetBy.deployment.value,
-                CommunityRule.user_id.is_(None),  # type: ignore[union-attr]
-            )
-        )
-    ).all()
-    return frozenset(
+    its seat could otherwise set, with the initiatives and parts each holds:
+    shown to the seat, not changed by it."""
+    keys = {
         key
-        for key in keys
+        for key in (
+            await session.exec(
+                select(CommunityRule.key).where(
+                    CommunityRule.guild_id == guild_id,
+                    CommunityRule.set_by == SetBy.deployment.value,
+                    CommunityRule.user_id.is_(None),  # type: ignore[union-attr]
+                )
+            )
+        ).all()
         if key in COMMUNITY_RULES and SetBy.community in writers(COMMUNITY_RULES[key])
+    }
+    return frozenset(
+        name
+        for key, rule in COMMUNITY_RULES.items()
+        for name in (key, rule.per_initiative)
+        if name and (key in keys or rule.part_of in keys)
+    )
+
+
+async def put_initiatives(
+    session: AsyncSession, guild_id: int, key: str, initiative_ids: frozenset[int]
+) -> None:
+    """Say the community's rule ``key`` of exactly these initiatives, as its
+    seat: one row each, and none for any other."""
+    await session.exec(
+        delete(CommunityRule).where(  # type: ignore[arg-type]
+            CommunityRule.guild_id == guild_id,
+            CommunityRule.key == key,
+            CommunityRule.initiative_id.is_not(None),  # type: ignore[union-attr]
+        )
+    )
+    session.add_all(
+        CommunityRule(
+            guild_id=guild_id, key=key, initiative_id=initiative_id, enabled=True
+        )
+        for initiative_id in sorted(initiative_ids)
     )
 
 
@@ -289,6 +340,7 @@ async def put(
             CommunityRule.user_id.is_(None)  # type: ignore[union-attr]
             if user_id is None
             else CommunityRule.user_id == user_id,
+            CommunityRule.initiative_id.is_(None),  # type: ignore[union-attr]
             CommunityRule.set_by == set_by.value,
         ]
     inherited = rule.default

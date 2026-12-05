@@ -787,6 +787,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     allow_push_notifications: bool = True
     allow_email_notifications: bool = True
     redact_notification_content: bool = False
+    #: Short of redacting everything, what it redacts: the initiatives it
+    #: chose, its own notices (about no initiative and no tool), and the
+    #: content of its community-wide plug-ins.
+    redact_notification_initiatives: list[int] = Field(default_factory=list)
+    redact_community_notices: bool = False
+    redact_community_plugins: bool = False
     #: The deployment's answers to the same three, so the page can say that a
     #: switch has nothing to add rather than offering the same answer twice.
     push_allowed_by_platform: bool = True
@@ -834,6 +840,11 @@ class CommunityAuthSettingsUpdate(SanitizedBaseModel):
     allow_push_notifications: bool | None = None
     allow_email_notifications: bool | None = None
     redact_notification_content: bool | None = None
+    #: Replaced as a whole. An id that is not one of its initiatives is left
+    #: out.
+    redact_notification_initiatives: list[int] | None = None
+    redact_community_notices: bool | None = None
+    redact_community_plugins: bool | None = None
     allow_engagement_ranking: bool | None = None
     allow_ai: bool | None = None
     use_platform_ai: bool | None = None

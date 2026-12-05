@@ -2285,9 +2285,17 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
+      "everything": "Alles",
+      "chosen": "Nur was ich auswähle",
+      "everythingHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
       "offHelp": "Benachrichtigungen zu dieser Community nennen, worum es geht, sobald sie die App verlassen.",
-      "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus"
+      "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus",
+      "chosenHelp": "Benachrichtigungen zu dem, was du unten ankreuzt, nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy lassen es weg. Alles andere nennt, worum es geht.",
+      "pick": "Was ausgeblendet wird",
+      "redact_community_notices": "Community-Hinweise",
+      "redact_community_noticesHelp": "Hinweise zur Community selbst, etwa wer beigetreten ist oder beitreten möchte.",
+      "redact_community_plugins": "Community-weite Plug-ins",
+      "redact_community_pluginsHelp": "Alles in den Plug-ins, die die ganze Community nutzt, etwa ihr Kalender oder ihre Kontakte."
     },
     "ai": {
       "label": "KI-Funktionen",

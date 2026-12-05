@@ -49,8 +49,9 @@ async def test_a_widget_shows_nothing_notifications_keep_off_the_phone(
     client: AsyncClient, session: AsyncSession, acting_user
 ):
     """Coming up reads every community the reader is in, each card opening its
-    item. A community that redacts its notifications, or keeps them off phones,
-    drops out; a deployment that keeps them off phones turns every widget off."""
+    item. A community that redacts what it chose leaves those items out; one
+    that redacts everything, or keeps notifications off phones, drops out; a
+    deployment that keeps them off phones turns every widget off."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     tomorrow = datetime.now(UTC) + timedelta(days=1)
     here = await create_task(
@@ -60,11 +61,22 @@ async def test_a_widget_shows_nothing_notifications_keep_off_the_phone(
     await create_guild_membership(
         session, user=a.user, guild=other, role=CommunityRole.admin
     )
-    project = await create_project(
-        session, await create_initiative(session, other, a.user), a.user
+    chosen = await create_initiative(session, other, a.user)
+    await create_task(
+        session,
+        await create_project(session, chosen, a.user),
+        title="Book the van",
+        assignees=[a.user],
+        due_date=tomorrow,
     )
     await create_task(
-        session, project, title="Book the van", assignees=[a.user], due_date=tomorrow
+        session,
+        await create_project(
+            session, await create_initiative(session, other, a.user), a.user
+        ),
+        title="Fuel the van",
+        assignees=[a.user],
+        due_date=tomorrow,
     )
     key = await _device_key(client, a.user)
 
@@ -76,10 +88,20 @@ async def test_a_widget_shows_nothing_notifications_keep_off_the_phone(
     shown = await scene()
     assert sorted(card["title"] for card in shown["items"]) == [
         "Book the van",
+        "Fuel the van",
         "Pack the tent",
     ]
     assert {"community_id": a.guild.id, "kind": "task", "id": here.id} in [
         card["open"] for card in shown["items"]
+    ]
+
+    await rules.put_initiatives(
+        session, other.id, "redact_notification_content", frozenset({chosen.id})
+    )
+    await session.commit()
+    assert sorted(card["title"] for card in (await scene())["items"]) == [
+        "Fuel the van",
+        "Pack the tent",
     ]
 
     await rules.put(session, "redact_notification_content", True, guild_id=other.id)

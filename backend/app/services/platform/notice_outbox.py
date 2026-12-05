@@ -42,6 +42,7 @@ from app.services.platform import (
     notification_prefs,
     push_config,
     push_notifications,
+    user_notifications,
 )
 
 logger = logging.getLogger(__name__)
@@ -115,19 +116,33 @@ def row(
     }
 
 
+#: Where in a community something a push gathers happened: the community,
+#: the initiative and the tool, as a bell line places it.
+Place = tuple[int | None, int | None, str | None]
+
+
 def _policy_of(
     policies: Mapping[int | None, notification_policy.NotificationPolicy],
     guild_id: int | None,
     data: Mapping[str, Any],
 ) -> notification_policy.NotificationPolicy:
-    """The answer a row is sent under: its community's, joined with every
-    community a push of its own gathers from.
+    """The answer a row is sent under: its community's at the row's place,
+    joined with every community a push of its own gathers from, at each place
+    it gathers from where it names them.
 
     Such a push goes while any of them still sends push. Once one of them has
     stopped, or any redacts, it says only the kind of thing that happened.
     """
-    policy = policies[guild_id]
-    gathered = [policies[gid] for gid in data.get("communities", ())]
+    where = user_notifications.place(data)
+    policy = policies[guild_id].at(
+        cast(int | None, where["initiative_id"]), cast(str | None, where["tool"])
+    )
+    places = data.get("places")
+    gathered = (
+        [policies[gid].at(initiative_id, tool) for gid, initiative_id, tool in places]
+        if places
+        else [policies[gid] for gid in data.get("communities", ())]
+    )
     if not gathered:
         return policy
     sending = [answer for answer in gathered if answer.push]
@@ -135,7 +150,7 @@ def _policy_of(
         notification_policy.NotificationPolicy(
             push=bool(sending),
             email=all(answer.email for answer in gathered),
-            redact=len(sending) < len(gathered)
+            redact_all=len(sending) < len(gathered)
             or any(answer.redact for answer in gathered),
         )
     )
@@ -152,6 +167,7 @@ async def notice(
     push_data: Mapping[str, Any] | None = None,
     email: email_service.EmailPieces | None = None,
     communities: Iterable[int | None] = (),
+    places: Iterable[Place] = (),
     **fields: Any,
 ) -> dict[str, Any]:
     """One recipient's row, holding no more than the notice may say.
@@ -163,12 +179,18 @@ async def notice(
     worker's question.
 
     ``communities`` are the ones a push of its own gathers from — a digest's,
-    a hold summary's. The row keeps them, and each one's switches are applied
-    alongside, here and at send.
+    a hold summary's — and ``places`` where in them, when it knows. The row
+    keeps them, and each one's switches are applied alongside, here and at
+    send.
     """
-    gathered = sorted({gid for gid in communities if gid is not None})
+    places = list(dict.fromkeys(place for place in places if place[0] is not None))
+    gathered = sorted(
+        {gid for gid in communities if gid is not None} | {gid for gid, _, _ in places}
+    )
     if gathered:
         data = {**data, "communities": gathered}
+    if places:
+        data = {**data, "places": places}
     policy = _policy_of(
         await notification_policy.for_send_many(session, {guild_id, *gathered}),
         guild_id,
@@ -225,12 +247,13 @@ async def queue_push(
     user: User,
     push: push_notifications.Push,
     communities: Iterable[int | None] = (),
+    places: Iterable[Place] = (),
 ) -> bool:
     """Write down a push of its own — a digest's, a hold summary's, a
     message's — whose bell line is written elsewhere or not at all. The worker
     sends it and tries again if it fails, under the switches of the
-    ``communities`` it gathers from as well as the deployment's. Returns
-    whether one may go at all."""
+    ``communities`` it gathers from, at the ``places`` in them where it names
+    them, as well as the deployment's. Returns whether one may go at all."""
     item = await notice(
         session,
         user,
@@ -240,6 +263,7 @@ async def queue_push(
         push=(push.title, push.body),
         push_data=push.data,
         communities=communities,
+        places=places,
         kind="push",
     )
     if item["push_title"] is None:

@@ -17,7 +17,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import (
@@ -88,6 +88,7 @@ from app.models.platform.guild_image import (
     GuildImageVariant,
 )
 from app.models.platform.user import User, UserStatus
+from app.models.tenant.initiative import Initiative
 from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityAuthPolicyRead,
@@ -1254,7 +1255,7 @@ async def _auth_settings_response(
         # The seat's switches and limits, as it wrote them. Its sign-in
         # requirements are read above, with the providers they name.
         **{
-            key: value
+            key: sorted(value) if isinstance(value, frozenset) else value
             for key, value in community.items()
             if key in CommunityAuthSettingsRead.model_fields
             and key not in ("auth_policy", "guest_auth_policy")
@@ -1342,6 +1343,15 @@ async def update_community_auth_settings(
         # ``null`` is an answer for the guests' limit: no limit of its own.
         or (key == "guest_max_days" and key in payload.model_fields_set)
     }
+    chosen = changes.get("redact_notification_initiatives")
+    if chosen is not None:
+        changes["redact_notification_initiatives"] = frozenset(
+            (
+                await seat_session.exec(
+                    select(Initiative.id).where(col(Initiative.id).in_(chosen))
+                )
+            ).all()
+        )
     for key in requirements:
         asked = getattr(payload, key)
         if asked is not None:

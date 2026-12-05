@@ -40,7 +40,7 @@ def test_the_place_is_read_off_the_payload():
             "subject_id",
         )
     )
-    assert user_notifications._place(
+    assert user_notifications.place(
         {
             "community_id": 3,
             "initiative_id": 9,
@@ -58,12 +58,12 @@ def test_the_place_is_read_off_the_payload():
         "subject_type": "task",
         "subject_id": 7,
     }
-    assert user_notifications._place({"community_id": 3, "entity_type": "wiki"}) == {
+    assert user_notifications.place({"community_id": 3, "entity_type": "wiki"}) == {
         **nowhere,
         "guild_id": 3,
         "tool": "wiki",
     }
-    assert user_notifications._place({}) == nowhere
+    assert user_notifications.place({}) == nowhere
 
 
 async def test_a_notification_with_no_initiative_still_names_its_community(

@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import ENUM as PGEnum
 from sqlmodel import Field, SQLModel
 
 from app.core.login_methods import PRIMARY_LOGIN_METHODS, LoginMethod
+from app.core.rules import COMMUNITY_RULES
 
 #: A row holds its value in exactly one slot; ``app.core.rules`` says which.
 _ONE_SLOT = "num_nonnulls(enabled, amount, choice, methods) = 1"
@@ -41,6 +42,16 @@ _REQUIREMENT = (
     "NOT ('password'::login_method = ANY (methods))"
     " AND NOT ('email_otp'::login_method = ANY (methods))"
     " AND (provider_id IS NOT NULL OR cardinality(methods) > 0))"
+)
+
+#: Only a rule that may be said of one initiative names one, of the whole
+#: community and as its seat wrote it.
+_PER_INITIATIVE = (
+    "initiative_id IS NULL OR (user_id IS NULL AND set_by = 'community' AND key IN ("
+    + ", ".join(
+        f"'{key}'" for key, rule in COMMUNITY_RULES.items() if rule.per_initiative
+    )
+    + "))"
 )
 
 
@@ -117,8 +128,9 @@ class PlatformRule(SQLModel, table=True):
 
 class CommunityRule(SQLModel, table=True):
     """One of a community's rules that says something other than its default,
-    for the whole community or for one member of it, written by the community
-    or by the deployment (``set_by``). A deployment row wins.
+    for the whole community, one member of it or one of its initiatives,
+    written by the community or by the deployment (``set_by``). A deployment
+    row wins.
 
     Goes with its community, and a member's with their membership.
     """
@@ -127,6 +139,7 @@ class CommunityRule(SQLModel, table=True):
     __table_args__ = (
         CheckConstraint(_ONE_COMMUNITY_SLOT, name="ck_community_rules_one_slot"),
         CheckConstraint(_REQUIREMENT, name="ck_community_rules_requirement"),
+        CheckConstraint(_PER_INITIATIVE, name="ck_community_rules_per_initiative"),
         # Every figure a community's rule holds is a count, a size or a
         # length: none is below zero.
         CheckConstraint(
@@ -148,6 +161,7 @@ class CommunityRule(SQLModel, table=True):
             "guild_id",
             "key",
             "user_id",
+            "initiative_id",
             "set_by",
             name="uq_community_rules_subject",
             postgresql_nulls_not_distinct=True,
@@ -165,6 +179,12 @@ class CommunityRule(SQLModel, table=True):
     key: str = Field(sa_column=Column(String(64), nullable=False))
     #: The member the row is about, or ``None`` for the whole community.
     user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    #: The initiative the row is about (``StoredRule.per_initiative``), or
+    #: ``None``. An id in the community's own schema, so no foreign key: a
+    #: deleted initiative's row names nothing, and goes at the next save.
+    initiative_id: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
+    )
     #: Who wrote it (``app.core.rules.SetBy``).
     set_by: str = Field(
         default="community",

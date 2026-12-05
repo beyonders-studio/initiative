@@ -62,6 +62,7 @@ from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import User
 from app.models.platform.user_notification_prefs import UserNotificationPrefs
 from app.models.tenant.batched_notice import BatchedNotice, BatchedNoticeKind
+from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import (
     CalendarEvent,
     CalendarEventAnswer,
@@ -598,11 +599,14 @@ async def deliver_notices(
         if channels.desktop and line is not None:
             await user_notifications.announce_on_desktop(session, line)
         if channels.email and notice.email_subject is not None:
+            where = user_notifications.place(notice.data)
             await email_outbox.enqueue(
                 session,
                 recipient,
                 category=category_of(notification_type),
                 guild_id=notice.guild_id,
+                initiative_id=cast(int | None, where["initiative_id"]),
+                tool=cast(str | None, where["tool"]),
                 notification_id=(
                     line.id if line is not None and notice.email_names_line else None
                 ),
@@ -942,6 +946,8 @@ async def notify_assigned(
                     title=task.title,
                     project_id=task.project_id,
                     project_name=project_name,
+                    initiative_id=subject.initiative_id,
+                    tool=subject.tool.value,
                 )
             )
 
@@ -1129,10 +1135,10 @@ async def _digest_batch(
 
     A digest gathers from every community an account is in, so what may leave
     with it is answered one community at a time: items from one that declines a
-    channel are left out of it. An email item from one asking for redacted
-    notifications is marked, so the composer writes that line as the kind of
-    thing that happened; a push is one line, sent under the switches of every
-    community its items come from.
+    channel are left out of it. An email item its community redacts where it
+    happened is marked, so the composer writes that line as the kind of thing
+    that happened; a push is one line, sent under the switches of every place
+    its items come from (:func:`places`).
 
     Returns ``(for_email, for_push)`` — the items each channel carries.
     """
@@ -1140,12 +1146,22 @@ async def _digest_batch(
         session, {item.get("community_id") for item in batch}
     )
     for_email = [
-        {**item, "redacted": True} if policy.redact else item
+        {**item, "redacted": True}
+        if policy.at(item.get("initiative_id"), item.get("tool")).redact
+        else item
         for item in batch
         if (policy := policies[item.get("community_id")]).email
     ]
     for_push = [item for item in batch if policies[item.get("community_id")].push]
     return for_email, for_push
+
+
+def places(items: list[dict]) -> list[notice_outbox.Place]:
+    """Where a digest's items happened, for the push that gathers them."""
+    return [
+        (item.get("community_id"), item.get("initiative_id"), item.get("tool"))
+        for item in items
+    ]
 
 
 def batch_scan(spec: BatchSpec, *, now: datetime) -> Scan:
@@ -1353,7 +1369,7 @@ async def _send_batches(
                     session,
                     user,
                     spec.push(user, push_batch),
-                    {item.get("community_id") for item in push_batch},
+                    places=places(push_batch),
                 )
             await session.commit()
 
@@ -1407,6 +1423,8 @@ def _assignment_row(item, guild_id: int) -> dict:
         "task_id": item.target_id,
         "project_id": item.project_id,
         "community_id": guild_id,
+        "initiative_id": item.initiative_id,
+        "tool": item.tool,
     }
 
 
@@ -1567,6 +1585,8 @@ async def enqueue_reaction_event(
                 title=context_title,
                 reaction_id=reaction.id,
                 emoji=reaction.emoji,
+                initiative_id=subject.initiative_id,
+                tool=subject.tool.value,
             )
         )
 
@@ -1788,6 +1808,8 @@ def _reaction_row(item, guild_id: int) -> dict:
         "target_path": item.target_path,
         "link": _build_smart_link(target_path=item.target_path, guild_id=guild_id),
         "community_id": guild_id,
+        "initiative_id": item.initiative_id,
+        "tool": item.tool,
     }
 
 
@@ -1946,9 +1968,9 @@ async def _overdue_tasks_for_reader(
     user_id = require_guild_context(session).user_id
     rows = (
         await session.exec(
-            _overdue_assignments(Task, Project.name, Project.id).where(
-                TaskAssignee.user_id == user_id
-            )
+            _overdue_assignments(
+                Task, Project.name, Project.id, Project.initiative_id
+            ).where(TaskAssignee.user_id == user_id)
         )
     ).all()
     return [
@@ -1963,8 +1985,10 @@ async def _overdue_tasks_for_reader(
                 target_path=_task_target_path(task.id, project_id), guild_id=guild_id
             ),
             "community_id": guild_id,
+            "initiative_id": initiative_id,
+            "tool": Tool.project.value,
         }
-        for task, project_name, project_id in rows
+        for task, project_name, project_id, initiative_id in rows
     ]
 
 
@@ -2034,7 +2058,12 @@ async def _coming_up_for_reader(
     tasks = (
         await session.exec(
             coming_up_tasks(
-                Task, Project.name, Project.id, after=now, until=until
+                Task,
+                Project.name,
+                Project.id,
+                Project.initiative_id,
+                after=now,
+                until=until,
             ).where(TaskAssignee.user_id == user_id)
         )
     ).all()
@@ -2049,22 +2078,20 @@ async def _coming_up_for_reader(
                 target_path=_task_target_path(task.id, project_id), guild_id=guild_id
             ),
             "community_id": guild_id,
+            "initiative_id": initiative_id,
+            "tool": Tool.project.value,
         }
-        for task, project_name, project_id in tasks
+        for task, project_name, project_id, initiative_id in tasks
     ]
     events = (
-        (
-            await session.exec(
-                attending(CalendarEvent, after=now, until=until).where(
-                    CalendarEventAttendee.user_id == user_id
-                )
-            )
+        await session.exec(
+            attending(CalendarEvent, Calendar.initiative_id, after=now, until=until)
+            .join(Calendar, Calendar.id == CalendarEvent.calendar_id)
+            .where(CalendarEventAttendee.user_id == user_id)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     changed, declined = await _left_out(
-        session, {event.id for event in events if event.recurrence}
+        session, {event.id for event, _ in events if event.recurrence}
     )
     items += [
         {
@@ -2077,8 +2104,10 @@ async def _coming_up_for_reader(
                 guild_id=guild_id,
             ),
             "community_id": guild_id,
+            "initiative_id": initiative_id,
+            "tool": Tool.calendar.value,
         }
-        for event in events
+        for event, initiative_id in events
         for start in _starts(
             event.start_at, event.recurrence, event.recurrence_shift, now, until
         )
@@ -2356,7 +2385,7 @@ async def _send_scheduled(
                     session,
                     user,
                     digest.push(user, push_items),
-                    {item.get("community_id") for item in push_items},
+                    places=places(push_items),
                 )
                 or delivered
             )
