@@ -226,6 +226,17 @@ function drawCell(dom: HTMLElement, css: CSSProperties) {
   drawn.set(dom, css);
 }
 
+/** Draw the selected cells as `patch` would leave them, writing nothing to
+ *  the document; null draws them as they are. */
+export function previewCellStyle(editor: LexicalEditor, patch: Partial<CellStyle> | null) {
+  editor.getEditorState().read(() => {
+    for (const cell of $selectedCells()) {
+      const dom = editor.getElementByKey(cell.getKey());
+      if (dom) drawCell(dom, styleToCss({ ...$stateStyle(cell), fill: $fill(cell), ...patch }));
+    }
+  });
+}
+
 /** Table cells' formats: kept on the cell, drawn on it, and carried through
  *  copy and paste. */
 export const TableCellFormatExtension = defineExtension({

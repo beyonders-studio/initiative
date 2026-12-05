@@ -22,7 +22,7 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HISTORY_SHORTCUT } from "@/hooks/useYjsHistory";
-import type { NegativeStyle, NumberFormat } from "@/lib/spreadsheet/styles";
+import type { NegativeStyle, NumberFormat, StylePreview } from "@/lib/spreadsheet/styles";
 import { Button } from "@/ui/button";
 import {
   type BorderEdge,
@@ -110,6 +110,9 @@ interface SpreadsheetToolbarProps {
   menus?: PageMenus;
   /** Puts focus back on the grid as a menu closes. */
   returnFocus?: () => void;
+  /** A cell style pointed at, to draw on the selection before it is picked;
+   *  null when none is. */
+  onPreviewStyle?: (preview: StylePreview | null) => void;
 }
 
 const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
@@ -140,6 +143,7 @@ export const SpreadsheetToolbar = ({
   onImport,
   menus,
   returnFocus,
+  onPreviewStyle,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
   const fileTheme = useFileTheme();
@@ -162,6 +166,9 @@ export const SpreadsheetToolbar = ({
         ? undefined
         : formatting.cellStyles[`${focusRow}:${focusCol}`]?.format;
 
+  // A range past this many cells is left as it is.
+  const fits = mode !== "range" || (r2 - r1 + 1) * (c2 - c1 + 1) <= MAX_RANGE_CELLS;
+
   const applyStyle = (patch: Partial<CellStyle>) => {
     if (readOnly) return;
     formatting.batch(() => {
@@ -170,7 +177,7 @@ export const SpreadsheetToolbar = ({
       } else if (isRows) {
         for (let r = r1; r <= r2; r++) formatting.updateRow(r, { style: patch });
       } else {
-        if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return;
+        if (!fits) return;
         for (let r = r1; r <= r2; r++)
           for (let c = c1; c <= c2; c++) formatting.updateCell(r, c, { style: patch });
       }
@@ -183,7 +190,7 @@ export const SpreadsheetToolbar = ({
       if (mode === "columns") {
         for (let c = c1; c <= c2; c++) formatting.updateColumn(c, { format });
       } else {
-        if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return;
+        if (!fits) return;
         for (let r = r1; r <= r2; r++)
           for (let c = c1; c <= c2; c++) formatting.updateCell(r, c, { format });
       }
@@ -198,7 +205,7 @@ export const SpreadsheetToolbar = ({
       } else if (isRows) {
         for (let r = r1; r <= r2; r++) formatting.updateRow(r, null);
       } else {
-        if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return;
+        if (!fits) return;
         for (let r = r1; r <= r2; r++)
           for (let c = c1; c <= c2; c++) formatting.updateCell(r, c, null);
       }
@@ -223,7 +230,7 @@ export const SpreadsheetToolbar = ({
         for (let r = r1; r <= r2; r++)
           formatting.updateRow(r, next(formatting.rows[String(r)]?.style, BOX_EDGE));
       } else {
-        if ((r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return;
+        if (!fits) return;
         for (let r = r1; r <= r2; r++)
           for (let c = c1; c <= c2; c++)
             formatting.updateCell(
@@ -667,7 +674,14 @@ export const SpreadsheetToolbar = ({
     },
     {
       id: "cellStyles",
-      node: <CellStyleGallery style={focusStyle} disabled={readOnly} onChange={applyStyle} />,
+      node: (
+        <CellStyleGallery
+          style={focusStyle}
+          disabled={readOnly}
+          onChange={applyStyle}
+          onPreview={(patch) => onPreviewStyle?.(patch && fits ? { mode, patch } : null)}
+        />
+      ),
     },
     { id: "formula", startsGroup: true, node: functionMenu },
     ...(canInsertWidget

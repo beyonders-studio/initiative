@@ -50,6 +50,7 @@ import {
   $getCellStyle,
   $selectedCells,
   $setCellStyle,
+  previewCellStyle,
 } from "@/ui/editor/extensions/table-cell-format-extension";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -264,7 +265,11 @@ function TableActionMenuContainer({ anchorElem }: { anchorElem: HTMLElement }) {
           className="flex w-auto max-w-[18rem] flex-col gap-3 p-3"
           style={fileTheme ? themeVariables(fileTheme) : undefined}
         >
-          <CellStyleGallery style={position.style} onChange={formatCells} />
+          <CellStyleGallery
+            style={position.style}
+            onChange={formatCells}
+            onPreview={(patch) => previewCellStyle(editor, patch)}
+          />
           <CellColorControls style={position.style} onChange={formatCells} />
           <CellAlignControls style={position.style} onChange={formatCells} />
           <FontSizePicker

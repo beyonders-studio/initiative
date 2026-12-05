@@ -859,7 +859,7 @@ export const FilePage = () => {
                   )}
                   {themed ? (
                     <FileThemeProvider
-                      theme={file.theme}
+                      theme={theme.shown}
                       brandName={t("theme.brand")}
                       className={cn("flex min-w-0 flex-1 flex-col", isFullscreen && "min-h-0")}
                     >

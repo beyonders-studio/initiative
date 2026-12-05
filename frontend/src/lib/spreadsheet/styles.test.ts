@@ -143,6 +143,22 @@ describe("resolveCellStyle / resolveCellFormat", () => {
     });
   });
 
+  it("draws a style tried on in the layer it would change", () => {
+    // On the cell, it clears the cell's own and keeps what the column and
+    // row give; on the column, the cell's own still wins over it.
+    const patch = { color: "#ff0000", bold: undefined, italic: undefined };
+    expect(resolveCellStyle(2, 1, fmt, { mode: "range", patch })).toEqual({
+      italic: true,
+      bold: true,
+      color: "#ff0000",
+    });
+    expect(resolveCellStyle(2, 1, fmt, { mode: "columns", patch })).toEqual({
+      italic: true,
+      bold: false,
+      color: "#222222",
+    });
+  });
+
   it("prefers the per-cell number format over the column default", () => {
     expect(resolveCellFormat(2, 1, fmt)).toEqual({ type: "percent", decimals: 0 });
     expect(resolveCellFormat(5, 1, fmt)).toEqual({ type: "fixed", decimals: 1 });

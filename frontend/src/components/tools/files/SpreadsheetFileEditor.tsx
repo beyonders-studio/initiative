@@ -85,6 +85,7 @@ import {
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
+  type StylePreview,
 } from "@/lib/spreadsheet/styles";
 import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import { styleToCss } from "@/ui/cell-format";
@@ -1005,6 +1006,8 @@ export const SpreadsheetFileEditor = ({
 
   const attachCellInput = cellInput.attach;
   const fillPreview = fill.preview;
+  // A cell style pointed at in the toolbar, drawn on the selection.
+  const [stylePreview, setStylePreview] = useState<StylePreview | null>(null);
   const renderCell = useCallback(
     (r: number, c: number, left: number, top: number) => {
       // A merged block is drawn once, from its top-left cell, over the cells
@@ -1043,7 +1046,14 @@ export const SpreadsheetFileEditor = ({
       // a file the variable is unset and the cell takes the page's.
       const cellCss = {
         fontFamily: "var(--theme-body)",
-        ...styleToCss(resolveCellStyle(r, c, formatting)),
+        ...styleToCss(
+          resolveCellStyle(
+            r,
+            c,
+            formatting,
+            isInSel(r, c) ? (stylePreview ?? undefined) : undefined
+          )
+        ),
       };
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
@@ -1090,6 +1100,7 @@ export const SpreadsheetFileEditor = ({
       activeView,
       evaluator,
       formatting,
+      stylePreview,
       sel.focus,
       sel.mode,
       selBox,
@@ -1343,6 +1354,7 @@ export const SpreadsheetFileEditor = ({
           onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
           menus={menus}
           returnFocus={focusGrid}
+          onPreviewStyle={setStylePreview}
         />
       </div>
 
