@@ -1345,6 +1345,7 @@ async def update_guild(
     auth_options: list[CommunityAuthOption] | None = None,
     branding_enabled: bool | None = None,
     support_enabled: bool | None = None,
+    email_enabled: bool | None = None,
     ai_connections_open: bool | None = None,
     plugins_open: bool | None = None,
     custom_roles_open: bool | None = None,
@@ -1429,6 +1430,7 @@ async def update_guild(
         or auth_options is not None
         or branding_enabled is not None
         or support_enabled is not None
+        or email_enabled is not None
         or ai_connections_open is not None
         or plugins_open is not None
         or custom_roles_open is not None
@@ -1476,6 +1478,8 @@ async def update_guild(
                     GuildMessages.SUPPORT_INTAKE_NOT_CONFIGURED
                 )
             changes["help_requests"] = support_enabled
+        if email_enabled is not None:
+            changes["email"] = email_enabled
         if ai_connections_open is not None:
             changes[SURFACE_AI_CONNECTIONS] = ai_connections_open
         if plugins_open is not None:

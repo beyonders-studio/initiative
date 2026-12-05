@@ -7,6 +7,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -36,6 +37,12 @@ class CalendarEvent(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
     __table_args__ = (
         UniqueConstraint(
             "series_id", "original_start", name="uq_calendar_events_occurrence"
+        ),
+        Index(
+            "ix_calendar_events_ical_uid",
+            "calendar_id",
+            "ical_uid",
+            postgresql_where=text("ical_uid IS NOT NULL"),
         ),
     )
     _display_field = "title"
@@ -95,6 +102,9 @@ class CalendarEvent(HoldMixin, CreatedByMixin, SoftDeleteMixin, table=True):
         default_factory=list,
         sa_column=Column(ARRAY(Text), nullable=False, server_default=text("'{}'")),
     )
+    # The UID of the iCalendar event it was read from (an import, or an
+    # invite emailed to the calendar), which a later invite for it names.
+    ical_uid: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

@@ -52,6 +52,8 @@ _INTERNAL = frozenset(
         "recurrence_occurrence_count",
         "recurrence_limit",
         "series_id",
+        # The email a task was made from, which a reply to it names.
+        "email_message_id",
     }
 )
 

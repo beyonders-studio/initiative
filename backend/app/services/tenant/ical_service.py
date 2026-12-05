@@ -475,6 +475,7 @@ def build_calendar_events(
                 skipped += 1
                 continue
 
+            uid = str(component.get("uid") or "")
             event = CalendarEvent(
                 calendar_id=calendar_id,
                 title=data["summary"][:255],
@@ -485,8 +486,8 @@ def build_calendar_events(
                 all_day=data["all_day"],
                 recurrence=data["recurrence"],
                 recurrence_shift=data["recurrence_shift"],
+                ical_uid=uid or None,
             )
-            uid = str(component.get("uid") or "")
             if (original := component.get("recurrence-id")) is not None and uid:
                 changed.append((event, uid, original.dt))
             elif event.recurrence and uid:

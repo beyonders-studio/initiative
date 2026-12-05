@@ -40,6 +40,7 @@ from app.core.relationships import (
     Provenance,
     RelationshipType,
 )
+from app.core.rules import SURFACE_PLUGINS
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
     INSTALL_METADATA_KIND,
@@ -59,6 +60,7 @@ from app.db.authorization import (
     managed_write,
     plugin_narrowed,
     plugin_scope,
+    seat_write,
     sql_values,
 )
 from app.db.presence import present, present_to_member
@@ -1897,6 +1899,34 @@ def evidence_path() -> InitiativePath:
     )
 
 
+def email_addresses_path() -> InitiativePath:
+    """An address is reached as what takes its mail is. A project's or a
+    calendar's is read by whoever reads that row, and naming it asks to write
+    the row, sharing included: one :data:`ENTITY_ACCESS_FN` call. An
+    install's is read by every member, as the install is, and named by the
+    seat, which installs it, while the deployment leaves plug-ins open.
+    """
+
+    def predicate(t: str, w: bool) -> str:
+        project = _entity_call(f"'{Tool.project.value}'", f"{t}.project_id", w, w)
+        calendar = _entity_call(f"'{Tool.calendar.value}'", f"{t}.calendar_id", w, w)
+        install = seat_write(SURFACE_PLUGINS) if w else "true"
+        return (
+            f"(CASE WHEN {t}.project_id IS NOT NULL THEN {project}"
+            f" WHEN {t}.calendar_id IS NOT NULL THEN {calendar}"
+            f" ELSE {install} END)"
+        )
+
+    return InitiativePath(
+        predicate=predicate,
+        initiative_expr=lambda r: (
+            f"COALESCE((SELECT p.initiative_id FROM projects p "
+            f"WHERE p.id = {r}.project_id), (SELECT c.initiative_id "
+            f"FROM calendars c WHERE c.id = {r}.calendar_id))"
+        ),
+    )
+
+
 def _collection_writer(initiative: str) -> str:
     """Changing a collection: the Files switch on in its initiative, and a role
     there that creates files. Its own sharing is none, so nothing else."""
@@ -2143,6 +2173,9 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "idea_votes": via_item(_PROJECTS, "tasks", "task_id"),
         # What a person attached: reached as its report or its case is.
         "evidence": evidence_path(),
+        # Where email to the community lands: reached as its project, its
+        # calendar or its install is.
+        "email_addresses": email_addresses_path(),
         # A vote's poll_id is keyed with its option to the option, not to the poll,
         # so no key leads to the poll: the vote walks to its post by the id alone.
         "post_poll_votes": via_item(_POSTS, "post_polls", "poll_id"),
@@ -2709,6 +2742,7 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "idea_votes": Silent("who voted; the vote sweep tells voters what moved"),
     "uploads": Silent("a stored file; the content showing it is what changed"),
     "evidence": Silent("an attached file; its case or report is what changed"),
+    "email_addresses": Silent("routing config; it reports on no content"),
     # -- Guild-level tables that emit ---------------------------------------
     # The structural initiative tables are deliberately exempt from
     # initiative-member RLS (a membership table gated by the membership check it

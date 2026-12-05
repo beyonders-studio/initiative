@@ -223,6 +223,11 @@
     "webhooks": {
       "$ref": "#/$defs/webhooks"
     },
+    "email": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The plug-in takes email: a community that installs it can give the installation an address, and Initiative posts each email one of its members sends there, as received, to the plug-in's 'email' hook, naming the member. An empty object. Container plug-ins only."
+    },
     "schedules": {
       "type": "array",
       "maxItems": 8,

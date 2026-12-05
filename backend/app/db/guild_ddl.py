@@ -43,6 +43,7 @@ from app.db import gucs
 from app.db.authorization import (
     IN_POLICY,
     POLICY_SEAT,
+    POLICY_SEAT_WRITES,
     POLICY_SETTINGS_ADMIN,
     STANDING,
     administration,
@@ -51,6 +52,7 @@ from app.db.authorization import (
     plugin_refused,
     plugin_scope,
     render_guild_authorization_functions,
+    seat_write,
     sql_values,
 )
 from app.db.frozen import (
@@ -968,7 +970,7 @@ _MEMBER_CREDENTIAL_SECTION = """\
 def _member_credential_block(table: str, owner: str) -> str:
     mine = f"{owner} = {gucs.USER_ID.once} OR {IN_POLICY.system}"
     read = f"({mine} OR {POLICY_SEAT})"
-    write = f"({mine} OR {_SEAT_WRITES})"
+    write = f"({mine} OR {POLICY_SEAT_WRITES})"
     return "\n".join(
         [
             f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;",
@@ -1219,22 +1221,6 @@ _SEAT_SECTION = """\
 
 _SEAT_READ_PREDICATE = f"({IN_POLICY.system} OR {POLICY_SEAT})"
 
-#: The seat writing: its holder, or a lent seat beside a read_write grant.
-_SEAT_WRITES = f"({POLICY_SEAT} AND ({IN_POLICY.admin} OR {IN_POLICY.pam_write}))"
-
-_SEAT_WRITE_PREDICATE = f"({IN_POLICY.system} OR {_SEAT_WRITES})"
-
-
-def _seat_write_predicate(table: str) -> str:
-    """The seat's write on ``table``: and, where a surface key governs it
-    (``SEAT_SURFACES``), only while the deployment leaves that surface open.
-    The system engine writes either way."""
-    surface = SEAT_SURFACES.get(table)
-    if surface is None:
-        return _SEAT_WRITE_PREDICATE
-    is_open = f"NOT ('{surface}' = ANY ({IN_POLICY.field('closed_surfaces')}))"
-    return f"({IN_POLICY.system} OR ({_SEAT_WRITES} AND {is_open}))"
-
 
 # Seat tables a trigger also writes: table -> the leg OR'd into the INSERT
 # policy beside the seat's. ``plugin_placements`` gains a row for each install that
@@ -1283,7 +1269,7 @@ def _seat_block(table: str) -> str:
     writing by the seat or the system engine, and inserting by a trigger too
     where ``_SEAT_TRIGGER_WRITTEN_INSERT`` names one."""
     read = _SEAT_READ_PREDICATE if table in SEAT_READ_TABLES else "true"
-    write = _seat_write_predicate(table)
+    write = seat_write(SEAT_SURFACES.get(table))
     trigger = _SEAT_TRIGGER_WRITTEN_INSERT.get(table)
     insert = f"({trigger} OR {write})" if trigger else None
     return "\n".join(

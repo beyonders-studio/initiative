@@ -41,6 +41,7 @@ import type {
   CommunityPluginUpgrade,
   ConnectCommunityPluginParams,
   HTTPValidationError,
+  InstallEmailAddressWrite,
   ListCommunityPluginMembersParams,
   PluginActionResult,
   PluginActionRun,
@@ -2378,6 +2379,106 @@ export const useUpdateCommunityPluginSetting = <
   TContext
 > => {
   return useMutation(getUpdateCommunityPluginSettingMutationOptions(options), queryClient);
+};
+/**
+ * Give the install its address, replacing the one it has, or take it
+ * away (``name`` null). Each email to it goes to the plug-in's ``email``
+ * hook; only a plug-in whose manifest declares ``email`` takes one.
+ * @summary Set Community Plugin Email Address
+ */
+export const setCommunityPluginEmailAddress = (
+  communityId: number,
+  pluginId: number,
+  installEmailAddressWrite: BodyType<InstallEmailAddressWrite>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    {
+      url: `/api/v1/c/${communityId}/plugins/${pluginId}/email-address`,
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      data: installEmailAddressWrite,
+      signal,
+    },
+    options
+  );
+};
+
+export const getSetCommunityPluginEmailAddressMutationKey = () =>
+  ["setCommunityPluginEmailAddress"] as const;
+
+export const getSetCommunityPluginEmailAddressMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>,
+    TError,
+    SetCommunityPluginEmailAddressMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>,
+  TError,
+  SetCommunityPluginEmailAddressMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetCommunityPluginEmailAddressMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>,
+    SetCommunityPluginEmailAddressMutationVariables
+  > = (props) => {
+    const { communityId, pluginId, data } = props ?? {};
+
+    return setCommunityPluginEmailAddress(communityId, pluginId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetCommunityPluginEmailAddressMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>
+>;
+export type SetCommunityPluginEmailAddressMutationBody = BodyType<InstallEmailAddressWrite>;
+export type SetCommunityPluginEmailAddressMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityPluginEmailAddressMutationVariables = {
+  communityId: number;
+  pluginId: number;
+  data: BodyType<InstallEmailAddressWrite>;
+};
+
+/**
+ * @summary Set Community Plugin Email Address
+ */
+export const useSetCommunityPluginEmailAddress = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>,
+      TError,
+      SetCommunityPluginEmailAddressMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof setCommunityPluginEmailAddress>>,
+  TError,
+  SetCommunityPluginEmailAddressMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetCommunityPluginEmailAddressMutationOptions(options), queryClient);
 };
 /**
  * Grant the install exactly these scopes.

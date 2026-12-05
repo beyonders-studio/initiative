@@ -240,6 +240,8 @@ HOOK_NAMES: frozenset[str] = frozenset(
     # A plug-in's own part of a backup and of its restore
     # (``app.services.tenant.plugin_parts``).
     | {"backup", "restore"}
+    # An email to the install's address (``app.services.inbound_email``).
+    | {"email"}
 )
 #: The widest account label kept, matching what the members view shows.
 MAX_ACCOUNT_LABEL_LENGTH = 200

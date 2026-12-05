@@ -3850,6 +3850,15 @@ export interface CommunityDmToggleUpdate {
 }
 
 /**
+ * Whether and where the community receives email.
+ */
+export interface CommunityEmailRead {
+  domain: string | null;
+  enabled: boolean;
+  mail_name: string | null;
+}
+
+/**
  * What an operator has turned on for one guild, for its own admins.
  *
  * Deliberately its own read rather than fields on :class:`CommunityRead`: these
@@ -6838,6 +6847,26 @@ export interface DmVerificationSend {
 }
 
 /**
+ * An address in the community, and what takes its mail.
+ */
+export interface EmailAddressRead {
+  name: string;
+  project_id: number | null;
+  calendar_id: number | null;
+  install_id: number | null;
+}
+
+/**
+ * A project's or a calendar's address: ``name``, or none to take it
+ * away. Replaces the one it has.
+ */
+export interface EmailAddressWrite {
+  name?: string | null;
+  project_id?: number | null;
+  calendar_id?: number | null;
+}
+
+/**
  * How often email is allowed to arrive.
  *
  * One value for the whole account rather than one per category: the category
@@ -8771,6 +8800,13 @@ export interface InitiativeUpdate {
 }
 
 /**
+ * A plug-in install's address: ``name``, or none to take it away.
+ */
+export interface InstallEmailAddressWrite {
+  name?: string | null;
+}
+
+/**
  * One stream and where it currently lands.
  */
 export interface IntakeBindingRead {
@@ -9149,6 +9185,13 @@ export interface LoginProviderEntry {
 export interface LoginProvidersResponse {
   providers: LoginProviderEntry[];
   community_name: string | null;
+}
+
+/**
+ * The community's mail name. A name it had before stays its own.
+ */
+export interface MailNameWrite {
+  mail_name: string;
 }
 
 /**
@@ -10579,6 +10622,7 @@ export interface PlatformCommunityStorageRead {
   auth_options: CommunityAuthOption[];
   branding_enabled: boolean;
   support_enabled: boolean;
+  email_enabled: boolean;
   ai_connections_open: boolean;
   plugins_open: boolean;
   custom_roles_open: boolean;
@@ -10619,6 +10663,7 @@ export interface PlatformCommunityStorageUpdate {
   auth_options?: CommunityAuthOption[] | null;
   branding_enabled?: boolean | null;
   support_enabled?: boolean | null;
+  email_enabled?: boolean | null;
   ai_connections_open?: boolean | null;
   plugins_open?: boolean | null;
   custom_roles_open?: boolean | null;

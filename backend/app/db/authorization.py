@@ -869,6 +869,19 @@ POLICY_SETTINGS_ADMIN = (
 )
 POLICY_SEAT = f"({IN_POLICY.this_guild} AND {gucs.GUILD_SEAT.once})"
 
+#: The seat writing: its holder, or a lent seat beside a read_write grant.
+POLICY_SEAT_WRITES = f"({POLICY_SEAT} AND ({IN_POLICY.admin} OR {IN_POLICY.pam_write}))"
+
+
+def seat_write(surface: str | None = None) -> str:
+    """The seat's write, or the system engine's: and, where a surface key
+    governs it (``app.core.rules``, ``surface.*``), the seat's only while the
+    deployment leaves that surface open. The system engine writes either way."""
+    if surface is None:
+        return f"({IN_POLICY.system} OR {POLICY_SEAT_WRITES})"
+    is_open = f"NOT ('{surface}' = ANY ({IN_POLICY.field('closed_surfaces')}))"
+    return f"({IN_POLICY.system} OR ({POLICY_SEAT_WRITES} AND {is_open}))"
+
 
 def administration(surface: AdminSurface) -> str:
     """Who administers ``surface``: its holder, a settings rung writing beside
