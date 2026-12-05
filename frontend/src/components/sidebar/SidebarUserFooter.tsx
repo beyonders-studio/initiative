@@ -5,6 +5,7 @@ import {
   CircleQuestionMark,
   CircleUserRound,
   House,
+  Lightbulb,
   LogOut,
   MessageSquareHeart,
   Settings,
@@ -317,6 +318,11 @@ export const SidebarUserFooter = ({
                     {feedback.offered ? (
                       <DropdownMenuItem onSelect={feedback.open}>
                         <MessageSquareHeart className="h-4 w-4" /> {t("sendFeedback")}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {feedback.openIdeas ? (
+                      <DropdownMenuItem onSelect={feedback.openIdeas}>
+                        <Lightbulb className="h-4 w-4" /> {t("suggestions")}
                       </DropdownMenuItem>
                     ) : null}
                     {storeListing ? (

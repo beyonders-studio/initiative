@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![Home on a laptop with Focus folded down to its title row and My Tasks moved up under it](docs/images/releases/home-fold.webp)
 
+- **Suggestions from the account menu.** Your account menu and the command palette open Suggestions, Initiative Cloud's board of ideas, where you can see what others have asked for and vote for what you want too.
+
 ### Changed
 
 - **Send to… is one panel: a link, an export and people.** On anything with a page of its own, **Send to…** opens with its link to copy, **Export as…** for whoever may export it (still in **Settings › Advanced** too), and the initiative's people to pick, those who changed the most there this week first. That order follows **Rank search by engagement**, and anyone who turned off **Count my activity toward search ranking** is listed by name.

@@ -8,6 +8,7 @@ import {
   House,
   LayoutGrid,
   LifeBuoy,
+  Lightbulb,
   ListTodo,
   MessageSquare,
   MessageSquareHeart,
@@ -512,6 +513,18 @@ export function CommandCenter() {
             >
               <MessageSquareHeart className="text-muted-foreground" />
               <span>{t("actions.sendFeedback")}</span>
+            </CommandItem>
+          )}
+          {feedback.openIdeas && (
+            <CommandItem
+              value="action-suggestions"
+              onSelect={() => {
+                setOpen(false);
+                feedback.openIdeas?.();
+              }}
+            >
+              <Lightbulb className="text-muted-foreground" />
+              <span>{t("actions.suggestions")}</span>
             </CommandItem>
           )}
         </CommandGroup>

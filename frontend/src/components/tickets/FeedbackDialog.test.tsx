@@ -65,6 +65,11 @@ const Menu = () => {
           Open feedback
         </button>
       ) : null}
+      {feedback.openIdeas ? (
+        <button type="button" onClick={feedback.openIdeas}>
+          Suggestions
+        </button>
+      ) : null}
       <FeedbackHost />
     </>
   );
@@ -102,6 +107,27 @@ describe("FeedbackDialog", () => {
     expect(sent.get("app_version")).toBe("0.0.0-test");
     expect(sent.get("route")).toBe("/c/$communityId");
     expect(screen.queryByLabelText("What would you like Initiative to do?")).toBeNull();
+  });
+
+  it("offers the Suggestions page on Cloud, and Cloud's from a server sending feedback there", async () => {
+    const user = userEvent.setup();
+    const onCloud = renderPage(Menu, {
+      auth: { user: buildUser() },
+      server: { getServerOrigin: () => CLOUD_ORIGIN },
+    });
+    await user.click(await screen.findByRole("button", { name: "Suggestions" }));
+    expect(onCloud.router.state.location.pathname).toBe("/suggestions");
+    onCloud.unmount();
+
+    // Feedback taken here, off Cloud: there is no board to reach.
+    const elsewhere = renderPage(Menu, { auth: { user: buildUser() } });
+    expect(screen.queryByRole("button", { name: "Suggestions" })).toBeNull();
+    elsewhere.unmount();
+
+    feedbackMode.current = "cloud";
+    renderPage(Menu, { auth: { user: buildUser() } });
+    await user.click(await screen.findByRole("button", { name: "Suggestions" }));
+    expect(openExternal).toHaveBeenCalledWith(`${CLOUD_ORIGIN}/suggestions`);
   });
 
   it("starts on an idea and sends what was written, the contact choice and where the app was", async () => {

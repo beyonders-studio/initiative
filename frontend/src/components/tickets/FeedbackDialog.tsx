@@ -14,8 +14,13 @@
  *
  * Where feedback is not taken here but an address is set, the dialog is that
  * address; where there is neither, nothing offers it.
+ *
+ * The Suggestions page, Cloud's board of ideas, is offered beside it: on Cloud
+ * it is a page of the app, and from a server sending feedback there it opens in
+ * the browser like the feedback page does.
  */
 
+import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -33,7 +38,7 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useServer } from "@/hooks/useServer";
 import { useFileTicket, useTicketAvailability } from "@/hooks/useTickets";
-import { CLOUD_OPEN, CLOUD_ORIGIN } from "@/lib/cloud";
+import { CLOUD_OPEN, CLOUD_ORIGIN, isCloudOrigin } from "@/lib/cloud";
 import { openExternal } from "@/lib/openExternal";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 
@@ -64,11 +69,14 @@ export const cloudFeedbackLink = (context: DeviceContext): string => {
 /**
  * Whether this server offers feedback, and what opening it does: the dialog
  * where feedback lands here or an address is set, and Initiative Cloud's page
- * from any other server once Cloud is open.
+ * from any other server once Cloud is open. `openIdeas` opens the Suggestions
+ * page, or is null where there is none to reach.
  */
 export const useFeedback = () => {
   const { data } = useTicketAvailability(null);
   const context = useDeviceContext();
+  const navigate = useNavigate();
+  const onCloud = isCloudOrigin(useServer().getServerOrigin());
   const feedback = data?.feedback;
   const toCloud = feedback?.mode === TicketMode.cloud && CLOUD_OPEN;
   return {
@@ -77,6 +85,11 @@ export const useFeedback = () => {
       feedback?.mode === TicketMode.form ||
       (feedback?.mode === TicketMode.email && Boolean(feedback.contact)),
     open: () => (toCloud ? openExternal(cloudFeedbackLink(context)) : setDialogOpen(true)),
+    openIdeas: onCloud
+      ? () => void navigate({ to: "/suggestions" })
+      : toCloud
+        ? () => openExternal(`${CLOUD_ORIGIN}/suggestions`)
+        : null,
   };
 };
 
