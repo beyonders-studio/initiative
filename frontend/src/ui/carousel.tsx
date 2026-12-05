@@ -207,6 +207,8 @@ const CarouselPrevious = React.forwardRef<HTMLButtonElement, React.ComponentProp
           // A shelf whose items all fit has nowhere to go, so it shows no arrows.
           !canScrollPrev && !canScrollNext && "hidden"
         )}
+        // An arrow steps the shelf, never submits a form around it.
+        type="button"
         disabled={!canScrollPrev}
         onClick={scrollPrev}
         {...props}
@@ -237,6 +239,8 @@ const CarouselNext = React.forwardRef<HTMLButtonElement, React.ComponentProps<ty
           className,
           !canScrollPrev && !canScrollNext && "hidden"
         )}
+        // An arrow steps the shelf, never submits a form around it.
+        type="button"
         disabled={!canScrollNext}
         onClick={scrollNext}
         {...props}

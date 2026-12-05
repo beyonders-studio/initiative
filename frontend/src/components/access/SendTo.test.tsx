@@ -50,7 +50,7 @@ const renderDialog = async (
 };
 
 const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(await screen.findByRole("option", { name: /Alice/ }));
+  await user.click(await screen.findByRole("button", { name: "Alice" }));
 };
 
 describe("SendToDialog", () => {
@@ -64,7 +64,8 @@ describe("SendToDialog", () => {
     await renderDialog({ kind: "task", entityId: 7 });
 
     await pickAlice(user);
-    await user.click(screen.getByRole("radio", { name: "Edit" }));
+    await user.click(screen.getByRole("combobox", { name: "If someone can't open it yet" }));
+    await user.click(await screen.findByRole("option", { name: "Edit" }));
     await user.type(screen.getByRole("textbox", { name: "Note" }), "For Thursday");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
@@ -89,7 +90,9 @@ describe("SendToDialog", () => {
     const user = userEvent.setup();
     await renderDialog({ kind: "task", entityId: 7 });
 
-    expect(screen.queryByRole("radio", { name: "Edit" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "If someone can't open it yet" })
+    ).not.toBeInTheDocument();
     await pickAlice(user);
     await user.click(screen.getByRole("button", { name: "Send" }));
 
@@ -101,13 +104,13 @@ describe("SendToDialog", () => {
     await renderDialog({ kind: "task", entityId: 7 });
 
     await pickAlice(user);
-    expect(screen.getByRole("option", { name: /Alice/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "Alice" })).toHaveAttribute("aria-pressed", "true");
     await pickAlice(user);
 
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
-  it("offers an export beside the link to whoever may export it, which sends nothing", async () => {
+  it("exports in the format picked from its menu, which sends nothing", async () => {
     server.use(
       communityHttp.get("/files/:id", () =>
         HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
@@ -118,7 +121,12 @@ describe("SendToDialog", () => {
 
     await pickAlice(user);
     await user.click(await screen.findByRole("button", { name: "Export as…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
 
+    // The wizard opens past its own format step, at the one picked.
+    expect(await screen.findByRole("button", { name: "Start export" })).toBeInTheDocument();
+    expect(screen.getByText("PDF document")).toBeInTheDocument();
+    expect(screen.queryByText("What kind of export?")).not.toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
   });
 
