@@ -20,7 +20,8 @@
     "addTask": "Agregar tarea",
     "addFile": "Agregar archivo",
     "reportSecurityProblem": "Informar de un problema de seguridad",
-    "sendFeedback": "Enviar comentarios"
+    "sendFeedback": "Enviar comentarios",
+    "suggestions": "Sugerencias"
   },
   "pages": {
     "home": "Inicio",
