@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import (
@@ -56,6 +55,7 @@ from app.core.messages import (
 from app.core.rate_limit import limiter
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
+from app.db import post_commit
 from app.db.session import require_actor_context
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User
@@ -87,8 +87,8 @@ from app.services.storage import (
     requested_range,
 )
 from app.services.tenant import attachments as attachments_service
+from app.services.tenant import comments as comments_service
 from app.services.tenant import (
-    body_states,
     content_references,
     file_conversion,
     file_versions,
@@ -96,17 +96,12 @@ from app.services.tenant import (
     thumbnails,
     tool_listing,
 )
-from app.services.tenant import comments as comments_service
 from app.services.tenant import files as files_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.collaboration import (
-    collaboration_manager,
-    content_version,
     current_content,
-    keep_after_commit,
-    saved_state,
     versioned,
 )
 from app.services.tenant.names import ensure_name_free
@@ -754,165 +749,11 @@ async def update_file(
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context, access="write"
     )
-    updated = False
-    update_data = file_in.model_dump(exclude_unset=True)
-    replaces_suggestions = update_data.pop("replaces_suggestions", False)
-    removed_upload_urls: set[str] = set()
-    released: set[str] = set()
-    previous_featured_url = file.featured_image_url
-
-    if "name" in update_data:
-        name = (update_data["name"] or "").strip()
-        if not name:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=FileMessages.NAME_REQUIRED,
-            )
-        await ensure_name_free(
-            session,
-            File.name,
-            name,
-            File.initiative_id == file.initiative_id,
-            File.id != file.id,
-            detail=FileMessages.NAME_ALREADY_EXISTS,
-        )
-        file.name = name
-        updated = True
-
-    content_updated = False
-    room = (
-        collaboration_manager.live_room(
-            guild_context.guild_id, SearchEntityType.file.value, file.id
-        )
-        if "content" in update_data
-        else None
+    await files_service.update_file(
+        session, file, file_in, user=current_user, context=guild_context
     )
-    version = update_data.get("content_version")
-    if room is not None and (version is None or not room.renders_content):
-        # A live room is the writer of both of the file's views. A body
-        # that names no version may describe one the session has moved on
-        # from, and a body the browser renders is reconciled by its editors,
-        # so either is refused rather than taken and reported as saved.
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=CommonMessages.LIVE_SESSION_OWNS_CONTENT,
-        )
-    if room is not None:
-        # The writer read what the session holds now: the change goes into
-        # it, reaches the open editors, and is saved with their edits.
-        live_content = files_service.normalize_file_content(
-            update_data["content"], file_type=file.file_type
-        )
-        if not await room.write(
-            live_content,
-            version,
-            user_id=guild_context.user_id,
-            replaces_suggestions=replaces_suggestions,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=CommonMessages.CONTENT_CHANGED,
-            )
-        updated = True
-    elif "content" in update_data:
-        # Locked until this write commits, so a write naming the same version
-        # reads this one's content.
-        await session.refresh(file, ["content"], with_for_update=True)
-        if version is not None and content_version(file.content) != version:
-            # The writer says which content it changed. Anything since would
-            # be undone by writing this whole body over it, so the write is
-            # refused and the writer reads again.
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=CommonMessages.CONTENT_CHANGED,
-            )
-        previous_content_urls = attachments_service.extract_upload_urls(file.content)
-        file.content = files_service.normalize_file_content(
-            update_data["content"],
-            file_type=file.file_type,
-        )
-        new_content_urls = attachments_service.extract_upload_urls(file.content)
-        removed_upload_urls.update(previous_content_urls - new_content_urls)
-        # No room is live, so this edit is the newest thing about the
-        # file. Its stored Yjs state has it written in, so the next
-        # session opens on it with its history.
-        body = body_states.for_kind(file.file_type)
-        if body is not None:
-            await session.refresh(file, ["yjs_state"])
-            file.yjs_state = await saved_state(
-                body,
-                file.yjs_state,
-                file.content,
-                replaces_suggestions=replaces_suggestions,
-            )
-            file.content = await body_states.saved_content(
-                body, file.yjs_state, file.content
-            )
-            if file.yjs_state is not None:
-                keep_after_commit(
-                    session,
-                    guild_context.guild_id,
-                    SearchEntityType.file.value,
-                    file.id,
-                    file.yjs_state,
-                )
-        else:
-            file.yjs_state = None
-        content_updated = True
-        updated = True
-
-    if "featured_image_url" in update_data:
-        file.featured_image_url = update_data["featured_image_url"]
-        if previous_featured_url and previous_featured_url != file.featured_image_url:
-            removed_upload_urls.add(previous_featured_url)
-        updated = True
-
-    if "is_template" in update_data:
-        file.is_template = bool(update_data["is_template"])
-        updated = True
-
-    if "theme" in update_data:
-        file.theme = file_in.theme.model_dump() if file_in.theme else None
-        updated = True
-
-    if "current_version_id" in update_data:
-        if not is_stored(file.file_type):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=FileMessages.NOT_AN_UPLOADED_FILE,
-            )
-        await file_versions.show_version(
-            session, file, update_data["current_version_id"]
-        )
-        updated = True
-
-    if updated:
-        file.updated_at = datetime.now(UTC)
-        session.add(file)
-        if content_updated:
-            await content_references.sync_for_entity(
-                session,
-                Endpoint(SearchEntityType.file, file.id),
-                body=file.content,
-                author_id=guild_context.user_id,
-            )
-        await attachments_service.claim_uploads(session, file)
-        # What the edit took out goes once nothing else shows it. An installed
-        # plug-in does not manage the community's uploads; what its edit let go of
-        # stays for a person to clear.
-        await session.commit()
-        if current_user is not None and removed_upload_urls:
-            released = await attachments_service.release_unshown(
-                guild_context.guild_id, removed_upload_urls
-            )
-        # Invalidate any in-memory collaboration room so the next session
-        # loads fresh state from the database. If a room has active
-        # collaborators their in-memory state wins until they disconnect.
-        if content_updated:
-            await collaboration_manager.invalidate_room_if_empty(
-                guild_context.guild_id, SearchEntityType.file.value, file.id
-            )
-    attachments_service.delete_blobs(guild_context.guild_id, released)
+    await session.commit()
+    await post_commit.settle(session)
     return await read_after_write(session, file.id, current_user, guild_context)
 
 

@@ -10,6 +10,7 @@ contacts plug-in (``ToolSpec.community_rows``).
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import selectinload, undefer
@@ -22,8 +23,10 @@ from app.core.search import SearchEntityType
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext, InstallContext
 from app.models.platform.guild import AdminSurface
+from app.models.platform.user import User
 from app.models.tenant.contact import Contact
 from app.models.tenant.relationship import EntityRelationship
+from app.schemas.tenant.contact import ContactUpdate
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
@@ -64,6 +67,25 @@ async def get_contact_hydrated(
     if contact is not None:
         await tags_service.annotate_tags(session, [contact])
         await metadata_service.annotate_properties(session, [contact])
+    return contact
+
+
+async def update_contact(
+    session: AsyncSession,
+    contact: Contact,
+    changes: ContactUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Contact:
+    """Write ``changes`` to ``contact``, a list sent replacing the one there.
+    The caller commits."""
+    data = changes.model_dump(exclude_unset=True)
+    if data:
+        for field, value in data.items():
+            setattr(contact, field, value)
+        contact.updated_at = datetime.now(UTC)
+        session.add(contact)
     return contact
 
 

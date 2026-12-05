@@ -158,13 +158,10 @@ async def update_contact(
         guild_context,
         access="write",
     )
-    data = contact_in.model_dump(exclude_unset=True)
-    if data:
-        for field, value in data.items():
-            setattr(contact, field, value)
-        contact.updated_at = datetime.now(UTC)
-        session.add(contact)
-        await session.commit()
+    await contacts_service.update_contact(
+        session, contact, contact_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, contact_id, current_user, guild_context)
 
 
