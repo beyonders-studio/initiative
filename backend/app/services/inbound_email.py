@@ -688,8 +688,11 @@ async def _deliver(
             raise Refused(NOT_ALLOWED)
         if context.membership is None or context.routes_as_guest:
             raise Refused(NOT_ALLOWED)
-        # Counted here, once the sender is a member; RCPT only reads it.
-        await take_allowance(RATE, "inbound_email", f"{route.guild_id}:{route.name}")
+        # Spent here, once the sender is a member; RCPT only reads it.
+        if not await take_allowance(
+            RATE, "inbound_email", f"{route.guild_id}:{route.name}"
+        ):
+            raise Refused(RATE_REPLY)
         if route.install_id is not None:
             await _to_plugin(account, route, raw)
             return
@@ -731,7 +734,9 @@ async def receive(
     """Take one message for ``routes``, or raise :class:`Refused`.
 
     Each route is its own transaction. A message refused for one route and
-    taken by another is taken: the reply covers the whole message.
+    taken by another is taken: the reply covers the whole message. A route
+    asking for it later asks for the whole message again, and a route that
+    took it finds it taken when it comes back.
     """
     message = BytesParser(policy=policy.default).parsebytes(raw)
     assert isinstance(message, EmailMessage)
@@ -743,16 +748,16 @@ async def receive(
     sender = await _member_sender(email)
     if sender is None:
         raise Refused(NOT_ALLOWED)
-    refused: Refused | None = None
-    taken = False
+    refused: list[Refused] = []
     for route in routes:
         try:
             await _deliver(route, sender, email, message, raw)
-            taken = True
         except Refused as exc:
-            refused = exc
-    if refused is not None and not taken:
-        raise refused
+            refused.append(exc)
+    if later := next((r for r in refused if r.reply.startswith("4")), None):
+        raise later
+    if refused and len(refused) == len(routes):
+        raise refused[-1]
 
 
 class Handler:
@@ -773,8 +778,9 @@ class Handler:
                 "inbound email: could not look up a recipient", exc_info=True
             )
             return TRY_LATER
-        routes.append(route)
-        envelope.rcpt_tos.append(address)
+        if route not in routes:
+            routes.append(route)
+            envelope.rcpt_tos.append(address)
         return "250 OK"
 
     async def handle_DATA(self, server: Any, session: Any, envelope: Any) -> str:

@@ -101,7 +101,7 @@ Every refusal is an SMTP reply, given while the sending server is still connecte
 | `452 4.5.3 Too many recipients` | The message names more than 20 of your addresses. |
 | `451 4.3.0 Could not take the message now, try again later` | Something failed while saving. The sending server tries again later, and the failure is logged at WARNING. |
 
-A message to several addresses is taken if any of them takes it.
+A message to several addresses is taken if any of them takes it. If one of them answers with a `451`, the whole message is told to try again later, and the addresses that already took it recognize it when it comes back.
 
 ## Mail names
 
