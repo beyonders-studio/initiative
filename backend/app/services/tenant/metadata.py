@@ -102,7 +102,7 @@ from app.db.authorization import standing_arg
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import entity_tables, governing_path
-from app.db.query import relative_date
+from app.db.query import iter_leaf_conditions, relative_date
 from app.db.request_context import SystemGuild
 from app.db.session import (
     RLS_CONTEXT_MAX_AGE_SECONDS,
@@ -1893,6 +1893,35 @@ def parse_property_filters(raw: str | None) -> list[ParsedPropertyFilter]:
             value = normalize_is_null_value(value)
         parsed.append(ParsedPropertyFilter(property_id=pid, op=op, value=value))
     return parsed
+
+
+def condition_values(conditions: list) -> tuple[list[int], list[str]]:
+    """The properties (``property_values``) and plug-in fields
+    (``plugin_values``) a list's ``conditions`` filter by, wherever they sit,
+    a linked or named_in condition's included, for
+    :func:`load_definitions_by_ids` and :func:`filter_fields` to read once.
+    Raises ``ValueError`` past :data:`MAX_PROPERTY_FILTERS`, as each compiles
+    to a lookup of its own."""
+    leaves = [
+        cond
+        for cond in iter_leaf_conditions(conditions, joined=True)
+        if cond.field in ("property_values", "plugin_values")
+    ]
+    if len(leaves) > MAX_PROPERTY_FILTERS:
+        raise ValueError("too many property filters")
+    properties: list[int] = []
+    plugin_fields: list[str] = []
+    for cond in leaves:
+        if not isinstance(cond.value, dict):
+            continue
+        if cond.field == "plugin_values":
+            plugin_fields.append(str(cond.value.get("field")))
+            continue
+        try:
+            properties.append(int(cond.value.get("property_id")))
+        except TypeError, ValueError:
+            continue
+    return properties, plugin_fields
 
 
 async def load_definitions_by_ids(

@@ -498,10 +498,11 @@ async def _default_conditions(spec: ToolListSpec, req: ListRequest) -> list:
     ]
 
 
-def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
+async def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
     """The WHERE a list's ``conditions`` add, parsed and applied as the task
     list's are, on :func:`condition_fields`, with its linked and named_in
-    conditions read through the field registry. A field the list does not
+    conditions read through the field registry, and the custom fields theirs
+    name loaded as the task list loads its own. A field the list does not
     take, or an operator its type does not, is a 400. An installed plug-in
     names a person by its own reference, as it does in every field typed as
     one."""
@@ -515,6 +516,7 @@ def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
         for leaf in iter_leaf_conditions(parsed):
             if leaf.op not in ops.get(leaf.field, ()):
                 raise ValueError(f"the list does not take {leaf.field} {leaf.op}")
+        property_ids, plugin_field_ids = metadata_service.condition_values(parsed)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -529,6 +531,19 @@ def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
                 *get_args(annotation),
             ):
                 leaf.value = filter_people(leaf.value)
+    ctx = FieldContext(
+        guild_id=req.guild_id,
+        user_id=req.user_id,
+        property_definitions=await metadata_service.load_definitions_by_ids(
+            req.session, property_ids
+        ),
+        plugin_fields=await metadata_service.filter_fields(
+            req.session, plugin_field_ids
+        ),
+        tools=req.guild_context.tools,
+    )
+    if req.user is None:
+        fields_registry.read_joined_people(parsed, ctx.property_definitions, ctx.tools)
     # The list's WHERE is a list of clauses, so the filters are read back off
     # the statement they narrow.
     narrowed = apply_filters(
@@ -539,14 +554,7 @@ def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
             name: _matching(field.column) for name, field in fields.items()
         },
         allowed_ops=ops,
-        joins=fields_registry.joins(
-            spec.tool.plural,
-            FieldContext(
-                guild_id=req.guild_id,
-                user_id=req.user_id,
-                tools=req.guild_context.tools,
-            ),
-        ),
+        joins=fields_registry.joins(spec.tool.plural, ctx),
     ).whereclause
     return [] if narrowed is None else [narrowed]
 
@@ -573,7 +581,7 @@ async def list_conditions(spec: ToolListSpec, req: ListRequest) -> list:
             spec.tool.value,
             req.values.get("property_filters"),
         ),
-        *_condition_clauses(spec, req),
+        *await _condition_clauses(spec, req),
     ]
 
 

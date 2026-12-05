@@ -20,6 +20,7 @@ from httpx2 import AsyncClient
 from app.core.messages import QueryMessages
 from app.core.relationships import RelationshipType
 from app.models.platform.guild import CommunityRole
+from app.models.tenant.metadata import MetadataType
 from app.testing import (
     create_calendar,
     create_contact,
@@ -27,7 +28,10 @@ from app.testing import (
     create_file,
     create_initiative,
     create_project,
+    create_property_definition,
+    create_property_value,
     create_relationship,
+    create_task,
     create_wiki,
 )
 
@@ -228,3 +232,39 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
         if got != want:
             offenders.append((path, got))
     assert not offenders, offenders
+
+
+async def test_a_link_narrows_by_the_far_kinds_custom_fields(
+    client: AsyncClient, session, acting_user
+):
+    """A linked condition in a tool's list narrows by a custom field of the
+    kind at the other end, as the task list's does: the field's definition is
+    loaded for it."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    idea = await create_property_definition(
+        session, a.initiative, name="Idea", type=MetadataType.number
+    )
+    shipped = await create_task(session, a.project, title="Shipped")
+    await create_property_value(session, shipped, idea, value_number=7)
+    other = await create_task(session, a.project, title="Other")
+    for name, task in (("Design", shipped), ("Notes", other)):
+        doc = await create_file(session, a.initiative, a.user, name=name)
+        await create_relationship(
+            session, a.guild, source=("file", doc.id), target=("task", task.id)
+        )
+    by_idea = {
+        "linked": {
+            "kind": "task",
+            "type": "attached",
+            "conditions": [
+                {
+                    "field": "property_values",
+                    "op": "eq",
+                    "value": {"property_id": idea.id, "value": 7},
+                }
+            ],
+        }
+    }
+    assert await _names(client, a, "/files/", conditions=json.dumps([by_idea])) == [
+        "Design"
+    ]
