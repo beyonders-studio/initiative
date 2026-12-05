@@ -295,6 +295,11 @@ RLS_CONTEXT_MAX_AGE_SECONDS = 60
 #: Where a session keeps the shape it was routed with (``app.db.request_context``).
 _RLS_CONTEXT_INFO_KEY = "rls_context"
 _RLS_ESTABLISHED_INFO_KEY = "rls_established_at"
+#: How many transactions the replay hook has routed on this session, and the
+#: context it routed the last one as, so a caller that asks for its connection
+#: can tell whether doing so began a transaction and routed it as what the
+#: caller holds.
+_RLS_REPLAYS_INFO_KEY = "rls_replays"
 
 # The platform tier this REQUEST authenticated as, held in the SQLAlchemy
 # session's Python state — never on the connection. It is read only by
@@ -399,6 +404,8 @@ def _replay_rls_context(session: SyncSession, transaction, connection) -> None:
             )
     cohorts.note_route(connection, context.guild_id)
     connection.execute(text(_CONTEXT_SQL), _bind_params(context))
+    replays, _ = session.info.get(_RLS_REPLAYS_INFO_KEY, (0, None))
+    session.info[_RLS_REPLAYS_INFO_KEY] = (replays + 1, context)
 
 
 # propagate=True so the hook also fires for SQLModel's Session subclass (the
@@ -712,9 +719,22 @@ async def _apply_stored_context(session: AsyncSession) -> None:
     role first, NOT because switching requires it (SET ROLE checks the SESSION
     user's memberships, so guild A -> guild B directly is legal) but as a
     defensive baseline (see :data:`_CONTEXT_SQL`).
+
+    A session can be in a transaction that has no connection yet: attaching
+    an object to it (a ``merge``, an ``add``) begins one, and the connection
+    comes with the first statement. Asking for the connection then begins the
+    database's transaction, and the replay hook routes it as the stored
+    context — this one — in its first statement, ahead of anything else. The
+    statement is not sent a second time to say the same thing. That is the
+    only case: on a transaction already on its connection, or where the hook
+    routed nothing in this call or routed another context, it is sent.
     """
     context = session.info[_RLS_CONTEXT_INFO_KEY]
+    before, _ = session.info.get(_RLS_REPLAYS_INFO_KEY, (0, None))
     connection = await session.connection()
+    replays, routed = session.info.get(_RLS_REPLAYS_INFO_KEY, (0, None))
+    if replays != before and routed is context:
+        return
     cohorts.note_route(connection.sync_connection, context.guild_id)
     await session.exec(text(_CONTEXT_SQL), params=_bind_params(context))
 
