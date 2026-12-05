@@ -60,17 +60,15 @@ describe("summary widget", () => {
     const [heading, missing, fields, board] = scene.children;
     expect(heading).toMatchObject({ kind: "text", text: "Plans", open: thing });
     expect(missing).toMatchObject({ kind: "text", tone: "warning" });
+    // Dates sit on their lines, red when late; the rest are badges, a
+    // priority toned by its level.
     expect(fields).toMatchObject({
-      kind: "table",
-      columns: [{ header: true }, {}, { header: true }, {}],
-      rows: [
-        {
-          name0: "Priorität",
-          value0: "Dringend",
-          name1: "Fällig",
-          value1: { format: "date", tone: "negative" },
-        },
-        { name0: "Budget", value0: 12, name1: "Wiederholt sich", value1: "Ja" },
+      kind: "facts",
+      lines: [{ label: "Fällig", value: { format: "date", tone: "negative" } }],
+      badges: [
+        { label: "Priorität", value: { value: "Dringend", tone: "negative" } },
+        { label: "Budget", value: 12 },
+        { label: "Wiederholt sich", value: "Ja" },
       ],
     });
     expect(board).toMatchObject({
@@ -89,6 +87,8 @@ describe("summary widget", () => {
         { key: "status", type: "text", value: "Doing" },
         { key: "priority", type: "text", value: "high" },
         { key: "type", type: "text", value: "Task" },
+        { key: "assignees", type: "names", value: ["Ada", "Grace"] },
+        { key: "tags", type: "names", value: ["urgent"] },
       ],
     })) as StackNode;
     const [heading, words, checklist, fields] = scene.children;
@@ -98,12 +98,15 @@ describe("summary widget", () => {
       kind: "rich",
       doc: { root: { children: [{ type: "list", listType: "check" }] } },
     });
-    // An odd field out leaves the rest of its row empty.
-    expect(fields).toMatchObject({
-      kind: "table",
-      rows: [
-        { name0: "Status", value0: "Doing", name1: "Priority", value1: "High" },
-        { name0: "Type", value0: "Task", name1: "", value1: "" },
+    // People are a line, as on a task's card; tags are badges of their own.
+    expect(fields).toEqual({
+      kind: "facts",
+      lines: [{ label: "Assignees", value: ["Ada", "Grace"] }],
+      badges: [
+        { label: "Status", value: "Doing" },
+        { label: "Priority", value: { value: "High", tone: "warning" } },
+        { label: "Type", value: "Task" },
+        { label: "Tags", value: ["urgent"] },
       ],
     });
   });

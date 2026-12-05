@@ -29,7 +29,7 @@
 /** Widget API version. Bumped when the contract changes shape, independently of
  *  the dashboard definition's `schema_version`. A widget declaring a version we
  *  don't support renders a "needs a newer app version" tile. */
-export const WIDGET_API_VERSION = 3;
+export const WIDGET_API_VERSION = 4;
 
 // --- limits ----------------------------------------------------------------
 //
@@ -80,6 +80,11 @@ export const SCENE_LIMITS = {
   maxCards: 10_000,
   /** `funnel` stages. */
   maxStages: 32,
+  /** `facts`: facts in each of its two groups (a thing's fields, every one of
+   *  its properties among them), and the values one fact lists (an event's
+   *  whole guest list). */
+  maxFacts: 1_000,
+  maxFactValues: 10_000,
   /** `rich` text: the characters of its Markdown, or of its editor JSON, and
    *  the editor nodes in it, nested no deeper than `maxRichDepth`. A summary
    *  carries a page of a few hundred kilobytes at most. */
@@ -430,6 +435,25 @@ export interface ListNode {
   total?: number;
 }
 
+/** One fact about a thing: a value, or several (its tags, its people), named
+ *  by its label where it has one. */
+export interface Fact {
+  label?: string;
+  value: TableCell | string[];
+}
+
+/** Short facts about one thing, as a card shows them under its title: who
+ *  has it and when as small muted lines, then the rest as a row of badges,
+ *  where each of several values is a badge of its own after the list's label.
+ *  A toned value tones
+ *  its line or its badge, and the host formats its dates and numbers, as a
+ *  table's. */
+export interface FactsNode {
+  kind: "facts";
+  lines?: Fact[];
+  badges?: Fact[];
+}
+
 export interface TextNode {
   kind: "text";
   text: string;
@@ -489,6 +513,7 @@ export type SceneNode =
   | TableNode
   | BoardNode
   | ListNode
+  | FactsNode
   | TextNode
   | RichNode
   | ImageNode

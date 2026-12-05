@@ -38,6 +38,11 @@ describe("validateScene — the trust boundary", () => {
         items: [{ title: "Alpha", open: { community_id: 1, kind: "task", id: 7 } }],
         total: 3,
       },
+      {
+        kind: "facts",
+        lines: [{ label: "Due", value: { value: 0, format: "date", tone: "negative" } }],
+        badges: [{ label: "Priority", value: "High" }, { value: ["combat", "puzzle"] }],
+      },
       { kind: "text", text: "hello", variant: "caption" },
       { kind: "empty", message: "No data" },
       {
@@ -84,6 +89,28 @@ describe("validateScene — the trust boundary", () => {
     if (!result.ok) return;
     const table = result.spec.scene as { rows: Record<string, unknown>[] };
     expect(table.rows[0].name).toBeNull();
+  });
+
+  it("does not let a fact's value smuggle in a node", () => {
+    const result = validateScene(
+      wrap({ kind: "facts", badges: [{ label: "Status", value: { kind: "text", text: "x" } }] })
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.spec.scene).toEqual({
+      kind: "facts",
+      badges: [{ label: "Status", value: null }],
+    });
+  });
+
+  it("keeps a fact's whole list, up to its own cap", () => {
+    const names = (count: number) => Array.from({ length: count }, (_, at) => `Guest ${at}`);
+    const guests = validateScene(wrap({ kind: "facts", lines: [{ value: names(40) }] }));
+    expect(guests.ok).toBe(true);
+    expectCode(
+      wrap({ kind: "facts", lines: [{ value: names(SCENE_LIMITS.maxFactValues + 1) }] }),
+      SceneErrorCode.TOO_LARGE
+    );
   });
 
   it("drops row keys the columns never declared", () => {

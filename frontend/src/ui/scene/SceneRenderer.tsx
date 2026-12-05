@@ -18,6 +18,7 @@ import { host } from "@/ui/host";
 import { cn } from "@/ui/lib/utils";
 
 import { BoardNode, ListNode } from "./BoardNode";
+import { FactsNode } from "./FactsNode";
 import { FunnelNode } from "./FunnelNode";
 import { MatrixNode } from "./MatrixNode";
 import { MetricNode } from "./MetricNode";
@@ -70,7 +71,7 @@ function TextNode({ node }: SceneNodeProps<Extract<SceneNode, { kind: "text" }>>
   return (
     <p className={cn(TEXT_CLASSES[node.variant ?? "body"], toneTextClass(node.tone))}>
       {path ? (
-        <host.Link to={path} hash={node.open?.anchor} className="text-primary hover:underline">
+        <host.Link to={path} hash={node.open?.anchor} className="hover:underline">
           {node.text}
         </host.Link>
       ) : (
@@ -116,6 +117,8 @@ export const SceneRenderer = memo(function SceneRenderer({ node }: SceneNodeProp
       return <BoardNode node={node} />;
     case "list":
       return <ListNode node={node} />;
+    case "facts":
+      return <FactsNode node={node} />;
     case "text":
       return <TextNode node={node} />;
     case "rich":

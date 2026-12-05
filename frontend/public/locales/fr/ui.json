@@ -339,7 +339,9 @@
     }
   },
   "scene": {
+    "fact": "{{label}} : {{value}}",
     "table": {
+      "field": "Champ",
       "empty": "Rien à mettre en tableau",
       "series": "Série",
       "category": "Catégorie",
