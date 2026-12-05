@@ -10,6 +10,7 @@ import {
   ArrowRightToLine,
   ArrowUpToLine,
   Baseline,
+  ChevronDown,
   Grid2x2,
   PaintBucket,
   Paintbrush,
@@ -60,9 +61,10 @@ export interface CellFormatControlProps {
 // re-renders — an inline component would remount on every formatting change
 // and slam any open popover shut mid-edit.
 
-/** One labelled popover per related group of controls, so a toolbar stays a
- *  short row instead of a long horizontal scroll. In a file it opens over the
- *  page, so it sets the file's theme to draw the theme's colors and fonts. */
+/** One popover per related group of controls, named by its icon and tooltip,
+ *  so a toolbar stays a short row instead of a long horizontal scroll. In a
+ *  file it opens over the page, so it sets the file's theme to draw the
+ *  theme's colors and fonts. */
 export const GroupPopover = ({
   icon,
   label,
@@ -80,9 +82,17 @@ export const GroupPopover = ({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" size="sm" variant="ghost" disabled={disabled} className="h-8 gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={disabled}
+          className="h-8 gap-0.5 px-1.5"
+          aria-label={label}
+          title={label}
+        >
           {icon}
-          <span>{label}</span>
+          <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
