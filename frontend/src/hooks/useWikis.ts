@@ -4,16 +4,18 @@ import type {
   WikiPageCreate,
   WikiPageMove,
   WikiPageRead,
+  WikiPageSummary,
   WikiPageTree,
   WikiPageUpdate,
   WikiPageUpdateContent,
 } from "@/api/generated/initiativeAPI.schemas";
-import { ItemMode, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ItemMode, Tool, WikiPageKind } from "@/api/generated/initiativeAPI.schemas";
 import {
   addFileToWiki,
   createWikiPage,
   deleteWikiPage,
   duplicateWikiPage,
+  getListWikiPagesQueryKey,
   moveWikiFile,
   moveWikiPage,
   removeFileFromWiki,
@@ -24,7 +26,7 @@ import {
 import { invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { useCommunityMutation, useOptimisticMutation } from "@/hooks/useApiMutation";
 import { useKeepItemMode } from "@/hooks/usePersonalItems";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { wikiPageRoute } from "@/lib/tools";
@@ -171,12 +173,39 @@ export const useUpdateWikiPage = (
  *  last one. */
 export type MoveWikiPageVars = WikiPageMove & { pageId: number };
 
+/**
+ * The rows with one of them filed under `parent_page_id`, at `position` among
+ * what else is filed there, as the server will file it.
+ *
+ * Shown while the move is in flight, so a dropped row stays where it was
+ * dropped rather than going back until the answer comes.
+ */
+export const movedRow = (
+  rows: WikiPageSummary[],
+  kind: WikiPageKind,
+  id: number,
+  { parent_page_id = null, position = 0 }: WikiPageMove
+): WikiPageSummary[] => {
+  const row = rows.find((each) => each.kind === kind && each.id === id);
+  if (!row) return rows;
+  const rest = rows.filter((each) => each !== row);
+  // The tree reads a parent's rows in list order, so the row goes in front of
+  // the one it lands before, or at the end when it lands last.
+  const before = rest.filter((each) => each.parent_page_id === parent_page_id)[position];
+  const at = before ? rest.indexOf(before) : rest.length;
+  return [...rest.slice(0, at), { ...row, parent_page_id }, ...rest.slice(at)];
+};
+
 export const useMoveWikiPage = (
   wikiId: number,
   options?: MutationOpts<WikiPageRead, MoveWikiPageVars>
 ) =>
-  useCommunityMutation<WikiPageRead, MoveWikiPageVars>(
+  useOptimisticMutation<WikiPageTree, WikiPageRead, MoveWikiPageVars>(
     {
+      queryKey: (communityId) => getListWikiPagesQueryKey(communityId, wikiId),
+      apply: (tree, { pageId, ...move }) => ({
+        items: movedRow(tree.items, WikiPageKind.page, pageId, move),
+      }),
       mutationFn: (communityId, { pageId, ...move }) => moveWikiPage(communityId, pageId, move),
       invalidate: () => invalidate(q.wikiPages(wikiId)),
       errorKey: "wikis:error",
@@ -189,8 +218,12 @@ export type MoveWikiFileVars = WikiPageMove & { fileId: number };
 /** A borrowed file is a row of the same list, so it moves the same way —
  *  the wiki records where it put it, and the file is not touched. */
 export const useMoveWikiFile = (wikiId: number, options?: MutationOpts<void, MoveWikiFileVars>) =>
-  useCommunityMutation<void, MoveWikiFileVars>(
+  useOptimisticMutation<WikiPageTree, void, MoveWikiFileVars>(
     {
+      queryKey: (communityId) => getListWikiPagesQueryKey(communityId, wikiId),
+      apply: (tree, { fileId, ...move }) => ({
+        items: movedRow(tree.items, WikiPageKind.file, fileId, move),
+      }),
       mutationFn: (communityId, { fileId, ...move }) =>
         moveWikiFile(communityId, wikiId, fileId, move),
       invalidate: () => invalidate(q.wikiPages(wikiId)),

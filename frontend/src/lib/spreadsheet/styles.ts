@@ -220,21 +220,47 @@ export const sanitizeFormatting = (raw: unknown): SpreadsheetFormatting => {
   return { columns, rows, cellStyles, frozen };
 };
 
+/** Shallow-merge a style patch; ``undefined`` values remove their key. */
+export const mergeStyle = (
+  base: CellStyle | undefined,
+  patch: Partial<CellStyle> | undefined
+): Record<string, unknown> | undefined => {
+  if (patch === undefined) return base as Record<string, unknown> | undefined;
+  const merged: Record<string, unknown> = { ...(base ?? {}) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete merged[k];
+    else merged[k] = v;
+  }
+  return merged;
+};
+
+/** A style tried on the selected cells before it is applied: the patch, and
+ *  the layer it would go in, as the selection is cells, rows or columns. */
+export interface StylePreview {
+  mode: "range" | "rows" | "columns";
+  patch: Partial<CellStyle>;
+}
+
 /**
  * Resolve the effective style for a cell. Precedence (lowest → highest,
  * later wins per-property): row → column → cell. Spread-merge means a
  * cell-level ``bold:false`` overrides a column-level ``bold:true`` while
- * leaving an unrelated column ``fill`` intact.
+ * leaving an unrelated column ``fill`` intact. A ``preview`` is drawn in the
+ * layer applying it would change.
  */
 export const resolveCellStyle = (
   row: number,
   col: number,
-  fmt: SpreadsheetFormatting
+  fmt: SpreadsheetFormatting,
+  preview?: StylePreview
 ): CellStyle => {
-  const rowStyle = fmt.rows[String(row)]?.style ?? {};
-  const colStyle = fmt.columns[String(col)]?.style ?? {};
-  const cellStyle = fmt.cellStyles[`${row}:${col}`]?.style ?? {};
-  return { ...rowStyle, ...colStyle, ...cellStyle };
+  const layer = (style: CellStyle | undefined, mode: StylePreview["mode"]) =>
+    (preview?.mode === mode ? (mergeStyle(style, preview.patch) as CellStyle) : style) ?? {};
+  return {
+    ...layer(fmt.rows[String(row)]?.style, "rows"),
+    ...layer(fmt.columns[String(col)]?.style, "columns"),
+    ...layer(fmt.cellStyles[`${row}:${col}`]?.style, "range"),
+  };
 };
 
 /** Resolve the effective number format: per-cell override wins over the

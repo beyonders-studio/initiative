@@ -307,6 +307,7 @@ const KanbanTaskCardSortable = memo(
           task.archived_at !== null && "opacity-50"
         )}
         data-kanban-scroll-lock="true"
+        data-move-key={task.id}
       >
         <LayoutTree node={view.card ?? TASK_CARD} item={task} view={view} />
       </div>
@@ -333,6 +334,7 @@ const KanbanTaskCardPlain = memo(
           task.archived_at !== null && "opacity-50"
         )}
         data-kanban-scroll-lock="true"
+        data-move-key={task.id}
       >
         <LayoutTree node={view.card ?? TASK_CARD} item={task} view={view} />
       </div>
@@ -376,6 +378,7 @@ const KanbanTaskCard = ({ task, canWrite, view, group }: KanbanTaskCardProps) =>
         task.archived_at !== null && "opacity-50"
       )}
       data-kanban-scroll-lock="true"
+      data-move-key={task.id}
     >
       <LayoutTree node={view.card ?? TASK_CARD} item={task} view={view} />
     </div>

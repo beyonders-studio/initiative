@@ -1,10 +1,10 @@
 import {
   DndContext,
-  type DragEndEvent,
   type DragMoveEvent,
-  pointerWithin,
+  DragOverlay,
+  type DragStartEvent,
+  type KeyboardCoordinateGetter,
   useDraggable,
-  useDroppable,
 } from "@dnd-kit/core";
 import { Link } from "@tanstack/react-router";
 import { CircleChevronRight, Home } from "lucide-react";
@@ -16,6 +16,7 @@ import {
   Tool,
   type WikiPageHeading,
   WikiPageKind,
+  WikiPageOrder,
   type WikiPageSummary,
 } from "@/api/generated/initiativeAPI.schemas";
 import { UnreadDot } from "@/components/notifications/UnreadDot";
@@ -26,17 +27,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ui/collap
 import { colorCss } from "@/ui/lib/colors";
 import { fileIcon } from "@/ui/lib/fileIcon";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
-
-/** Which of a row's three bands a dragged page is over. */
-type DropIntent = "before" | "into" | "after";
-
-/** Where a drag would land, as the list is drawing it. */
-interface Landing {
-  /** The row it would land on, as {@link rowKey} names it. */
-  key: string;
-  intent: DropIntent;
-}
 
 /**
  * What names a row in a drag.
@@ -47,27 +39,129 @@ interface Landing {
  */
 const rowKey = (row: Pick<WikiPageSummary, "id" | "kind">) => `${row.kind}:${row.id}`;
 
+/** The rows filed in each place, in the order they arrived — which is the
+ *  order the server sent, and therefore reading order. */
+const fileRows = (pages: readonly WikiPageSummary[]) => {
+  const byParent = new Map<number | null, WikiPageSummary[]>();
+  for (const page of pages) {
+    const parent = page.parent_page_id ?? null;
+    const group = byParent.get(parent);
+    if (group) group.push(page);
+    else byParent.set(parent, [page]);
+  }
+  return byParent;
+};
+
+/** Where each row is: what it is filed under, and its place in reading order. */
+const rowPlaces = (pages: readonly WikiPageSummary[]) => {
+  const filed = fileRows(pages);
+  const places = new Map<string, string>();
+  const visit = (parent: number | null) => {
+    for (const row of filed.get(parent) ?? []) {
+      places.set(rowKey(row), `${parent}:${places.size}`);
+      if (row.kind === WikiPageKind.page) visit(row.id);
+    }
+  };
+  visit(null);
+  return places;
+};
+
+/** Where a dragged row would be filed: under `parent` (the top of the wiki
+ *  when null), at `index` among what else is filed there. */
+export interface Place {
+  parent: number | null;
+  index: number;
+}
+
+/** Where a row is drawn, from the tree's top left corner: its own line, and
+ *  `end`, the bottom of everything open under it. */
+export interface RowBox {
+  top: number;
+  bottom: number;
+  end: number;
+  left: number;
+}
+
+/** A place, and where the dragged row's top left corner would be drawn there. */
+export type Spot = Place & { x: number; y: number };
+
+/** How the server sorts a wiki's rows when nobody arranges them by hand. */
+const SORTED: Partial<Record<WikiPageOrder, (a: WikiPageSummary, b: WikiPageSummary) => number>> = {
+  [WikiPageOrder.title]: (a, b) => {
+    const [x, y] = [a.title.toLowerCase(), b.title.toLowerCase()];
+    return x < y ? -1 : x > y ? 1 : a.id - b.id;
+  },
+  [WikiPageOrder.recently_updated]: (a, b) =>
+    Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id,
+};
+
 /**
- * Which of the three bands of a row a dragged row may land in.
+ * Every place a dragged row may be filed, and where it would be drawn there,
+ * top to bottom.
  *
- * Two rules, and between them they are the whole of what the tree permits:
+ * At the top of the wiki or under any page in view, but not under the dragged
+ * row or anything filed under it: that would take the branch out of the wiki,
+ * and the server refuses it too. A borrowed file is filed like a page but
+ * holds nothing. An open page offers each gap between what is filed under it;
+ * a closed one, the end of it. A wiki sorted by title or by date offers one
+ * place under each page, where the sort puts it.
  *
- * A page cannot be filed inside itself or inside anything filed under it —
- * that would take the branch out of the wiki, and the server refuses it too.
- *
- * A borrowed file is filed like a page — at the top or under any page,
- * this wiki's record of where it put it — but it never holds anything itself,
- * so only its edges answer a drag.
+ * Where it would be drawn is worked out from the tree as it stood when the drag
+ * began, so the places hold still while the tree makes room for the drag.
  */
-export const dropIntents = (
-  dragged: Pick<WikiPageSummary, "id" | "kind">,
-  target: Pick<WikiPageSummary, "id" | "kind" | "parent_page_id">,
-  descendantsOfDragged: ReadonlySet<number>
-): DropIntent[] => {
-  if (rowKey(dragged) === rowKey(target)) return [];
-  // Only pages have anything under them, so only a page can be a descendant.
-  if (target.kind === WikiPageKind.page && descendantsOfDragged.has(target.id)) return [];
-  return target.kind === WikiPageKind.file ? ["before", "after"] : ["before", "into", "after"];
+export const placesFor = (
+  dragged: WikiPageSummary,
+  filed: ReadonlyMap<number | null, readonly WikiPageSummary[]>,
+  boxes: ReadonlyMap<string, RowBox>,
+  indent: number,
+  order?: WikiPageOrder
+): Spot[] => {
+  const compare = order && SORTED[order];
+  const own = boxes.get(rowKey(dragged));
+  if (!own) return [];
+  // Taken out of its place, the rows after it close up by its height.
+  const drawnAt = (y: number) => (y > own.top ? y - (own.end - own.top) : y);
+  const roots = filed.get(null) ?? [];
+  const left = boxes.get(rowKey(roots[0] ?? dragged))?.left ?? 0;
+  const spots: Spot[] = [];
+  const visit = (parent: WikiPageSummary | null, depth: number) => {
+    const rows = filed.get(parent?.id ?? null) ?? [];
+    const others = rows.filter((row) => rowKey(row) !== rowKey(dragged));
+    const box = parent ? boxes.get(rowKey(parent)) : undefined;
+    if (parent && !box) return;
+    const x = left + depth * indent;
+    const place = (index: number, y: number) =>
+      spots.push({ parent: parent?.id ?? null, index, x, y: drawnAt(y) });
+    const sortedAt = compare && others.filter((row) => compare(row, dragged) < 0).length;
+    if (box && box.end <= box.bottom) {
+      place(sortedAt ?? others.length, box.bottom);
+      return;
+    }
+    const topOf = (row?: WikiPageSummary) => row && boxes.get(rowKey(row))?.top;
+    const end = box?.end ?? Math.max(...rows.map((row) => boxes.get(rowKey(row))?.end ?? 0));
+    if (sortedAt !== undefined) place(sortedAt, topOf(others[sortedAt]) ?? end);
+    else {
+      others.forEach((row, index) => {
+        const top = topOf(row);
+        if (top !== undefined) place(index, top);
+      });
+      place(others.length, end);
+    }
+    for (const row of others) if (row.kind === WikiPageKind.page) visit(row, depth + 1);
+  };
+  visit(null, 0);
+  return spots.sort((a, b) => a.y - b.y || a.x - b.x);
+};
+
+/** The spot nearest a point, from the tree's top left corner. */
+const nearest = (spots: readonly Spot[], x: number, y: number) => {
+  let best: Spot | undefined;
+  for (const spot of spots) {
+    if (!best || Math.hypot(spot.x - x, spot.y - y) < Math.hypot(best.x - x, best.y - y)) {
+      best = spot;
+    }
+  }
+  return best;
 };
 
 /**
@@ -173,7 +267,7 @@ const WikiPageRow = ({
   isHome,
   href,
   draggable: draggableRows,
-  landing,
+  receiving,
   open,
   onToggle,
   accentColor,
@@ -185,7 +279,8 @@ const WikiPageRow = ({
   isHome: boolean;
   href: string;
   draggable: boolean;
-  landing: Landing | null;
+  /** A drag would file a row under this one, while it is closed. */
+  receiving: boolean;
   open: boolean;
   onToggle: () => void;
   accentColor?: string | null;
@@ -195,7 +290,6 @@ const WikiPageRow = ({
 }) => {
   const { t } = useTranslation(["wikis", "common"]);
   const unread = useUnreadTree();
-  const showing = landing?.key === rowKey(page) ? landing.intent : null;
   // Every page's headings come with the page, so a row is collapsible from the
   // moment it is drawn — nobody has to open a page to find out that it has
   // anything in it.
@@ -214,34 +308,26 @@ const WikiPageRow = ({
   });
 
   // Pages and borrowed files are one list, and one list is arranged as a
-  // whole — so a file is dragged, and dropped onto, like anything else.
+  // whole — so a file is dragged like anything else.
   const movable = draggableRows;
   const key = rowKey(page);
   const draggable = useDraggable({ id: key, disabled: !movable });
-  const droppable = useDroppable({ id: key, disabled: !movable });
-  // One element is both ends of the gesture — what you pick up and what you
-  // drop onto — and dnd-kit hands out a ref for each.
-  const setRowRef = (node: HTMLElement | null) => {
-    draggable.setNodeRef(node);
-    droppable.setNodeRef(node);
-  };
 
   return (
     <SidebarMenuItem>
       <Collapsible open={open} onOpenChange={onToggle}>
         <div
-          ref={setRowRef}
+          ref={draggable.setNodeRef}
+          data-move-key={key}
           {...draggable.listeners}
           {...draggable.attributes}
           className={cn(
             "group/page flex min-w-0 items-center gap-1 rounded-md",
             movable && "cursor-grab active:cursor-grabbing",
+            // Where a drag would put it: the tree has made room for it here.
             draggable.isDragging && "opacity-40",
-            showing === "before" && "border-primary border-t-2",
-            showing === "after" && "border-primary border-b-2",
-            // Filed INSIDE this one, which is a different promise from landing
-            // beside it, so it is drawn differently.
-            showing === "into" && "ring-1 ring-primary ring-inset"
+            // Filed inside a closed row, it is out of sight, so the row says so.
+            receiving && "ring-1 ring-primary ring-inset"
           )}
         >
           <div className="flex min-w-0 flex-1 items-center">
@@ -344,6 +430,8 @@ interface WikiPageTreeProps {
   homePageId?: number | null;
   /** The wiki's accent, so its branches read as its own the way an initiative's do. */
   accentColor?: string | null;
+  /** How the wiki sorts its rows, so a drop is shown where the sort will put it. */
+  pageOrder?: WikiPageOrder;
   /** Builds the link for a page. The list does not know the route shape. */
   hrefOf: (page: WikiPageSummary) => string;
   /**
@@ -353,10 +441,15 @@ interface WikiPageTreeProps {
   renderRowMenu?: (page: WikiPageSummary) => ReactNode;
   /**
    * Where a dragged page was dropped: what it is now filed under, and its
-   * index among what else is filed there. Omitted when the reader may not
-   * write, which is also what makes rows undraggable.
+   * index among what else is filed there. Settles once the move is answered;
+   * until then the row is drawn where it was dropped. Omitted when the reader
+   * may not write, which is also what makes rows undraggable.
    */
-  onMove?: (page: WikiPageSummary, parentPageId: number | null, position: number) => void;
+  onMove?: (
+    page: WikiPageSummary,
+    parentPageId: number | null,
+    position: number
+  ) => Promise<unknown>;
   /**
    * Which rows are open, where the caller is also drawing a control over them
    * — the open/close-all button. Omitted, the tree keeps its own.
@@ -373,9 +466,9 @@ interface WikiPageTreeProps {
  * written ON it, and live in its body. A row's disclosure opens both, pages
  * first — they are places, and a heading is only part of one.
  *
- * Dragging says both things at once: the middle of a row files the dragged
- * page under it, and the quarter at each edge places it before or after as a
- * sibling.
+ * A dragged row is filed at the nearest place it may go — between rows, at the
+ * end of an open page, or inside a closed one — and the tree makes room for it
+ * there while it is dragged. The arrow keys step through the same places.
  *
  * Rows are links rather than buttons — a page is an address, and opening one in
  * a new tab is something people do with a handbook. The row is also the surface
@@ -428,13 +521,14 @@ export const WikiPageTree = ({
   activePageId,
   homePageId,
   accentColor,
+  pageOrder,
   hrefOf,
   renderRowMenu,
   onMove,
   expansion,
   className,
 }: WikiPageTreeProps) => {
-  const { t } = useTranslation("wikis");
+  const { t } = useTranslation(["wikis", "common"]);
 
   // A tree nobody is driving from outside keeps its own set. The hook runs
   // either way — it has to, being a hook — and the caller's wins.
@@ -473,110 +567,113 @@ export const WikiPageTree = ({
     // caller's — so naming it here costs nothing and keeps the rule honest.
   }, [activePageId, pages, setExpanded]);
 
-  const sensors = useDragSensors({ keyboard: true });
+  // A drag: the row, and the place it would be filed if dropped now. Kept
+  // after the drop until the move is answered, so the row stays where it went.
+  const [drag, setDrag] = useState<{ page: WikiPageSummary; place: Place | null } | null>(null);
+  // A page somebody else moves, or a sorted wiki re-sorts, slides to its new place.
+  const shownPages = useMoveTransition(pages, rowPlaces, drag === null);
+  const filed = useMemo(() => fileRows(shownPages), [shownPages]);
+  const tree = useRef<HTMLElement>(null);
+  const spots = useRef<Spot[]>([]);
 
-  const [landing, setLanding] = useState<Landing | null>(null);
-
-  /** The rows filed in each place, in the order they arrived — which is the
-   *  order the server sent, and therefore reading order. */
-  const filed = useMemo(() => {
-    const byParent = new Map<number | null, WikiPageSummary[]>();
-    for (const page of pages) {
-      const parent = page.parent_page_id ?? null;
-      const group = byParent.get(parent) ?? [];
-      group.push(page);
-      byParent.set(parent, group);
-    }
-    return byParent;
-  }, [pages]);
-
-  /** Every page beneath a given one. */
-  const descendantsOf = (rootId: number): Set<number> => {
-    const found = new Set<number>();
-    const frontier = [rootId];
-    while (frontier.length > 0) {
-      const id = frontier.pop();
-      if (id === undefined) continue;
-      for (const child of filed.get(id) ?? []) {
-        // A file is filed under pages but holds nothing itself.
-        if (child.kind !== WikiPageKind.page || found.has(child.id)) continue;
-        found.add(child.id);
-        frontier.push(child.id);
-      }
-    }
-    return found;
-  };
+  // The arrow keys step from one place to the next, up or down the tree.
+  const stepPlaces = useMemo<KeyboardCoordinateGetter>(
+    () =>
+      (event, { currentCoordinates }) => {
+        const step = event.code === "ArrowDown" ? 1 : event.code === "ArrowUp" ? -1 : 0;
+        const origin = tree.current?.getBoundingClientRect();
+        if (!origin || step === 0) return undefined;
+        event.preventDefault();
+        const all = spots.current;
+        const here = nearest(
+          all,
+          currentCoordinates.x - origin.left,
+          currentCoordinates.y - origin.top
+        );
+        const next = all[here ? all.indexOf(here) + step : 0];
+        return next ? { x: origin.left + next.x, y: origin.top + next.y } : undefined;
+      },
+    []
+  );
+  const sensors = useDragSensors({ keyboard: stepPlaces });
 
   const rowFor = (key: string | number | null) =>
-    pages.find((candidate) => rowKey(candidate) === String(key)) ?? null;
+    shownPages.find((candidate) => rowKey(candidate) === String(key)) ?? null;
 
-  const intentsFor = (dragged: WikiPageSummary | null, target: WikiPageSummary | null) =>
-    dragged && target
-      ? dropIntents(dragged, target, descendantsOf(dragged.id))
-      : ([] as DropIntent[]);
-
-  const landingOf = (event: DragMoveEvent): Landing | null => {
-    const over = event.over;
-    const moving = event.active.rect.current.translated;
-    if (!over || !moving) return null;
-
-    const target = rowFor(over.id);
-    const allowed = intentsFor(rowFor(event.active.id), target);
-    if (!target || allowed.length === 0) return null;
-
-    const centre = moving.top + moving.height / 2;
-    const offset = (centre - over.rect.top) / over.rect.height;
-    const intent: DropIntent = !allowed.includes("into")
-      ? offset < 0.5
-        ? "before"
-        : "after"
-      : offset < 0.25
-        ? "before"
-        : offset > 0.75
-          ? "after"
-          : "into";
-    return { key: rowKey(target), intent };
-  };
-
-  const clearDrag = () => setLanding(null);
-
-  const onDragMove = (event: DragMoveEvent) => {
-    const next = landingOf(event);
-    if (next?.key !== landing?.key || next?.intent !== landing?.intent) {
-      setLanding(next);
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const page = rowFor(active.id);
+    const origin = tree.current?.getBoundingClientRect();
+    if (!page || !origin || !tree.current) return;
+    const boxes = new Map<string, RowBox>();
+    for (const row of tree.current.querySelectorAll<HTMLElement>("[data-move-key]")) {
+      const line = row.getBoundingClientRect();
+      // The row's item holds what is open under it.
+      const item = row.closest("li")?.getBoundingClientRect() ?? line;
+      boxes.set(row.dataset.moveKey ?? "", {
+        top: line.top - origin.top,
+        bottom: line.bottom - origin.top,
+        end: item.bottom - origin.top,
+        left: line.left - origin.left,
+      });
     }
+    // A row under a page sits in by BRANCH's `ml-3` and its line.
+    const indent =
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.75 + 1;
+    spots.current = placesFor(page, filed, boxes, indent, pageOrder);
+    setDrag({ page, place: null });
   };
 
-  const onDragEnd = (event: DragEndEvent) => {
-    const page = rowFor(event.active.id);
-    const dropped = landing;
-    clearDrag();
-    if (!onMove || !page || !dropped) return;
+  const onDragMove = ({ active }: DragMoveEvent) => {
+    const moving = active.rect.current.translated;
+    const origin = tree.current?.getBoundingClientRect();
+    if (!moving || !origin) return;
+    const spot = nearest(spots.current, moving.left - origin.left, moving.top - origin.top);
+    if (!spot) return;
+    setDrag((current) =>
+      current && (current.place?.parent !== spot.parent || current.place?.index !== spot.index)
+        ? { ...current, place: { parent: spot.parent, index: spot.index } }
+        : current
+    );
+  };
 
-    const target = rowFor(dropped.key);
-    if (!target || !intentsFor(page, target).includes(dropped.intent)) return;
-
-    if (dropped.intent === "into") {
-      // At the end of what is already filed there, which is where a thing put
-      // INTO something goes — nobody dropping onto a folder means "first".
-      onMove(page, target.id, (filed.get(target.id) ?? []).length);
+  const onDragEnd = () => {
+    const dropped = drag;
+    const to = dropped?.place;
+    const from = dropped?.page.parent_page_id ?? null;
+    if (
+      !onMove ||
+      !dropped ||
+      !to ||
+      (to.parent === from && filed.get(from)?.indexOf(dropped.page) === to.index)
+    ) {
+      setDrag(null);
       return;
     }
-    // A sibling drop: its index among the target's own neighbours, counted
-    // without the page being moved so the number means the same before and
-    // after it lands.
-    const parent = target.parent_page_id ?? null;
-    const neighbours = (filed.get(parent) ?? []).filter(
-      (candidate) => rowKey(candidate) !== rowKey(page)
-    );
-    const index = neighbours.findIndex((candidate) => rowKey(candidate) === rowKey(target));
-    if (index < 0) return;
-    onMove(page, parent, dropped.intent === "before" ? index : index + 1);
+    // Filed inside a closed page, it opens, so you see where it went.
+    const { parent } = to;
+    if (parent !== null) setExpanded((previous) => new Set([...previous, parent]));
+    // A failed move is reported where it is written, and the tree goes back.
+    onMove(dropped.page, parent, to.index)
+      .catch(() => undefined)
+      .finally(() => setDrag((current) => (current === dropped ? null : current)));
   };
+
+  /** What is filed where, with the dragged row in the place it would go. */
+  const shown = useMemo(() => {
+    if (!drag?.place) return filed;
+    const key = rowKey(drag.page);
+    const next = new Map(
+      [...filed].map(([parent, rows]) => [parent, rows.filter((row) => rowKey(row) !== key)])
+    );
+    const into = [...(next.get(drag.place.parent) ?? [])];
+    into.splice(drag.place.index, 0, drag.page);
+    next.set(drag.place.parent, into);
+    return next;
+  }, [filed, drag]);
 
   /** One row, and under it every row filed there. */
   const rowsUnder = (parent: number | null): ReactNode[] =>
-    (filed.get(parent) ?? []).map((page) => (
+    (shown.get(parent) ?? []).map((page) => (
       <WikiPageRow
         key={`${page.kind}:${page.id}`}
         page={page}
@@ -584,7 +681,11 @@ export const WikiPageTree = ({
         isHome={page.id === homePageId}
         href={hrefOf(page)}
         draggable={Boolean(onMove)}
-        landing={landing}
+        receiving={
+          page.kind === WikiPageKind.page &&
+          drag?.place?.parent === page.id &&
+          !expanded.has(page.id)
+        }
         open={expanded.has(page.id)}
         onToggle={() => toggle(page.id)}
         accentColor={accentColor}
@@ -605,15 +706,22 @@ export const WikiPageTree = ({
   }
 
   return (
-    <nav className={className} aria-label={t("pages.title")}>
+    <nav ref={tree} className={className} aria-label={t("pages.title")}>
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        onDragStart={onDragStart}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}
-        onDragCancel={clearDrag}
+        onDragCancel={() => setDrag(null)}
       >
         <SidebarMenu>{rowsUnder(null)}</SidebarMenu>
+        <DragOverlay>
+          {drag ? (
+            <div className="flex h-7 items-center rounded-md bg-sidebar-accent pr-2 pl-8 text-sm shadow-md">
+              <span className="truncate">{drag.page.title || t("common:untitled")}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
     </nav>
   );
