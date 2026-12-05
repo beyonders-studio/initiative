@@ -43,9 +43,11 @@ interface ItemExportProps {
   item: ExportableItem;
   /** A tool plug-in's row's formats, which come with its settings. */
   formats?: ExportFormatOption[];
-  variant?: "outline" | "default";
+  variant?: "outline" | "default" | "ghost";
   /** Its words, in place of "Export". */
   label?: string;
+  /** Picks the format from a menu before the wizard opens. */
+  menu?: boolean;
 }
 
 /** What one item exports as; nothing for one of a tool with no export. */
@@ -56,10 +58,10 @@ export const itemExportFormats = (
 ): ExportFormatOption[] =>
   formats ?? (isBuiltInTool(tool) ? selectionExportFormats(tool, [item]) : null) ?? [];
 
-export function ItemExportButton({ tool, item, formats, variant, label }: ItemExportProps) {
+export function ItemExportButton({ tool, item, formats, variant, label, menu }: ItemExportProps) {
   const offered = itemExportFormats(tool, item, formats);
   if (!item.can.export || offered.length === 0) return null;
-  const props = { tool, item, formats: offered, variant, label };
+  const props = { tool, item, formats: offered, variant, label, menu };
   if (tool === Tool.project) return <ProjectExport {...props} />;
   if (tool === Tool.file && item.file_type === FileType.excalidraw) {
     return <WhiteboardExport {...props} />;
@@ -99,6 +101,7 @@ function Export({
   formats,
   variant,
   label,
+  menu,
   extraActions,
   content,
   pictures,
@@ -129,6 +132,7 @@ function Export({
       pictures={pictures}
       variant={variant}
       label={label}
+      menu={menu}
     />
   );
 }

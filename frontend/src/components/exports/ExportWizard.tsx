@@ -933,9 +933,10 @@ function EntitiesExportWizard({
   const contentFilter = CONTENT_FILTERS[tool];
 
   // A tool with one format and nothing client-side has no choice to offer,
-  // so the wizard starts past it.
+  // so the wizard starts past it, with that one chosen.
   const only = formats.length === 1 && extraActions.length === 0 ? formats[0] : null;
-  const [option, setOption] = useState<ExportFormatOption | null>(only);
+  const [picked, setPicked] = useState<ExportFormatOption | null>(null);
+  const option = only ?? picked;
   const backup = option?.format === "json";
   // The exporting person's own view, where there is one, exactly as it
   // shows: it is what they asked to export, whichever format carries it.
@@ -946,7 +947,7 @@ function EntitiesExportWizard({
   const { step, go, commit, back, canGoBack, exportJob } = useExportWizardFlow<
     "format" | "content" | "confirm"
   >(open, only ? (contentFilter ? "content" : "confirm") : "format", () => {
-    setOption(only);
+    setPicked(null);
   });
   // The view loads after the wizard mounts, and can change while it is
   // closed, so each opening starts from it as it is then.
@@ -993,7 +994,7 @@ function EntitiesExportWizard({
         if (!seed && (format.format === "json") !== backup) {
           setContent((prev) => forOutput(prev, format.format === "json"));
         }
-        setOption(format);
+        setPicked(format);
         go(contentFilter ? "content" : "confirm");
       }}
     >

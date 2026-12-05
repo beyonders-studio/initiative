@@ -95,43 +95,64 @@ export function ExportButton({
   if (!menuMode) {
     return trigger(false);
   }
-  // The menu is organized by intent: the JSON envelope is the importable
-  // backup; every other format (and the client-side extras) is a report
-  // rendering of the content.
-  const backupFormats = formats.filter((option) => option.format === "json");
-  const reportFormats = formats.filter((option) => option.format !== "json");
-  const hasReports = reportFormats.length > 0 || extraActions.length > 0;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger(true)}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {backupFormats.length > 0 && (
-          <>
-            <DropdownMenuLabel>{t("export.headingBackup")}</DropdownMenuLabel>
-            {backupFormats.map((option) => (
-              <DropdownMenuItem key={option.labelKey} onSelect={() => void handleExport(option)}>
-                {t(option.labelKey as never)}
-              </DropdownMenuItem>
-            ))}
-          </>
-        )}
-        {backupFormats.length > 0 && hasReports && <DropdownMenuSeparator />}
-        {hasReports && (
-          <>
-            <DropdownMenuLabel>{t("export.headingReport")}</DropdownMenuLabel>
-            {reportFormats.map((option) => (
-              <DropdownMenuItem key={option.labelKey} onSelect={() => void handleExport(option)}>
-                {t(option.labelKey as never)}
-              </DropdownMenuItem>
-            ))}
-            {extraActions.map((action) => (
-              <DropdownMenuItem key={action.labelKey} onSelect={action.onSelect}>
-                {t(action.labelKey as never)}
-              </DropdownMenuItem>
-            ))}
-          </>
-        )}
+        <ExportFormatMenuItems
+          formats={formats}
+          extraActions={extraActions}
+          onSelect={(option) => void handleExport(option)}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** A menu's export formats, organized by intent: the JSON envelope is the
+ *  importable backup; every other format, and the client-side extras, is a
+ *  report rendering of the content. */
+export function ExportFormatMenuItems({
+  formats,
+  extraActions = [],
+  onSelect,
+}: {
+  formats: ExportFormatOption[];
+  extraActions?: ExportExtraAction[];
+  onSelect: (option: ExportFormatOption) => void;
+}) {
+  const { t } = useTranslation("exports");
+  const backupFormats = formats.filter((option) => option.format === "json");
+  const reportFormats = formats.filter((option) => option.format !== "json");
+  const hasReports = reportFormats.length > 0 || extraActions.length > 0;
+  return (
+    <>
+      {backupFormats.length > 0 && (
+        <>
+          <DropdownMenuLabel>{t("export.headingBackup")}</DropdownMenuLabel>
+          {backupFormats.map((option) => (
+            <DropdownMenuItem key={option.labelKey} onSelect={() => onSelect(option)}>
+              {t(option.labelKey as never)}
+            </DropdownMenuItem>
+          ))}
+        </>
+      )}
+      {backupFormats.length > 0 && hasReports && <DropdownMenuSeparator />}
+      {hasReports && (
+        <>
+          <DropdownMenuLabel>{t("export.headingReport")}</DropdownMenuLabel>
+          {reportFormats.map((option) => (
+            <DropdownMenuItem key={option.labelKey} onSelect={() => onSelect(option)}>
+              {t(option.labelKey as never)}
+            </DropdownMenuItem>
+          ))}
+          {extraActions.map((action) => (
+            <DropdownMenuItem key={action.labelKey} onSelect={action.onSelect}>
+              {t(action.labelKey as never)}
+            </DropdownMenuItem>
+          ))}
+        </>
+      )}
+    </>
   );
 }
