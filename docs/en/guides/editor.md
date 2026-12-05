@@ -185,7 +185,11 @@ You need to be able to edit the page.
 2. Pick a widget and select **Add Chart** (or whichever widget you picked).
 3. [Point it at your data](dashboards.md#point-a-widget-at-your-data) and select **Save**.
 
-It reads the page's own initiative, and each reader sees only the numbers they could already open, so somebody who can't open the project counts none of its tasks. While you're editing you see your changes straight away; everyone else gets them when the page next saves, within about half a minute. The widget's menu has **Configure** and **Remove**, and an exported copy of the page shows the widget's title.
+It reads the page's own initiative, and each reader sees only the numbers they could already open, so somebody who can't open the project counts none of its tasks. While you're editing you see your changes straight away; everyone else gets them when the page next saves, within about half a minute. The widget's menu has **Configure** and **Remove**.
+
+To make a widget taller or shorter, drag the bar along its bottom edge, or select the bar and press the up and down arrow keys. Double-click the bar to fit it to what it holds again.
+
+A text document exported from **Send to…** › **Export as…** on its own page shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
 
 ## Suggest changes instead of making them
 

@@ -221,7 +221,7 @@ The canvas saves as you go. On a phone the widgets stack into one column and sta
 
 ## Look under a widget
 
-- **Show as a table** (the icon that appears when you point at a widget) swaps a chart for the rows behind it, and **Show as a chart** swaps it back. Anyone who can see the dashboard can do this.
+- **Show as a table** (the icon that appears when you point at a widget) swaps a chart for the rows behind it, and **Show as a chart** swaps it back. Anyone who can see the dashboard can do this. A widget with no chart or board in it, such as a Summary of a document, reads the same either way and doesn't offer it.
 - The small line under a widget's title ("SQL query · 42 rows") opens **Where this comes from**: what it reads, what it's showing and how. **Refresh** fetches it again.
 - A widget reads up to 5,000 rows. When more match, it shows the first 5,000 and a warning says so.
 

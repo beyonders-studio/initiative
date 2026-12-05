@@ -335,6 +335,10 @@ export interface TableColumn {
   label?: string;
   align?: "start" | "end";
   format?: NumberFormat;
+  /** Its cells name their row, as a field's name does beside its value. A
+   *  table with one is a record, read whole, so its cells wrap rather than
+   *  clip. */
+  header?: boolean;
 }
 
 /** A cell that carries a state as well as a value — an overdue date in the

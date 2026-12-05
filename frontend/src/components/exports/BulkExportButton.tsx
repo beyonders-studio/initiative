@@ -15,6 +15,9 @@ import { Button } from "@/ui/button";
 
 type EntitiesExportButtonProps = Omit<Extract<ExportWizardScope, { kind: "entities" }>, "kind"> & {
   variant?: "outline" | "default";
+  /** Its words, shown at every width; otherwise "Export", beside its icon
+   *  from a tablet up. */
+  label?: string;
 };
 
 /** Opens the export wizard for named entities of one tool. The wizard stays
@@ -22,11 +25,12 @@ type EntitiesExportButtonProps = Omit<Extract<ExportWizardScope, { kind: "entiti
  *  its download) after the dialog closes. */
 export function EntitiesExportButton({
   variant = "outline",
+  label: shown,
   ...entities
 }: EntitiesExportButtonProps) {
   const { t } = useTranslation("exports");
   const [open, setOpen] = useState(false);
-  const label = t("export.button");
+  const label = shown ?? t("export.button");
   return (
     <>
       <Button
@@ -37,7 +41,7 @@ export function EntitiesExportButton({
         onClick={() => setOpen(true)}
       >
         <FileDown className="h-4 w-4" />
-        <span className="hidden sm:inline">{label}</span>
+        <span className={shown ? undefined : "hidden sm:inline"}>{label}</span>
       </Button>
       <ExportWizard scope={{ kind: "entities", ...entities }} open={open} onOpenChange={setOpen} />
     </>

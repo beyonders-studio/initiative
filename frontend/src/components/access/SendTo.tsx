@@ -2,34 +2,41 @@
  * Sending somebody something: a line in their bell that opens it, on whichever
  * device they tap it, with a note if there is one.
  *
- * The people of the thing's initiative are offered. Whoever can't open it yet
- * is let in by a sender who may share it, at the rung chosen here; otherwise
- * the line tells them it is there, and opening it offers to ask for access.
- * The server decides who is which and refuses anybody it may not tell.
+ * Above it are the other ways of handing it over: its link to copy, and an
+ * export for whoever may. Below are the people of the thing's initiative, the
+ * ones who changed the most there lately first, where the community ranks
+ * engagement. Whoever can't open it yet is let in by a sender who may share
+ * it, at the rung chosen here; otherwise the line tells them it is there, and
+ * opening it offers to ask for access. The server decides who is which and
+ * refuses anybody it may not tell.
  */
 
 import { useLocation } from "@tanstack/react-router";
-import { Eye, Link2, MessageCircleQuestion, Pencil, Send, X } from "lucide-react";
+import { Check, Eye, MessageCircleQuestion, Pencil, Send, X } from "lucide-react";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ContentKind, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
+import type { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ItemExportButton } from "@/components/exports/ItemExportButton";
 import { MemberAvatar, type MemberLike } from "@/components/members/MemberSearchSelect";
+import { useToolDetail } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
-import { useCopyLink } from "@/hooks/useCopyLink";
+import { useServerUrl } from "@/hooks/useCopyLink";
 import { useSendTo, useShareStanding } from "@/hooks/useShareRequests";
 import { type MemberSearchScope, useMemberSearch } from "@/hooks/useUsers";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
 import { toast } from "@/lib/mascotToast";
-import { entityRefRoute } from "@/lib/tools";
+import { entityRefRoute, isBuiltInTool } from "@/lib/tools";
 import { getUserDisplayName, getUserHandle } from "@/lib/userDisplay";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
-import { Combobox } from "@/ui/combobox";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/ui/command";
+import { CopyButton } from "@/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { Field } from "@/ui/field";
+import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
 import { Textarea } from "@/ui/textarea";
@@ -90,7 +97,7 @@ const useSentLink = ({ kind, entityId }: SendTarget): string => {
 const COMMUNITY_SCOPE: MemberSearchScope = { type: "community" };
 
 export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps & SendTarget) => {
-  const { t } = useTranslation("access");
+  const { t } = useTranslation(["access", "common"]);
   const id = useId();
   const { user } = useAuth();
   // The tool that decides it, where the sender stands on it, and its
@@ -98,12 +105,10 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
   const standing = useShareStanding(kind as SearchEntityType, entityId);
   const initiativeId = standing.data?.initiative_id;
   const mayLetIn = standing.data?.level === "owner";
-  const link = useSentLink({ kind, entityId });
-  const copyLink = useCopyLink();
+  const url = useServerUrl()(useSentLink({ kind, entityId }));
 
   const [chosen, setChosen] = useState<MemberLike[]>([]);
   const [query, setQuery] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [note, setNote] = useState("");
   const [letIn, setLetIn] = useState<LetIn>("read");
 
@@ -111,14 +116,13 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
     () => (initiativeId != null ? { type: "initiative", initiativeId } : COMMUNITY_SCOPE),
     [initiativeId]
   );
-  const search = useMemberSearch(scope, { search: query, enabled: pickerOpen });
-  const offered = useMemo(
-    () =>
-      (search.data?.items ?? []).filter(
-        (member) => member.id !== user?.id && !chosen.some((c) => c.id === member.id)
-      ),
-    [search.data, user?.id, chosen]
-  );
+  const search = useMemberSearch(scope, { search: query, activeFirst: true });
+  const offered = (search.data?.items ?? []).filter((member) => member.id !== user?.id);
+  const isChosen = (member: MemberLike) => chosen.some((c) => c.id === member.id);
+  const toggle = (member: MemberLike) =>
+    setChosen((all) =>
+      isChosen(member) ? all.filter((c) => c.id !== member.id) : [...all, member]
+    );
 
   const sendTo = useSendTo({
     onSuccess: (result) => {
@@ -149,7 +153,26 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
           <DialogTitle>{t("send.title")}</DialogTitle>
           <DialogDescription>{t("send.description")}</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={submit}>
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-link`}>{t("send.link")}</Label>
+          <div className="flex gap-2">
+            <Input
+              id={`${id}-link`}
+              value={url}
+              readOnly
+              className="min-w-0"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <CopyButton
+              value={url}
+              label={t("send.copyLink")}
+              copiedMessage={t("common:pageLinkCopied")}
+              size="default"
+            />
+          </div>
+          {isBuiltInTool(kind) ? <ExportItem tool={kind} entityId={entityId} /> : null}
+        </div>
+        <form className="space-y-4 border-t pt-4" onSubmit={submit}>
           <div className="space-y-2">
             <Label htmlFor={`${id}-people`}>{t("send.people")}</Label>
             {chosen.length > 0 ? (
@@ -165,7 +188,7 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
                       type="button"
                       className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                       aria-label={t("send.remove", { name: getUserDisplayName(member) })}
-                      onClick={() => setChosen((all) => all.filter((c) => c.id !== member.id))}
+                      onClick={() => toggle(member)}
                     >
                       <X className="size-3.5" aria-hidden />
                     </button>
@@ -173,25 +196,41 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
                 ))}
               </ul>
             ) : null}
-            <Combobox
-              id={`${id}-people`}
-              items={offered.map((member) => ({
-                value: String(member.id),
-                label: getUserDisplayName(member),
-                sublabel: member.display_name?.trim() ? getUserHandle(member) : undefined,
-              }))}
-              onValueChange={(value) => {
-                const member = offered.find((m) => m.id === Number(value));
-                if (member) setChosen((all) => [...all, member]);
-              }}
-              onSearchChange={setQuery}
-              onOpenChange={setPickerOpen}
-              loading={search.isFetching && offered.length === 0}
-              placeholder={t("send.addPeople")}
-              searchPlaceholder={t("share.searchPeople")}
-              emptyMessage={t("share.noPeople")}
-              disabled={sendTo.isPending}
-            />
+            {/* Searched on the server, so the list shows what it answers. */}
+            <Command shouldFilter={false} className="rounded-md border bg-transparent">
+              <CommandInput
+                id={`${id}-people`}
+                value={query}
+                onValueChange={setQuery}
+                placeholder={t("share.searchPeople")}
+                disabled={sendTo.isPending}
+              />
+              <CommandList className="max-h-52 p-1">
+                {search.isFetching && offered.length === 0 ? (
+                  <p className="py-6 text-center text-muted-foreground text-sm">
+                    {t("common:loading")}
+                  </p>
+                ) : (
+                  <CommandEmpty>{t("share.noPeople")}</CommandEmpty>
+                )}
+                {offered.map((member) => (
+                  <CommandItem
+                    key={member.id}
+                    value={String(member.id)}
+                    onSelect={() => toggle(member)}
+                    aria-checked={isChosen(member)}
+                    disabled={sendTo.isPending}
+                  >
+                    <MemberAvatar user={member} />
+                    <span className="min-w-0 flex-1 truncate">{getUserDisplayName(member)}</span>
+                    {member.display_name?.trim() ? (
+                      <span className="text-muted-foreground text-xs">{getUserHandle(member)}</span>
+                    ) : null}
+                    <Check className={cn(!isChosen(member) && "invisible")} aria-hidden />
+                  </CommandItem>
+                ))}
+              </CommandList>
+            </Command>
           </div>
           {mayLetIn ? (
             <div className="space-y-2">
@@ -232,11 +271,7 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
               disabled={sendTo.isPending}
             />
           </Field>
-          <div className="flex flex-wrap justify-between gap-2">
-            <Button type="button" variant="outline" onClick={() => void copyLink(link)}>
-              <Link2 />
-              {t("send.copyLink")}
-            </Button>
+          <div className="flex justify-end">
             <Button type="submit" pending={sendTo.isPending} disabled={chosen.length === 0}>
               <Send />
               {t("send.submit")}
@@ -246,4 +281,12 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
       </DialogContent>
     </Dialog>
   );
+};
+
+/** Exporting it, for whoever may, from the read its page has already made. A
+ *  file's read carries the type and content its formats follow. */
+const ExportItem = ({ tool, entityId }: { tool: Tool; entityId: number }) => {
+  const { t } = useTranslation("access");
+  const item = useToolDetail(tool, entityId).data;
+  return item ? <ItemExportButton tool={tool} item={item} label={t("send.exportAs")} /> : null;
 };

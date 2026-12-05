@@ -2135,7 +2135,7 @@
     "engagementRanking": {
       "title": "Search ranking",
       "label": "Count my activity toward search ranking",
-      "help": "When on, the items you open and change help decide what your communities' search lists first. Nobody can see what you opened. Turn it off and your activity stops counting from the next hourly update.",
+      "help": "When on, the items you open and change help decide what your communities' search lists first, and the changes you make help decide who Send lists first. Nobody can see what you opened. Turn it off and Send stops counting you at once, and search from the next hourly update.",
       "saved": "Search ranking saved.",
       "error": "Couldn't save your search ranking choice. Try again."
     }
@@ -2295,7 +2295,7 @@
     },
     "ranking": {
       "label": "Rank search by engagement",
-      "help": "Search lists what more members have recently opened or worked on higher. Only a rough level is kept for each item, never who opened it or how many times, and it's never shared outside this community.",
+      "help": "Search lists what more members have recently opened or worked on higher, and Send lists the people who changed the most in an initiative this week first. Only a rough level is kept for each item, never who opened it or how many times, and it's never shared outside this community.",
       "platformHelp": "your server has turned engagement ranking off for every community"
     }
   },

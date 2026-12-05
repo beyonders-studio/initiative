@@ -2133,7 +2133,7 @@
     "engagementRanking": {
       "title": "Classement de la recherche",
       "label": "Compter mon activité dans le classement de la recherche",
-      "help": "Activé, les éléments que vous ouvrez et modifiez aident à décider ce que la recherche de vos communautés affiche en premier. Personne ne peut voir ce que vous avez ouvert. Désactivez-le et votre activité cesse de compter dès la prochaine mise à jour horaire.",
+      "help": "Activé, les éléments que vous ouvrez et modifiez aident à décider ce que la recherche de vos communautés affiche en premier, et vos modifications, qui Envoyer affiche en premier. Personne ne peut voir ce que vous avez ouvert. Désactivez-le et Envoyer cesse de vous compter aussitôt, la recherche dès la prochaine mise à jour horaire.",
       "saved": "Classement de la recherche enregistré.",
       "error": "Impossible d'enregistrer votre choix pour le classement de la recherche. Réessayez."
     }
@@ -2293,7 +2293,7 @@
     },
     "ranking": {
       "label": "Classer la recherche par engagement",
-      "help": "La recherche place plus haut ce que davantage de membres ont récemment ouvert ou modifié. Seul un niveau approximatif est conservé pour chaque élément, jamais qui l'a ouvert ni combien de fois, et il n'est jamais partagé en dehors de cette communauté.",
+      "help": "La recherche place plus haut ce que davantage de membres ont récemment ouvert ou modifié, et Envoyer affiche d'abord les personnes qui ont le plus modifié dans une initiative cette semaine. Seul un niveau approximatif est conservé pour chaque élément, jamais qui l'a ouvert ni combien de fois, et il n'est jamais partagé en dehors de cette communauté.",
       "platformHelp": "votre serveur a désactivé le classement par engagement pour toutes les communautés"
     }
   },

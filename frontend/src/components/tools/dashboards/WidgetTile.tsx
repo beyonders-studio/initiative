@@ -18,6 +18,7 @@ import { renderWidget, type WidgetRenderOutcome } from "@/lib/widgets/runtime/ho
 import { cn } from "@/ui/lib/utils";
 import { SceneRenderer } from "@/ui/scene/SceneRenderer";
 import { SceneTableView } from "@/ui/scene/SceneTableView";
+import { sceneIsTabular } from "@/ui/scene/sceneTable";
 import { Skeleton } from "@/ui/skeleton";
 
 export interface WidgetTileProps {
@@ -136,6 +137,13 @@ export function WidgetTile({
     );
 
   if (chromeless) {
+    // A long read (a stack that scrolls, like a summary) says so, for a holder
+    // that lets it be as tall as what it holds: a document's flow of words.
+    const scene = state.status === "done" && state.outcome.ok ? state.outcome.spec.scene : null;
+    const longRead = !isLoading && scene?.kind === "stack" && Boolean(scene.scroll);
+    // And one that is only words and tables says that, for a holder that
+    // offers its table view only where it would show something else.
+    const tabular = !isLoading && scene !== null && sceneIsTabular(scene);
     // No label here: the canvas's own <section> already names this region, and
     // a second label on a plain div would only add noise for a screen reader.
     //
@@ -145,7 +153,11 @@ export function WidgetTile({
     // renderer still fits itself first; this is what makes "it did not" a
     // clipped edge rather than a chart lying across the tile beside it.
     return (
-      <div className={cn("h-full w-full overflow-hidden text-card-foreground", className)}>
+      <div
+        className={cn("h-full w-full overflow-hidden text-card-foreground", className)}
+        {...(longRead ? { "data-long-read": "" } : {})}
+        {...(tabular ? { "data-tabular": "" } : {})}
+      >
         {body}
       </div>
     );

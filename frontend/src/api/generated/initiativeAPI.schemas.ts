@@ -15417,6 +15417,8 @@ export type SearchInitiativeMembersParams = {
   /** Case-insensitive substring match on the member's name. */
   search?: string | null;
   user_id?: number[] | null;
+  /** Unsearched, ``active`` lists first the people who changed the most in the initiative lately, where the community ranks engagement. */
+  sort_by?: SearchInitiativeMembersSortBy;
   /** @minimum 1 */
   page?: number;
   /**
@@ -15425,6 +15427,14 @@ export type SearchInitiativeMembersParams = {
    */
   page_size?: number;
 };
+
+export type SearchInitiativeMembersSortBy =
+  (typeof SearchInitiativeMembersSortBy)[keyof typeof SearchInitiativeMembersSortBy];
+
+export const SearchInitiativeMembersSortBy = {
+  name: "name",
+  active: "active",
+} as const;
 
 export type ReadFileParams = {
   /** Include the file body. Pass false for the metadata alone — a file's body is the largest thing this API returns, and a caller reacting to a change (a name, a tag, a property) does not need it. Everything else is unchanged. */

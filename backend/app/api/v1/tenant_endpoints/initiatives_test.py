@@ -24,6 +24,7 @@ from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import Presence, UserStatus
+from app.models.tenant.event_outbox import EventOutbox
 from app.models.tenant.initiative import (
     Initiative,
     InitiativeJoinRequest,
@@ -32,6 +33,7 @@ from app.models.tenant.initiative import (
 from app.models.tenant.resource_grant import ResourceGrant
 from app.services import email as email_service
 from app.services.content_sockets import sockets as content_sockets
+from app.services.platform import rules
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant.guild_plugins import set_placed_initiatives
 from app.services.tenant.initiative_tools import tool_on_sql
@@ -495,6 +497,69 @@ async def test_search_initiative_members_slim_and_filtered(
         params={"search": "Alice"},
     )
     assert response.json()["total_count"] == 1
+
+
+async def test_the_members_search_lists_the_most_active_first_where_ranking_is_on(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """``sort_by=active`` lists first who changed the most in the initiative,
+    counting people's own changes only, and then everybody else as the name
+    order does. Somebody who asked not to be counted is not ranked; a search is
+    nearest first; and a deployment that turned ranking off ranks nobody."""
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    alice, bob, carol = [
+        await acting_user(
+            guild_role=CommunityRole.member,
+            guild=admin.guild,
+            initiative=admin.initiative,
+            initiative_role="member",
+        )
+        for _ in range(3)
+    ]
+    await route_session_to_guild(session, admin.guild.id)
+    for who, install, times in (
+        (bob, None, 3),
+        (alice, None, 1),
+        (carol, None, 2),
+        (alice, 7, 5),
+    ):
+        for _ in range(times):
+            session.add(
+                EventOutbox(
+                    txn_id=1,
+                    actor_user_id=who.user.id,
+                    actor_install_id=install,
+                    initiative_id=admin.initiative.id,
+                    resource_type="initiatives",
+                    resource_id=admin.initiative.id,
+                    action="updated",
+                )
+            )
+    await session.commit()
+    response = await client.patch(
+        "/api/v1/me",
+        json={"count_toward_engagement_ranking": False},
+        headers=carol.headers,
+    )
+    assert response.status_code == 200, response.text
+
+    async def listed(**params) -> list[int]:
+        response = await client.get(
+            admin.g(f"/initiatives/{admin.initiative.id}/members/search"),
+            headers=admin.headers,
+            params=params,
+        )
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()["items"]]
+
+    by_name = await listed()
+    rest = [i for i in by_name if i not in (bob.user.id, alice.user.id)]
+    assert await listed(sort_by="active") == [bob.user.id, alice.user.id, *rest]
+    assert await listed(sort_by="active", search="a") == await listed(search="a")
+
+    await rules.put(session, "engagement_ranking_enabled", False)
+    await session.commit()
+    assert await listed(sort_by="active") == by_name
 
 
 async def test_the_roster_answers_its_members_and_a_guild_admin_a_page_at_a_time(

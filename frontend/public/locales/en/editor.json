@@ -338,7 +338,9 @@
     "margin": "Suggestions"
   },
   "widgets": {
-    "insert": "Widget"
+    "insert": "Widget",
+    "height": "Widget height",
+    "heightHint": "Drag to change its height. Double-click to fit it to what it holds."
   },
   "editPicture": "Edit picture"
 }
