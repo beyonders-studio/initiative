@@ -2,10 +2,10 @@ import {
   AlignLeft,
   BarChart3,
   Bold,
+  ChevronDown,
   Eraser,
   Hash,
   Italic,
-  Palette,
   Redo2,
   Sigma,
   Snowflake,
@@ -16,6 +16,7 @@ import {
   Type,
   Underline,
   Undo2,
+  Upload,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,15 +41,23 @@ import {
 } from "@/ui/cell-format-controls";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { FontSizePicker } from "@/ui/font-size-picker";
 import { DEFAULT_FONT_NAME, FONTS, fontOf } from "@/ui/fonts";
 import { BRAND_FONT_ROLES, type BrandFontRole, brandFamily } from "@/ui/host";
+import { MenuBar, type PageMenus } from "@/ui/menu-bar";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { themeVariables, useFileTheme } from "@/ui/theme";
@@ -95,6 +104,12 @@ interface SpreadsheetToolbarProps {
   /** Place a dashboard widget beside the selection; absent where none can be
    *  placed. */
   onInsertWidget?: () => void;
+  /** Read a file into new sheets; absent where none can be. */
+  onImport?: () => void;
+  /** What the page adds to the menus. */
+  menus?: PageMenus;
+  /** Puts focus back on the grid as a menu closes. */
+  returnFocus?: () => void;
 }
 
 const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
@@ -105,7 +120,8 @@ const NUMBER_PRESETS: { key: string; value: NumberFormat }[] = [
   { key: "date", value: { type: "date", pattern: "iso" } },
 ];
 
-/** Formatting controls for the spreadsheet. Acts on the current
+/** The spreadsheet's menus, as Excel and Sheets keep them, and under them a
+ *  row of what is reached for every few cells. Acts on the current
  *  selection: a cell range applies per-cell overrides, a column
  *  selection applies column-level formatting, a row selection
  *  row-level — so one toolbar covers every granularity with no scope
@@ -121,6 +137,9 @@ export const SpreadsheetToolbar = ({
   canRedo,
   onMerge,
   onInsertWidget,
+  onImport,
+  menus,
+  returnFocus,
 }: SpreadsheetToolbarProps) => {
   const { t } = useTranslation(["files", "common", "ui"]);
   const fileTheme = useFileTheme();
@@ -289,7 +308,7 @@ export const SpreadsheetToolbar = ({
       : t(`ui:brandRole.${role}`);
 
   const fontControls = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <>
       <Select
         value={cellFont ?? "default"}
         onValueChange={(v) => applyStyle({ fontFamily: v === "default" ? undefined : v })}
@@ -328,52 +347,19 @@ export const SpreadsheetToolbar = ({
         disabled={readOnly}
         onChange={(fontSize) => applyStyle({ fontSize })}
       />
-      <Button
-        type="button"
-        size="icon-sm"
-        variant={scopeStyle.bold ? "secondary" : "ghost"}
-        disabled={readOnly}
-        onClick={() => applyStyle({ bold: !scopeStyle.bold })}
-        aria-label={t("files:spreadsheet.format.bold")}
-        aria-pressed={Boolean(scopeStyle.bold)}
-      >
-        <Bold className="h-4 w-4" />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant={scopeStyle.italic ? "secondary" : "ghost"}
-        disabled={readOnly}
-        onClick={() => applyStyle({ italic: !scopeStyle.italic })}
-        aria-label={t("files:spreadsheet.format.italic")}
-        aria-pressed={Boolean(scopeStyle.italic)}
-      >
-        <Italic className="h-4 w-4" />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant={scopeStyle.underline ? "secondary" : "ghost"}
-        disabled={readOnly}
-        onClick={() => applyStyle({ underline: !scopeStyle.underline })}
-        aria-label={t("files:spreadsheet.format.underline")}
-        aria-pressed={Boolean(scopeStyle.underline)}
-      >
-        <Underline className="h-4 w-4" />
-      </Button>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant={scopeStyle.strike ? "secondary" : "ghost"}
-        disabled={readOnly}
-        onClick={() => applyStyle({ strike: !scopeStyle.strike })}
-        aria-label={t("files:spreadsheet.format.strike")}
-        aria-pressed={Boolean(scopeStyle.strike)}
-      >
-        <Strikethrough className="h-4 w-4" />
-      </Button>
-    </div>
+    </>
   );
+
+  // Bold, italic, underline and strikethrough: buttons in the row, and
+  // entries of Format › Text.
+  const textStyles = [
+    { key: "bold", Icon: Bold, label: t("files:spreadsheet.format.bold") },
+    { key: "italic", Icon: Italic, label: t("files:spreadsheet.format.italic") },
+    { key: "underline", Icon: Underline, label: t("files:spreadsheet.format.underline") },
+    { key: "strike", Icon: Strikethrough, label: t("files:spreadsheet.format.strike") },
+  ] as const;
+  const toggleStyle = (key: (typeof textStyles)[number]["key"]) =>
+    applyStyle({ [key]: !scopeStyle[key] });
 
   const numberControls = (
     <div className="flex flex-col gap-2">
@@ -455,39 +441,22 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
-  const freezeControls = (
-    <div className="flex flex-col gap-1">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="h-8 justify-start"
-        disabled={readOnly}
-        onClick={() => formatting.setFrozen({ rows: focusRow + 1, cols: formatting.frozen.cols })}
+  const freezeItems = (
+    <>
+      <DropdownMenuItem
+        onSelect={() => formatting.setFrozen({ rows: focusRow + 1, cols: formatting.frozen.cols })}
       >
         {t("files:spreadsheet.format.freezeRowsHere", { count: focusRow + 1 })}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="h-8 justify-start"
-        disabled={readOnly}
-        onClick={() => formatting.setFrozen({ rows: formatting.frozen.rows, cols: focusCol + 1 })}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => formatting.setFrozen({ rows: formatting.frozen.rows, cols: focusCol + 1 })}
       >
         {t("files:spreadsheet.format.freezeColsHere", { count: focusCol + 1 })}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="h-8 justify-start"
-        disabled={readOnly}
-        onClick={() => formatting.setFrozen({ rows: 0, cols: 0 })}
-      >
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => formatting.setFrozen({ rows: 0, cols: 0 })}>
         {t("files:spreadsheet.format.unfreeze")}
-      </Button>
-    </div>
+      </DropdownMenuItem>
+    </>
   );
 
   // A selection holding a merged block offers to unmerge it; any other block
@@ -500,33 +469,6 @@ export const SpreadsheetToolbar = ({
   const MergeIcon = holdsMerge ? TableCellsSplit : TableCellsMerge;
   const mergeLabel = t(
     holdsMerge ? "files:spreadsheet.format.unmerge" : "files:spreadsheet.format.merge"
-  );
-  const mergeButton = (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      disabled={readOnly || !canMerge}
-      onClick={() => onMerge(!holdsMerge)}
-      className="h-8 gap-1.5"
-    >
-      <MergeIcon className="h-4 w-4" />
-      {mergeLabel}
-    </Button>
-  );
-
-  const clearButton = (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      disabled={readOnly}
-      onClick={clearScope}
-      className="h-8 gap-1.5"
-    >
-      <Eraser className="h-4 w-4" />
-      {t("files:spreadsheet.format.clear")}
-    </Button>
   );
 
   // Literal t() keys (the typed t rejects template literals — see
@@ -554,7 +496,7 @@ export const SpreadsheetToolbar = ({
     },
   ];
 
-  // The function list, shared by the row's own menu and the overflow branch.
+  // The function list, shared by the row's own menu and Insert › Function.
   const functionItems = (
     <>
       {functionGroups.map((group, gi) => (
@@ -576,7 +518,7 @@ export const SpreadsheetToolbar = ({
         </Fragment>
       ))}
       <DropdownMenuSeparator />
-      <p className="px-2 py-1.5 text-muted-foreground text-xs">
+      <p className="max-w-[16rem] px-2 py-1.5 text-muted-foreground text-xs">
         {t("files:spreadsheet.formula.hint")}
       </p>
     </>
@@ -590,11 +532,12 @@ export const SpreadsheetToolbar = ({
           size="sm"
           variant="ghost"
           disabled={readOnly}
-          className="h-8 gap-1.5"
+          className="h-8 gap-0.5 px-1.5"
           aria-label={t("files:spreadsheet.formula.menuLabel")}
+          title={t("files:spreadsheet.formula.menuLabel")}
         >
           <Sigma className="h-4 w-4" />
-          <span>{t("files:spreadsheet.formula.menu")}</span>
+          <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -636,28 +579,6 @@ export const SpreadsheetToolbar = ({
     </div>
   );
 
-  const widgetItems: OverflowToolbarItem[] =
-    onInsertWidget && !readOnly
-      ? [
-          {
-            id: "widget",
-            node: (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={onInsertWidget}
-                className="h-8 gap-1.5"
-                aria-label={t("files:spreadsheet.widget.insertLabel")}
-              >
-                <BarChart3 className="h-4 w-4" />
-                <span>{t("files:spreadsheet.widget.insert")}</span>
-              </Button>
-            ),
-          },
-        ]
-      : [];
-
   // A group of related controls as one entry of the row.
   const group = (
     id: string,
@@ -674,24 +595,59 @@ export const SpreadsheetToolbar = ({
     ),
   });
 
-  // Ordered by reach, because the row sheds from the right: the formula menu
-  // is the last to go, and the group a sheet is least likely to want mid-edit
-  // is the first.
-  const groups: OverflowToolbarItem[] = [
-    { id: "formula", node: functionMenu },
-    ...widgetItems,
+  const canInsertWidget = onInsertWidget && !readOnly;
+
+  // Ordered by reach, because the row sheds from the right: the font is the
+  // last to go, and what a sheet is least likely to want mid-edit the first.
+  // Freezing and clearing are in the menus alone.
+  const items: OverflowToolbarItem[] = [
+    { id: "font", node: fontControls },
+    {
+      id: "textStyle",
+      node: textStyles.map(({ key, Icon, label }) => (
+        <Button
+          key={key}
+          type="button"
+          size="icon-sm"
+          variant={scopeStyle[key] ? "secondary" : "ghost"}
+          disabled={readOnly}
+          onClick={() => toggleStyle(key)}
+          aria-label={label}
+          aria-pressed={Boolean(scopeStyle[key])}
+          title={label}
+        >
+          <Icon className="h-4 w-4" />
+        </Button>
+      )),
+    },
+    {
+      id: "colors",
+      node: <CellColorControls style={scopeStyle} disabled={readOnly} onChange={applyStyle} />,
+    },
     {
       ...group(
-        "font",
-        <Type className="h-4 w-4" />,
-        t("files:spreadsheet.format.font"),
-        fontControls
+        "borders",
+        <SquareDashedTopSolid className="h-4 w-4" />,
+        t("ui:cellFormat.borders"),
+        <CellBorderControls disabled={readOnly} onBorder={applyBorder} />
       ),
       startsGroup: true,
     },
     {
-      id: "cellStyles",
-      node: <CellStyleGallery style={focusStyle} disabled={readOnly} onChange={applyStyle} />,
+      id: "merge",
+      node: (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          disabled={readOnly || !canMerge}
+          onClick={() => onMerge(!holdsMerge)}
+          aria-label={mergeLabel}
+          title={mergeLabel}
+        >
+          <MergeIcon className="h-4 w-4" />
+        </Button>
+      ),
     },
     group(
       "alignment",
@@ -699,43 +655,165 @@ export const SpreadsheetToolbar = ({
       t("ui:cellFormat.alignment"),
       <CellAlignControls style={scopeStyle} disabled={readOnly} onChange={applyStyle} />
     ),
-    group(
-      "colors",
-      <Palette className="h-4 w-4" />,
-      t("ui:cellFormat.colors"),
-      <CellColorControls style={scopeStyle} disabled={readOnly} onChange={applyStyle} />
-    ),
-    group(
-      "numberFormat",
-      <Hash className="h-4 w-4" />,
-      t("files:spreadsheet.format.numberFormat"),
-      numberControls,
-      readOnly || isRows
-    ),
-    group(
-      "borders",
-      <SquareDashedTopSolid className="h-4 w-4" />,
-      t("ui:cellFormat.borders"),
-      <CellBorderControls disabled={readOnly} onBorder={applyBorder} />
-    ),
-    group(
-      "freeze",
-      <Snowflake className="h-4 w-4" />,
-      t("files:spreadsheet.format.freeze"),
-      freezeControls
-    ),
-    { id: "merge", startsGroup: true, node: mergeButton },
-    { id: "clear", node: clearButton },
+    {
+      ...group(
+        "numberFormat",
+        <Hash className="h-4 w-4" />,
+        t("files:spreadsheet.format.numberFormat"),
+        numberControls,
+        readOnly || isRows
+      ),
+      startsGroup: true,
+    },
+    {
+      id: "cellStyles",
+      node: <CellStyleGallery style={focusStyle} disabled={readOnly} onChange={applyStyle} />,
+    },
+    { id: "formula", startsGroup: true, node: functionMenu },
+    ...(canInsertWidget
+      ? [
+          {
+            id: "widget",
+            node: (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                onClick={onInsertWidget}
+                aria-label={t("files:spreadsheet.widget.insertLabel")}
+                title={t("files:spreadsheet.widget.insertLabel")}
+              >
+                <BarChart3 className="h-4 w-4" />
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
+  const editing = !readOnly;
   return (
-    <OverflowToolbar
-      items={groups}
-      label={t("files:spreadsheet.format.title")}
-      moreLabel={t("files:spreadsheet.format.title")}
-      // Undo and redo are the one pair nobody should have to open a menu for.
-      leading={historyControls}
-      className="w-full"
-    />
+    <>
+      <MenuBar
+        returnFocus={returnFocus}
+        end={menus?.end}
+        menus={{
+          file: [
+            menus?.file,
+            editing && onImport && (
+              <DropdownMenuItem key="import" onSelect={onImport}>
+                <Upload />
+                {t("ui:menuBar.import")}
+              </DropdownMenuItem>
+            ),
+          ],
+          edit: editing && [
+            <DropdownMenuItem key="undo" disabled={!canUndo} onSelect={onUndo}>
+              <Undo2 />
+              {t("files:spreadsheet.undo")}
+              <DropdownMenuShortcut>{HISTORY_SHORTCUT.undo}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+            <DropdownMenuItem key="redo" disabled={!canRedo} onSelect={onRedo}>
+              <Redo2 />
+              {t("files:spreadsheet.redo")}
+              <DropdownMenuShortcut>{HISTORY_SHORTCUT.redo}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+          ],
+          view: [
+            editing && (
+              <DropdownMenuSub key="freeze">
+                <DropdownMenuSubTrigger>
+                  <Snowflake />
+                  {t("files:spreadsheet.format.freeze")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{freezeItems}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ),
+            menus?.view,
+          ],
+          insert: editing && [
+            <DropdownMenuSub key="function">
+              <DropdownMenuSubTrigger>
+                <Sigma />
+                {t("files:spreadsheet.formula.menuLabel")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>{functionItems}</DropdownMenuSubContent>
+            </DropdownMenuSub>,
+            canInsertWidget && (
+              <DropdownMenuItem key="widget" onSelect={onInsertWidget}>
+                <BarChart3 />
+                {t("files:spreadsheet.widget.insertLabel")}
+              </DropdownMenuItem>
+            ),
+          ],
+          format: [
+            editing && [
+              <DropdownMenuSub key="number">
+                <DropdownMenuSubTrigger disabled={isRows}>
+                  <Hash />
+                  {t("files:spreadsheet.format.numberFormat")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={currentFormatKey}
+                    onValueChange={(key) => {
+                      const preset = NUMBER_PRESETS.find((p) => p.key === key);
+                      if (preset) applyFormat(preset.value);
+                    }}
+                  >
+                    {NUMBER_PRESETS.map((p) => (
+                      <DropdownMenuRadioItem key={p.key} value={p.key}>
+                        {presetLabel(p.key)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>,
+              <DropdownMenuSub key="text">
+                <DropdownMenuSubTrigger>
+                  <Type />
+                  {t("ui:menuBar.text")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {textStyles.map(({ key, Icon, label }) => (
+                    <DropdownMenuCheckboxItem
+                      key={key}
+                      checked={Boolean(scopeStyle[key])}
+                      onCheckedChange={() => toggleStyle(key)}
+                    >
+                      <Icon />
+                      {label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>,
+              <DropdownMenuItem
+                key="merge"
+                disabled={!canMerge}
+                onSelect={() => onMerge(!holdsMerge)}
+              >
+                <MergeIcon />
+                {mergeLabel}
+              </DropdownMenuItem>,
+              <DropdownMenuSeparator key="separator" />,
+              <DropdownMenuItem key="clear" onSelect={clearScope}>
+                <Eraser />
+                {t("files:spreadsheet.format.clear")}
+              </DropdownMenuItem>,
+            ],
+            menus?.format,
+          ],
+          tools: menus?.tools,
+        }}
+      />
+      <OverflowToolbar
+        items={items}
+        label={t("files:spreadsheet.format.title")}
+        moreLabel={t("files:spreadsheet.format.title")}
+        // Undo and redo are the one pair nobody should have to open a menu for.
+        leading={historyControls}
+        className="w-full"
+      />
+    </>
   );
 };

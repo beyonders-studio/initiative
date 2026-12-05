@@ -41,6 +41,14 @@ vi.mock("@/lib/csv", async (importOriginal) => ({
   downloadBlob: vi.fn(),
 }));
 
+// A widget is pictured as the page draws it, and stored like a pasted picture.
+vi.mock("modern-screenshot", () => ({
+  domToBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+}));
+vi.mock("@/lib/attachmentUtils", () => ({
+  uploadPastedImage: vi.fn(async () => "/uploads/1/widget.png"),
+}));
+
 import { SendToDialog } from "./SendTo";
 
 const onOpenChange = vi.fn();
@@ -119,16 +127,23 @@ describe("SendToDialog", () => {
   });
 
   it("exports in the format picked from its menu and closes, sending nothing", async () => {
-    let exported: string | null = null;
+    let exported = null as URLSearchParams | null;
+    const content = {
+      root: { type: "root", children: [{ type: "widget", widget: { id: "w1", type: "summary" } }] },
+    };
     server.use(
       communityHttp.get("/files/:id", () =>
-        HttpResponse.json(buildFileSummary({ id: 12, name: "Minutes" }))
+        HttpResponse.json({ ...buildFileSummary({ id: 12, name: "Minutes" }), content })
       ),
       communityHttp.get("/exports/file", ({ request }) => {
-        exported = new URL(request.url).searchParams.get("format");
+        exported = new URL(request.url).searchParams;
         return new HttpResponse("%PDF", { headers: { "Content-Type": "application/pdf" } });
       })
     );
+    // The document's page behind the dialog, drawing its widget.
+    const shown = document.createElement("div");
+    shown.setAttribute("data-widget-id", "w1");
+    document.body.append(shown);
     const user = userEvent.setup();
     await renderDialog({ kind: "file", entityId: 12 });
 
@@ -136,9 +151,13 @@ describe("SendToDialog", () => {
     await user.click(await screen.findByRole("button", { name: "Export as…" }));
     await user.click(await screen.findByRole("menuitem", { name: "PDF document" }));
 
-    await waitFor(() => expect(exported).toBe("pdf"));
+    await waitFor(() => expect(exported?.get("format")).toBe("pdf"));
+    expect(JSON.parse(exported?.get("filters") ?? "")).toEqual({
+      widgets: { pictures: { w1: "/uploads/1/widget.png" } },
+    });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mutate).not.toHaveBeenCalled();
+    shown.remove();
   });
 
   it("offers no export to a reader who may not", async () => {

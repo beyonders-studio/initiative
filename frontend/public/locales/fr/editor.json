@@ -291,23 +291,17 @@
     "subscript": "Activer ou désactiver l'indice",
     "superscript": "Activer ou désactiver l'exposant"
   },
-  "actions": {
-    "importTitle": "Importer",
-    "importLabel": "Importer le contenu de l'éditeur depuis un JSON",
-    "importTooltip": "Importer du contenu",
-    "speechToText": "Dictée vocale",
-    "enableSpeechToText": "Activer la dictée vocale",
-    "disableSpeechToText": "Désactiver la dictée vocale",
-    "markdownTitle": "Convertir depuis Markdown",
-    "markdownLabel": "Convertir depuis Markdown",
-    "readOnlyMode": "Mode lecture seule",
-    "lockReadOnly": "Activer le mode lecture seule",
-    "unlockReadOnly": "Désactiver le mode lecture seule",
-    "viewOnlyMode": "Mode consultation",
-    "editMode": "Mode édition",
-    "clearEditor": "Vider l'éditeur",
-    "clearEditorConfirm": "Voulez-vous vraiment vider l'éditeur ?",
-    "treeView": "Vue arborescente"
+  "menus": {
+    "clearDocument": "Vider le document…",
+    "clearDocumentTitle": "Vider le document ?",
+    "clearDocumentConfirm": "Tout son contenu est supprimé. Annuler le rétablit.",
+    "markdownSource": "Source Markdown",
+    "link": "Lien",
+    "paragraphStyles": "Styles de paragraphe",
+    "alignIndent": "Aligner et mettre en retrait",
+    "lists": "Puces et numérotation",
+    "dictate": "Dicter",
+    "stopDictating": "Arrêter la dictée"
   },
   "suggestions": {
     "mode": "Mode : {{mode}}",

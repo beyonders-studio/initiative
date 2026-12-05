@@ -1,9 +1,12 @@
-import { IS_APPLE } from "@lexical/utils";
 import { RedoIcon, UndoIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
-import { useHistoryActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import {
+  REDO_SHORTCUT,
+  UNDO_SHORTCUT,
+  useHistoryActions,
+} from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
 export function HistoryToolbarPlugin() {
   const { undo, redo, canUndo, canRedo } = useHistoryActions();
@@ -14,7 +17,7 @@ export function HistoryToolbarPlugin() {
       <Button
         disabled={!canUndo}
         onClick={undo}
-        title={`${t("undo")} (${IS_APPLE ? "⌘Z" : "Ctrl+Z"})`}
+        title={`${t("undo")} (${UNDO_SHORTCUT})`}
         type="button"
         aria-label={t("undo")}
         size="icon-sm"
@@ -25,7 +28,7 @@ export function HistoryToolbarPlugin() {
       <Button
         disabled={!canRedo}
         onClick={redo}
-        title={`${t("redo")} (${IS_APPLE ? "⇧⌘Z" : "Ctrl+Y"})`}
+        title={`${t("redo")} (${REDO_SHORTCUT})`}
         type="button"
         aria-label={t("redo")}
         size="icon-sm"

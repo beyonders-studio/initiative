@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ExportButton } from "@/components/exports/ExportButton";
-import { itemExportFormats } from "@/components/exports/ItemExportButton";
+import { itemExportFormats, useWidgetPictures } from "@/components/exports/ItemExportButton";
 import { MemberAvatar, type MemberLike } from "@/components/members/MemberSearchSelect";
 import { useToolDetail } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -335,6 +335,7 @@ const ExportItem = ({
 }) => {
   const { t } = useTranslation("access");
   const item = useToolDetail(tool, entityId).data;
+  const pictures = useWidgetPictures(tool, item);
   const formats = item ? itemExportFormats(tool, item) : [];
   if (!item?.can.export || formats.length === 0) return null;
   return (
@@ -346,6 +347,7 @@ const ExportItem = ({
       label={t("send.exportAs")}
       variant="ghost"
       onExport={onExport}
+      pictures={pictures}
     />
   );
 };

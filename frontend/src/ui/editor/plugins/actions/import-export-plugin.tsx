@@ -1,9 +1,4 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { UploadIcon } from "lucide-react";
-import { useTranslation } from "react-i18next";
-
-import { Button } from "@/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 /** Finds the editor state in a file of the host's own format, or nothing. */
 export type ReadImport = (file: Record<string, unknown>) => unknown;
@@ -24,11 +19,11 @@ function extractEditorState(parsed: unknown, readImport?: ReadImport): unknown |
   return isObject(record.editorState) ? record.editorState : null;
 }
 
-export function ImportExportPlugin({ readImport }: { readImport?: ReadImport }) {
+/** Opens a file and puts the editor state it holds in place of the body. */
+export function useImportFile(readImport?: ReadImport) {
   const [editor] = useLexicalComposerContext();
-  const { t } = useTranslation("editor");
 
-  const handleImport = () => {
+  return () => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = ".json,.lexical,application/json";
@@ -49,22 +44,4 @@ export function ImportExportPlugin({ readImport }: { readImport?: ReadImport }) 
     };
     input.click();
   };
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant={"ghost"}
-          onClick={handleImport}
-          title={t("actions.importTitle")}
-          aria-label={t("actions.importLabel")}
-          size={"sm"}
-          className="p-2"
-        >
-          <UploadIcon className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{t("actions.importTooltip")}</TooltipContent>
-    </Tooltip>
-  );
 }

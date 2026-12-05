@@ -95,6 +95,7 @@ import {
   ContextMenuTrigger,
 } from "@/ui/context-menu";
 import { cn } from "@/ui/lib/utils";
+import type { PageMenus } from "@/ui/menu-bar";
 
 export type { SpreadsheetContent };
 
@@ -141,6 +142,8 @@ interface SpreadsheetFileEditorProps {
   /** The file this workbook is, and its initiative: the dashboard widgets
    *  over its cells read through it. Without it none is drawn or placed. */
   file?: { id: number; initiativeId: number };
+  /** What the page adds to the workbook's menus. */
+  menus?: PageMenus;
 }
 
 /** A cell's own menu, for a grid that offers one: its history. Without it,
@@ -197,6 +200,7 @@ export const SpreadsheetFileEditor = ({
   marks = null,
   onCellHistory,
   file,
+  menus,
 }: SpreadsheetFileEditorProps) => {
   const { t } = useTranslation(["files", "common"]);
 
@@ -1308,7 +1312,7 @@ export const SpreadsheetFileEditor = ({
           labels wrapping them keep their default click behaviour. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: mousedown only suppresses focus theft; every control inside keeps its own semantics */}
       <div
-        className="flex min-w-0 shrink-0 items-center gap-2 overflow-hidden border-border border-b bg-muted/20 px-3 py-2"
+        className="flex min-w-0 shrink-0 flex-col overflow-hidden border-border border-b bg-muted/20 px-2 py-1"
         onMouseDown={(e) => {
           const target = e.target as HTMLElement | null;
           if (target?.closest("input,label,textarea,[contenteditable]")) return;
@@ -1336,6 +1340,9 @@ export const SpreadsheetFileEditor = ({
           canRedo={history.canRedo}
           onMerge={mergeSelection}
           onInsertWidget={file ? insertWidget : undefined}
+          onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
+          menus={menus}
+          returnFocus={focusGrid}
         />
       </div>
 
@@ -1608,7 +1615,6 @@ export const SpreadsheetFileEditor = ({
         canAdd={sheets.length < MAX_SHEETS}
         onSelect={selectSheet}
         onAdd={handleAddSheet}
-        onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
         onRename={workbook.renameSheet}
         onDelete={handleDeleteSheet}
         onDuplicate={handleDuplicateSheet}

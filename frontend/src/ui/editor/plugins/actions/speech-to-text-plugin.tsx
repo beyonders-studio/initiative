@@ -1,33 +1,18 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $findMatchingParent } from "@lexical/utils";
-import type {
-  ElementNode,
-  LexicalCommand,
-  LexicalEditor,
-  LexicalNode,
-  RangeSelection,
-} from "lexical";
+import type { ElementNode, LexicalEditor, LexicalNode, RangeSelection } from "lexical";
 import {
   $getSelection,
   $isElementNode,
   $isRangeSelection,
   $isTextNode,
-  COMMAND_PRIORITY_EDITOR,
-  createCommand,
   REDO_COMMAND,
   UNDO_COMMAND,
 } from "lexical";
-import { MicIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
 
-import { Button } from "@/ui/button";
 import { useReport } from "@/ui/editor/editor-hooks/use-report";
 import { CAN_USE_DOM } from "@/ui/editor/shared/can-use-dom";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
-
-export const SPEECH_TO_TEXT_COMMAND: LexicalCommand<boolean> =
-  createCommand("SPEECH_TO_TEXT_COMMAND");
 
 const VOICE_COMMANDS: Readonly<
   Record<string, (arg0: { editor: LexicalEditor; selection: RangeSelection }) => void>
@@ -139,102 +124,53 @@ function normalizeTranscript(transcript: string, textBefore: string): string {
 export const SUPPORT_SPEECH_RECOGNITION: boolean =
   CAN_USE_DOM && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 
+/** Types what is said at the caret for as long as it is mounted. */
 function SpeechToTextPluginImpl() {
   const [editor] = useLexicalComposerContext();
-  const { t } = useTranslation("editor");
-  const [isEnabled, setIsEnabled] = useState<boolean>(false);
-  const [isSpeechToText, setIsSpeechToText] = useState<boolean>(false);
-  const SpeechRecognition =
-    // @ts-expect-error missing type
-    CAN_USE_DOM && (window.SpeechRecognition || window.webkitSpeechRecognition);
-  const recognition = useRef<typeof SpeechRecognition | null>(null);
   const report = useReport();
 
   useEffect(() => {
-    if (isEnabled && recognition.current === null) {
-      recognition.current = new SpeechRecognition();
-      recognition.current.continuous = true;
-      recognition.current.interimResults = true;
-      recognition.current.addEventListener("result", (event: typeof SpeechRecognition) => {
-        const resultItem = event.results.item(event.resultIndex);
-        const { transcript } = resultItem.item(0);
-        report(transcript);
+    // @ts-expect-error missing type
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new Recognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.addEventListener("result", (event: typeof Recognition) => {
+      const resultItem = event.results.item(event.resultIndex);
+      const { transcript } = resultItem.item(0);
+      report(transcript);
 
-        if (!resultItem.isFinal) {
-          return;
-        }
+      if (!resultItem.isFinal) {
+        return;
+      }
 
-        editor.update(() => {
-          const selection = $getSelection();
+      editor.update(() => {
+        const selection = $getSelection();
 
-          if ($isRangeSelection(selection)) {
-            const command = VOICE_COMMANDS[transcript.toLowerCase().trim()];
+        if ($isRangeSelection(selection)) {
+          const command = VOICE_COMMANDS[transcript.toLowerCase().trim()];
 
-            if (command) {
-              command({
-                editor,
-                selection,
-              });
-            } else if (transcript.match(/\s*\n\s*/)) {
-              selection.insertParagraph();
-            } else {
-              // Get text before cursor for normalization, traversing through the block element
-              const textBefore = $getTextBeforeCursor(selection);
-              const normalizedTranscript = normalizeTranscript(transcript, textBefore);
-              selection.insertText(normalizedTranscript);
-            }
+          if (command) {
+            command({
+              editor,
+              selection,
+            });
+          } else if (transcript.match(/\s*\n\s*/)) {
+            selection.insertParagraph();
+          } else {
+            // Get text before cursor for normalization, traversing through the block element
+            const textBefore = $getTextBeforeCursor(selection);
+            const normalizedTranscript = normalizeTranscript(transcript, textBefore);
+            selection.insertText(normalizedTranscript);
           }
-        });
+        }
       });
-    }
+    });
+    recognition.start();
+    return () => recognition.stop();
+  }, [editor, report]);
 
-    if (recognition.current) {
-      if (isEnabled) {
-        recognition.current.start();
-      } else {
-        recognition.current.stop();
-      }
-    }
-
-    return () => {
-      if (recognition.current !== null) {
-        recognition.current.stop();
-      }
-    };
-  }, [SpeechRecognition, editor, isEnabled, report]);
-  useEffect(() => {
-    return editor.registerCommand(
-      SPEECH_TO_TEXT_COMMAND,
-      (_isEnabled: boolean) => {
-        setIsEnabled(_isEnabled);
-        return true;
-      },
-      COMMAND_PRIORITY_EDITOR
-    );
-  }, [editor]);
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          onClick={() => {
-            editor.dispatchCommand(SPEECH_TO_TEXT_COMMAND, !isSpeechToText);
-            setIsSpeechToText(!isSpeechToText);
-          }}
-          variant={isSpeechToText ? "secondary" : "ghost"}
-          title={t("actions.speechToText")}
-          aria-label={t(
-            isSpeechToText ? "actions.enableSpeechToText" : "actions.disableSpeechToText"
-          )}
-          className="p-2"
-          size={"sm"}
-        >
-          <MicIcon className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{t("actions.speechToText")}</TooltipContent>
-    </Tooltip>
-  );
+  return null;
 }
 
 export const SpeechToTextPlugin = SUPPORT_SPEECH_RECOGNITION ? SpeechToTextPluginImpl : () => null;

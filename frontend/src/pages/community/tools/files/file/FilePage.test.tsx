@@ -10,6 +10,7 @@ import { createTestQueryClient, renderPage } from "@/__tests__/helpers/render";
 import { getReadFileQueryKey } from "@/api/generated/files/files";
 import { queryClient as appQueryClient } from "@/lib/queryClient";
 import { CollaborationError } from "@/lib/yjs/CollaborationProvider";
+import type { PageMenus } from "@/ui/menu-bar";
 
 const collaborating = { value: false };
 const network = { online: true };
@@ -54,15 +55,28 @@ vi.mock("@/components/tools/files/WhiteboardFileEditor", () => ({
 
 const editedBody = { root: { children: [{ type: "edited" }] } };
 
-// Stands in for Lexical, exposing the one thing these tests drive: a body edit,
-// reported back the way the real editor reports one.
-vi.mock("@/components/editor/editor", () => ({
-  Editor: ({ onSerializedChange }: { onSerializedChange: (state: unknown) => void }) => (
-    <button type="button" onClick={() => onSerializedChange(editedBody)}>
-      edit the body
-    </button>
-  ),
-}));
+// Stands in for Lexical, exposing the two things these tests drive: a body
+// edit, reported back the way the real editor reports one, and the menus the
+// page adds to the editor's own.
+vi.mock("@/components/editor/editor", async () => {
+  const { MenuBar } = await import("@/ui/menu-bar");
+  return {
+    Editor: ({
+      onSerializedChange,
+      menus,
+    }: {
+      onSerializedChange: (state: unknown) => void;
+      menus?: PageMenus;
+    }) => (
+      <>
+        {menus ? <MenuBar menus={menus} /> : null}
+        <button type="button" onClick={() => onSerializedChange(editedBody)}>
+          edit the body
+        </button>
+      </>
+    ),
+  };
+});
 
 const seed = {
   ...buildFileSummary({ id: 7, name: "Original", initiative_id: 1 }),
@@ -324,6 +338,17 @@ describe("losing the connection to a room", () => {
 });
 
 describe("the theme menu", () => {
+  // The keyboard's way into a fly-out: a pointer would hover across to it.
+  const openThemes = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("menuitem", { name: "Format" }));
+    (await screen.findByRole("menuitem", { name: "Theme" })).focus();
+    await user.keyboard("{ArrowRight}");
+  };
+  const choose = async (user: ReturnType<typeof userEvent.setup>, entry: HTMLElement) => {
+    entry.focus();
+    await user.keyboard("{Enter}");
+  };
+
   const shared = {
     name: "Shared",
     colors: { primary: "#112233", secondary: "#445566", accent: "#778899" },
@@ -334,8 +359,8 @@ describe("the theme menu", () => {
     const user = userEvent.setup();
     renderDoc();
 
-    await user.click(await screen.findByRole("button", { name: "Theme" }));
-    await user.click(screen.getByRole("button", { name: "Classic" }));
+    await openThemes(user);
+    await choose(user, await screen.findByRole("menuitemradio", { name: "Classic" }));
 
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toMatchObject({
@@ -356,9 +381,12 @@ describe("the theme menu", () => {
     const user = userEvent.setup();
     renderDoc();
 
-    await user.click(await screen.findByRole("button", { name: "Theme" }));
-    expect(screen.getByRole("button", { name: "Shared" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Save to my themes" }));
+    await openThemes(user);
+    expect(await screen.findByRole("menuitemradio", { name: "Shared" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await choose(user, screen.getByRole("menuitem", { name: "Save to my themes" }));
 
     await waitFor(() => expect(kept).toEqual([[shared]]));
   });

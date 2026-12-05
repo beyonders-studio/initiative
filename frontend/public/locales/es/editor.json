@@ -291,23 +291,17 @@
     "subscript": "Alternar subíndice",
     "superscript": "Alternar superíndice"
   },
-  "actions": {
-    "importTitle": "Importar",
-    "importLabel": "Importar el contenido del editor desde JSON",
-    "importTooltip": "Importar contenido",
-    "speechToText": "Voz a texto",
-    "enableSpeechToText": "Activar voz a texto",
-    "disableSpeechToText": "Desactivar voz a texto",
-    "markdownTitle": "Convertir desde Markdown",
-    "markdownLabel": "Convertir desde Markdown",
-    "readOnlyMode": "Modo de solo lectura",
-    "lockReadOnly": "Activar el modo de solo lectura",
-    "unlockReadOnly": "Desactivar el modo de solo lectura",
-    "viewOnlyMode": "Modo de solo vista",
-    "editMode": "Modo de edición",
-    "clearEditor": "Vaciar el editor",
-    "clearEditorConfirm": "¿Seguro que quieres vaciar el editor?",
-    "treeView": "Vista de árbol"
+  "menus": {
+    "clearDocument": "Vaciar documento…",
+    "clearDocumentTitle": "¿Vaciar el documento?",
+    "clearDocumentConfirm": "Se quita todo lo que tiene. Deshacer lo recupera.",
+    "markdownSource": "Código Markdown",
+    "link": "Enlace",
+    "paragraphStyles": "Estilos de párrafo",
+    "alignIndent": "Alinear y sangría",
+    "lists": "Viñetas y numeración",
+    "dictate": "Dictar",
+    "stopDictating": "Dejar de dictar"
   },
   "suggestions": {
     "mode": "Modo: {{mode}}",

@@ -11,16 +11,9 @@ import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { ActionsPlugin } from "@/ui/editor/plugins/actions/actions-plugin";
 import { CharacterLimitPlugin } from "@/ui/editor/plugins/actions/character-limit-plugin";
-import { ClearEditorActionPlugin } from "@/ui/editor/plugins/actions/clear-editor-plugin";
 import { CounterCharacterPlugin } from "@/ui/editor/plugins/actions/counter-character-plugin";
-import { EditModeTogglePlugin } from "@/ui/editor/plugins/actions/edit-mode-toggle-plugin";
-import {
-  ImportExportPlugin,
-  type ReadImport,
-} from "@/ui/editor/plugins/actions/import-export-plugin";
-import { MarkdownTogglePlugin } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
+import type { ReadImport } from "@/ui/editor/plugins/actions/import-export-plugin";
 import { SpeechToTextPlugin } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
-import { TreeViewPlugin } from "@/ui/editor/plugins/actions/tree-view-plugin";
 import { CalloutActionMenuPlugin } from "@/ui/editor/plugins/callout-action-menu-plugin";
 import { CodeActionMenuPlugin } from "@/ui/editor/plugins/code-action-menu-plugin";
 import { ComponentPickerMenuPlugin } from "@/ui/editor/plugins/component-picker-menu-plugin";
@@ -70,7 +63,7 @@ import { FontSizeToolbarPlugin } from "@/ui/editor/plugins/toolbar/font-size-too
 import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolbar-plugin";
 import { LinkToolbarPlugin } from "@/ui/editor/plugins/toolbar/link-toolbar-plugin";
 import { ListToolbarPlugin } from "@/ui/editor/plugins/toolbar/list-toolbar-plugin";
-import { SubSuperToolbarPlugin } from "@/ui/editor/plugins/toolbar/subsuper-toolbar-plugin";
+import { MenuBarPlugin } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
 import {
@@ -86,10 +79,13 @@ import {
 } from "@/ui/editor/suggestions/suggestions-plugin";
 import type { EditorVariant } from "@/ui/editor/variant";
 import { cn } from "@/ui/lib/utils";
+import type { PageMenus } from "@/ui/menu-bar";
 import { OverflowToolbar, type OverflowToolbarItem } from "@/ui/overflow-toolbar";
 
 /**
- * The row of controls over a document, laid out as a word processor's.
+ * The row of controls over a document, laid out as a word processor's. On a
+ * document it sits under the menus and keeps what is reached for every few
+ * words; the rest is in the menus.
  *
  * One row, written once. What it can hold is a question about the editor's own
  * width — a document open beside the sidebar is narrower than the window says —
@@ -129,7 +125,6 @@ function DocumentToolbar({
   // notice is a place to say something, so it gets the writing controls and
   // not the layout ones.
   const rich = variant === "document";
-  const insert = { rich, hostActions: insertActions };
 
   const items: OverflowToolbarItem[] = [
     { id: "history", node: <HistoryToolbarPlugin /> },
@@ -156,7 +151,6 @@ function DocumentToolbar({
     items.push({ id: "fontFormat", startsGroup: true, node: <FontFormatToolbarPlugin /> });
     if (rich) {
       items.push(
-        { id: "subSuper", node: <SubSuperToolbarPlugin /> },
         { id: "fontColor", node: <FontColorToolbarPlugin /> },
         { id: "highlight", node: <FontColorToolbarPlugin highlight /> }
       );
@@ -169,8 +163,8 @@ function DocumentToolbar({
 
     // Aligning and clearing formatting are one-in-a-hundred on a notice, so
     // there they live in the panel however wide the composer gets rather than
-    // costing a button above every one. On a document they take their turn in
-    // the row like everything else.
+    // costing a button above every one. A document has menus for them, and for
+    // indenting and inserting.
     items.push(
       {
         id: "elementFormat",
@@ -178,25 +172,27 @@ function DocumentToolbar({
         panelOnly: !rich,
         node: <ElementFormatToolbarPlugin />,
       },
-      { id: "lists", node: <ListToolbarPlugin /> },
-      {
-        id: "clearFormatting",
-        startsGroup: true,
-        panelOnly: !rich,
-        node: <ClearFormattingToolbarPlugin />,
-      },
-      { id: "blockInsert", startsGroup: true, node: <BlockInsertPlugin {...insert} /> }
+      { id: "lists", node: <ListToolbarPlugin indent={!rich} /> }
     );
+    if (!rich) {
+      items.push(
+        {
+          id: "clearFormatting",
+          startsGroup: true,
+          panelOnly: true,
+          node: <ClearFormattingToolbarPlugin />,
+        },
+        {
+          id: "blockInsert",
+          startsGroup: true,
+          node: <BlockInsertPlugin rich={false} hostActions={insertActions} />,
+        }
+      );
+    }
   }
 
-  // The spreadsheet toolbar's tint (`muted` at 20%), mixed onto the page rather
-  // than laid over it: this bar and the actions bar below stick over scrolled
-  // text, so both have to be opaque. A full `bg-muted` bar is the same colour as
-  // a pressed button's `bg-accent`, which left bold, italic and the rest with no
-  // visible on state.
   return (
     <OverflowToolbar
-      data-editor-toolbar
       items={items}
       leading={
         suggestions && !readOnly ? (
@@ -206,7 +202,7 @@ function DocumentToolbar({
       label={t("format")}
       moreLabel={t("moreFormatting")}
       surface={surface}
-      className="vertical-align-middle sticky top-0 z-10 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1"
+      className="vertical-align-middle p-1"
     />
   );
 }
@@ -226,6 +222,7 @@ export function Plugins({
   readImport,
   suggestions = null,
   aside,
+  menus,
 }: {
   showToolbar?: boolean;
   readOnly?: boolean;
@@ -262,6 +259,9 @@ export function Plugins({
   /** What sits beside the text, level with it: the host's margin, given the
    *  row the two share, which it measures to fit beside the text. */
   aside?: (row: HTMLElement | null) => ReactNode;
+  /** What the page adds to a document's menus. With them, its reader sees the
+   *  menus too, for what the page offers them. */
+  menus?: PageMenus;
 }) {
   const { t } = useTranslation("editor");
   const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
@@ -281,6 +281,12 @@ export function Plugins({
   const [row, setRow] = useState<HTMLDivElement | null>(null);
   const [editorRoot, setEditorRoot] = useState<HTMLElement | null>(null);
   useEffect(() => editor.registerRootListener((root) => setEditorRoot(root)), [editor]);
+  // Dictation types at the caret, so it stops when writing does.
+  const [dictating, setDictating] = useState(false);
+  useEffect(() => {
+    if (!editing) setDictating(false);
+  }, [editing]);
+  const withMenus = rich && (showToolbar || menus !== undefined);
 
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
@@ -325,19 +331,57 @@ export function Plugins({
     }
   };
 
-  const toolbar = (
+  // A reader has no toolbar but the one that shows the suggestions, where
+  // there are any.
+  const toolbarRow = (blockType: string) => {
+    const row = (
+      <DocumentToolbar
+        blockType={blockType}
+        variant={variant}
+        insertActions={insertActions}
+        setIsLinkEditMode={setIsLinkEditMode}
+        suggestions={suggestions}
+        readOnly={readOnly}
+        mode={mode}
+        surface={editorRoot}
+      />
+    );
+    return showToolbar ? (
+      row
+    ) : suggestions && readOnly ? (
+      <IfSuggestions>{row}</IfSuggestions>
+    ) : null;
+  };
+  // `data-editor-toolbar` marks what sits over the top of the scrollport: it
+  // sticks there, so anything scrolled to has to clear it. Measured rather
+  // than assumed, because its height follows its contents. The spreadsheet
+  // toolbar's tint (`muted` at 20%) is mixed onto the page rather than laid
+  // over it, as this bar and the count below stick over scrolled text. A full
+  // `bg-muted` bar is the colour of a pressed button's `bg-accent`, which left
+  // bold, italic and the rest with no visible on state.
+  const header = (
     <ToolbarPlugin>
       {({ blockType }) => (
-        <DocumentToolbar
-          blockType={blockType}
-          variant={variant}
-          insertActions={insertActions}
-          setIsLinkEditMode={setIsLinkEditMode}
-          suggestions={suggestions}
-          readOnly={readOnly}
-          mode={mode}
-          surface={editorRoot}
-        />
+        <div
+          data-editor-toolbar
+          className="sticky top-0 z-10 border-b bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))]"
+        >
+          {withMenus ? (
+            <MenuBarPlugin
+              mode={mode}
+              readOnly={readOnly}
+              insertActions={insertActions}
+              setIsLinkEditMode={setIsLinkEditMode}
+              page={menus}
+              readImport={readImport}
+              transformers={transformers}
+              suggestable={suggestions !== null}
+              dictating={dictating}
+              onDictatingChange={setDictating}
+            />
+          ) : null}
+          {toolbarRow(blockType)}
+        </div>
       )}
     </ToolbarPlugin>
   );
@@ -349,15 +393,10 @@ export function Plugins({
     // the actions bar's `sticky bottom-0` has somewhere to stick to even when
     // the document is shorter than the viewport.
     <div className="relative flex min-h-full flex-col">
-      {/* `data-editor-toolbar` marks what sits over the top of the scrollport:
-          it sticks there, so anything scrolled to has to clear it. Measured
-          rather than assumed, because the row's height follows its contents. */}
-      {/* A reader has no toolbar but the one that shows the suggestions,
-          where there are any. */}
-      {showToolbar ? (
-        toolbar
+      {showToolbar || withMenus ? (
+        header
       ) : suggestions && readOnly ? (
-        <IfSuggestions>{toolbar}</IfSuggestions>
+        <IfSuggestions>{header}</IfSuggestions>
       ) : null}
       <div className="relative grow">
         <div className="relative">
@@ -425,6 +464,7 @@ export function Plugins({
         )}
 
         {editing && <ContextMenuPlugin />}
+        {dictating && editing && <SpeechToTextPlugin />}
         {editing && <DragDropPastePlugin />}
         {editing && <EmojiPickerPlugin />}
 
@@ -443,44 +483,15 @@ export function Plugins({
       </div>
       {showToolbar && (
         <ActionsPlugin>
-          {/* The same fill as the toolbar above, for the same reasons. */}
-          <div className="sticky bottom-0 z-10 clear-both flex items-center justify-between gap-2 overflow-auto border-t bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1">
-            <div className="flex flex-1 justify-start"></div>
-            <div>
-              {/* With a limit, what matters is how much is left; without one,
-                  how much there is. */}
-              {maxLength !== undefined ? (
-                <CharacterLimitPlugin maxLength={maxLength} charset="UTF-16" />
-              ) : (
-                <CounterCharacterPlugin charset="UTF-16" />
-              )}
-            </div>
-            <div className="flex flex-1 justify-end">
-              {/* A notice keeps the count and nothing else. Importing a file,
-                  toggling to Markdown source, switching to read-only and
-                  clearing the whole body are document tools — on a board they
-                  are five buttons under a paragraph nobody asked to typeset.
-                  Each changes the document outright, so they are for Editing
-                  alone. */}
-              {rich && mode === "editing" && (
-                <>
-                  <SpeechToTextPlugin />
-                  <ImportExportPlugin readImport={readImport} />
-                  {/* Markdown has no way to write a suggestion, so a round
-                      trip through it would make each one plain text. */}
-                  {suggestions ? (
-                    <IfSuggestions none>
-                      <MarkdownTogglePlugin transformers={transformers} />
-                    </IfSuggestions>
-                  ) : (
-                    <MarkdownTogglePlugin transformers={transformers} />
-                  )}
-                  <EditModeTogglePlugin forceReadOnly={readOnly} />
-                  <ClearEditorActionPlugin />
-                  <TreeViewPlugin />
-                </>
-              )}
-            </div>
+          {/* The same fill as the toolbar above, for the same reasons. With a
+              limit, what matters is how much is left; without one, how much
+              there is. */}
+          <div className="sticky bottom-0 z-10 clear-both flex items-center justify-center border-t bg-[color-mix(in_oklab,var(--muted)_20%,var(--background))] p-1">
+            {maxLength !== undefined ? (
+              <CharacterLimitPlugin maxLength={maxLength} charset="UTF-16" />
+            ) : (
+              <CounterCharacterPlugin charset="UTF-16" />
+            )}
           </div>
         </ActionsPlugin>
       )}
