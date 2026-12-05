@@ -69,6 +69,19 @@ const entry = (action: EditorAction) => (
   </DropdownMenuItem>
 );
 
+/** A format the selection has or not, ticked while it has it. */
+const check = (action: EditorAction) => (
+  <DropdownMenuCheckboxItem
+    key={action.id}
+    checked={Boolean(action.active)}
+    onCheckedChange={() => action.run()}
+  >
+    {action.icon}
+    {action.label}
+    {action.shortcut ? <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut> : null}
+  </DropdownMenuCheckboxItem>
+);
+
 /** Actions of which one is in force, marked as a radio group marks it. */
 const choice = (actions: EditorAction[]) => (
   <DropdownMenuRadioGroup value={actions.find((action) => action.active)?.id ?? ""}>
@@ -154,7 +167,7 @@ export function MenuBarPlugin({
   const writing = !readOnly && mode !== "viewing";
 
   const history = useHistoryActions();
-  const textFormats = useTextFormatActions([]);
+  const textFormats = useTextFormatActions();
   const subSuper = useSubSuperActions();
   const styles = useBlockFormatActions(BLOCK_FORMAT_ORDER);
   const lists = useBlockFormatActions(LIST_TYPES);
@@ -264,8 +277,8 @@ export function MenuBarPlugin({
               t("ui:menuBar.text"),
               <TypeIcon />,
               <>
-                {textFormats.map(entry)}
-                {editing ? subSuper.map(entry) : null}
+                {textFormats.map(check)}
+                {editing ? subSuper.map(check) : null}
               </>
             ),
           editing && [

@@ -70,6 +70,7 @@ import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
+import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -234,13 +235,27 @@ const TEXT_FORMATS = [
   { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon, key: null },
 ] as const;
 
-/** The ids, for reading them off a selection. */
-export const TEXT_FORMAT_IDS = TEXT_FORMATS.map((format) => format.id);
+const TEXT_FORMAT_IDS = TEXT_FORMATS.map((format) => format.id);
+const SUB_SUPER_IDS: TextFormatType[] = ["subscript", "superscript"];
+
+/** Which of `ids` the selection carries, kept up as it moves. */
+const useSelectionFormats = (ids: readonly TextFormatType[]): TextFormatType[] => {
+  const [active, setActive] = useState<TextFormatType[]>([]);
+  useUpdateToolbarHandler((selection) => {
+    if (!($isRangeSelection(selection) || $isTableSelection(selection))) return;
+    const formats = ids.filter((format) => selection.hasFormat(format));
+    setActive((prev) =>
+      prev.length === formats.length && formats.every((f) => prev.includes(f)) ? prev : formats
+    );
+  });
+  return active;
+};
 
 /** Bold, italic, underline and strikethrough, with what the selection has. */
-export const useTextFormatActions = (activeFormats: string[]): EditorAction[] => {
+export const useTextFormatActions = (): EditorAction[] => {
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
+  const activeFormats = useSelectionFormats(TEXT_FORMAT_IDS);
 
   return TEXT_FORMATS.map(({ id, labelKey, Icon, key }) => ({
     id,
@@ -256,18 +271,21 @@ export const useTextFormatActions = (activeFormats: string[]): EditorAction[] =>
 export const useSubSuperActions = (): EditorAction[] => {
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
+  const activeFormats = useSelectionFormats(SUB_SUPER_IDS);
 
   return [
     {
       id: "subscript",
       label: t("subscript"),
       icon: <SubscriptIcon className="size-4" />,
+      active: activeFormats.includes("subscript"),
       run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, "subscript"),
     },
     {
       id: "superscript",
       label: t("superscript"),
       icon: <SuperscriptIcon className="size-4" />,
+      active: activeFormats.includes("superscript"),
       run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, "superscript"),
     },
   ];
