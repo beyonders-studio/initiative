@@ -174,6 +174,35 @@ describe("ProjectTasksGanttView", () => {
     );
   });
 
+  it("offers only the links not made yet, and dims a row joined every way", async () => {
+    const dates = { start_date: at("2026-03-02"), due_date: at("2026-03-04") };
+    const first = buildTask({ title: "First", ...dates });
+    const next = buildTask({ title: "Next", ...dates });
+    const part = buildTask({ title: "Part", ...dates });
+    // Part is drawn under First, as its part: row 1. Next is row 2.
+    mount(
+      [first, next, part],
+      [waits(next.id, first.id), waits(part.id, first.id), partOf(part.id, first.id)]
+    );
+    await screen.findByTitle(/^First ·/);
+    const [fromFirst] = screen.getAllByTestId("gantt-link");
+    const row = (title: string) =>
+      screen.getAllByRole("row").find((each) => each.getAttribute("aria-label")?.startsWith(title));
+
+    fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
+    expect(row("Part")).toHaveClass("opacity-40");
+    expect(row("Next")).not.toHaveClass("opacity-40");
+    fireEvent.pointerMove(fromFirst, { clientX: 40, clientY: 48 });
+    fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 48 });
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.pointerDown(fromFirst, { button: 0, clientX: 0, clientY: 16 });
+    fireEvent.pointerMove(fromFirst, { clientX: 40, clientY: 80 });
+    fireEvent.pointerUp(fromFirst, { clientX: 40, clientY: 80 });
+    expect(await screen.findByRole("menuitem", { name: /^Part of it/ })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /^Blocked by it/ })).toBeNull();
+  });
+
   it("moves between rows with the arrows, and a task's dates with Alt", async () => {
     const first = buildTask({
       title: "First",
@@ -285,7 +314,10 @@ describe("ProjectTasksGanttView", () => {
 
     fireEvent.pointerDown(bar, { button: 0, clientX: 100 });
     fireEvent.pointerMove(bar, { clientX: 100 + 2 * PX_PER_DAY.week });
+    // While dragged, what waits on it in view is drawn where it would go too.
+    expect(screen.getAllByTestId("gantt-follows")).toHaveLength(1);
     fireEvent.pointerUp(bar);
+    expect(screen.queryByTestId("gantt-follows")).toBeNull();
     expect(
       await screen.findByText("2 tasks wait on “First”. Move them later by as many days?")
     ).toBeVisible();
