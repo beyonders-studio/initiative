@@ -82,11 +82,16 @@ const check = (action: EditorAction) => (
   </DropdownMenuCheckboxItem>
 );
 
-/** Actions of which one is in force, marked as a radio group marks it. */
+/** Actions of which one is in force, marked as a radio group marks it.
+ *  Choosing the one in force leaves it, where running it again would undo it. */
 const choice = (actions: EditorAction[]) => (
   <DropdownMenuRadioGroup value={actions.find((action) => action.active)?.id ?? ""}>
     {actions.map((action) => (
-      <DropdownMenuRadioItem key={action.id} value={action.id} onSelect={action.run}>
+      <DropdownMenuRadioItem
+        key={action.id}
+        value={action.id}
+        onSelect={action.active ? undefined : action.run}
+      >
         {action.icon}
         {action.label}
       </DropdownMenuRadioItem>
@@ -293,7 +298,9 @@ export function MenuBarPlugin({
                 {indents.map(entry)}
               </>
             ),
-            submenu("lists", t("menus.lists"), <ListIcon />, choice(lists)),
+            // Ticked while in that list; choosing it again ends the list, as
+            // the toolbar's list buttons do.
+            submenu("lists", t("menus.lists"), <ListIcon />, lists.map(check)),
             <DropdownMenuSeparator key="separator" />,
             <DropdownMenuItem key="clearFormatting" onSelect={clearFormatting}>
               <EraserIcon />

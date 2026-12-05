@@ -8,30 +8,43 @@ import { describe, expect, it } from "vitest";
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
 
+const textOf = (text: string, format = 0) => ({
+  type: "text",
+  version: 1,
+  detail: 0,
+  format,
+  mode: "normal",
+  style: "",
+  text,
+});
+
+/** A document of one block. */
+const documentOf = (block: object) =>
+  ({
+    root: { type: "root", version: 1, direction: null, format: "", indent: 0, children: [block] },
+  }) as unknown as SerializedEditorState;
+
 /** One paragraph holding "Hi" in bold. */
-const BOLD = {
-  root: {
-    type: "root",
-    version: 1,
-    direction: null,
-    format: "",
-    indent: 0,
-    children: [
-      {
-        type: "paragraph",
-        version: 1,
-        direction: null,
-        format: "",
-        indent: 0,
-        textFormat: 1,
-        textStyle: "",
-        children: [
-          { type: "text", version: 1, detail: 0, format: 1, mode: "normal", style: "", text: "Hi" },
-        ],
-      },
-    ],
-  },
-} as unknown as SerializedEditorState;
+const BOLD = documentOf({
+  type: "paragraph",
+  version: 1,
+  direction: null,
+  format: "",
+  indent: 0,
+  textFormat: 1,
+  textStyle: "",
+  children: [textOf("Hi", 1)],
+});
+
+const HEADING = documentOf({
+  type: "heading",
+  tag: "h1",
+  version: 1,
+  direction: null,
+  format: "",
+  indent: 0,
+  children: [textOf("Minutes")],
+});
 
 /** Puts the caret inside the first word; jsdom has no selection of its own. */
 function CaretInFirstWord() {
@@ -64,5 +77,23 @@ describe("the document's menus", () => {
       "aria-checked",
       "false"
     );
+  });
+
+  it("keeps a heading that is chosen again under Paragraph styles", async () => {
+    const user = userEvent.setup();
+    renderPage(() => (
+      <Editor editorSerializedState={HEADING} plugins={() => <CaretInFirstWord />} />
+    ));
+    await waitFor(() => expect(document.querySelector("[contenteditable] h1")).not.toBeNull());
+
+    await user.click(screen.getByRole("menuitem", { name: "Format" }));
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+    const heading = await screen.findByRole("menuitemradio", { name: /Heading 1/ });
+    expect(heading).toHaveAttribute("aria-checked", "true");
+    heading.focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
+    expect(document.querySelector("[contenteditable] h1")?.textContent).toBe("Minutes");
   });
 });
