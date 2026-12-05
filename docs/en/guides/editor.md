@@ -198,7 +198,7 @@ It reads the page's own initiative, and each reader sees only the numbers they c
 
 To make a widget taller or shorter, drag the bar along its bottom edge, or select the bar and press the up and down arrow keys. Double-click the bar to fit it to what it holds again.
 
-A text document exported from **File** › **Export as** on its own page shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
+A text document exported on its own page, from **File** › **Export as** or **Send to…**, shows each widget in its Word, PDF or Markdown copy as a picture of it as you see it. Exported from anywhere else, a copy shows the widget's title.
 
 ## Suggest changes instead of making them
 

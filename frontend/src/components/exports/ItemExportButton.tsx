@@ -16,12 +16,16 @@ import { useTranslation } from "react-i18next";
 
 import { FileType, Tool, type ToolCan } from "@/api/generated/initiativeAPI.schemas";
 import { EntitiesExportButton } from "@/components/exports/BulkExportButton";
-import type { ExportExtraAction, ExportFormatOption } from "@/components/exports/ExportButton";
+import {
+  type ExportExtraAction,
+  type ExportFormatOption,
+  useExportFormat,
+  type WidgetPictures,
+} from "@/components/exports/ExportButton";
 import type { ExportContentSeed } from "@/components/exports/ExportWizard";
 import { selectionExportFormats } from "@/components/exports/formats";
 import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useExportJob } from "@/hooks/useExportJob";
 import { useProjectTaskExportView } from "@/hooks/useProjectTaskView";
 import { downloadBlob } from "@/lib/csv";
 import { exportFilenameStem } from "@/lib/exportDownload";
@@ -77,9 +81,6 @@ export function ItemExportButton({ tool, item, formats, variant, label }: ItemEx
   if (tool === Tool.file && item.file_type === FileType.excalidraw) {
     return <WhiteboardExport {...props} />;
   }
-  if (tool === Tool.file && item.file_type === FileType.lexical) {
-    return <DocumentExport {...props} />;
-  }
   return <Export {...props} />;
 }
 
@@ -87,15 +88,19 @@ type ExportProps = ItemExportProps & {
   formats: ExportFormatOption[];
   extraActions?: ExportExtraAction[];
   content?: ExportContentSeed;
-  pictures?: () => Promise<Record<string, string>>;
 };
 
-/** A document's report draws its widgets as the exporting person sees them
- *  on its page; exported from anywhere else, each prints its title. */
-const DocumentExport = (props: ExportProps) => {
+/** A document's widgets as the exporting person sees them on its page, for a
+ *  report of it to draw; exported from anywhere else, each prints its title. */
+export function useWidgetPictures(
+  tool: string,
+  item: ExportableItem | undefined
+): WidgetPictures | undefined {
   const communityId = useActiveCommunityId();
-  return <Export {...props} pictures={() => pictureWidgets(communityId, props.item.content)} />;
-};
+  return tool === Tool.file && item?.file_type === FileType.lexical
+    ? () => pictureWidgets(communityId, item.content)
+    : undefined;
+}
 
 /** A project's export lists the tasks the exporting person's view of it does. */
 const ProjectExport = (props: ExportProps) => (
@@ -134,29 +139,15 @@ const downloadNames = (tool: string, item: ExportableItem, formats: ExportFormat
  */
 export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): ReactNode {
   const { t } = useTranslation("exports");
-  const communityId = useActiveCommunityId();
-  const { busy, start } = useExportJob();
   const offered = item ? itemExportFormats(tool, item) : [];
-  if (!item?.can.export || offered.length === 0) return null;
-  const { stem, named } = downloadNames(tool, item, offered);
-  const isDocument = tool === Tool.file && item.file_type === FileType.lexical;
-
-  const exportAs = async (option: ExportFormatOption) => {
-    const pictures =
-      isDocument && option.format !== "json"
-        ? await pictureWidgets(communityId, item.content)
-        : null;
-    await start({
-      endpoint: toolExportEndpoint(tool),
-      params: {
-        ids: [item.id],
-        format: option.format,
-        ...option.extraParams,
-        ...(pictures ? { filters: JSON.stringify({ widgets: { pictures } }) } : {}),
-      },
-      fallbackFilename: `${option.filenameStem ?? stem}.${option.format}`,
-    });
-  };
+  const { stem, named } = item ? downloadNames(tool, item, offered) : { stem: "", named: [] };
+  const { busy, exportAs } = useExportFormat({
+    endpoint: toolExportEndpoint(tool),
+    params: { ids: [item?.id] },
+    filenameStem: stem,
+    pictures: useWidgetPictures(tool, item),
+  });
+  if (!item?.can.export || named.length === 0) return null;
 
   return (
     <DropdownMenuSub>
@@ -175,16 +166,7 @@ export function useExportAsMenu(tool: Tool, item: ExportableItem | undefined): R
   );
 }
 
-function Export({
-  tool,
-  item,
-  formats,
-  variant,
-  label,
-  extraActions,
-  content,
-  pictures,
-}: ExportProps) {
+function Export({ tool, item, formats, variant, label, extraActions, content }: ExportProps) {
   const { stem, named } = downloadNames(tool, item, formats);
   return (
     <EntitiesExportButton
@@ -194,7 +176,7 @@ function Export({
       filenameStem={stem}
       extraActions={extraActions}
       content={content}
-      pictures={pictures}
+      pictures={useWidgetPictures(tool, item)}
       variant={variant}
       label={label}
     />
