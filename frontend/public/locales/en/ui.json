@@ -339,7 +339,9 @@
     }
   },
   "scene": {
+    "fact": "{{label}}: {{value}}",
     "table": {
+      "field": "Field",
       "empty": "Nothing to tabulate",
       "series": "Series",
       "category": "Category",

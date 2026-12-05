@@ -20,7 +20,7 @@
 
 import type { TFunction } from "i18next";
 
-import { formatTimeBucket } from "./format";
+import { factNames, formatTimeBucket } from "./format";
 import type { BoardCard, SceneNode, TableCell, TableColumn, TimelineLane } from "./sceneSpec";
 
 type TableScene = Extract<SceneNode, { kind: "table" }>;
@@ -80,23 +80,6 @@ export function sceneAsTables(node: SceneNode, t: SceneTableT): SceneNode[] {
       return [node];
     default:
       return sceneToTables(node, t);
-  }
-}
-
-/** Whether the scene is words and tables already, which its table view would
- *  draw just as they are. */
-export function sceneIsTabular(node: SceneNode): boolean {
-  switch (node.kind) {
-    case "stack":
-      return node.children.every(sceneIsTabular);
-    case "text":
-    case "rich":
-    case "image":
-    case "table":
-    case "empty":
-      return true;
-    default:
-      return false;
   }
 }
 
@@ -246,6 +229,21 @@ export function sceneToTables(node: SceneNode, t: SceneTableT): TableScene[] {
               date: cardDate(card),
             }))
           )
+        ),
+      ];
+
+    case "facts":
+      // One table of every fact, a row each, its values as one line.
+      return [
+        table(
+          [
+            { key: "label", label: t("scene.table.field") },
+            { key: "value", label: t("scene.table.value") },
+          ],
+          [...(node.lines ?? []), ...(node.badges ?? [])].map((fact) => ({
+            label: fact.label ?? "",
+            value: Array.isArray(fact.value) ? factNames(fact.value) : fact.value,
+          }))
         ),
       ];
 

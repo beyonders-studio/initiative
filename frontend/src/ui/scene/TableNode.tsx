@@ -1,30 +1,10 @@
 import { cn } from "@/ui/lib/utils";
 
-import { formatValue } from "./format";
-import type { NumberFormat, SceneNode, TableCell, Tone } from "./sceneSpec";
+import { readCell, renderCell } from "./format";
+import type { SceneNode } from "./sceneSpec";
 import { toneTextClass } from "./tone";
 
 type Node = Extract<SceneNode, { kind: "table" }>;
-
-/** A cell is a scalar, or a scalar carrying a tone (the validator drops
- *  anything else), so this only has to decide how each scalar reads and which
- *  ink it wears. */
-const readCell = (
-  cell: TableCell
-): { value: Exclude<TableCell, object>; tone?: Tone; format?: NumberFormat } =>
-  cell !== null && typeof cell === "object"
-    ? { value: cell.value, tone: cell.tone, format: cell.format }
-    : { value: cell };
-
-const renderCell = (
-  value: Exclude<TableCell, object>,
-  format: NumberFormat | undefined
-): string => {
-  if (value === null) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return formatValue(value, format);
-  return value;
-};
 
 /**
  * A read-only grid. No row actions, no inline editing, no selection — a

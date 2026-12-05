@@ -18,6 +18,7 @@ import { parseRichDoc, RichDocError } from "./richDoc";
 import {
   type BoardCard,
   type BoardColumn,
+  type Fact,
   type ItemRef,
   type MatrixCell,
   NUMBER_FORMATS,
@@ -254,6 +255,20 @@ const parseTableCell = (value: unknown): TableCell => {
   return parseScalarCell(value);
 };
 
+const parseFacts = (raw: unknown): Fact[] | undefined =>
+  raw === undefined || raw === null
+    ? undefined
+    : arrayOf(raw, SCENE_LIMITS.maxColumns).map((fact) => {
+        if (!isPlainObject(fact)) fail(SceneErrorCode.NODE_INVALID);
+        const { label, value } = fact as Record<string, unknown>;
+        return compact({
+          label: optText(label),
+          value: Array.isArray(value)
+            ? arrayOf(value, SCENE_LIMITS.maxColumns).map(text)
+            : parseTableCell(value),
+        });
+      });
+
 const parseRow = (raw: unknown, columns: TableColumn[]): Record<string, TableCell> => {
   if (!isPlainObject(raw)) fail(SceneErrorCode.NODE_INVALID);
   const row: Record<string, TableCell> = {};
@@ -478,6 +493,13 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
         total: optNum(node.total),
       });
     }
+
+    case "facts":
+      return compact({
+        kind: "facts" as const,
+        lines: parseFacts(node.lines),
+        badges: parseFacts(node.badges),
+      });
 
     case "text":
       return compact({

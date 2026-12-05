@@ -27,7 +27,15 @@ export function SceneTableView({ node }: { node: SceneNode }) {
 
   return (
     <SceneRenderer
-      node={{ kind: "stack", direction: "column", gap: "md", scroll: true, children: parts }}
+      node={{
+        kind: "stack",
+        direction: "column",
+        // Spaced as the scene itself was, so switching moves nothing but the
+        // parts that change.
+        gap: node.kind === "stack" ? node.gap : "md",
+        scroll: true,
+        children: parts,
+      }}
     />
   );
 }

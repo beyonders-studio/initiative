@@ -50,8 +50,10 @@ export default function RichNode({ node }: { node: Node }) {
     <Editor
       key={key}
       editorSerializedState={doc as never}
-      // Under a widget's title, which is larger than any heading in it.
-      className="[&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-sm"
+      // A scene's body text, spaced by the scene rather than by a page: its
+      // headings sit under the widget's title, which is larger than any of
+      // them, and a checklist's boxes line up with the words above them.
+      className="text-sm [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_[contenteditable]]:py-0 [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-sm [&_li[aria-checked]]:mx-0 [&_li[aria-checked]]:before:top-1 [&_li[aria-checked]]:after:top-2 [&_li]:leading-6 [&_p:not(:first-child)]:mt-3 [&_p]:leading-6"
       readOnly
       showToolbar={false}
       variant="post"

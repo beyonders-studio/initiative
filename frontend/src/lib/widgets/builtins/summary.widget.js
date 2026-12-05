@@ -132,7 +132,7 @@ function render(data, _config, context) {
   const say = (key) => resolve(strings[key]);
 
   const summary = data.source === "summary" ? data.summary : null;
-  if (!summary) return { v: 3, scene: { kind: "empty", message: say("choose") } };
+  if (!summary) return { v: 4, scene: { kind: "empty", message: say("choose") } };
 
   const ref = (thing) => {
     const out = { community_id: thing.community_id, kind: thing.kind, id: thing.id };
@@ -164,6 +164,9 @@ function render(data, _config, context) {
     if (key === "priority" || key === "contact") return say(key + "." + value) || value;
     return value;
   };
+
+  // The badge a task's card wears for each priority.
+  const priorityTones = { low: "muted", medium: "accent", high: "warning", urgent: "negative" };
 
   const card = (entry) => {
     const out = { title: entry.title };
@@ -245,33 +248,31 @@ function render(data, _config, context) {
     });
   }
 
-  // Two fields to a row, each name heading its value, so they take half the
-  // height one to a row would.
-  const fields = (summary.fields || []).map((field) => {
-    const value = cell(field.type, field.value, field.key);
-    return [
-      field.label || say("field." + field.key) || field.key,
-      field.late && value && typeof value === "object" ? { ...value, tone: "negative" } : value,
-    ];
-  });
-  if (fields.length) {
-    const across = Math.min(fields.length, 2);
-    const columns = [];
-    for (let at = 0; at < across; at++) {
-      columns.push({ key: "name" + at, label: "", header: true }, { key: "value" + at, label: "" });
+  // Its facts as its card shows them: who has it and when on lines of their
+  // own, then a badge for each of the rest, each of its tags a badge of its
+  // own and a priority toned as the card tones it.
+  const lines = [];
+  const badges = [];
+  for (const field of summary.fields || []) {
+    const label = field.label || say("field." + field.key) || field.key;
+    const key = String(field.key || "");
+    const person = key === "assignees" || key === "author" || key.startsWith("rsvp.");
+    if (field.type === "names") {
+      (person ? lines : badges).push({ label, value: field.value });
+    } else if (field.type === "date" || field.type === "day" || person) {
+      const value = cell(field.type, field.value, field.key);
+      lines.push({
+        label,
+        value:
+          field.late && value && typeof value === "object" ? { ...value, tone: "negative" } : value,
+      });
+    } else {
+      const value = cell(field.type, field.value, field.key);
+      const tone = key === "priority" ? priorityTones[field.value] : undefined;
+      badges.push({ label, value: tone ? { value, tone } : value });
     }
-    const rows = [];
-    for (let at = 0; at < fields.length; at += across) {
-      const row = {};
-      for (let pair = 0; pair < across; pair++) {
-        const [name, value] = fields[at + pair] || ["", ""];
-        row["name" + pair] = name;
-        row["value" + pair] = value;
-      }
-      rows.push(row);
-    }
-    parts.push({ kind: "table", columns, rows });
   }
+  if (lines.length || badges.length) parts.push({ kind: "facts", lines, badges });
 
   if (summary.board?.length) {
     parts.push({
@@ -352,7 +353,7 @@ function render(data, _config, context) {
   }
 
   return {
-    v: 3,
-    scene: { kind: "stack", direction: "column", gap: "md", scroll: true, children: parts },
+    v: 4,
+    scene: { kind: "stack", direction: "column", gap: "sm", scroll: true, children: parts },
   };
 }
