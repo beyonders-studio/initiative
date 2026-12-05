@@ -169,7 +169,6 @@
       "colors": "Colors",
       "fonts": "Fonts",
       "remove": "Remove {{role}}",
-      "fontNone": "Pick a font",
       "upload": "Upload a font",
       "uploadHint": "A .woff2, .woff, .ttf or .otf file of up to 2 MB. Upload a variable font to get every weight from one file.",
       "fontName": "{{role}} font name",

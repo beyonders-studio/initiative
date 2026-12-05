@@ -56,6 +56,8 @@ describe("the font menu", () => {
     const user = userEvent.setup();
     const font = screen.getByRole("combobox", { name: "Font" });
     await user.click(font);
+    // A role the community set no font for is offered in the app's own.
+    expect(screen.getByRole("option", { name: "Body (Outfit)" })).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: /Playfair Display/ }));
 
     await waitFor(() =>

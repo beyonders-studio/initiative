@@ -46,7 +46,14 @@ export function FontFamilyToolbarPlugin() {
         name: fileTheme.theme.fonts[each],
         family: themeFamily(fileTheme, each),
       }))
-    : (brand?.fonts ?? []).map((font) => ({ ...font, family: brandFamily(font.role) }));
+    : brand
+      ? BRAND_FONT_ROLES.map((each) => ({
+          role: each,
+          // A role the community set no font for is the app's own.
+          name: brand.fonts.find((font) => font.role === each)?.name ?? DEFAULT_FONT_NAME,
+          family: brandFamily(each),
+        }))
+      : [];
   const fallback = fileTheme
     ? fileTheme.theme.fonts[HEADINGS.has(blockType) ? "heading" : "body"]
     : DEFAULT_FONT_NAME;

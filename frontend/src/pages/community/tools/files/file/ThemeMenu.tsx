@@ -25,7 +25,6 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { SelectItem } from "@/ui/select";
 import { BUILT_IN_THEMES, brandTheme, sameTheme, themeFamily } from "@/ui/theme";
 import { FontSelect, ThemeColorField } from "@/ui/theme-fields";
 
@@ -263,9 +262,7 @@ const CustomizeFields = ({
               onValueChange={(font) =>
                 onChange({ ...theme, fonts: { ...theme.fonts, [role]: font } })
               }
-            >
-              <SelectItem value={DEFAULT_FONT_NAME}>{DEFAULT_FONT_NAME}</SelectItem>
-            </FontSelect>
+            />
           </div>
         ))}
       </fieldset>
