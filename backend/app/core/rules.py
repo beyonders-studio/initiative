@@ -303,7 +303,7 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     # part, so these carry no option of their own.
     StoredRule("auth_policy", Slot.methods, SignInRequirement()),
     StoredRule("guest_auth_policy", Slot.methods, SignInRequirement()),
-    # What the community's plan gives it. The four switches are billing's
+    # What the community's plan gives it. The switches are billing's
     # capability names; the figures are its limits, none without a row.
     # May say which of the deployment's providers it counts as its own, where
     # the people on them land, and whether members must arrive that way.
@@ -314,6 +314,8 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("branding", _ON, True, paid=True),
     # May send a help request to whoever runs the deployment.
     StoredRule("help_requests", _ON, False, paid=True),
+    # May receive email at addresses of its own.
+    StoredRule("email", _ON, False, paid=True),
     # The most members it may hold; guests take no seat.
     StoredRule("max_users", Slot.amount, None, paid=True),
     # The most guests it may hold at once; 0 lets no new guest in.

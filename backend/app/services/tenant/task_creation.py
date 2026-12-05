@@ -27,10 +27,13 @@ from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
+from app.core.errors import CodedError
 from app.core.messages import TaskMessages
 from app.core.search import SearchEntityType
 from app.core.tools import Tool
+from app.db.guild_standing import ActorContext
 from app.db.session import require_actor_context
+from app.models.platform.user import User
 from app.models.tenant.project import Project
 from app.models.tenant.task import (
     RecurrenceStrategy,
@@ -41,7 +44,7 @@ from app.models.tenant.task import (
     TaskType,
 )
 from app.schemas.recurrence import validate_task_recurrence
-from app.schemas.tenant.task import ChecklistItemInput
+from app.schemas.tenant.task import ChecklistItemInput, TaskCreate
 from app.services import notifications as notifications_service
 from app.services.tenant import descriptions as descriptions_service
 from app.services.tenant import metadata as metadata_service
@@ -215,6 +218,121 @@ async def create_task_row(
     sync_completed_at(task, selected_status.category, now=now or datetime.now(UTC))
     session.add(task)
     await session.flush()
+    return task
+
+
+async def insert_task(
+    session: AsyncSession,
+    task_in: TaskCreate,
+    current_user: User | None,
+    guild_context: ActorContext,
+) -> Task:
+    """A new task, with all it was sent, in the session's transaction, by
+    whoever the session is routed as: what the task endpoint commits, what a
+    promoted checklist line becomes, and what an email to a project makes.
+    The caller asks for the project's required fields before committing."""
+    from app.api import resource_access
+    from app.services.platform import ideas as ideas_service
+    from app.services.tenant import attachments as attachments_service
+    from app.services.tenant import column_limits, task_hierarchy
+
+    project = await resource_access.load_authorized(
+        session,
+        resource_access.governing_tool("tasks"),
+        task_in.project_id,
+        current_user,
+        guild_context,
+        access="write",
+    )
+
+    task_data = task_in.model_dump(
+        exclude={
+            "assignee_ids",
+            "task_status_id",
+            "task_type_id",
+            "tag_ids",
+            "properties",
+            "checklist",
+            "tz",
+            "parent_task_id",
+        }
+    )
+    # What the task's type starts a task with, where it was left empty.
+    task_type = await resolve_type_row(
+        session, project_id=project.id, task_type_id=task_in.task_type_id
+    )
+    starting_lines = start_from_type(
+        task_type, task_data, sent=task_in.model_fields_set
+    )
+    checklist = (
+        checklist_service.normalize(task_in.checklist)
+        if "checklist" in task_in.model_fields_set
+        else starting_checklist(starting_lines)
+    )
+    if task_data.get("recurrence"):
+        task_data["recurrence"], task_data["recurrence_shift"] = recurrence.stored(
+            task_data["recurrence"],
+            task_data.get("due_date") or task_data.get("start_date"),
+            task_in.tz,
+            kind="task",
+        )
+
+    task_data.pop("project_id", None)
+    task = await create_task_row(
+        session,
+        project=project,
+        task_status_id=task_in.task_status_id,
+        task_type_id=task_type.id,
+        **task_data,
+        checklist=checklist,
+    )
+    await column_limits.refuse_full_columns(session, guild_context, project.id, [task])
+    await set_task_assignees(session, task, task_in.assignee_ids, project=project)
+    if task.assignees:
+        assigned_by = await notifications_service.author_of(
+            session, guild_context, current_user
+        )
+        await notifications_service.notify_assigned(
+            session,
+            task,
+            [assignee.id for assignee in task.assignees],
+            assigned_by=assigned_by,
+            project_name=project.name,
+        )
+
+    # Attach tags and custom properties in the same transaction. Both services
+    # mutate the session without committing; a raised HTTPException (invalid
+    # tag/property) rolls back so no orphan task is persisted.
+    try:
+        if task_in.tag_ids:
+            await tags_service.set_entity_tags(
+                session,
+                tags_service.TAG_LINKS["task"],
+                guild_id=guild_context.guild_id,
+                entity_id=task.id,
+                tag_ids=task_in.tag_ids,
+            )
+    except HTTPException, CodedError:
+        await session.rollback()
+        raise
+
+    if task.description:
+        await descriptions_service.description_saved(
+            session,
+            task,
+            previous=None,
+            author=current_user,
+        )
+    await attachments_service.claim_uploads(session, task)
+
+    if task_in.parent_task_id is not None:
+        await task_hierarchy.set_parent(
+            session, task, task_in.parent_task_id, user_id=guild_context.user_id
+        )
+
+    project.updated_at = datetime.now(UTC)
+    await metadata_service.write_on_create(session, task, task_in.properties)
+    await ideas_service.fill_category(session, task)
     return task
 
 

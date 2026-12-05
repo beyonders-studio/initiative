@@ -156,7 +156,7 @@ export const DetailsPage = () => {
                 {update.isPending ? t("toolSettings.saving") : t("save")}
               </Button>
             )}
-            {detailsInline && <div className="border-t pt-4">{detailsInline}</div>}
+            {detailsInline && <div className="border-t pt-4 empty:hidden">{detailsInline}</div>}
           </CardContent>
         </Card>
       )}

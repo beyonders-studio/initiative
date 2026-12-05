@@ -177,6 +177,17 @@
       "saved": "Marke gespeichert",
       "failed": "Die Marke konnte nicht gespeichert werden.",
       "loadFailed": "Die Marke konnte nicht geladen werden."
+    },
+    "email": {
+      "title": "E-Mail",
+      "description": "Deine Projekte, Kalender und Plug-ins können je eine E-Mail-Adresse unter dem Mail-Namen deiner Community haben. Mitglieder senden Arbeit dorthin oder leiten sie weiter. Mails von allen anderen werden abgelehnt.",
+      "mailName": "Mail-Name",
+      "mailNamePlaceholder": "deine-community",
+      "example": "Adressen sehen so aus: {{address}}. Sobald ein Name dir gehört, kann keine andere Community ihn nehmen.",
+      "save": "Mail-Namen speichern",
+      "saved": "Mail-Name gespeichert",
+      "failed": "Mail-Name konnte nicht gespeichert werden",
+      "notIncluded": "Der Tarif deiner Community enthält keine E-Mail."
     }
   },
   "users": {

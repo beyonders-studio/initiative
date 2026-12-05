@@ -1429,6 +1429,8 @@
       "supportLabel": "Hilfeanfragen",
       "supportHelp": "Erlaubt den Mitgliedern, eine Hilfeanfrage zu senden. Aus öffnet „Hilfe anfordern“ stattdessen die FAQ.",
       "supportNeedsIntake": "Hilfeanfragen können derzeit nirgendwohin gesendet werden. Verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt, dann lässt sich dies einschalten.",
+      "emailLabel": "E-Mail",
+      "emailHelp": "Lass sie einen Mail-Namen wählen und ihren Projekten, Kalendern und Plug-ins E-Mail-Adressen geben. Ist es aus, lehnen diese Adressen Mails ab.",
       "aiConnectionsLabel": "Eigene KI-Verbindungen",
       "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Sie gehen Ihren vor. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
       "platformAILabel": "Plattform-KI",

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ProjectRead } from "@/api/generated/initiativeAPI.schemas";
+import { EmailAddressField } from "@/components/email/EmailAddressField";
 import { ProjectDateFields } from "@/components/tools/projects/ProjectDateFields";
 import { useUpdateProject } from "@/hooks/useProjects";
 import { useServerForm } from "@/hooks/useServerForm";
@@ -14,8 +15,9 @@ interface ProjectDates {
 }
 
 /**
- * A project's icon and dates, inside the shared Details card. Each saves on
- * its own: the icon when it is picked, the dates whenever they make a range.
+ * A project's icon, dates and email address, inside the shared Details card.
+ * Each saves on its own: the icon when it is picked, the dates whenever they
+ * make a range, the address with its own button.
  */
 export const ProjectDetailsFields = ({ project }: { project: ProjectRead }) => {
   const { t } = useTranslation("projects");
@@ -62,6 +64,7 @@ export const ProjectDetailsFields = ({ project }: { project: ProjectRead }) => {
         onEndDateChange={(endDate) => changeDates({ endDate })}
         disabled={!canEdit}
       />
+      <EmailAddressField target={{ kind: "project_id", id: project.id }} canEdit={canEdit} />
     </div>
   );
 };

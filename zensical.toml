@@ -118,6 +118,7 @@ nav = [
     "en/running-a-server/configuration.md",
     "en/running-a-server/single-sign-on.md",
     "en/running-a-server/email.md",
+    "en/running-a-server/receiving-email.md",
     "en/running-a-server/push-notifications.md",
     "en/running-a-server/object-storage.md",
     "en/running-a-server/plugins.md",

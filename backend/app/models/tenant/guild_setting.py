@@ -2,10 +2,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ConfigDict
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field
 
+from app.core.user_input_validators import MAIL_LABEL_MAX_LENGTH
 from app.models.tenant._mixins import CreatedByMixin
 
 
@@ -61,4 +62,10 @@ class GuildSetting(CreatedByMixin, table=True):
     brand: dict[str, Any] = Field(
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    )
+    #: The community's mail name, which its email addresses sit under
+    #: (``app.services.inbound_email``); reserved in ``public.mail_names``.
+    mail_name: str | None = Field(
+        default=None,
+        sa_column=Column(String(MAIL_LABEL_MAX_LENGTH), nullable=True),
     )

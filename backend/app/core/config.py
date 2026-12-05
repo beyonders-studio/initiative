@@ -905,6 +905,16 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     SMTP_FROM_ADDRESS: str | None = None
     SMTP_TEST_RECIPIENT: str | None = None
+    # Received mail (app/services/inbound_email.py), off while
+    # INBOUND_EMAIL_DOMAIN is empty. A community's addresses are
+    # <address>@<its mail name>.<INBOUND_EMAIL_DOMAIN>, which one wildcard MX
+    # record points at this server. The listener takes SMTP on
+    # INBOUND_SMTP_PORT, which the deployment maps port 25 to, and offers
+    # STARTTLS with the certificate and key at the two paths when both are set.
+    INBOUND_EMAIL_DOMAIN: str = ""
+    INBOUND_SMTP_PORT: int = 2525
+    INBOUND_SMTP_TLS_CERT: str = ""
+    INBOUND_SMTP_TLS_KEY: str = ""
 
     # FCM Push Notifications
     FCM_ENABLED: bool = False

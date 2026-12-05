@@ -137,6 +137,20 @@ def is_valid_provider_slug(value: str) -> bool:
     return True
 
 
+# A mail name and an address name are a DNS label and an email address's local
+# part at once: the provider slug's alphabet, at most a DNS label's 63
+# characters.
+MAIL_LABEL_MAX_LENGTH = 63
+
+
+def validate_mail_label(value: str) -> str:
+    """Return ``value`` if it is a well-formed mail name or address name, else
+    raise :class:`ValueError` naming the violated rule."""
+    if len(value) > MAIL_LABEL_MAX_LENGTH:
+        raise ValueError(f"name must be 1-{MAIL_LABEL_MAX_LENGTH} characters")
+    return validate_provider_slug(value)
+
+
 # Post-login return paths must stay inside the SPA: a single-slash-rooted
 # relative path with no scheme, host, or backslash forms. Long enough for a
 # plug-in's authorize request, which comes back to its page with its query.

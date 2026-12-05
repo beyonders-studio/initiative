@@ -3757,6 +3757,11 @@ def normalize_service_plugin_definition(
                 "service plug-in: a declarative plug-in has no pages; a page is "
                 "served by a container"
             )
+        if body.get("email") is not None:
+            fail(
+                "service plug-in: a declarative plug-in takes no email; email goes "
+                "to a container's hook"
+            )
         scopes = _requested_scopes(body.get("scopes"), where="scopes")
         if any(not scope.endswith(":read") for scope in scopes):
             fail(
@@ -3778,6 +3783,10 @@ def normalize_service_plugin_definition(
                 "service plug-in: a container plug-in declares its scopes in its "
                 "service block"
             )
+        if body.get("email") is not None and require_mapping(
+            body["email"], "service plug-in: email"
+        ):
+            fail("service plug-in: email is an empty object")
     auth_header = (auth or {}).get("header", DEFAULT_AUTH_HEADER)
     vendor = _vendor(body.get("vendor"))
     vendor_keys = {field["key"] for field in (vendor or {}).get("fields", [])}
@@ -3984,6 +3993,8 @@ def normalize_service_plugin_definition(
         cleaned["connections"] = connections
     if webhooks is not None:
         cleaned["webhooks"] = webhooks
+    if body.get("email") is not None:
+        cleaned["email"] = {}
     if schedules:
         cleaned["schedules"] = schedules
     if endpoints:

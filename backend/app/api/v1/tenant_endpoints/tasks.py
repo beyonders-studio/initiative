@@ -23,7 +23,6 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core import recurrence
 from app.core.errors import CodedError
 from app.core.messages import (
     ChecklistMessages,
@@ -324,120 +323,12 @@ async def create_task(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> Task:
-    task = await _insert_task(task_in, session, current_user, guild_context)
+    task = await task_creation_service.insert_task(
+        session, task_in, current_user, guild_context
+    )
     await required_fields.refuse_missing(session, guild_context, task)
     await session.commit()
     return await _response(session, task.id)
-
-
-async def _insert_task(
-    task_in: TaskCreate,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: ProjectsWrite,
-) -> Task:
-    """A new task, with all it was sent, in the session's transaction: what
-    :func:`create_task` commits, and what a promoted checklist line becomes."""
-    project = await resource_access.load_authorized(
-        session,
-        _GOVERNING,
-        task_in.project_id,
-        current_user,
-        guild_context,
-        access="write",
-    )
-
-    task_data = task_in.model_dump(
-        exclude={
-            "assignee_ids",
-            "task_status_id",
-            "task_type_id",
-            "tag_ids",
-            "properties",
-            "checklist",
-            "tz",
-            "parent_task_id",
-        }
-    )
-    # What the task's type starts a task with, where it was left empty.
-    task_type = await task_creation_service.resolve_type_row(
-        session, project_id=project.id, task_type_id=task_in.task_type_id
-    )
-    starting_lines = task_creation_service.start_from_type(
-        task_type, task_data, sent=task_in.model_fields_set
-    )
-    checklist = (
-        checklist_service.normalize(task_in.checklist)
-        if "checklist" in task_in.model_fields_set
-        else task_creation_service.starting_checklist(starting_lines)
-    )
-    if task_data.get("recurrence"):
-        task_data["recurrence"], task_data["recurrence_shift"] = recurrence.stored(
-            task_data["recurrence"],
-            task_data.get("due_date") or task_data.get("start_date"),
-            task_in.tz,
-            kind="task",
-        )
-
-    task_data.pop("project_id", None)
-    task = await task_creation_service.create_task_row(
-        session,
-        project=project,
-        task_status_id=task_in.task_status_id,
-        task_type_id=task_type.id,
-        **task_data,
-        checklist=checklist,
-    )
-    await column_limits.refuse_full_columns(session, guild_context, project.id, [task])
-    await task_creation_service.set_task_assignees(
-        session, task, task_in.assignee_ids, project=project
-    )
-    if task.assignees:
-        assigned_by = await notifications_service.author_of(
-            session, guild_context, current_user
-        )
-        await notifications_service.notify_assigned(
-            session,
-            task,
-            [assignee.id for assignee in task.assignees],
-            assigned_by=assigned_by,
-            project_name=project.name,
-        )
-
-    # Attach tags and custom properties in the same transaction. Both services
-    # mutate the session without committing; a raised HTTPException (invalid
-    # tag/property) rolls back so no orphan task is persisted.
-    try:
-        if task_in.tag_ids:
-            await tags_service.set_entity_tags(
-                session,
-                tags_service.TAG_LINKS["task"],
-                guild_id=guild_context.guild_id,
-                entity_id=task.id,
-                tag_ids=task_in.tag_ids,
-            )
-    except HTTPException, CodedError:
-        await session.rollback()
-        raise
-
-    if task.description:
-        await descriptions_service.description_saved(
-            session,
-            task,
-            previous=None,
-            author=current_user,
-        )
-    await attachments_service.claim_uploads(session, task)
-
-    if task_in.parent_task_id is not None:
-        await task_hierarchy.set_parent(
-            session, task, task_in.parent_task_id, user_id=guild_context.user_id
-        )
-
-    _touch_project(project, datetime.now(UTC))
-    await metadata_service.write_on_create(session, task, task_in.properties)
-    await ideas_service.fill_category(session, task)
-    return task
 
 
 @router.get("/groups", response_model=GroupsResponse)
@@ -1424,7 +1315,9 @@ async def promote_checklist_item(
         task_status_id=landing.id if landing else None,
         parent_task_id=parent.id,
     )
-    task = await _insert_task(task_in, session, current_user, guild_context)
+    task = await task_creation_service.insert_task(
+        session, task_in, current_user, guild_context
+    )
 
     now = datetime.now(UTC)
     removed = await session.exec(

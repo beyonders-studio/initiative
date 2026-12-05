@@ -138,6 +138,7 @@ One thing blocks deleting an account: holding a community's only superadmin seat
 | **Its own sign-in** | See [Letting a community use a provider](single-sign-on.md#letting-a-community-use-a-provider). | Off |
 | **Its own security standard** | Lets its admins refuse personal API keys and make members sign in again every 12 hours. | Off |
 | **Branding** | Lets it upload a banner image and set [brand colors and fonts](../guides/running-a-community.md#set-your-brand-colors-and-fonts). Off, it picks a banner color, and what it already set keeps showing. | On |
+| **Email** | Lets it pick a mail name and give its projects, calendars and plug-ins email addresses. Off, those addresses refuse mail. It does nothing until the server [receives email](receiving-email.md). | Off |
 | **Help requests** | Lets its members send a help request to your support project. Off, **Ask for help** opens the FAQ instead. It can only be switched on once a support project is set up (see [The operations community](operations-community.md)). | Off |
 | **Its own AI connections** | Lets it set up AI providers of its own, which serve it ahead of yours. Off, the ones it has are kept and not used. See [AI features](../account/ai-features.md#who-switches-ai-on). | Off |
 | **Platform AI** | Offers it the AI connections you set up under **Platform Settings › Integrations**. Its superadmin can turn them off for the community. | On |

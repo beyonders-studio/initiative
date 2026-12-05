@@ -928,5 +928,13 @@
   "VIEW_KEPT_IN_THE_COMMUNITY": "Reload the app to keep this view.",
   "SEND_NOBODY": "Choose someone to send it to",
   "SEND_NOT_IN_INITIATIVE": "Someone you chose isn't in this initiative",
-  "SEND_NOTHING_TO_SHARE": "This can't be shared, so nobody can be let in to it"
+  "SEND_NOTHING_TO_SHARE": "This can't be shared, so nobody can be let in to it",
+  "EMAIL_NOT_RECEIVED": "This server doesn't receive email",
+  "EMAIL_NOT_ENTITLED": "Your community's plan doesn't include email",
+  "MAIL_LABEL_INVALID": "Use lowercase letters, digits and hyphens, up to 63 characters, not starting or ending with a hyphen",
+  "MAIL_NAME_TAKEN": "Another community has that mail name. Pick another one.",
+  "MAIL_NAME_REQUIRED": "Pick your community's mail name in its settings first",
+  "EMAIL_ADDRESS_TAKEN": "Something else in this community has that address",
+  "EMAIL_ADDRESS_ONE_TARGET": "An address belongs to one project or one calendar",
+  "PLUGIN_TAKES_NO_EMAIL": "This plug-in doesn't take email"
 }

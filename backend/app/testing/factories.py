@@ -340,6 +340,7 @@ _PLAN_FIELDS = {
     "max_guests": "max_guests",
     "branding_enabled": "branding",
     "support_enabled": "help_requests",
+    "email_enabled": "email",
 }
 
 

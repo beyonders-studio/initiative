@@ -185,10 +185,10 @@ COMMUNITY_HOOK_NAMES: frozenset[str] = frozenset(
 
 #: Hooks whose caller waits on the plug-in's answer, so they are sent at once
 #: (:func:`call_now`) rather than queued: a connection being made, a vendor's
-#: delivery, a schedule's run, a backup asking for the plug-in's part, and a
-#: connection's setup.
+#: delivery, an email to the install's address, a schedule's run, a backup
+#: asking for the plug-in's part, and a connection's setup.
 ANSWERED_HOOK_NAMES: frozenset[str] = frozenset(
-    {"after_connect", "webhook", "schedule", "backup", "setup"}
+    {"after_connect", "webhook", "email", "schedule", "backup", "setup"}
 )
 
 #: Hooks that state where something stands now, so a newer one replaces one

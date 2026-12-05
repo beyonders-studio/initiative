@@ -232,9 +232,17 @@ async def lifespan(app: FastAPI):
 
     collaboration_manager.ensure_persistence_loop()
 
+    # Email to the communities' addresses, where the deployment takes it.
+    from app.services import inbound_email
+
+    mail_server = await inbound_email.start()
+
     try:
         yield
     finally:
+        if mail_server is not None:
+            mail_server.close()
+            await mail_server.wait_closed()
         await collaboration_manager.stop_persistence_loop()
         await notify_bus.stop()
         # Shutdown: cancel the background notification tasks.

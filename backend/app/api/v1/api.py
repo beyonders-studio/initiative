@@ -82,6 +82,7 @@ from app.api.v1.tenant_endpoints import (
     custom_roles,
     dashboards,
     data_jobs,
+    email,
     entry_form,
     events,
     evidence,
@@ -382,6 +383,7 @@ guild_router.include_router(contacts.router, **_tool_mount(Tool.contact))
 guild_router.include_router(forms.router, **_tool_mount(Tool.form))
 guild_router.include_router(entry_form.router, prefix="/entry-form", tags=["forms"])
 guild_router.include_router(brand.router, prefix="/brand", tags=["communities"])
+guild_router.include_router(email.router, prefix="/email", tags=["communities"])
 guild_router.include_router(forms.responses_router, tags=_tool_mount(Tool.form)["tags"])
 # Every tool plug-in's tool and items, by kind (tenant_endpoints/plugin_tools.py).
 guild_router.include_router(

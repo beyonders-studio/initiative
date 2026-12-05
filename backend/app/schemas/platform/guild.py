@@ -549,6 +549,9 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     # Off by default: the deployment that receives them is the one that decides
     # it is staffing them.
     support_enabled: bool = False
+    # Whether this guild may receive email at addresses of its own (operator
+    # toggle). Off by default.
+    email_enabled: bool = False
     # Whether this guild's seat may set up its own AI connections (closed by
     # default), and install and configure plug-ins, and whether its admins may
     # define and give custom roles (both open by default) (operator toggles).
@@ -680,6 +683,8 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     branding_enabled: bool | None = None
     # Help-request entitlement. Omit-to-skip, same as the one above.
     support_enabled: bool | None = None
+    # Received-email entitlement. Omit-to-skip, same as the one above.
+    email_enabled: bool | None = None
     # The seat's own AI connections and plug-ins, the community's custom
     # roles, and the operator's AI connections. Omit-to-skip, same as above.
     ai_connections_open: bool | None = None

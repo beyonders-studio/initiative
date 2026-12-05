@@ -23,6 +23,8 @@ _INTERNAL = frozenset(
         "series_id",
         "original_start",
         "overridden_fields",
+        # The invite's own identity, which a later invite for it names.
+        "ical_uid",
     }
 )
 

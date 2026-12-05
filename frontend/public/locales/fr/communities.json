@@ -177,6 +177,17 @@
       "saved": "Image de marque enregistrée",
       "failed": "Impossible d'enregistrer l'image de marque.",
       "loadFailed": "Impossible de charger l'image de marque."
+    },
+    "email": {
+      "title": "E-mail",
+      "description": "Vos projets, calendriers et plug-ins peuvent chacun avoir une adresse e-mail sous le nom de messagerie de votre communauté. Les membres leur envoient ou transfèrent du travail. Le courrier de toute autre personne est refusé.",
+      "mailName": "Nom de messagerie",
+      "mailNamePlaceholder": "votre-communaute",
+      "example": "Les adresses ressemblent à {{address}}. Une fois qu'un nom est à vous, aucune autre communauté ne peut le prendre.",
+      "save": "Enregistrer le nom de messagerie",
+      "saved": "Nom de messagerie enregistré",
+      "failed": "Impossible d'enregistrer le nom de messagerie",
+      "notIncluded": "La formule de votre communauté n'inclut pas l'e-mail."
     }
   },
   "users": {

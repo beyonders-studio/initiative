@@ -928,5 +928,13 @@
   "TIMEOUT_MUST_END_LATER": "Elige una hora de fin en el futuro.",
   "SEND_NOBODY": "Elige a quién enviarlo",
   "SEND_NOT_IN_INITIATIVE": "Alguien que elegiste no está en esta iniciativa",
-  "SEND_NOTHING_TO_SHARE": "Esto no se puede compartir, así que no se puede dar acceso a nadie"
+  "SEND_NOTHING_TO_SHARE": "Esto no se puede compartir, así que no se puede dar acceso a nadie",
+  "EMAIL_NOT_RECEIVED": "Este servidor no recibe correo",
+  "EMAIL_NOT_ENTITLED": "El plan de tu comunidad no incluye correo",
+  "MAIL_LABEL_INVALID": "Usa letras minúsculas, dígitos y guiones, hasta 63 caracteres, sin empezar ni terminar con guion",
+  "MAIL_NAME_TAKEN": "Otra comunidad tiene ese nombre de correo. Elige otro.",
+  "MAIL_NAME_REQUIRED": "Primero elige el nombre de correo de tu comunidad en su configuración",
+  "EMAIL_ADDRESS_TAKEN": "Otra cosa en esta comunidad tiene esa dirección",
+  "EMAIL_ADDRESS_ONE_TARGET": "Una dirección pertenece a un proyecto o a un calendario",
+  "PLUGIN_TAKES_NO_EMAIL": "Este complemento no acepta correo"
 }

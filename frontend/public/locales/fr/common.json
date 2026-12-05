@@ -93,6 +93,23 @@
     "duplicating": "Duplication…",
     "done": "Dupliqué"
   },
+  "emailAddress": {
+    "label": "Adresse e-mail",
+    "placeholder": "nom",
+    "hint": {
+      "project_id": "Un e-mail qu'un membre envoie ou transfère ici devient une tâche de ce projet, et une réponse à cet e-mail, un commentaire sur la tâche. Le courrier de toute autre personne est refusé.",
+      "calendar_id": "Les invitations qu'un membre transfère ici deviennent des événements de ce calendrier, et leurs mises à jour et annulations les modifient. Le courrier de toute autre personne est refusé.",
+      "install_id": "Un e-mail qu'un membre envoie ou transfère ici va à ce plug-in. Le courrier de toute autre personne est refusé."
+    },
+    "needsMailName": "Votre communauté a besoin d'un nom de messagerie avant que quoi que ce soit en elle ait une adresse e-mail. Un administrateur le choisit dans les réglages de la communauté.",
+    "save": "Enregistrer l'adresse",
+    "remove": "Retirer l'adresse",
+    "copy": "Copier l'adresse",
+    "copied": "Adresse copiée",
+    "saved": "Adresse e-mail enregistrée",
+    "removed": "Adresse e-mail retirée",
+    "failed": "Impossible d'enregistrer l'adresse e-mail"
+  },
   "toolSettings": {
     "archive": {
       "title": "Archive",

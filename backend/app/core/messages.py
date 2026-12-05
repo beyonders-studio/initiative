@@ -2244,3 +2244,25 @@ class CustomRoleMessages:
     CUSTOM_ROLE_SET_BY_DEPLOYMENT = "CUSTOM_ROLE_SET_BY_DEPLOYMENT"
     #: A role the deployment defined has the name, capitals aside.
     CUSTOM_ROLE_NAME_RESERVED = "CUSTOM_ROLE_NAME_RESERVED"
+
+
+class EmailMessages:
+    """The email a community receives at its addresses."""
+
+    #: This deployment receives no email (``INBOUND_EMAIL_DOMAIN`` is empty).
+    EMAIL_NOT_RECEIVED = "EMAIL_NOT_RECEIVED"
+    #: The community's plan does not include email.
+    EMAIL_NOT_ENTITLED = "EMAIL_NOT_ENTITLED"
+    #: A mail name or address name is not lowercase letters, digits and inner
+    #: hyphens, at most 63 characters.
+    MAIL_LABEL_INVALID = "MAIL_LABEL_INVALID"
+    #: Another community has, or has had, the mail name.
+    MAIL_NAME_TAKEN = "MAIL_NAME_TAKEN"
+    #: The community has no mail name to put an address under.
+    MAIL_NAME_REQUIRED = "MAIL_NAME_REQUIRED"
+    #: Something else in the community has the address.
+    EMAIL_ADDRESS_TAKEN = "EMAIL_ADDRESS_TAKEN"
+    #: An address names a project or a calendar, and only one.
+    EMAIL_ADDRESS_ONE_TARGET = "EMAIL_ADDRESS_ONE_TARGET"
+    #: The plug-in does not take email.
+    PLUGIN_TAKES_NO_EMAIL = "PLUGIN_TAKES_NO_EMAIL"

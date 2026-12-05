@@ -202,6 +202,7 @@ def maximal_manifest() -> dict:
             "dedup": "X-Acme-Delivery",
             "route": {"path": "install.id", "connection": "vendor", "field": "choice"},
         },
+        "email": {},
         "schedules": [{"id": "sync", "every": "15m"}],
         "endpoints": [
             {

@@ -446,9 +446,11 @@ def build_calendar_events(
     calendar_id: int,
     guild_id: int,
     tz: str | None = None,
+    known: Mapping[str, CalendarEvent] | None = None,
 ) -> tuple[list[CalendarEvent], list[ICalImportError], int]:
     """Parse .ics content and build CalendarEvent model instances attached to
-    the target calendar.
+    the target calendar. ``known`` is the series the calendar already has, by
+    UID, which a changed occurrence sent without its series points at.
 
     Returns (events, errors, skipped_count). Does NOT persist — caller handles that.
     """
@@ -475,6 +477,7 @@ def build_calendar_events(
                 skipped += 1
                 continue
 
+            uid = str(component.get("uid") or "")
             event = CalendarEvent(
                 calendar_id=calendar_id,
                 title=data["summary"][:255],
@@ -485,8 +488,8 @@ def build_calendar_events(
                 all_day=data["all_day"],
                 recurrence=data["recurrence"],
                 recurrence_shift=data["recurrence_shift"],
+                ical_uid=uid or None,
             )
-            uid = str(component.get("uid") or "")
             if (original := component.get("recurrence-id")) is not None and uid:
                 changed.append((event, uid, original.dt))
             elif event.recurrence and uid:
@@ -506,7 +509,7 @@ def build_calendar_events(
             skipped += 1
 
     for event, uid, original in changed:
-        if (parent := series.get(uid)) is None:
+        if (parent := series.get(uid) or (known or {}).get(uid)) is None:
             continue  # its series isn't in the file: an event of its own
         if isinstance(original, datetime):
             at = original if original.tzinfo else original.replace(tzinfo=zone)

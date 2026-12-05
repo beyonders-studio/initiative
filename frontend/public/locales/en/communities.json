@@ -177,6 +177,17 @@
       "saved": "Brand saved",
       "failed": "Couldn't save the brand.",
       "loadFailed": "Couldn't load the brand."
+    },
+    "email": {
+      "title": "Email",
+      "description": "Your projects, calendars and plug-ins can each have an email address under your community's mail name. Members email or forward work to them; mail from anyone else is refused.",
+      "mailName": "Mail name",
+      "mailNamePlaceholder": "your-community",
+      "example": "Addresses read like {{address}}. Once a name is yours, no other community can take it.",
+      "save": "Save mail name",
+      "saved": "Mail name saved",
+      "failed": "Couldn't save the mail name",
+      "notIncluded": "Your community's plan doesn't include email."
     }
   },
   "users": {

@@ -66,6 +66,7 @@ from app.api.deps import (
 )
 from app.core.audit_events import AuditEventType
 from app.core.messages import (
+    EmailMessages,
     GuildPluginMessages,
     InitiativeMessages,
     MarketplaceMessages,
@@ -82,6 +83,7 @@ from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.plugin_member_consent import PluginMemberConsent
+from app.schemas.tenant.email import InstallEmailAddressWrite
 from app.schemas.tenant.guild_plugin import (
     CommunityPluginConfigUpdate,
     CommunityPluginConnectionSummary,
@@ -124,6 +126,7 @@ from app.services.marketplace.installs import (
 from app.services.marketplace.tool_plugins import is_tool_plugin
 from app.services.membership import initiative_scope_clause
 from app.services.platform import billing_ping
+from app.services.tenant import email_addresses as email_addresses_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import plugin_age
 from app.services.tenant import plugin_config as plugin_config_service
@@ -1032,6 +1035,33 @@ async def update_community_plugin_setting(
 # ---------------------------------------------------------------------------
 # Placement and scopes, set by the seat
 # ---------------------------------------------------------------------------
+
+
+@router.put(
+    "/{plugin_id}/email-address",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_SURFACE_OPEN],
+)
+async def set_community_plugin_email_address(
+    plugin_id: int,
+    body: InstallEmailAddressWrite,
+    session: SeatWriteSessionDep,
+    guild_context: SeatWriteContextDep,
+) -> None:
+    """Give the install its address, replacing the one it has, or take it
+    away (``name`` null). Each email to it goes to the plug-in's ``email``
+    hook; only a plug-in whose manifest declares ``email`` takes one."""
+    plugin = await _load(session, plugin_id)
+    if body.name is not None and not isinstance(
+        (plugin.definition or {}).get("email"), dict
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=EmailMessages.PLUGIN_TAKES_NO_EMAIL,
+        )
+    await email_addresses_service.set_address(
+        session, guild_context.guild_id, body.name, install_id=plugin.id
+    )
 
 
 @router.put(
