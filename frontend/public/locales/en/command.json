@@ -20,7 +20,8 @@
     "addTask": "Add Task",
     "addFile": "Add file",
     "reportSecurityProblem": "Report a security problem",
-    "sendFeedback": "Send feedback"
+    "sendFeedback": "Send feedback",
+    "suggestions": "Suggestions"
   },
   "pages": {
     "home": "Home",
