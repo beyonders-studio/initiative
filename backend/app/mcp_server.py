@@ -49,6 +49,7 @@ from app.core.config import PROJECT_NAME
 from app.core.tools import Tool
 from app.mcp_descriptions import describe as describe_tool
 from app.models.tenant.task import TaskStatusCategory
+from app.schemas.query import CONDITION_FORMS
 from app.services import fields as fields_registry
 from app.services.compact import trim
 
@@ -396,7 +397,8 @@ _CONDITIONS_SHAPE = (
     "JSON-encoded array of filter conditions, AND-ed together. Each item: "
     '{"field": ..., "op": ..., "value": ...}; "negate": true inverts it. An '
     'item with a "conditions" key is a group: '
-    '{"logic": "and"|"or", "conditions": [...]}.'
+    '{"logic": "and"|"or", "conditions": [...]}. '
+    f"{CONDITION_FORMS}"
 )
 _SORTING_SHAPE = (
     'JSON-encoded array of sort fields. Each item: {"field": ..., "dir": "asc"|"desc"}.'

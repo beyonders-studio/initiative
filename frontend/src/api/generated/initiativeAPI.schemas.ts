@@ -14292,6 +14292,64 @@ export const FilterGroupLogic = {
 } as const;
 
 /**
+ * The items a ``linked`` condition reaches: those of ``kind`` that match
+ * ``conditions``, which name that kind's own fields.
+ */
+export interface LinkedItems {
+  kind: string;
+  type: RelationshipType;
+  conditions?: (FilterCondition | FilterGroup)[];
+}
+
+/**
+ * A row with a live link of ``type``, at either end, to an item that
+ * matches its own conditions::
+ *
+ *     # depends on, or is depended on by, a task in project 4
+ *     FilterLinked(
+ *         linked=LinkedItems(
+ *             kind="task",
+ *             type=RelationshipType.depends_on,
+ *             conditions=[FilterCondition(field="project_id", value=4)],
+ *         )
+ *     )
+ */
+export interface FilterLinked {
+  linked: LinkedItems;
+  negate?: boolean;
+}
+
+/**
+ * The items a ``named_in`` condition reads: those of ``kind`` that match
+ * ``conditions``, whose number property ``property_id`` holds a row's id.
+ */
+export interface NamingItems {
+  kind: string;
+  property_id: number;
+  conditions?: (FilterCondition | FilterGroup)[];
+}
+
+/**
+ * A row whose id is the value of a number property on an item that
+ * matches its own conditions::
+ *
+ *     # tasks an "Idea" field (property 31) names on a task in initiative 7
+ *     FilterNamedIn(
+ *         named_in=NamingItems(
+ *             kind="task",
+ *             property_id=31,
+ *             conditions=[
+ *                 FilterCondition(field="initiative_ids", op=FilterOp.in_, value=[7])
+ *             ],
+ *         )
+ *     )
+ */
+export interface FilterNamedIn {
+  named_in: NamingItems;
+  negate?: boolean;
+}
+
+/**
  * Group of conditions combined with AND or OR logic.
  *
  * Set ``negate=True`` to invert the entire group::
@@ -14326,7 +14384,7 @@ export const FilterGroupLogic = {
 export interface FilterGroup {
   logic?: FilterGroupLogic;
   negate?: boolean;
-  conditions: (FilterCondition | FilterGroup)[];
+  conditions: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
 }
 
 export interface SortField {
@@ -14927,8 +14985,8 @@ export type ListProjectsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** @minimum 1 */
   page?: number;
   /**
@@ -14945,8 +15003,8 @@ export type ListFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -14985,8 +15043,8 @@ export type ListCalendarsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -15011,8 +15069,8 @@ export type ListDashboardsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Also send what each row's card shows of what is inside it, read for the whole page at once. */
@@ -15038,8 +15096,8 @@ export type ListPostsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only notices this reader has not read yet. */
@@ -15068,8 +15126,8 @@ export type ListWikisParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -15094,8 +15152,8 @@ export type ListContactsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** Only organizations (true) or only people (false). */
@@ -15122,8 +15180,8 @@ export type ListFormsParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
   /** @minimum 1 */
@@ -15142,8 +15200,8 @@ export type ListCollectionFilesParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -15183,8 +15241,8 @@ export type GetCollectionFilesTimelineParams = {
   tag_ids?: number[] | null;
   /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
   property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
   /** Only templates (true) or only files that are not templates (false). Omit for both. */
@@ -15244,8 +15302,8 @@ export type LoadWidgetSummaryParams = {
 };
 
 export type ListTasksParams = {
-  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. */
-  conditions?: (FilterCondition | FilterGroup)[];
+  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Include archived tasks */
   include_archived?: boolean;
   /** @minimum 1 */
@@ -15269,7 +15327,7 @@ export type ListTaskGroupsParams = {
   group_by: string;
   /** For a date: the bucket of the calendar it groups by */
   bucket?: DateBucket | null;
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   include_archived?: boolean;
   tz?: string | null;
 };
@@ -15463,7 +15521,7 @@ export type ListShareRequestsParams = {
 export type ExportTasksParams = {
   format?: ExportTasksFormat;
   /** Same JSON filter conditions as the task list */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Same JSON sort fields as the task list */
   sorting?: SortField[];
   /** IANA timezone name */
@@ -15785,7 +15843,7 @@ export type ListCalendarEntriesParams = {
   calendar_ids?: number[] | null;
   property_filters?: string | null;
   /** Task filter conditions (same JSON shape as GET /tasks). */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;
   include_tasks?: boolean;
@@ -16084,7 +16142,7 @@ export type RecordViewParams = {
 };
 
 export type ListMyTasksParams = {
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** The tasks you created instead of the ones assigned to you */
   created?: boolean;
   /** Include archived tasks */
@@ -16262,7 +16320,7 @@ export type ListMyPersonalItemsParams = {
 export type ListMyCalendarEntriesParams = {
   community_ids?: number[] | null;
   /** Task filter conditions (same JSON shape as GET /me/tasks). */
-  conditions?: (FilterCondition | FilterGroup)[];
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;
   include_tasks?: boolean;

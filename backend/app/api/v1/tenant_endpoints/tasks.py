@@ -44,7 +44,7 @@ from app.schemas.ai_generation import (
 )
 from app.schemas.platform.access_grant import AccessGrantRead
 from app.schemas.platform.user import UserPublic
-from app.schemas.query import DateBucket, GroupsResponse
+from app.schemas.query import CONDITION_FORMS, DateBucket, GroupsResponse
 from app.schemas.recurrence import OccurrenceScope, validate_task_recurrence
 from app.schemas.tenant.task import (
     CaseEvidenceRead,
@@ -260,7 +260,8 @@ async def list_tasks(
             "Any Task column is valid plus virtual fields: "
             "status_category, assignee_ids, tag_ids, initiative_ids. "
             'An object with a "conditions" key is an AND/OR group: '
-            '{"logic": "or", "conditions": [...]}.'
+            '{"logic": "or", "conditions": [...]}. '
+            f"{CONDITION_FORMS}"
         ),
     ),
     include_archived: bool = Query(default=False, description="Include archived tasks"),

@@ -102,6 +102,7 @@ from app.db.authorization import standing_arg
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import entity_tables, governing_path
+from app.db.query import relative_date
 from app.db.request_context import SystemGuild
 from app.db.session import (
     RLS_CONTEXT_MAX_AGE_SECONDS,
@@ -1563,6 +1564,10 @@ def _coerce_filter_scalar(property_type: MetadataType, raw: Any) -> Any:
                 if lowered in {"false", "0", "no"}:
                     return False
             return None
+        if property_type in (MetadataType.date, MetadataType.datetime):
+            relative = relative_date(raw)
+            if relative is not None:
+                return relative
         if property_type is MetadataType.date:
             if isinstance(raw, datetime):
                 return raw.date()

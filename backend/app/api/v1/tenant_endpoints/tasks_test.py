@@ -29,6 +29,7 @@ from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.batched_notice import BatchedNotice
+from app.models.tenant.metadata import MetadataType
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import Task, TaskAssignee, TaskStatusCategory
 from app.schemas.tenant.task import MAX_CHECKLIST_ITEMS, TaskReorderItem
@@ -47,6 +48,7 @@ from app.testing.factories import (
     create_initiative,
     create_project,
     create_property_definition,
+    create_property_value,
     create_relationship,
     create_tag,
     create_task,
@@ -325,6 +327,140 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
     )
     assert response.status_code == 200
     assert with_project.id not in {t["id"] for t in response.json()["items"]}
+
+
+async def test_conditions_reach_linked_and_naming_items(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """``linked`` matches a task with a live link of its type, at either end,
+    to an item matching that item's own conditions; ``named_in`` a task whose
+    id is a number field's value on one, from another initiative too. The far
+    item is read as the reader reads it, so one they cannot read matches
+    nothing. A relative date is counted from now, on a timestamp and on a date
+    field. A malformed one, or a join inside a join, is a 400."""
+    owner = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    admin = await acting_user(guild_role=CommunityRole.admin, guild=owner.guild)
+    reader = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=owner.guild,
+        initiative=owner.initiative,
+        initiative_role="member",
+        project=True,
+    )
+    blocked = await create_task(session, reader.project, title="blocked")
+    done = await create_task(
+        session, reader.project, title="done", status_category=TaskStatusCategory.done
+    )
+    related = await create_task(session, reader.project, title="related")
+    beside_hidden = await create_task(session, reader.project, title="beside")
+    hidden = await create_task(session, owner.project, title="hidden")
+    for source, kind, target in (
+        (blocked, RelationshipType.depends_on, done),
+        (related, RelationshipType.related_to, done),
+        (beside_hidden, RelationshipType.related_to, hidden),
+    ):
+        await create_relationship(
+            session,
+            owner.guild,
+            source=("task", source.id),
+            target=("task", target.id),
+            relationship_type=kind,
+        )
+
+    async def listed(actor, *conditions: dict) -> set[int]:
+        response = await client.get(
+            owner.g("/tasks/"),
+            params={
+                "conditions": json.dumps([_in_project(reader.project), *conditions])
+            },
+            headers=actor.headers,
+        )
+        assert response.status_code == 200, response.text
+        return {t["id"] for t in response.json()["items"]}
+
+    def linked(link: str, *conditions: dict, negate: bool = False) -> dict:
+        other = {"kind": "task", "type": link, "conditions": list(conditions)}
+        return {"linked": other, "negate": negate}
+
+    is_done = {"field": "status_category", "op": "in_", "value": ["done"]}
+    assert await listed(reader, linked("depends_on", is_done)) == {blocked.id}
+    titled_blocked = {"field": "title", "op": "eq", "value": "blocked"}
+    assert await listed(reader, linked("depends_on", titled_blocked)) == {done.id}
+    assert await listed(reader, linked("depends_on", is_done, negate=True)) == {
+        done.id,
+        related.id,
+        beside_hidden.id,
+    }
+    assert await listed(reader, linked("related_to")) == {related.id, done.id}
+    assert await listed(admin, linked("related_to")) == {
+        related.id,
+        done.id,
+        beside_hidden.id,
+    }
+
+    # An engineering task in another initiative names the idea it builds.
+    engineering = await create_initiative(session, owner.guild, admin.user)
+    building = await create_project(session, engineering, admin.user)
+    idea_field = await create_property_definition(
+        session, engineering, name="Idea", type=MetadataType.number
+    )
+    build_it = await create_task(session, building, title="build it")
+    await create_property_value(session, build_it, idea_field, value_number=related.id)
+
+    def named_in(*conditions: dict, negate: bool = False) -> dict:
+        other = {"kind": "task", "property_id": idea_field.id}
+        return {"named_in": {**other, "conditions": list(conditions)}, "negate": negate}
+
+    in_engineering = {"field": "initiative_ids", "op": "in_", "value": [engineering.id]}
+    assert await listed(admin, named_in(in_engineering)) == {related.id}
+    assert await listed(admin, named_in(is_done)) == set()
+    assert await listed(admin, named_in(negate=True)) == {
+        blocked.id,
+        done.id,
+        beside_hidden.id,
+    }
+    assert await listed(reader, named_in()) == set()
+
+    # Relative dates: a due date, and a date field.
+    now = datetime.now(UTC)
+    late = await create_task(
+        session, reader.project, title="late", due_date=now - timedelta(days=40)
+    )
+    await create_task(
+        session, reader.project, title="soon", due_date=now + timedelta(days=5)
+    )
+    started = await create_property_definition(
+        session, owner.initiative, name="Started", type=MetadataType.date
+    )
+    await create_property_value(
+        session, late, started, value_date=(now - timedelta(days=40)).date()
+    )
+    assert await listed(
+        reader, {"field": "due_date", "op": "lt", "value": {"relative": -30}}
+    ) == {late.id}
+    started_before = {"property_id": started.id, "value": {"relative": -30}}
+    assert await listed(
+        reader, {"field": "property_values", "op": "lt", "value": started_before}
+    ) == {late.id}
+
+    for conditions in (
+        [{"field": "due_date", "op": "lt", "value": {"relative": 1.5}}],
+        [{"field": "title", "op": "eq", "value": {"relative": 1}}],
+        [linked("depends_on", {"field": "nope", "op": "eq", "value": 1})],
+        [linked("depends_on", {"conditions": [named_in()]})],
+        [{"named_in": {"kind": "nothing", "property_id": idea_field.id}}],
+    ):
+        response = await client.get(
+            owner.g("/tasks/"),
+            params={"conditions": json.dumps(conditions)},
+            headers=reader.headers,
+        )
+        assert (response.status_code, response.json()["detail"]) == (
+            400,
+            "QUERY_INVALID_CONDITIONS",
+        ), conditions
 
 
 async def test_a_task_reaches_only_who_its_project_reaches(

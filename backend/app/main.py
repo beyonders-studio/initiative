@@ -687,14 +687,17 @@ app.include_router(well_known_router)
 def _inject_query_schemas(openapi_schema: dict) -> None:
     """Inject shared query filter/sort schemas into OpenAPI components.
 
-    These schemas (FilterCondition, FilterOp, FilterGroup, SortField, SortDir)
-    are defined in ``app.schemas.query`` and used by list endpoints that accept
-    a ``conditions`` JSON query parameter.  Injecting them here lets Orval
-    auto-generate TypeScript types so the frontend never hand-defines them.
+    These schemas (FilterCondition, FilterOp, FilterGroup, FilterLinked,
+    FilterNamedIn, SortField, SortDir) are defined in ``app.schemas.query``
+    and used by list endpoints that accept a ``conditions`` JSON query
+    parameter.  Injecting them here lets Orval auto-generate TypeScript types
+    so the frontend never hand-defines them.
     """
     from app.schemas.query import (
         FilterCondition,
         FilterGroup,
+        FilterLinked,
+        FilterNamedIn,
         FilterOp,
         SortDir,
         SortField,
@@ -702,7 +705,8 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
 
     schemas = openapi_schema.setdefault("components", {}).setdefault("schemas", {})
 
-    for model in (FilterCondition, FilterGroup, SortField):
+    items = (FilterCondition, FilterGroup, FilterLinked, FilterNamedIn)
+    for model in (*items, SortField):
         full = model.model_json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -732,12 +736,19 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
     # JSON-encoded value. Publishing them under ``content: application/json``
     # gives the decoded type, and tells a client to send the whole list as a
     # single JSON string rather than as repeated keys.
-    fc_ref = {"$ref": "#/components/schemas/FilterCondition"}
-    fg_ref = {"$ref": "#/components/schemas/FilterGroup"}
     sf_ref = {"$ref": "#/components/schemas/SortField"}
     json_params = {
-        # An item is either a leaf comparison or an AND/OR group.
-        "conditions": {"type": "array", "items": {"anyOf": [fc_ref, fg_ref]}},
+        # An item is a leaf comparison, an AND/OR group, or a condition on
+        # another kind's items.
+        "conditions": {
+            "type": "array",
+            "items": {
+                "anyOf": [
+                    {"$ref": f"#/components/schemas/{model.__name__}"}
+                    for model in items
+                ]
+            },
+        },
         "sorting": {"type": "array", "items": sf_ref},
     }
     for path_item in openapi_schema.get("paths", {}).values():

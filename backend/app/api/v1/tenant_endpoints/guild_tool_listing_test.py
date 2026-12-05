@@ -18,13 +18,16 @@ from datetime import UTC, datetime, timedelta
 from httpx2 import AsyncClient
 
 from app.core.messages import QueryMessages
+from app.core.relationships import RelationshipType
 from app.models.platform.guild import CommunityRole
 from app.testing import (
     create_calendar,
+    create_contact,
     create_dashboard,
     create_file,
     create_initiative,
     create_project,
+    create_relationship,
     create_wiki,
 )
 
@@ -122,10 +125,13 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
     client: AsyncClient, session, acting_user
 ):
     """Every list takes ``conditions`` on the columns it returns, with the
-    operators each column's type takes. A field it does not return, or an
-    operator its type does not take, is refused rather than skipped. An empty
-    set matches no row, and its negation every row."""
+    operators each column's type takes, a date as its distance from now, and
+    a link to another kind's item matching that kind's own conditions. A field
+    it does not return, an operator its type does not take, or a kind or field
+    the other end does not have, is refused rather than skipped. An empty set
+    matches no row, and its negation every row."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    ada = await create_contact(session, a.initiative, a.user, name="Ada")
     now = datetime.now(UTC)
     window = [
         {
@@ -134,6 +140,14 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
             "value": (now - timedelta(days=10)).isoformat(),
         }
     ]
+    relative = [{"field": "updated_at", "op": "gte", "value": {"relative": -10}}]
+    to_ada = {
+        "linked": {
+            "kind": "contact",
+            "type": "related_to",
+            "conditions": [{"field": "name", "op": "eq", "value": "Ada"}],
+        }
+    }
     none = [{"field": "id", "op": "in_", "value": []}]
     every = [{**none[0], "negate": True}]
     refused = [
@@ -142,9 +156,24 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
         [{"field": "deleted_at", "op": "is_null", "value": True}],
         # An operator text does not take, inside a group.
         [{"logic": "or", "conditions": [{"field": "name", "op": "gt", "value": "M"}]}],
+        [{"field": "updated_at", "op": "gte", "value": {"relative": 1.5}}],
+        [{"linked": {"kind": "nothing", "type": "related_to"}}],
+        # A field contacts do not have.
+        [
+            {
+                "linked": {
+                    "kind": "contact",
+                    "type": "related_to",
+                    "conditions": [{"field": "nothing", "op": "eq", "value": 1}],
+                }
+            }
+        ],
     ]
     want = {
         "window": ["Recent", "Today"],
+        "relative": ["Recent", "Today"],
+        "linked": ["Recent"],
+        "not linked": ["Old", "Today"],
         "none": [],
         "every": ["Old", "Recent", "Today"],
         "refused": [(400, QueryMessages.INVALID_CONDITIONS)] * len(refused),
@@ -152,16 +181,36 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
     offenders = []
     for path, factory in TOOL_LISTS:
         for name, age in (("Old", 30), ("Recent", 2), ("Today", 0)):
-            await factory(
+            row = await factory(
                 session,
                 a.initiative,
                 a.user,
                 name=name,
                 updated_at=now - timedelta(days=age),
             )
+            if name == "Recent":
+                await create_relationship(
+                    session,
+                    a.guild,
+                    source=(path.strip("/").removesuffix("s"), row.id),
+                    target=("contact", ada.id),
+                    relationship_type=RelationshipType.related_to,
+                )
         got: dict = {
             "window": sorted(
                 await _names(client, a, path, conditions=json.dumps(window))
+            ),
+            "relative": sorted(
+                await _names(client, a, path, conditions=json.dumps(relative))
+            ),
+            "linked": await _names(client, a, path, conditions=json.dumps([to_ada])),
+            "not linked": sorted(
+                await _names(
+                    client,
+                    a,
+                    path,
+                    conditions=json.dumps([{**to_ada, "negate": True}]),
+                )
             ),
             "none": await _names(client, a, path, conditions=json.dumps(none)),
             "every": sorted(

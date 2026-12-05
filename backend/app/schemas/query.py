@@ -17,6 +17,8 @@ from app.core.identity_boundary import (
     names_withheld,
     responding_to_install,
 )
+from app.core.relationships import RelationshipType
+from app.core.tools import CONTENT_KINDS
 from app.models.platform.identity_ref import IdentityEntity
 from app.schemas.base import SanitizedBaseModel
 
@@ -176,7 +178,95 @@ class FilterGroup(SanitizedBaseModel):
 
     logic: Literal["and", "or"] = "and"
     negate: bool = False
-    conditions: list[FilterCondition | FilterGroup]
+    conditions: list[FilterCondition | FilterGroup | FilterLinked | FilterNamedIn]
+
+
+class LinkedItems(SanitizedBaseModel):
+    """The items a ``linked`` condition reaches: those of ``kind`` that match
+    ``conditions``, which name that kind's own fields."""
+
+    kind: str
+    type: RelationshipType
+    conditions: list[FilterCondition | FilterGroup] = []
+
+
+class FilterLinked(SanitizedBaseModel):
+    """A row with a live link of ``type``, at either end, to an item that
+    matches its own conditions::
+
+        # depends on, or is depended on by, a task in project 4
+        FilterLinked(
+            linked=LinkedItems(
+                kind="task",
+                type=RelationshipType.depends_on,
+                conditions=[FilterCondition(field="project_id", value=4)],
+            )
+        )
+    """
+
+    linked: LinkedItems
+    negate: bool = False
+
+    @property
+    def other(self) -> LinkedItems:
+        return self.linked
+
+
+class NamingItems(SanitizedBaseModel):
+    """The items a ``named_in`` condition reads: those of ``kind`` that match
+    ``conditions``, whose number property ``property_id`` holds a row's id."""
+
+    kind: str
+    property_id: int
+    conditions: list[FilterCondition | FilterGroup] = []
+
+
+class FilterNamedIn(SanitizedBaseModel):
+    """A row whose id is the value of a number property on an item that
+    matches its own conditions::
+
+        # tasks an "Idea" field (property 31) names on a task in initiative 7
+        FilterNamedIn(
+            named_in=NamingItems(
+                kind="task",
+                property_id=31,
+                conditions=[
+                    FilterCondition(field="initiative_ids", op=FilterOp.in_, value=[7])
+                ],
+            )
+        )
+    """
+
+    named_in: NamingItems
+    negate: bool = False
+
+    @property
+    def other(self) -> NamingItems:
+        return self.named_in
+
+
+#: A condition on another kind's items: one join, read as the reader.
+JoinCondition = FilterLinked | FilterNamedIn
+#: One item of a list's ``conditions``.
+ConditionItem = FilterCondition | FilterGroup | FilterLinked | FilterNamedIn
+
+FilterGroup.model_rebuild()
+
+
+#: What every list's ``conditions`` takes beyond fields and groups, for each
+#: description of the parameter.
+CONDITION_FORMS = (
+    'A date value may be {"relative": <days>}: whole days from now, negative '
+    'for the past. {"linked": {"kind": <kind>, "type": <link type>, '
+    '"conditions": [...]}} matches a row with a live link of that type, at '
+    "either end, to an item of that kind matching those conditions; "
+    '{"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} '
+    "matches a row whose id is that number property's value on an item of that "
+    'kind matching them. Both take "negate"; their conditions name the other '
+    "kind's fields and hold no linked or named_in. A kind is one of "
+    f"{', '.join(CONTENT_KINDS)} or an installed tool's; a link type one of "
+    f"{', '.join(t.value for t in RelationshipType)}."
+)
 
 
 class SortField(SanitizedBaseModel):
