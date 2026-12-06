@@ -477,7 +477,8 @@ export function useListPropertyDefinitionsByOwner<
 /**
  * Delete several of the initiative's definitions at once, with every
  * value of each and every saved filter's conditions on each: all of them,
- * or, when any may not be removed as deleting it alone asks, none.
+ * or, when any may not be removed as deleting it alone asks, none. A
+ * person's to do, as deleting one is.
  * @summary Delete Property Definitions
  */
 export const deletePropertyDefinitions = (
@@ -940,7 +941,8 @@ export const useUpdatePropertyDefinition = <
  * Delete a property definition. Cascades to remove all attached values,
  * and every saved filter's conditions on it go with it
  * (``saved_filters.follow``). A project's or a collection's metadata is
- * removed by whoever may define it.
+ * removed by whoever may define it. A person's to do: an installed plug-in
+ * deletes nothing.
  * @summary Delete Property Definition
  */
 export const deletePropertyDefinition = (

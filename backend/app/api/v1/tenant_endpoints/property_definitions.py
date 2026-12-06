@@ -518,13 +518,14 @@ async def list_property_definitions_by_owner(
 @router.post("/bulk-delete", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_property_definitions(
     payload: PropertyDefinitionBulkDelete,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: PropertyDefinitionsWrite,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
 ) -> None:
     """Delete several of the initiative's definitions at once, with every
     value of each and every saved filter's conditions on each: all of them,
-    or, when any may not be removed as deleting it alone asks, none."""
+    or, when any may not be removed as deleting it alone asks, none. A
+    person's to do, as deleting one is."""
     definitions = await _definitions_or_404(session, payload.initiative_id, payload.ids)
     await _require_removable(session, definitions, current_user, guild_context)
     await _lock(session, definitions)
@@ -739,14 +740,15 @@ async def update_property_definition(
 @router.delete("/{definition_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_property_definition(
     definition_id: int,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: PropertyDefinitionsWrite,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
 ) -> None:
     """Delete a property definition. Cascades to remove all attached values,
     and every saved filter's conditions on it go with it
     (``saved_filters.follow``). A project's or a collection's metadata is
-    removed by whoever may define it."""
+    removed by whoever may define it. A person's to do: an installed plug-in
+    deletes nothing."""
     defn = await _get_definition_or_404(session, definition_id)
     await _require_removable(session, [defn], current_user, guild_context)
     initiative_id = int(defn.initiative_id or 0)

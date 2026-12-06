@@ -11,6 +11,9 @@ rows are written in one transaction, and each records its own event.
 ``PATCH`` takes, so one body serves every kind. The kinds are the built-in
 ones and those of the community's tool plug-ins, which answer to their tool
 as a task answers to its project.
+
+An installed plug-in edits as its single routes let it; it deletes nothing,
+and archives instead.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -28,6 +31,9 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    CurrentUser,
+    GuildContextDep,
+    RLSSessionDep,
     SessionDep,
     plugin_scope_by,
 )
@@ -85,10 +91,6 @@ class KindWrite:
     write: Callable[..., Awaitable[object]]
     access: str = "write"
     action: Action | None = None
-    #: Whether an installed plug-in reaches the single route, under the write
-    #: scope of the tool that governs the kind. Of the deletes, only a
-    #: collection's.
-    plugins: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -96,6 +98,8 @@ class KindEdit(KindWrite):
     """A kind's single ``PATCH``, with the body it takes."""
 
     changes: type[BaseModel]
+    #: Whether an installed plug-in reaches the single ``PATCH``, under the
+    #: write scope of the tool that governs the kind.
     plugins: bool = True
     #: What only the single route writes: a body a live collaboration room
     #: saves through a session of its own, which this request's transaction
@@ -164,33 +168,28 @@ DELETES: dict[str, KindWrite] = {
         write=event_changes.delete_event, action=Action.contribute
     ),
     "wiki_page": KindWrite(write=_trash),
-    "collection": KindWrite(write=_trash, plugins=True),
+    "collection": KindWrite(write=_trash),
     "tag": KindWrite(write=_trash),
 }
 
 
-def _scopes(kinds: Mapping[str, KindWrite]) -> dict[str, str]:
-    """What an installed plug-in needs for each kind it may write: the write
-    scope of the tool whose sharing governs it, as for archiving."""
-    return {
-        kind: scope_name(
-            tool_resource(KINDS[kind].parent or Tool(kind)), PluginScopeAccess.write
-        )
-        for kind, written in kinds.items()
-        if written.plugins
-    }
-
+#: What an installed plug-in needs to edit each kind it may: the write scope
+#: of the tool whose sharing governs it, as for archiving.
+_EDIT_SCOPES: dict[str, str] = {
+    kind: scope_name(
+        tool_resource(KINDS[kind].parent or Tool(kind)), PluginScopeAccess.write
+    )
+    for kind, edit in EDITS.items()
+    if edit.plugins
+}
 
 #: A tool plug-in's rows are edited under their tool's write scope, as its
 #: single ``PATCH`` takes them.
 EditWrite = Annotated[
     ActorContext,
     Depends(
-        plugin_scope_by("entity_type", _scopes(EDITS), tools=PluginScopeAccess.write)
+        plugin_scope_by("entity_type", _EDIT_SCOPES, tools=PluginScopeAccess.write)
     ),
-]
-DeleteWrite = Annotated[
-    ActorContext, Depends(plugin_scope_by("entity_type", _scopes(DELETES)))
 ]
 
 
@@ -313,13 +312,13 @@ async def edit_entities(
 async def delete_entities(
     entity_type: str,
     payload: BulkDeleteRequest,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: DeleteWrite,
+    session: RLSSessionDep,
+    current_user: CurrentUser,
+    guild_context: GuildContextDep,
 ) -> BulkResponse:
     """Put many things of one kind in the trash, each as its single delete
     does, with what is inside it: every one of them, or none when any one may
-    not be."""
+    not be. A person's to do: an installed plug-in archives instead."""
     located, rows = await _rows(
         session,
         entity_type,

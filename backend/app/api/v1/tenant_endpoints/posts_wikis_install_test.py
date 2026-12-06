@@ -279,7 +279,7 @@ async def test_the_write_scopes_make_rows_the_install_owns(
     an owner grant naming the install, and edits it. It writes the pages of a
     wiki it may write, pins the posts it may write (its own, or one shared with
     it at write), and uploads pictures into a collection with the files
-    scopes."""
+    scopes. It archives the collection, and may not delete it."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session,
@@ -457,13 +457,12 @@ async def test_the_write_scopes_make_rows_the_install_owns(
     )
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-    # Binning it dates it by the community's retention, the one setting an
-    # install reads.
-    binned = await client.delete(
+    deleted = await client.delete(
         guild_url(guild_id, f"/collections/{collection_id}"), headers=headers
     )
-    assert binned.status_code == 204, binned.text
-    gone = await client.get(
-        guild_url(guild_id, f"/collections/{collection_id}"), headers=headers
+    assert deleted.status_code == 401, deleted.text
+    archived = await client.post(
+        guild_url(guild_id, f"/archive/collection/{collection_id}"), headers=headers
     )
-    assert gone.status_code == 404, gone.text
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived_at"] is not None

@@ -185,13 +185,12 @@ async def test_many_go_to_the_trash_together_or_none_do(
     assert kept.status_code == 200, kept.text
 
 
-async def test_an_installed_plugin_edits_and_deletes_under_its_write_scope(
+async def test_an_installed_plugin_edits_under_its_write_scope_and_deletes_nothing(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ) -> None:
     """An install edits tasks it may write under the projects write scope,
-    naming people by its own references, and is refused without the scope and
-    for a kind whose single route it does not reach: it deletes no task, as it
-    deletes none one at a time."""
+    naming people by its own references, and is refused without the scope. It
+    deletes nothing, a collection included: it archives instead."""
     await lift_person_and_guild_ids(session)
     write = ["projects:read", "projects:write", "members:read"]
     installed = await install_plugin(session, acting_user, role_session, granted=write)
@@ -229,13 +228,13 @@ async def test_an_installed_plugin_edits_and_deletes_under_its_write_scope(
     )
     assert unscoped.status_code == 403, unscoped.text
     assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-    for kind, named in (("tag", [1]), ("task", ids)):
+    for kind, named in (("collection", [1]), ("task", ids)):
         refused = await client.post(
             guild_url(gid, f"/delete/{kind}/bulk"),
-            headers=headers,
+            headers=install_headers(installed, [*write, "files:write"]),
             json={"entity_ids": named},
         )
-        assert refused.status_code == 403, (kind, refused.text)
+        assert refused.status_code == 401, (kind, refused.text)
     assert all(t.deleted_at is None for t in await _tasks(session, gid, ids))
 
 
