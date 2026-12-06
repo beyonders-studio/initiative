@@ -28,24 +28,37 @@ import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 
+type PlanRequest = ReturnType<typeof useRequestPaidPlan>;
+
 export const PlanRequestDialog = () => {
   const { t } = useTranslation("landing");
+  const [open, setOpen] = useState(false);
+  // Held here rather than in the form, so the dialog stays open while a
+  // request is on its way and its error is not lost with the draft.
+  const request = useRequestPaidPlan();
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (request.isPending) return;
+        if (next) request.reset();
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>
         <Button className="mt-3 bg-amber-400 text-amber-950 hover:bg-amber-300">
           {t("planRequest.open")}
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <PlanRequestForm />
+        <PlanRequestForm request={request} />
       </DialogContent>
     </Dialog>
   );
 };
 
 // Drawn only while the dialog is open, so each opening starts afresh.
-const PlanRequestForm = () => {
+const PlanRequestForm = ({ request }: { request: PlanRequest }) => {
   const { t } = useTranslation(["landing", "common"]);
   const { captcha } = useAppConfig();
   const [email, setEmail] = useState("");
@@ -54,7 +67,6 @@ const PlanRequestForm = () => {
   // A captcha token is spent by being checked, so every attempt gets a fresh
   // widget: bumping this remounts it.
   const [captchaKey, setCaptchaKey] = useState(0);
-  const request = useRequestPaidPlan();
 
   if (request.isSuccess) {
     return (

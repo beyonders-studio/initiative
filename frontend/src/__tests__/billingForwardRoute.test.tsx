@@ -15,7 +15,9 @@ import { routeTree } from "@/routeTree.gen";
 import { server } from "./helpers/msw-server";
 import { buildRouterContext, renderPage } from "./helpers/render";
 
-const config = vi.hoisted(() => ({ billing: null as { url: string } | null }));
+const config = vi.hoisted(() => ({
+  billing: null as { url: string; sales_paused?: boolean } | null,
+}));
 vi.mock("@/hooks/useAppConfig", () => ({
   useAppConfig: () => ({ billing: config.billing, isLoading: false }),
 }));
@@ -99,7 +101,7 @@ describe("the billing forwarder", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("asks for nothing on a server with no portal, nor in the app", async () => {
+  it("asks for nothing while sales are paused, nor on a server with no portal, nor in the app", async () => {
     const minted = vi.fn();
     server.use(
       http.post(HANDOFF, () => {
@@ -107,6 +109,12 @@ describe("the billing forwarder", () => {
         return HttpResponse.json({ handoff_token: "tok", expires_in_seconds: 60 });
       })
     );
+
+    config.billing = { url: "https://billing.example", sales_paused: true };
+    const paused = await renderForwarder({ routerSearch: { page: "upgrade" } });
+    expect(await screen.findByText("Plan changes aren't open yet")).toBeInTheDocument();
+    paused.unmount();
+    config.billing = { url: "https://billing.example" };
 
     const phone = asPhoneThatMayNotSell();
     const { unmount } = await renderForwarder({ server: { isNativePlatform: true } });

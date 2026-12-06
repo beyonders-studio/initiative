@@ -17,7 +17,8 @@ import { StatusMessage } from "@/ui/status-message";
  * A phone app opens the portal in the system browser sheet instead, where its
  * store allows a link to a web purchase (`@/lib/storeSelling`). Where it does
  * not, the page goes nowhere and says only that plans are not changed in the
- * app: it names no browser, portal or link.
+ * app: it names no browser, portal or link. While the deployment has paused
+ * sales, it goes nowhere either, for a link sent before the pause.
  */
 export const BillingForwardPage = () => {
   const { t } = useTranslation("communities");
@@ -30,11 +31,12 @@ export const BillingForwardPage = () => {
   // Once per visit, StrictMode's second effect included: each request mints a token.
   const started = useRef(false);
 
+  const paused = billing?.sales_paused === true;
   const id = Number(communityId);
   const target: BillingPortalPage = page === "upgrade" ? "upgrade" : "manage";
 
   useEffect(() => {
-    if (started.current || sellsHere !== true || isLoading || !billing) return;
+    if (started.current || sellsHere !== true || isLoading || !billing || paused) return;
     started.current = true;
     if (!Number.isInteger(id) || id <= 0) {
       setError(t("billingForward.error"));
@@ -53,7 +55,7 @@ export const BillingForwardPage = () => {
         setOpened(true);
       })
       .catch((err: unknown) => setError(getErrorMessage(err, "communities:billingForward.error")));
-  }, [billing, id, isLoading, sellsHere, portalUrl, t, target]);
+  }, [billing, id, isLoading, paused, sellsHere, portalUrl, t, target]);
 
   const message = (icon: React.ReactNode, title: string, description: string) => (
     <div className="flex min-h-app items-center justify-center">
@@ -67,6 +69,13 @@ export const BillingForwardPage = () => {
     </div>
   );
 
+  if (paused) {
+    return message(
+      <CreditCard />,
+      t("billingForward.pausedTitle"),
+      t("billingForward.pausedDescription")
+    );
+  }
   if (sellsHere === false) {
     return message(
       <CreditCard />,
