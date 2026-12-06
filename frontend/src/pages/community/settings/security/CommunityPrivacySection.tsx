@@ -66,9 +66,10 @@ export const CommunityPrivacySection = ({
       onSuccess: () => {
         toast.success(t("communityPrivacy.saved"));
         if ("allow_ai" in change || "allow_ai_initiatives" in change) {
-          // The AI buttons read whether AI is on here, and turning it off
-          // turns the community's connections off.
-          void invalidate(q.resolvedAISettings());
+          // The AI buttons read whether AI is on here and whether it reaches
+          // each initiative, and turning it off turns the community's
+          // connections off.
+          void invalidate(q.resolvedAISettings(), q.allInitiatives());
           void invalidate(q.communityAIConnections());
         }
       },
