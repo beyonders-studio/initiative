@@ -346,4 +346,33 @@ BUILTIN_ANNOUNCEMENTS: tuple[BuiltinAnnouncement, ...] = (
             ),
         ),
     ),
+    BuiltinAnnouncement(
+        slug="0-83-initiative-cloud-is-live",
+        title="Initiative Cloud is live",
+        category=AnnouncementCategory.feature,
+        published_at=datetime(2026, 12, 6, tzinfo=UTC),
+        # News to the people who were here before it opened. An account made
+        # after has found it already.
+        audience_accounts=AnnouncementAudienceAccounts.existing,
+        sections=(
+            AnnouncementSection(
+                heading="We'll run it for you",
+                body=(
+                    "**Initiative Cloud** is Initiative, hosted by us. Sign up "
+                    "at [initiativetasks.com](https://initiativetasks.com) and "
+                    "there's no server to keep: the updates, the backups and "
+                    "the database are ours to look after.\n\n"
+                    "It's in beta, with personal accounts free."
+                ),
+            ),
+            AnnouncementSection(
+                heading="In the apps",
+                body=(
+                    "The phone and desktop apps now start on Initiative Cloud. "
+                    "An app connected to your own server stays there. "
+                    "Initiative Cloud is in its server menu when you sign in."
+                ),
+            ),
+        ),
+    ),
 )
