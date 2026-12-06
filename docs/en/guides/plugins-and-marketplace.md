@@ -106,7 +106,7 @@ Adding a plug-in asks up to four things, and every answer can be changed later f
 | Question | What it decides |
 |---|---|
 | **What it can reach** | What it may read, or read and change: projects, files, comments, tags, metadata, and so on. Everything it asks for starts ticked; untick what you'd rather it didn't have. A line marked **This server doesn't allow it** stays off whatever you tick. |
-| **Where it works** | **Every current initiative**, or **Only the initiatives I choose**. It reads and changes things only in the initiatives it works in, so the committee's private budget initiative stays out of reach unless you put it there. For a tool, this is where the tool appears. |
+| **Where it works** | **Every initiative** (new ones included), or **Only the initiatives I choose**. It reads and changes things only in the initiatives it works in, so the committee's private budget initiative stays out of reach unless you put it there. For a tool, this is where the tool appears. |
 | **Who can use it** | What the plug-in lets your community decide, like using it at all or seeing prices, and where each is changed: inside initiatives on each one's Roles screen, across the community on its Roles screen. Each says whether members start with it. Nothing to answer here. |
 | **Plug-ins that can use it** | Only when plug-ins you already have ask to use this one. Each starts ticked. |
 

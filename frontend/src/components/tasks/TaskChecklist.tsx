@@ -76,6 +76,8 @@ const blankItem = (): ChecklistItem => ({ id: newChecklistItemId(), text: "", do
 
 type TaskChecklistProps = {
   taskId: number;
+  /** The task's initiative, which AI may be kept out of. */
+  initiativeId?: number | null;
   /** ``task.checklist`` — the whole list, in order. */
   items: ChecklistItem[];
   canEdit: boolean;
@@ -87,6 +89,7 @@ type TaskChecklistProps = {
 
 export const TaskChecklist = ({
   taskId,
+  initiativeId = null,
   items: serverItems,
   canEdit,
   onDraftChange,
@@ -94,7 +97,7 @@ export const TaskChecklist = ({
   const { t } = useTranslation(["tasks", "common"]);
   const addInputRef = useRef<HTMLInputElement | null>(null);
   const [newText, setNewText] = useState("");
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [fromComments, setFromComments] = useState<{ read: number; count: number } | null>(null);

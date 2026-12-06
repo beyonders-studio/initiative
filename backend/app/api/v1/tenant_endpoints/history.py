@@ -12,7 +12,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api import resource_access
-from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
+from app.api.deps import (
+    AIRequestDep,
+    GuildContextDep,
+    RLSSessionDep,
+    get_current_active_user,
+)
 from app.core.messages import FileMessages, HistoryMessages
 from app.core.search import SearchEntityType
 from app.models.platform.user import User
@@ -127,6 +132,7 @@ async def read_version_body(
 @router.post(
     "/{kind}/{item_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
+    dependencies=[AIRequestDep],
     responses={200: {"model": AIStreamEvent}},
 )
 async def summarize_changes(

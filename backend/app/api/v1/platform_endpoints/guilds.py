@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import (
     APIRouter,
@@ -1343,15 +1343,17 @@ async def update_community_auth_settings(
         # ``null`` is an answer for the guests' limit: no limit of its own.
         or (key == "guest_max_days" and key in payload.model_fields_set)
     }
-    chosen = changes.get("redact_notification_initiatives")
-    if chosen is not None:
-        changes["redact_notification_initiatives"] = frozenset(
-            (
-                await seat_session.exec(
-                    select(Initiative.id).where(col(Initiative.id).in_(chosen))
-                )
-            ).all()
-        )
+    # Only the community's own initiatives are chosen.
+    for rule in COMMUNITY_RULES.values():
+        chosen = changes.get(rule.per_initiative or "")
+        if chosen is not None:
+            changes[cast(str, rule.per_initiative)] = frozenset(
+                (
+                    await seat_session.exec(
+                        select(Initiative.id).where(col(Initiative.id).in_(chosen))
+                    )
+                ).all()
+            )
     for key in requirements:
         asked = getattr(payload, key)
         if asked is not None:

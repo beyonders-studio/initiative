@@ -1559,8 +1559,9 @@ export function useGetCommunityPlugin<
  * decides whether a plug-in exists, and the guild decides when it changes under
  * them.
  *
- * ``placed_initiative_ids`` is the whole set of initiatives a plug-in's
- * initiative-scoped surfaces appear in; one left out is removed. It is the
+ * ``placed_initiative_ids`` is ``"all"``, every initiative and each new
+ * one, or the whole set of initiatives a plug-in's initiative-scoped
+ * surfaces appear in; one left out is removed. It is the
  * community's own answer to where a plug-in belongs rather than a permission,
  * so it reads the same for everyone, admins included.
  * @summary Update Community Plugin

@@ -35,7 +35,6 @@ from app.core.messages import (
     MarketplaceMessages,
 )
 from app.core.references import format_ref
-from app.core.tool_set import ToolSet
 from app.core.tools import Tool
 from app.db.session import routed_guild_id
 from app.models.platform.marketplace import (
@@ -67,10 +66,6 @@ from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import view_as, widget_canvas
-from app.services.tenant.dashboard_definition import (
-    normalize_dashboard_config,
-    normalize_dashboard_definition,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -80,17 +75,6 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _normalize_body(
-    definition: dict, config: dict, tools: ToolSet
-) -> tuple[dict, dict]:
-    """Validate a definition + its config together, for the community with
-    ``tools``. Raises 422 with the validator's machine code so the client can
-    localize it."""
-    clean_definition = normalize_dashboard_definition(definition or {}, tools)
-    clean_config = normalize_dashboard_config(config or {}, clean_definition, tools)
-    return clean_definition, clean_config
 
 
 def _listing_canvas(version: MarketplaceListingVersion) -> dict:
@@ -207,11 +191,11 @@ async def create_dashboard(
         listing_id, listing_version = listing.id, version.version
         # Validated again on the way in: the catalog validated it at publish
         # time, but this build decides what it can render *now*.
-        definition, config = _normalize_body(
+        definition, config = dashboards_service.normalize_body(
             _listing_canvas(version), dashboard_in.config, guild_context.tools
         )
     else:
-        definition, config = _normalize_body(
+        definition, config = dashboards_service.normalize_body(
             dashboard_in.definition, dashboard_in.config, guild_context.tools
         )
 
@@ -285,35 +269,10 @@ async def update_dashboard(
         guild_context,
         access="write",
     )
-    updated = False
-    update_data = dashboard_in.model_dump(exclude_unset=True)
-
-    if "name" in update_data and update_data["name"] is not None:
-        dashboard.name = update_data["name"].strip()
-        updated = True
-    if "description" in update_data:
-        dashboard.description = update_data["description"]
-        updated = True
-
-    # Definition and config are validated as a pair even when only one is sent,
-    # so config can never outlive the widgets it configures.
-    if "definition" in update_data or "config" in update_data:
-        definition = update_data.get("definition", dashboard.definition)
-        config = update_data.get("config", dashboard.config)
-        normalized, normalized_config = _normalize_body(
-            definition, config, guild_context.tools
-        )
-        if (normalized, normalized_config) != (dashboard.definition, dashboard.config):
-            _check_view_mode_allows(dashboard, guild_context)
-        dashboard.definition, dashboard.config = normalized, normalized_config
-        updated = True
-
-    if updated:
-        dashboard.updated_at = datetime.now(UTC)
-        session.add(dashboard)
-        await attachments_service.claim_uploads(session, dashboard)
-        await session.commit()
-
+    await dashboards_service.update_dashboard(
+        session, dashboard, dashboard_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
@@ -359,12 +318,12 @@ async def upgrade_dashboard(
             detail=MarketplaceMessages.ALREADY_LATEST_VERSION,
         )
 
-    definition, config = _normalize_body(
+    definition, config = dashboards_service.normalize_body(
         _listing_canvas(version), dashboard.config, guild_context.tools
     )
     # A new version replaces what this dashboard asks, which is the same act as
     # editing it.
-    _check_view_mode_allows(dashboard, guild_context)
+    dashboards_service.check_view_mode_allows(dashboard, guild_context)
     dashboard.definition = definition
     dashboard.config = config
     dashboard.listing_version = version.version
@@ -373,23 +332,6 @@ async def upgrade_dashboard(
     await session.commit()
 
     return await read_after_write(session, dashboard.id, current_user, guild_context)
-
-
-def _check_view_mode_allows(dashboard: Dashboard, guild_context: GuildContext) -> None:
-    """Whether the caller may change what this dashboard's widgets ask.
-
-    A dashboard that runs as its initiative reads everything in it, so what its
-    statements ask is what everybody who opens it sees. Changing them takes
-    the same permission as turning it on; anybody else with write access can
-    switch it back to Individual first.
-    """
-    if view_as.runs_as_initiative(dashboard) and not view_as.may_run_as_initiative(
-        guild_context, dashboard.initiative_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
-        )
 
 
 @router.get("/{dashboard_id}/data", response_model=DashboardDataResponse)

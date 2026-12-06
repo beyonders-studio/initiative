@@ -39,7 +39,7 @@ from enum import Enum
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -597,7 +597,7 @@ async def install_listing(
     ends, and installing it again calls the deletion off; any other install of
     the listing is refused. ``granted_scopes`` (checked as
     :func:`require_grantable` checks them), ``allowed_callers`` and
-    ``placements`` (``"all"`` is every initiative that exists now) land with
+    ``placements`` (``"all"`` is every initiative, new ones included) land with
     the install in one transaction. A tool plug-in's tables are made once it
     has committed (:func:`provision_tool`).
 
@@ -1269,23 +1269,32 @@ async def set_placed_initiatives(
     session: AsyncSession, plugin: GuildPlugin, initiative_ids: set[int] | None
 ) -> list[int]:
     """Place the install in exactly these initiatives, ``None`` being every
-    initiative that exists now, and answer the ones it is newly placed in.
+    initiative, new ones included (``every_initiative``), and answer the ones
+    it is newly placed in.
 
     Every id must be one of this guild's initiatives, read on the same routed
     session; anything else raises :class:`PlacementError` before anything is
-    written. A placement not listed is removed. What installing a mandatory
-    plug-in does, with ``None``; where it appears afterwards, new initiatives
-    included, is the seat's to decide.
+    written. A placement not listed is removed. A set leaves whether new
+    initiatives are placed as it is: the seat's choice of initiatives clears
+    it (``app.api.v1.tenant_endpoints.guild_plugins``). What installing a
+    mandatory plug-in does, with ``None``; where it appears afterwards is the
+    seat's to decide.
     """
     for entry in initiative_ids or ():
         if isinstance(entry, bool) or not isinstance(entry, int):
             raise PlacementError("placement must be a list of initiative ids")
+    # An initiative created meanwhile waits for this choice, or this choice
+    # for it, so it is placed by the trigger or listed here, never missed.
+    await session.exec(text("LOCK TABLE initiatives IN SHARE MODE"))
     known = set((await session.exec(select(Initiative.id))).all())
     wanted = known if initiative_ids is None else set(initiative_ids)
     unknown = sorted(wanted - known)
     if unknown:
         raise PlacementError(f"initiative {unknown[0]} is not one of this guild's")
 
+    if initiative_ids is None:
+        plugin.every_initiative = True
+        session.add(plugin)
     current = await placed_initiative_ids(session, plugin.id)
     removed = current - wanted
     if removed:

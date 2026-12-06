@@ -1443,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Son propre standard de sécurité",
-          "help": "Ses administrateurs peuvent refuser les clés d'API personnelles et limiter les membres à une session de douze heures. Pour les communautés qui rendent des comptes à un auditeur ; la plupart n'en ont jamais besoin."
+          "help": "Ses administrateurs peuvent tenir l'IA et les clés d'API personnelles à l'écart des initiatives de leur choix, et limiter les membres à une session de douze heures. Pour les communautés qui rendent des comptes à un auditeur ; la plupart n'en ont jamais besoin."
         },
         "providers": {
           "label": "Sa propre connexion",
@@ -2300,7 +2300,12 @@
     },
     "ai": {
       "label": "Fonctions d'IA",
-      "help": "Permet aux membres d'utiliser les fonctions d'IA dans cette communauté. Désactivée, rien d'ici n'est envoyé à un fournisseur d'IA."
+      "everything": "Toutes les initiatives",
+      "chosen": "Seulement les initiatives que je choisis",
+      "pick": "Où l'IA peut aller",
+      "everythingHelp": "Les fonctions d'IA, les clés d'API personnelles et les assistants d'IA que les membres connectent atteignent toutes les initiatives d'ici, nouvelles comprises.",
+      "chosenHelp": "Les fonctions d'IA, les clés d'API personnelles et les assistants d'IA que les membres connectent n'atteignent que les initiatives cochées ci-dessous, et rien du contenu propre à la communauté.",
+      "offHelp": "Rien d'ici n'est envoyé à un fournisseur d'IA, et les clés d'API personnelles et les assistants d'IA n'atteignent pas cette communauté."
     },
     "ranking": {
       "label": "Classer la recherche par engagement",

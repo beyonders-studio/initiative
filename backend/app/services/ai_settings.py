@@ -6,7 +6,8 @@ The operator switches AI on or off for the deployment (the rule
 Members configure nothing: they use the connection their community resolves to.
 
 Resolution (member M generating in guild G):
-1. the switch, and the community's ``allow_ai``.
+1. the switch, and the community's ``allow_ai``: every initiative, or the
+   ones it chose, where a request that serves AI reaches no other.
 2. connections: the community's own while its seat may have them
    (``surface.ai_connections``); while it has none that can answer, the
    operator's, while they are offered to it (``surface.platform_ai``) and it
@@ -26,9 +27,10 @@ Resolution (member M generating in guild G):
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import func, text, update
@@ -334,11 +336,22 @@ async def record_health(
         await system.exec(stmt)
 
 
+def ai_on(community: Mapping[str, Any]) -> bool:
+    """A community's rules, as :func:`rules.community_values` reads them, let
+    AI reach its content: every initiative, or the ones it chose."""
+    return bool(community["allow_ai"] or community["allow_ai_initiatives"])
+
+
+async def community_allows_ai(session: AsyncSession, guild_id: int) -> bool:
+    """:func:`ai_on` of one community."""
+    return ai_on((await rules.community_values(session, [guild_id]))[guild_id])
+
+
 async def turn_off_guild_connections(guild_id: int) -> None:
     """While a community's AI is off, turn its own connections off, on the
     system engine. Run once a change that may have switched it off commits."""
     async with cohorts.system_session(guild_id) as system, system.begin():
-        if await rules.community_value(system, guild_id, "allow_ai"):
+        if await community_allows_ai(system, guild_id):
             return
         await set_rls_context(system, SystemGuild(guild_id))
         await system.exec(
@@ -390,7 +403,8 @@ async def resolve_ai_settings(
 
     community = (await rules.community_values(session, [guild_id]))[guild_id]
     # The community's own answer, while it holds the option that sets it.
-    if not community["allow_ai"]:
+    # Where it chose initiatives, the request's own reach decides the rest.
+    if not ai_on(community):
         return ResolvedAISettings(enabled=False)
 
     # Its own connections first, while the deployment lets it have them; a
@@ -765,8 +779,7 @@ async def create_guild_connection(
         base_url=base_url,
         model=_normalize_optional_string(payload.model),
         # While the community's AI is off, a new connection starts off too.
-        enabled=payload.enabled
-        and await rules.community_value(session, guild_id, "allow_ai"),
+        enabled=payload.enabled and await community_allows_ai(session, guild_id),
         is_default=payload.is_default,
     )
     key = (
@@ -843,9 +856,7 @@ async def update_guild_connection(
         if (
             payload.enabled
             and not row.enabled
-            and not await rules.community_value(
-                session, routed_guild_id(session), "allow_ai"
-            )
+            and not await community_allows_ai(session, routed_guild_id(session))
         ):
             raise HTTPException(status_code=409, detail=AIMessages.NOT_ENABLED)
         row.enabled = payload.enabled

@@ -36,6 +36,9 @@ class CommonMessages:
     #: Content with a live collaboration room has that room as its writer; a
     #: save from outside the session is refused.
     LIVE_SESSION_OWNS_CONTENT = "LIVE_SESSION_OWNS_CONTENT"
+    #: A bulk edit named a document's body, which is saved one document at a
+    #: time.
+    CONTENT_ONE_AT_A_TIME = "CONTENT_ONE_AT_A_TIME"
     VERSION_NOT_FOUND = "VERSION_NOT_FOUND"
     CANNOT_DELETE_LAST_VERSION = "CANNOT_DELETE_LAST_VERSION"
     #: Somebody else uploaded a version at the same moment.
@@ -216,6 +219,9 @@ class GuildMessages:
     #: minted into the guild and when a request carrying one addresses it, so
     #: the answer reads the same wherever it is met.
     COMMUNITY_API_KEYS_REFUSED = "COMMUNITY_API_KEYS_REFUSED"
+    #: The community lets AI reach none of its initiatives: a personal API
+    #: key, or one of the app's AI features, addressed it.
+    COMMUNITY_AI_REFUSED = "COMMUNITY_AI_REFUSED"
     COMMUNITY_AUTH_POLICY_INVALID_PROVIDER = "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"
     COMMUNITY_PERMISSION_REQUIRED = "COMMUNITY_PERMISSION_REQUIRED"
     COMMUNITY_ADMIN_REQUIRED = "COMMUNITY_ADMIN_REQUIRED"

@@ -22,6 +22,7 @@ from app.api.deps import (
     require_surface,
 )
 from app.core.audit_events import AuditEventType
+from app.core.guild_auth_options import CommunityAuthOption
 from app.core.messages import (
     AuthMessages,
     FormMessages,
@@ -79,8 +80,8 @@ from app.services import rls as rls_service
 from app.services.content_sockets import sockets as content_sockets
 from app.services.membership import initiative_scope_clause
 from app.services.platform import accounts as accounts_service
+from app.services.platform import guild_entitlements, presence
 from app.services.platform import guilds as guilds_service
-from app.services.platform import presence
 from app.services.platform import users as users_service
 from app.services.tenant import engagement_levels
 from app.services.tenant import forms as forms_service
@@ -930,6 +931,13 @@ async def update_initiative(
     _require_known(tools, guild_context.tools.by_kind)
     auto_pin = dict(update_data.pop("auto_pin", None) or {})
     _require_known(auto_pin, guild_context.tools.by_kind)
+    allow_ai = update_data.pop("allow_ai", None)
+    # Closing it to AI is one of the community's AI rules, so it needs the
+    # option they need; opening it again never does.
+    if allow_ai is False:
+        await guild_entitlements.require_auth_option(
+            session, guild_context.guild_id, CommunityAuthOption.restrictions
+        )
     if tools:
         defaults = await initiatives_service.community_defaults(session)
         if any(
@@ -1005,6 +1013,10 @@ async def update_initiative(
     await pins_service.write_auto_pins(
         session, initiative_id, {by_kind[kind]: on for kind, on in auto_pin.items()}
     )
+    if allow_ai is not None:
+        await initiatives_service.close_to_ai(
+            session, initiative_id, closed=not allow_ai
+        )
     members = await _member_ids(session, initiative_id) if tools else []
     await session.commit()
     await content_sockets.refresh_users(guild_context.guild_id, members)

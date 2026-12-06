@@ -21,10 +21,9 @@ Three things here are the wiki's own rather than the generic tool shape:
 """
 
 from copy import deepcopy
-from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access, tool_copy
@@ -33,6 +32,7 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    AIRequestDep,
     GuildContext,
     GuildContextDep,
     RLSSessionDep,
@@ -40,10 +40,10 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.core.body_limit import max_document_body
-from app.core.messages import CommonMessages, WikiMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Tool
+from app.db import post_commit
 from app.models.platform.user import User
 from app.models.tenant.wiki import Wiki, WikiPage
 from app.schemas.ai_generation import AIStreamEvent
@@ -64,7 +64,7 @@ from app.schemas.tenant.wiki import (
 )
 from app.services import ai_generation
 from app.services.tenant import attachments as attachments_service
-from app.services.tenant import body_states, content_references
+from app.services.tenant import content_references
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant import share_requests as share_requests_service
@@ -72,11 +72,7 @@ from app.services.tenant import soft_delete as soft_delete_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import wikis as wikis_service
 from app.services.tenant.collaboration import (
-    collaboration_manager,
-    content_version,
     current_content,
-    keep_after_commit,
-    saved_state,
     versioned,
 )
 
@@ -196,47 +192,9 @@ async def update_wiki(
     wiki = await resource_access.load_authorized(
         session, Tool.wiki, wiki_id, current_user, guild_context, access="write"
     )
-    data = wiki_in.model_dump(exclude_unset=True)
-
-    if "name" in data and data["name"] is not None:
-        wiki.name = data["name"].strip()
-    if "description" in data:
-        wiki.description = (data["description"] or "").strip() or None
-    # Both of these name one of the wiki's own pages, and neither is believed
-    # without checking — a page id from another wiki would otherwise point this
-    # wiki at somebody else's words.
-    for field, refusal in (
-        ("home_page_id", WikiMessages.HOME_NOT_IN_WIKI),
-        ("template_page_id", WikiMessages.TEMPLATE_NOT_IN_WIKI),
-    ):
-        if field not in data:
-            continue
-        page_id = data[field]
-        if page_id is not None:
-            page = await wikis_service.get_page(session, page_id, wiki_id=wiki.id)
-            if page is None:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, detail=refusal
-                )
-        setattr(wiki, field, page_id)
-
-    # The settings proper: each is written exactly when it was sent.
-    for field in (
-        "page_order",
-        "contents_depth",
-        "show_connections",
-        "show_updated_at",
-        "reading_width",
-    ):
-        if field in data and data[field] is not None:
-            setattr(wiki, field, data[field])
-    if "accent_color" in data:
-        wiki.accent_color = data["accent_color"]
-
-    if data:
-        wiki.updated_at = datetime.now(UTC)
-    session.add(wiki)
-    await attachments_service.claim_uploads(session, wiki)
+    await wikis_service.update_wiki(
+        session, wiki, wiki_in, user=current_user, context=guild_context
+    )
     await session.commit()
     return await read_after_write(session, wiki.id, current_user, guild_context)
 
@@ -505,6 +463,7 @@ async def read_wiki_page(
 @pages_router.post(
     "/wiki-pages/{page_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
+    dependencies=[AIRequestDep],
     responses={200: {"model": AIStreamEvent}},
 )
 async def summarize_wiki_page(
@@ -574,114 +533,11 @@ async def update_wiki_page(
     guild_context: WikisWrite,
 ) -> WikiPageRead:
     page = await resource_access.load_child(session, WikiPage, page_id, access="write")
-    data = page_in.model_dump(exclude_unset=True)
-    replaces_suggestions = data.pop("replaces_suggestions", False)
-    content_updated = "content" in data and data["content"] is not None
-    room = (
-        collaboration_manager.live_room(
-            guild_context.guild_id, SearchEntityType.wiki_page.value, page.id
-        )
-        if content_updated
-        else None
+    await wikis_service.update_page(
+        session, page, page_in, user=current_user, context=guild_context
     )
-    version = data.get("content_version")
-    # A page with a live collaboration room has that room as the writer of its
-    # content. A body naming no version may describe a page the session has
-    # moved on from, so it is refused rather than saved over. A patch with no
-    # body (a rename, a draft flag, tags) still applies.
-    if room is not None and version is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=CommonMessages.LIVE_SESSION_OWNS_CONTENT,
-        )
-    if room is None and content_updated:
-        # Locked until this write commits, so a write naming the same version
-        # reads this one's content.
-        await session.refresh(page, ["content"], with_for_update=True)
-        # A page is written over whole, so a write naming the content it
-        # changed is refused once that content has moved on: writing it would
-        # undo whatever moved it.
-        if version is not None and content_version(page.content) != version:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=CommonMessages.CONTENT_CHANGED,
-            )
-
-    if "is_draft" in data and data["is_draft"] is not None:
-        page.is_draft = data["is_draft"]
-    if "title" in data and data["title"] is not None:
-        title = data["title"].strip()
-        if title != page.title:
-            page.title = title
-            page.slug = await wikis_service.unique_page_slug(
-                session, page.wiki_id, title, exclude_page_id=page.id
-            )
-    if room is not None:
-        # The writer read what the session holds now: the change goes into
-        # it, reaches the open editors, and is saved with their edits.
-        if not await room.write(
-            data["content"],
-            version,
-            user_id=guild_context.user_id,
-            replaces_suggestions=replaces_suggestions,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=CommonMessages.CONTENT_CHANGED,
-            )
-        content_updated = False
-    elif content_updated:
-        page.content = data["content"]
-        # No room is live, so this edit is the newest thing about the page:
-        # its stored Yjs state has it written in, and the next session opens
-        # on it.
-        page.yjs_state = await saved_state(
-            body_states.LEXICAL,
-            page.yjs_state,
-            page.content,
-            replaces_suggestions=replaces_suggestions,
-        )
-        page.content = await body_states.saved_content(
-            body_states.LEXICAL, page.yjs_state, page.content
-        )
-        if page.yjs_state is not None:
-            keep_after_commit(
-                session,
-                guild_context.guild_id,
-                SearchEntityType.wiki_page.value,
-                page.id,
-                page.yjs_state,
-            )
-
-    if data:
-        page.updated_at = datetime.now(UTC)
-    session.add(page)
-    await session.flush()
-
-    if "tag_ids" in data and data["tag_ids"] is not None:
-        await tags_service.set_entity_tags(
-            session,
-            tags_service.TAG_LINKS["wiki_page"],
-            guild_id=guild_context.guild_id,
-            entity_id=page.id,
-            tag_ids=data["tag_ids"],
-        )
-    await metadata_service.write_on_update(session, page, page_in.properties)
-    if "content" in data:
-        await content_references.sync_for_entity(
-            session,
-            relationships_service.Endpoint(SearchEntityType.wiki_page, page.id),
-            body=page.content,
-            author_id=guild_context.user_id,
-        )
-    await attachments_service.claim_uploads(session, page)
     await session.commit()
-    if content_updated:
-        # A room left in memory would still hold the state from before this
-        # edit; dropping it makes the next session load from the database.
-        await collaboration_manager.invalidate_room_if_empty(
-            guild_context.guild_id, SearchEntityType.wiki_page.value, page.id
-        )
+    await post_commit.settle(session)
     hydrated = await resource_access.reload_child(session, WikiPage, page.id)
     return await _serialized_page(session, hydrated, guild_context)
 

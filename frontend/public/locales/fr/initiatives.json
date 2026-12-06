@@ -127,6 +127,11 @@
       "label": "Bloquer les exports, et les copies et déplacements vers d’autres initiatives",
       "help": "Tant que c’est activé, personne ne peut exporter quoi que ce soit de cette initiative, ni le copier ou le déplacer vers une autre initiative, y compris les responsables et les admins de la communauté. Copier et déplacer au sein de cette initiative fonctionnent toujours, tout comme l’export de l’initiative ci-dessous."
     },
+    "ai": {
+      "title": "IA",
+      "label": "Autoriser l’IA",
+      "help": "Tant que c’est désactivé, les fonctions d’IA de la communauté, les clés d’API personnelles et les assistants d’IA connectés par les membres ne peuvent rien atteindre dans cette initiative."
+    },
     "membersTitle": "Membres",
     "membersDescription": "Les chefs de projet et les administrateurs de la communauté peuvent gérer les membres.",
     "filterByName": "Filtrer par nom",

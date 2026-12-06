@@ -83,6 +83,9 @@ class AIWriteRequest(SanitizedBaseModel):
     after: RawTextStr = Field(default="", max_length=100_000)
     #: The language to translate into, as a language tag (``de``, ``pt-BR``).
     language: str | None = Field(default=None, max_length=35)
+    #: The initiative the document is in, which AI has to reach; ``None``
+    #: for the community's own.
+    initiative_id: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _says_what_to_work_on(self) -> AIWriteRequest:

@@ -167,15 +167,10 @@ async def update_form(
     form = await resource_access.load_authorized(
         session, Tool.form, form_id, current_user, guild_context, access="write"
     )
-    data = form_in.model_dump(exclude_unset=True)
-    if "description" in data:
-        data["description"] = data["description"] or ""
-    if data:
-        for field, value in data.items():
-            setattr(form, field, value)
-        form.updated_at = datetime.now(UTC)
-        session.add(form)
-        await session.commit()
+    await forms_service.update_form(
+        session, form, form_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, form_id, current_user, guild_context)
 
 
@@ -442,43 +437,9 @@ async def update_form_response(
 
     ``tag_ids`` alone is the form's writers' to send, on anyone's response."""
     response = await resource_access.load_child(session, FormResponse, response_id)
-    form = resource_access.parent_of(response)
-    answering = bool(response_in.answers or response_in.removed or response_in.submit)
-    if response_in.tag_ids is not None:
-        resource_access.authorize(
-            Tool.form, form, current_user, context=guild_context, access="write"
-        )
-        await tags_service.set_entity_tags(
-            session,
-            tags_service.EXTRA_TAG_LINKS["form_response"],
-            guild_id=guild_context.guild_id,
-            entity_id=response_id,
-            tag_ids=response_in.tag_ids,
-        )
-        if not answering:
-            response.updated_at = datetime.now(UTC)
-            session.add(response)
-            await session.commit()
-            return await _read_response(session, response_id)
-    if response.respondent_id != guild_context.user_id:
-        raise forms_service.refusal(
-            FormMessages.RESPONDENT_ONLY, status.HTTP_403_FORBIDDEN
-        )
-    forms_service.require_editable(form, response)
-    await forms_service.write_answers(
-        session, response, form, response_in.answers, response_in.removed
+    await forms_service.update_response(
+        session, response, response_in, user=current_user, context=guild_context
     )
-    response.updated_at = datetime.now(UTC)
-    # A submitted response stays complete through every edit after it.
-    if response_in.submit or response.submitted_at is not None:
-        await session.flush()
-        version = await forms_service.get_version(
-            session, response.form_id, response.form_version_id
-        )
-        await forms_service.settle_answers(session, response, form, version)
-        if response.submitted_at is None:
-            response.submitted_at = datetime.now(UTC)
-    session.add(response)
     await session.commit()
     return await _read_response(session, response_id)
 

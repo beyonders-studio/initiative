@@ -1443,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Su propio estándar de seguridad",
-          "help": "Sus administradores pueden rechazar las claves de API personales y limitar a los miembros a una sesión de doce horas. Para comunidades que rinden cuentas ante un auditor; la mayoría nunca lo necesita."
+          "help": "Sus administradores pueden mantener la IA y las claves de API personales fuera de las iniciativas que elijan, y limitar a los miembros a una sesión de doce horas. Para comunidades que rinden cuentas ante un auditor; la mayoría nunca lo necesita."
         },
         "providers": {
           "label": "Su propio inicio de sesión",
@@ -2300,7 +2300,12 @@
     },
     "ai": {
       "label": "Funciones de IA",
-      "help": "Permite a los miembros usar funciones de IA en esta comunidad. Desactivada, nada de aquí se envía a un proveedor de IA."
+      "everything": "Todas las iniciativas",
+      "chosen": "Solo las iniciativas que elija",
+      "pick": "Hasta dónde llega la IA",
+      "everythingHelp": "Las funciones de IA, las claves de API personales y los asistentes de IA que conectan los miembros llegan a todas las iniciativas de aquí, también a las nuevas.",
+      "chosenHelp": "Las funciones de IA, las claves de API personales y los asistentes de IA que conectan los miembros solo llegan a las iniciativas que marque abajo, y a nada del contenido propio de la comunidad.",
+      "offHelp": "Nada de aquí se envía a un proveedor de IA, y las claves de API personales y los asistentes de IA no llegan a esta comunidad."
     },
     "ranking": {
       "label": "Ordenar la búsqueda por participación",

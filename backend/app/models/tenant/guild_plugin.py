@@ -68,6 +68,12 @@ class GuildPlugin(CreatedByMixin, table=True):
     enabled: bool = Field(
         default=True, sa_column=Column(Boolean, nullable=False, server_default="true")
     )
+    #: Placed in every initiative, new ones included: a new initiative is
+    #: placed by ``fn_place_every_initiative``. Chosen initiatives clear it.
+    every_initiative: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # Whether a version the publisher releases is applied on its own.
     #
     # On by default, because an install that quietly falls behind its publisher

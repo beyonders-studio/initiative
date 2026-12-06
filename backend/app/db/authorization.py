@@ -597,9 +597,14 @@ STANDING_FIELDS: tuple[tuple[str, str, str], ...] = (
     _read(gucs.COMMUNITY_TOOLS),
     # The admin surfaces the reader holds.
     ("held_surfaces", "text[]", HELD_SURFACES),
-    # For a member token, the ones its member holds. Last, as ``ALTER TYPE``
-    # appends.
+    # For a member token, the ones its member holds.
     ("member_surfaces", "text[]", MEMBER_SURFACES),
+    # Whether the request serves AI, and where the community lets AI reach.
+    # Last, as ``ALTER TYPE`` appends.
+    _read(gucs.AI),
+    _read(gucs.AI_REACH),
+    _read(gucs.AI_OPEN),
+    _read(gucs.AI_CLOSED),
 )
 _STANDING_NAMES = frozenset(name for name, _type, _expr in STANDING_FIELDS)
 
@@ -757,6 +762,19 @@ class Legs:
     @property
     def auth_ok(self) -> str:
         return self.field("guild_auth_ok")
+
+    def ai_reaches(self, initiative: str) -> str:
+        """A request that serves AI reaches the initiative ``initiative``
+        names, or the rows of no initiative, only where the community lets AI
+        reach it (``GuildContext.ai_chose``) and the initiative has not
+        closed itself to AI. Every other request does."""
+        chosen = f"{self.field('ai_reach')} IS NOT DISTINCT FROM 'chosen'"
+        return (
+            f"({self.field('ai')} IS NOT TRUE OR CASE WHEN {initiative} IS NULL"
+            f" THEN NOT {chosen}"
+            f" ELSE (NOT {chosen} OR {initiative} = ANY ({self.field('ai_open')}))"
+            f" AND {initiative} <> ALL ({self.field('ai_closed')}) END)"
+        )
 
     @property
     def scope(self) -> str:
@@ -990,6 +1008,7 @@ AS $function$
 BEGIN
     RETURN
         {_B.auth_ok}
+        AND {_B.ai_reaches("p_initiative_id")}
         AND (
             -- The read's own scope, when the surface asking has one. A row of
             -- another initiative is not the answer to the question, whatever
@@ -1030,6 +1049,7 @@ AS $function$
 BEGIN
     RETURN
         {_B.auth_ok}
+        AND {_B.ai_reaches("p_initiative_id")}
         AND (
             {_B.system}
             OR {_B.admin}

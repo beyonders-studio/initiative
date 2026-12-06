@@ -62,7 +62,8 @@ Some situations stop a key working without disabling it, and it works again when
 
 - your account is suspended or deactivated;
 - your server requires a second factor and you haven't [set one up](two-factor-authentication.md), because a key can't type a code;
-- a community has switched off your API access, or asks for a second factor or its own sign-in provider each session, which a key can't answer.
+- a community has switched off your API access, or asks for a second factor or its own sign-in provider each session, which a key can't answer;
+- a community has kept AI out of it, or of some of its initiatives: a key counts as AI, so it reaches only the initiatives AI may (see [AI features](../security/community-security.md#ai-features)).
 
 ## Calendar subscription links
 

@@ -98,10 +98,7 @@ import {
   getListMyProjectsQueryOptions,
   getListMyWikisQueryOptions,
 } from "@/api/generated/my-tools/my-tools";
-import {
-  deletePluginToolRow,
-  duplicatePluginToolRow,
-} from "@/api/generated/plugin-tools/plugin-tools";
+import { duplicatePluginToolRow } from "@/api/generated/plugin-tools/plugin-tools";
 import {
   createPost,
   deletePost,
@@ -641,7 +638,8 @@ export const useDuplicateTool = (
 
 /** What a bulk change to `tool`'s rows makes stale: its lists, or for a
  *  tool plug-in's kind every plug-in row list. */
-const listsOf = (tool: string) => (isBuiltInTool(tool) ? q.toolList(tool) : q.pluginToolRows());
+export const listsOf = (tool: string) =>
+  isBuiltInTool(tool) ? q.toolList(tool) : q.pluginToolRows();
 
 /**
  * Every request of a bulk action, run to the end. When some fail, the list is
@@ -674,26 +672,6 @@ export const useDuplicateTools = (tool: string, options?: MutationOpts<Duplicate
         ),
       invalidate: () => invalidate(listsOf(tool)),
       errorKey: "common:bulkActions.duplicateError",
-    },
-    options
-  );
-
-/** Delete every one of `ids`. */
-export const useDeleteTools = (tool: string, options?: MutationOpts<void, number[]>) =>
-  useCommunityMutation<void, number[]>(
-    {
-      mutationFn: async (communityId, ids) => {
-        await settleAll(
-          tool,
-          ids.map((id) =>
-            isBuiltInTool(tool)
-              ? TOOL_HOOKS[tool].remove(communityId, id)
-              : deletePluginToolRow(communityId, tool, id)
-          )
-        );
-      },
-      invalidate: () => invalidate(listsOf(tool)),
-      errorKey: "common:bulkActions.deleteError",
     },
     options
   );

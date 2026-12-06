@@ -3,7 +3,12 @@ import { CircleChevronRight, Pencil, Trash2 } from "lucide-react";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { TagSummary, TagRead as TagType } from "@/api/generated/initiativeAPI.schemas";
+import {
+  SearchEntityType,
+  type TagSummary,
+  type TagRead as TagType,
+} from "@/api/generated/initiativeAPI.schemas";
+import { doneBefore, useDeleteMany } from "@/hooks/useBulk";
 import { useDeleteTag, useUpdateTag } from "@/hooks/useTags";
 import { communityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
@@ -62,11 +67,16 @@ export const TagBrowser = ({
 
   const updateTag = useUpdateTag();
   const deleteTag = useDeleteTag();
-  // Bulk path: per-delete success toasts are suppressed in favor of the
-  // single summary toast below (per-tag error toasts still fire).
-  const bulkDeleteTag = useDeleteTag({ silent: true });
-
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+
+  const deleteTags = useDeleteMany(SearchEntityType.tag, {
+    onSuccess: ({ updated_count: count }) => toast.success(t("manage.bulkDeleted", { count })),
+    // What went through before it stopped leaves the selection.
+    onError: (error) => {
+      const done = doneBefore(error);
+      setSelectedIds((selected) => new Set([...selected].filter((id) => !done.has(id))));
+    },
+  });
 
   // Leaving edit mode discards the selection.
   if (!editMode && selectedIds.size > 0) {
@@ -148,27 +158,14 @@ export const TagBrowser = ({
   }, [deleteTarget, deleteTag]);
 
   const handleBulkDelete = useCallback(async () => {
-    const ids = Array.from(selectedIds);
-    let deleted = 0;
-    let failed = 0;
-    // Small N, sequential — the shared delete mutation refreshes the caches
-    // for each removal; we roll the outcome up into a single summary toast.
-    for (const id of ids) {
-      try {
-        await bulkDeleteTag.mutateAsync(id);
-        deleted += 1;
-      } catch {
-        failed += 1;
-      }
+    try {
+      await deleteTags.mutateAsync(Array.from(selectedIds));
+      setSelectedIds(new Set());
+    } catch {
+      // Error surfaced by the mutation; nothing was deleted.
     }
     setBulkDeleteOpen(false);
-    setSelectedIds(new Set());
-    if (failed > 0) {
-      toast.error(t("manage.bulkDeleteError"));
-    } else {
-      toast.success(t("manage.bulkDeleted", { count: deleted }));
-    }
-  }, [selectedIds, bulkDeleteTag, t]);
+  }, [selectedIds, deleteTags]);
 
   const editContextValue = useMemo<TagEditContextValue | null>(
     () =>

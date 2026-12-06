@@ -219,7 +219,7 @@
     "description": "Ce plug-in affiche sa page, et lit et modifie le contenu, uniquement dans les initiatives que vous choisissez.",
     "descriptionNoPage": "Ce plug-in lit et modifie le contenu uniquement dans les initiatives que vous choisissez.",
     "descriptionTool": "L'outil de ce plug-in n'est présent que dans les initiatives que vous choisissez. Dans chacune, l'initiative l'active ou le désactive, et ses rôles décident qui l'utilise.",
-    "all": "Toutes les initiatives actuelles",
+    "all": "Toutes les initiatives",
     "some": "Uniquement les initiatives que je choisis",
     "none": "Aucune initiative choisie : ce plug-in n'atteint rien à l'intérieur des initiatives.",
     "roles": {

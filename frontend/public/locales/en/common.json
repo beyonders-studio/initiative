@@ -187,6 +187,7 @@
     "deleted_one": "{{count}} item deleted",
     "deleted_other": "{{count}} items deleted",
     "deleteError": "Unable to delete right now.",
+    "editError": "Unable to change these right now.",
     "needEdit": "You need edit access to every selected item.",
     "needDelete": "You can only delete items you own."
   },

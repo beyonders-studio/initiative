@@ -1366,7 +1366,7 @@
       "authOption": {
         "restrictions": {
           "label": "Its own security standard",
-          "help": "Its admins can refuse personal API keys and hold members to a twelve-hour session. For communities answering to an auditor; most never need it."
+          "help": "Its admins can keep AI and personal API keys out of the initiatives they choose, and hold members to a twelve-hour session. For communities answering to an auditor; most never need it."
         },
         "providers": {
           "label": "Its own sign-in",
@@ -2300,7 +2300,12 @@
     },
     "ai": {
       "label": "AI features",
-      "help": "Lets members use AI features in this community. Turned off, nothing here is sent to an AI provider."
+      "everything": "Every initiative",
+      "chosen": "Only the initiatives I choose",
+      "pick": "Where AI may reach",
+      "everythingHelp": "AI features, personal API keys and AI assistants members connect can reach every initiative here, new ones included.",
+      "chosenHelp": "AI features, personal API keys and AI assistants members connect reach only the initiatives you tick below, and none of the community's own content.",
+      "offHelp": "Nothing here is sent to an AI provider, and personal API keys and AI assistants can't reach this community."
     },
     "ranking": {
       "label": "Rank search by engagement",

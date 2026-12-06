@@ -538,7 +538,8 @@ async def _ai_switched(ctx: RuleContext, before: Any, after: Any) -> None:
 
 async def _community_connections_off(ctx: RuleContext, before: Any, after: Any) -> None:
     # Its own connections go off with it, so turning AI back on starts from
-    # none in use until each is turned on again.
+    # none in use until each is turned on again. Choosing initiatives keeps
+    # it on, which the turning off reads for itself.
     from app.services import ai_settings
 
     if before and not after and ctx.guild_id is not None:
@@ -832,12 +833,16 @@ class _CommunityFactor(Rule):
 @dataclass(frozen=True)
 class _ChosenInitiatives(Rule):
     """The initiatives a community says one of its rules of
-    (``StoredRule.per_initiative``). Choosing another tightens it."""
+    (``StoredRule.per_initiative``). Choosing another tightens it, or
+    leaving one out does where the rule's default is the value its rows say."""
 
     of: str = ""
+    #: Each row says the rule's default of its initiative, so choosing one
+    #: loosens.
+    rows_loosen: bool = False
 
     def tightens(self, before: Any, after: Any) -> bool:
-        return bool(after - before)
+        return bool(before - after) if self.rows_loosen else bool(after - before)
 
     async def write(self, ctx: RuleContext, after: Any) -> None:
         await rules_service.put_initiatives(
@@ -846,14 +851,16 @@ class _ChosenInitiatives(Rule):
         ctx.rules[self.key] = after
 
 
-def _chosen_initiatives(of: str, area: str) -> Rule:
+def _chosen_initiatives(of: str, area: str, follow_up: FollowUp | None = None) -> Rule:
     stored = rule_catalog.COMMUNITY_RULES[of]
     return _ChosenInitiatives(
         cast(str, stored.per_initiative),
         area=area,
         loose=frozenset(),
         entitlement=stored.entitlement,
+        follow_up=follow_up,
         of=of,
+        rows_loosen=stored.default is True,
     )
 
 
@@ -953,6 +960,7 @@ COMMUNITY_RULES: dict[str, Rule] = {
         _community("redact_community_plugins", "notifications"),
         _community("allow_engagement_ranking", "engagement_ranking"),
         _community("allow_ai", "ai", follow_up=_community_connections_off),
+        _chosen_initiatives("allow_ai", "ai", follow_up=_community_connections_off),
         _community("use_platform_ai", "ai"),
         # The longest a guest may stay. It bounds the guests made or extended
         # after it changes, and no others.

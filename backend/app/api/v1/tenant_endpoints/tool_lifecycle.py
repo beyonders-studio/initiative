@@ -27,9 +27,11 @@ write scope, as it reaches the tool's create.
 # stringized annotations re-evaluate it where that local is out of scope.
 
 from enum import Enum
+from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api import resource_access, tool_copy
 from app.api.actor_route import ActorRoute
@@ -44,7 +46,8 @@ from app.api.deps import (
     plugin_scope,
 )
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, ToolListSpec
-from app.core.tools import Tool
+from app.core.tools import KIND_BY_TABLE, Tool
+from app.db import post_commit
 from app.models.platform.user import User
 from app.schemas.tenant.tool import ToolDuplicateRequest
 from app.services.content_sockets import sockets
@@ -61,6 +64,18 @@ CurrentUserDep = Annotated[User, Depends(get_current_active_user)]
 def _title(path_param: str) -> str:
     """The schema title a parameter of this name would be given."""
     return path_param.replace("_", " ").title()
+
+
+async def delete_tool(
+    session: AsyncSession, row: Any, *, user: User | None, context: ActorContext
+) -> None:
+    """Put a tool in the trash with everything inside it, and tell its room
+    once that commits. The caller commits."""
+    await trash(session, row, deleted_by_user_id=context.user_id)
+    tool = Tool(KIND_BY_TABLE[row.__tablename__].value)
+    post_commit.after_commit(
+        session, partial(sockets.signal, context.guild_id, tool, row.id, "deleted")
+    )
 
 
 def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
@@ -81,9 +96,8 @@ def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
         row = await resource_access.load_authorized(
             session, tool, entity_id, current_user, guild_context, action=Action.delete
         )
-        await trash(session, row, deleted_by_user_id=current_user.id)
+        await delete_tool(session, row, user=current_user, context=guild_context)
         await session.commit()
-        sockets.signal(guild_context.guild_id, tool, entity_id, "deleted")
 
     tags: list[str | Enum] = [tool.plural]
     router.add_api_route(

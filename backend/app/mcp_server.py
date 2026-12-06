@@ -46,6 +46,7 @@ from fastmcp.utilities.openapi.models import HTTPRoute
 from mcp.types import ToolAnnotations
 
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, condition_fields
+from app.core.auth_context import AI_HEADER
 from app.core.config import PROJECT_NAME
 from app.core.tools import Tool
 from app.mcp_descriptions import describe as describe_tool
@@ -348,12 +349,15 @@ class TrimResultMiddleware(Middleware):
 
 
 async def _forward_authorization(request: httpx.Request) -> None:
-    """Forward the caller's PAT to the in-process upstream route call.
+    """Forward the caller's PAT to the in-process upstream route call, marked
+    as a call that serves AI.
 
     FastMCP strips ``authorization`` from forwarded headers by default; re-add it
     explicitly so the FastAPI route authenticates the caller and RLS scopes the
-    request to *their* identity — never a shared or static token.
+    request to *their* identity — never a shared or static token. The mark
+    holds the call to the community's AI rules whatever credential it carries.
     """
+    request.headers[AI_HEADER] = "1"
     auth = get_http_headers(include={"authorization"}).get("authorization")
     if auth:
         request.headers["authorization"] = auth

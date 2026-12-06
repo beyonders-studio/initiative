@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildInitiative } from "@/__tests__/factories";
+import { buildInitiative, initiativeCan } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
@@ -19,14 +19,10 @@ vi.mock("@/lib/mascotToast", () => ({
 const initiative = buildInitiative({
   id: 7,
   name: "Target",
-  can: {
-    manage: false,
-    moderate: false,
-    roster: true,
-    answer_join_requests: false,
+  can: initiativeCan({
     view: [],
     create: [Tool.dashboard, Tool.file, Tool.project, Tool.wiki],
-  },
+  }),
 });
 
 vi.mock("@/hooks/useInitiatives", () => ({

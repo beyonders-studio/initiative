@@ -27,6 +27,8 @@ the edges are meaning, and they are kept apart on purpose.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -36,14 +38,28 @@ from sqlalchemy.orm import defer, selectinload, undefer
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import WikiMessages
+from app.core.messages import CommonMessages, WikiMessages
+from app.core.search import SearchEntityType
 from app.core.tools import KINDS
+from app.db import post_commit
+from app.db.guild_standing import ActorContext
+from app.models.platform.user import User
 from app.models.tenant.wiki import Wiki, WikiPage, WikiPageOrder
+from app.schemas.tenant.wiki import WikiPageUpdate, WikiUpdate
 from app.services.permissions import with_tool
+from app.services.tenant import attachments as attachments_service
+from app.services.tenant import body_states, content_references
 from app.services.tenant import comments as comments_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
+from app.services.tenant.collaboration import (
+    collaboration_manager,
+    content_version,
+    keep_after_commit,
+    saved_state,
+)
 from app.services.tenant.names import slugify, unique_slug
+from app.services.tenant.relationships import Endpoint
 
 
 def list_loader_options() -> list:
@@ -596,3 +612,183 @@ async def _linked_file_ids(session: AsyncSession, wiki_id: int) -> list[int]:
     return [
         edge.source_id for edge in edges if edge.source_type == SearchEntityType.file
     ]
+
+
+async def update_wiki(
+    session: AsyncSession,
+    wiki: Wiki,
+    changes: WikiUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Wiki:
+    """Write ``changes`` to ``wiki``, which the caller commits."""
+    data = changes.model_dump(exclude_unset=True)
+
+    if "name" in data and data["name"] is not None:
+        wiki.name = data["name"].strip()
+    if "description" in data:
+        wiki.description = (data["description"] or "").strip() or None
+    # Both of these name one of the wiki's own pages, and neither is believed
+    # without checking — a page id from another wiki would otherwise point this
+    # wiki at somebody else's words.
+    for field, refusal in (
+        ("home_page_id", WikiMessages.HOME_NOT_IN_WIKI),
+        ("template_page_id", WikiMessages.TEMPLATE_NOT_IN_WIKI),
+    ):
+        if field not in data:
+            continue
+        page_id = data[field]
+        if page_id is not None:
+            page = await get_page(session, page_id, wiki_id=wiki.id)
+            if page is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=refusal
+                )
+        setattr(wiki, field, page_id)
+
+    # The settings proper: each is written exactly when it was sent.
+    for field in (
+        "page_order",
+        "contents_depth",
+        "show_connections",
+        "show_updated_at",
+        "reading_width",
+    ):
+        if field in data and data[field] is not None:
+            setattr(wiki, field, data[field])
+    if "accent_color" in data:
+        wiki.accent_color = data["accent_color"]
+
+    if data:
+        wiki.updated_at = datetime.now(UTC)
+    session.add(wiki)
+    await attachments_service.claim_uploads(session, wiki)
+    return wiki
+
+
+async def update_page(
+    session: AsyncSession,
+    page: WikiPage,
+    changes: WikiPageUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> WikiPage:
+    """Write ``changes`` to ``page``, which the caller commits. A page with a
+    live collaboration room has the room write its body, and a body naming
+    content that has since moved on is refused."""
+    data = changes.model_dump(exclude_unset=True)
+    replaces_suggestions = data.pop("replaces_suggestions", False)
+    content_updated = "content" in data and data["content"] is not None
+    room = (
+        collaboration_manager.live_room(
+            context.guild_id, SearchEntityType.wiki_page.value, page.id
+        )
+        if content_updated
+        else None
+    )
+    version = data.get("content_version")
+    # A page with a live collaboration room has that room as the writer of its
+    # content. A body naming no version may describe a page the session has
+    # moved on from, so it is refused rather than saved over. A patch with no
+    # body (a rename, a draft flag, tags) still applies.
+    if room is not None and version is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=CommonMessages.LIVE_SESSION_OWNS_CONTENT,
+        )
+    if room is None and content_updated:
+        # Locked until this write commits, so a write naming the same version
+        # reads this one's content.
+        await session.refresh(page, ["content"], with_for_update=True)
+        # A page is written over whole, so a write naming the content it
+        # changed is refused once that content has moved on: writing it would
+        # undo whatever moved it.
+        if version is not None and content_version(page.content) != version:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=CommonMessages.CONTENT_CHANGED,
+            )
+
+    if "is_draft" in data and data["is_draft"] is not None:
+        page.is_draft = data["is_draft"]
+    if "title" in data and data["title"] is not None:
+        title = data["title"].strip()
+        if title != page.title:
+            page.title = title
+            page.slug = await unique_page_slug(
+                session, page.wiki_id, title, exclude_page_id=page.id
+            )
+    if room is not None:
+        # The writer read what the session holds now: the change goes into
+        # it, reaches the open editors, and is saved with their edits.
+        if not await room.write(
+            data["content"],
+            version,
+            user_id=context.user_id,
+            replaces_suggestions=replaces_suggestions,
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=CommonMessages.CONTENT_CHANGED,
+            )
+        content_updated = False
+    elif content_updated:
+        page.content = data["content"]
+        # No room is live, so this edit is the newest thing about the page:
+        # its stored Yjs state has it written in, and the next session opens
+        # on it.
+        page.yjs_state = await saved_state(
+            body_states.LEXICAL,
+            page.yjs_state,
+            page.content,
+            replaces_suggestions=replaces_suggestions,
+        )
+        page.content = await body_states.saved_content(
+            body_states.LEXICAL, page.yjs_state, page.content
+        )
+        if page.yjs_state is not None:
+            keep_after_commit(
+                session,
+                context.guild_id,
+                SearchEntityType.wiki_page.value,
+                page.id,
+                page.yjs_state,
+            )
+
+    if data:
+        page.updated_at = datetime.now(UTC)
+    session.add(page)
+    await session.flush()
+
+    if "tag_ids" in data and data["tag_ids"] is not None:
+        await tags_service.set_entity_tags(
+            session,
+            tags_service.TAG_LINKS["wiki_page"],
+            guild_id=context.guild_id,
+            entity_id=page.id,
+            tag_ids=data["tag_ids"],
+        )
+    await metadata_service.write_on_update(session, page, changes.properties)
+    if "content" in data:
+        await content_references.sync_for_entity(
+            session,
+            Endpoint(SearchEntityType.wiki_page, page.id),
+            body=page.content,
+            author_id=context.user_id,
+        )
+    await attachments_service.claim_uploads(session, page)
+    if content_updated:
+        # A room left in memory would still hold the state from before this
+        # edit; dropping it makes the next session load from the database.
+        post_commit.after_commit(
+            session,
+            partial(
+                collaboration_manager.invalidate_room_if_empty,
+                context.guild_id,
+                SearchEntityType.wiki_page.value,
+                page.id,
+            ),
+        )
+    return page

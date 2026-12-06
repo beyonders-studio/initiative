@@ -1443,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Eigener Sicherheitsstandard",
-          "help": "Ihre Admins können persönliche API-Schlüssel ablehnen und Mitglieder auf eine Sitzung von zwölf Stunden begrenzen. Für Communities, die einem Prüfer Rechenschaft schulden; die meisten brauchen das nie."
+          "help": "Ihre Admins können KI und persönliche API-Schlüssel aus den Initiativen ihrer Wahl heraushalten und Mitglieder auf eine Sitzung von zwölf Stunden begrenzen. Für Communities, die einem Prüfer Rechenschaft schulden; die meisten brauchen das nie."
         },
         "providers": {
           "label": "Eigene Anmeldung",
@@ -2300,7 +2300,12 @@
     },
     "ai": {
       "label": "KI-Funktionen",
-      "help": "Lässt Mitglieder KI-Funktionen in dieser Community nutzen. Ausgeschaltet wird nichts von hier an einen KI-Anbieter gesendet."
+      "everything": "Jede Initiative",
+      "chosen": "Nur die Initiativen, die ich auswähle",
+      "pick": "Wohin KI reichen darf",
+      "everythingHelp": "KI-Funktionen, persönliche API-Schlüssel und KI-Assistenten, die Mitglieder verbinden, erreichen jede Initiative hier, auch neue.",
+      "chosenHelp": "KI-Funktionen, persönliche API-Schlüssel und KI-Assistenten, die Mitglieder verbinden, erreichen nur die Initiativen, die du unten ankreuzt, und nichts von den eigenen Inhalten der Community.",
+      "offHelp": "Nichts von hier wird an einen KI-Anbieter gesendet, und persönliche API-Schlüssel und KI-Assistenten erreichen diese Community nicht."
     },
     "ranking": {
       "label": "Suche nach Beteiligung ordnen",

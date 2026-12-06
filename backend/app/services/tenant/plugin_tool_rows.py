@@ -32,6 +32,7 @@ import copy
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from functools import partial
 from typing import Any, cast
 
 import sqlalchemy as sa
@@ -44,10 +45,11 @@ from app.core.errors import CodedError
 from app.core.messages import InitiativeMessages, KindMessages, ToolPluginMessages
 from app.core.tool_set import ToolSet
 from app.core.tools import kind_refusal, plugin_kind
+from app.db import post_commit
 from app.db.errors import dbapi_constraint
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_tools import CHECKED_FIELD, NUMBER, NUMBER_LIMIT
-from app.db.session import routed_tools
+from app.db.session import routed_guild_id, routed_tools
 from app.db.tool_rows import Located, ToolRow, load_row, locate, row_of, select_rows
 from app.models.platform.guild import GuildMembership
 from app.models.platform.user import User
@@ -60,10 +62,12 @@ from app.schemas.tenant.plugin_tool import (
     PluginToolItemRead,
     PluginToolRead,
     PluginToolRowRead,
+    PluginToolRowUpdate,
     PluginToolValues,
 )
 from app.schemas.tenant.tag import tag_summaries
 from app.schemas.tenant.tool_layout import MAX_PREVIEW_ITEMS
+from app.services.content_sockets import sockets
 from app.services.export import values as export_values
 from app.services.marketplace.declarative import action_change
 from app.services.marketplace.tool_plugins import (
@@ -89,6 +93,7 @@ from app.services.tenant import tags as tags_service
 from app.services.tenant.descriptions import newly_mentioned
 from app.services.tenant.initiative_tools import tool_on_in, tool_on_sql
 from app.services.tenant.relationships import Endpoint
+from app.services.tenant.soft_delete import trash
 
 
 def located_kind(tools: ToolSet, kind: str) -> Located:
@@ -504,6 +509,85 @@ def writing(located: Located) -> Action:
     the tool's own row, and contributing to it for an item, as a task asks of
     its project."""
     return Action.edit if parent_column(located) is None else Action.contribute
+
+
+def deleting(located: Located) -> Action:
+    """What putting a row of ``located``'s table in the trash asks: the delete
+    right on the tool's own row, and what changing an item asks of its tool,
+    as a task asks of its project."""
+    return Action.delete if parent_column(located) is None else Action.contribute
+
+
+async def set_tags(
+    session: AsyncSession,
+    context: ActorContext,
+    kind: str,
+    row_id: int,
+    tag_ids: list[int],
+) -> None:
+    """Give a row exactly ``tag_ids``, as a built-in item's change does."""
+    await tags_service.set_entity_tags(
+        session,
+        tags_service.tag_links(routed_tools(session))[kind],
+        guild_id=context.guild_id,
+        entity_id=row_id,
+        tag_ids=tag_ids,
+    )
+
+
+def _signal(session: AsyncSession, located: Located, row: ToolRow, event: str) -> None:
+    """Tell the tool's room ``event`` once the write commits, once for all the
+    rows of one tool a commit changes."""
+    tool_id = int(row.tool["id"])
+    post_commit.after_commit(
+        session,
+        partial(sockets.signal, routed_guild_id(session), located.tool, tool_id, event),
+        key=(located.tool, tool_id, event),
+    )
+
+
+async def update_row(
+    session: AsyncSession,
+    located: Located,
+    row: ToolRow,
+    changes: PluginToolRowUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> ToolRow:
+    """Write ``changes`` to ``row`` of ``located``'s table, which the caller
+    commits: its name, its place, its tags and the fields sent. A counter is
+    held to its bounds."""
+    values = given_values(located, changes)
+    await require_members(session, context, located, values)
+    await write(
+        session,
+        located,
+        row,
+        values,
+        author=user,
+        name=changes.name,
+        position=changes.position,
+    )
+    if changes.tag_ids is not None:
+        await set_tags(session, context, located.kind, row.id, changes.tag_ids)
+    _signal(session, located, row, "updated")
+    return row
+
+
+async def delete_row(
+    session: AsyncSession,
+    located: Located,
+    row: ToolRow,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> None:
+    """Put ``row`` of ``located``'s table in the trash with the items under
+    it, as a built-in tool's delete does. The caller commits."""
+    await trash(session, row, deleted_by_user_id=context.user_id)
+    item = parent_column(located) is not None
+    _signal(session, located, row, "item_removed" if item else "deleted")
 
 
 async def serialize(

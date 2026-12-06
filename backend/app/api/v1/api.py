@@ -72,6 +72,7 @@ from app.api.v1.tenant_endpoints import (
     archive,
     attachments,
     brand,
+    bulk,
     calendar_entries,
     calendar_events,
     calendars,
@@ -453,6 +454,9 @@ guild_router.include_router(trash.router, prefix="/trash", tags=["trash"])
 # No prefix: the two routes are /archive/{kind}/{id} and /unarchive/{kind}/{id},
 # one pair for every archivable kind (see tenant_endpoints/archive.py).
 guild_router.include_router(archive.router, tags=["archive"])
+# No prefix either: /edit/{kind}/bulk and /delete/{kind}/bulk, one pair for
+# every kind (see tenant_endpoints/bulk.py).
+guild_router.include_router(bulk.router, tags=["bulk"])
 # An item's history: /history/{kind}/{id}, one pair for every kind.
 guild_router.include_router(history.router, prefix="/history", tags=["history"])
 # Guild member management (guild-admin). The signed-in account's own routes are
