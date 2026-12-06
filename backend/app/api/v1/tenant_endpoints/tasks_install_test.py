@@ -102,7 +102,9 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     reading the same groups is served row ids), and lists the projects ending
     in a window in their order, as a person can."""
     await lift_person_and_guild_ids(session)
-    installed = await install_plugin(session, acting_user, role_session, granted=READ)
+    installed = await install_plugin(
+        session, acting_user, role_session, granted=[*READ, "relationships:read"]
+    )
     in_a = await create_project(
         session, installed.placed, installed.seat.user, name="Open in A"
     )
@@ -287,6 +289,37 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     )
     assert by_row_id.status_code == 422, by_row_id.text
     assert by_row_id.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+
+    # Inside a linked condition, the far kind's people are named by reference
+    # too; reading links takes the relationships scope. ``project`` is the last
+    # made, "First".
+    await create_relationship(
+        session,
+        installed.guild,
+        source=("project", project.id),
+        target=("task", late.id),
+        relationship_type=RelationshipType.related_to,
+    )
+
+    def linked_to_tasks_of(value: Any) -> list[dict]:
+        assigned = {"field": "assignee_ids", "op": "in_", "value": [value]}
+        return [
+            {
+                "linked": {
+                    "kind": "task",
+                    "type": "related_to",
+                    "conditions": [assigned],
+                }
+            }
+        ]
+
+    linking = install_headers(installed, [*READ, "relationships:read"])
+    linked = await ending(linking, linked_to_tasks_of(seat["id"]))
+    assert linked.status_code == 200, linked.text
+    assert [p["name"] for p in linked.json()["items"]] == ["First"]
+    refused = await ending(linking, linked_to_tasks_of(installed.seat.user.id))
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
 
 
 # ---------------------------------------------------------------------------

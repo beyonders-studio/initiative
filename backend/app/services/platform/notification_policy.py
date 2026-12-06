@@ -14,7 +14,11 @@ notification belongs to, and resolved by taking the stricter of the pair:
 ``redact``
     May what it says name the thing it is about. Set, a notification that leaves
     the app reduces to the kind of thing that happened, and the app is where the
-    rest of it is. The bell inside the app says everything either way.
+    rest of it is. The bell inside the app says everything either way. A
+    community may redact everything, or only what it chose: some of its
+    initiatives, its own notices, its community-wide plug-ins. Asked of a
+    notification's place (:meth:`NotificationPolicy.at`), that is one answer;
+    asked of a community with no place, anything chosen redacts.
 
 Two levels because two parties know the answer. A deployment that is one
 organisation is configured by its operator, once, for everybody on it; a
@@ -33,7 +37,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -46,40 +50,90 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class Chosen:
+    """What a community redacts when it redacts only what it chose."""
+
+    initiatives: frozenset[int] = frozenset()
+    #: Notices about no initiative and no tool: membership, join requests.
+    community_notices: bool = False
+    #: Notices about content at community level, which sits in one of its
+    #: community-wide plug-ins.
+    community_plugins: bool = False
+
+    def __bool__(self) -> bool:
+        return (
+            bool(self.initiatives) or self.community_notices or self.community_plugins
+        )
+
+    def covers(self, initiative_id: int | None, tool: str | None) -> bool:
+        if initiative_id is not None:
+            return initiative_id in self.initiatives
+        return self.community_plugins if tool is not None else self.community_notices
+
+
+@dataclass(frozen=True)
 class NotificationPolicy:
     """The three answers, already resolved across both levels."""
 
     push: bool
     email: bool
-    redact: bool
+    #: Whether everything is redacted, wherever it happened.
+    redact_all: bool
+    chosen: Chosen = Chosen()
+
+    @property
+    def redact(self) -> bool:
+        """Whether a notification with no place is redacted: everything is,
+        or anything was chosen."""
+        return self.redact_all or bool(self.chosen)
+
+    def at(self, initiative_id: int | None, tool: str | None) -> NotificationPolicy:
+        """The answer for a notification about something in ``initiative_id``
+        (``None`` for the community itself) and ``tool`` (``None`` for no
+        tool's content), where the bell line places it."""
+        return NotificationPolicy(
+            push=self.push,
+            email=self.email,
+            redact_all=self.redact_all or self.chosen.covers(initiative_id, tool),
+        )
 
     def stricter_than(self, other: NotificationPolicy) -> NotificationPolicy:
         return NotificationPolicy(
             push=self.push and other.push,
             email=self.email and other.email,
-            redact=self.redact or other.redact,
+            redact_all=self.redact_all or other.redact_all,
+            chosen=Chosen(
+                self.chosen.initiatives | other.chosen.initiatives,
+                self.chosen.community_notices or other.chosen.community_notices,
+                self.chosen.community_plugins or other.chosen.community_plugins,
+            ),
         )
 
 
 #: What every deployment and community says until one of them says otherwise:
 #: notifications reach both channels and name what they are about.
-UNRESTRICTED = NotificationPolicy(push=True, email=True, redact=False)
+UNRESTRICTED = NotificationPolicy(push=True, email=True, redact_all=False)
 
 
 def _platform_policy(values: Mapping[str, object]) -> NotificationPolicy:
     return NotificationPolicy(
         push=bool(values["push_notifications_enabled"]),
         email=bool(values["email_notifications_enabled"]),
-        redact=bool(values["redact_notification_content"]),
+        redact_all=bool(values["redact_notification_content"]),
     )
 
 
-def _guild_policy(values: Mapping[str, object]) -> NotificationPolicy:
+def _guild_policy(values: Mapping[str, Any]) -> NotificationPolicy:
     """A community's own answers, each while it holds the option it needs."""
     return NotificationPolicy(
         push=bool(values["allow_push_notifications"]),
         email=bool(values["allow_email_notifications"]),
-        redact=bool(values["redact_notification_content"]),
+        redact_all=bool(values["redact_notification_content"]),
+        chosen=Chosen(
+            values["redact_notification_initiatives"],
+            bool(values["redact_community_notices"]),
+            bool(values["redact_community_plugins"]),
+        ),
     )
 
 

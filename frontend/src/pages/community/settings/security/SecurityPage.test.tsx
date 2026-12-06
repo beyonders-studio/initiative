@@ -14,6 +14,7 @@ import type {
   CommunityRole,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { CommunityEntry } from "@/hooks/useCommunities";
+import type { useCommunityInitiatives } from "@/hooks/useInitiatives";
 
 // What the server says about this community and this member. Flipped per test.
 let communityRole: CommunityRole = "superadmin";
@@ -48,6 +49,9 @@ const baseSettings = (): CommunityAuthSettingsRead => ({
   allow_push_notifications: true,
   allow_email_notifications: true,
   redact_notification_content: false,
+  redact_notification_initiatives: [],
+  redact_community_notices: false,
+  redact_community_plugins: false,
   push_allowed_by_platform: true,
   email_allowed_by_platform: true,
   redacted_by_platform: false,
@@ -121,6 +125,17 @@ vi.mock(import("@/hooks/useCommunities"), async (importOriginal) => ({
 }));
 
 vi.mock("@/hooks/useActiveCommunityId", () => ({ useActiveCommunityId: () => communityId }));
+
+vi.mock(import("@/hooks/useInitiatives"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCommunityInitiatives: () =>
+    ({
+      data: [
+        { id: 7, name: "Clinic" },
+        { id: 8, name: "Front desk" },
+      ],
+    }) as unknown as ReturnType<typeof useCommunityInitiatives>,
+}));
 
 vi.mock("@/hooks/useAppConfig", () => ({
   useAppConfig: () => ({ secondFactorAvailable, guestsEnabled }),
@@ -495,6 +510,21 @@ describe("SecurityPage", () => {
       await user.click(rankingSwitch() as HTMLElement);
 
       expect(save).toHaveBeenCalledWith({ allow_engagement_ranking: false }, expect.anything());
+    });
+
+    it("hides only what is picked, of the initiatives still there", async () => {
+      stored({ redact_notification_initiatives: [8, 99] });
+      const user = mounted();
+
+      expect(
+        screen.getByRole("combobox", { name: /hide notification details/i })
+      ).toHaveTextContent("Only what I choose");
+      await user.click(screen.getByLabelText("Clinic"));
+
+      expect(save).toHaveBeenCalledWith(
+        { redact_notification_initiatives: [7, 8] },
+        expect.anything()
+      );
     });
 
     it("shows the server's answer, not a switch, where the server has given one", () => {

@@ -1,8 +1,9 @@
 """Reusable query utilities for filtering, sorting, and pagination.
 
 Provides composable functions that transform SQLAlchemy Select statements:
-- parse_conditions: safely parses a JSON string into a FilterCondition/FilterGroup list
-- apply_filters: adds WHERE clauses from FilterCondition/FilterGroup lists
+- parse_conditions: safely parses a JSON string into a list of condition items
+  (fields, groups, and the linked and named_in conditions on another kind)
+- apply_filters: adds WHERE clauses from those items
 - apply_sorting: adds ORDER BY clauses from SortField list or comma-separated strings
 - apply_pagination: adds OFFSET/LIMIT
 - paginated_query: executes count + data queries, clamps page, returns (items, total, page)
@@ -12,16 +13,28 @@ Provides composable functions that transform SQLAlchemy Select statements:
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator
-from datetime import date, datetime
+from collections.abc import Callable, Iterable, Iterator
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import Select, and_, any_, asc, bindparam, desc, not_, or_
+from sqlalchemy import Select, and_, any_, asc, bindparam, desc, func, not_, or_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.schemas.query import FilterCondition, FilterGroup, FilterOp, SortDir, SortField
+from app.core.errors import CodedError
+from app.core.messages import QueryMessages
+from app.schemas.query import (
+    ConditionItem,
+    FilterCondition,
+    FilterGroup,
+    FilterLinked,
+    FilterNamedIn,
+    FilterOp,
+    JoinCondition,
+    SortDir,
+    SortField,
+)
 
 # Hard limits to prevent abuse via oversized payloads.
 _MAX_CONDITIONS = 50
@@ -33,45 +46,77 @@ _MAX_RAW_LENGTH = 10_000
 _MAX_GROUP_DEPTH = 3
 
 
+def _items(
+    conditions: list[ConditionItem],
+) -> Iterator[FilterCondition | JoinCondition]:
+    """Every item of *conditions* but the groups, which are opened."""
+    for cond in conditions:
+        if isinstance(cond, FilterGroup):
+            yield from _items(cond.conditions)
+        else:
+            yield cond
+
+
 def iter_leaf_conditions(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem], *, joined: bool = False
 ) -> Iterator[FilterCondition]:
-    """Yield every :class:`FilterCondition` in *conditions*, groups included.
+    """Yield every :class:`FilterCondition` in *conditions*, groups included,
+    and with *joined* those inside each linked and named_in condition, which
+    name another kind's fields.
 
     For callers that need to see each leaf wherever it sits (loading the
     property definitions a filter references, counting against a limit).
     Callers that read a value to *narrow* a query must not use this — see
     :func:`extract_condition_value`.
     """
-    for cond in conditions:
-        if isinstance(cond, FilterGroup):
-            yield from iter_leaf_conditions(cond.conditions)
-        else:
+    for cond in _items(conditions):
+        if isinstance(cond, FilterCondition):
+            yield cond
+        elif joined:
+            yield from iter_leaf_conditions(cond.other.conditions)
+
+
+def iter_joins(conditions: list[ConditionItem]) -> Iterator[JoinCondition]:
+    """Yield every linked and named_in condition in *conditions*, groups
+    included."""
+    for cond in _items(conditions):
+        if not isinstance(cond, FilterCondition):
             yield cond
 
 
-def _parse_condition_item(item: Any) -> FilterCondition | FilterGroup:
-    """Build a condition or group from one raw JSON item.
+def _parse_condition_item(item: Any) -> ConditionItem:
+    """Build a condition item from one raw JSON item.
 
-    A ``conditions`` key marks a group; anything else is a leaf comparison.
+    A ``conditions`` key marks a group, a ``linked`` or ``named_in`` key a
+    condition on another kind; anything else is a leaf comparison.
     """
     if not isinstance(item, dict):
         raise TypeError("condition must be an object")
     if "conditions" in item:
         return FilterGroup(**item)
+    if "linked" in item:
+        return FilterLinked(**item)
+    if "named_in" in item:
+        return FilterNamedIn(**item)
     return FilterCondition(**item)
 
 
 def _check_group_depth(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
     max_depth: int,
     depth: int = 1,
 ) -> None:
+    """A group is one level, and so is a linked or named_in condition, whose
+    own conditions sit beneath it."""
     for cond in conditions:
-        if isinstance(cond, FilterGroup):
-            if depth >= max_depth:
-                raise ValueError(f"conditions nested too deeply (max {max_depth})")
-            _check_group_depth(cond.conditions, max_depth, depth + 1)
+        if isinstance(cond, FilterCondition):
+            continue
+        if depth >= max_depth:
+            raise ValueError(f"conditions nested too deeply (max {max_depth})")
+        inner = (
+            cond.conditions if isinstance(cond, FilterGroup) else cond.other.conditions
+        )
+        _check_group_depth(inner, max_depth, depth + 1)
 
 
 def parse_conditions(
@@ -80,7 +125,7 @@ def parse_conditions(
     max_conditions: int = _MAX_CONDITIONS,
     max_length: int = _MAX_RAW_LENGTH,
     max_depth: int = _MAX_GROUP_DEPTH,
-) -> list[FilterCondition | FilterGroup]:
+) -> list[ConditionItem]:
     """Safely parse a JSON-encoded list of filter conditions.
 
     Designed for use with query parameters that carry structured filters as a
@@ -94,6 +139,9 @@ def parse_conditions(
         [{"logic": "or", "conditions": [
             {"field": "start_date", "op": "gte", "value": "..."},
             {"field": "due_date", "op": "gte", "value": "..."}]}]
+
+    A ``linked`` or ``named_in`` item is a condition on another kind's items,
+    whose own ``conditions`` hold no other such item: each is one join.
 
     Returns an empty list when *raw* is ``None`` or empty.
 
@@ -124,11 +172,15 @@ def parse_conditions(
 
     # Depth and leaf count are checked after parsing: the payload limit above
     # only bounds the top level, and a group's leaves cost the same to compile
-    # as top-level ones.
+    # as top-level ones. A join counts as one, and its own leaves count too.
+    joins = list(iter_joins(parsed))
+    if any(next(iter_joins(join.other.conditions), None) for join in joins):
+        raise ValueError("a linked or named_in condition holds another")
+
     _check_group_depth(parsed, max_depth)
 
-    leaf_count = sum(1 for _ in iter_leaf_conditions(parsed))
-    if leaf_count > max_conditions:
+    leaf_count = sum(1 for _ in iter_leaf_conditions(parsed, joined=True))
+    if leaf_count + len(joins) > max_conditions:
         raise ValueError(f"too many conditions (max {max_conditions})")
 
     return parsed
@@ -171,7 +223,7 @@ def parse_sort_fields(
 
 
 def extract_condition_value(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
     field: str,
 ) -> Any:
     """Return the ``value`` for the first top-level condition matching *field*,
@@ -183,19 +235,22 @@ def extract_condition_value(
     every row. A field inside an ``or`` group holds for some rows, not all.
     """
     for cond in conditions:
-        if isinstance(cond, FilterGroup):
-            continue
-        if cond.field == field:
+        if isinstance(cond, FilterCondition) and cond.field == field:
             return cond.value
     return None
+
+
+#: Compiles a linked or named_in condition (``fields.registry.joins``).
+Joins = Callable[[JoinCondition], Any]
 
 
 def apply_filters(
     statement: Select,
     model: Any,
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
     allowed_fields: dict[str, Any] | None = None,
     allowed_ops: dict[str, frozenset[FilterOp]] | None = None,
+    joins: Joins | None = None,
 ) -> Select:
     """Apply filter conditions to a Select statement.
 
@@ -218,10 +273,13 @@ def apply_filters(
     :class:`ValueError`, so every condition a caller sends is either applied or
     reported back. Omitting the map keeps the historical behaviour of accepting
     whatever arrives.
+
+    ``joins`` compiles each linked and named_in condition; without it one is
+    refused, since skipping it would widen the match.
     """
     check_ops(conditions, allowed_ops)
     for cond in conditions:
-        clause = _resolve_condition(cond, model, allowed_fields)
+        clause = _resolve_condition(cond, model, allowed_fields, joins)
         if clause is not None:
             statement = statement.where(clause)
 
@@ -229,7 +287,7 @@ def apply_filters(
 
 
 def check_ops(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
     allowed_ops: dict[str, frozenset[FilterOp]] | None,
 ) -> None:
     """Refuse a field the map does not name, and an operator a field does not
@@ -249,27 +307,32 @@ def check_ops(
 
 
 def _resolve_condition(
-    cond: FilterCondition | FilterGroup,
+    cond: ConditionItem,
     model: Any,
     allowed_fields: dict[str, Any] | None,
+    joins: Joins | None,
 ):
-    """Recursively resolve a condition or group into a SA clause element."""
+    """Recursively resolve a condition item into a SA clause element."""
     if isinstance(cond, FilterGroup):
-        return _resolve_group(cond, model, allowed_fields)
+        return _resolve_group(cond, model, allowed_fields, joins)
 
-    # Leaf FilterCondition
-    if allowed_fields is not None:
-        col_or_handler = allowed_fields.get(cond.field)
+    if not isinstance(cond, FilterCondition):
+        if joins is None:
+            raise CodedError(QueryMessages.INVALID_CONDITIONS)
+        clause = joins(cond)
     else:
-        col_or_handler = getattr(model, cond.field, None)
+        if allowed_fields is not None:
+            col_or_handler = allowed_fields.get(cond.field)
+        else:
+            col_or_handler = getattr(model, cond.field, None)
 
-    if col_or_handler is None:
-        return None
+        if col_or_handler is None:
+            return None
 
-    if callable(col_or_handler):
-        clause = col_or_handler(cond.op, cond.value)
-    else:
-        clause = build_filter_clause(col_or_handler, cond.op, cond.value)
+        if callable(col_or_handler):
+            clause = col_or_handler(cond.op, cond.value)
+        else:
+            clause = build_filter_clause(col_or_handler, cond.op, cond.value)
 
     if clause is None:
         return None
@@ -281,11 +344,12 @@ def _resolve_group(
     group: FilterGroup,
     model: Any,
     allowed_fields: dict[str, Any] | None,
+    joins: Joins | None,
 ):
     """Resolve a FilterGroup into a SA and_()/or_() expression, optionally negated."""
     clauses = []
     for cond in group.conditions:
-        clause = _resolve_condition(cond, model, allowed_fields)
+        clause = _resolve_condition(cond, model, allowed_fields, joins)
         if clause is not None:
             clauses.append(clause)
 
@@ -310,19 +374,46 @@ def _column_python_type(col: Any) -> type | None:
         return None
 
 
+def relative_date(value: Any) -> Any:
+    """``now()`` plus ``value["relative"]`` whole days, for a date given as
+    its distance from when the list runs (``{"relative": -30}``, the form a
+    dashboard tile stores); ``None`` for any other value.
+
+    The distance is what a stored list keeps, so "updated in the last 30 days"
+    still means that next month.
+    """
+    if not isinstance(value, dict) or "relative" not in value:
+        return None
+    days = value["relative"]
+    # A whole number of days and nothing else: a boundary quietly a day from
+    # where it was asked for is worse than a refusal.
+    if not isinstance(days, int) or isinstance(days, bool):
+        raise CodedError(QueryMessages.INVALID_CONDITIONS)
+    try:
+        return func.now() + timedelta(days=days)
+    except OverflowError:
+        raise CodedError(QueryMessages.INVALID_CONDITIONS)
+
+
 def _coerce_value(col: Any, value: Any) -> Any:
-    """Parse an ISO-8601 string into the date/datetime *col* expects.
+    """Parse an ISO-8601 string into the date/datetime *col* expects, and read
+    a relative date (:func:`relative_date`) against now.
 
     Conditions arrive as JSON, which has no date type, so a caller can only
     send a string. SQLAlchemy binds a Python ``str`` as VARCHAR even when it is
     compared against a timestamp column, which Postgres then refuses to compare
     — so the parse has to happen here.
 
-    Anything that isn't an ISO string for a date/datetime column is passed
+    Anything else that isn't an ISO string for a date/datetime column is passed
     through untouched: a value this can't read is one the caller shouldn't
     quietly have filtered away.
     """
     py_type = _column_python_type(col)
+    relative = relative_date(value)
+    if relative is not None:
+        if py_type not in (datetime, date):
+            raise CodedError(QueryMessages.INVALID_CONDITIONS)
+        return relative
     if py_type not in (datetime, date) or not isinstance(value, str):
         return value
     try:

@@ -180,7 +180,11 @@ export const CommentThread = ({
     <div
       id={`comment-${comment.id}`}
       ref={anchor}
-      className={visualDepth > 0 ? "ml-4 border-l-2 pl-4" : ""}
+      // A comment arriving, yours or somebody else's, fades in where it lands.
+      className={cn(
+        "motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0 motion-safe:transition-[opacity,translate] motion-safe:duration-200",
+        visualDepth > 0 && "ml-4 border-l-2 pl-4"
+      )}
       style={visualDepth > 0 ? { borderColor: threadLineColor(visualDepth) } : undefined}
     >
       {tombstoneText !== null ? (

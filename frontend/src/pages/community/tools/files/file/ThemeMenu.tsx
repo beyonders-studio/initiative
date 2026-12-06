@@ -3,6 +3,9 @@
  * built-in themes and the reader's own, a click putting the file on one; and
  * Customize, which edits the file's theme in place.
  *
+ * Pointing at a theme in the list, or moving to it with the keyboard, shows
+ * the file in it; leaving the list puts the file's own back.
+ *
  * A file keeps a copy of its theme, so it looks the same to everybody however
  * its maker's themes change later. A theme the list does not hold (somebody
  * else's, or one from the marketplace) is listed first, with Save to my themes.
@@ -58,7 +61,9 @@ interface Row {
 
 /**
  * The file's Theme submenu, for its Format menu, and the Customize dialog it
- * opens. The page draws the dialog, so it stays open once the menu closes.
+ * opens. The page draws the dialog, so it stays open once the menu closes,
+ * and draws the file in `shown`: the theme pointed at, then the one being
+ * saved until the file comes back with it, then the file's own.
  */
 export const useThemeMenu = (file: FileRead | undefined) => {
   const { t } = useTranslation("files");
@@ -68,8 +73,10 @@ export const useThemeMenu = (file: FileRead | undefined) => {
   });
   const mine = useCustomThemes();
   const [customizing, setCustomizing] = useState(false);
+  // Null in `theme` is Brand.
+  const [pointedAt, setPointedAt] = useState<{ theme: Theme | null } | null>(null);
 
-  if (!file?.can.edit) return { item: null, dialog: null };
+  if (!file?.can.edit) return { item: null, dialog: null, shown: file?.theme };
 
   const brandName = t("theme.brand");
   const onBrand = brandTheme(brand, brandName);
@@ -113,7 +120,15 @@ export const useThemeMenu = (file: FileRead | undefined) => {
     mine.add(theme).then(() => toast.success(t("theme.saved", { name: theme.name })));
 
   const radio = (row: Row) => (
-    <DropdownMenuRadioItem key={row.key} value={row.key} disabled={updateFile.isPending}>
+    <DropdownMenuRadioItem
+      key={row.key}
+      value={row.key}
+      disabled={updateFile.isPending}
+      // Radix focuses the item under the pointer as well as the one the arrow
+      // keys reach, and takes focus back when the pointer leaves it.
+      onFocus={() => setPointedAt({ theme: row.isBrand ? null : row.theme })}
+      onBlur={() => setPointedAt(null)}
+    >
       <span className="flex shrink-0 gap-0.5" aria-hidden="true">
         {BRAND_COLOR_ROLES.map((role) => (
           <span
@@ -134,9 +149,14 @@ export const useThemeMenu = (file: FileRead | undefined) => {
     </DropdownMenuRadioItem>
   );
 
+  const sending = updateFile.isPending ? updateFile.variables : undefined;
+  const trying =
+    pointedAt ?? (sending && "theme" in sending ? { theme: sending.theme ?? null } : null);
+
   return {
+    shown: trying ? trying.theme : current,
     item: (
-      <DropdownMenuSub>
+      <DropdownMenuSub onOpenChange={(open) => (open ? undefined : setPointedAt(null))}>
         <DropdownMenuSubTrigger>
           <Palette />
           {t("theme.button")}

@@ -70,17 +70,19 @@ export const GroupPopover = ({
   label,
   disabled,
   className,
+  onOpenChange,
   children,
 }: {
   icon: ReactNode;
   label: string;
   disabled?: boolean;
   className?: string;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) => {
   const fileTheme = useFileTheme();
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -187,9 +189,18 @@ export const ColorTrigger = ({
  * The Cell styles button, opening Excel's gallery of them by its groups, each
  * style drawn as a small cell in its own look, in the theme's Body font where
  * it names none. Picking one gives the cells that style and clears their own
- * formatting, as Excel does.
+ * formatting, as Excel does. Pointing at one, or moving to it with the
+ * keyboard, shows it on the cells first, through `onPreview`.
  */
-export const CellStyleGallery = ({ style, disabled, onChange }: CellFormatControlProps) => {
+export const CellStyleGallery = ({
+  style,
+  disabled,
+  onChange,
+  onPreview,
+}: CellFormatControlProps & {
+  /** The patch a style pointed at would apply, or null when none is. */
+  onPreview?: (patch: Partial<CellStyle> | null) => void;
+}) => {
   const { t } = useTranslation("ui");
   const id = useId();
   const current = style.style ?? "normal";
@@ -211,6 +222,7 @@ export const CellStyleGallery = ({ style, disabled, onChange }: CellFormatContro
       label={t("cellStyles.label")}
       disabled={disabled}
       className="max-w-[min(28rem,var(--radix-popover-content-available-width))]"
+      onOpenChange={(open) => (open ? undefined : onPreview?.(null))}
     >
       <div className="flex flex-col gap-3">
         {[...groups].map(([group, specs]) => (
@@ -234,6 +246,15 @@ export const CellStyleGallery = ({ style, disabled, onChange }: CellFormatContro
                     title={name}
                     aria-pressed={current === spec.name}
                     onClick={() => onChange(pickCellStyle(spec.name))}
+                    onPointerEnter={() => onPreview?.(pickCellStyle(spec.name))}
+                    // Not the focus the popover gives its first style as it opens.
+                    onFocus={(event) => {
+                      if (event.currentTarget.matches(":focus-visible")) {
+                        onPreview?.(pickCellStyle(spec.name));
+                      }
+                    }}
+                    onPointerLeave={() => onPreview?.(null)}
+                    onBlur={() => onPreview?.(null)}
                     className={cn(
                       "h-7 min-w-0 truncate rounded-sm border border-border bg-background px-1.5 text-left text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                       current === spec.name && "ring-2 ring-primary"

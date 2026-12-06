@@ -63,7 +63,13 @@ def fcm(monkeypatch):
         yield calls, answer
 
 
-async def _mention(session: AsyncSession, guild_id: int, recipient, actor) -> None:
+async def _mention(
+    session: AsyncSession,
+    guild_id: int,
+    recipient,
+    actor,
+    initiative_id: int | None = None,
+) -> None:
     await set_rls_context(session, SystemGuild(guild_id))
     await notifications.notify(
         session,
@@ -73,6 +79,9 @@ async def _mention(session: AsyncSession, guild_id: int, recipient, actor) -> No
         key="mention.comment",
         values={"actor": "Ana", "context": "Q3 budget"},
         actor=actor,
+        data={"initiative_id": initiative_id, "tool": "project"}
+        if initiative_id
+        else None,
     )
 
 
@@ -135,23 +144,38 @@ async def test_a_notice_is_delivered_once_and_only_if_its_request_commits(
 async def test_a_redacting_community_writes_down_no_more_than_it_will_say(
     session: AsyncSession,
 ):
+    """Everywhere, or where it chose: a notice about an initiative it did not
+    choose says what it is about."""
     actor = await create_user(session)
     recipient = await create_user(session)
     guild = await create_guild(session, creator=actor)
+    chose = await create_guild(session, creator=actor)
     await rules.put(session, "redact_notification_content", True, guild_id=guild.id)
+    await rules.put_initiatives(
+        session, chose.id, "redact_notification_content", frozenset({7})
+    )
     await session.commit()
 
     with push_switched_on():
         await _mention(session, guild.id, recipient, actor)
+        for initiative_id in (7, 8):
+            await _mention(session, chose.id, recipient, actor, initiative_id)
     await session.commit()
 
-    [row] = await _waiting(session)
+    rows = {
+        (row.guild_id, row.data.get("initiative_id")): row
+        for row in await _waiting(session)
+    }
     title, body = notification_policy.redacted_line(
         category_of(NotificationType.mention), "en"
     )
-    assert (row.push_title, row.push_body) == (title, body)
-    assert row.email_subject == title
-    assert "Q3 budget" not in f"{row.push_body} {row.email_body} {row.email_subject}"
+    for row in (rows[guild.id, None], rows[chose.id, 7]):
+        assert (row.push_title, row.push_body) == (title, body)
+        assert row.email_subject == title
+        assert (
+            "Q3 budget" not in f"{row.push_body} {row.email_body} {row.email_subject}"
+        )
+    assert "Q3 budget" in f"{rows[chose.id, 8].push_body}"
 
 
 async def test_a_push_of_its_own_writes_no_line(session: AsyncSession, fcm):

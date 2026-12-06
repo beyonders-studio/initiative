@@ -19,10 +19,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import Enum
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from app.core.tools import Tool
 from app.schemas.query import FilterOp
+
+if TYPE_CHECKING:
+    from app.core.tool_set import ToolSet
 
 
 class FieldType(str, Enum):
@@ -151,6 +154,14 @@ class SortContext:
     tz: str | None = None
 
 
+def _builtin_tools() -> ToolSet:
+    # Read on use: the tool set imports every model, which this module does
+    # not.
+    from app.core.tool_set import BUILTIN_TOOLS
+
+    return BUILTIN_TOOLS
+
+
 @dataclass(frozen=True)
 class FieldContext:
     """What a resolver needs that the field itself cannot know.
@@ -170,6 +181,9 @@ class FieldContext:
     #: the server's. Present here too so one context serves a request that both
     #: filters and orders.
     tz: str | None = None
+    #: The community's tools, whose kinds a linked or named_in condition names:
+    #: the built-in tools' where the request is not routed into one community.
+    tools: ToolSet = dataclass_field(default_factory=_builtin_tools)
 
 
 class Resolver(Protocol):

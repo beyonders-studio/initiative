@@ -177,6 +177,7 @@ export const ProjectTasksSection = ({
       // resetScroll: naming the layout in the URL is bookkeeping about the
       // list you are already looking at — the router's default would throw
       // you back to the top of it on every pick.
+      // viewTransition: one layout fades into the next rather than swapping.
       void navigate({
         to: ".",
         // A preset is one layout's: another starts from this person's own.
@@ -187,6 +188,7 @@ export const ProjectTasksSection = ({
         })) as never,
         replace: true,
         resetScroll: false,
+        viewTransition: true,
       });
     },
     [layouts, rememberLayout, navigate]

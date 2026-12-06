@@ -76,6 +76,13 @@ class StoredRule:
     #: default stands until the deployment says otherwise for one community;
     #: only the deployment writes one.
     surface: bool = False
+    #: The field a community's chosen initiatives for this rule are read and
+    #: written as: its rows that name an initiative, each saying the rule of
+    #: that initiative alone. ``None`` for a rule said only of the community.
+    per_initiative: str | None = None
+    #: The rule this one is a part of. Only the community writes it, and a
+    #: deployment row of that rule holds this one at its default too.
+    part_of: str | None = None
 
 
 class SetBy(str, Enum):
@@ -92,6 +99,8 @@ def writers(rule: StoredRule) -> frozenset[SetBy]:
     """Who may write a community rule (``rule_key_writers``)."""
     if rule.paid or rule.surface:
         return frozenset({SetBy.deployment})
+    if rule.part_of:
+        return frozenset({SetBy.community})
     return frozenset(SetBy)
 
 
@@ -282,7 +291,22 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     # its answer and the deployment's applies.
     StoredRule("allow_push_notifications", _ON, True, _RESTRICTIONS),
     StoredRule("allow_email_notifications", _ON, True, _RESTRICTIONS),
-    StoredRule("redact_notification_content", _ON, False, _RESTRICTIONS),
+    # Redacting everything, or only the initiatives it chose and, beside
+    # them, its own notices (those about no initiative and no tool) and its
+    # community-wide plug-ins' content.
+    StoredRule(
+        "redact_notification_content",
+        _ON,
+        False,
+        _RESTRICTIONS,
+        per_initiative="redact_notification_initiatives",
+    ),
+    *(
+        StoredRule(
+            key, _ON, False, _RESTRICTIONS, part_of="redact_notification_content"
+        )
+        for key in ("redact_community_notices", "redact_community_plugins")
+    ),
     # Its half of engagement ranking; off wins.
     StoredRule("allow_engagement_ranking", _ON, True, _RESTRICTIONS),
     # Whether AI features may send its content to a provider at all.

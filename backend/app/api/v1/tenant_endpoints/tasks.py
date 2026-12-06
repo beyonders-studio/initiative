@@ -42,8 +42,8 @@ from app.schemas.ai_generation import (
 )
 from app.schemas.platform.access_grant import AccessGrantRead
 from app.schemas.platform.user import UserPublic
-from app.schemas.query import DateBucket, GroupsResponse
-from app.schemas.recurrence import OccurrenceScope
+from app.schemas.query import CONDITION_FORMS, DateBucket, GroupsResponse
+from app.schemas.recurrence import OccurrenceScope, validate_task_recurrence
 from app.schemas.tenant.task import (
     CaseEvidenceRead,
     CaseIdeaRead,
@@ -61,6 +61,8 @@ from app.schemas.tenant.task import (
     TaskUpdate,
 )
 from app.services import ai_generation as ai_generation_service
+from app.services import fields as fields_registry
+from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
@@ -227,7 +229,8 @@ async def list_tasks(
             "Any Task column is valid plus virtual fields: "
             "status_category, assignee_ids, tag_ids, initiative_ids. "
             'An object with a "conditions" key is an AND/OR group: '
-            '{"logic": "or", "conditions": [...]}.'
+            '{"logic": "or", "conditions": [...]}. '
+            f"{CONDITION_FORMS}"
         ),
     ),
     include_archived: bool = Query(default=False, description="Include archived tasks"),
@@ -244,7 +247,9 @@ async def list_tasks(
 ) -> TaskListResponse:
     q = await task_queries.parse_task_list_query(session, conditions, sorting, tz)
     if current_user is None:
-        task_queries.read_person_filters(q)
+        fields_registry.read_people(
+            "tasks", q.user_conditions, q.property_definitions, guild_context.tools
+        )
 
     # Guild-scoped list. Cross-guild "my tasks" aggregates live under
     # /me/tasks (see list_my_tasks above).
@@ -321,7 +326,9 @@ async def list_task_groups(
     list shows them, and the groups each task is in."""
     q = await task_queries.parse_task_list_query(session, conditions, None, tz)
     if current_user is None:
-        task_queries.read_person_filters(q)
+        fields_registry.read_people(
+            "tasks", q.user_conditions, q.property_definitions, guild_context.tools
+        )
     build = await task_queries.guild_task_query_builder(
         session, current_user, guild_context, q=q, include_archived=include_archived
     )

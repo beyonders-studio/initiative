@@ -100,7 +100,8 @@ async def _build_settings(ctx: SectionContext) -> tuple[dict[str, Any], int] | N
         "has_adult_content": guild.has_adult_content,
         # Every rule the community wrote itself; a sign-in requirement in the
         # shape the settings page reads it. What the deployment sets, its plan
-        # and its surfaces among it, stays behind.
+        # and its surfaces among it, stays behind, and so do the initiatives a
+        # rule names: their ids are this community's alone.
         **{
             key: {
                 "policy": value.policy,
@@ -110,7 +111,8 @@ async def _build_settings(ctx: SectionContext) -> tuple[dict[str, Any], int] | N
             if isinstance(value, SignInRequirement)
             else value
             for key, value in stored.items()
-            if SetBy.community in writers(COMMUNITY_RULES[key])
+            if key in COMMUNITY_RULES
+            and SetBy.community in writers(COMMUNITY_RULES[key])
         },
         "banner": dict(guild.banner or {}),
         "retention_days": setting.retention_days if setting else None,

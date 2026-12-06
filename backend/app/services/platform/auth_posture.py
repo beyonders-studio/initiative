@@ -36,7 +36,7 @@ import functools
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_
@@ -829,6 +829,34 @@ class _CommunityFactor(Rule):
             raise self_unsatisfied(LoginMethod.totp.value)
 
 
+@dataclass(frozen=True)
+class _ChosenInitiatives(Rule):
+    """The initiatives a community says one of its rules of
+    (``StoredRule.per_initiative``). Choosing another tightens it."""
+
+    of: str = ""
+
+    def tightens(self, before: Any, after: Any) -> bool:
+        return bool(after - before)
+
+    async def write(self, ctx: RuleContext, after: Any) -> None:
+        await rules_service.put_initiatives(
+            ctx.session, cast(int, ctx.guild_id), self.of, after
+        )
+        ctx.rules[self.key] = after
+
+
+def _chosen_initiatives(of: str, area: str) -> Rule:
+    stored = rule_catalog.COMMUNITY_RULES[of]
+    return _ChosenInitiatives(
+        cast(str, stored.per_initiative),
+        area=area,
+        loose=frozenset(),
+        entitlement=stored.entitlement,
+        of=of,
+    )
+
+
 def _platform(key: str, area: str, follow_up: FollowUp | None = None) -> Rule:
     """A stored rule of the deployment, its loosest value its default."""
     stored = rule_catalog.PLATFORM_RULES[key]
@@ -920,6 +948,9 @@ COMMUNITY_RULES: dict[str, Rule] = {
         _community("allow_push_notifications", "notifications"),
         _community("allow_email_notifications", "notifications"),
         _community("redact_notification_content", "notifications"),
+        _chosen_initiatives("redact_notification_content", "notifications"),
+        _community("redact_community_notices", "notifications"),
+        _community("redact_community_plugins", "notifications"),
         _community("allow_engagement_ranking", "engagement_ranking"),
         _community("allow_ai", "ai", follow_up=_community_connections_off),
         _community("use_platform_ai", "ai"),

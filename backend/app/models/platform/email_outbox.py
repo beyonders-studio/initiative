@@ -86,6 +86,12 @@ class EmailOutboxItem(SQLModel, table=True):
             Integer, ForeignKey("guilds.id", ondelete="CASCADE"), nullable=True
         ),
     )
+    #: Where in it, as the notification's bell line places it: the initiative
+    #: and the tool, for its redaction at send. Weak, like the bell line's.
+    initiative_id: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
+    )
+    tool: str | None = Field(default=None, sa_column=Column(String(32), nullable=True))
     #: What the pieces below were rendered in. The digest's own chrome uses the
     #: account's locale at send; these were fixed when the thing happened.
     locale: str = Field(

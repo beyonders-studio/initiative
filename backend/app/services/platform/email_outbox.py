@@ -98,6 +98,8 @@ async def enqueue(
     category: NotificationCategory,
     pieces: email_service.EmailPieces,
     guild_id: int | None = None,
+    initiative_id: int | None = None,
+    tool: str | None = None,
     notification_id: int | None = None,
     prefs: Mapping[str, Any] | None = None,
 ) -> bool:
@@ -109,15 +111,17 @@ async def enqueue(
 
     The deployment's and the community's switches are applied here as well as
     at send: one of them declining writes nothing, and either of them asking
-    for a redacted notification stores the kind of thing that happened instead
-    of what it was about — so the row carries no more than the mail will.
+    for a redacted notification where it happened (``initiative_id`` and
+    ``tool``, as its bell line places it) stores the kind of thing that
+    happened instead of what it was about — so the row carries no more than
+    the mail will.
 
     ``prefs`` is the recipient's settings document, which the caller has
     already loaded to decide the email was wanted at all. The switches are read
     once per transaction of ``session``, so a fan-out asks once.
     """
     shown = notification_policy.apply(
-        await notification_policy.for_send(session, guild_id),
+        (await notification_policy.for_send(session, guild_id)).at(initiative_id, tool),
         pieces,
         category=category,
         locale=getattr(recipient, "locale", None) or "en",
@@ -147,6 +151,8 @@ async def enqueue(
             notification_id=notification_id,
             category=category.value,
             guild_id=guild_id,
+            initiative_id=initiative_id,
+            tool=tool,
             locale=getattr(recipient, "locale", None) or "en",
             subject=pieces.subject,
             headline=pieces.headline,
@@ -415,7 +421,7 @@ async def _send_one(
                 continue
             shown = (
                 notification_policy.apply(
-                    policies[row.guild_id],
+                    policies[row.guild_id].at(row.initiative_id, row.tool),
                     email_service.EmailPieces(
                         subject=row.subject,
                         headline=row.headline,

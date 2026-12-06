@@ -130,6 +130,23 @@ type Drag = {
   from?: number;
 };
 
+/** How many days later a drag moves what waits on its task: as far as it
+ *  moves the task's end, and none for its start or a drag across an empty
+ *  track. */
+const laterBy = (drag: Drag) => {
+  const span = spanOf(drag.task);
+  return span && drag.moved && drag.from === undefined && drag.hold !== "start"
+    ? heldDays(span, drag.hold, drag.days)
+    : 0;
+};
+
+/** A span with what a drag holds of it moved `days` along. */
+const heldSpan = (span: GanttSpan, hold: DragHold, days: number): GanttSpan => ({
+  ...span,
+  start: hold === "end" ? span.start : addUnits(span.start, "day", days),
+  end: hold === "start" ? span.end : addUnits(span.end, "day", days),
+});
+
 /** A link being drawn from a task's bar to another task's row: where it
  *  starts and where the pointer is, on the chart. */
 type Linking = {
@@ -142,11 +159,30 @@ type Linking = {
   y2: number;
 };
 
-/** What is being asked of a link: which way to make one dropped on a row, or
- *  whether to take back one an arrow was clicked on, at the point on the
- *  chart it was done. */
+/** The ways a link drawn to a task's row joins it to the task it was drawn
+ *  from: it waits on that task, or is part of it. */
+const LINK_WAYS = [
+  {
+    kind: RelationshipType.depends_on,
+    label: "tasks.ganttBlockedBy",
+    hint: "tasks.ganttBlockedByHint",
+  },
+  { kind: RelationshipType.part_of, label: "tasks.ganttPartOf", hint: "tasks.ganttPartOfHint" },
+] as const;
+type LinkWay = (typeof LINK_WAYS)[number];
+
+/** What is being asked of a link: which way to make one dropped on a row, of
+ *  the ways not made yet, or whether to take back one an arrow was clicked on,
+ *  at the point on the chart it was done. */
 type LinkMenu =
-  | { kind: "drop"; from: TaskListRead; to: TaskListRead; x: number; y: number }
+  | {
+      kind: "drop";
+      from: TaskListRead;
+      to: TaskListRead;
+      ways: LinkWay[];
+      x: number;
+      y: number;
+    }
   | { kind: "arrow"; edge: TaskEdgeRead; x: number; y: number };
 
 /** A move that left tasks waiting on the moved one: whether to move them too. */
@@ -187,10 +223,12 @@ type ProjectTasksGanttViewProps = {
  * Enter opens a task, and Alt with an arrow moves it a day (with Shift, its
  * due date). Only the rows in view are drawn.
  *
- * Moving a task later offers to move what waits on it by as many days, and the
- * critical path picks out the chain that decides when the work ends. A
- * repeating task's coming occurrences are faded bars on its row, and another
- * project's tasks the project's are linked to are a band of their own.
+ * Dragging a task later draws what waits on it where moving it by as many days
+ * would put it, and the drop offers to; the critical path picks out the chain
+ * that decides when the work ends. While a link is drawn, the rows it cannot
+ * join are dimmed. A repeating task's coming occurrences are faded bars on its
+ * row, and another project's tasks the project's are linked to are a band of
+ * their own.
  */
 export const ProjectTasksGanttView = ({
   initiativeId,
@@ -387,19 +425,22 @@ export const ProjectTasksGanttView = ({
   };
 
   // Moving a task later offers to move what waits on it, through the chain,
-  // by as many days.
+  // by as many days: through every task of the project, the ones a filter
+  // hides among them.
+  const project = useMemo(() => {
+    const others = new Set((links?.others ?? []).map((each) => each.id));
+    return new Set(
+      [
+        ...tasks.map((each) => each.id),
+        ...(edges ?? []).flatMap((e) => [e.source_id, e.target_id]),
+      ].filter((id) => !others.has(id))
+    );
+  }, [tasks, edges, links]);
   const [chain, setChain] = useState<Chain | null>(null);
   const commit = async (task: TaskListRead, dates: Dates, later: number) => {
     // Only once its own move is saved: one asked about and kept back, or
     // refused, leaves what waits on it where it is.
     if (!(await write(task, dates)) || later <= 0 || !edges) return;
-    // Through every task of the project, the ones a filter hides among them.
-    const others = new Set((links?.others ?? []).map((each) => each.id));
-    const project = new Set(
-      [...tasks.map((each) => each.id), ...edges.flatMap((e) => [e.source_id, e.target_id])].filter(
-        (id) => !others.has(id)
-      )
-    );
     const ids = waitingOn(task.id, edges, project);
     if (ids.length > 0) setChain({ title: task.title, ids, days: later });
   };
@@ -464,22 +505,25 @@ export const ProjectTasksGanttView = ({
     const days = span ? heldDays(span, current.hold, current.days) : 0;
     if (days !== 0) {
       const dates = draggedDates(current.task, current.hold, days);
-      void commit(current.task, dates, current.hold === "start" ? 0 : days);
+      void commit(current.task, dates, laterBy(current));
     }
   };
+
+  // While a task is dragged later, what waits on it is drawn where moving it
+  // too would put it.
+  const later = drag ? laterBy(drag) : 0;
+  const leading = later > 0 ? (drag?.task.id ?? null) : null;
+  const following = useMemo(
+    () => new Set(leading !== null && edges ? waitingOn(leading, edges, project) : []),
+    [leading, edges, project]
+  );
 
   /** Where a row's bar is drawn, the drag on it included. */
   const spanIn = (key: string, task: TaskListRead): GanttSpan | null => {
     const span = spanOf(task);
     if (!drag || drag.key !== key) return span;
     if (drag.from !== undefined) return { ...draggedAcross(drag.from, drag.days), kind: "bar" };
-    if (!span) return null;
-    const days = heldDays(span, drag.hold, drag.days);
-    return {
-      ...span,
-      start: drag.hold === "end" ? span.start : addUnits(span.start, "day", days),
-      end: drag.hold === "start" ? span.end : addUnits(span.end, "day", days),
-    };
+    return span && heldSpan(span, drag.hold, heldDays(span, drag.hold, drag.days));
   };
 
   const toggleFold = (key: string) => {
@@ -663,14 +707,28 @@ export const ProjectTasksGanttView = ({
     const { x: x2, y: y2 } = onChart(event);
     setLinking((current) => current && { ...current, x2, y2 });
   };
+  // The ways a link being drawn can join each task: not to the task it starts
+  // from, and not a way the two are already joined.
+  const linkFrom = linking?.task.id ?? null;
+  const waysTo = useMemo(() => {
+    if (linkFrom === null) return null;
+    const made = new Map<number, Set<string>>();
+    for (const edge of edges ?? []) {
+      if (edge.target_id !== linkFrom) continue;
+      made.set(edge.source_id, (made.get(edge.source_id) ?? new Set()).add(edge.relationship_type));
+    }
+    return (to: TaskListRead): LinkWay[] =>
+      to.id === linkFrom ? [] : LINK_WAYS.filter(({ kind }) => !made.get(to.id)?.has(kind));
+  }, [linkFrom, edges]);
   const endLink = (event: ReactPointerEvent<HTMLElement>) => {
     const from = linking;
     setLinking(null);
-    if (!from) return;
+    if (!from || !waysTo) return;
     const point = onChart(event);
     const target = rows[Math.floor(point.y / ROW_HEIGHT)];
-    if (target?.type !== "task" || target.task.id === from.task.id) return;
-    setMenu({ kind: "drop", from: from.task, to: target.task, x: point.x, y: point.y });
+    const ways = target?.type === "task" ? waysTo(target.task) : [];
+    if (target?.type !== "task" || ways.length === 0) return;
+    setMenu({ kind: "drop", from: from.task, to: target.task, ways, x: point.x, y: point.y });
   };
   const link = (to: TaskListRead, kind: RelationshipType, from: TaskListRead) =>
     relate.mutate({
@@ -930,26 +988,14 @@ export const ProjectTasksGanttView = ({
                         other: menu.from.title,
                       })}
                     </DropdownMenuLabel>
-                    <DropdownMenuItem
-                      onSelect={() => link(menu.to, RelationshipType.depends_on, menu.from)}
-                    >
-                      <span className="flex flex-col">
-                        <span>{t("tasks.ganttBlockedBy")}</span>
-                        <span className="text-muted-foreground text-xs">
-                          {t("tasks.ganttBlockedByHint")}
+                    {menu.ways.map(({ kind, label, hint }) => (
+                      <DropdownMenuItem key={kind} onSelect={() => link(menu.to, kind, menu.from)}>
+                        <span className="flex flex-col">
+                          <span>{t(label)}</span>
+                          <span className="text-muted-foreground text-xs">{t(hint)}</span>
                         </span>
-                      </span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => link(menu.to, RelationshipType.part_of, menu.from)}
-                    >
-                      <span className="flex flex-col">
-                        <span>{t("tasks.ganttPartOf")}</span>
-                        <span className="text-muted-foreground text-xs">
-                          {t("tasks.ganttPartOfHint")}
-                        </span>
-                      </span>
-                    </DropdownMenuItem>
+                      </DropdownMenuItem>
+                    ))}
                   </>
                 ) : null}
                 {menu?.kind === "arrow" ? (
@@ -979,13 +1025,20 @@ export const ProjectTasksGanttView = ({
             ]).map((index) => {
               const row = rows[index];
               if (!row) return null;
+              // While a link is drawn, a row it can be dropped on lights up
+              // under the pointer and every other row is dimmed.
+              const linkable =
+                waysTo && index !== linking?.index
+                  ? row.type === "task" && waysTo(row.task).length > 0
+                  : null;
               const rowProps = {
                 "data-row": index,
                 onFocus: () => setFocusedIndex(index),
                 "aria-rowindex": index + 1,
                 className: cn(
                   "group/row absolute inset-x-0 flex border-b outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                  linkingOver === index && "bg-accent"
+                  linkable && linkingOver === index && "bg-accent",
+                  linkable === false && "opacity-40"
                 ),
                 style: { top: index * ROW_HEIGHT, height: ROW_HEIGHT },
               } as const;
@@ -1142,6 +1195,7 @@ export const ProjectTasksGanttView = ({
                     scheduleHint={t("tasks.ganttSchedule")}
                     linkHint={t("tasks.ganttLink")}
                     next={nextOf.get(row.task.id)}
+                    followBy={following.has(row.task.id) ? later : 0}
                     faded={critical && !onPath.has(row.task.id)}
                     dayLabel={dayLabel}
                     onPress={(event, hold) => press(event, row.key, row.task, hold)}
@@ -1241,6 +1295,9 @@ type TrackProps = {
   linkHint: string;
   /** The coming occurrences of a repeating task. */
   next?: GanttSpan[];
+  /** How many days later moving it with the task it waits on would put it,
+   *  while that task is dragged later. */
+  followBy: number;
   /** Off the critical path, while it is shown. */
   faded: boolean;
   dayLabel: (at: number) => string;
@@ -1267,6 +1324,7 @@ const TaskTrack = ({
   scheduleHint,
   linkHint,
   next,
+  followBy,
   faded,
   dayLabel,
   onPress,
@@ -1290,7 +1348,9 @@ const TaskTrack = ({
       ? `${row.task.title} · ${dayLabel(span.start)} → ${dayLabel(span.end - DAY)}`
       : `${row.task.title} · ${dayLabel(span.start)}`
     : undefined;
-  const undated = spanOf(row.task) === null;
+  const own = spanOf(row.task);
+  const undated = own === null;
+  const follows = own && followBy > 0 ? heldSpan(own, "move", followBy) : null;
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: virtualized absolute layout doesn't fit a <table>; ARIA grid roles convey semantics
@@ -1319,6 +1379,14 @@ const TaskTrack = ({
           aria-hidden
         />
       ))}
+      {follows ? (
+        <div
+          className="pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 rounded border border-primary border-dashed"
+          data-testid="gantt-follows"
+          style={{ left: x(follows.start), width: Math.max(4, x(follows.end) - x(follows.start)) }}
+          aria-hidden
+        />
+      ) : null}
       {row.parts ? (
         // What its parts cover, as a bracket over the row, filled as far as
         // its parts are done.
