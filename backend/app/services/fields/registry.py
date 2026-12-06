@@ -27,7 +27,7 @@ kind an edge or a value names it by (:func:`joins`).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import cache, lru_cache
 from typing import Any
 
@@ -35,13 +35,14 @@ from sqlalchemy import BigInteger, and_, case, exists, literal, or_, select
 from sqlalchemy.orm import aliased
 
 from app.core.errors import CodedError
+from app.core.identity_boundary import filter_people
 from app.core.messages import QueryMessages
 from app.core.relationships import node_of
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
-from app.db.query import Joins, apply_filters
-from app.models.tenant.metadata import MetadataValue
+from app.db.query import Joins, apply_filters, iter_joins, iter_leaf_conditions
+from app.models.tenant.metadata import PERSON_TYPES, MetadataValue
 from app.models.tenant.relationship import EntityRelationship
-from app.schemas.query import FilterLinked, FilterOp, JoinCondition
+from app.schemas.query import ConditionItem, FilterLinked, FilterOp, JoinCondition
 from app.services.fields import calendar_events as calendar_events_dataset
 from app.services.fields import members as members_dataset
 from app.services.fields import projects as projects_dataset
@@ -52,7 +53,13 @@ from app.services.fields import task_statuses as task_statuses_dataset
 from app.services.fields import task_types as task_types_dataset
 from app.services.fields import tasks as tasks_dataset
 from app.services.fields import tools as tool_datasets
-from app.services.fields.spec import Dataset, FieldContext, FieldSpec, SortContext
+from app.services.fields.spec import (
+    ControlKind,
+    Dataset,
+    FieldContext,
+    FieldSpec,
+    SortContext,
+)
 
 #: Every dataset, by the name a consumer refers to it by. One entry per
 #: declaration module; the module owns its fields, this owns the set.
@@ -233,6 +240,47 @@ def _matching_ids(kind: str, conditions: list, ctx: FieldContext) -> Any:
     # Not correlated: the list's rows may be this same table, and these are
     # the other end's.
     return statement.correlate(None)
+
+
+def read_people(
+    dataset_name: str,
+    conditions: list[ConditionItem],
+    definitions: Mapping[int, Any],
+    tools: ToolSet,
+) -> None:
+    """Read, for an installed plug-in, the people a list of ``dataset_name``'s
+    conditions name by reference as their row ids: on its own fields, and in
+    each linked or named_in condition on that kind's. A kind the community
+    does not have is refused when the condition compiles."""
+    _read_people(conditions, dataset(dataset_name, tools), definitions)
+    for join in iter_joins(conditions):
+        name = tools.kind_tables.get(join.other.kind)
+        if name in _community(tools):
+            _read_people(join.other.conditions, dataset(name, tools), definitions)
+
+
+def _read_people(
+    conditions: list, source: Dataset, definitions: Mapping[int, Any]
+) -> None:
+    """A person field's value (bar asking whether there is one) and a
+    person-valued custom property's, as row ids, in place."""
+    people = {spec.name for spec in source.fields if spec.kind is ControlKind.member}
+    for cond in iter_leaf_conditions(conditions):
+        if cond.op is FilterOp.is_null:
+            continue
+        if cond.field in people:
+            cond.value = filter_people(cond.value)
+        elif cond.field == "property_values" and isinstance(cond.value, dict):
+            try:
+                defn = definitions.get(int(cond.value.get("property_id")))
+            except TypeError, ValueError:
+                defn = None
+            if (
+                defn is not None
+                and defn.type in PERSON_TYPES
+                and cond.value.get("value") is not None
+            ):
+                cond.value = {**cond.value, "value": filter_people(cond.value["value"])}
 
 
 def sort_fields(dataset_name: str, ctx: SortContext) -> dict[str, Any]:

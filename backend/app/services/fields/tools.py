@@ -87,7 +87,10 @@ def build_posts() -> Dataset:
     return Dataset(
         model=Post,
         tool=Tool.post,
-        fields=derive_fields(Post, internal=frozenset({"body"})),
+        # Who pinned it is a person, with no foreign key to say so.
+        fields=derive_fields(
+            Post, internal=frozenset({"body"}), references={"pinned_by": "users"}
+        ),
     )
 
 
