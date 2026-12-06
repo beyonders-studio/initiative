@@ -24,7 +24,8 @@ REVOKE_URL = "/api/v1/oauth/revoke"
 TOKEN_URL = "/api/v1/plugin-platform/oauth/token"
 CLIENT_URL = "/api/v1/plugin-platform/oauth/authorize/client"
 AUTHORIZE_URL = "/api/v1/plugin-platform/oauth/authorize"
-CALLBACK = "https://claude.ai/api/mcp/auth_callback"
+#: A registered return address may carry a query of its own.
+CALLBACK = "https://claude.ai/api/mcp/auth_callback?from=initiative"
 
 
 @pytest.fixture(autouse=True)
@@ -111,6 +112,7 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
     allowed = await client.post(AUTHORIZE_URL, json=request, headers=browser)
     assert allowed.status_code == 200, allowed.text
     returned = parse_qs(urlsplit(allowed.json()["redirect_to"]).query)
+    assert returned["from"] == ["initiative"]
     code = returned["code"][0]
     spend = {
         "grant_type": "authorization_code",

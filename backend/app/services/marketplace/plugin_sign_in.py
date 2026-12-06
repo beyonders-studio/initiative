@@ -60,7 +60,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
@@ -353,8 +353,13 @@ class AuthorizeRequest:
 
 
 def _redirect(redirect_uri: str, params: dict[str, str]) -> str:
-    # RFC 9207: every response names who answered it.
-    return f"{redirect_uri}?{urlencode({**params, 'iss': issuer()})}"
+    """``redirect_uri`` with ``params`` added to the query it already has
+    (RFC 6749 §3.1.2). RFC 9207: every response names who answered it."""
+    parts = urlsplit(redirect_uri)
+    query = urlencode({**params, "iss": issuer()})
+    return urlunsplit(
+        parts._replace(query=f"{parts.query}&{query}" if parts.query else query)
+    )
 
 
 def _refusal(
