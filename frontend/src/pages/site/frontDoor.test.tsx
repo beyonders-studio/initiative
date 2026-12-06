@@ -131,7 +131,7 @@ describe("WelcomePage", () => {
     renderHome();
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria })
+      await screen.findByRole("heading", { level: 1, name: landing.hero.title })
     ).toBeInTheDocument();
     const signUp = screen.getAllByRole("link", { name: landing.hero.signUp });
     expect(signUp[0]).toHaveAttribute("href", "/start");
@@ -211,7 +211,7 @@ describe("WelcomePage", () => {
     server.use(stubBootstrap(false));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     // The bootstrap answer arrives asynchronously; the sign-up buttons leave with it.
     await waitFor(() => {
       expect(screen.queryAllByRole("link", { name: landing.hero.signUp })).toHaveLength(0);
@@ -242,7 +242,7 @@ describe("WelcomePage", () => {
     server.use(stubConfig({ url: PORTAL }), stubCatalog({ detail: "down" }, 503));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     await waitFor(() => {
       expect(screen.queryByRole("link", { name: landing.nav.pricing })).not.toBeInTheDocument();
     });
@@ -267,7 +267,7 @@ describe("WelcomePage", () => {
     cloud.unmount();
 
     renderHome();
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     expect(screen.queryByRole("link", { name: landing.nav.suggestions })).not.toBeInTheDocument();
     expect(screen.queryByText(landing.communities.medSpa.name)).not.toBeInTheDocument();
   });

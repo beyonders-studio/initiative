@@ -284,12 +284,10 @@ const Hero = () => {
         <div>
           <h1
             id="landing-hero-title"
-            className="font-extrabold text-[2.75rem] leading-[1.02] tracking-tight sm:text-6xl"
-            aria-label={t("hero.titleAria")}
+            className="font-extrabold text-[2.75rem] leading-[1.02] tracking-tight sm:text-[2.5rem]"
           >
-            <span className="block text-4xl">{t("hero.titleLine1")}</span>
-            <span className="relative block w-fit text-amber-400 sm:text-[2.5rem]">
-              {t("hero.titleLine2")}
+            <span className="relative block w-fit text-amber-400">
+              {t("hero.title")}
               <span
                 className="absolute bottom-0 left-0 h-1.5 rounded-full bg-amber-400/35"
                 style={{ animation: "heroLine 1.2s ease-out 1s forwards", width: 0 }}
