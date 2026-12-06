@@ -172,9 +172,10 @@ async def test_many_go_to_the_trash_together_or_none_do(
 async def test_an_installed_plugin_edits_and_deletes_under_its_write_scope(
     client: AsyncClient, session: AsyncSession, acting_user, role_session
 ) -> None:
-    """An install edits and deletes tasks it may write under the projects
-    write scope, naming people by its own references, and is refused without
-    the scope and for a kind whose single route it does not reach."""
+    """An install edits tasks it may write under the projects write scope,
+    naming people by its own references, and is refused without the scope and
+    for a kind whose single route it does not reach: it deletes no task, as it
+    deletes none one at a time."""
     await lift_person_and_guild_ids(session)
     write = ["projects:read", "projects:write", "members:read"]
     installed = await install_plugin(session, acting_user, role_session, granted=write)
@@ -212,16 +213,14 @@ async def test_an_installed_plugin_edits_and_deletes_under_its_write_scope(
     )
     assert unscoped.status_code == 403, unscoped.text
     assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-    tags = await client.post(
-        guild_url(gid, "/delete/tag/bulk"), headers=headers, json={"entity_ids": [1]}
-    )
-    assert tags.status_code == 403, tags.text
-
-    deleted = await client.post(
-        guild_url(gid, "/delete/task/bulk"), headers=headers, json={"entity_ids": ids}
-    )
-    assert deleted.status_code == 200, deleted.text
-    assert all(t.deleted_at is not None for t in await _tasks(session, gid, ids))
+    for kind, named in (("tag", [1]), ("task", ids)):
+        refused = await client.post(
+            guild_url(gid, f"/delete/{kind}/bulk"),
+            headers=headers,
+            json={"entity_ids": named},
+        )
+        assert refused.status_code == 403, (kind, refused.text)
+    assert all(t.deleted_at is None for t in await _tasks(session, gid, ids))
 
 
 async def test_a_tool_plugins_rows_are_edited_and_deleted_as_one_at_a_time(

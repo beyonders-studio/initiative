@@ -85,8 +85,9 @@ class KindWrite:
     access: str = "write"
     action: Action | None = None
     #: Whether an installed plug-in reaches the single route, under the write
-    #: scope of the tool that governs the kind.
-    plugins: bool = True
+    #: scope of the tool that governs the kind. Of the deletes, only a
+    #: collection's.
+    plugins: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -94,6 +95,7 @@ class KindEdit(KindWrite):
     """A kind's single ``PATCH``, with the body it takes."""
 
     changes: type[BaseModel]
+    plugins: bool = True
 
 
 async def _trash(
@@ -149,8 +151,8 @@ DELETES: dict[str, KindWrite] = {
         write=event_changes.delete_event, action=Action.contribute
     ),
     "wiki_page": KindWrite(write=_trash),
-    "collection": KindWrite(write=_trash),
-    "tag": KindWrite(write=_trash, plugins=False),
+    "collection": KindWrite(write=_trash, plugins=True),
+    "tag": KindWrite(write=_trash),
 }
 
 
