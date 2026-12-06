@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -32,6 +32,7 @@ from app.api.deps import (
     plugin_scope_by,
 )
 from app.api.v1.tenant_endpoints.tool_lifecycle import delete_tool
+from app.core.messages import CommonMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tools import KINDS, Tool
 from app.db import post_commit
@@ -96,6 +97,10 @@ class KindEdit(KindWrite):
 
     changes: type[BaseModel]
     plugins: bool = True
+    #: What only the single route writes: a body a live collaboration room
+    #: saves through a session of its own, which this request's transaction
+    #: could not take back.
+    single_only: frozenset[str] = frozenset()
 
 
 async def _trash(
@@ -107,7 +112,11 @@ async def _trash(
 
 EDITS: dict[str, KindEdit] = {
     "project": KindEdit(changes=ProjectUpdate, write=project_grants.update_project),
-    "file": KindEdit(changes=FileUpdate, write=files_service.update_file),
+    "file": KindEdit(
+        changes=FileUpdate,
+        write=files_service.update_file,
+        single_only=frozenset({"content"}),
+    ),
     "calendar": KindEdit(
         changes=CalendarUpdate, write=calendars_service.update_calendar
     ),
@@ -126,7 +135,11 @@ EDITS: dict[str, KindEdit] = {
         write=event_changes.update_event,
         action=Action.contribute,
     ),
-    "wiki_page": KindEdit(changes=WikiPageUpdate, write=wikis_service.update_page),
+    "wiki_page": KindEdit(
+        changes=WikiPageUpdate,
+        write=wikis_service.update_page,
+        single_only=frozenset({"content"}),
+    ),
     "collection": KindEdit(
         changes=CollectionUpdate, write=collections_service.update_collection
     ),
@@ -168,8 +181,13 @@ def _scopes(kinds: Mapping[str, KindWrite]) -> dict[str, str]:
     }
 
 
+#: A tool plug-in's rows are edited under their tool's write scope, as its
+#: single ``PATCH`` takes them.
 EditWrite = Annotated[
-    ActorContext, Depends(plugin_scope_by("entity_type", _scopes(EDITS)))
+    ActorContext,
+    Depends(
+        plugin_scope_by("entity_type", _scopes(EDITS), tools=PluginScopeAccess.write)
+    ),
 ]
 DeleteWrite = Annotated[
     ActorContext, Depends(plugin_scope_by("entity_type", _scopes(DELETES)))
@@ -188,7 +206,7 @@ async def _changes(
     kind = require_kind(routed_tools(session), entity_type, EDITS)
     model = EDITS[kind].changes if kind in EDITS else PluginToolRowUpdate
     try:
-        return model.model_validate(payload.changes)
+        changes = model.model_validate(payload.changes)
     except ValidationError as error:
         raise RequestValidationError(
             [
@@ -196,6 +214,12 @@ async def _changes(
                 for each in error.errors()
             ]
         ) from None
+    if kind in EDITS and EDITS[kind].single_only & changes.model_fields_set:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=CommonMessages.CONTENT_ONE_AT_A_TIME,
+        )
+    return changes
 
 
 async def _rows(

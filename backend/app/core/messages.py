@@ -36,6 +36,9 @@ class CommonMessages:
     #: Content with a live collaboration room has that room as its writer; a
     #: save from outside the session is refused.
     LIVE_SESSION_OWNS_CONTENT = "LIVE_SESSION_OWNS_CONTENT"
+    #: A bulk edit named a document's body, which is saved one document at a
+    #: time.
+    CONTENT_ONE_AT_A_TIME = "CONTENT_ONE_AT_A_TIME"
     VERSION_NOT_FOUND = "VERSION_NOT_FOUND"
     CANNOT_DELETE_LAST_VERSION = "CANNOT_DELETE_LAST_VERSION"
     #: Somebody else uploaded a version at the same moment.

@@ -669,6 +669,7 @@
   "COLLECTION_COVER_NOT_IN_COLLECTION": "La portada tiene que ser uno de los archivos de esta colección",
   "COLLECTION_FILE_NOT_IN_COLLECTION": "Ese archivo no está en esta colección",
   "LIVE_SESSION_OWNS_CONTENT": "Esto se está editando en directo. Vuelve a conectarte a la sesión de edición para guardar tus cambios.",
+  "CONTENT_ONE_AT_A_TIME": "El texto de un documento se cambia de documento en documento.",
   "CONTENT_CHANGED": "Esto ha cambiado desde que lo abriste. Vuelve a cargar para ver la última versión y haz tu cambio de nuevo.",
   "FILE_COLLABORATION_UPDATE_INVALID": "No se pudieron leer estos cambios, así que no se guardaron.",
   "FILE_SPREADSHEET_UNREADABLE_FILE": "No se pudo leer ese archivo como hoja de cálculo. La importación acepta archivos .csv, .tsv y .xlsx.",

@@ -12,7 +12,12 @@ from httpx2 import AsyncClient
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import KindMessages, PluginMessages, TaskMessages
+from app.core.messages import (
+    CommonMessages,
+    KindMessages,
+    PluginMessages,
+    TaskMessages,
+)
 from app.db.soft_delete_filter import select_including_deleted
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.resource_grant import ResourceAccessLevel
@@ -20,6 +25,7 @@ from app.models.tenant.task import Task, TaskPriority, TaskStatusCategory
 from app.schemas.kinds import BULK_IDS_MAX
 from app.testing import (
     COUNTERS_UID,
+    create_file,
     create_project,
     create_resource_grant,
     create_task,
@@ -56,8 +62,9 @@ async def test_one_change_reaches_every_task_named_or_none_of_them(
     """Every task named takes the change, each checked as its own ``PATCH``
     checks it. One the caller may only read refuses the request, and so does
     a column that is not every task's project's: nothing changes. ``changes``
-    is held to the task's update, an unknown kind is not found, and more than
-    the cap is refused."""
+    is held to the task's update, an unknown kind is not found, more than the
+    cap is refused, and so is a document's body, which a live room saves
+    outside the request's transaction."""
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
@@ -124,6 +131,15 @@ async def test_one_change_reaches_every_task_named_or_none_of_them(
         },
     )
     assert capped.status_code == 422, capped.text
+
+    doc = await create_file(session, a.initiative, a.user, name="Doc")
+    body = {"root": {"type": "root", "children": []}}
+    for changes in ({"content": body}, {"content": body, "name": "Renamed"}):
+        bodied = await edit([doc.id], changes, kind="file")
+        assert bodied.status_code == 400, bodied.text
+        assert bodied.json()["detail"] == CommonMessages.CONTENT_ONE_AT_A_TIME
+    renamed = await edit([doc.id], {"name": "Renamed"}, kind="file")
+    assert renamed.status_code == 200, renamed.text
 
 
 async def test_many_go_to_the_trash_together_or_none_do(

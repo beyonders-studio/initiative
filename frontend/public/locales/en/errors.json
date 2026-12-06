@@ -672,6 +672,7 @@
   "COLLECTION_COVER_NOT_IN_COLLECTION": "The cover has to be one of this collection's own files",
   "COLLECTION_FILE_NOT_IN_COLLECTION": "That file isn't in this collection",
   "LIVE_SESSION_OWNS_CONTENT": "This is being edited live. Reconnect to the editing session to save your changes.",
+  "CONTENT_ONE_AT_A_TIME": "A document's text is changed one document at a time.",
   "CONTENT_CHANGED": "This has changed since you opened it. Reload to see the latest version, then make your change again.",
   "FILE_COLLABORATION_UPDATE_INVALID": "These edits could not be read, so they were not saved.",
   "FILE_SPREADSHEET_UNREADABLE_FILE": "That file could not be read as a spreadsheet. Import accepts .csv, .tsv and .xlsx files.",
