@@ -41,6 +41,11 @@
       "name": "Hillside PTA",
       "activity": "Cakes promised: 41 of 60"
     },
+    "medSpa": {
+      "name": "Juniper Med Spa",
+      "activity": "Dana's chart is ready for her Friday peel",
+      "pill": "HIPAA"
+    },
     "alsoGoodFor": "Also good for",
     "marquee": {
       "soccer": "Northside Sunday League",

@@ -41,6 +41,11 @@
       "name": "AMPA de Hillside",
       "activity": "Pasteles prometidos: 41 de 60"
     },
+    "medSpa": {
+      "name": "Juniper Med Spa",
+      "activity": "La ficha de Dana está lista para su peeling del viernes",
+      "pill": "HIPAA"
+    },
     "alsoGoodFor": "También sirve para",
     "marquee": {
       "soccer": "Liga dominical del Norte",
