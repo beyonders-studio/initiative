@@ -150,6 +150,7 @@ from app.services.tenant.connection_flow_state import (
     new_state,
 )
 from app.services.tenant.plugin_config import (
+    flow_values,
     install_settings,
     mint_connection_ref,
     token_of,
@@ -400,11 +401,14 @@ def render(
     fields: Mapping[str, Any],
     in_url: bool,
 ) -> str:
-    """Fill ``{vendor.<key>}`` and ``{<key>}`` in one declared value.
+    """Fill ``{vendor.<key>}``, ``{settings.<key>}`` and ``{<key>}`` in one
+    declared value; ``fields`` holds the install's settings as
+    :func:`flow_values` names them.
 
     A vendor value is the operator's and goes in as it is. A connection's own
-    value is percent-encoded in a URL, so it stays one segment. A name with no
-    value refuses the step rather than sending a half-filled address.
+    value and a setting are percent-encoded in a URL, so each stays one
+    segment. A name with no value refuses the step rather than sending a
+    half-filled address.
     """
     out: list[str] = []
     position = 0
@@ -430,7 +434,9 @@ def render(
             raw = fields.get(name)
             if raw is None or raw == "":
                 raise ConnectionFlowError(
-                    GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
+                    GuildPluginMessages.CONNECTION_SETTING_EMPTY
+                    if name.startswith("settings.")
+                    else GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
                 )
             text = str(raw)
             out.append(quote(text, safe="-._~") if in_url else text)
@@ -447,7 +453,46 @@ def _render_url(
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.netloc:
         raise ConnectionFlowError(GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED)
+    host = urlsplit(template).netloc
+    if "{" in host and not _one_label(parts.netloc, host[host.index("}") + 1 :]):
+        raise ConnectionFlowError(GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED)
     return url
+
+
+_LABEL_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+)
+
+
+def _one_label(host: str, rest: str) -> bool:
+    """Whether ``host`` is one DNS label and then ``rest``: what a filled host
+    holds, so it stays the ``*.`` host the plug-in declared."""
+    if not host.endswith(rest):
+        return False
+    label = host[: len(host) - len(rest)]
+    return (
+        0 < len(label) <= 63
+        and not label.startswith("-")
+        and not label.endswith("-")
+        and all(char in _LABEL_CHARS for char in label)
+    )
+
+
+def _waits_on_a_setting(flow: Mapping[str, Any], fields: Mapping[str, Any]) -> bool:
+    """Whether the flow's authorization names a setting the install holds no
+    value for yet."""
+    templates = [str(flow.get("authorize_url") or "")]
+    templates += [str(value) for value in (flow.get("authorize_params") or {}).values()]
+    for template in templates:
+        position = 0
+        while (start := template.find("{settings.", position)) != -1:
+            end = template.find("}", start)
+            if end == -1:
+                break
+            if fields.get(template[start + 1 : end]) in (None, ""):
+                return True
+            position = end + 1
+    return False
 
 
 def _with_query(url: str, params: list[tuple[str, str]]) -> str:
@@ -524,7 +569,9 @@ async def start_url(
 ) -> str:
     """Where to send the person starting this connection's flow: the vendor's
     authorization endpoint, installation-style or not (an install page opens
-    only once ``after_connect`` finds no installation to connect). Nothing is
+    only once ``after_connect`` finds no installation to connect), or the
+    install page itself while the authorization names a setting the install
+    has no value for, which the vendor's own install fills in. Nothing is
     stored: the state carries it, and for a flow an app begins, how it goes
     back to the app (:func:`app_handback`).
     """
@@ -533,6 +580,10 @@ async def start_url(
     if flow is None:
         raise ConnectionFlowError(GuildPluginMessages.CONNECTION_NOT_INTERACTIVE)
     vendor = await load_vendor_values(public_id)
+    fields = flow_values(plugin, fields)
+    install = flow.get("install_url")
+    if install and _waits_on_a_setting(flow, fields):
+        return _render_url(install, vendor=vendor, fields=fields)
     state = new_state(
         guild_id=guild_id,
         install_id=plugin.id,
@@ -1222,8 +1273,8 @@ async def _target(state: ConnectionFlowState) -> _Target | None:
             flow=loaded.flow,
             public_id=loaded.public_id,
             definition=loaded.plugin.definition,
-            fields=without_tokens(
-                (loaded.plugin.config or {}).get(state.connection_id)
+            fields=flow_values(
+                loaded.plugin, (loaded.plugin.config or {}).get(state.connection_id)
             ),
             installed=install_settings(loaded.plugin),
             install_id=loaded.plugin.id,
@@ -2304,7 +2355,7 @@ async def member_token(
         plugin, row, await connections_service.load_connection_secrets(session, row)
     )
     renewed = await _renewed(
-        flow, public_id=public_id, fields=without_tokens(row.config), tokens=tokens
+        flow, public_id=public_id, fields=flow_values(plugin, row.config), tokens=tokens
     )
     if renewed is tokens:
         await session.commit()
@@ -2398,7 +2449,10 @@ async def community_token(
     if tokens is None:
         raise ConnectionFlowError(PluginChannelMessages.CONNECTION_NO_TOKEN)
     renewed = await _renewed(
-        flow, public_id=public_id, fields=without_tokens(stored_config), tokens=tokens
+        flow,
+        public_id=public_id,
+        fields=flow_values(plugin, stored_config),
+        tokens=tokens,
     )
     if renewed is tokens:
         await session.commit()

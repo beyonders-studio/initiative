@@ -213,6 +213,16 @@ def install_settings(plugin: Any) -> dict[str, Any]:
     }
 
 
+def flow_values(plugin: Any, stored: Mapping[str, Any] | None) -> dict[str, Any]:
+    """What a connection's flow fills its addresses from: the connection's
+    stored values, its tokens left out, and the install's settings as
+    ``settings.<key>``, which no field key can be."""
+    values = without_tokens(stored)
+    for key, value in (plugin.settings or {}).items():
+        values[f"settings.{key}"] = value
+    return values
+
+
 def token_of(connection: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The connection's ``token``, when it declares one."""
     token = (connection or {}).get("token")

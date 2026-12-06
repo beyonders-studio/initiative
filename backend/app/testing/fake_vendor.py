@@ -312,6 +312,8 @@ class FakeVendor:
 
     codes: dict[str, str] = field(default_factory=dict)
     token_requests: list[dict[str, str]] = field(default_factory=list)
+    #: The address each token request was sent to.
+    token_urls: list[str] = field(default_factory=list)
     refreshes: int = 0
     revocations: list[dict[str, str]] = field(default_factory=list)
     #: Access tokens the grant deletion no longer accepts (answered 404).
@@ -371,7 +373,8 @@ class FakeVendor:
         path = request.url.path
         if host == self.api_host:
             return self._api(request, host)
-        if host == VENDOR_HOST:
+        # A store of its own answers at a host under the vendor's.
+        if host == VENDOR_HOST or host.endswith(f".{VENDOR_HOST}"):
             if path == "/login/oauth/access_token":
                 return self._token(request)
             if path == "/revoke":
@@ -444,6 +447,9 @@ class FakeVendor:
     def _token(self, request: httpx2.Request) -> httpx2.Response:
         form = dict(parse_qsl(request.content.decode()))
         self.token_requests.append(form)
+        self.token_urls.append(
+            f"https://{request.headers['host']}{request.url.raw_path.decode('ascii')}"
+        )
         if (
             form.get("client_id") != self.client_id
             or form.get("client_secret") != self.client_secret

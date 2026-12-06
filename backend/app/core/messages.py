@@ -1648,6 +1648,8 @@ class GuildPluginMessages:
     CONNECTION_VENDOR_NOT_CONFIGURED = (
         "COMMUNITY_PLUGIN_CONNECTION_VENDOR_NOT_CONFIGURED"
     )
+    #: A flow names one of the install's settings, which holds no value yet.
+    CONNECTION_SETTING_EMPTY = "COMMUNITY_PLUGIN_CONNECTION_SETTING_EMPTY"
 
     # --- acting as a member ---
     #: No request from this plug-in to act as the caller, by that id.
