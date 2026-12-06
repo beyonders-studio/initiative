@@ -44,7 +44,7 @@ from app.schemas.ai_generation import (
 from app.schemas.platform.access_grant import AccessGrantRead
 from app.schemas.platform.user import UserPublic
 from app.schemas.query import CONDITION_FORMS, DateBucket, GroupsResponse
-from app.schemas.recurrence import OccurrenceScope, validate_task_recurrence
+from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.task import (
     CaseEvidenceRead,
     CaseIdeaRead,
@@ -63,7 +63,6 @@ from app.schemas.tenant.task import (
 )
 from app.services import ai_generation as ai_generation_service
 from app.services import fields as fields_registry
-from app.services import notifications as notifications_service
 from app.services.fields.grouping import GroupingError, group_rows
 from app.services.platform import ideas as ideas_service
 from app.services.tenant import archive as archive_service
