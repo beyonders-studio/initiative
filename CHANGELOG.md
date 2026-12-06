@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Move wiki pages with the keyboard.** In a wiki's page list, Space picks a page up, the up and down arrows step through where it can go, and Space puts it down.
 - **Summary widgets show all of themselves.** In a document, wiki page or post a Summary widget is as tall as its contents, laid out like a task's card on a board, and a plug-in row's shows its counter fields. **Show as a table** on any widget keeps its words and checklists and turns charts, boards and a Summary's fields into tables.
 - **Command palette actions match your language.** Typing Hilfe, Aide or Ayuda finds Help, and the other actions answer to their names in your language too.
+- **Plug-in dashboards carry their plug-in's icon.** In the marketplace, a dashboard that comes with a plug-in shows that plug-in's icon, and Initiative's mark only when the plug-in has none.
 - **Sign-in returns you where you were.** **Sign in** and **Sign up** at the top of Suggestions, Pricing, Download and What's new bring you back to that page once you're in.
 
 ## [0.82.0] - 2026-12-03
