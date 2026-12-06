@@ -31,8 +31,9 @@ from app.services.tenant import tags as tags_service
 #: One "now" for the whole run, so every relative date in it agrees.
 NOW = datetime.now(UTC)
 
-#: The photos every seeded picture is cut from: the front page's own.
-PHOTOS = Path(__file__).resolve().parents[2] / "frontend" / "public" / "homepage"
+#: The photos every seeded picture is cut from, the seed's own so the front
+#: page can change its pictures.
+PHOTOS = Path(__file__).resolve().parent / "photos"
 
 
 def days_ago(days: int) -> datetime:
@@ -162,7 +163,7 @@ def chip(entity_type: str, entity_id: int, text: str) -> dict:
 def photo(
     name: str, width: int, height: int, *, shade: int = 0, max_bytes: int | None = None
 ) -> bytes:
-    """One of the front page's photos as a WebP, cut from its middle to
+    """One of the seed's photos as a WebP, cut from its middle to
     ``width``:``height`` and no larger than that, so a picture keeps its
     proportions without being made bigger than the photo is. Each ``shade``
     darkens it a step, for an earlier rendition of the same picture. Given
