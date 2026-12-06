@@ -15,8 +15,10 @@ from httpx2 import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
+from app.core.messages import GuildMessages
 from app.models.platform.guild import CommunityRole
 from app.services.auth import assistant_sign_in
+from app.testing import guild_administration
 from app.testing.factories import signed_in_headers
 
 REGISTER_URL = "/api/v1/oauth/register"
@@ -83,9 +85,9 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
 ):
     """The page names the assistant and where it returns; the code is spent
     once with its verifier; the sign-in reaches communities as a key does,
-    never the account's own settings; it renews only as itself, is listed by
-    name, and ends when revoked."""
-    person = await acting_user(guild_role=CommunityRole.member)
+    held to their AI rules, never the account's own settings; it renews only
+    as itself, is listed by name, and ends when revoked."""
+    person = await acting_user(guild_role=CommunityRole.superadmin)
     browser = await signed_in_headers(session, person.user)
     registered = await client.post(
         REGISTER_URL, json={"client_name": "Claude", "redirect_uris": [CALLBACK]}
@@ -143,6 +145,16 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
     communities = await client.get("/api/v1/communities/", headers=assistant)
     assert communities.status_code == 200, communities.text
     assert [c["id"] for c in communities.json()] == [person.guild.id]
+    await guild_administration(session, person.guild, auth_options=["restrictions"])
+    off = await client.patch(
+        f"/api/v1/communities/{person.guild.id}/auth-settings",
+        headers=person.headers,
+        json={"allow_ai": False},
+    )
+    assert off.status_code == 200, off.text
+    refused = await client.get(person.g("/initiatives/"), headers=assistant)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AI_REFUSED
     own_sessions = await client.get("/api/v1/auth/sessions", headers=assistant)
     assert own_sessions.status_code == 403
 
