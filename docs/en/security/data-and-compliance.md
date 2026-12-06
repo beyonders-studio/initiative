@@ -6,7 +6,7 @@ icon: lucide/scale
 
 This page is for whoever answers questions about data for their group: who owns it, where it's kept, what Initiative stores in a browser and about use, what leaves the server, and how people get their data out or erase it.
 
-Everything here describes the software, which is the same whoever runs it. Whoever runs your server decides where it runs and sets some of the time limits below. See [Self-host or let us host it](../self-host-or-hosted.md).
+Everything here describes the software, which is the same whoever runs it. Whoever runs your server decides where it runs and sets some of the time limits below. See [Self-host or let us host it](../self-host-or-hosted.md). On Initiative Cloud that's us, and [Initiative Cloud](initiative-cloud.md) covers what we do.
 
 ## Who owns what
 
@@ -22,7 +22,7 @@ Nothing in Initiative sends your content to an AI model on its own. An AI featur
 
 ## Where your data lives
 
-Everything Initiative stores sits in the deployment's PostgreSQL database and its file storage, which is a local disk or an S3-compatible store. Whoever runs the server chooses where those are, so data residency follows from where it's deployed. A self-hosted server in your office keeps your data in your office.
+Everything Initiative stores sits in the deployment's PostgreSQL database and its file storage, which is a local disk or an S3-compatible store. Whoever runs the server chooses where those are, so data residency follows from where it's deployed. A self-hosted server in your office keeps your data in your office. Initiative Cloud keeps it with us, on Google Cloud. See [Initiative Cloud](initiative-cloud.md).
 
 The exceptions are what Initiative keeps in a browser and what leaves the server, both below.
 
@@ -220,7 +220,7 @@ A self-hosted server's data is between whoever runs it and whoever is asking. No
 **What belongs to whoever runs the server:**
 
 - **Data protection law (such as the GDPR or the CCPA):** the organization using Initiative decides what it collects, why it's allowed to, and how it answers its own members' requests. Initiative supplies the technical side: export, erasure, access control, and residency by choice of host.
-- **Formal certifications (such as SOC 2 or ISO 27001) and regulated data (such as HIPAA):** earned by the hosting and the processes around it: key management, backups, monitoring, physical security and staff access.
+- **Formal certifications (such as SOC 2 or ISO 27001) and regulated data (such as HIPAA):** earned by the hosting and the processes around it: key management, backups, monitoring, physical security and staff access. On Initiative Cloud those are ours, and we sign a business associate agreement for health information. See [Health information and HIPAA](initiative-cloud.md#health-information-and-hipaa).
 - **Backups, disaster recovery, monitoring and updates.** See the [server guide](../running-a-server/index.md).
 
 !!! warning "No legal advice"

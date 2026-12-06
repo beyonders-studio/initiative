@@ -14,6 +14,7 @@ This section explains how. Pick the page that answers your question:
 | What end-to-end encryption covers in direct messages, and what the server can see | [Private messages](private-messages.md) |
 | What Initiative keeps, where it lives, what leaves the server, and how to export or erase it | [Data & compliance](data-and-compliance.md) |
 | How a community can require its own single sign-on, a second factor or shorter sessions | [Your community's sign-in and security](community-security.md) |
+| How Initiative Cloud keeps and backs up your data, holds health information under HIPAA, and where its monitoring lives | [Initiative Cloud](initiative-cloud.md) |
 | Where to report a security problem | [Reporting a problem](reporting-a-problem.md) |
 
 ## What you can rely on
@@ -34,3 +35,7 @@ This section explains how. Pick the page that answers your question:
 ## If you run the server
 
 How the server is set up and looked after matters too: its secret key, HTTPS, backups and updates. The [server guide](../running-a-server/index.md) covers it, starting with [Configuration](../running-a-server/configuration.md) and [Backups & updates](../running-a-server/backups-and-updates.md).
+
+## If you're on Initiative Cloud
+
+We run the server, so its setup, backups and updates are ours. [Initiative Cloud](initiative-cloud.md) says how it keeps and backs up your data, how it holds health information, and where its monitoring lives.
