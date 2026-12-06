@@ -18,6 +18,8 @@
     "subtitle": "Die Projekte, Aufgaben, Dateien und Pläne deiner Gruppe an einem Ort. Statt verteilt auf einen Gruppenchat, zwei Tabellen, einen E-Mail-Verlauf vom März und den Kopf der Person, die das hier am längsten macht.",
     "freeTitle": "Kostenlos registrieren",
     "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos, und jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
+    "betaTitle": "Wir sind in der Beta",
+    "betaBody": "Persönliche Konten sind kostenlos, solange wir in der Beta sind. Du möchtest bezahlte Funktionen für deine Gruppe? Frag uns.",
     "signUp": "Registrieren",
     "signIn": "Anmelden",
     "download": "Download",
@@ -324,6 +326,19 @@
     "unavailableTitle": "Die Tarife sind gerade nicht verfügbar",
     "unavailableBody": "Die Preisliste hat nicht geladen. Warte kurz und versuch es noch mal.",
     "back": "Zurück zur Startseite"
+  },
+  "planRequest": {
+    "open": "Bezahlte Funktionen anfragen",
+    "title": "Bezahlte Funktionen anfragen",
+    "description": "Sag uns, was deine Gruppe braucht. Wir antworten an die Adresse, die du angibst.",
+    "email": "Deine E-Mail-Adresse",
+    "message": "Was du brauchst",
+    "messagePlaceholder": "Für wen, wie viele Personen und welche Funktionen…",
+    "send": "Anfrage senden",
+    "sending": "Wird gesendet…",
+    "sentTitle": "Anfrage gesendet",
+    "sent": "Danke. Wir antworten an {{email}}.",
+    "error": "Deine Anfrage konnte nicht gesendet werden. Versuch es in ein paar Minuten noch einmal."
   },
   "footer": {
     "tagline": "Open Source, und das bleibt so.",

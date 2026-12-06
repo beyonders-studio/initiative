@@ -513,6 +513,8 @@
     "error": "The billing portal couldn't be opened. Try the link again in a moment.",
     "nativeTitle": "Not available in the app",
     "nativeDescription": "Plan changes aren't available in the app.",
+    "pausedTitle": "Plan changes aren't open yet",
+    "pausedDescription": "Plans can't be changed on this server yet.",
     "openedTitle": "Opened in your browser",
     "openedDescription": "The billing portal is open in your browser."
   },

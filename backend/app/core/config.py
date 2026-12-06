@@ -1166,6 +1166,11 @@ class Settings(BaseSettings):
     # external service. Every handoff into it, the support and operator
     # consoles' included, is signed with HANDOFF_SIGNING_PRIVATE_KEY_PEM.
     BILLING_URL: str | None = None
+    # Temporary: billing still manages plans, but nothing is sold. The SPA
+    # hides every upgrade, buy and pricing surface, as on a phone whose store
+    # forbids a web purchase. The front page takes requests for paid plans
+    # instead, mailed to the operations contact address.
+    BILLING_SALES_PAUSED: bool = False
 
     # --- Marketplace registry --------------------------------------------
     # The registry is a TUF repository of listings on a static host, verified

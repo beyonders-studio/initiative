@@ -2119,6 +2119,17 @@ class BillingMessages:
     ITEM_FAILED = "BILLING_ITEM_FAILED"
 
 
+class PlanRequestMessages:
+    """Codes for the front page's requests for a paid plan, taken while sales
+    are paused (``BILLING_SALES_PAUSED``)."""
+
+    #: Nothing here takes one: sales are not paused, or there is no operations
+    #: address or mail server to send it with.
+    NOT_TAKEN = "PLAN_REQUESTS_NOT_TAKEN"
+    #: The letter to the operations address could not be sent.
+    NOT_SENT = "PLAN_REQUEST_NOT_SENT"
+
+
 class DirectMessageMessages:
     """Who may ask to message an account, and who it will not hear from."""
 

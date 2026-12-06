@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildIdea, buildIdeaStatus } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import type { BillingConfig } from "@/api/generated/initiativeAPI.schemas";
 import { catalogUrl, portalPricingUrl } from "@/hooks/useBillingCatalog";
 import { CLOUD_ORIGIN } from "@/lib/cloud";
 import { androidApkUrl, DOCS_URL, desktopInstallerUrl, docsUrl, REPO_URL } from "@/lib/links";
@@ -79,7 +81,7 @@ const CATALOG = {
   footnotes: {},
 };
 
-const stubConfig = (billing: { url: string } | null, extra: Record<string, unknown> = {}) =>
+const stubConfig = (billing: BillingConfig | null, extra: Record<string, unknown> = {}) =>
   http.get("/api/v1/config", () =>
     HttpResponse.json({
       captcha: null,
@@ -232,6 +234,32 @@ describe("WelcomePage", () => {
     expect(await screen.findByText(landing.hero.freeTitle)).toBeInTheDocument();
     const pricing = await screen.findAllByRole("link", { name: landing.nav.pricing });
     expect(pricing[0]).toHaveAttribute("href", "/pricing");
+  });
+
+  it("says it's in beta, sells nothing, and takes requests for paid features while sales are paused", async () => {
+    const user = userEvent.setup();
+    let sent: unknown = null;
+    server.use(
+      stubConfig({ url: PORTAL, sales_paused: true, takes_plan_requests: true }),
+      stubCatalog(),
+      http.post("/api/v1/plan-requests", async ({ request }) => {
+        sent = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    renderHome();
+
+    expect(await screen.findByText(landing.hero.betaTitle)).toBeInTheDocument();
+    expect(screen.queryByText(landing.hero.freeTitle)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: landing.nav.pricing })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: landing.planRequest.open }));
+    await user.type(screen.getByLabelText(landing.planRequest.email), "pat@example.com");
+    await user.type(screen.getByLabelText(landing.planRequest.message), "Gold for our club");
+    await user.click(screen.getByRole("button", { name: landing.planRequest.send }));
+
+    expect(await screen.findByText(landing.planRequest.sentTitle)).toBeInTheDocument();
+    expect(sent).toEqual({ email: "pat@example.com", message: "Gold for our club" });
   });
 
   it("offers no Pricing link when the portal cannot be reached", async () => {

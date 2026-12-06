@@ -1,4 +1,4 @@
-import { CLOUD_OPEN, CLOUD_SERVER_URL } from "@/lib/cloud";
+import { CLOUD_SERVER_URL } from "@/lib/cloud";
 import { getItem, removeItem, setItem } from "@/lib/storage";
 
 const SERVER_URL_KEY = "initiative-server-url";
@@ -19,12 +19,11 @@ export function storedServerOrigin(): string {
 
 /**
  * The server the app talks to: the one it was given, or, on a fresh install,
- * Initiative Cloud once it is open. Kept, so everything keyed on the stored
- * server agrees.
+ * Initiative Cloud. Kept, so everything keyed on the stored server agrees.
  */
-export function adoptStoredServerUrl(): string | null {
+export function adoptStoredServerUrl(): string {
   const stored = getStoredServerUrl();
-  if (stored || !CLOUD_OPEN) return stored;
+  if (stored) return stored;
   setStoredServerUrl(CLOUD_SERVER_URL);
   return CLOUD_SERVER_URL;
 }

@@ -41,9 +41,10 @@ export interface BillingPortalQuery {
  * otherwise land the `window.open` outside the user gesture.
  *
  * `canSell` is whether this surface may lead anyone to a purchase: a portal
- * is configured and this device may sell (`@/lib/storeSelling` — always on the
- * web and the desktop app; on a phone only where its store allows a link to a
- * web purchase). Every upgrade/manage affordance asks `canSell`, not
+ * is configured, the deployment has not paused sales (`sales_paused`, a
+ * temporary setting) and this device may sell (`@/lib/storeSelling`
+ * — always on the web and the desktop app; on a phone only where its store
+ * allows a link to a web purchase). Every upgrade/manage affordance asks `canSell`, not
  * `billing`, and `reserveTab`/`openPortal` do nothing where it is false.
  *
  * The phone apps open the portal in the system browser sheet rather than a
@@ -54,7 +55,8 @@ export const useBillingPortal = () => {
   const { i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? i18n.language;
   const sellsAnswer = useStoreSellingAnswer();
-  const canSell = billing != null && sellsAnswer === true;
+  const selling = billing != null && !billing.sales_paused;
+  const canSell = selling && sellsAnswer === true;
   // Still loading while a phone's store has not said whether it may sell, so
   // nothing decides on a `canSell` that is about to change.
   const isLoading = configLoading || (billing != null && sellsAnswer === undefined);
@@ -62,8 +64,8 @@ export const useBillingPortal = () => {
 
   /** `canSell`, once a phone's store has answered. */
   const sellsNow = useCallback(
-    async (): Promise<boolean> => hasBilling && (await sellsOnThisDevice()),
-    [hasBilling]
+    async (): Promise<boolean> => selling && (await sellsOnThisDevice()),
+    [selling]
   );
 
   // No id of ours is in the address: the handoff in its fragment is what
