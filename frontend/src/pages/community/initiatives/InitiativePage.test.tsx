@@ -14,6 +14,7 @@ import {
   buildInitiative,
   buildToolPlugin,
   buildToolRowRead,
+  initiativeCan,
   TOOL_PLUGIN_UID,
 } from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
@@ -41,14 +42,10 @@ function stubEverything(hidden: Tool[] = [], roster = true) {
           member_count: 4,
           role_display_name: "Project Manager",
           tools: { dashboard: true, calendar: true, wiki: true },
-          can: {
-            manage: false,
-            moderate: false,
+          can: initiativeCan({
             roster,
-            answer_join_requests: false,
             view: VIEWABLE.filter((tool) => !hidden.includes(tool)),
-            create: [],
-          },
+          }),
         })
       )
     ),
@@ -134,14 +131,7 @@ describe("InitiativePage", () => {
             buildInitiative({
               id: Number(params.id),
               name,
-              can: {
-                manage: false,
-                moderate: false,
-                roster: true,
-                answer_join_requests: false,
-                view: [Tool.project, shelf],
-                create: [shelf],
-              },
+              can: initiativeCan({ view: [Tool.project, shelf], create: [shelf] }),
             })
           )
         ),

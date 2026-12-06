@@ -195,6 +195,8 @@ SATISFIED_PROVIDERS = Guc("app.satisfied_providers", Kind.TEXT)
 SATISFIED_CLAIMS = Guc("app.satisfied_claims", Kind.JSON)
 #: The assurance markers the credential recorded.
 SESSION_AMR = Guc("app.session_amr", Kind.NAMES)
+#: The request serves AI: a personal API key, or one of the app's AI features.
+AI = Guc("app.ai", Kind.BOOL)
 
 # --- What narrows the read ----------------------------------------------------
 SCOPE_INITIATIVE_ID = Guc("app.scope_initiative_id", Kind.INT)
@@ -249,6 +251,14 @@ GUEST_ITEM_INITIATIVES = Guc("app.guest_item_initiatives", Kind.IDS, standing=Tr
 #: The surfaces the deployment has closed for the community: the ``surface.*``
 #: keys of ``app.core.rules`` whose deployment row says off.
 CLOSED_SURFACES = Guc("app.closed_surfaces", Kind.NAMES, standing=True)
+#: Where the community lets AI reach, while it holds the rules for it:
+#: ``every`` initiative, or the ``chosen`` ones (none while AI is off), and
+#: ``''`` where it holds none.
+AI_REACH = Guc("app.ai_reach", Kind.TEXT, standing=True)
+#: The initiatives it chose, under ``chosen``.
+AI_OPEN = Guc("app.ai_open", Kind.IDS, standing=True)
+#: The initiatives that closed themselves to AI.
+AI_CLOSED = Guc("app.ai_closed", Kind.IDS, standing=True)
 #: ``"<tool>=on"`` / ``"<tool>=off"`` where the community set a tool's switch
 #: for every initiative in it (``app.models.tenant.initiative.INITIATIVE_TOOL_KEYS``).
 COMMUNITY_TOOLS = Guc("app.community_tools", Kind.NAMES, standing=True)

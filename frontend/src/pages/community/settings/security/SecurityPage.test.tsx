@@ -58,6 +58,7 @@ const baseSettings = (): CommunityAuthSettingsRead => ({
   allow_engagement_ranking: true,
   engagement_ranking_allowed_by_platform: true,
   allow_ai: true,
+  allow_ai_initiatives: [],
   ai_offered_by_platform: true,
   use_platform_ai: true,
   guest_max_days: null,

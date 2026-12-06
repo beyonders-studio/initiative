@@ -169,6 +169,7 @@ export interface AIWriteRequest {
   /** @maxLength 100000 */
   after?: string;
   language?: string | null;
+  initiative_id?: number | null;
 }
 
 /**
@@ -3491,6 +3492,7 @@ export interface CommunityAuthSettingsRead {
   allow_engagement_ranking: boolean;
   engagement_ranking_allowed_by_platform: boolean;
   allow_ai: boolean;
+  allow_ai_initiatives: number[];
   ai_offered_by_platform: boolean;
   use_platform_ai: boolean;
   guest_max_days: number | null;
@@ -3521,6 +3523,7 @@ export interface CommunityAuthSettingsUpdate {
   redact_community_plugins?: boolean | null;
   allow_engagement_ranking?: boolean | null;
   allow_ai?: boolean | null;
+  allow_ai_initiatives?: number[] | null;
   use_platform_ai?: boolean | null;
   guest_max_days?: number | null;
 }
@@ -8219,6 +8222,7 @@ export interface InitiativeCan {
   answer_join_requests: boolean;
   view: string[];
   create: string[];
+  close_to_ai: boolean;
 }
 
 export type InitiativeCreateTools = { [key: string]: boolean };
@@ -8511,6 +8515,7 @@ export interface InitiativeRead {
   auto_join: boolean;
   join_form_id: number | null;
   keep_content_in: boolean;
+  allow_ai: boolean;
   created_at: string;
   updated_at: string;
   tools: InitiativeReadTools;
@@ -8803,6 +8808,7 @@ export interface InitiativeUpdate {
   auto_join?: boolean | null;
   keep_content_in?: boolean | null;
   join_form_id?: number | null;
+  allow_ai?: boolean | null;
   tools?: InitiativeUpdateTools;
   auto_pin?: InitiativeUpdateAutoPin;
 }

@@ -80,7 +80,6 @@ export const FilePage = () => {
   const gp = useCommunityPath();
   const sidePanel = useSummarySheet("file-side-panel-open");
   const outline = useDocumentOutline();
-  const { isEnabled: isAIEnabled } = useAIEnabled();
   const [aiSummary, setAiSummary] = useState<AISummary | null>(null);
   const [featuredImageUrl, setFeaturedImageUrl] = useState<string | null>(null);
   const [isUploadingFeaturedImage, setIsUploadingFeaturedImage] = useState(false);
@@ -104,6 +103,7 @@ export const FilePage = () => {
 
   const fileQuery = useFile(fileId);
   const file = fileQuery.data;
+  const { isEnabled: isAIEnabled } = useAIEnabled(file?.initiative_id ?? null);
   const bodyKind = file ? fileBody(file.file_type) : null;
   // Whether this file's room is in play: a body that joins none has no
   // work in a Yjs doc to hand over, and no connection to show.

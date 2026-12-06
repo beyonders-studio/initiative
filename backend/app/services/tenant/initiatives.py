@@ -24,6 +24,7 @@ from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
     BUILTIN_ROLES,
+    CLOSED_TO_AI,
     INITIATIVE_CUSTOM_ROLES,
     INITIATIVE_MEMBER_PREFIX,
     INITIATIVE_TOOL_PREFIX,
@@ -1253,6 +1254,20 @@ async def _community_rows(session: AsyncSession) -> dict[str, InitiativeRule]:
         )
     )
     return {row.key: row for row in rows.all()}
+
+
+async def close_to_ai(session: AsyncSession, initiative_id: int, closed: bool) -> None:
+    """Close the initiative to AI, or open it again: its ``CLOSED_TO_AI``
+    row."""
+    statement = pg_insert(InitiativeRule).values(
+        initiative_id=initiative_id, key=CLOSED_TO_AI, enabled=closed
+    )
+    await session.exec(
+        statement.on_conflict_do_update(  # type: ignore[call-overload]
+            constraint="uq_initiative_rules_subject",
+            set_={"enabled": statement.excluded.enabled},
+        )
+    )
 
 
 async def community_defaults(

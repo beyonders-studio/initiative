@@ -28,6 +28,7 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    AIRequestDep,
     CommunityIdPath,
     GuildAccessError,
     GuildContextDep,
@@ -955,6 +956,7 @@ async def notify_mentions(
 @router.post(
     "/{file_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
+    dependencies=[AIRequestDep],
     responses={200: {"model": AIStreamEvent}},
 )
 async def generate_summary(

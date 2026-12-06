@@ -33,6 +33,7 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    AIRequestDep,
     GuildContext,
     GuildContextDep,
     RLSSessionDep,
@@ -505,6 +506,7 @@ async def read_wiki_page(
 @pages_router.post(
     "/wiki-pages/{page_id}/ai/summary",
     response_class=ai_generation.AIStreamResponse,
+    dependencies=[AIRequestDep],
     responses={200: {"model": AIStreamEvent}},
 )
 async def summarize_wiki_page(

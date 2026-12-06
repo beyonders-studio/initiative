@@ -377,6 +377,8 @@ _MANAGED_SECTION = """\
 -- item shared with them there, the community's admin, a grant, an installed
 -- plug-in (held to its own placements by its policies), a trigger, or the
 -- system engine.
+-- ai_reach: a request that serves AI reads and writes an initiative's rows
+-- only where the community and the initiative let AI reach it. RESTRICTIVE.
 -- tr_initiatives_community_columns: whether new members of the community join
 -- an initiative (auto_join) and whether it is archived are the community's to
 -- say, not the initiative's managers' (COMMUNITY_COLUMNS).
@@ -543,6 +545,9 @@ def _managed_block(table: str, initiative_expr: str) -> str:
     writing by the managed-write predicate. ``initiatives`` keeps its admin-only
     purge guard and trash-read policies beside these."""
     pred = managed_write(initiative_expr)
+    # A request that serves AI reaches an initiative's own rows only where it
+    # reaches the initiative.
+    ai_reach = f"({initiative_expr} IS NULL OR {IN_POLICY.ai_reaches(initiative_expr)})"
     insert_pred = (
         f"({pred} OR {_self_join_leg()} OR {_APPROVED_JOIN_LEG})"
         if table == "initiative_members"
@@ -564,6 +569,9 @@ def _managed_block(table: str, initiative_expr: str) -> str:
         f"DROP POLICY IF EXISTS managed_delete ON {table};",
         f"CREATE POLICY managed_delete ON {table} AS PERMISSIVE FOR DELETE",
         f"  USING ({pred});",
+        f"DROP POLICY IF EXISTS ai_reach ON {table};",
+        f"CREATE POLICY ai_reach ON {table} AS RESTRICTIVE FOR ALL",
+        f"  USING ({ai_reach}) WITH CHECK ({ai_reach});",
     ]
     if table in _GUILD_LEVEL_PURGE_TABLES:
         lines += [

@@ -309,8 +309,11 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     ),
     # Its half of engagement ranking; off wins.
     StoredRule("allow_engagement_ranking", _ON, True, _RESTRICTIONS),
-    # Whether AI features may send its content to a provider at all.
-    StoredRule("allow_ai", _ON, True, _RESTRICTIONS),
+    # Whether AI may reach its content: every initiative, or only the ones it
+    # chose, or none.
+    StoredRule(
+        "allow_ai", _ON, True, _RESTRICTIONS, per_initiative="allow_ai_initiatives"
+    ),
     # Whether its requests may go to the operator's connections. Off, only its
     # own serve it. Needs no option: giving up what the deployment offers is
     # always the community's to do.

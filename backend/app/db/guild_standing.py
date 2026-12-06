@@ -54,7 +54,7 @@ from app.core.plugin_scopes import (
     STANDING_SCOPES,
     InstallLevel,
 )
-from app.core.rules import COMMUNITY_RULES, SetBy
+from app.core.rules import COMMUNITY_RULES, OPTION_RULES, SetBy
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.tools import Tool
 from app.db import gucs
@@ -87,6 +87,7 @@ from app.models.platform.plugin_service_registration import (
 from app.models.platform.user import UserRole, UserStatus
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
+    CLOSED_TO_AI,
     INITIATIVE_CUSTOM_ROLES,
     INITIATIVE_MEMBER_PREFIX,
     INITIATIVE_TOOL_PREFIX,
@@ -224,6 +225,42 @@ _TOOL_ON = (
 )
 
 
+_ALLOW_AI = COMMUNITY_RULES["allow_ai"]
+
+
+def _allow_ai_row(alias: str, set_by: SetBy) -> str:
+    """The community's ``allow_ai`` row for the whole community, as
+    ``set_by`` wrote it."""
+    return (
+        f"public.community_rules {alias}"
+        f" ON {alias}.guild_id = {gucs.ROUTED_GUILD_ID}"
+        f" AND {alias}.key = '{_ALLOW_AI.key}' AND {alias}.user_id IS NULL"
+        f" AND {alias}.initiative_id IS NULL AND {alias}.set_by = '{set_by.value}'"
+    )
+
+
+#: Where the community lets AI reach (``app.services.platform.rules``), read
+#: only while it holds the option the AI rules need: every initiative, or the
+#: ones its rows name, which a deployment row for the whole community sets
+#: aside. No row where it holds no such option.
+_AI_SCOPE_CTE = f"""ai_scope AS MATERIALIZED (
+  SELECT COALESCE(d.{_ALLOW_AI.slot.value}, c.{_ALLOW_AI.slot.value},
+                  {str(_ALLOW_AI.default).lower()}) AS every,
+         CASE WHEN d.id IS NULL THEN ARRAY(
+           SELECT r.initiative_id FROM public.community_rules r
+           WHERE r.guild_id = {gucs.ROUTED_GUILD_ID}
+             AND r.key = '{_ALLOW_AI.key}' AND r.user_id IS NULL
+             AND r.initiative_id IS NOT NULL AND r.{_ALLOW_AI.slot.value}
+         ) ELSE ARRAY[]::integer[] END AS chosen
+  FROM (SELECT 1) AS one
+  LEFT JOIN {_allow_ai_row("d", SetBy.deployment)}
+  LEFT JOIN {_allow_ai_row("c", SetBy.community)}
+  WHERE public.guild_holds_option(
+    {gucs.ROUTED_GUILD_ID}, '{OPTION_RULES[_ALLOW_AI.entitlement]}'
+  )
+)"""
+
+
 def _person_rows(tools: ToolSet) -> str:
     """The reader's own rows the person statement reads, each table once.
     Every key below is an aggregate over one of these, so a new key picks a
@@ -300,7 +337,8 @@ my_grants AS MATERIALIZED (
     AND g.user_id = {gucs.USER_ID}
     AND {LIVE_GRANT}
     AND {_GRANT_HELD}
-){_tool_states(tools)}"""
+),
+{_AI_SCOPE_CTE}{_tool_states(tools)}"""
 
 
 def _tool_states(tools: ToolSet) -> str:
@@ -554,6 +592,20 @@ _PERSON_STANDING: dict[gucs.Guc, _Expr] = {
       WHERE NOT COALESCE(r.enabled, s.open)
     ), '')""",
     gucs.GUILD_AUTH_OK: """   (SELECT public.guild_auth_satisfied()::text)""",
+    # Every initiative, or the chosen ones alone: none while AI is off.
+    gucs.AI_REACH: """COALESCE((
+      SELECT CASE WHEN a.every THEN 'every' ELSE 'chosen' END FROM ai_scope a
+    ), '')""",
+    gucs.AI_OPEN: """COALESCE((
+      SELECT array_to_string(a.chosen, ',') FROM ai_scope a WHERE NOT a.every
+    ), '')""",
+    gucs.AI_CLOSED: f"""COALESCE((
+      SELECT string_agg(r.initiative_id::text, ',' ORDER BY r.initiative_id)
+      FROM ai_scope a
+      JOIN initiative_rules r
+        ON r.key = '{CLOSED_TO_AI}' AND r.enabled
+       AND r.initiative_role_id IS NULL AND r.install_id IS NULL
+    ), '')""",
     # The community's content is frozen, or this member is timed out in it.
     gucs.CONTENT_HOLD: f"""COALESCE((
       SELECT (g.status = '{CommunityStatus.read_only.value}' OR EXISTS (
@@ -1117,11 +1169,34 @@ class GuildContext:
     #: reached by membership). The routing already chose ``guild_<id>_ro``
     #: from the same fact; the gates read it here.
     content_hold: bool = False
+    #: Where the community lets AI reach (:meth:`ai_chose`): ``every`` or
+    #: ``chosen``, and ``None`` where it holds no AI rules.
+    ai_reach: str | None = None
+    #: The initiatives it chose, under ``chosen``.
+    ai_open: tuple[int, ...] = ()
+    #: The initiatives that closed themselves to AI.
+    ai_closed: tuple[int, ...] = ()
     #: The community's tools, which its rules were rendered from.
     tools: ToolSet = BUILTIN_TOOLS
     #: What its schema's stamp names those tools by (its ``tools=`` item), read
     #: with the membership; None for a community with no tool plug-in.
     rendered_tools: str | None = None
+
+    # --- AI ------------------------------------------------------------------
+
+    def ai_chose(self, initiative_id: int | None) -> bool:
+        """Whether the community lets AI reach the initiative, or with
+        ``None`` its rows of no initiative, the initiative's own switch aside:
+        half of what the gates ask of a request that serves AI
+        (``app.db.authorization.Legs.ai_reaches``)."""
+        if self.ai_reach != "chosen":
+            return True
+        return initiative_id is not None and initiative_id in self.ai_open
+
+    @property
+    def ai_refused(self) -> bool:
+        """The community lets AI reach none of its initiatives."""
+        return self.ai_reach == "chosen" and not self.ai_open
 
     # --- Identity ------------------------------------------------------------
 

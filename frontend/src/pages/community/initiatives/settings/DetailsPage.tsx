@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { InitiativeRoleRead } from "@/api/generated/initiativeAPI.schemas";
 import { ToolsSection } from "@/components/initiatives/ToolsToggles";
 import { SettingsPermissionRequired } from "@/components/settings/SettingsPermissionRequired";
-import { SettingsSection } from "@/components/settings/SettingsSection";
+import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { type CommunityTool, useCommunityTools } from "@/hooks/useCommunityTools";
 import {
@@ -21,6 +21,7 @@ import { Button } from "@/ui/button";
 import { ColorPickerPopover } from "@/ui/color-picker-popover";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 
 import { PinnedToolsSection } from "./PinnedToolsSection";
@@ -52,6 +53,10 @@ interface InitiativeSettingsDetailsTabProps {
   onGrantToEveryone?: (tool: string) => void;
   /** Send the reader to the roles screen. */
   onManageRoles?: () => void;
+  /** Whether AI may reach the initiative, where the community lets it close
+   *  itself to AI; left out where it does not. */
+  allowAi?: boolean;
+  onChangeAllowAi: (value: boolean) => void;
 }
 
 const InitiativeSettingsDetailsTab = ({
@@ -73,6 +78,8 @@ const InitiativeSettingsDetailsTab = ({
   roles,
   onGrantToEveryone,
   onManageRoles,
+  allowAi,
+  onChangeAllowAi,
 }: InitiativeSettingsDetailsTabProps) => {
   const { t } = useTranslation(["initiatives", "common"]);
   // The switches the community set for every initiative are shown, not changed.
@@ -136,6 +143,13 @@ const InitiativeSettingsDetailsTab = ({
         onToggleAutoPin={onToggleAutoPin}
       />
       <PinnedToolsSection initiativeId={initiativeId} disabled={!canManageMembers} />
+      {allowAi !== undefined && (
+        <SettingsSection title={t("settings.ai.title")} description={t("settings.ai.help")}>
+          <SettingsRow label={t("settings.ai.label")}>
+            <Switch checked={allowAi} disabled={isSaving} onCheckedChange={onChangeAllowAi} />
+          </SettingsRow>
+        </SettingsSection>
+      )}
     </div>
   );
 };
@@ -285,6 +299,10 @@ export const DetailsPage = () => {
         onSaveDetails={handleSaveDetails}
         roles={roles}
         onGrantToEveryone={grantToEveryone}
+        allowAi={initiative.can.close_to_ai ? initiative.allow_ai : undefined}
+        onChangeAllowAi={(value) =>
+          updateInitiative.mutate({ initiativeId, data: { allow_ai: value } })
+        }
         onManageRoles={() =>
           navigate({
             to: "/c/$communityId/i/$initiativeId/settings/roles",

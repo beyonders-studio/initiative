@@ -367,7 +367,7 @@ export const PageView = () => {
   // The conversation is a drawer: a wiki is browsed, and talking about a page
   // is a different activity from reading it.
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(wikiQuery.data?.initiative_id ?? null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   // One page's summary; reading another page starts afresh.
   const [summary, setSummary] = useState<{ pageId: number; written: AISummary } | null>(null);

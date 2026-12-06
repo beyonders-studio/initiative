@@ -253,6 +253,11 @@ COMMUNITY_DEFAULT_KEYS: tuple[str, ...] = (
 )
 
 
+#: An initiative's own switch closing it to AI, kept as its row with no role
+#: and no install, on while it is closed: an initiative with no row is open.
+CLOSED_TO_AI = "closed_to_ai"
+
+
 def _quoted(keys) -> str:
     return ", ".join(f"'{key}'" for key in keys)
 
@@ -270,7 +275,7 @@ def pin_keys(tools: "ToolSet | None") -> tuple[str, ...]:
 def _rule_keys(tools: "ToolSet | None") -> str:
     """Which keys a rule row may hold, in a community with ``tools``: a role
     key of one of its tools, or one of the community's own, with no install;
-    a tool's auto-pin, for an initiative and no role; and anything an
+    a tool's auto-pin and the AI switch, for an initiative and no role; and anything an
     install's row names, by role or for the whole community."""
     keys = permission_defaults(tools)
     community = dict.fromkeys(
@@ -292,7 +297,7 @@ def _rule_keys(tools: "ToolSet | None") -> str:
         + "))))"
         + " OR (install_id IS NULL AND initiative_id IS NOT NULL"
         + " AND initiative_role_id IS NULL AND key IN ("
-        + _quoted(pin_keys(tools))
+        + _quoted((*pin_keys(tools), CLOSED_TO_AI))
         + "))"
         + " OR (install_id IS NOT NULL"
         + " AND (initiative_id IS NULL) = (initiative_role_id IS NULL))"
@@ -330,6 +335,12 @@ class InitiativeRule(SQLModel, table=True):
             "install_id",
             name="uq_initiative_rules_subject",
             postgresql_nulls_not_distinct=True,
+        ),
+        # Read by every request's standing in a community with AI rules.
+        Index(
+            "ix_initiative_rules_closed_to_ai",
+            "initiative_id",
+            postgresql_where=text(f"key = '{CLOSED_TO_AI}'"),
         ),
     )
 

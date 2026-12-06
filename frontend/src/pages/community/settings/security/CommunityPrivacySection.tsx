@@ -5,8 +5,8 @@
  * The three notification questions the deployment answers for everybody,
  * asked again of one community, where hiding notification details may cover
  * everything or only the initiatives and community-wide parts it picks;
- * whether AI features may send its content to a
- * provider at all; and whether search orders its content by how many members
+ * where AI may reach its content: every initiative, the ones it picks, or
+ * none; and whether search orders its content by how many members
  * engaged with it lately. Each narrows what the server offers and never widens
  * it, so where the server has already answered, or set the answer for this
  * community, the row shows that answer instead of a switch.
@@ -65,7 +65,7 @@ export const CommunityPrivacySection = ({
     update.mutate(change, {
       onSuccess: () => {
         toast.success(t("communityPrivacy.saved"));
-        if ("allow_ai" in change) {
+        if ("allow_ai" in change || "allow_ai_initiatives" in change) {
           // The AI buttons read whether AI is on here, and turning it off
           // turns the community's connections off.
           void invalidate(q.resolvedAISettings());
@@ -83,7 +83,8 @@ export const CommunityPrivacySection = ({
     settings.allow_engagement_ranking && settings.engagement_ranking_allowed_by_platform;
 
   // `platform` is the server's answer for every community, which leaves
-  // nothing here to decide; it says why in place of the row's own help.
+  // nothing here to decide; it says why in place of the row's own help. A
+  // rule said of what the community picks says its own help.
   const rows: {
     key: PrivacyRule;
     label: string;
@@ -113,17 +114,14 @@ export const CommunityPrivacySection = ({
       on: redact,
       platform: settings.redacted_by_platform ? t("communityPrivacy.redact.platformHelp") : null,
     },
-    ...(settings.ai_offered_by_platform
-      ? [
-          {
-            key: "allow_ai" as const,
-            label: t("communityPrivacy.ai.label"),
-            on: settings.allow_ai,
-            help: t("communityPrivacy.ai.help"),
-            platform: null,
-          },
-        ]
-      : []),
+    // Shown whether or not the server offers AI features: it also says where
+    // personal API keys and AI assistants reach.
+    {
+      key: "allow_ai",
+      label: t("communityPrivacy.ai.label"),
+      on: settings.allow_ai || settings.allow_ai_initiatives.length > 0,
+      platform: null,
+    },
     {
       key: "allow_engagement_ranking",
       label: t("communityPrivacy.ranking.label"),
@@ -149,8 +147,14 @@ export const CommunityPrivacySection = ({
             description={row.platform}
             action={<Badge variant="secondary">{t("communityAuth.setByServer")}</Badge>}
           />
-        ) : row.key === "redact_notification_content" ? (
-          <RedactionRow key={row.key} settings={settings} save={save} saving={update.isPending} />
+        ) : row.key in CHOSEN_RULES ? (
+          <ChosenRow
+            key={row.key}
+            rule={CHOSEN_RULES[row.key as keyof typeof CHOSEN_RULES]}
+            settings={settings}
+            save={save}
+            saving={update.isPending}
+          />
         ) : (
           <SettingsRow key={row.key} label={row.label} description={row.help}>
             <Switch
@@ -170,18 +174,39 @@ export const CommunityPrivacySection = ({
   );
 };
 
-/** What a community hides of its notifications: nothing, everything, or what
- *  it picks. */
-type Redaction = "off" | "everything" | "chosen";
+/** How far a rule reaches: nothing, everything, or what the community picks. */
+type Reach = "off" | "everything" | "chosen";
 
-/** The parts a community may pick besides its initiatives. */
-const COMMUNITY_PARTS = ["redact_community_notices", "redact_community_plugins"] as const;
+/** A rule a community says of everything, of what it picks, or of nothing. */
+type ChosenRule = {
+  /** The rule for the whole community: on says it of everything. */
+  rule: "redact_notification_content" | "allow_ai";
+  /** The initiatives it picked. */
+  initiatives: "redact_notification_initiatives" | "allow_ai_initiatives";
+  /** What it may pick besides its initiatives, worded under
+   *  `communityPrivacy.redact`, the one rule that has any. */
+  parts: readonly ("redact_community_notices" | "redact_community_plugins")[];
+  /** Its words, under `communityPrivacy`. */
+  words: "redact" | "ai";
+};
 
-const RedactionRow = ({
+const CHOSEN_RULES = {
+  redact_notification_content: {
+    rule: "redact_notification_content",
+    initiatives: "redact_notification_initiatives",
+    parts: ["redact_community_notices", "redact_community_plugins"],
+    words: "redact",
+  },
+  allow_ai: { rule: "allow_ai", initiatives: "allow_ai_initiatives", parts: [], words: "ai" },
+} as const satisfies Partial<Record<PrivacyRule, ChosenRule>>;
+
+const ChosenRow = ({
+  rule,
   settings,
   save,
   saving,
 }: {
+  rule: ChosenRule;
   settings: CommunityAuthSettingsRead;
   save: (change: CommunityAuthSettingsUpdate) => void;
   saving: boolean;
@@ -191,74 +216,70 @@ const RedactionRow = ({
   const initiatives = useCommunityInitiatives();
   // Picking "Only what I choose" before ticking anything keeps the list open.
   const [choosing, setChoosing] = useState(false);
-  const picked = settings.redact_notification_initiatives;
-  const anyPicked = picked.length > 0 || COMMUNITY_PARTS.some((part) => settings[part]);
-  const mode: Redaction = settings.redact_notification_content
-    ? "everything"
-    : choosing || anyPicked
-      ? "chosen"
-      : "off";
+  const picked = settings[rule.initiatives];
+  const anyPicked = picked.length > 0 || rule.parts.some((part) => settings[part]);
+  const mode: Reach = settings[rule.rule] ? "everything" : choosing || anyPicked ? "chosen" : "off";
+  const words = `communityPrivacy.${rule.words}` as const;
+  const every = (initiatives.data ?? []).map((one) => one.id);
+  const parts = (on: boolean) => Object.fromEntries(rule.parts.map((part) => [part, on]));
 
-  const choose = (next: Redaction) => {
+  const choose = (next: Reach) => {
     setChoosing(next === "chosen");
-    if (next === "everything") save({ redact_notification_content: true });
-    else if (next === "chosen") save({ redact_notification_content: false });
+    if (next === "everything") save({ [rule.rule]: true });
+    else if (next === "off") save({ [rule.rule]: false, [rule.initiatives]: [], ...parts(false) });
+    // From everything, what it covered stays picked until something is
+    // unticked.
     else
-      save({
-        redact_notification_content: false,
-        redact_notification_initiatives: [],
-        redact_community_notices: false,
-        redact_community_plugins: false,
-      });
+      save(
+        mode === "everything"
+          ? { [rule.rule]: false, [rule.initiatives]: every, ...parts(true) }
+          : { [rule.rule]: false }
+      );
   };
 
   const pick = (id: number, on: boolean) =>
     save({
       // Only initiatives still in the community: one deleted since it was
       // picked goes with this save.
-      redact_notification_initiatives: (initiatives.data ?? [])
-        .map((one) => one.id)
-        .filter((one) => (one === id ? on : picked.includes(one))),
+      [rule.initiatives]: every.filter((one) => (one === id ? on : picked.includes(one))),
     });
 
-  const options: { value: Redaction; label: string }[] = [
+  const options: { value: Reach; label: string }[] = [
     { value: "off", label: t("settingsSection.off") },
-    { value: "everything", label: t("communityPrivacy.redact.everything") },
-    { value: "chosen", label: t("communityPrivacy.redact.chosen") },
+    { value: "everything", label: t(`${words}.everything`) },
+    { value: "chosen", label: t(`${words}.chosen`) },
   ];
 
   return (
     <SettingsRow
-      label={t("communityPrivacy.redact.label")}
-      description={t(`communityPrivacy.redact.${mode}Help`)}
+      label={t(`${words}.label`)}
+      description={t(`${words}.${mode}Help`)}
       below={
         mode === "chosen" ? (
           <fieldset className="space-y-2 border-l pl-4" disabled={saving}>
-            <legend className="sr-only">{t("communityPrivacy.redact.pick")}</legend>
+            <legend className="sr-only">{t(`${words}.pick`)}</legend>
             {(initiatives.data ?? []).map((initiative) => (
               <div key={initiative.id} className="flex items-center gap-2">
                 <Checkbox
-                  id={`redact-initiative-${initiative.id}`}
+                  id={`${rule.rule}-initiative-${initiative.id}`}
                   checked={picked.includes(initiative.id)}
                   onCheckedChange={(state) => pick(initiative.id, state === true)}
                 />
-                <Label htmlFor={`redact-initiative-${initiative.id}`} className="font-normal">
+                <Label htmlFor={`${rule.rule}-initiative-${initiative.id}`} className="font-normal">
                   {initiative.name}
                 </Label>
               </div>
             ))}
-            {COMMUNITY_PARTS.map((part) => (
+            {rule.parts.map((part) => (
               <div key={part} className="flex items-start gap-2">
                 <Checkbox
-                  id={`redact-${part}`}
+                  id={`${rule.rule}-${part}`}
                   checked={settings[part]}
-                  onCheckedChange={(state) =>
-                    save({ [part]: state === true } as CommunityAuthSettingsUpdate)
-                  }
+                  onCheckedChange={(state) => save({ [part]: state === true })}
                   className="mt-0.5"
                 />
                 <div className="space-y-0.5">
-                  <Label htmlFor={`redact-${part}`} className="font-normal">
+                  <Label htmlFor={`${rule.rule}-${part}`} className="font-normal">
                     {t(`communityPrivacy.redact.${part}`)}
                   </Label>
                   <p className="text-muted-foreground text-sm">
@@ -271,7 +292,7 @@ const RedactionRow = ({
         ) : null
       }
     >
-      <Select value={mode} onValueChange={(next) => choose(next as Redaction)} disabled={saving}>
+      <Select value={mode} onValueChange={(next) => choose(next as Reach)} disabled={saving}>
         <SelectTrigger className="sm:w-52">
           <SelectValue>{options.find((option) => option.value === mode)?.label}</SelectValue>
         </SelectTrigger>
