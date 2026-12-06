@@ -96,9 +96,13 @@ const stubConfig = (billing: BillingConfig | null, extra: Record<string, unknown
     })
   );
 
-const stubBootstrap = (publicRegistrationEnabled: boolean) =>
+const stubBootstrap = (publicRegistrationEnabled: boolean, demo = false) =>
   http.get("/api/v1/auth/bootstrap", () =>
-    HttpResponse.json({ has_users: true, public_registration_enabled: publicRegistrationEnabled })
+    HttpResponse.json({
+      has_users: true,
+      public_registration_enabled: publicRegistrationEnabled,
+      demo,
+    })
   );
 
 const stubCatalog = (body: JsonBodyType = CATALOG, status = 200) =>
@@ -129,7 +133,7 @@ describe("WelcomePage", () => {
     renderHome();
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria })
+      await screen.findByRole("heading", { level: 1, name: landing.hero.title })
     ).toBeInTheDocument();
     const signUp = screen.getAllByRole("link", { name: landing.hero.signUp });
     expect(signUp[0]).toHaveAttribute("href", "/start");
@@ -209,7 +213,7 @@ describe("WelcomePage", () => {
     server.use(stubBootstrap(false));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     // The bootstrap answer arrives asynchronously; the sign-up buttons leave with it.
     await waitFor(() => {
       expect(screen.queryAllByRole("link", { name: landing.hero.signUp })).toHaveLength(0);
@@ -266,17 +270,18 @@ describe("WelcomePage", () => {
     server.use(stubConfig({ url: PORTAL }), stubCatalog({ detail: "down" }, 503));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     await waitFor(() => {
       expect(screen.queryByRole("link", { name: landing.nav.pricing })).not.toBeInTheDocument();
     });
   });
 
-  it("offers Suggestions in the header on Initiative Cloud and nowhere else", async () => {
+  it("offers Suggestions and shows the med spa on Initiative Cloud, and neither on a server of somebody's own", async () => {
     const cloud = renderPage(WelcomePage, {
       ...signedOut,
       server: { getServerOrigin: () => CLOUD_ORIGIN },
     });
+    expect(await screen.findByText(landing.communities.medSpa.pill)).toBeInTheDocument();
     const suggestions = await screen.findAllByRole("link", { name: landing.nav.suggestions });
     expect(suggestions[0]).toHaveAttribute("href", "/suggestions");
     // The phone's menu offers it too.
@@ -290,8 +295,15 @@ describe("WelcomePage", () => {
     cloud.unmount();
 
     renderHome();
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: landing.hero.title });
     expect(screen.queryByRole("link", { name: landing.nav.suggestions })).not.toBeInTheDocument();
+    expect(screen.queryByText(landing.communities.medSpa.name)).not.toBeInTheDocument();
+  });
+
+  it("shows the med spa on the demo", async () => {
+    server.use(stubBootstrap(true, true));
+    renderHome();
+    expect(await screen.findByText(landing.communities.medSpa.name)).toBeInTheDocument();
   });
 
   it("brings a category's community to the front of the deck", async () => {

@@ -7,7 +7,9 @@
  * people working on the same page at once, the community side of things, and
  * the features every tool shares. Plans
  * and the free trial appear only where this deployment sells them; while its
- * sales are paused, a note says so and takes requests instead.
+ * sales are paused, a note says so and takes requests instead. The med spa
+ * keeping its client charts under HIPAA shows only on Initiative Cloud and the
+ * demo, which sign that agreement.
  *
  * Kept short on purpose, phones most of all: a phone gets the hero and the
  * marquee but not the big community cards, and the wider sections fold into
@@ -24,6 +26,9 @@ import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { LogoIcon } from "@/components/icons/LogoIcon";
 import { ToolIconTile, ToolSketch } from "@/components/initiatives/ToolSkeletons";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsDemoServer } from "@/hooks/useDemoCopy";
+import { useServer } from "@/hooks/useServer";
+import { isCloudOrigin } from "@/lib/cloud";
 import { DOCS_URL, docsUrl } from "@/lib/links";
 import { TOOL_ICONS, TOOLS, toolCamelPlural, toolNavLabelKey } from "@/lib/tools";
 import { DarkBand } from "@/pages/site/DarkBand";
@@ -42,7 +47,7 @@ import { Together } from "./Together";
 const photo = (name: string) => `/homepage/${name}.webp`;
 
 interface ExampleCommunity {
-  key: "dnd" | "band" | "pta";
+  key: "woodworks" | "roaster" | "printShop" | "medSpa";
   art: string;
   initials: string;
   color: string;
@@ -50,39 +55,51 @@ interface ExampleCommunity {
   /** The tools it uses, and the one its latest activity came from. */
   tools: Tool[];
   activity: Tool;
-  centered?: boolean;
+  /** Whether its activity carries a pill (`communities.<key>.pill`). */
+  pill?: boolean;
 }
 
 const HERO_COMMUNITIES: ExampleCommunity[] = [
   {
-    key: "dnd",
-    art: photo("fantasy-map"),
-    initials: "TD",
-    color: "#7c3aed",
-    members: 6,
-    tools: [Tool.calendar, Tool.wiki, Tool.file],
-    activity: Tool.calendar,
-    centered: true,
-  },
-  {
-    key: "band",
-    art: photo("instruments"),
-    initials: "TB",
-    color: "#0f766e",
-    members: 4,
-    tools: [Tool.calendar, Tool.project, Tool.file],
-    activity: Tool.calendar,
-  },
-  {
-    key: "pta",
-    art: photo("classroom"),
-    initials: "HP",
-    color: "#dc2626",
-    members: 38,
-    tools: [Tool.project, Tool.post, Tool.calendar],
+    key: "woodworks",
+    art: photo("woodshop"),
+    initials: "NW",
+    color: "#b45309",
+    members: 12,
+    tools: [Tool.project, Tool.form, Tool.file],
     activity: Tool.project,
+    pill: true,
+  },
+  {
+    key: "roaster",
+    art: photo("coffee-roaster"),
+    initials: "HC",
+    color: "#78350f",
+    members: 9,
+    tools: [Tool.project, Tool.calendar, Tool.dashboard],
+    activity: Tool.dashboard,
+  },
+  {
+    key: "printShop",
+    art: photo("print-shop"),
+    initials: "BP",
+    color: "#0369a1",
+    members: 7,
+    tools: [Tool.form, Tool.project, Tool.file],
+    activity: Tool.form,
   },
 ];
+
+const MED_SPA: ExampleCommunity = {
+  key: "medSpa",
+  art: photo("med-spa"),
+  initials: "JM",
+  color: "#be185d",
+  members: 14,
+  tools: [Tool.calendar, Tool.form, Tool.file],
+  activity: Tool.file,
+  pill: true,
+};
 
 const MARQUEE = [
   ["soccer", "street"],
@@ -108,9 +125,7 @@ const CommunityCard = ({ community, big }: { community: ExampleCommunity; big: b
       <div className={`relative flex items-center overflow-hidden px-4 ${big ? "h-32" : "h-24"}`}>
         <img src={community.art} alt="" className="absolute inset-0 h-full w-full object-cover" />
         <span className="absolute inset-0 bg-gradient-to-t from-black/55 to-black/10" />
-        <p
-          className={`relative w-full font-extrabold text-white text-xl drop-shadow ${community.centered ? "text-center" : ""}`}
-        >
+        <p className="relative w-full font-extrabold text-white text-xl drop-shadow">
           {t(`communities.${community.key}.name`)}
         </p>
       </div>
@@ -144,9 +159,9 @@ const CommunityCard = ({ community, big }: { community: ExampleCommunity; big: b
         <p className="mt-3 flex items-center gap-2.5 rounded-xl bg-primary/10 px-3 py-2.5 font-medium text-sm">
           <ActivityIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <span>{t(`communities.${community.key}.activity`)}</span>
-          {community.key === "dnd" ? (
+          {community.pill ? (
             <span className="ml-auto whitespace-nowrap rounded-full bg-primary px-2 py-0.5 font-bold text-2xs text-primary-foreground">
-              {t("communities.dnd.pill")}
+              {t(`communities.${community.key}.pill` as ParseKeys<"landing">)}
             </span>
           ) : null}
         </p>
@@ -222,6 +237,9 @@ const Marquee = () => {
 const Hero = () => {
   const { t } = useTranslation("landing");
   const { registrationOpen, sellsPlans, salesPaused, takesPlanRequests } = useFrontDoor();
+  const onCloud = isCloudOrigin(useServer().getServerOrigin());
+  const onDemo = useIsDemoServer();
+  const communities = onCloud || onDemo ? [...HERO_COMMUNITIES, MED_SPA] : HERO_COMMUNITIES;
   const [scrollY, setScrollY] = useState(0);
 
   useEffect(() => {
@@ -265,11 +283,9 @@ const Hero = () => {
           <h1
             id="landing-hero-title"
             className="font-extrabold text-[2.75rem] leading-[1.02] tracking-tight sm:text-6xl"
-            aria-label={t("hero.titleAria")}
           >
-            <span className="block text-4xl">{t("hero.titleLine1")}</span>
-            <span className="relative block w-fit text-amber-400 sm:text-[2.5rem]">
-              {t("hero.titleLine2")}
+            <span className="relative block w-fit text-amber-400">
+              {t("hero.title")}
               <span
                 className="absolute bottom-0 left-0 h-1.5 rounded-full bg-amber-400/35"
                 style={{ animation: "heroLine 1.2s ease-out 1s forwards", width: 0 }}
@@ -336,8 +352,13 @@ const Hero = () => {
         {/* The big cards are for wide screens only: on a phone the marquee
             under the hero says the same thing in a fraction of the space. */}
         <div className="hidden grid-cols-2 gap-4 md:grid">
-          {HERO_COMMUNITIES.map((community, i) => (
-            <CommunityCard key={community.key} community={community} big={i === 0} />
+          {/* An odd count leaves the first card the whole top row. */}
+          {communities.map((community, i) => (
+            <CommunityCard
+              key={community.key}
+              community={community}
+              big={i === 0 && communities.length % 2 === 1}
+            />
           ))}
         </div>
       </div>

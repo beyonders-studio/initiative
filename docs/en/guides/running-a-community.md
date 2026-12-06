@@ -68,7 +68,7 @@ Pictures save as soon as you pick them. Below the banner you can set the **Banne
 
 ## Set your brand colors and fonts
 
-A brand is three colors and two fonts that members find first wherever they pick one. Admins can set it, and so can anyone whose custom role includes **Profile**.
+A brand is three colors and two fonts that members find first wherever they pick one. Admins can set it, and so can anyone whose custom role includes **Profile**. On Initiative Cloud, brand colors, fonts and banner pictures may not be available on some plans.
 
 1. Open Community settings and select **Community**.
 2. Under **Brand**, pick a color for any of **Primary**, **Secondary** and **Accent**. Each starts as a default, so the ones you leave alone still look reasonable.
@@ -88,7 +88,7 @@ Admins can pick it, and so can anyone whose custom role includes **Profile**.
 2. Under **Email**, type a **Mail name**, in lowercase letters, digits and hyphens.
 3. Select **Save mail name**.
 
-Once a name is yours, no other community can have it. You can change it later, but the old one stops taking mail, so anyone who saved an old address will need the new one. If **Email** says your plan doesn't include it, whoever runs your server can switch it on.
+Once a name is yours, no other community can have it. You can change it later, but the old one stops taking mail, so anyone who saved an old address will need the new one. If **Email** says your plan doesn't include it, whoever runs your server can switch it on. On Initiative Cloud, community email may not be available on some plans.
 
 Then give things their addresses: see [Email tasks into a project](project-setup.md#email-tasks-into-a-project), [Forward invitations to a calendar](calendar.md#forward-invitations-to-a-calendar) and [Give a plug-in an email address](managing-plugins.md#give-a-plug-in-an-email-address).
 
@@ -160,7 +160,7 @@ Copy it now, because the full link is only shown once. The invite then appears i
 
 For a quick one, right-click the community's icon on the rail and choose **Invite members**. That copies a fresh link for one person, good for seven days.
 
-When every seat in the community is taken, no new invite can be made. Remove somebody, or ask whoever runs your server to raise the limit.
+When every seat in the community is taken, no new invite can be made. Remove somebody, or ask whoever runs your server to raise the limit. On Initiative Cloud, the limits on members, guests and storage come with your plan.
 
 Somebody who needs one project for three weeks, rather than the whole community for good, is better off as a [guest](../sharing/guests.md).
 
