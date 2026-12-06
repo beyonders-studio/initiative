@@ -390,6 +390,9 @@
   },
   "collections": {
     "heading": "Collections",
+    "new": "New collection",
+    "startWith": "Pick the file it starts with. Add more from the collection once it's made.",
+    "startHint": "Gather files that belong together into a collection. They stay in Files.",
     "fileCount_one": "{{count}} file",
     "fileCount_other": "{{count}} files",
     "addTo": "Add to collection",
