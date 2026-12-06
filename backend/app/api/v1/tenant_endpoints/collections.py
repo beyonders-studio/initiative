@@ -26,6 +26,7 @@ from app.api.deps import (
     ActorUserDep,
     GuildContext,
     GuildContextDep,
+    InstallContext,
     RLSSessionDep,
     plugin_scope,
 )
@@ -446,10 +447,18 @@ async def remove_collection_files(
     ],
 ) -> None:
     """Take files out of a collection. The files stay where they are. A
-    collection left with no file goes to the trash, or is archived when an
-    installed plug-in emptied it."""
+    collection left with no file goes to the trash, so an installed plug-in
+    may not take out the last file it can open: it archives the collection
+    instead."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
     await collections_service.remove_files(session, collection, file_ids)
+    if isinstance(
+        guild_context, InstallContext
+    ) and not await collections_service.holds(session, collection.id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=CollectionMessages.LAST_FILE_STAYS,
+        )
     await session.commit()
