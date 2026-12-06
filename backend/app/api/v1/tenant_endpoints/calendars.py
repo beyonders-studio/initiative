@@ -11,7 +11,6 @@ make one and decide its sharing; a member with a write grant on it writes its
 events.
 """
 
-from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Annotated
 
@@ -263,14 +262,10 @@ async def update_calendar(
         guild_context,
         access="write",
     )
-    data = calendar_in.model_dump(exclude_unset=True)
-    if data:
-        for field, value in data.items():
-            setattr(calendar, field, value)
-        calendar.updated_at = datetime.now(UTC)
-        session.add(calendar)
-        await attachments_service.claim_uploads(session, calendar)
-        await session.commit()
+    await calendars_service.update_calendar(
+        session, calendar, calendar_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, calendar_id, current_user, guild_context)
 
 

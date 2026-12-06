@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -19,7 +18,7 @@ from app.api.deps import (
     get_current_active_user,
     plugin_scope,
 )
-from app.core.messages import InitiativeMessages, ProjectMessages
+from app.core.messages import ProjectMessages
 from app.core.tools import Tool
 from app.db.session import require_actor_context
 from app.models.platform.user import User
@@ -397,35 +396,9 @@ async def update_project(
     project = await resource_access.load_authorized(
         session, Tool.project, project_id, current_user, guild_context, access="write"
     )
-    update_data = project_in.model_dump(exclude_unset=True)
-    # Pinning lists the project in its initiative's sidebar, which is the
-    # initiative's to arrange: it needs whoever manages the initiative, where
-    # plain write access is enough for the rest of the payload.
-    if "pinned" in update_data:
-        pinned = update_data.pop("pinned")
-        if not pins_service.manages(guild_context, project.initiative_id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=InitiativeMessages.MANAGER_REQUIRED,
-            )
-        if pinned:
-            await pins_service.pin(
-                session,
-                initiative_id=project.initiative_id,
-                kind=Tool.project.value,
-                entity_id=project.id,
-            )
-        else:
-            await pins_service.unpin(
-                session, kind=Tool.project.value, entity_id=project.id
-            )
-
-    for field, value in update_data.items():
-        setattr(project, field, value)
-    project.updated_at = datetime.now(UTC)
-
-    session.add(project)
-    await attachments_service.claim_uploads(session, project)
+    await project_grants.update_project(
+        session, project, project_in, user=current_user, context=guild_context
+    )
     await session.commit()
     return await read_after_write(session, project_id, current_user, guild_context)
 

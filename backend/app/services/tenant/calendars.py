@@ -12,6 +12,7 @@ any initiative and reaching into none. Its ``initiative_id`` is NULL, so
 anything derived from an initiative has nothing to derive from and refuses.
 """
 
+from datetime import UTC, datetime
 from typing import cast
 
 from sqlalchemy.orm import selectinload, undefer
@@ -19,11 +20,15 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tools import Tool
+from app.db.guild_standing import ActorContext
+from app.models.platform.user import User
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import (
     CalendarEvent,
     CalendarEventAttendee,
 )
+from app.schemas.tenant.calendar import CalendarUpdate
+from app.services.tenant import attachments as attachments_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant.tool_listing import initiative_switch_clause
@@ -66,6 +71,25 @@ async def get_calendar(
         if with_events:
             await tags_service.annotate_tags(session, calendar.events or [])
             await metadata_service.annotate_properties(session, calendar.events or [])
+    return calendar
+
+
+async def update_calendar(
+    session: AsyncSession,
+    calendar: Calendar,
+    changes: CalendarUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Calendar:
+    """Write ``changes`` to ``calendar``, which the caller commits."""
+    data = changes.model_dump(exclude_unset=True)
+    if data:
+        for field, value in data.items():
+            setattr(calendar, field, value)
+        calendar.updated_at = datetime.now(UTC)
+        session.add(calendar)
+        await attachments_service.claim_uploads(session, calendar)
     return calendar
 
 

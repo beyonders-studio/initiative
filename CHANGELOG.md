@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ![Home on a laptop with Focus folded down to its title row and My Tasks moved up under it](docs/images/releases/home-fold.webp)
 
+- **Change or delete many things at once, all of them or none.** Editing or deleting the tasks, tags or tool items you've selected is one request, checked for each one as if you'd changed it on its own: if any one can't change, nothing does. In the API they're `/edit/{kind}/bulk` and `/delete/{kind}/bulk`, and plug-ins can edit in bulk too.
 - **Suggestions from the command palette.** Search for Suggestions in the command palette to open Initiative Cloud's board of ideas, where you can see what others have asked for and vote for what you want too.
 - **List filters that reach further, through the API and MCP.** A list's `conditions` can give a date as days from now (`{"relative": -30}`), so a saved filter or an automation still means "the last 30 days" next month. They can also match what's linked to something else (`linked`: tasks that depend on a done task) and what another item's number field names (`named_in`: the ideas an engineering task's Idea field points at, from any initiative). Either one counts only items you can open.
 

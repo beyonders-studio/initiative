@@ -268,7 +268,6 @@
     "createError": "No se pudo crear la tarea. Por favor intenta de nuevo cuando los estados se carguen.",
     "bulkUpdated": "{{count}} tarea actualizada",
     "bulkUpdated_other": "{{count}} tareas actualizadas",
-    "bulkUpdateError": "No se pudieron actualizar las tareas en este momento.",
     "bulkDeleted": "{{count}} tarea eliminada",
     "bulkDeleted_other": "{{count}} tareas eliminadas",
     "bulkDeleteError": "No se pudieron eliminar las tareas en este momento.",

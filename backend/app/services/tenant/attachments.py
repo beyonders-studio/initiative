@@ -33,6 +33,7 @@ from app.core.file_types import (
 from app.core.identity_boundary import UPLOAD_PATH_SHAPE
 from app.core.image_headers import read_image_header
 from app.core.messages import AttachmentMessages
+from app.db import post_commit
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.query import ids_in
 from app.models.tenant._mixins import ActorKind
@@ -374,6 +375,22 @@ async def release_unshown(
         logger.exception("Could not release uploads in guild %s", guild_id)
         return set()
     return released
+
+
+def release_after_commit(
+    session, guild_id: int, urls: set[str], *, pasted_only: bool = False
+) -> None:
+    """Once ``session``'s change commits, release the files ``urls`` name that
+    nothing shows (:func:`release_unshown`) and delete their blobs."""
+    if not urls:
+        return
+
+    async def release() -> None:
+        delete_blobs(
+            guild_id, await release_unshown(guild_id, urls, pasted_only=pasted_only)
+        )
+
+    post_commit.after_commit(session, release)
 
 
 async def release_pasted_images(

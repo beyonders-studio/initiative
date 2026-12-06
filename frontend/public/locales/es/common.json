@@ -187,6 +187,7 @@
     "deleted_one": "{{count}} elemento eliminado",
     "deleted_other": "{{count}} elementos eliminados",
     "deleteError": "No se pudo eliminar en este momento.",
+    "editError": "No se pudieron cambiar en este momento.",
     "needEdit": "Necesitas acceso de edición a cada elemento seleccionado.",
     "needDelete": "Solo puedes eliminar elementos de tu propiedad."
   },

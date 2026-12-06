@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -32,11 +33,14 @@ from app.core.collection_shapes import (
     ShownField,
 )
 from app.core.email_i18n import translate
+from app.core.messages import CollectionMessages
 from app.core.tools import KINDS, LIST_LAYOUTS
 from app.db import post_commit
+from app.db.guild_standing import ActorContext
 from app.db.query import ids_in
 from app.db.session import guild_context, install_context, routed_guild_id
 from app.db.soft_delete_filter import select_including_deleted
+from app.models.platform.user import User
 from app.models.tenant.collection import Collection, CollectionFile
 from app.models.tenant.file import File
 from app.models.tenant.metadata import MetadataDefinition, MetadataType
@@ -44,6 +48,7 @@ from app.schemas.tenant.collection import (
     CollectionShapeEntry,
     CollectionShapeGroup,
     CollectionShapeMetadata,
+    CollectionUpdate,
 )
 from app.schemas.tenant.property import PropertyDefinitionRead
 from app.schemas.tenant.tool_layout import PROPERTY_FIELD_PREFIX
@@ -64,6 +69,45 @@ async def get_collection(
         .execution_options(populate_existing=populate_existing)
     )
     return (await session.exec(statement)).one_or_none()
+
+
+async def update_collection(
+    session: AsyncSession,
+    collection: Collection,
+    changes: CollectionUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Collection:
+    """Write ``changes`` to ``collection``, which the caller commits: its
+    name, description, tags, cover or comments switch."""
+    data = changes.model_dump(exclude_unset=True, exclude={"properties", "tag_ids"})
+    if data.get("name") is not None:
+        collection.name = data["name"].strip()
+    if "description" in data:
+        collection.description = (data["description"] or "").strip() or None
+    if "cover_file_id" in data:
+        cover = data["cover_file_id"]
+        if cover is not None and not await holds(session, collection.id, cover):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=CollectionMessages.COVER_NOT_IN_COLLECTION,
+            )
+        collection.cover_file_id = cover
+    if data.get("comments_enabled") is not None:
+        collection.comments_enabled = data["comments_enabled"]
+    if changes.tag_ids is not None:
+        await tags_service.set_entity_tags(
+            session,
+            tags_service.TAG_LINKS["collection"],
+            guild_id=context.guild_id,
+            entity_id=collection.id,
+            tag_ids=changes.tag_ids,
+        )
+    await metadata_service.write_on_update(session, collection, changes.properties)
+    collection.updated_at = datetime.now(UTC)
+    session.add(collection)
+    return collection
 
 
 async def readable_file_ids(

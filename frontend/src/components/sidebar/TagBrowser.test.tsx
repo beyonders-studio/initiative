@@ -109,12 +109,13 @@ describe("TagBrowser", () => {
     await waitFor(() => expect(patchBody).toEqual({ name: "Alpha renamed", color: "#ef4444" }));
   });
 
-  it("bulk-deletes every selected tag (DELETE per id) with one summary toast", async () => {
+  it("bulk-deletes every selected tag in one request with one summary toast", async () => {
     const deletedIds: number[] = [];
     server.use(
-      communityHttp.delete("/tags/:tagId", ({ params }) => {
-        deletedIds.push(Number(params.tagId));
-        return new HttpResponse(null, { status: 204 });
+      communityHttp.post("/delete/tag/bulk", async ({ request }) => {
+        const { entity_ids } = (await request.json()) as { entity_ids: number[] };
+        deletedIds.push(...entity_ids);
+        return HttpResponse.json({ updated_count: entity_ids.length });
       })
     );
 

@@ -1390,6 +1390,34 @@ export interface BreakGlassRequirements {
 }
 
 /**
+ * Many things of one kind to put in the trash together: every one of
+ * them or none.
+ */
+export interface BulkDeleteRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+}
+
+export type BulkEditRequestChanges = { [key: string]: unknown };
+
+/**
+ * One change to many things of one kind, made to every one of them or to
+ * none. ``changes`` is the kind's own update, the body its single ``PATCH``
+ * takes, and is held to that.
+ */
+export interface BulkEditRequest {
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entity_ids: number[];
+  changes: BulkEditRequestChanges;
+}
+
+/**
  * How many things a universal route's bulk form was about. One that was
  * already so counts, as it does for the route's single form.
  */

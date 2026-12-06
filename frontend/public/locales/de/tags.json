@@ -38,7 +38,6 @@
     "bulkDeleteDescription_other": "{{count}} Tags werden in den Papierkorb verschoben und in allen Aufgaben, Projekten und Dateien ausgeblendet, die sie verwenden. Du kannst sie unter Einstellungen → Papierkorb wiederherstellen, bevor die Aufbewahrungsfrist endet.",
     "bulkDeleted_one": "{{count}} Tag gelöscht.",
     "bulkDeleted_other": "{{count}} Tags gelöscht.",
-    "bulkDeleteError": "Einige Tags konnten nicht gelöscht werden.",
     "selectAll": "Alle Tags auswählen"
   },
   "picker": {
