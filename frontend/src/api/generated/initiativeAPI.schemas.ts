@@ -849,6 +849,8 @@ export interface CaptchaConfig {
  */
 export interface BillingConfig {
   url: string;
+  sales_paused?: boolean;
+  takes_plan_requests?: boolean;
 }
 
 /**
@@ -10566,6 +10568,19 @@ export interface PlacementProviderRead {
   display_name: string;
   icon: string | null;
   reports_groups: boolean;
+}
+
+/**
+ * Who is asking, and what they want.
+ */
+export interface PlanRequestCreate {
+  email: string;
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  message: string;
+  captcha_token?: string | null;
 }
 
 /**

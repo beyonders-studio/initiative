@@ -18,6 +18,8 @@
     "subtitle": "Your group's projects, tasks, files and plans, in one place. Instead of across a group chat, two spreadsheets, an email thread from March, and the head of whoever's been doing this the longest.",
     "freeTitle": "Free to sign up",
     "freeBody": "Your account and the communities you keep to yourself are free, and every paid plan starts with a 14-day free trial.",
+    "betaTitle": "We're in beta",
+    "betaBody": "Personal accounts are free while we're in beta. Want paid features for your group? Ask us.",
     "signUp": "Sign up",
     "signIn": "Sign in",
     "download": "Download",
@@ -324,6 +326,19 @@
     "unavailableTitle": "Plans aren't available right now",
     "unavailableBody": "The price book didn't load. Give it a minute and try again.",
     "back": "Back to the front page"
+  },
+  "planRequest": {
+    "open": "Request paid features",
+    "title": "Request paid features",
+    "description": "Tell us what your group needs. We'll write back to the address you give.",
+    "email": "Your email",
+    "message": "What you need",
+    "messagePlaceholder": "Who it's for, how many people, and which features…",
+    "send": "Send request",
+    "sending": "Sending…",
+    "sentTitle": "Request sent",
+    "sent": "Thanks. We'll write back to {{email}}.",
+    "error": "Your request couldn't be sent. Try again in a few minutes."
   },
   "footer": {
     "tagline": "Open source, and staying that way.",

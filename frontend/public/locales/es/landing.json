@@ -18,6 +18,8 @@
     "subtitle": "Los proyectos, tareas, archivos y planes de tu grupo, en un solo sitio. En vez de repartidos entre un chat de grupo, dos hojas de cálculo, un hilo de correos de marzo y la cabeza de quien lleva más tiempo haciendo esto.",
     "freeTitle": "Registrarse es gratis",
     "freeBody": "Tu cuenta y las comunidades solo para ti son gratis, y cada plan de pago empieza con 14 días de prueba gratis.",
+    "betaTitle": "Estamos en beta",
+    "betaBody": "Las cuentas personales son gratis mientras estamos en beta. ¿Quieres funciones de pago para tu grupo? Pregúntanos.",
     "signUp": "Registrarse",
     "signIn": "Iniciar sesión",
     "download": "Descargar",
@@ -324,6 +326,19 @@
     "unavailableTitle": "Los planes no están disponibles ahora mismo",
     "unavailableBody": "La lista de precios no se ha cargado. Espera un momento y vuelve a intentarlo.",
     "back": "Volver a la portada"
+  },
+  "planRequest": {
+    "open": "Solicitar funciones de pago",
+    "title": "Solicitar funciones de pago",
+    "description": "Cuéntanos qué necesita tu grupo. Te responderemos a la dirección que nos des.",
+    "email": "Tu correo",
+    "message": "Lo que necesitas",
+    "messagePlaceholder": "Para quién es, cuántas personas y qué funciones…",
+    "send": "Enviar solicitud",
+    "sending": "Enviando…",
+    "sentTitle": "Solicitud enviada",
+    "sent": "Gracias. Te responderemos a {{email}}.",
+    "error": "No se pudo enviar tu solicitud. Inténtalo de nuevo en unos minutos."
   },
   "footer": {
     "tagline": "Código abierto, y así seguirá.",

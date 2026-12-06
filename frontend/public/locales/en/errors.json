@@ -938,5 +938,7 @@
   "MAIL_NAME_REQUIRED": "Pick your community's mail name in its settings first",
   "EMAIL_ADDRESS_TAKEN": "Something else in this community has that address",
   "EMAIL_ADDRESS_ONE_TARGET": "An address belongs to one project or one calendar",
-  "PLUGIN_TAKES_NO_EMAIL": "This plug-in doesn't take email"
+  "PLUGIN_TAKES_NO_EMAIL": "This plug-in doesn't take email",
+  "PLAN_REQUESTS_NOT_TAKEN": "Requests for paid plans aren't being taken here right now.",
+  "PLAN_REQUEST_NOT_SENT": "Your request couldn't be sent. Try again in a few minutes."
 }

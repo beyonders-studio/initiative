@@ -938,5 +938,7 @@
   "MAIL_NAME_REQUIRED": "Primero elige el nombre de correo de tu comunidad en su configuración",
   "EMAIL_ADDRESS_TAKEN": "Otra cosa en esta comunidad tiene esa dirección",
   "EMAIL_ADDRESS_ONE_TARGET": "Una dirección pertenece a un proyecto o a un calendario",
-  "PLUGIN_TAKES_NO_EMAIL": "Este complemento no acepta correo"
+  "PLUGIN_TAKES_NO_EMAIL": "Este complemento no acepta correo",
+  "PLAN_REQUESTS_NOT_TAKEN": "Ahora mismo no se aceptan solicitudes de planes de pago aquí.",
+  "PLAN_REQUEST_NOT_SENT": "No se pudo enviar tu solicitud. Inténtalo de nuevo en unos minutos."
 }
