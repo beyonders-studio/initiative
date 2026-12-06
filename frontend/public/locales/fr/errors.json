@@ -938,5 +938,7 @@
   "MAIL_NAME_REQUIRED": "Choisissez d'abord le nom de messagerie de votre communauté dans ses réglages",
   "EMAIL_ADDRESS_TAKEN": "Autre chose dans cette communauté a cette adresse",
   "EMAIL_ADDRESS_ONE_TARGET": "Une adresse appartient à un projet ou à un calendrier",
-  "PLUGIN_TAKES_NO_EMAIL": "Ce plug-in n'accepte pas d'e-mails"
+  "PLUGIN_TAKES_NO_EMAIL": "Ce plug-in n'accepte pas d'e-mails",
+  "PLAN_REQUESTS_NOT_TAKEN": "Les demandes de forfaits payants ne sont pas acceptées ici pour le moment.",
+  "PLAN_REQUEST_NOT_SENT": "Votre demande n'a pas pu être envoyée. Réessayez dans quelques minutes."
 }

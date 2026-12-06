@@ -6,9 +6,10 @@
  * uses, so a new tool shows up here without anybody remembering to add it),
  * people working on the same page at once, the community side of things, and
  * the features every tool shares. Plans
- * and the free trial appear only where this deployment sells them, and the
- * med spa keeping its client charts under HIPAA only on Initiative Cloud and
- * the demo, which sign that agreement.
+ * and the free trial appear only where this deployment sells them; while its
+ * sales are paused, a note says so and takes requests instead. The med spa
+ * keeping its client charts under HIPAA shows only on Initiative Cloud and the
+ * demo, which sign that agreement.
  *
  * Kept short on purpose, phones most of all: a phone gets the hero and the
  * marquee but not the big community cards, and the wider sections fold into
@@ -39,6 +40,7 @@ import { Button } from "@/ui/button";
 
 import { BitsBetween } from "./BitsBetween";
 import { HangOut } from "./HangOut";
+import { PlanRequestDialog } from "./PlanRequestDialog";
 import { Together } from "./Together";
 
 /** A photo cropped to banner shape for one of the example communities. */
@@ -234,7 +236,7 @@ const Marquee = () => {
 
 const Hero = () => {
   const { t } = useTranslation("landing");
-  const { registrationOpen, sellsPlans } = useFrontDoor();
+  const { registrationOpen, sellsPlans, salesPaused, takesPlanRequests } = useFrontDoor();
   const onCloud = isCloudOrigin(useServer().getServerOrigin());
   const onDemo = useIsDemoServer();
   const communities = onCloud || onDemo ? [...HERO_COMMUNITIES, MED_SPA] : HERO_COMMUNITIES;
@@ -292,14 +294,19 @@ const Hero = () => {
             </span>
           </h1>
           <p className="mt-5 text-lg text-slate-300 sm:text-xl">{t("hero.subtitle")}</p>
-          {sellsPlans ? (
+          {sellsPlans || salesPaused ? (
             <div className="mt-7 flex items-start gap-4 rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4 sm:p-5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-amber-950">
                 <Gift className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-bold text-lg">{t("hero.freeTitle")}</h2>
-                <p className="mt-1 text-slate-200">{t("hero.freeBody")}</p>
+                <h2 className="font-bold text-lg">
+                  {t(salesPaused ? "hero.betaTitle" : "hero.freeTitle")}
+                </h2>
+                <p className="mt-1 text-slate-200">
+                  {t(salesPaused ? "hero.betaBody" : "hero.freeBody")}
+                </p>
+                {takesPlanRequests ? <PlanRequestDialog /> : null}
               </div>
             </div>
           ) : null}

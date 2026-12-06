@@ -8,6 +8,11 @@
     "title": "SMTP test email",
     "body": "This is a test email confirming SMTP settings are configured correctly."
   },
+  "planRequest": {
+    "subject": "Paid plan request from {{requester}}",
+    "title": "Somebody wants a paid plan",
+    "body": "{{requester}} asked for paid features from the front page. Reply to this email to answer them. They wrote:"
+  },
   "verification": {
     "subject": "Verify your Initiative account",
     "title": "Verify your email",

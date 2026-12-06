@@ -938,5 +938,7 @@
   "MAIL_NAME_REQUIRED": "Lege zuerst in den Einstellungen den Mail-Namen deiner Community fest",
   "EMAIL_ADDRESS_TAKEN": "Etwas anderes in dieser Community hat diese Adresse",
   "EMAIL_ADDRESS_ONE_TARGET": "Eine Adresse gehört zu einem Projekt oder einem Kalender",
-  "PLUGIN_TAKES_NO_EMAIL": "Dieses Plug-in nimmt keine E-Mails an"
+  "PLUGIN_TAKES_NO_EMAIL": "Dieses Plug-in nimmt keine E-Mails an",
+  "PLAN_REQUESTS_NOT_TAKEN": "Anfragen für bezahlte Tarife werden hier gerade nicht angenommen.",
+  "PLAN_REQUEST_NOT_SENT": "Deine Anfrage konnte nicht gesendet werden. Versuch es in ein paar Minuten noch einmal."
 }

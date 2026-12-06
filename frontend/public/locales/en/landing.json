@@ -16,6 +16,8 @@
     "subtitle": "Initiative is the all-in-one project management platform designed for small businesses. Plan projects, track tasks, collaborate on documents and organize client work in one company brain your whole team shares.",
     "freeTitle": "Free to sign up",
     "freeBody": "Your account and the communities you keep to yourself are free. Every paid plan starts with a 14-day free trial.",
+    "betaTitle": "We're in beta",
+    "betaBody": "Personal accounts are free while we're in beta. Want paid features for your group? Ask us.",
     "signUp": "Sign up",
     "signIn": "Sign in",
     "download": "Download",
@@ -327,6 +329,19 @@
     "unavailableTitle": "Plans aren't available right now",
     "unavailableBody": "The price book didn't load. Give it a minute and try again.",
     "back": "Back to the front page"
+  },
+  "planRequest": {
+    "open": "Request paid features",
+    "title": "Request paid features",
+    "description": "Tell us what your group needs. We'll write back to the address you give.",
+    "email": "Your email",
+    "message": "What you need",
+    "messagePlaceholder": "Who it's for, how many people, and which features…",
+    "send": "Send request",
+    "sending": "Sending…",
+    "sentTitle": "Request sent",
+    "sent": "Thanks. We'll write back to {{email}}.",
+    "error": "Your request couldn't be sent. Try again in a few minutes."
   },
   "footer": {
     "tagline": "Open source, and staying that way.",

@@ -513,6 +513,8 @@
     "error": "Das Abrechnungsportal konnte nicht geöffnet werden. Versuche es gleich noch einmal über den Link.",
     "nativeTitle": "In der App nicht verfügbar",
     "nativeDescription": "Tarifänderungen sind in der App nicht verfügbar.",
+    "pausedTitle": "Tarifänderungen sind noch nicht möglich",
+    "pausedDescription": "Auf diesem Server lassen sich Tarife noch nicht ändern.",
     "openedTitle": "Im Browser geöffnet",
     "openedDescription": "Das Abrechnungsportal ist in deinem Browser geöffnet."
   },

@@ -33,6 +33,7 @@ from app.api.v1.platform_endpoints import (
     passkeys,
     passwordless,
     people,
+    plan_requests,
     plugin_connection_callbacks,
     plugin_consent_requests,
     plugin_hooks,
@@ -156,6 +157,8 @@ api_router.include_router(config.router, tags=["config"])
 # This deployment's terms and privacy policy, if it has any.
 # Unauthenticated: the signup form links to them.
 api_router.include_router(legal.router, tags=["legal"])
+# The front page's requests for a paid plan, while sales are paused.
+api_router.include_router(plan_requests.router, tags=["plan-requests"])
 api_router.include_router(ideas.router, prefix="/ideas", tags=["ideas"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 # The demo deployment's routes; 404 unless the deployment runs as the demo.

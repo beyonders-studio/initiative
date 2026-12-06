@@ -513,6 +513,8 @@
     "error": "No se pudo abrir el portal de facturación. Vuelve a probar el enlace en un momento.",
     "nativeTitle": "No disponible en la app",
     "nativeDescription": "Los cambios de plan no están disponibles en la app.",
+    "pausedTitle": "Los cambios de plan aún no están abiertos",
+    "pausedDescription": "En este servidor todavía no se puede cambiar de plan.",
     "openedTitle": "Abierto en tu navegador",
     "openedDescription": "El portal de facturación está abierto en tu navegador."
   },

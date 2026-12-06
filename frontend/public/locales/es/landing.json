@@ -16,6 +16,8 @@
     "subtitle": "Initiative es la plataforma todo en uno de gestión de proyectos pensada para pequeños negocios. Planifica proyectos, sigue tareas, colabora en documentos y organiza el trabajo con clientes en un único cerebro de empresa que comparte todo tu equipo.",
     "freeTitle": "Registrarse es gratis",
     "freeBody": "Tu cuenta y las comunidades solo para ti son gratis. Cada plan de pago empieza con 14 días de prueba gratis.",
+    "betaTitle": "Estamos en beta",
+    "betaBody": "Las cuentas personales son gratis mientras estamos en beta. ¿Quieres funciones de pago para tu grupo? Pregúntanos.",
     "signUp": "Registrarse",
     "signIn": "Iniciar sesión",
     "download": "Descargar",
@@ -327,6 +329,19 @@
     "unavailableTitle": "Los planes no están disponibles ahora mismo",
     "unavailableBody": "La lista de precios no se ha cargado. Espera un momento y vuelve a intentarlo.",
     "back": "Volver a la portada"
+  },
+  "planRequest": {
+    "open": "Solicitar funciones de pago",
+    "title": "Solicitar funciones de pago",
+    "description": "Cuéntanos qué necesita tu grupo. Te responderemos a la dirección que nos des.",
+    "email": "Tu correo",
+    "message": "Lo que necesitas",
+    "messagePlaceholder": "Para quién es, cuántas personas y qué funciones…",
+    "send": "Enviar solicitud",
+    "sending": "Enviando…",
+    "sentTitle": "Solicitud enviada",
+    "sent": "Gracias. Te responderemos a {{email}}.",
+    "error": "No se pudo enviar tu solicitud. Inténtalo de nuevo en unos minutos."
   },
   "footer": {
     "tagline": "Código abierto, y así seguirá.",

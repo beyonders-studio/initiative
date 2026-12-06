@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Initiative Cloud is live.** Sign up at [initiativetasks.com](https://initiativetasks.com) and let us run the server for you. It's in beta, with personal accounts free. The phone and desktop apps now start on Initiative Cloud, with your own server one choice away in the server menu. An app already connected to your own server stays there.
 - **Sign Claude and other AI assistants in with your account.** Add your server's MCP address to an assistant and it sends you to Initiative to sign in and allow it, with no API key to make. It works as you in every community you're in, is listed under **AI assistants** in **Where you're signed in**, and stays until you sign it out. A community that switches off your API access shuts it out there too.
 - **Keep AI out of the initiatives you choose.** In **Community Settings → Security**, **AI features** can be **Every initiative** or **Only the initiatives I choose**. Off, the community's AI features, personal API keys and AI assistants members connect reach nothing in it; with initiatives ticked, they reach those alone. An initiative's managers can also turn off **Allow AI** in its **Details** to keep AI out of it. Every personal API key counts as AI. Both come with the community's own security standard.
 - **AI assistants can tell which tools only read.** Every MCP tool now has a title and says whether it only reads or changes what's there, so an assistant knows which calls to ask you about first.
