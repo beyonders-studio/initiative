@@ -13,9 +13,9 @@
   },
   "hero": {
     "title": "It's time to take the Initiative.",
-    "subtitle": "Your group's projects, tasks, files and plans, in one place. Instead of across a group chat, two spreadsheets, an email thread from March, and the head of whoever's been doing this the longest.",
+    "subtitle": "Initiative is your company brain, designed for small businesses. Projects, tasks, files and clients live in one place, where your whole team can find them.",
     "freeTitle": "Free to sign up",
-    "freeBody": "Your account and the communities you keep to yourself are free, and every paid plan starts with a 14-day free trial.",
+    "freeBody": "Your account and the communities you keep to yourself are free. Every paid plan starts with a 14-day free trial.",
     "signUp": "Sign up",
     "signIn": "Sign in",
     "download": "Download",
@@ -61,22 +61,22 @@
     "play": "Play"
   },
   "tools": {
-    "title": "Learn one tool, know the rest",
-    "description": "Everything in a community is a tool. They're shared, tagged and commented on the same way, so the second one feels familiar before you've opened it.",
-    "note": "Switch on the ones your group needs. Switching one off later deletes nothing.",
-    "projects": "Boards, tables and calendars of the same tasks, with confetti if you want it.",
+    "title": "It wears as many hats as you do",
+    "description": "Projects, files, calendars, forms and more all work the same way. Learn one and your team knows them all.",
+    "note": "Switch on what your business needs. Switching one off later deletes nothing.",
+    "projects": "Boards, tables, Gantt charts and calendars of the same tasks.",
     "files": "Pages, spreadsheets and whiteboards you edit together live.",
-    "calendars": "Events with RSVPs and reminders, so you're not the one reminding everyone.",
-    "dashboards": "Your numbers on one screen, and people only see what they have access to.",
-    "wikis": "Write down what the group knows, with links that keep working after a rename.",
+    "calendars": "Events with RSVPs and reminders that follow up for you.",
+    "dashboards": "Your numbers on one screen. Each person sees only what they have access to.",
+    "wikis": "How your business runs, written down where everyone can find it.",
     "posts": "Announcements that don't get buried, with polls and read receipts.",
-    "contacts": "Everyone the work is for or with, one tap from a call, with what's open for each.",
-    "forms": "Questions people answer, from a request to a sign-up, every answer kept with its version."
+    "contacts": "Your clients and vendors, one tap from a call, with what's open for each.",
+    "forms": "Client intake, requests and sign-ups, with every answer kept."
   },
   "together": {
     "titleStart": "Built for doing it",
     "titleHighlight": "together",
-    "description": "Three people on the same plan at once, with nobody's copy winning and no \"which version is this\". Share a page with the whole group or just the committee, give a task to two people, and @mention whoever's next.",
+    "description": "Your team works on the same page at the same time. Share with everyone or only the people who need it, assign the work, and @mention whoever's next.",
     "drawingAria": "A drawing of three people editing the same plan at once, with comments landing in the margin",
     "people": {
       "maya": "Maya",
@@ -105,11 +105,11 @@
       "reply": "I'll come early too, I have a trolley for the tables"
     },
     "points": {
-      "sameTitle": "Same page, literally",
-      "sameBody": "Pages, spreadsheets and whiteboards update as people type, with everyone's cursor where they are. Nobody emails back a copy.",
+      "sameTitle": "Edit together, live",
+      "sameBody": "Pages, spreadsheets and whiteboards update as people type, with everyone's cursor in view.",
       "shareTitle": "Share as much as you mean to",
-      "shareBody": "A board for the whole group, a budget for the three people who need it. Everyone sees only what they've been given.",
-      "handTitle": "Hand things over, out loud",
+      "shareBody": "A board for the whole team, a budget for the two people who need it. Everyone sees only what they've been given.",
+      "handTitle": "Hand off work clearly",
       "handBody": "Give a task to two people, @mention whoever's next, and the conversation stays on the thing it's about."
     }
   },
@@ -117,7 +117,7 @@
     "titleStart": "This is where your community",
     "titleHighlight": "hangs out",
     "titleEnd": ", too",
-    "description": "Post the news, run a poll, plan Saturday's game and see who's coming, all in the same place you keep the stuff that needs doing. It works the same for a rec league, a volunteer crew or the group that's been meeting for coffee since 2009.",
+    "description": "Post news, run polls and plan events in the same place the work gets done. It works the same for a small business, a volunteer crew or a rec league.",
     "drawingAria": "A drawing of a community on Initiative",
     "community": {
       "name": "Eastside Rec Soccer",
@@ -162,7 +162,7 @@
     },
     "points": {
       "planTitle": "Plan things together",
-      "planBody": "Make an event, see who's going, and let the reminders do the nagging. A weekly game and a once-a-year fundraiser work the same way.",
+      "planBody": "Make an event, see who's coming, and let the reminders follow up.",
       "loopTitle": "Keep everyone in the loop",
       "loopBody": "Posts that stay pinned, polls people actually answer, and a list of who still hasn't read the announcement.",
       "aroundTitle": "See who's around",
@@ -203,11 +203,11 @@
     }
   },
   "between": {
-    "title": "And the bits in between",
+    "title": "Everything works together",
     "description": "These work the same way in every tool.",
     "comments": {
-      "title": "The conversation sits on the thing",
-      "body": "Comments, replies and reactions live on the task or doc they're about, so the next person can actually find them.",
+      "title": "Conversations stay with the work",
+      "body": "Comments, replies and reactions live on the task or doc they're about, so the next person can find them.",
       "author": "Sam",
       "on": "on Float checklist",
       "mention": "@Priya",
@@ -228,7 +228,7 @@
     },
     "search": {
       "title": "Find the thing you half remember",
-      "body": "Ctrl K searches docs, spreadsheets, whiteboards and comments, and it's fine if you spell it wrong.",
+      "body": "Ctrl K searches docs, spreadsheets, whiteboards and comments, typos included.",
       "query": "flaot",
       "result1": "Float checklist",
       "result2": "Fix the float wheel",
@@ -249,8 +249,8 @@
       "item3": "Committee minutes, May"
     },
     "notify": {
-      "title": "Notifications that know when to shut up",
-      "body": "Bell, email or push, set per group, with quiet hours because nobody needs the PTA at 2am.",
+      "title": "Notifications on your terms",
+      "body": "Bell, email or push, set per community, with quiet hours.",
       "toastTitle": "Rehearsal moved to Thursday",
       "toastWhere": "The band, Calendar",
       "quiet": "Quiet hours",
@@ -269,14 +269,14 @@
   },
   "safe": {
     "title": "You cannot break this",
-    "body": "Deleted something? It goes to the Trash and you can get it back. Moved a task somewhere daft? Move it back, nobody saw.",
+    "body": "Deleted things wait in the Trash until you restore them. Earlier versions stay in each item's history.",
     "item": "Book the hall",
     "deleted": "Deleted 2 minutes ago by you",
     "restore": "Restore"
   },
   "closer": {
-    "title": "Your group's not on here yet?",
-    "body": "Starting a community takes about a minute. Make one board, add a few tasks, and send people the link.",
+    "title": "Your team's not on here yet?",
+    "body": "Setting up takes about a minute. Add a project and a few tasks, then send your team the link.",
     "start": "Start a community",
     "selfHost": "Run it on your own server",
     "docs": "Read the docs"
@@ -383,8 +383,8 @@
     "notFound": "Couldn't find that release. It may not have shipped yet."
   },
   "meta": {
-    "homeTitle": "Initiative: your group has a lot going on, and it's time to take the Initiative",
-    "homeDescription": "Your group's projects, tasks, files, events and conversations in one place, on the web, Android, iPhone and your computer.",
+    "homeTitle": "Initiative: the company brain for small businesses",
+    "homeDescription": "Your business's projects, tasks, files, clients and conversations in one place, on the web, Android, iPhone and your computer.",
     "downloadTitle": "Download Initiative",
     "downloadDescription": "Get Initiative on Android, iPhone, iPad or your computer, or keep using it in the browser.",
     "pricingTitle": "Pricing · Initiative",

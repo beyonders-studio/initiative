@@ -13,9 +13,9 @@
   },
   "hero": {
     "title": "Es hora de tomar la Initiative.",
-    "subtitle": "Los proyectos, tareas, archivos y planes de tu grupo, en un solo sitio. En vez de repartidos entre un chat de grupo, dos hojas de cálculo, un hilo de correos de marzo y la cabeza de quien lleva más tiempo haciendo esto.",
+    "subtitle": "Initiative es el cerebro de tu empresa, pensado para pequeños negocios. Proyectos, tareas, archivos y clientes en un solo sitio, donde todo tu equipo los encuentra.",
     "freeTitle": "Registrarse es gratis",
-    "freeBody": "Tu cuenta y las comunidades solo para ti son gratis, y cada plan de pago empieza con 14 días de prueba gratis.",
+    "freeBody": "Tu cuenta y las comunidades solo para ti son gratis. Cada plan de pago empieza con 14 días de prueba gratis.",
     "signUp": "Registrarse",
     "signIn": "Iniciar sesión",
     "download": "Descargar",
@@ -61,22 +61,22 @@
     "play": "Reproducir"
   },
   "tools": {
-    "title": "Aprende una herramienta, conoce las demás",
-    "description": "Todo en una comunidad es una herramienta. Se comparten, etiquetan y comentan igual, así que la segunda te resulta familiar antes de abrirla.",
-    "note": "Activa las que necesite tu grupo. Desactivar una más tarde no borra nada.",
-    "projects": "Tableros, tablas y calendarios con las mismas tareas, con confeti si quieres.",
+    "title": "Tan todoterreno como tú",
+    "description": "Proyectos, archivos, calendarios, formularios y más funcionan igual. Aprende uno y tu equipo los conoce todos.",
+    "note": "Activa lo que necesite tu negocio. Desactivar una herramienta más tarde no borra nada.",
+    "projects": "Tableros, tablas, diagramas de Gantt y calendarios con las mismas tareas.",
     "files": "Páginas, hojas de cálculo y pizarras que editáis juntos en directo.",
-    "calendars": "Eventos con confirmaciones y recordatorios, para que no tengas que recordárselo tú a todo el mundo.",
-    "dashboards": "Tus números en una sola pantalla, y cada persona solo ve lo que puede ver.",
-    "wikis": "Escribe lo que sabe el grupo, con enlaces que siguen funcionando aunque cambies un nombre.",
+    "calendars": "Eventos con confirmaciones y recordatorios que hacen el seguimiento por ti.",
+    "dashboards": "Tus números en una sola pantalla. Cada persona solo ve lo que puede ver.",
+    "wikis": "Cómo funciona tu negocio, por escrito y donde todos lo encuentran.",
     "posts": "Anuncios que no quedan enterrados, con encuestas y confirmaciones de lectura.",
-    "contacts": "Todas las personas para las que o con las que trabajáis, a un toque de una llamada, con lo pendiente de cada una.",
-    "forms": "Preguntas que la gente responde, de una solicitud a una inscripción, cada respuesta guardada con su versión."
+    "contacts": "Tus clientes y proveedores, a un toque de una llamada, con lo pendiente de cada uno.",
+    "forms": "Altas de clientes, solicitudes e inscripciones, con cada respuesta guardada."
   },
   "together": {
     "titleStart": "Hecho para hacerlo",
     "titleHighlight": "juntos",
-    "description": "Tres personas en el mismo plan a la vez, sin que gane la copia de nadie y sin «¿qué versión es esta?». Comparte una página con todo el grupo o solo con la comisión, asigna una tarea a dos personas y @menciona a quien le toque.",
+    "description": "Tu equipo trabaja en la misma página a la vez. Comparte con todos o solo con quien lo necesita, reparte el trabajo y @menciona a quien le toque.",
     "drawingAria": "Un dibujo de tres personas editando el mismo plan a la vez, con comentarios que llegan al margen",
     "people": {
       "maya": "Maya",
@@ -105,11 +105,11 @@
       "reply": "Yo también llego antes, tengo un carrito para las mesas"
     },
     "points": {
-      "sameTitle": "En la misma página, literalmente",
-      "sameBody": "Las páginas, hojas de cálculo y pizarras se actualizan mientras la gente escribe, con el cursor de cada uno donde está. Nadie devuelve una copia por correo.",
+      "sameTitle": "Edición conjunta, en directo",
+      "sameBody": "Las páginas, hojas de cálculo y pizarras se actualizan mientras la gente escribe, con el cursor de cada uno a la vista.",
       "shareTitle": "Comparte justo lo que quieras",
-      "shareBody": "Un tablero para todo el grupo, un presupuesto para las tres personas que lo necesitan. Cada uno ve solo lo que se le ha dado.",
-      "handTitle": "Pasa las cosas en voz alta",
+      "shareBody": "Un tablero para todo el equipo, un presupuesto para las dos personas que lo necesitan. Cada uno ve solo lo que se le ha dado.",
+      "handTitle": "Pasa el trabajo con claridad",
       "handBody": "Asigna una tarea a dos personas, @menciona a quien le toque, y la conversación se queda en el tema del que trata."
     }
   },
@@ -117,7 +117,7 @@
     "titleStart": "Aquí es donde tu comunidad",
     "titleHighlight": "también se junta",
     "titleEnd": "",
-    "description": "Publica las novedades, lanza una encuesta, organiza el partido del sábado y mira quién viene, todo en el mismo sitio donde guardas lo que hay que hacer. Funciona igual para una liga amateur, un grupo de voluntarios o la gente que queda para tomar café desde 2009.",
+    "description": "Publica novedades, lanza encuestas y organiza eventos en el mismo sitio donde se hace el trabajo. Funciona igual para un pequeño negocio, un grupo de voluntarios o una liga amateur.",
     "drawingAria": "Un dibujo de una comunidad en Initiative",
     "community": {
       "name": "Fútbol amateur del Este",
@@ -162,7 +162,7 @@
     },
     "points": {
       "planTitle": "Organizad cosas juntos",
-      "planBody": "Crea un evento, mira quién va y deja que los recordatorios se encarguen de insistir. Un partido semanal y una recaudación anual funcionan igual.",
+      "planBody": "Crea un evento, mira quién va y deja que los recordatorios hagan el seguimiento.",
       "loopTitle": "Que todo el mundo esté al tanto",
       "loopBody": "Publicaciones que se quedan fijadas, encuestas que la gente sí contesta y una lista de quién aún no ha leído el anuncio.",
       "aroundTitle": "Mira quién anda por aquí",
@@ -203,11 +203,11 @@
     }
   },
   "between": {
-    "title": "Y todo lo de en medio",
+    "title": "Todo encaja",
     "description": "Esto funciona igual en todas las herramientas.",
     "comments": {
-      "title": "La conversación está en la cosa",
-      "body": "Los comentarios, respuestas y reacciones viven en la tarea o el documento del que hablan, para que la próxima persona los encuentre de verdad.",
+      "title": "Las conversaciones se quedan con el trabajo",
+      "body": "Los comentarios, respuestas y reacciones viven en la tarea o el documento del que hablan, para que la próxima persona los encuentre.",
       "author": "Sam",
       "on": "en Lista de la carroza",
       "mention": "@Priya",
@@ -228,7 +228,7 @@
     },
     "search": {
       "title": "Encuentra eso que medio recuerdas",
-      "body": "Ctrl K busca en documentos, hojas de cálculo, pizarras y comentarios, y da igual si lo escribes mal.",
+      "body": "Ctrl K busca en documentos, hojas de cálculo, pizarras y comentarios, con erratas incluidas.",
       "query": "carrosa",
       "result1": "Lista de la carroza",
       "result2": "Arreglar la rueda de la carroza",
@@ -249,8 +249,8 @@
       "item3": "Acta de la reunión, mayo"
     },
     "notify": {
-      "title": "Notificaciones que saben cuándo callarse",
-      "body": "Campana, correo o push, por grupo, con horas de silencio, porque nadie necesita al AMPA a las 2 de la madrugada.",
+      "title": "Notificaciones a tu manera",
+      "body": "Campana, correo o push, por comunidad, con horas de silencio.",
       "toastTitle": "El ensayo pasa al jueves",
       "toastWhere": "La banda, Calendario",
       "quiet": "Horas de silencio",
@@ -269,14 +269,14 @@
   },
   "safe": {
     "title": "Aquí no puedes romper nada",
-    "body": "¿Has borrado algo? Va a la papelera y puedes recuperarlo. ¿Has movido una tarea a un sitio raro? Vuelve a moverla, nadie lo ha visto.",
+    "body": "Lo borrado espera en la papelera hasta que lo restaures. Las versiones anteriores se quedan en el historial de cada elemento.",
     "item": "Reservar el salón",
     "deleted": "Lo borraste hace 2 minutos",
     "restore": "Restaurar"
   },
   "closer": {
-    "title": "¿Tu grupo todavía no está aquí?",
-    "body": "Crear una comunidad lleva más o menos un minuto. Crea un tablero, añade unas cuantas tareas y mándale el enlace a la gente.",
+    "title": "¿Tu equipo todavía no está aquí?",
+    "body": "Prepararlo lleva más o menos un minuto. Añade un proyecto y unas cuantas tareas, y mándale el enlace a tu equipo.",
     "start": "Crear una comunidad",
     "selfHost": "Ejecútalo en tu propio servidor",
     "docs": "Leer la documentación"
@@ -383,8 +383,8 @@
     "notFound": "No encontramos esa versión. Puede que aún no haya salido."
   },
   "meta": {
-    "homeTitle": "Initiative: tu grupo tiene mucho entre manos, y es hora de tomar la Initiative",
-    "homeDescription": "Los proyectos, tareas, archivos, eventos y conversaciones de tu grupo en un solo sitio, en la web, Android, iPhone y tu ordenador.",
+    "homeTitle": "Initiative: el cerebro de tu empresa, pensado para pequeños negocios",
+    "homeDescription": "Los proyectos, tareas, archivos, clientes y conversaciones de tu negocio en un solo sitio, en la web, Android, iPhone y tu ordenador.",
     "downloadTitle": "Descarga Initiative",
     "downloadDescription": "Instala Initiative en Android, iPhone, iPad o tu ordenador, o sigue usándolo en el navegador.",
     "pricingTitle": "Precios · Initiative",

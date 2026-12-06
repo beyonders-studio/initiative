@@ -13,9 +13,9 @@
   },
   "hero": {
     "title": "Zeit, die Initiative zu ergreifen.",
-    "subtitle": "Die Projekte, Aufgaben, Dateien und Pläne deiner Gruppe an einem Ort. Statt verteilt auf einen Gruppenchat, zwei Tabellen, einen E-Mail-Verlauf vom März und den Kopf der Person, die das hier am längsten macht.",
+    "subtitle": "Initiative ist das Gedächtnis deiner Firma, gemacht für kleine Unternehmen. Projekte, Aufgaben, Dateien und Kunden liegen an einem Ort, wo dein ganzes Team sie findet.",
     "freeTitle": "Kostenlos registrieren",
-    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos, und jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
+    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos. Jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
     "signUp": "Registrieren",
     "signIn": "Anmelden",
     "download": "Download",
@@ -61,22 +61,22 @@
     "play": "Abspielen"
   },
   "tools": {
-    "title": "Ein Werkzeug lernen, alle kennen",
-    "description": "Alles in einer Community ist ein Werkzeug. Sie werden gleich geteilt, getaggt und kommentiert, also kommt dir das zweite schon bekannt vor, bevor du es öffnest.",
-    "note": "Schalte die ein, die deine Gruppe braucht. Ausschalten löscht später nichts.",
-    "projects": "Boards, Tabellen und Kalender derselben Aufgaben, mit Konfetti, wenn du willst.",
+    "title": "So vielseitig wie du",
+    "description": "Projekte, Dateien, Kalender, Formulare und mehr funktionieren alle gleich. Lerne eins, und dein Team kennt alle.",
+    "note": "Schalte ein, was dein Unternehmen braucht. Ausschalten löscht später nichts.",
+    "projects": "Boards, Tabellen, Gantt-Diagramme und Kalender derselben Aufgaben.",
     "files": "Seiten, Tabellen und Whiteboards, die ihr gemeinsam live bearbeitet.",
-    "calendars": "Termine mit Zusagen und Erinnerungen, damit nicht du alle erinnern musst.",
-    "dashboards": "Deine Zahlen auf einem Bildschirm, und alle sehen nur, worauf sie Zugriff haben.",
-    "wikis": "Schreib auf, was die Gruppe weiß, mit Links, die auch nach dem Umbenennen funktionieren.",
+    "calendars": "Termine mit Zusagen und Erinnerungen, die für dich nachhaken.",
+    "dashboards": "Deine Zahlen auf einem Bildschirm. Alle sehen nur, worauf sie Zugriff haben.",
+    "wikis": "Wie dein Unternehmen läuft, aufgeschrieben, wo alle es finden.",
     "posts": "Ankündigungen, die nicht untergehen, mit Umfragen und Lesebestätigungen.",
-    "contacts": "Alle, für die oder mit denen ihr arbeitet, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
-    "forms": "Fragen, die Leute beantworten, von der Anfrage bis zur Anmeldung, jede Antwort mit ihrer Version aufbewahrt."
+    "contacts": "Deine Kunden und Lieferanten, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
+    "forms": "Kundenaufnahme, Anfragen und Anmeldungen, jede Antwort aufbewahrt."
   },
   "together": {
     "titleStart": "Gemacht, um es",
     "titleHighlight": "gemeinsam zu tun",
-    "description": "Drei Leute gleichzeitig am selben Plan, ohne dass eine Kopie gewinnt und ohne „welche Version ist das?“. Teile eine Seite mit der ganzen Gruppe oder nur dem Ausschuss, gib eine Aufgabe zwei Personen und @erwähne, wer als Nächstes dran ist.",
+    "description": "Dein Team arbeitet gleichzeitig auf derselben Seite. Teile mit allen oder nur mit denen, die es brauchen, verteile die Arbeit und @erwähne, wer als Nächstes dran ist.",
     "drawingAria": "Eine Zeichnung von drei Leuten, die gleichzeitig denselben Plan bearbeiten, mit Kommentaren, die am Rand eintreffen",
     "people": {
       "maya": "Maya",
@@ -105,11 +105,11 @@
       "reply": "Ich komme auch früher, ich habe einen Rollwagen für die Tische"
     },
     "points": {
-      "sameTitle": "Buchstäblich auf derselben Seite",
-      "sameBody": "Seiten, Tabellen und Whiteboards aktualisieren sich, während die Leute tippen, mit dem Cursor von allen dort, wo sie gerade sind. Niemand schickt eine Kopie zurück.",
+      "sameTitle": "Gemeinsam bearbeiten, live",
+      "sameBody": "Seiten, Tabellen und Whiteboards aktualisieren sich, während die Leute tippen, mit dem Cursor von allen im Blick.",
       "shareTitle": "Teile so viel, wie du willst",
-      "shareBody": "Ein Board für die ganze Gruppe, ein Budget für die drei Leute, die es brauchen. Jeder sieht nur, was er bekommen hat.",
-      "handTitle": "Dinge laut übergeben",
+      "shareBody": "Ein Board für das ganze Team, ein Budget für die zwei Leute, die es brauchen. Jeder sieht nur, was er bekommen hat.",
+      "handTitle": "Arbeit klar übergeben",
       "handBody": "Gib eine Aufgabe zwei Personen, @erwähne, wer als Nächstes dran ist, und das Gespräch bleibt an der Sache, um die es geht."
     }
   },
@@ -117,7 +117,7 @@
     "titleStart": "Hier trifft sich deine Community",
     "titleHighlight": "auch einfach so",
     "titleEnd": "",
-    "description": "Neuigkeiten posten, eine Umfrage starten, das Spiel am Samstag planen und sehen, wer kommt, alles da, wo auch die Sachen liegen, die erledigt werden müssen. Das klappt genauso für eine Freizeitliga, eine Gruppe Ehrenamtlicher oder die Runde, die sich seit 2009 zum Kaffee trifft.",
+    "description": "Neuigkeiten posten, Umfragen starten und Termine planen, da, wo auch die Arbeit passiert. Das klappt genauso für ein kleines Unternehmen, eine Gruppe Ehrenamtlicher oder eine Freizeitliga.",
     "drawingAria": "Eine Zeichnung einer Community auf Initiative",
     "community": {
       "name": "Eastside Freizeitfußball",
@@ -162,7 +162,7 @@
     },
     "points": {
       "planTitle": "Gemeinsam planen",
-      "planBody": "Termin anlegen, sehen, wer kommt, und das Erinnern den Erinnerungen überlassen. Ein wöchentliches Spiel und ein jährliches Benefizfest funktionieren gleich.",
+      "planBody": "Termin anlegen, sehen, wer kommt, und die Erinnerungen nachhaken lassen.",
       "loopTitle": "Alle auf dem Laufenden halten",
       "loopBody": "Beiträge, die angeheftet bleiben, Umfragen, die wirklich beantwortet werden, und eine Liste, wer die Ankündigung immer noch nicht gelesen hat.",
       "aroundTitle": "Sehen, wer da ist",
@@ -203,11 +203,11 @@
     }
   },
   "between": {
-    "title": "Und alles dazwischen",
+    "title": "Alles greift ineinander",
     "description": "Das funktioniert in jedem Werkzeug gleich.",
     "comments": {
-      "title": "Das Gespräch hängt an der Sache",
-      "body": "Kommentare, Antworten und Reaktionen hängen an der Aufgabe oder dem Dokument, um das es geht, damit die nächste Person sie auch wirklich findet.",
+      "title": "Gespräche bleiben bei der Arbeit",
+      "body": "Kommentare, Antworten und Reaktionen hängen an der Aufgabe oder dem Dokument, um das es geht, damit die nächste Person sie findet.",
       "author": "Sam",
       "on": "zu Checkliste Festwagen",
       "mention": "@Priya",
@@ -228,7 +228,7 @@
     },
     "search": {
       "title": "Finde das, woran du dich halb erinnerst",
-      "body": "Strg K durchsucht Dokumente, Tabellen, Whiteboards und Kommentare, und Tippfehler sind kein Problem.",
+      "body": "Strg K durchsucht Dokumente, Tabellen, Whiteboards und Kommentare, Tippfehler inklusive.",
       "query": "festwgen",
       "result1": "Checkliste Festwagen",
       "result2": "Rad am Festwagen reparieren",
@@ -249,8 +249,8 @@
       "item3": "Protokoll, Mai"
     },
     "notify": {
-      "title": "Benachrichtigungen, die wissen, wann Ruhe ist",
-      "body": "Glocke, E-Mail oder Push, für jede Gruppe einzeln, mit Ruhezeiten, denn um 2 Uhr nachts braucht niemand den Elternbeirat.",
+      "title": "Benachrichtigungen nach deinen Regeln",
+      "body": "Glocke, E-Mail oder Push, für jede Community einzeln, mit Ruhezeiten.",
       "toastTitle": "Probe auf Donnerstag verschoben",
       "toastWhere": "Die Band, Kalender",
       "quiet": "Ruhezeiten",
@@ -269,14 +269,14 @@
   },
   "safe": {
     "title": "Du kannst hier nichts kaputt machen",
-    "body": "Etwas gelöscht? Es landet im Papierkorb und du holst es zurück. Eine Aufgabe an einen komischen Ort verschoben? Schieb sie zurück, niemand hat's gesehen.",
+    "body": "Gelöschtes wartet im Papierkorb, bis du es wiederherstellst. Frühere Versionen bleiben im Verlauf jedes Elements.",
     "item": "Saal buchen",
     "deleted": "Vor 2 Minuten von dir gelöscht",
     "restore": "Wiederherstellen"
   },
   "closer": {
-    "title": "Deine Gruppe ist noch nicht hier?",
-    "body": "Eine Community zu gründen dauert etwa eine Minute. Ein Board anlegen, ein paar Aufgaben eintragen und den Leuten den Link schicken.",
+    "title": "Dein Team ist noch nicht hier?",
+    "body": "Die Einrichtung dauert etwa eine Minute. Leg ein Projekt und ein paar Aufgaben an und schick deinem Team den Link.",
     "start": "Community gründen",
     "selfHost": "Auf deinem eigenen Server betreiben",
     "docs": "Zur Doku"
@@ -383,8 +383,8 @@
     "notFound": "Diese Version wurde nicht gefunden. Vielleicht ist sie noch nicht erschienen."
   },
   "meta": {
-    "homeTitle": "Initiative: deine Gruppe hat viel zu tun, und es ist Zeit, die Initiative zu ergreifen",
-    "homeDescription": "Projekte, Aufgaben, Dateien, Termine und Gespräche deiner Gruppe an einem Ort, im Web, auf Android, iPhone und deinem Computer.",
+    "homeTitle": "Initiative: das Gedächtnis deiner Firma, gemacht für kleine Unternehmen",
+    "homeDescription": "Projekte, Aufgaben, Dateien, Kunden und Gespräche deines Unternehmens an einem Ort, im Web, auf Android, iPhone und deinem Computer.",
     "downloadTitle": "Initiative herunterladen",
     "downloadDescription": "Hol dir Initiative auf Android, iPhone, iPad oder deinen Computer, oder nutze es einfach weiter im Browser.",
     "pricingTitle": "Preise · Initiative",
