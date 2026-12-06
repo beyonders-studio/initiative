@@ -458,7 +458,8 @@ async def test_the_deployments_rules_stand_over_the_seat_until_withdrawn(
     ]
     held = await read()
     assert held["allow_ai"] is True
-    assert held["set_by_deployment"] == ["allow_ai"]
+    # With the initiatives the rule holds.
+    assert held["set_by_deployment"] == ["allow_ai", "allow_ai_initiatives"]
     refused = await client.patch(
         settings_url, headers=seat.headers, json={"allow_ai": False}
     )
