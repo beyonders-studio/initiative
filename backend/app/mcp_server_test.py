@@ -11,6 +11,7 @@ import json
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from fastmcp import Client
 from fastmcp.tools.base import ToolResult
 from mcp.types import CallToolRequestParams, TextContent
@@ -395,6 +396,7 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
         assert schema["minimum"] == 1, tool.name
 
 
+@pytest.mark.always
 async def test_every_tool_says_what_it_does_to_what_it_touches():
     """Each tool carries a title and says whether it reads, adds, or changes
     what is there, as a directory listing asks; its name fits one."""
