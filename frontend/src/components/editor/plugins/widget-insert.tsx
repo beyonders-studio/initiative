@@ -67,7 +67,6 @@ export default function WidgetInsert({ onDone }: { onDone: () => void }) {
   return (
     <WidgetPicker
       catalog={catalog}
-      widgetCount={count}
       open
       onOpenChange={(open) => !open && !adding.current && onDone()}
       onAdd={(type, source, options) => {

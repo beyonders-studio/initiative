@@ -212,7 +212,6 @@ export default function SpreadsheetWidgets({
       {canEdit && inserting && !full && (
         <WidgetPicker
           catalog={catalog}
-          widgetCount={count}
           open
           onOpenChange={(open) => !open && onInserted()}
           onAdd={(type, source, options) => {
