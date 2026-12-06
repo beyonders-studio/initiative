@@ -28,10 +28,18 @@ const sent: unknown[] = [];
 let release: Array<() => void> = [];
 let holdSaves = false;
 
+/** What the server answers a save with: where it placed the install. */
+const stored = (body: unknown) => {
+  const ids = (body as { placed_initiative_ids: number[] | "all" }).placed_initiative_ids;
+  return ids === "all"
+    ? { every_initiative: true, placed_initiative_ids: roster.map((one) => one.id) }
+    : { every_initiative: false, placed_initiative_ids: ids };
+};
+
 const mutateAsync = vi.fn((body: unknown) => {
   sent.push(body);
-  if (!holdSaves) return Promise.resolve({});
-  return new Promise<object>((resolve) => release.push(() => resolve({})));
+  if (!holdSaves) return Promise.resolve(stored(body));
+  return new Promise<object>((resolve) => release.push(() => resolve(stored(body))));
 });
 
 vi.mock("@/hooks/useCommunityPlugins", () => ({
@@ -42,9 +50,12 @@ let roster = [
   { id: 1, name: "Platform" },
   { id: 2, name: "Marketing" },
 ];
+/** The community's initiatives have not arrived yet. */
+let loading = false;
 
 vi.mock("@/hooks/useInitiatives", () => ({
-  useCommunityInitiatives: () => ({ data: roster, isLoading: false }),
+  useCommunityInitiatives: () =>
+    loading ? { data: undefined, isLoading: true } : { data: roster, isLoading: false },
   // The admin's own memberships: narrower than the community on purpose. The
   // panel must never read this list — see "every initiative in the community".
   useInitiatives: () => ({ data: roster.slice(0, 1), isLoading: false }),
@@ -75,6 +86,7 @@ beforeEach(() => {
   sent.length = 0;
   release = [];
   holdSaves = false;
+  loading = false;
   mutateAsync.mockClear();
   roster = [
     { id: 1, name: "Platform" },
@@ -163,6 +175,18 @@ describe("PluginPlacementPanel", () => {
     expect(await screen.findByLabelText("Platform")).toBeChecked();
     expect(screen.getByLabelText("Marketing")).toBeChecked();
     await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: [1, 2] }]));
+  });
+
+  it("chooses initiatives from what the server placed, though the roster is loading", async () => {
+    loading = true;
+    renderPage(() => <PluginPlacementPanel plugin={plugin([])} />);
+
+    (await screen.findByLabelText("Every initiative")).click();
+    await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: "all" }]));
+    (await screen.findByLabelText("Only the initiatives I choose")).click();
+    await waitFor(() =>
+      expect(sent).toEqual([{ placed_initiative_ids: "all" }, { placed_initiative_ids: [1, 2] }])
+    );
   });
 
   it("reads every box ticked as the initiatives chosen, not every one", async () => {
