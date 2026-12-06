@@ -8,6 +8,11 @@
     "title": "E-mail de test SMTP",
     "body": "Cet e-mail de test confirme que les paramètres SMTP sont correctement configurés."
   },
+  "planRequest": {
+    "subject": "Demande de forfait payant de {{requester}}",
+    "title": "Quelqu'un veut un forfait payant",
+    "body": "{{requester}} a demandé des fonctionnalités payantes depuis la page d'accueil. Répondez à cet e-mail pour lui répondre. Son message :"
+  },
   "verification": {
     "subject": "Vérifiez votre compte Initiative",
     "title": "Vérifiez votre adresse e-mail",
