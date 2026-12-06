@@ -23,7 +23,7 @@ The hosting underneath is covered the same way. Cloud runs on Google Cloud, unde
 
 Set your community up this way before any PHI goes in. The BAA requires the second and third steps for as long as the community holds PHI.
 
-1. **Keep PHI in its own initiative.** Give it a name and description that say it holds PHI, such as "Client charts (PHI)", and add only the people who need it. Nobody else in the community can open anything in it. See [Sharing & access](../sharing/index.md).
+1. **Keep PHI in its own initiative.** Give it a name and description that say it holds PHI, such as "Client charts (PHI)", and add only the people who need it. Other members can't open anything in it unless an item is shared with them. Community admins can open everything in every initiative, so make only people who may see PHI admins. See [Sharing & access](../sharing/index.md).
 2. **Hide notification details for it.** In **Community settings › Security**, under **Privacy**, set **Hide notification details** to **Everything**, or to **Only what I choose** with each initiative that holds PHI ticked. A notification that leaves the app then says only what kind of thing happened, such as "You were mentioned in a comment". See [What notifications carry](community-security.md#what-notifications-carry).
 3. **Turn off the platform's AI.** In **Community settings › Integrations**, turn off **Use the platform's AI**. See [Use only your community's own AI](../account/ai-features.md#use-only-your-communitys-own-ai).
 
