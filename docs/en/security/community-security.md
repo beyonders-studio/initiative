@@ -17,7 +17,7 @@ Whoever runs the server decides which half of the tab a community gets. A platfo
 | **Its own sign-in** | **Sign-in providers**, **Group rules**, and the **Members** and **Guests** sign-in requirements. |
 | **Its own security standard** | **Second factor**, **Sign in again every 12 hours**, **Longest guest stay**, the **Privacy** switches, and the **API access** column in **Users**. |
 
-With neither option, the tab doesn't appear. The **Guests** and **Longest guest stay** rows appear only while the community can have guests, and **Second factor** only while the server offers one.
+On Initiative Cloud, either option may not be available on some plans. With neither option, the tab doesn't appear. The **Guests** and **Longest guest stay** rows appear only while the community can have guests, and **Second factor** only while the server offers one.
 
 ## Connect your sign-in provider
 

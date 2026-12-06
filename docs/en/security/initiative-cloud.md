@@ -27,7 +27,7 @@ Set your community up this way before any PHI goes in. The BAA requires the seco
 2. **Hide notification details for it.** In **Community settings › Security**, under **Privacy**, set **Hide notification details** to **Everything**, or to **Only what I choose** with each initiative that holds PHI ticked. A notification that leaves the app then says only what kind of thing happened, such as "You were mentioned in a comment". See [What notifications carry](community-security.md#what-notifications-carry).
 3. **Turn off the platform's AI.** In **Community settings › Integrations**, turn off **Use the platform's AI**. See [Use only your community's own AI](../account/ai-features.md#use-only-your-communitys-own-ai).
 
-Only the community's superadmin sees the **Security** tab, and only once the community has its own security standard. See [Who can change these settings](community-security.md#who-can-change-these-settings).
+Only the community's superadmin sees the **Security** tab, and only once the community has its own security standard, which may not be available on some Cloud plans. See [Who can change these settings](community-security.md#who-can-change-these-settings).
 
 An AI connection your community sets up itself, and a plug-in you add to an initiative that holds PHI, send data to their own vendors. Those arrangements are between your community and that vendor.
 
