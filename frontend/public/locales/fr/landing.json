@@ -13,7 +13,7 @@
   },
   "hero": {
     "title": "Il est temps de prendre l'Initiative.",
-    "subtitle": "Initiative est le cerveau de votre entreprise, conçu pour les petites structures. Projets, tâches, fichiers et clients au même endroit, là où toute votre équipe les trouve.",
+    "subtitle": "Initiative est la plateforme tout-en-un de gestion de projets conçue pour les petites entreprises. Planifiez vos projets, suivez les tâches, collaborez sur vos documents et organisez le travail client dans un seul cerveau d'entreprise partagé par toute votre équipe.",
     "freeTitle": "L'inscription est gratuite",
     "freeBody": "Votre compte et les communautés rien que pour vous sont gratuits. Chaque forfait payant commence par 14 jours d'essai gratuits.",
     "signUp": "S'inscrire",
@@ -383,8 +383,8 @@
     "notFound": "Impossible de trouver cette version. Elle n'est peut-être pas encore sortie."
   },
   "meta": {
-    "homeTitle": "Initiative : le cerveau de votre entreprise, conçu pour les petites structures",
-    "homeDescription": "Les projets, tâches, fichiers, clients et discussions de votre entreprise au même endroit, sur le web, Android, iPhone et votre ordinateur.",
+    "homeTitle": "Initiative : gestion de projets tout-en-un pour les petites entreprises",
+    "homeDescription": "Planifiez vos projets, suivez les tâches, collaborez sur vos documents et organisez le travail client dans un seul cerveau d'entreprise, sur le web, Android, iPhone et votre ordinateur.",
     "downloadTitle": "Télécharger Initiative",
     "downloadDescription": "Installez Initiative sur Android, iPhone, iPad ou votre ordinateur, ou continuez dans le navigateur.",
     "pricingTitle": "Tarifs · Initiative",

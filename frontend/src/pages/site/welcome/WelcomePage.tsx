@@ -284,7 +284,7 @@ const Hero = () => {
         <div>
           <h1
             id="landing-hero-title"
-            className="font-extrabold text-[2.75rem] leading-[1.02] tracking-tight sm:text-[2.5rem]"
+            className="font-extrabold text-[2.75rem] leading-[1.02] tracking-tight sm:text-6xl"
           >
             <span className="relative block w-fit text-amber-400">
               {t("hero.title")}
