@@ -97,6 +97,7 @@
   "AUTH_RULE_NOT_OFFERED": "Rien de ce que ce serveur autorise ne peut encore satisfaire cette exigence.",
   "COMMUNITY_AUTH_NOT_ENABLED": "L'authentification par communauté n'est pas activée sur cette plateforme",
   "COMMUNITY_API_KEYS_REFUSED": "Cette communauté n'accepte pas les clés d'API personnelles",
+  "COMMUNITY_AI_REFUSED": "Cette communauté n'autorise pas l'IA",
   "AUTH_PROVIDER_IN_USE": "L'exigence de connexion d'une communauté utilise ce fournisseur ; modifiez d'abord cette exigence",
   "AUTH_PROVIDER_SOLE_CREDENTIAL": "Certains comptes se connectent uniquement avec ce fournisseur ; ils ont besoin d'un mot de passe ou d'une autre méthode de connexion avant de pouvoir le supprimer",
   "SMTP_NOT_CONFIGURED": "Les paramètres SMTP sont incomplets.",
