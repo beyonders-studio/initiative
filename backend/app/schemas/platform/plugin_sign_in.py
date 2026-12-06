@@ -1,8 +1,8 @@
 """Wire shapes of Sign in with Initiative's own page.
 
-The authorize page is the SPA's: it reads the request a plug-in sent somebody
-with, asks where they may open the plug-in, and sends them back with a code.
-See :mod:`app.services.marketplace.plugin_sign_in`.
+The authorize page is the SPA's: it reads the request a plug-in or an AI
+assistant sent somebody with, asks them to allow it, and sends them back with
+a code. See :mod:`app.services.marketplace.plugin_sign_in`.
 """
 
 from pydantic import BaseModel, Field
@@ -22,14 +22,27 @@ class PluginSignInRequest(BaseModel):
     nonce: str | None = Field(default=None, max_length=_PARAM_MAX)
     code_challenge: str | None = Field(default=None, max_length=_PARAM_MAX)
     code_challenge_method: str | None = Field(default=None, max_length=_PARAM_MAX)
+    resource: str | None = Field(default=None, max_length=_PARAM_MAX)
+    mcp_client_name: str | None = Field(default=None, max_length=_PARAM_MAX)
+    mcp_client_host: str | None = Field(default=None, max_length=_PARAM_MAX)
 
 
 class PluginSignInClientRead(BaseModel):
-    """The plug-in asking, once its client and return address check out."""
+    """The client asking, once it and its return address check out: a
+    plug-in, or an AI assistant (``assistant``)."""
 
     name: str
-    #: The listing, for adding the plug-in to a community from the marketplace.
-    listing_public_id: str
+    #: An AI assistant signing in to the MCP server rather than a plug-in.
+    assistant: bool = False
+    #: The host the person goes back to, which an assistant's page names
+    #: beside the name it registered with.
+    return_host: str
+    #: A plug-in's listing, for adding it to a community from the marketplace.
+    listing_public_id: str | None = None
+    #: The MCP client a plug-in signs the person in for, and the host it goes
+    #: back to, which the page names.
+    mcp_client_name: str | None = None
+    mcp_client_host: str | None = None
     #: Set when the request itself is malformed: send the person straight back.
     refusal_redirect: str | None = None
     #: Where the person goes if they decline.
@@ -37,7 +50,7 @@ class PluginSignInClientRead(BaseModel):
 
 
 class PluginSignInPlaceRead(BaseModel):
-    """Somewhere the person may open the plug-in."""
+    """Somewhere the person may open the plug-in once signed in."""
 
     community_id: int
     community_name: str
@@ -50,13 +63,6 @@ class PluginSignInPlacesRead(BaseModel):
     #: Every community of the person's holding the plug-in, whether or not it
     #: admits them, so the page offers to add it only where it is missing.
     installed_community_ids: list[int]
-
-
-class PluginSignInAuthorize(PluginSignInRequest):
-    """The request, and the place the person chose."""
-
-    community_id: int = Field(gt=0)
-    initiative_id: int | None = Field(default=None, gt=0)
 
 
 class PluginSignInRedirect(BaseModel):

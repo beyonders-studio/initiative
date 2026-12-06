@@ -61,16 +61,16 @@ To give a password up and sign in with only a passkey, see [Go without a passwor
 
 ## See where you're signed in { #where-youre-signed-in }
 
-**My Settings › Security › Where you're signed in** lists every browser and device with your account open. Each row says what it is, like "Chrome on macOS", and when it was last active. The one you're using is marked **This browser** or **This device**. Phone and desktop apps are listed under **Devices**, browsers under **Browsers**.
+**My Settings › Security › Where you're signed in** lists every browser, device and AI assistant with your account open. Each row says what it is, like "Chrome on macOS" or "Claude", and when it was last active. The one you're using is marked **This browser** or **This device**. Phone and desktop apps are listed under **Devices**, browsers under **Browsers**, and assistants you've [signed in](api-keys-and-integrations.md#connect-an-ai-assistant) under **AI assistants**.
 
-A browser stays signed in through 30 days of not being used, and the phone and desktop apps through 90, unless your server or a community sets something shorter.
+A browser stays signed in through 30 days of not being used, and the phone and desktop apps and AI assistants through 90, unless your server or a community sets something shorter.
 
-### Sign out a browser you aren't using
+### Sign out a browser or an assistant you aren't using
 
-1. In **Where you're signed in**, select **Sign out** beside the browser.
+1. In **Where you're signed in**, select **Sign out** beside it.
 2. Select **Sign out** to confirm.
 
-That browser has to sign in again. Everything else stays signed in.
+That browser or assistant has to sign in again. Everything else stays signed in.
 
 ### Remove a phone or computer
 

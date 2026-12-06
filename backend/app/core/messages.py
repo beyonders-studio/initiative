@@ -1787,21 +1787,22 @@ class PluginServiceMessages:
 
 
 class PluginSignInMessages:
-    """Codes for Sign in with Initiative's own page, which a plug-in sent
-    somebody to. Shown there rather than sent back, because each one means the
+    """Codes for Sign in with Initiative's own page, which a plug-in or an AI
+    assistant sent somebody to. Shown there rather than sent back, because each one means the
     request cannot be trusted to name where to send them."""
 
-    #: No live plug-in with pages answers to the request's ``client_id``.
+    #: No live plug-in with pages, and no assistant this server signs in,
+    #: answers to the request's ``client_id``.
     UNKNOWN_CLIENT = "PLUGIN_SIGN_IN_UNKNOWN_CLIENT"
     #: The plug-in's manifest declares no ``sign_in``.
     NOT_OFFERED = "PLUGIN_SIGN_IN_NOT_OFFERED"
-    #: ``redirect_uri`` is not the one the plug-in's manifest names.
+    #: ``redirect_uri`` is not one the plug-in's manifest or the assistant's
+    #: registration names.
     REDIRECT_MISMATCH = "PLUGIN_SIGN_IN_REDIRECT_MISMATCH"
     #: The request is malformed: no state, no PKCE ``S256`` challenge, no nonce.
     INVALID_REQUEST = "PLUGIN_SIGN_IN_INVALID_REQUEST"
-    #: The place chosen no longer admits the person, or holds no such plug-in.
-    PLACE_UNAVAILABLE = "PLUGIN_SIGN_IN_PLACE_UNAVAILABLE"
-    #: Signing in to a plug-in takes a signed-in session, not an API key.
+    #: Allowing a plug-in or an assistant takes a signed-in session, not an
+    #: API key.
     SESSION_REQUIRED = "PLUGIN_SIGN_IN_SESSION_REQUIRED"
 
 

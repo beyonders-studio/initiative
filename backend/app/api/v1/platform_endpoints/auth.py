@@ -43,10 +43,10 @@ from app.api.v1.platform_endpoints.session_opening import (
     SECOND_FACTOR_PURPOSES,
     current_session_row,
     first_leg_of,
-    mint_for,
     open_session,
     prove_password,
     prove_second_factor,
+    renew_session,
     require_login_method,
     require_passkeys_allowed,
     second_factor_outstanding,
@@ -94,7 +94,6 @@ from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.user import (
-    LOGIN_STATUSES,
     User,
     UserRole,
     UserStatus,
@@ -138,7 +137,6 @@ from app.services.auth import (
 )
 from app.services.auth import passkeys as passkey_service
 from app.services.auth import sessions as session_service
-from app.services.auth import subject as subject_service
 from app.services.auth import totp as totp_service
 from app.services.auth.assurance import (
     passkey_amr,
@@ -171,7 +169,6 @@ from app.services.auth.provider_registry import (
     frontend_callback_url,
     provider_callback_url,
 )
-from app.services.auth.sessions import RefreshOutcome
 from app.services.content_sockets import sockets as content_sockets
 from app.services.oidc_sync import extract_claim_values, sync_oidc_assignments
 from app.services.platform import app_settings as app_settings_service
@@ -883,12 +880,11 @@ async def refresh_access_token(
 ) -> Token | JSONResponse:
     """Rotate the refresh cookie → a fresh short-lived access token + new refresh.
 
-    Single-use rotation with theft detection lives in the session service; this
-    endpoint is the ``rotate → commit → branch`` caller (see
-    ``services.auth.sessions``). Reuse of a spent token revokes the whole chain,
-    but the client is always told the same generic thing — never that a replay
-    was detected. Runs on the system engine: validation is a pre-auth lookup by
-    refresh-token hash.
+    Single-use rotation with theft detection lives in the session service and
+    :func:`renew_session`. Reuse of a spent token revokes the whole chain, but
+    the client is always told the same generic thing — never that a replay was
+    detected. Runs on the system engine: validation is a pre-auth lookup by
+    refresh-token hash. An AI assistant's sign-in is never renewed here.
     """
     # Cookie first, so the browser is unchanged. A native client has no cookie
     # to send — its refresh token lives in the platform's secure storage — so it
@@ -905,62 +901,14 @@ async def refresh_access_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    result = await session_service.rotate_session(
+    renewed = await renew_session(
         system_session,
         raw_refresh_token=raw,
-        user_agent=audit_context.client_user_agent(),
-        ip=audit_context.client_ip(),
-        install_id=install_id(request),
+        install=install_id(request),
         idle=timedelta(seconds=(payload.idle_seconds or 0) if payload else 0),
     )
-    if result.outcome is RefreshOutcome.REUSED and result.user_id is not None:
-        # No actor, for the same reason a refused sign-in has none, and more
-        # sharply: this endpoint is authorised by possession of the cookie
-        # alone, and the credential has just been rejected. The account that
-        # owned the chain is what the replay was against.
-        await audit_service.record(
-            system_session,
-            event_type=AuditEventType.AUTH_REFRESH_REUSE_DETECTED,
-            actor_user_id=None,
-            target_user_id=result.user_id,
-            target_type="user",
-            target_id=result.user_id,
-            # How the renewal it was spent on went, which the security rules
-            # grade it by.
-            detail=result.replay.as_detail() if result.replay is not None else None,
-        )
-    # The name the replacement token will carry, in the rotation's own
-    # transaction. The raw refresh secret the rotation mints exists only in
-    # ``issued`` until the response sets it, so anything that can fail belongs
-    # before the commit that spends the presented one.
-    subject = (
-        await subject_service.subject_for_user(
-            system_session, user_id=result.issued.session.user_id
-        )
-        if result.ok and result.issued is not None
-        else None
-    )
-    # Commit BEFORE branching: one commit persists the rotation (ROTATED) or the
-    # theft-revocation (REUSED), so a rejection can't leave the chain kill
-    # uncommitted (see RotationResult).
-    await system_session.commit()
-
-    if not result.ok:
-        if result.outcome is RefreshOutcome.REUSED:
-            logger.warning("Refresh token replay detected; revoked session chain")
+    if renewed is None:
         return _refresh_rejected(AuthMessages.INVALID_REFRESH_TOKEN)
-
-    issued = result.issued
-    user = await system_session.get(User, issued.session.user_id)
-    if user is None or user.status not in LOGIN_STATUSES:
-        # The account was deactivated/removed after the session was minted — kill
-        # the fresh session too rather than hand back a usable token.
-        await session_service.revoke_chain(system_session, session_id=issued.session.id)
-        await system_session.commit()
-        return _refresh_rejected(AuthMessages.INVALID_REFRESH_TOKEN)
-
-    # Bounded by the row it renews, the same way the first token was.
-    renewed = mint_for(issued, subject=subject, token_version=user.token_version)
     renewed.set_cookies(response)
     return renewed.to_token(include_refresh=presented_in_body)
 

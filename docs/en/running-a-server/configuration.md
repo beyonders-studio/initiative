@@ -242,7 +242,7 @@ Nothing to set. Your server follows the Initiative registry from its first start
 
 | Variable | Accepted values | Default | What it does |
 |---|---|---|---|
-| `ENABLE_MCP` | `true` or `false` | `false` | Serve an MCP server at `<APP_URL>/api/v1/mcp/`, so AI assistants can work on somebody's behalf with their personal API key, reaching nothing that person can't. |
+| `ENABLE_MCP` | `true` or `false` | `false` | Serve an MCP server at `<APP_URL>/api/v1/mcp/`, so AI assistants can work on somebody's behalf, signed in as them or with their personal API key, reaching nothing that person can't. |
 
 Leave it off unless you want that. [API keys & integrations](../account/api-keys-and-integrations.md) has how people connect.
 

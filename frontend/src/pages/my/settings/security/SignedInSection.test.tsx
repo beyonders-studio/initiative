@@ -3,8 +3,8 @@
  *
  * The person reading the page is owed the devices, one row each, then the
  * browsers, where the row they are sitting at is obvious and is not offered a
- * button that would sign them out of the page they are on. A device is
- * removed; a browser is signed out.
+ * button that would sign them out of the page they are on, then the AI
+ * assistants. A device is removed; a browser or an assistant is signed out.
  */
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -78,6 +78,18 @@ const oldPhone = {
   is_current: false,
 };
 
+const assistant = {
+  id: "44444444-4444-4444-4444-444444444444",
+  message_device_id: null,
+  device: false,
+  label: "Claude",
+  kind: "assistant" as const,
+  ip: "160.79.104.10",
+  started_at: ago(2 * 24 * HOUR),
+  last_used_at: ago(HOUR),
+  is_current: false,
+};
+
 const loaded = <T,>(data: T) => ({ data, isLoading: false, isError: false });
 
 /** The row a label sits in. */
@@ -85,22 +97,28 @@ const row = (label: string) => screen.getByText(label).closest("div.rounded-lg")
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.sessions.mockReturnValue(loaded([phone, oldPhone, thisBrowser, otherBrowser]));
+  mocks.sessions.mockReturnValue(loaded([phone, oldPhone, thisBrowser, otherBrowser, assistant]));
 });
 
 describe("SignedInSection", () => {
-  it("shows the devices, the app and one not signed in, then the browsers, each in order", () => {
+  it("shows the devices, then the browsers, then the assistants, each in order", () => {
     renderWithProviders(<SignedInSection />);
 
     expect(within(row("Android")).getByText(/not signed in/)).toBeInTheDocument();
     expect(
       screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
-    ).toEqual(["Devices", "Browsers"]);
+    ).toEqual(["Devices", "Browsers", "AI assistants"]);
     // The current session first in its group, then the most recently active.
     const labels = screen
-      .getAllByText(/Chrome on macOS|Firefox on Windows|Lee's iPhone|Android/)
+      .getAllByText(/Chrome on macOS|Firefox on Windows|Lee's iPhone|Android|Claude/)
       .map((node) => node.textContent?.replace("This browser", "").trim());
-    expect(labels).toEqual(["Lee's iPhone", "Android", "Chrome on macOS", "Firefox on Windows"]);
+    expect(labels).toEqual([
+      "Lee's iPhone",
+      "Android",
+      "Chrome on macOS",
+      "Firefox on Windows",
+      "Claude",
+    ]);
 
     // The session doing the reading is marked and offered no way out: signing
     // it out is what the sign-out button is for, and a row that did it here
@@ -108,8 +126,9 @@ describe("SignedInSection", () => {
     const current = row("Chrome on macOS");
     expect(within(current).getByText("This browser")).toBeInTheDocument();
     expect(within(current).queryByRole("button")).toBeNull();
-    // Every other row keeps one: a browser is signed out, a device removed.
-    expect(screen.getAllByRole("button", { name: "Sign out" })).toHaveLength(1);
+    // Every other row keeps one: a browser or an assistant is signed out, a
+    // device removed.
+    expect(screen.getAllByRole("button", { name: "Sign out" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Remove device" })).toHaveLength(2);
   });
 
@@ -143,7 +162,7 @@ describe("SignedInSection", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
     // The dialog names how many go.
-    expect(screen.getByText(/ends all 2 other sessions/i)).toBeInTheDocument();
+    expect(screen.getByText(/ends all 3 other sessions/i)).toBeInTheDocument();
 
     const dialog = screen.getByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Sign out everywhere else" }));

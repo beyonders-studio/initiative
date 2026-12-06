@@ -7,6 +7,7 @@ from app.api.v1.platform_endpoints import (
     access_grants,
     account_change,
     announcements,
+    assistant_oauth,
     auth,
     auth_providers,
     billing,
@@ -222,11 +223,13 @@ api_router.include_router(
 api_router.include_router(
     plugin_oauth.router, prefix="/plugin-platform", tags=["plugin-platform"]
 )
-# Sign in with Initiative's own page: the plug-in asking, where the person may
-# open it, and the code that sends them back.
+# Sign in with Initiative's own page: the client asking, where a plug-in may
+# open, and the code that sends the person back.
 api_router.include_router(
     plugin_sign_in.router, prefix="/plugin-platform", tags=["plugin-platform"]
 )
+# An AI assistant's registration and sign-out (RFC 7591, RFC 7009).
+api_router.include_router(assistant_oauth.router, prefix="/oauth", tags=["oauth"])
 # An installed plug-in asking a member to let it act as them, on its installation
 # token. The member answers on their own consent screen.
 api_router.include_router(

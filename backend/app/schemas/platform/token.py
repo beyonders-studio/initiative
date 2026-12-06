@@ -37,3 +37,5 @@ class TokenPayload(SanitizedBaseModel):
     # Per-provider detail behind ``sat``, keyed by provider id as a string.
     # Absent when no provider contributed one (a password session).
     satd: dict[str, SessionAssurance] | None = None
+    # Set on an AI assistant's sign-in (``auth_sessions.client``).
+    cli: bool | None = None

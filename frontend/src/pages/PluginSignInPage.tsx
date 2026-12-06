@@ -1,10 +1,9 @@
 import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
   PluginSignInClientRead,
-  PluginSignInPlaceRead,
   ReadSignInClientParams,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
@@ -21,6 +20,7 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
 import { Input } from "@/ui/input";
+import { listFormat } from "@/ui/lib/intl";
 import { SkeletonRegion } from "@/ui/page-skeletons";
 import { Skeleton } from "@/ui/skeleton";
 
@@ -34,6 +34,9 @@ export const SIGN_IN_PARAMS = [
   "nonce",
   "code_challenge",
   "code_challenge_method",
+  "resource",
+  "mcp_client_name",
+  "mcp_client_host",
 ] as const;
 
 /** The request's parameters, each as the plug-in sent it. */
@@ -43,15 +46,14 @@ export type SignInSearch = Partial<Record<(typeof SIGN_IN_PARAMS)[number], strin
 const useHere = () => useLocation({ select: (location) => location.href });
 
 /**
- * Sign in with Initiative: a plug-in sent somebody here to sign in and choose
- * where to open it, and they go back with a code.
+ * Sign in with Initiative: a plug-in or an AI assistant sent somebody here to
+ * sign in and allow it, and they go back with a code for their whole account.
  *
- * The plug-in and its return address are checked before anything is shown;
+ * The client and its return address are checked before anything is shown;
  * a request that fails is answered here and never sent back. Signed out, the
  * page offers Initiative's own sign-in and sign-up, which return here. Signed
- * in, it offers the places where the plug-in's page would open inside
- * Initiative; with none, it offers to add the plug-in to a community the
- * person runs, or to start one.
+ * in, it asks them to allow the client. A plug-in with nowhere to open yet
+ * offers instead to add it to a community the person runs, or to start one.
  */
 export const PluginSignInPage = () => {
   const { t } = useTranslation(["auth", "common"]);
@@ -87,7 +89,14 @@ export const PluginSignInPage = () => {
     );
   }
   if (!user) return <SignedOut client={client} />;
-  return owedAccountStep(user) ?? <ChoosePlace client={client} params={params} />;
+  return (
+    owedAccountStep(user) ??
+    (client.assistant ? (
+      <AllowAssistant client={client} params={params} />
+    ) : (
+      <AllowPlugin client={client} params={params} />
+    ))
+  );
 };
 
 const Frame = ({
@@ -132,7 +141,11 @@ const SignedOut = ({ client }: { client: PluginSignInClientRead }) => {
   return (
     <Frame
       title={t("pluginSignIn.signInTo", { name: client.name })}
-      description={t("pluginSignIn.whatItLearns", { name: client.name })}
+      description={
+        client.assistant
+          ? t("pluginSignIn.assistantWants", { name: client.name })
+          : t("pluginSignIn.whatItLearns", { name: client.name })
+      }
       footer={<Cancel client={client} />}
     >
       <Button className="w-full" asChild>
@@ -149,47 +162,11 @@ const SignedOut = ({ client }: { client: PluginSignInClientRead }) => {
   );
 };
 
-const ChoosePlace = ({
-  client,
-  params,
-}: {
-  client: PluginSignInClientRead;
-  params: ReadSignInClientParams;
-}) => {
-  const { t } = useTranslation(["auth", "common"]);
+/** Who is signed in, a way to change that, and a way back out. */
+const Footer = ({ client }: { client: PluginSignInClientRead }) => {
+  const { t } = useTranslation("auth");
   const { user, logout } = useAuth();
-  // Read afresh each time the page opens: somebody returning from adding the
-  // plug-in to a community must see it there.
-  const placesQuery = useReadSignInPlaces(params, {
-    query: { retry: false, refetchOnMount: "always" },
-  });
-  const authorize = useAuthorizeSignIn();
-  // Only an answer read since the page opened counts, so a cached one never
-  // offers, or opens, a place that is no longer there.
-  const read = placesQuery.isFetchedAfterMount && !placesQuery.isError;
-  const places = read ? (placesQuery.data?.places ?? []) : [];
-
-  const open = (place: PluginSignInPlaceRead) =>
-    authorize.mutate(
-      {
-        data: {
-          ...params,
-          community_id: place.community_id,
-          initiative_id: place.initiative_id ?? null,
-        },
-      },
-      { onSuccess: ({ redirect_to }) => window.location.assign(redirect_to) }
-    );
-
-  // With one place there is no choice to make.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (places.length !== 1 || opened.current) return;
-    opened.current = true;
-    open(places[0]);
-  });
-
-  const footer = (
+  return (
     <>
       <p className="text-center text-muted-foreground text-xs">
         {t("pluginSignIn.signedInAs", { handle: user?.username ?? "" })}{" "}
@@ -204,6 +181,88 @@ const ChoosePlace = ({
       <Cancel client={client} />
     </>
   );
+};
+
+/** Send the person back with a code for their whole account. */
+const AllowButton = ({ params }: { params: ReadSignInClientParams }) => {
+  const { t } = useTranslation("auth");
+  const authorize = useAuthorizeSignIn();
+  return (
+    <>
+      <Button
+        className="w-full"
+        disabled={authorize.isPending || authorize.isSuccess}
+        onClick={() =>
+          authorize.mutate(
+            { data: params },
+            { onSuccess: ({ redirect_to }) => window.location.assign(redirect_to) }
+          )
+        }
+      >
+        {t("pluginSignIn.allow")}
+      </Button>
+      {authorize.isError ? (
+        <p className="text-destructive text-sm">
+          {getErrorMessage(authorize.error, "auth:pluginSignIn.unavailable")}
+        </p>
+      ) : null}
+    </>
+  );
+};
+
+/**
+ * An AI assistant asks for the account. The page names it by what it
+ * registered as, and by where the person goes back to, since a registration
+ * calls itself whatever it likes.
+ */
+const AllowAssistant = ({
+  client,
+  params,
+}: {
+  client: PluginSignInClientRead;
+  params: ReadSignInClientParams;
+}) => {
+  const { t } = useTranslation("auth");
+  return (
+    <Frame
+      title={t("pluginSignIn.assistantTitle", { name: client.name })}
+      description={t("pluginSignIn.assistantReach", { name: client.name })}
+      footer={<Footer client={client} />}
+    >
+      <p className="text-center text-muted-foreground text-sm">
+        {t("pluginSignIn.returnsTo", { host: client.return_host })}
+      </p>
+      <AllowButton params={params} />
+    </Frame>
+  );
+};
+
+/**
+ * A plug-in asks for the account. It opens in every place the person may
+ * open it, and switches between them itself; the page names the communities
+ * it will see. Signing somebody in for an MCP client, it names that client
+ * and where it goes back to, as an assistant's page does. With nowhere to
+ * open it yet, the page offers to add it.
+ */
+const AllowPlugin = ({
+  client,
+  params,
+}: {
+  client: PluginSignInClientRead;
+  params: ReadSignInClientParams;
+}) => {
+  const { t, i18n } = useTranslation(["auth", "common"]);
+  // Read afresh each time the page opens: somebody returning from adding the
+  // plug-in to a community must see it there.
+  const placesQuery = useReadSignInPlaces(params, {
+    query: { retry: false, refetchOnMount: "always" },
+  });
+  // Only an answer read since the page opened counts, so a cached one never
+  // offers to open a plug-in that is no longer anywhere.
+  const read = placesQuery.isFetchedAfterMount && !placesQuery.isError;
+  const places = read ? (placesQuery.data?.places ?? []) : [];
+  const communities = [...new Set(places.map((place) => place.community_name))];
+  const footer = <Footer client={client} />;
 
   // A read that failed says nothing about where the plug-in is.
   if (placesQuery.isError) {
@@ -219,17 +278,12 @@ const ChoosePlace = ({
     );
   }
 
-  if (!read || places.length === 1) {
+  if (!read) {
     return (
-      <Frame title={t("pluginSignIn.opening", { name: client.name })} footer={footer}>
+      <Frame title={t("pluginSignIn.title")} footer={footer}>
         <SkeletonRegion>
           <Skeleton className="h-10 w-full" />
         </SkeletonRegion>
-        {authorize.isError ? (
-          <p className="text-destructive text-sm">
-            {getErrorMessage(authorize.error, "auth:pluginSignIn.unavailable")}
-          </p>
-        ) : null}
       </Frame>
     );
   }
@@ -237,41 +291,44 @@ const ChoosePlace = ({
   if (places.length === 0) {
     return (
       <Frame title={t("pluginSignIn.nowhereTitle", { name: client.name })} footer={footer}>
-        <AddToCommunity
-          client={client}
-          installed={placesQuery.data?.installed_community_ids ?? []}
-        />
+        {client.listing_public_id ? (
+          <AddToCommunity
+            client={client}
+            listing={client.listing_public_id}
+            installed={placesQuery.data?.installed_community_ids ?? []}
+          />
+        ) : null}
       </Frame>
     );
   }
 
+  const mcpClient = client.mcp_client_name;
   return (
     <Frame
-      title={t("pluginSignIn.chooseTitle", { name: client.name })}
-      description={t("pluginSignIn.whatItLearns", { name: client.name })}
+      title={
+        mcpClient
+          ? t("pluginSignIn.mcpClientTitle", { client: mcpClient, name: client.name })
+          : t("pluginSignIn.continueTo", { name: client.name })
+      }
+      description={
+        mcpClient
+          ? t("pluginSignIn.mcpClientReach", { client: mcpClient, name: client.name })
+          : t("pluginSignIn.whatItLearns", { name: client.name })
+      }
       footer={footer}
     >
-      {places.map((place) => (
-        <Button
-          key={`${place.community_id}:${place.initiative_id ?? ""}`}
-          variant="outline"
-          className="w-full justify-start"
-          disabled={authorize.isPending}
-          onClick={() => open(place)}
-        >
-          {place.initiative_name
-            ? t("pluginSignIn.placeInInitiative", {
-                initiative: place.initiative_name,
-                community: place.community_name,
-              })
-            : place.community_name}
-        </Button>
-      ))}
-      {authorize.isError ? (
-        <p className="text-destructive text-sm">
-          {getErrorMessage(authorize.error, "auth:pluginSignIn.unavailable")}
+      {mcpClient ? (
+        <p className="text-center text-muted-foreground text-sm">
+          {t("pluginSignIn.returnsTo", { host: client.mcp_client_host })}
         </p>
       ) : null}
+      <p className="text-center text-muted-foreground text-sm">
+        {t("pluginSignIn.itSees", {
+          name: client.name,
+          communities: listFormat(i18n.language).format(communities),
+        })}
+      </p>
+      <AllowButton params={params} />
     </Frame>
   );
 };
@@ -283,9 +340,11 @@ const ChoosePlace = ({
  */
 const AddToCommunity = ({
   client,
+  listing,
   installed,
 }: {
   client: PluginSignInClientRead;
+  listing: string;
   installed: number[];
 }) => {
   const { t } = useTranslation(["auth", "communities"]);
@@ -299,7 +358,7 @@ const AddToCommunity = ({
   const addTo = (communityId: number) =>
     navigate({
       to: "/c/$communityId/marketplace/$publicId",
-      params: { communityId: String(communityId), publicId: client.listing_public_id },
+      params: { communityId: String(communityId), publicId: listing },
       search: { next },
     });
 

@@ -247,6 +247,7 @@ async def create_session(
     ip: str | None = None,
     device_name: str | None = None,
     install_id: uuid.UUID | None = None,
+    client: dict[str, str] | None = None,
     refresh_ttl: timedelta | None = None,
     now: datetime | None = None,
     ends_by: datetime | None = None,
@@ -268,13 +269,15 @@ async def create_session(
     so a sign-in that fails leaves the deletion exactly where it was.
 
     ``ends_by``, when given, is the latest the whole chain may last.
+    ``client`` makes it an AI assistant's sign-in, which lasts as long as a
+    device's.
     """
     issued = now or utcnow()
     ttl = await _narrowed_ttl(
         session,
         user_id=user_id,
         requested=refresh_ttl,
-        device=install_id is not None,
+        device=install_id is not None or client is not None,
     )
     # The end of the whole chain, read once here and carried forward from now
     # on. ``expires_at`` is the idle window and never outlives it.
@@ -297,6 +300,7 @@ async def create_session(
         ip=ip,
         device_name=device_name,
         install_id=install_id,
+        client=client,
     )
     session.add(row)
     await session.flush()
@@ -365,6 +369,7 @@ async def rotate_session(
     refresh_ttl: timedelta | None = None,
     idle: timedelta = timedelta(0),
     now: datetime | None = None,
+    client: str | None = None,
 ) -> RotationResult:
     """Single-use rotate: spend the presented refresh token, mint its successor.
 
@@ -385,6 +390,11 @@ async def rotate_session(
     ``install_id``, ``ip`` and ``user_agent`` are the request's, which the
     replay is held against.
 
+    ``client`` names the AI assistant whose sign-in the caller renews, by the
+    digest its row keeps (``auth_sessions.client``), or ``None`` for anybody
+    else's. A token of another's answers ``UNKNOWN`` and is left as it was, so
+    neither kind is ever renewed as the other, nor one assistant's by another.
+
     **Returns** a :class:`RotationResult` (never raises for a bad token) —
     ``ROTATED`` carries the new :class:`IssuedSession`; ``UNKNOWN``/``EXPIRED``/
     ``REUSED`` are rejections. On ``REUSED`` the whole chain has been revoked on
@@ -404,7 +414,7 @@ async def rotate_session(
             select(AuthSession).where(AuthSession.refresh_token_hash == presented_hash)
         )
     ).one_or_none()
-    if row is None:
+    if row is None or (row.client or {}).get("id") != client:
         return RotationResult(RefreshOutcome.UNKNOWN)
 
     presented = {"ip": ip, "user_agent": user_agent, "install_id": install_id}
@@ -426,7 +436,7 @@ async def rotate_session(
         session,
         user_id=row.user_id,
         requested=refresh_ttl,
-        device=row.install_id is not None,
+        device=row.install_id is not None or row.client is not None,
     )
     if idle >= ttl:
         # Nobody has been here for the whole window. Ended rather than left to
@@ -476,6 +486,7 @@ async def rotate_session(
         ip=ip if ip is not None else row.ip,
         device_name=device_name if device_name is not None else row.device_name,
         install_id=row.install_id,
+        client=row.client,
         continues_since=row.continues_since,
     )
     session.add(child)
@@ -562,7 +573,7 @@ _LIVE_SESSIONS_SQL = text(
     WITH RECURSIVE live AS (
         SELECT
             id, parent_id, created_at, last_used_at, user_agent, ip, device_name,
-            install_id
+            install_id, client
         FROM auth_sessions
         WHERE user_id = :uid AND revoked_at IS NULL AND expires_at > :now
     ),
@@ -583,6 +594,7 @@ _LIVE_SESSIONS_SQL = text(
         host(live.ip) AS ip,
         live.device_name,
         live.install_id IS NOT NULL AS device,
+        live.client ->> 'name' AS client_name,
         EXISTS (
             SELECT 1 FROM user_api_keys k
             WHERE k.user_id = :uid AND k.install_id = live.install_id
@@ -609,6 +621,8 @@ class LiveSession:
     device_name: str | None
     #: Opened by the phone or desktop app.
     device: bool
+    #: The AI assistant it was made for, by the name it registered with.
+    client_name: str | None
     #: That app's home-screen widgets hold a key, which ends with the session.
     widgets: bool
 

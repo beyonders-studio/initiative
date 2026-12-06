@@ -103,6 +103,10 @@ class ChallengePurpose(str, Enum):
     #: answer is the app's S256 challenge, so only the verifier behind it
     #: redeems the code.
     native_handoff = "native_handoff"
+    #: An AI assistant's authorization code, on its way to the assistant. The
+    #: value is the sealed code; the answer is the assistant's S256 challenge,
+    #: so only the verifier behind it redeems the code.
+    assistant_code = "assistant_code"
     #: A passkey is being registered for an account that does not exist yet.
     #: The row names nobody — there is nobody to name — and what it stands for
     #: is that the gates a registration has to pass were passed before the

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
+import jwt
 import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -20,7 +21,7 @@ from app.core import audit_context
 from app.core.config import API_V1_STR, Settings, settings
 from app.core.errors import CodedError
 from app.main import (
-    McpBarePathMiddleware,
+    McpMiddleware,
     SecurityHeadersMiddleware,
     coded_error_handler,
 )
@@ -296,9 +297,9 @@ def test_mcp_is_served_with_or_without_the_trailing_slash() -> None:
 
     mounted = FastAPI()
     mounted.mount(prefix, Starlette(routes=[Route("/", endpoint=_Root())]))
-    mounted.add_middleware(McpBarePathMiddleware, prefix=prefix)
+    mounted.add_middleware(McpMiddleware, prefix=prefix)
 
-    http = TestClient(mounted)
+    http = TestClient(mounted, headers={"Authorization": "Bearer ppk_opaque"})
     bare = http.get(prefix, follow_redirects=False)
     slashed = http.get(f"{prefix}/", follow_redirects=False)
     assert bare.status_code == slashed.status_code == 200
@@ -306,6 +307,21 @@ def test_mcp_is_served_with_or_without_the_trailing_slash() -> None:
 
     # The rewrite is that one path and nothing around it.
     assert http.get(f"{prefix}other", follow_redirects=False).status_code == 404
+
+    # With no credential, each spelling is challenged to sign in, naming the
+    # address as it was asked for; an expired token is told it is invalid.
+    anonymous = TestClient(mounted)
+    for asked in (prefix, f"{prefix}/"):
+        refused = anonymous.post(asked)
+        assert refused.status_code == 401
+        assert refused.headers["www-authenticate"] == (
+            f'Bearer resource_metadata="{settings.APP_URL.rstrip("/")}'
+            f'/.well-known/oauth-protected-resource{asked}"'
+        )
+    unsigned = jwt.encode({"sub": "someone"}, "k" * 32, algorithm="HS256")
+    expired = anonymous.post(prefix, headers={"Authorization": f"Bearer {unsigned}"})
+    assert expired.status_code == 401
+    assert 'error="invalid_token"' in expired.headers["www-authenticate"]
 
 
 @pytest.mark.always
