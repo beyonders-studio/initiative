@@ -17,6 +17,8 @@ from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import auth_context
+from app.core.auth_context import AI_HEADER
 from app.core.messages import GuildMessages, GuildPluginMessages, InitiativeMessages
 from app.core.notification_categories import NotificationCategory
 from app.core.tools import Tool
@@ -33,6 +35,8 @@ from app.models.tenant.initiative import (
 from app.models.tenant.resource_grant import ResourceGrant
 from app.services import email as email_service
 from app.services.content_sockets import sockets as content_sockets
+from app.services.cross_guild import member_guild_names
+from app.services.platform import api_keys as api_keys_service
 from app.services.platform import rules
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant.guild_plugins import set_placed_initiatives
@@ -45,6 +49,7 @@ from app.testing import (
     create_tool_entity,
     drain_notices,
     enable_all_tools,
+    guild_administration,
     install_tool_plugin,
     set_notification_prefs,
 )
@@ -1921,3 +1926,104 @@ async def test_a_tool_plug_ins_switch_and_role_keys_are_a_tools(
         refused = await method(url, headers=admin.headers, json=body)
         assert refused.status_code == 422, (url, refused.text)
         assert refused.json()["detail"] == InitiativeMessages.TOOL_UNKNOWN
+
+
+async def _personal_key(session: AsyncSession, user) -> dict[str, str]:
+    """Headers bearing a new personal API key of ``user``'s."""
+    secret, _row = await api_keys_service.create_api_key(
+        session, user=user, name="agent"
+    )
+    await session.commit()
+    return {"Authorization": f"Bearer {secret}"}
+
+
+async def test_an_initiative_closed_to_ai_is_absent_to_a_personal_key(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """While the community holds ``restrictions``, the initiative's manager
+    closes it to AI: a personal API key then reads it as absent while a
+    session still reads it, and opening it again lets the key back in."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    key = await _personal_key(session, a.user)
+    url = a.g(f"/initiatives/{a.initiative.id}")
+
+    await guild_administration(session, a.guild, auth_options=[])
+    read = (await client.get(url, headers=a.headers)).json()
+    assert (read["allow_ai"], read["can"]["close_to_ai"]) == (True, False)
+    refused = await client.patch(url, headers=a.headers, json={"allow_ai": False})
+    assert refused.status_code == 404
+    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AUTH_NOT_ENABLED
+
+    await guild_administration(session, a.guild, auth_options=["restrictions"])
+    read = (await client.get(url, headers=a.headers)).json()
+    assert (read["allow_ai"], read["can"]["close_to_ai"]) == (True, True)
+    assert (await client.get(url, headers=key)).status_code == 200
+
+    closed = await client.patch(url, headers=a.headers, json={"allow_ai": False})
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["allow_ai"] is False
+    assert (await client.get(url, headers=key)).status_code == 404
+    assert (await client.get(url, headers=a.headers)).status_code == 200
+    # A call the MCP server forwards counts as AI, a session's included.
+    forwarded = {**a.headers, AI_HEADER: "1"}
+    assert (await client.get(url, headers=forwarded)).status_code == 404
+
+    opened = await client.patch(url, headers=a.headers, json={"allow_ai": True})
+    assert opened.status_code == 200, opened.text
+    assert (await client.get(url, headers=key)).status_code == 200
+
+
+async def test_a_community_lets_ai_reach_only_what_it_chose(
+    client: AsyncClient, acting_user, session: AsyncSession
+):
+    """With AI off, a personal API key reaches nothing in the community and
+    a session is untouched; with initiatives chosen, the key reaches those
+    alone."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    elsewhere = await create_initiative(
+        session, seat.guild, seat.user, name="Elsewhere"
+    )
+    await guild_administration(session, seat.guild, auth_options=["restrictions"])
+    key = await _personal_key(session, seat.user)
+    settings_url = f"/api/v1/communities/{seat.guild.id}/auth-settings"
+
+    off = await client.patch(
+        settings_url, headers=seat.headers, json={"allow_ai": False}
+    )
+    assert off.status_code == 200, off.text
+    refused = await client.get(seat.g("/initiatives/"), headers=key)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AI_REFUSED
+    listed = await client.get(seat.g("/initiatives/"), headers=seat.headers)
+    assert {entry["id"] for entry in listed.json()} >= {
+        seat.initiative.id,
+        elsewhere.id,
+    }
+
+    chose = await client.patch(
+        settings_url,
+        headers=seat.headers,
+        json={"allow_ai_initiatives": [seat.initiative.id]},
+    )
+    assert chose.status_code == 200, chose.text
+    assert chose.json()["allow_ai_initiatives"] == [seat.initiative.id]
+    listed = await client.get(seat.g("/initiatives/"), headers=key)
+    assert [entry["id"] for entry in listed.json()] == [seat.initiative.id]
+    gone = await client.get(seat.g(f"/initiatives/{elsewhere.id}"), headers=key)
+    assert gone.status_code == 404
+
+    # Reads across communities enter it for AI while it chose an initiative,
+    # and not once it chose none.
+    async def entered_for_ai() -> bool:
+        auth_context.reset(auth_context.AuthContext(ai=True))
+        try:
+            return seat.guild.id in await member_guild_names(session, seat.user.id)
+        finally:
+            auth_context.reset()
+
+    assert await entered_for_ai()
+    none = await client.patch(
+        settings_url, headers=seat.headers, json={"allow_ai_initiatives": []}
+    )
+    assert none.status_code == 200, none.text
+    assert not await entered_for_ai()

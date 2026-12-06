@@ -231,6 +231,8 @@ async def _authenticate(
         authenticated = await credentials.authenticate(session, identified)
     except CredentialRefused as exc:
         raise exc.as_http() from exc
+    if request.headers.get(auth_context.AI_HEADER):
+        auth_context.record(ai=True)
     return _admit(request, authenticated, resource)
 
 
@@ -365,6 +367,20 @@ async def _active_user(
     # ``app.core.rate_limit.get_user_or_ip_key``.
     request.state.user_id = current_user.id
     return current_user
+
+
+async def ai_request(
+    _current_user: Annotated[User, Depends(get_current_user)],
+) -> None:
+    """Mark the request as serving AI, so the community's AI rules govern
+    what it reaches. A route of the app's own AI features names it in its
+    ``dependencies``, which are resolved before its other parameters and so
+    before the community is established; once the account is read, since
+    reading it starts the request's record afresh."""
+    auth_context.record(ai=True)
+
+
+AIRequestDep = Depends(ai_request)
 
 
 async def get_current_active_user(
@@ -547,6 +563,7 @@ def _sign_in(satisfied: frozenset[int], on_behalf: bool) -> SignIn:
         amr=recorded.session_amr,
         platform_factor=recorded.platform_factor,
         on_behalf=on_behalf,
+        ai=recorded.ai,
     )
 
 
@@ -1350,6 +1367,11 @@ async def establish_guild_access(
         on_behalf=on_behalf,
         for_seat=for_seat,
     )
+    # A community that lets AI reach none of its initiatives refuses a request
+    # that serves AI, its settings included.
+    if auth_context.current().ai and guild_context.ai_refused:
+        await restore_rls_context(session, looked_up)
+        raise GuildAccessError(detail=GuildMessages.COMMUNITY_AI_REFUSED)
     # The community's sign-in rule governs its work, not the surface that sets
     # the rule: an administrator keeps that one while their session does not
     # answer it.

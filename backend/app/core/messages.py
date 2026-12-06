@@ -219,6 +219,9 @@ class GuildMessages:
     #: minted into the guild and when a request carrying one addresses it, so
     #: the answer reads the same wherever it is met.
     COMMUNITY_API_KEYS_REFUSED = "COMMUNITY_API_KEYS_REFUSED"
+    #: The community lets AI reach none of its initiatives: a personal API
+    #: key, or one of the app's AI features, addressed it.
+    COMMUNITY_AI_REFUSED = "COMMUNITY_AI_REFUSED"
     COMMUNITY_AUTH_POLICY_INVALID_PROVIDER = "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"
     COMMUNITY_PERMISSION_REQUIRED = "COMMUNITY_PERMISSION_REQUIRED"
     COMMUNITY_ADMIN_REQUIRED = "COMMUNITY_ADMIN_REQUIRED"

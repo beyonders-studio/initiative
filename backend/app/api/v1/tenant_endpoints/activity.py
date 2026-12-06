@@ -7,7 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api import resource_access
-from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
+from app.api.deps import (
+    AIRequestDep,
+    GuildContextDep,
+    RLSSessionDep,
+    get_current_active_user,
+)
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.tenant.activity import (
@@ -57,6 +62,7 @@ async def read_activity(
 @router.post(
     "/catch-up",
     response_class=ai_generation.AIStreamResponse,
+    dependencies=[AIRequestDep],
     responses={200: {"model": AIStreamEvent}},
 )
 async def catch_up(

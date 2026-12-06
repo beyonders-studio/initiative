@@ -141,4 +141,6 @@ From then on, your community's requests go only to its own connections. With non
 
 ### Switch AI off for one community
 
-Where your server gives a community its own security settings, its superadmin can switch AI off there alone, with **AI features** under **Community settings › Security**. Off, nothing from that community goes to any provider, whatever the server offers. The legal team's notes stay the legal team's.
+Where your server gives a community its own security settings, its superadmin can switch AI off there alone, with **AI features** under **Community settings › Security**. Off, nothing from that community goes to any provider, whatever the server offers, and personal API keys and AI assistants can't reach it. The legal team's notes stay the legal team's.
+
+**Only the initiatives I choose** lets AI into the initiatives ticked there and nowhere else, and an initiative's managers can keep AI out of theirs with **Allow AI** in its **Details**. See [AI features](../security/community-security.md#ai-features) in community security.

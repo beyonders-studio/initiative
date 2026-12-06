@@ -560,7 +560,7 @@ function QueryParam({
   onStatus: (status: QueryStatus) => void;
 }) {
   const { t } = useTranslation(["dashboards", "common"]);
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
   const stored = (binding[paramKey] as string | undefined) ?? "";
   // `undefined` means the builder is not driving this binding: either somebody
   // has written the statement themselves, or it arrived without a description.

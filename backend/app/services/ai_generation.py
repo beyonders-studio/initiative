@@ -20,16 +20,19 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
-from app.core.messages import AIMessages
+from app.core.messages import AIMessages, InitiativeMessages
 from app.core.tools import Tool
+from app.db.guild_standing import GuildContext
 from app.db.session import routed_tools
 from app.models.platform.user import User
+from app.models.tenant.initiative import Initiative
 from app.models.tenant.task import Task
 from app.schemas.ai_generation import (
     AIQueryRequest,
@@ -808,6 +811,26 @@ class AIStreamResponse(StreamingResponse):
             content,
             status_code=status_code,
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+
+async def require_reach(
+    session: AsyncSession, context: GuildContext, initiative_id: int | None
+) -> None:
+    """AI reaches what text a member sends is from: the initiative
+    ``initiative_id`` names, which reads as absent to a request that serves
+    AI where AI does not reach it, or with ``None`` the community's own
+    content."""
+    if initiative_id is None:
+        if not context.ai_chose(None):
+            raise AIRequestError(AIMessages.NOT_ENABLED)
+        return
+    found = await session.exec(
+        select(Initiative.id).where(Initiative.id == initiative_id)
+    )
+    if found.first() is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=InitiativeMessages.NOT_FOUND
         )
 
 

@@ -172,7 +172,15 @@ Members keep their own [notification settings](../guides/notifications.md). Thes
 
 ## AI features
 
-**AI features** decides whether members can use AI features in this community. Off, nothing in it is sent to an AI provider. The switch appears only while the server has AI features turned on. See [AI features](../account/ai-features.md).
+**AI features** decides where AI reaches in this community: the app's own AI features, members' [personal API keys](../account/api-keys-and-integrations.md), and the AI assistants they connect. Every personal API key counts, since a script holding one can hand what it reads to anything.
+
+| Choice | AI reaches |
+|---|---|
+| **Off** | Nothing. Nothing in this community is sent to an AI provider, and keys and assistants can't reach it at all. |
+| **Every initiative** | Every initiative, new ones included. |
+| **Only the initiatives I choose** | The initiatives you tick, and none of the community's own content, like its calendar or contacts. |
+
+A practice that keeps client records in one initiative can leave that one unticked, and members' assistants still help in the others. An initiative's managers can also keep AI out of their own initiative with **Allow AI** (see [Keep AI out of an initiative](../guides/initiatives.md#keep-ai-out-of-an-initiative)). Members working in the app reach everything as before. See [AI features](../account/ai-features.md).
 
 ## Ranking search by engagement
 

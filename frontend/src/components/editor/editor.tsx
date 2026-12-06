@@ -121,7 +121,7 @@ export function Editor({
   const user = useSelfInCommunity();
   const cursorColor = useRef(user ? getUserColorHsl(user.id) : "hsl(0, 0%, 70%)");
   const communityId = useActiveCommunityId();
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
   // Writing help is for writing: offered where AI is on and the body is editable.
   const aiWriting = aiEnabled && !readOnly && communityId > 0;
 
@@ -218,7 +218,12 @@ export function Editor({
                 <AIWritingPlugin
                   anchorElem={anchorElem}
                   write={(body) => (options, signal) =>
-                    writeWithAi(communityId, body, options, signal)
+                    writeWithAi(
+                      communityId,
+                      { ...body, initiative_id: initiativeId },
+                      options,
+                      signal
+                    )
                   }
                 />
               )}

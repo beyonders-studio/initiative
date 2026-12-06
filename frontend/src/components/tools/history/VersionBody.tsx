@@ -198,6 +198,7 @@ export const VersionBodyView = ({
   shown,
   kind,
   itemId,
+  initiativeId,
   body,
   changes: asked,
   onChanges,
@@ -207,6 +208,8 @@ export const VersionBodyView = ({
   /** What the item's history is kept as. */
   kind: string;
   itemId: number;
+  /** The item's initiative, which AI may be kept out of. */
+  initiativeId: number | null;
   body: BodyHistory;
   /** Whether Show changes is on. */
   changes: boolean;
@@ -218,7 +221,7 @@ export const VersionBodyView = ({
   const switchId = useId();
   const againstId = useId();
   const communityId = useActiveCommunityId();
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
   // Nothing to compare with until the body there is known and kept.
   const comparable =
     shown.previous !== null && (typeof shown.previous === "object" || shown.previous === "current");

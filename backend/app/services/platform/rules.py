@@ -292,6 +292,20 @@ async def set_by_deployment(session: AsyncSession, guild_id: int) -> frozenset[s
     )
 
 
+def community_chose_sql(guild_id: Any, key: str) -> ColumnElement[bool]:
+    """Whether the community's rule ``key``, said of the initiatives it
+    picks, names any (:func:`put_initiatives`)."""
+    return (
+        sa_select(CommunityRule.id)
+        .where(
+            CommunityRule.guild_id == guild_id,
+            CommunityRule.key == key,
+            CommunityRule.initiative_id.is_not(None),  # type: ignore[union-attr]
+        )
+        .exists()
+    )
+
+
 async def put_initiatives(
     session: AsyncSession, guild_id: int, key: str, initiative_ids: frozenset[int]
 ) -> None:

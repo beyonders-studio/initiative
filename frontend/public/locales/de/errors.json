@@ -99,6 +99,7 @@
   "AUTH_RULE_NOT_OFFERED": "Nichts, was dieser Server erlaubt, kann diese Anforderung bisher erfüllen.",
   "COMMUNITY_AUTH_NOT_ENABLED": "Die Community-spezifische Anmeldung ist auf dieser Plattform nicht aktiviert",
   "COMMUNITY_API_KEYS_REFUSED": "Diese Community akzeptiert keine persönlichen API-Schlüssel",
+  "COMMUNITY_AI_REFUSED": "Diese Community lässt keine KI zu",
   "AUTH_PROVIDER_IN_USE": "Die Anmeldeanforderung einer Community verwendet diesen Anbieter; ändern Sie zuerst diese Anforderung",
   "AUTH_PROVIDER_SOLE_CREDENTIAL": "Einige Konten melden sich nur mit diesem Anbieter an; sie benötigen ein Passwort oder eine andere Anmeldemethode, bevor er entfernt werden kann",
   "SMTP_NOT_CONFIGURED": "SMTP-Einstellungen sind unvollständig.",

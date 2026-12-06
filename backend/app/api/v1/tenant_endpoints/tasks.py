@@ -14,6 +14,7 @@ from app.api.deps import (
     ActorContext,
     ActorSessionDep,
     ActorUserDep,
+    AIRequestDep,
     GuildContextDep,
     IncludeDeletedDep,
     RLSSessionDep,
@@ -1035,7 +1036,11 @@ async def promote_checklist_item(
 
 
 # AI Generation endpoints
-@router.post("/{task_id}/ai/checklist", response_model=GenerateChecklistResponse)
+@router.post(
+    "/{task_id}/ai/checklist",
+    response_model=GenerateChecklistResponse,
+    dependencies=[AIRequestDep],
+)
 async def generate_task_checklist(
     task_id: int,
     session: RLSSessionDep,
@@ -1066,7 +1071,11 @@ async def generate_task_checklist(
     )
 
 
-@router.post("/{task_id}/ai/description", response_model=GenerateDescriptionResponse)
+@router.post(
+    "/{task_id}/ai/description",
+    response_model=GenerateDescriptionResponse,
+    dependencies=[AIRequestDep],
+)
 async def generate_task_description(
     task_id: int,
     session: RLSSessionDep,

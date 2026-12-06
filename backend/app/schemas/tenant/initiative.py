@@ -9,6 +9,7 @@ from app.core.identity_boundary import GuildId
 from app.models.platform.user import Presence
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
+    CLOSED_TO_AI,
     InitiativeJoinPolicy,
     JoinRequestStatus,
     permission_defaults,
@@ -89,6 +90,9 @@ class InitiativeUpdate(SanitizedBaseModel):
     #: for none. Settable by whoever may already update the initiative, to a
     #: community form they can open.
     join_form_id: int | None = None
+    #: Off closes it to AI, while the community holds the rules for it; on
+    #: opens it again. Settable by whoever may already update the initiative.
+    allow_ai: bool | None = None
     #: The tools to switch, by kind; a tool left out stays as it is.
     #: Settable by whoever may already update the initiative.
     tools: dict[str, bool] = Field(default_factory=dict)
@@ -97,7 +101,9 @@ class InitiativeUpdate(SanitizedBaseModel):
     #: already update the initiative.
     auto_pin: dict[str, bool] = Field(default_factory=dict)
 
-    _required = reject_null("name", "join_policy", "auto_join", "keep_content_in")
+    _required = reject_null(
+        "name", "join_policy", "auto_join", "keep_content_in", "allow_ai"
+    )
 
 
 # Role schemas
@@ -310,6 +316,9 @@ class InitiativeCan(SanitizedBaseModel):
     view: list[str] = Field(default_factory=list)
     #: The tools the caller may make a new one of here, by kind.
     create: list[str] = Field(default_factory=list)
+    #: Close it to AI, or open it again: whoever manages it, where the
+    #: community's AI rules reach it.
+    close_to_ai: bool = False
 
 
 class InitiativeRead(InitiativeBase):
@@ -338,6 +347,9 @@ class InitiativeRead(InitiativeBase):
     join_form_id: int | None = None
     #: Nothing in it is exported on its own or copied to another initiative.
     keep_content_in: bool = False
+    #: Whether AI reaches it: the community lets AI reach it and it has not
+    #: closed itself to AI.
+    allow_ai: bool = True
     created_at: datetime
     updated_at: datetime
     #: Each of the community's tools' switch here, by kind: the community's
@@ -563,9 +575,16 @@ def serialize_initiative(
     row undefers them."""
     # Here rather than at the top: the switches read the standing's module,
     # which reads these schemas.
+    from app.db.guild_standing import GuildContext
     from app.services.tenant.initiative_tools import switch
     from app.services.tenant.pins import auto_pins
 
+    can = initiative_can(initiative)
+    # The community's AI rules, while it holds them; an installed plug-in's
+    # standing reads none.
+    ruled = isinstance(context, GuildContext) and context.ai_reach is not None
+    chose = not ruled or context.ai_chose(initiative.id)
+    closed = CLOSED_TO_AI in (getattr(initiative, "switched_on", None) or ())
     return InitiativeRead(
         id=initiative.id,
         community_id=context.guild_id,
@@ -579,9 +598,10 @@ def serialize_initiative(
         auto_join=getattr(initiative, "auto_join", False),
         join_form_id=initiative.join_form_id,
         keep_content_in=initiative.keep_content_in,
+        allow_ai=chose and not (ruled and closed),
         created_at=initiative.created_at,
         updated_at=initiative.updated_at,
-        can=initiative_can(initiative),
+        can=can.model_copy(update={"close_to_ai": can.manage and ruled and chose}),
         member_count=initiative.member_count,
         role_display_name=initiative.role_display_name,
         tools={t.kind: switch(context, initiative, t) for t in context.tools},
