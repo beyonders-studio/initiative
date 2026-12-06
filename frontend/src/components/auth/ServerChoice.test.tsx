@@ -7,7 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildUser } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
@@ -25,14 +25,6 @@ const asDemo = http.get("/api/v1/auth/bootstrap", () =>
 const mocks = vi.hoisted(() => ({
   clearStart: vi.fn(),
   appEnvironment: vi.fn(async () => ({}) as { cleartextPermitted?: boolean }),
-  cloudOpen: false,
-}));
-
-vi.mock("@/lib/cloud", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/cloud")>()),
-  get CLOUD_OPEN() {
-    return mocks.cloudOpen;
-  },
 }));
 
 vi.mock("@/plugins/appEnvironment", () => ({ default: { get: () => mocks.appEnvironment() } }));
@@ -85,9 +77,8 @@ describe("ServerSubtitle", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 
     await user.click(menu);
-    expect(screen.getByRole("menuitem", { name: /initiative cloud/i })).toHaveAttribute(
-      "aria-disabled",
-      "true"
+    expect(screen.getByRole("menuitem", { name: /initiative cloud/i })).not.toHaveAttribute(
+      "aria-disabled"
     );
     await user.click(screen.getByRole("menuitem", { name: /your own server/i }));
 
@@ -115,13 +106,6 @@ describe("ServerPicker", () => {
 
     expect(screen.getByText(/^self-hosted$/i)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-  });
-
-  it("asks a fresh app for its server's address, Initiative Cloud coming soon", () => {
-    renderWithProviders(<ServerPicker />, { server: { isNativePlatform: true, serverUrl: null } });
-
-    expect(screen.getByRole("combobox", { name: /^server$/i })).toHaveTextContent("Self-hosted");
-    expect(screen.getByRole("textbox", { name: /server address/i })).toBeInTheDocument();
   });
 
   it("moves the app to another self-hosted server, signed out of the last", async () => {
@@ -246,14 +230,7 @@ describe("ServerPicker", () => {
   });
 });
 
-describe("once Initiative Cloud is open", () => {
-  beforeEach(() => {
-    mocks.cloudOpen = true;
-  });
-  afterEach(() => {
-    mocks.cloudOpen = false;
-  });
-
+describe("on Initiative Cloud", () => {
   it("says Initiative Cloud on Initiative Cloud", () => {
     renderWithProviders(<ServerChip />, { server: { getServerOrigin: () => CLOUD_ORIGIN } });
 

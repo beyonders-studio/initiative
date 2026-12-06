@@ -38,7 +38,7 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { useServer } from "@/hooks/useServer";
 import { useFileTicket, useTicketAvailability } from "@/hooks/useTickets";
-import { CLOUD_OPEN, CLOUD_ORIGIN, isCloudOrigin } from "@/lib/cloud";
+import { CLOUD_ORIGIN, isCloudOrigin } from "@/lib/cloud";
 import { openExternal } from "@/lib/openExternal";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog";
 
@@ -69,7 +69,7 @@ export const cloudFeedbackLink = (context: DeviceContext): string => {
 /**
  * Whether this server offers feedback, and what opening it does: the dialog
  * where feedback lands here or an address is set, and Initiative Cloud's page
- * from any other server once Cloud is open. `openIdeas` opens the Suggestions
+ * from any other server. `openIdeas` opens the Suggestions
  * page, or is null where there is none to reach.
  */
 export const useFeedback = () => {
@@ -78,7 +78,7 @@ export const useFeedback = () => {
   const navigate = useNavigate();
   const onCloud = isCloudOrigin(useServer().getServerOrigin());
   const feedback = data?.feedback;
-  const toCloud = feedback?.mode === TicketMode.cloud && CLOUD_OPEN;
+  const toCloud = feedback?.mode === TicketMode.cloud;
   return {
     offered:
       toCloud ||

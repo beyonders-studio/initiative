@@ -46,10 +46,6 @@ vi.mock("@/hooks/useIdeas", async () => ({
 }));
 
 vi.mock("@/lib/openExternal", () => ({ openExternal }));
-vi.mock("@/lib/cloud", async () => ({
-  ...(await vi.importActual<typeof import("@/lib/cloud")>("@/lib/cloud")),
-  CLOUD_OPEN: true,
-}));
 
 import { CLOUD_ORIGIN } from "@/lib/cloud";
 

@@ -103,10 +103,8 @@ export const ServerProvider = ({ children }: { children: ReactNode }) => {
     }
 
     const stored = adoptStoredServerUrl();
-    if (stored) {
-      setServerUrlState(stored);
-      setApiBaseUrl(stored);
-    }
+    setServerUrlState(stored);
+    setApiBaseUrl(stored);
     setLoading(false);
   }, [isNativePlatform]);
 
@@ -166,7 +164,7 @@ export const ServerProvider = ({ children }: { children: ReactNode }) => {
     // Disconnecting goes back to where a fresh install starts.
     clearAllStorage();
     const start = adoptStoredServerUrl();
-    if (start) setApiBaseUrl(start);
+    setApiBaseUrl(start);
     queryClient.clear();
     setServerUrlState(start);
   }, []);
