@@ -10,8 +10,8 @@ none is renewed as a browser's.
 
 ``auth_sessions`` is read on the system engine alone, so nothing is granted.
 
-Revision ID: 20261206_0649
-Revises: 20261205_0648
+Revision ID: 20261206_0652
+Revises: 20261205_0651
 Create Date: 2026-12-06
 """
 
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "20261206_0649"
-down_revision = "20261205_0648"
+revision = "20261206_0652"
+down_revision = "20261205_0651"
 branch_labels = None
 depends_on = None
 
