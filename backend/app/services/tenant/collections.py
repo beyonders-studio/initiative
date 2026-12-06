@@ -202,7 +202,8 @@ async def remove_files(
 ) -> None:
     """Take these files out of the collection. One that is not in it is
     nothing to take out. An emptied collection goes to the trash once the
-    removal commits (:func:`settle`)."""
+    removal commits, or is archived when an installed plug-in emptied it
+    (:func:`settle`)."""
     wanted = sorted(set(file_ids))
     # The collection first: taking out the last file its reader can open puts
     # it out of their sight, and so out of reach of an update after. Its
@@ -507,11 +508,15 @@ class _Settle:
 
     guild_id: int
     actor_id: int | None
+    #: Whether an installed plug-in wrote it: a plug-in archives what it
+    #: empties, as it archives rather than deletes.
+    archive: bool = False
     collections: set[int] = field(default_factory=set)
     left_files: set[int] = field(default_factory=set)
     restored_files: set[int] = field(default_factory=set)
 
     def join(self, other: _Settle) -> None:
+        self.archive |= other.archive
         self.collections |= other.collections
         self.left_files |= other.left_files
         self.restored_files |= other.restored_files
@@ -534,10 +539,15 @@ def settle_after_commit(
     guild_id = routed_guild_id(session)
     if guild_id is None:
         return
-    context = guild_context(session) or install_context(session)
+    installed = install_context(session)
+    context = guild_context(session) or installed
     step = post_commit.after_commit(
         session,
-        _Settle(guild_id, getattr(context, "user_id", None)),
+        _Settle(
+            guild_id,
+            getattr(context, "user_id", None),
+            archive=installed is not None and context is installed,
+        ),
         key=_Settle,
     )
     step.collections |= set(collections)
@@ -558,6 +568,7 @@ async def _settle(step: _Settle) -> None:
             file_ids=sorted(step.left_files),
             restored_files=sorted(step.restored_files),
             actor_id=step.actor_id,
+            archive=step.archive,
         )
         await system.commit()
 
@@ -578,11 +589,14 @@ async def settle(
     file_ids: Sequence[int] = (),
     restored_files: Sequence[int] = (),
     actor_id: int | None,
+    archive: bool = False,
 ) -> None:
     """Trash the named collections, and those holding ``file_ids``, that hold
-    no live file, and take anybody who can open none of the files of the rest
-    off them; bring back the trashed collections a restored file is in that
-    held no other. Run on a session that sees the whole community."""
+    no live file (archive them, with ``archive``), and take anybody who can
+    open none of the files of the rest off them; bring back the trashed
+    collections a restored file is in that held no other. Run on a session
+    that sees the whole community."""
+    from app.services.tenant.archive import archive_entity
     from app.services.tenant.soft_delete import restore_entity, trash
 
     candidates = set(collection_ids)
@@ -618,7 +632,11 @@ async def settle(
             ).all()
         )
         for collection in locked:
-            if collection.id not in live:
+            if collection.id in live:
+                continue
+            if archive:
+                await archive_entity(session, collection)
+            else:
                 await trash(session, collection, deleted_by_user_id=actor_id)
         await named_people.sweep_collections(
             session, [collection for collection in locked if collection.id in live]
