@@ -175,7 +175,7 @@ DIRECTORY: list[dict] = [
         "categories": [CommunityCategory.art, CommunityCategory.technology],
         "admin": "Vex Shadowstep",
         "members": ["Elara Moonwhisper", "Seraphina Dawnlight"],
-        "photo": "classroom",
+        "photo": "print-shop",
         "initiatives": [
             {
                 "name": "Studio",
