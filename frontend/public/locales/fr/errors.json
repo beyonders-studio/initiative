@@ -306,6 +306,7 @@
   "EXPORT_DELIVERED": "Cette exportation a été écrite dans la destination d'exportation du serveur. Demandez le fichier à la personne qui gère ce serveur.",
   "AI_INVALID_BASE_URL": "L'URL de base est manquante ou n'est pas autorisée. Utilisez un nom d'hôte public.",
   "fallback": "Une erreur s'est produite. Veuillez réessayer.",
+  "stoppedPartway": "{{count}} sur {{total}} sont passés, puis : {{reason}}",
   "COMMUNITY_INVALID_PASSWORD": "Mot de passe incorrect",
   "COMMUNITY_CONFIRMATION_MISMATCH": "Le texte de confirmation ne correspond pas",
   "ACCESS_GRANT_NOT_FOUND": "Demande d'accès introuvable.",

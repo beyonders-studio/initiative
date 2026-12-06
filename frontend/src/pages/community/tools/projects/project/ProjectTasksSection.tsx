@@ -44,7 +44,7 @@ import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
-import { useDeleteMany, useEditMany } from "@/hooks/useBulk";
+import { doneBefore, useDeleteMany, useEditMany } from "@/hooks/useBulk";
 import { useColumnLimits } from "@/hooks/useColumnLimits";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -500,12 +500,19 @@ export const ProjectTasksSection = ({
     },
   });
 
+  // A selection that stopped partway keeps what is left of it, to try again.
+  const keepUndone = (error: Error) => {
+    const done = doneBefore(error);
+    setSelectedTasks((selected) => selected.filter((task) => !done.has(task.id)));
+  };
+
   const bulkDeleteTasks = useDeleteMany(ContentKind.task, {
     onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.bulkDeleted", { count }));
       setSelectedTasks([]);
       setLocalOverride(null);
     },
+    onError: keepUndone,
   });
 
   const bulkArchiveTasks = useBulkArchiveTasks({
@@ -514,6 +521,7 @@ export const ProjectTasksSection = ({
       setSelectedTasks([]);
       setLocalOverride(null);
     },
+    onError: keepUndone,
   });
 
   const archiveDoneTasks = useArchiveDoneTasks({

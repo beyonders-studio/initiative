@@ -308,6 +308,7 @@
   "EXPORT_DELIVERED": "Dieser Export wurde in das Exportziel des Servers geschrieben. Frag die Person, die diesen Server betreibt, nach der Datei.",
   "AI_INVALID_BASE_URL": "Die Basis-URL fehlt oder ist nicht zulässig. Verwende einen öffentlichen Hostnamen.",
   "fallback": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+  "stoppedPartway": "{{count}} von {{total}} wurden übernommen, dann: {{reason}}",
   "ACCESS_GRANT_NOT_FOUND": "Zugriffsanfrage nicht gefunden.",
   "ACCESS_GRANT_COMMUNITY_NOT_FOUND": "Diese Community existiert nicht.",
   "ACCESS_GRANT_DURATION_TOO_LONG": "Die angeforderte Dauer überschreitet das zulässige Maximum.",

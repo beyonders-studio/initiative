@@ -508,7 +508,11 @@ export const useBulkArchiveTasks = (options?: MutationOpts<BulkResponse, number[
   useCommunityMutation<BulkResponse, number[]>(
     {
       mutationFn: (communityId, taskIds) =>
-        inTurns(taskIds, (entity_ids) => archiveEntities(communityId, "task", { entity_ids })),
+        inTurns(
+          taskIds,
+          (entity_ids) => archiveEntities(communityId, "task", { entity_ids }),
+          () => invalidate(q.allTasks())
+        ),
       invalidate: () => invalidate(q.allTasks()),
       errorKey: "projects:tasks.archiveError",
     },

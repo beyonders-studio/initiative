@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("@/lib/mascotToast", () => ({ toast: { error: mocks.error, success: vi.fn() } }));
 vi.mock("@/hooks/useActiveCommunityId", () => ({ useActiveCommunityId: () => 1 }));
 
-import { useDeleteMany, useEditMany } from "./useBulk";
+import { getErrorMessage, StoppedPartway } from "@/lib/errorMessage";
+
+import { doneBefore, useDeleteMany, useEditMany } from "./useBulk";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
@@ -61,6 +63,27 @@ describe("useDeleteMany", () => {
 
     expect(batches.map((batch) => batch.length)).toEqual([500, 1]);
     expect(answer.updated_count).toBe(501);
+  });
+
+  it("names the turns that went through when a later one is refused", async () => {
+    server.use(
+      communityHttp.post("/delete/:kind/bulk", async ({ request }) => {
+        const { entity_ids } = (await request.json()) as { entity_ids: number[] };
+        if (entity_ids[0] > 500) {
+          return HttpResponse.json({ detail: "OWNER_REQUIRED" }, { status: 403 });
+        }
+        return HttpResponse.json({ updated_count: entity_ids.length });
+      })
+    );
+    const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+    const { result } = renderHook(() => useDeleteMany("project"), { wrapper });
+
+    const error = await result.current.mutateAsync(ids).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(StoppedPartway);
+    expect(doneBefore(error)).toEqual(new Set(ids.slice(0, 500)));
+    expect(getErrorMessage(error)).toContain("500");
+    expect(doneBefore(new Error("first turn"))).toEqual(new Set());
   });
 
   it("says so when the server refuses", async () => {

@@ -306,6 +306,7 @@
   "EXPORT_DELIVERED": "Esta exportación se escribió en el destino de exportación del servidor. Pide el archivo a quien gestiona este servidor.",
   "AI_INVALID_BASE_URL": "Falta la URL base o no está permitida. Use un nombre de host público.",
   "fallback": "Algo salió mal. Por favor intenta de nuevo.",
+  "stoppedPartway": "Se aplicaron {{count}} de {{total}}, y luego: {{reason}}",
   "COMMUNITY_INVALID_PASSWORD": "Contraseña incorrecta",
   "COMMUNITY_CONFIRMATION_MISMATCH": "El texto de confirmación no coincide",
   "ACCESS_GRANT_NOT_FOUND": "Solicitud de acceso no encontrada.",

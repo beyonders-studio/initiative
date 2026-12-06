@@ -16,23 +16,36 @@ import { invalidate, q, type Spec } from "@/api/query-keys";
 import { listsOf } from "@/hooks/toolHooks";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
 import { tagBearers } from "@/hooks/useTags";
+import { StoppedPartway } from "@/lib/errorMessage";
 import type { MutationOpts } from "@/types/mutation";
 
 /** The most things one bulk request names (`BULK_IDS_MAX` on the server). */
 const BULK_CHUNK = 500;
 
 /** `ids` sent `BULK_CHUNK` at a time, in turns, and how many the answers
- *  count between them. */
+ *  count between them. A turn refused after others went through refreshes
+ *  what they made stale (`refresh`) and throws `StoppedPartway`, naming them. */
 export const inTurns = async (
   ids: number[],
-  send: (entityIds: number[]) => Promise<BulkResponse>
+  send: (entityIds: number[]) => Promise<BulkResponse>,
+  refresh: () => unknown
 ): Promise<BulkResponse> => {
   let updated_count = 0;
   for (let start = 0; start < ids.length; start += BULK_CHUNK) {
-    updated_count += (await send(ids.slice(start, start + BULK_CHUNK))).updated_count;
+    try {
+      updated_count += (await send(ids.slice(start, start + BULK_CHUNK))).updated_count;
+    } catch (reason) {
+      if (start === 0) throw reason;
+      void refresh();
+      throw new StoppedPartway(ids.slice(0, start), ids.length, reason);
+    }
   }
   return { updated_count };
 };
+
+/** The ids a bulk action changed before it stopped partway; none otherwise. */
+export const doneBefore = (error: unknown): Set<number> =>
+  new Set(error instanceof StoppedPartway ? error.done : []);
 
 /** What a change to many of `kind` makes stale. */
 const staleAfter = (kind: string): Spec[] => {
@@ -53,7 +66,11 @@ export const useEditMany = (kind: string, options?: MutationOpts<BulkResponse, E
   useCommunityMutation<BulkResponse, EditMany>(
     {
       mutationFn: (communityId, { ids, changes }) =>
-        inTurns(ids, (entity_ids) => editEntities(communityId, kind, { entity_ids, changes })),
+        inTurns(
+          ids,
+          (entity_ids) => editEntities(communityId, kind, { entity_ids, changes }),
+          () => invalidate(...staleAfter(kind))
+        ),
       invalidate: () => invalidate(...staleAfter(kind)),
       errorKey: "common:bulkActions.editError",
     },
@@ -65,7 +82,11 @@ export const useDeleteMany = (kind: string, options?: MutationOpts<BulkResponse,
   useCommunityMutation<BulkResponse, number[]>(
     {
       mutationFn: (communityId, ids) =>
-        inTurns(ids, (entity_ids) => deleteEntities(communityId, kind, { entity_ids })),
+        inTurns(
+          ids,
+          (entity_ids) => deleteEntities(communityId, kind, { entity_ids }),
+          () => invalidate(...staleAfter(kind))
+        ),
       invalidate: () => invalidate(...staleAfter(kind)),
       errorKey: "common:bulkActions.deleteError",
     },

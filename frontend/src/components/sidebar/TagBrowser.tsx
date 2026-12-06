@@ -8,7 +8,7 @@ import {
   type TagSummary,
   type TagRead as TagType,
 } from "@/api/generated/initiativeAPI.schemas";
-import { useDeleteMany } from "@/hooks/useBulk";
+import { doneBefore, useDeleteMany } from "@/hooks/useBulk";
 import { useDeleteTag, useUpdateTag } from "@/hooks/useTags";
 import { communityPath } from "@/lib/communityUrl";
 import { toast } from "@/lib/mascotToast";
@@ -67,11 +67,16 @@ export const TagBrowser = ({
 
   const updateTag = useUpdateTag();
   const deleteTag = useDeleteTag();
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+
   const deleteTags = useDeleteMany(SearchEntityType.tag, {
     onSuccess: ({ updated_count: count }) => toast.success(t("manage.bulkDeleted", { count })),
+    // What went through before it stopped leaves the selection.
+    onError: (error) => {
+      const done = doneBefore(error);
+      setSelectedIds((selected) => new Set([...selected].filter((id) => !done.has(id))));
+    },
   });
-
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
 
   // Leaving edit mode discards the selection.
   if (!editMode && selectedIds.size > 0) {

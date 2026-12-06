@@ -11,7 +11,7 @@ import { BulkExportButton } from "@/components/exports/BulkExportButton";
 import { BulkEditTagsDialog } from "@/components/shared/BulkEditTagsDialog";
 import { useDuplicateTools } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useDeleteMany } from "@/hooks/useBulk";
+import { doneBefore, useDeleteMany } from "@/hooks/useBulk";
 import { toast } from "@/lib/mascotToast";
 import { everyCan } from "@/lib/permissions";
 import { Button } from "@/ui/button";
@@ -83,6 +83,11 @@ export function BulkAccessSection<T extends BulkItem>({
     onSuccess: ({ updated_count: count }) => {
       toast.success(t("common:bulkActions.deleted", { count }));
       selection.exit();
+    },
+    // Some went through before it stopped: the list has changed under the
+    // selection, so it starts again from the refreshed list.
+    onError: (error) => {
+      if (doneBefore(error).size > 0) selection.exit();
     },
   });
 
