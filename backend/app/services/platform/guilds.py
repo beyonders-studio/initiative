@@ -2122,8 +2122,9 @@ async def queue_billing_notice(
 async def welcome_new_guild(guild_id: int, *, owner_user_id: int) -> None:
     """Once a new community is committed: where billing sets plans, welcome
     its owner to set one up. Never fails the creation. Billing learns of the
-    community, and of its owner, from the change log."""
-    if not settings.BILLING_URL:
+    community, and of its owner, from the change log. While sales are paused
+    there is no plan to set up, so nobody is asked."""
+    if not settings.BILLING_URL or settings.BILLING_SALES_PAUSED:
         return
     try:
         async with cohorts.system_session(guild_id) as notice_session:
