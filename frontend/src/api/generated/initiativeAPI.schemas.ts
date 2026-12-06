@@ -4612,6 +4612,7 @@ export interface CommunityPluginDetail {
   features: string[];
   definition: CommunityPluginDetailDefinition;
   placed_initiative_ids: number[];
+  every_initiative: boolean;
   permissions: PluginPermissionRead[];
   surface_access: PluginSurfaceAccessRead[];
   item_access: PluginItemAccessRead[];
@@ -4695,6 +4696,7 @@ export interface CommunityPluginRead {
   features: string[];
   definition: CommunityPluginReadDefinition;
   placed_initiative_ids: number[];
+  every_initiative: boolean;
   permissions: PluginPermissionRead[];
   surface_access: PluginSurfaceAccessRead[];
   item_access: PluginItemAccessRead[];
@@ -4916,7 +4918,7 @@ export interface CommunityPluginUpdate {
   name?: string | null;
   enabled?: boolean | null;
   auto_update?: boolean | null;
-  placed_initiative_ids?: number[] | null;
+  placed_initiative_ids?: "all" | number[] | null;
 }
 
 /**

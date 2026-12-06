@@ -192,8 +192,8 @@ class TestBackfill:
 
         The sweep walks guild schemas with one session, and ids restart at 1 in
         each of them, so each guild must be answered with its own install. It is
-        placed in every initiative there is when it lands; one created afterwards
-        is the seat's to place. Clearing the flag later deletes nothing."""
+        placed in every initiative, one created afterwards too, until the seat
+        chooses otherwise. Clearing the flag later deletes nothing."""
         guilds, creators = [], []
         for index in range(3):
             creator = await create_user(session, email=f"many{index}@example.com")
@@ -230,14 +230,14 @@ class TestBackfill:
             assert plugins[0].granted_scopes == []
 
         [plugin] = await _installed_plugins(session, first.id)
-        await create_initiative(session, first, first_creator, name="After")
+        after = await create_initiative(session, first, first_creator, name="After")
         await route_session_to_guild(session, first.id)
         placements = (
             await session.exec(
                 select(PluginPlacement).where(PluginPlacement.install_id == plugin.id)
             )
         ).all()
-        assert {row.initiative_id for row in placements} == {before.id}
+        assert {row.initiative_id for row in placements} == {before.id, after.id}
 
         mandatory_registration.mandatory = False
         session.add(mandatory_registration)

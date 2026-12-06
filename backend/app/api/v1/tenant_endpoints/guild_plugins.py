@@ -158,7 +158,7 @@ initiative_router = APIRouter()
 #: What an admin sets on an install itself, as opposed to its configuration or
 #: its version. A record of one of these says which of them moved; placement is
 #: recorded beside them as ``placed_initiative_ids``.
-_PLUGIN_SETTINGS_FIELDS = ("name", "enabled", "auto_update")
+_PLUGIN_SETTINGS_FIELDS = ("name", "enabled", "auto_update", "every_initiative")
 
 
 # ---------------------------------------------------------------------------
@@ -219,16 +219,21 @@ async def _placements(session: AsyncSession, plugin: GuildPlugin) -> list:
 
 
 async def _set_placement(
-    session: RLSSessionDep, plugin: GuildPlugin, initiative_ids: list[int]
+    session: RLSSessionDep, plugin: GuildPlugin, initiative_ids: list[int] | str
 ) -> None:
-    """Place the install in exactly these initiatives, or a 422.
+    """Place the install in every initiative, new ones included (``"all"``),
+    or in exactly these and no new one, or a 422.
 
     The ids are checked on the same routed session the rest of the request runs
     on, so a placement can only ever name an initiative of this guild.
     """
+    if initiative_ids != "all":
+        plugin.every_initiative = False
     try:
         await guild_plugins_service.set_placed_initiatives(
-            session, plugin, set(initiative_ids)
+            session,
+            plugin,
+            None if initiative_ids == "all" else set(initiative_ids),
         )
     except guild_plugins_service.PlacementError as exc:
         raise HTTPException(
@@ -793,8 +798,9 @@ async def update_community_plugin(
     decides whether a plug-in exists, and the guild decides when it changes under
     them.
 
-    ``placed_initiative_ids`` is the whole set of initiatives a plug-in's
-    initiative-scoped surfaces appear in; one left out is removed. It is the
+    ``placed_initiative_ids`` is ``"all"``, every initiative and each new
+    one, or the whole set of initiatives a plug-in's initiative-scoped
+    surfaces appear in; one left out is removed. It is the
     community's own answer to where a plug-in belongs rather than a permission,
     so it reads the same for everyone, admins included.
     """

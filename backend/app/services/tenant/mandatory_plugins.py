@@ -5,7 +5,7 @@ An operator says so on the registration (``mandatory``), and this is what that
 statement does — every guild has the plug-in, already there, with no admin
 discovering it in a catalog and no admin able to remove it.
 
-Six properties, and each one is a deliberate choice:
+Seven properties, and each one is a deliberate choice:
 
 * **A guild gets it at creation, and an existing guild gets it at boot.** The
   same sweep pattern that reprovisions stale schemas, so the flag reaches guilds
@@ -25,10 +25,11 @@ Six properties, and each one is a deliberate choice:
   operator's registration is the consent a seat would otherwise give. Using
   another plug-in is granted only once the community has it, and a required
   plug-in arriving lets every install that asks use it.
-* **It is placed in every initiative there is.** When it is installed.
-* **After that it is the seat's.** Its grant and where it appears, new
-  initiatives included, are the seat's to change, as for any install. Nothing
-  here touches an install that is already there.
+* **It is placed in every initiative.** New ones included, until the seat
+  chooses initiatives instead.
+* **After that it is the seat's.** Its grant and where it appears are the
+  seat's to change, as for any install. Nothing here touches an install that
+  is already there.
 * **Clearing the flag destroys nothing.** Nothing here removes an install, so a
   plug-in that stops being mandatory simply becomes an ordinary one a guild admin
   may now remove. Tearing a plug-in down is uninstalling it, which is a different

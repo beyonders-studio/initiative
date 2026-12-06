@@ -1217,15 +1217,17 @@ _SEAT_SECTION = """\
 -- of each, as whoever made the write.
 -- tr_guild_ai_connection_keys_present: each write to a connection's shared
 -- key sets guild_ai_connections.has_api_key, as whoever made the write.
+-- tr_initiatives_place_every_initiative: a new initiative is placed in by each
+-- install placed in every initiative, as whoever created it.
 -- ==========================================================================="""
 
 _SEAT_READ_PREDICATE = f"({IN_POLICY.system} OR {POLICY_SEAT})"
 
 
 # Seat tables a trigger also writes: table -> the leg OR'd into the INSERT
-# policy beside the seat's. ``plugin_placements`` gains a row for each install that
-# follows new initiatives when an initiative's built-in moderator role is
-# created, by whoever created the initiative.
+# policy beside the seat's. ``plugin_placements`` gains a row for each install
+# placed in every initiative when an initiative is created, by whoever created
+# it (``PLACE_EVERY_INITIATIVE_FN``).
 _SEAT_TRIGGER_WRITTEN_INSERT: dict[str, str] = {
     "plugin_placements": "pg_trigger_depth() > 0",
 }
@@ -1346,6 +1348,33 @@ AI_KEY_PRESENT_TRIGGER = (
     "CREATE OR REPLACE TRIGGER tr_guild_ai_connection_keys_present"
     " AFTER INSERT OR DELETE ON guild_ai_connection_keys FOR EACH ROW"
     " EXECUTE FUNCTION public.fn_ai_connection_key_present();"
+)
+
+
+#: A new initiative is placed in by every install placed in every initiative
+#: (``guild_plugins.every_initiative``). Shared, in ``public``; the rows it
+#: reads and writes are in the schema the trigger fired in.
+PLACE_EVERY_INITIATIVE_FN = """
+CREATE OR REPLACE FUNCTION public.fn_place_every_initiative() RETURNS trigger
+    LANGUAGE plpgsql AS $place$
+BEGIN
+    EXECUTE format(
+        $q$INSERT INTO %1$I.plugin_placements
+               (install_id, initiative_id, created_at, updated_at)
+           SELECT p.id, $1, now(), now() FROM %1$I.guild_plugins p
+           WHERE p.every_initiative
+           ON CONFLICT DO NOTHING$q$,
+        TG_TABLE_SCHEMA
+    ) USING NEW.id;
+    RETURN NULL;
+END;
+$place$;
+"""
+
+PLACE_EVERY_INITIATIVE_TRIGGER = (
+    "CREATE OR REPLACE TRIGGER tr_initiatives_place_every_initiative"
+    " AFTER INSERT ON initiatives FOR EACH ROW"
+    " EXECUTE FUNCTION public.fn_place_every_initiative();"
 )
 
 
@@ -2434,6 +2463,7 @@ def render_shared_trigger_fns() -> str:
             CUSTOM_ROLE_RUNG_FIXED_FN,
             PLUGIN_SECRET_FIELDS_FN,
             AI_KEY_PRESENT_FN,
+            PLACE_EVERY_INITIATIVE_FN,
             render_credit_fns(),
             PIN_WHAT_IT_CREATES,
             _JOIN_REQUEST_ANSWER_FN,
@@ -2521,6 +2551,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     out += "\n\n" + _CUSTOM_ROLES_SECTION + "\n\n" + _custom_roles_block()
     out += "\n" + PLUGIN_SECRET_FIELDS_TRIGGER
     out += "\n" + AI_KEY_PRESENT_TRIGGER
+    out += "\n" + PLACE_EVERY_INITIATIVE_TRIGGER
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
     out += "\n\n" + render_credits_ddl()

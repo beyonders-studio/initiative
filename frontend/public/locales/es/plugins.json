@@ -219,7 +219,7 @@
     "description": "Este complemento muestra su página, y lee y cambia contenido, solo en las iniciativas que elijas.",
     "descriptionNoPage": "Este complemento lee y cambia contenido solo en las iniciativas que elijas.",
     "descriptionTool": "La herramienta de este plug-in solo está en las iniciativas que elijas. En cada una, la iniciativa la activa o desactiva, y sus roles deciden quién la usa.",
-    "all": "Todas las iniciativas actuales",
+    "all": "Todas las iniciativas",
     "some": "Solo las iniciativas que yo elija",
     "none": "No se eligió ninguna iniciativa, así que este complemento no alcanza nada dentro de las iniciativas.",
     "roles": {
