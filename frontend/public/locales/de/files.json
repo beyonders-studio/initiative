@@ -390,6 +390,9 @@
   },
   "collections": {
     "heading": "Sammlungen",
+    "new": "Neue Sammlung",
+    "startWith": "Wähle die Datei, mit der sie beginnt. Weitere fügst du in der Sammlung hinzu, sobald sie angelegt ist.",
+    "startHint": "Fasse zusammengehörige Dateien in einer Sammlung zusammen. Sie bleiben in Dateien.",
     "fileCount_one": "{{count}} Datei",
     "fileCount_other": "{{count}} Dateien",
     "addTo": "Zur Sammlung hinzufügen",
