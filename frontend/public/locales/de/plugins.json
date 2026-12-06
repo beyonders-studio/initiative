@@ -444,5 +444,22 @@
   "filters": {
     "searchLabel": "Name oder Text",
     "search": "Nach Name oder Text suchen"
+  },
+  "link": {
+    "title": "Ein Plug-in verbinden",
+    "choose": "Wähle die Community, mit der es verbunden wird. Du kannst es dort verbinden, wo du Superadmin bist.",
+    "connectIn": "Mit {{community}} verbinden",
+    "startCommunity": "Eine Community dafür gründen",
+    "askAnAdmin": "Du bist hier noch in keiner Community Superadmin. Bitte einen Superadmin, es zu verbinden.",
+    "notTheSeat": "Nur ein Superadmin von {{community}} kann das verbinden.",
+    "unavailable": "Dieser Link lässt sich gerade nicht öffnen. Versuch es gleich noch einmal.",
+    "connectTitle": "{{name}} verbinden",
+    "addFirst": "{{name}} ist noch nicht in {{community}}. Füg es zuerst hinzu und komm dann zum Verbinden hierher zurück.",
+    "add": "{{name}} hinzufügen",
+    "notThisPlugin": "Dieser Link verlangt von {{name}} etwas, das es nicht hat, deshalb lässt es sich hier nicht verbinden.",
+    "connectBody": "Das verbindet {{name}} in {{community}} mit:",
+    "replaces": "Ersetzt {{value}}",
+    "connectedNow": "Zurzeit verbunden als {{account}}. Erneutes Verbinden ersetzt das.",
+    "connect": "Verbinden"
   }
 }

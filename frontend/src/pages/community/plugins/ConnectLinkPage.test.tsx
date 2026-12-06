@@ -100,7 +100,7 @@ describe("ConnectLinkPage", () => {
     state.seat = false;
     open();
     expect(
-      await screen.findByText("Only whoever holds Acme's seat can connect this.")
+      await screen.findByText("Only a superadmin of Acme can connect this.")
     ).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });

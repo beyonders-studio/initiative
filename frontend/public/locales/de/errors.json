@@ -826,6 +826,7 @@
   "CONNECTION_NEEDS_NARROWING": "Gib an, welche Konten bei diesem Anbieter deine sind, bevor du die Verbindung einschaltest.",
   "SUPPORT_INTAKE_NOT_CONFIGURED": "Richten Sie zuerst die Support-Annahme ein, bevor Sie Hilfeanfragen anbieten – verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt.",
   "COMMUNITY_PLUGIN_CONNECTION_VENDOR_NOT_CONFIGURED": "Die Verbindung dieses Plug-ins ist auf diesem Server noch nicht eingerichtet. Gib der Person Bescheid, die ihn betreibt.",
+  "COMMUNITY_PLUGIN_CONNECTION_SETTING_EMPTY": "Die Einstellungen dieses Plug-ins sind noch nicht ausgefüllt, deshalb kann es sich nicht verbinden. Frag eine Community-Administration.",
   "PLUGIN_SERVICE_UNKNOWN_VENDOR_FIELD": "Diesen Wert verlangt der Eintrag dieses Plug-ins nicht.",
   "PLUGIN_SERVICE_SUSPENSION_IS_OWNERS": "Ein Plug-in wird unter Plug-in-Dienste gesperrt, nicht in der Konfigurationsdatei. Entferne enabled aus seinem Eintrag.",
   "PLUGIN_SERVICE_STATUS_IS_BILLINGS": "Der Status der Plug-ins dieser Community wird in der Abrechnung festgelegt.",
