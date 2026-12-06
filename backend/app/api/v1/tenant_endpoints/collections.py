@@ -446,7 +446,8 @@ async def remove_collection_files(
     ],
 ) -> None:
     """Take files out of a collection. The files stay where they are. A
-    collection left with no file goes to the trash."""
+    collection left with no file goes to the trash, or is archived when an
+    installed plug-in emptied it."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
