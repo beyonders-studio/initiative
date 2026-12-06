@@ -249,18 +249,10 @@ def read_people(
     tools: ToolSet,
 ) -> None:
     """Read, for an installed plug-in, the people a list of ``dataset_name``'s
-    conditions name by reference as their row ids: on its own fields, and on
-    each linked or named_in condition's kind's (:func:`read_joined_people`)."""
+    conditions name by reference as their row ids: on its own fields, and in
+    each linked or named_in condition on that kind's. A kind the community
+    does not have is refused when the condition compiles."""
     _read_people(conditions, dataset(dataset_name, tools), definitions)
-    read_joined_people(conditions, definitions, tools)
-
-
-def read_joined_people(
-    conditions: list[ConditionItem], definitions: Mapping[int, Any], tools: ToolSet
-) -> None:
-    """Read, for an installed plug-in, the people each linked or named_in
-    condition's own conditions name by reference, on its kind's fields. A kind
-    the community does not have is refused when the condition compiles."""
     for join in iter_joins(conditions):
         name = tools.kind_tables.get(join.other.kind)
         if name in _community(tools):

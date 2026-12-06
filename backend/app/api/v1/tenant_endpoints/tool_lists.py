@@ -67,7 +67,6 @@ from app.api.v1.tenant_endpoints import posts as posts_endpoints
 from app.api.v1.tenant_endpoints import projects as projects_endpoints
 from app.api.v1.tenant_endpoints import wikis as wikis_endpoints
 from app.core.file_types import FileKind, FileType
-from app.core.identity_boundary import PersonId, filter_people
 from app.core.messages import QueryMessages
 from app.core.plugin_scopes import PluginScopeAccess, scope_name, tool_resource
 from app.core.tool_set import ToolRecord, ToolSet
@@ -522,15 +521,6 @@ async def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=QueryMessages.INVALID_CONDITIONS,
         )
-    if req.user is None:
-        served = _list_item(spec.tool).model_fields
-        for leaf in iter_leaf_conditions(parsed):
-            annotation = served[leaf.field].annotation
-            if leaf.op is not FilterOp.is_null and PersonId in (
-                annotation,
-                *get_args(annotation),
-            ):
-                leaf.value = filter_people(leaf.value)
     ctx = FieldContext(
         guild_id=req.guild_id,
         user_id=req.user_id,
@@ -543,7 +533,9 @@ async def _condition_clauses(spec: ToolListSpec, req: ListRequest) -> list:
         tools=req.guild_context.tools,
     )
     if req.user is None:
-        fields_registry.read_joined_people(parsed, ctx.property_definitions, ctx.tools)
+        fields_registry.read_people(
+            spec.tool.plural, parsed, ctx.property_definitions, ctx.tools
+        )
     # The list's WHERE is a list of clauses, so the filters are read back off
     # the statement they narrow.
     narrowed = apply_filters(
