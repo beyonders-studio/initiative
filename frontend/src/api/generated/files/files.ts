@@ -2612,7 +2612,8 @@ export const useUpdateCollection = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getUpdateCollectionMutationOptions(options), queryClient);
 };
 /**
- * Send a collection to the trash. Its files stay where they are.
+ * Send a collection to the trash. Its files stay where they are. A
+ * person's to do: an installed plug-in archives one instead.
  * @summary Delete Collection
  */
 export const deleteCollection = (

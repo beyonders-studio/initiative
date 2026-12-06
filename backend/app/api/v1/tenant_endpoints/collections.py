@@ -25,6 +25,8 @@ from app.api.deps import (
     ActorSessionDep,
     ActorUserDep,
     GuildContext,
+    GuildContextDep,
+    RLSSessionDep,
     plugin_scope,
 )
 from app.core.collection_shapes import SHAPES_BY_KEY
@@ -272,11 +274,11 @@ async def update_collection(
 @router.delete("/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_collection(
     collection_id: int,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: FilesWrite,
+    session: RLSSessionDep,
+    guild_context: GuildContextDep,
 ) -> None:
-    """Send a collection to the trash. Its files stay where they are."""
+    """Send a collection to the trash. Its files stay where they are. A
+    person's to do: an installed plug-in archives one instead."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )

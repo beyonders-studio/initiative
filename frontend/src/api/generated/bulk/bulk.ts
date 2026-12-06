@@ -122,7 +122,7 @@ export const useEditEntities = <TError = ErrorType<HTTPValidationError>, TContex
 /**
  * Put many things of one kind in the trash, each as its single delete
  * does, with what is inside it: every one of them, or none when any one may
- * not be.
+ * not be. A person's to do: an installed plug-in archives instead.
  * @summary Delete Entities
  */
 export const deleteEntities = (
