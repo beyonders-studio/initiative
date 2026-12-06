@@ -26,18 +26,18 @@
     "members_one": "{{count}} miembro",
     "members_other": "{{count}} miembros",
     "toolsAria": "Herramientas",
-    "dnd": {
-      "name": "D&D de los martes",
-      "activity": "Te toca traer los snacks",
-      "pill": "Te toca"
+    "woodworks": {
+      "name": "Northfield Woodworks",
+      "activity": "El pedido 1042 está listo para enviar",
+      "pill": "Hoy"
     },
-    "band": {
-      "name": "La banda",
-      "activity": "El ensayo pasa al jueves"
+    "roaster": {
+      "name": "Harbor Coffee Roasters",
+      "activity": "Tostado esta semana: 380 de 410 kg"
     },
-    "pta": {
-      "name": "AMPA de Hillside",
-      "activity": "Pasteles prometidos: 41 de 60"
+    "printShop": {
+      "name": "Brightline Print Co.",
+      "activity": "Han entrado 3 pedidos de impresión esta noche"
     },
     "medSpa": {
       "name": "Juniper Med Spa",

@@ -45,7 +45,7 @@ import { Together } from "./Together";
 const photo = (name: string) => `/homepage/${name}.webp`;
 
 interface ExampleCommunity {
-  key: "dnd" | "band" | "pta" | "medSpa";
+  key: "woodworks" | "roaster" | "printShop" | "medSpa";
   art: string;
   initials: string;
   color: string;
@@ -53,40 +53,38 @@ interface ExampleCommunity {
   /** The tools it uses, and the one its latest activity came from. */
   tools: Tool[];
   activity: Tool;
-  centered?: boolean;
   /** Whether its activity carries a pill (`communities.<key>.pill`). */
   pill?: boolean;
 }
 
 const HERO_COMMUNITIES: ExampleCommunity[] = [
   {
-    key: "dnd",
-    art: photo("fantasy-map"),
-    initials: "TD",
-    color: "#7c3aed",
-    members: 6,
-    tools: [Tool.calendar, Tool.wiki, Tool.file],
-    activity: Tool.calendar,
-    centered: true,
+    key: "woodworks",
+    art: photo("woodshop"),
+    initials: "NW",
+    color: "#b45309",
+    members: 12,
+    tools: [Tool.project, Tool.form, Tool.file],
+    activity: Tool.project,
     pill: true,
   },
   {
-    key: "band",
-    art: photo("instruments"),
-    initials: "TB",
-    color: "#0f766e",
-    members: 4,
-    tools: [Tool.calendar, Tool.project, Tool.file],
-    activity: Tool.calendar,
+    key: "roaster",
+    art: photo("coffee-roaster"),
+    initials: "HC",
+    color: "#78350f",
+    members: 9,
+    tools: [Tool.project, Tool.calendar, Tool.dashboard],
+    activity: Tool.dashboard,
   },
   {
-    key: "pta",
-    art: photo("classroom"),
-    initials: "HP",
-    color: "#dc2626",
-    members: 38,
-    tools: [Tool.project, Tool.post, Tool.calendar],
-    activity: Tool.project,
+    key: "printShop",
+    art: photo("print-shop"),
+    initials: "BP",
+    color: "#0369a1",
+    members: 7,
+    tools: [Tool.form, Tool.project, Tool.file],
+    activity: Tool.form,
   },
 ];
 
@@ -125,9 +123,7 @@ const CommunityCard = ({ community, big }: { community: ExampleCommunity; big: b
       <div className={`relative flex items-center overflow-hidden px-4 ${big ? "h-32" : "h-24"}`}>
         <img src={community.art} alt="" className="absolute inset-0 h-full w-full object-cover" />
         <span className="absolute inset-0 bg-gradient-to-t from-black/55 to-black/10" />
-        <p
-          className={`relative w-full font-extrabold text-white text-xl drop-shadow ${community.centered ? "text-center" : ""}`}
-        >
+        <p className="relative w-full font-extrabold text-white text-xl drop-shadow">
           {t(`communities.${community.key}.name`)}
         </p>
       </div>
