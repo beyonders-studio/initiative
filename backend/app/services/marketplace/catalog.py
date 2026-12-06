@@ -878,11 +878,12 @@ async def _publish_bundled_dashboards(
             "publisher": plugin.publisher,
             "description": entry.get("description") or plugin.description,
             "version": version,
-            # No artwork of its own, deliberately: a dashboard previews by
+            # The plug-in's icon, which is the app's mark only when the plug-in
+            # has none. No pictures, deliberately: a dashboard previews by
             # rendering its actual widgets against the sample data those widgets
             # declare, which cannot go stale against the plug-in the way a picture
             # would.
-            "avatar_url": DEFAULT_AVATAR_URL,
+            "avatar_url": plugin.avatar_url,
             "images": [],
             "definition": {
                 "schema_version": 1,

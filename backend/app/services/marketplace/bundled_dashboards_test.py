@@ -142,9 +142,9 @@ async def test_publishing_the_plugin_publishes_its_dashboards(session):
     # Inherited, because it *is* the plug-in's publish.
     assert dashboard.publisher == "Tests"
     assert dashboard.source == "operator"
-    # No artwork of its own: it previews by rendering its widgets against
-    # their sample data, which cannot go stale the way a picture would.
-    assert dashboard.avatar_url == service.DEFAULT_AVATAR_URL
+    # The plug-in's icon, and no pictures: it previews by rendering its widgets
+    # against their sample data, which cannot go stale the way a picture would.
+    assert dashboard.avatar_url == "/marketplace/tracker.svg"
     assert dashboard.images == []
 
     # Nothing downstream should be able to tell it was derived: a guild
@@ -186,6 +186,14 @@ async def test_publishing_the_plugin_publishes_its_dashboards(session):
         "labels": ["bug", "regression"],
         "state": "open",
     }
+
+    # A plug-in with no icon of its own leaves its dashboards the app's mark.
+    iconless = _plugin_manifest([entry], version="1.1.0")
+    del iconless["avatar_url"]
+    await service.upsert_listing(session, iconless, source="operator")
+    await session.commit()
+    dashboard = await _by_uid(session, DASH_UID)
+    assert dashboard.avatar_url == service.DEFAULT_AVATAR_URL
 
 
 def _standalone(uid=DASH_UID, public_id="tests.tracker-overview", **overrides):
