@@ -395,6 +395,27 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
         assert schema["minimum"] == 1, tool.name
 
 
+async def test_every_tool_says_what_it_does_to_what_it_touches():
+    """Each tool carries a title and says whether it reads, adds, or changes
+    what is there, as a directory listing asks; its name fits one."""
+    tools = {t.name: t for t in await build_mcp_server(app).list_tools()}
+
+    for tool in tools.values():
+        assert len(tool.name) <= 64, tool.name
+        assert tool.title and tool.annotations is not None, tool.name
+        assert tool.annotations.title == tool.title, tool.name
+        assert tool.annotations.open_world_hint is False, tool.name
+        if tool.annotations.read_only_hint:
+            assert tool.annotations.destructive_hint is None, tool.name
+        else:
+            assert tool.annotations.destructive_hint is not None, tool.name
+    assert tools["list_tasks"].title == "List tasks"
+    assert tools["list_tasks"].annotations.read_only_hint is True
+    assert tools["create_task"].annotations.destructive_hint is False
+    assert tools["update_task"].annotations.destructive_hint is True
+    assert tools["move_task"].annotations.destructive_hint is True
+
+
 async def test_every_tool_is_described_for_the_model_calling_it():
     """A tool says what it answers, not only its name — which was all a tool
     search had to go on for a third of them — in plain text, with no Sphinx

@@ -23,7 +23,7 @@ claude mcp add --transport http initiative \
 ## Tools
 
 - All tools are listed for every key. Read-only keys may call reads; writes return `403 USER_API_KEY_READ_ONLY`.
-- No `readOnlyHint` or `destructiveHint` annotations.
+- `title` and `annotations` from the route: `readOnlyHint` on `GET`; `destructiveHint` on `PATCH` and on `…/move` and `…/step` actions; `openWorldHint` `false`.
 - Tool name is the route's `operationId`, grouped by OpenAPI tag.
 - `list_my_tasks` without `conditions` returns open tasks.
 

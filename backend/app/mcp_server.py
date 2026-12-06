@@ -43,6 +43,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.providers.openapi import MCPType, RouteMap
 from fastmcp.tools.base import ToolResult
 from fastmcp.utilities.openapi.models import HTTPRoute
+from mcp.types import ToolAnnotations
 
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, condition_fields
 from app.core.config import PROJECT_NAME
@@ -780,6 +781,36 @@ class ArgumentDefaultsMiddleware(Middleware):
         return await call_next(context.copy(message=message))
 
 
+#: Writes that change what is already there by acting on it rather than
+#: setting fields: a task's move and a counter's step.
+_ACTIONS = ("/move", "/step")
+
+
+def _annotate(route: HTTPRoute, component: object) -> None:
+    """Say what a tool does to what it touches, from its route's method, and
+    give it a title from its name ("List tasks").
+
+    A read (``GET``) only reads. A create (``POST``) adds and changes nothing
+    already there. An edit (``PATCH``), a move or a step changes what is
+    there. None reaches past Initiative.
+    """
+    name = getattr(component, "name", None)
+    if name is None:
+        return
+    title = name.replace("_", " ").capitalize()
+    method = route.method.upper()
+    read = method == "GET"
+    component.title = title  # type: ignore[attr-defined]
+    component.annotations = ToolAnnotations(  # type: ignore[attr-defined]
+        title=title,
+        read_only_hint=read,
+        destructive_hint=None
+        if read
+        else method == "PATCH" or route.path.rstrip("/").endswith(_ACTIONS),
+        open_world_hint=False,
+    )
+
+
 def build_mcp_server(app: FastAPI) -> FastMCP:
     """Build the route-backed MCP server from the FastAPI ``app``.
 
@@ -793,6 +824,7 @@ def build_mcp_server(app: FastAPI) -> FastMCP:
         _stringify_json_query_params(route, component)
         _clean_parameters(route, component)
         _describe_tool(component, model_summaries)
+        _annotate(route, component)
         name = getattr(component, "name", None)
         if name is not None:
             free_form_keys[name] = _free_form_keys(
