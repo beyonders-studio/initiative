@@ -67,8 +67,8 @@ class CommunityPluginInstall(SanitizedBaseModel):
     #: ``callers``. One it leaves out may not.
     callers: list[int] = Field(default_factory=list, max_length=64)
     #: Where the plug-in's initiative surfaces appear: ``"all"`` for every
-    #: initiative that exists now, or a list of this guild's initiative ids.
-    #: Left out, the plug-in is placed nowhere.
+    #: initiative, new ones included, or a list of this guild's initiative
+    #: ids. Left out, the plug-in is placed nowhere.
     placements: Literal["all"] | Annotated[list[int], Field(max_length=1000)] = Field(
         default_factory=list
     )
@@ -81,10 +81,14 @@ class CommunityPluginUpdate(SanitizedBaseModel):
     #: Whether published versions are applied on their own. On until a guild
     #: admin turns it off, after which the Update button is how they land.
     auto_update: bool | None = None
-    #: The initiatives this plug-in's initiative-scoped surfaces appear in, as the
-    #: whole set: an initiative left out is no longer placed. An empty list
-    #: places the plug-in in none. Left out entirely, placement is untouched.
-    placed_initiative_ids: list[int] | None = None
+    #: The initiatives this plug-in's initiative-scoped surfaces appear in:
+    #: ``"all"`` for every initiative, new ones included, or the whole set,
+    #: where an initiative left out is no longer placed and a new one is not
+    #: placed. An empty list places the plug-in in none. Left out entirely,
+    #: placement is untouched.
+    placed_initiative_ids: (
+        Literal["all"] | Annotated[list[int], Field(max_length=1000)] | None
+    ) = None
 
 
 class CommunityPluginConfigUpdate(SanitizedBaseModel):
@@ -382,6 +386,9 @@ class CommunityPluginRead(SanitizedBaseModel):
     #: appear in. Placement rather than permission: it is the community's own
     #: answer to where a plug-in belongs, so it reads the same for everyone.
     placed_initiative_ids: list[int] = []
+    #: Placed in every initiative, new ones included, rather than in the ones
+    #: listed alone.
+    every_initiative: bool = False
     #: What the community decides who may do with the plug-in: its declared
     #: permissions, ``use`` at each level among them.
     permissions: list[PluginPermissionRead] = []
@@ -764,6 +771,7 @@ def serialize_guild_plugin(
         features=list(features) if isinstance(features, list) else [],
         definition=definition,
         placed_initiative_ids=sorted(row.initiative_id for row in placements),
+        every_initiative=plugin.every_initiative,
         permissions=[
             PluginPermissionRead(**entry) for entry in declared_permissions(definition)
         ],

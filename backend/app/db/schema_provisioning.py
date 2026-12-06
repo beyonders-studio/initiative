@@ -734,8 +734,9 @@ async def strip_template_registry_objects(conn: AsyncConnection) -> int:
 #: grant rows; a notification about what the install did names it; a task
 #: written for a member is held to its board's column limits, which its
 #: project's board layout holds; a row it bins is kept for the community's
-#: retention; a form response's policy reads the join request naming it. No
-#: route addresses any of them for a plug-in.
+#: retention; a form response's policy reads the join request naming it; an
+#: initiative it creates is placed in by the installs placed in every
+#: initiative. No route addresses any of them for a plug-in.
 PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
     "guild_plugins": (
         "id",
@@ -744,6 +745,7 @@ PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
         "granted_scopes",
         "definition",
         "name",
+        "every_initiative",
     ),
     "plugin_placements": ("install_id", "initiative_id"),
     "plugin_member_consents": (
@@ -777,9 +779,12 @@ PLUGIN_ROLE_MACHINERY_READS: dict[str, tuple[str, ...]] = {
 #: What ``guild_<id>_plugin`` writes outside ``PLUGIN_TABLE_ACCESS``: table -> the
 #: verbs. The owner grant on a resource an install creates names the install,
 #: and an install with ``sharing:write`` rewrites a resource's shares; the row
-#: policies on ``resource_grants`` admit those rows and no other.
+#: policies on ``resource_grants`` admit those rows and no other. An initiative
+#: it creates is placed in by a trigger, which the placements' insert policy
+#: admits alone.
 PLUGIN_ROLE_MACHINERY_WRITES: dict[str, tuple[str, ...]] = {
     "resource_grants": ("INSERT", "DELETE"),
+    "plugin_placements": ("INSERT",),
 }
 
 

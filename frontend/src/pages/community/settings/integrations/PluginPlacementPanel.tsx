@@ -3,9 +3,10 @@
  *
  * A plug-in appears in the initiatives it is placed in and no others. This is
  * where the seat places it — placement rather than permission, so it reads the
- * same for everyone afterwards, including the admin who set it. "Every current
- * initiative" places it in each initiative that exists now; one created later
- * is placed here like any other.
+ * same for everyone afterwards, including the admin who set it. "Every
+ * initiative" places it in each initiative there is and each one created
+ * later; "Only the initiatives I choose" places it in the ones ticked, and a
+ * new one only once it is ticked here.
  *
  * Who uses it in an initiative is that initiative's roles' answer, so each
  * initiative it is placed in links to its Roles page.
@@ -34,20 +35,26 @@ export interface PluginPlacementPanelProps {
   plugin: CommunityPluginDetail;
 }
 
+/** Every initiative, new ones included, or the ones ticked alone. */
+interface Placement {
+  every: boolean;
+  ids: number[];
+}
+
 export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
   const { t } = useTranslation(["plugins", "common"]);
   // Every initiative in the community, not the admin's own memberships. Placement
   // is what bounds the plug-in's reach — an automation fires only where its
-  // install is placed — so "every current initiative" has to mean every one, and
-  // an initiative the admin never joined is still one they place it in.
+  // install is placed — so an initiative the admin never joined is still one
+  // they place it in.
   const initiatives = useCommunityInitiatives();
   const update = useUpdateCommunityPlugin(plugin.id);
   // What the admin is choosing right now. Seeded from the plug-in and kept locally
   // so ticking several initiatives is one decision, saved per change.
-  const [chosen, setChosen] = useState<number[]>(() => plugin.placed_initiative_ids);
-  // Whether the admin asked to pick initiatives one by one. Until they do, an
-  // plug-in placed in every initiative there is reads as "every current one".
-  const [picking, setPicking] = useState(false);
+  const [chosen, setChosen] = useState<Placement>(() => ({
+    every: plugin.every_initiative,
+    ids: plugin.placed_initiative_ids,
+  }));
   // The last selection the server took, so a failed save falls back to
   // something true rather than to whatever the cache happens to hold.
   const settled = useRef(chosen);
@@ -66,10 +73,9 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
   // sections or actions on items, so a plug-in with any of those has them.
   const offersRoles = hasInitiativeSurfaces(plugin.definition);
   const placed = new Set(plugin.placed_initiative_ids);
-  const everywhere = roster.length > 0 && roster.every((one) => chosen.includes(one.id));
-  const mode = picking || !everywhere ? "some" : "all";
+  const mode = chosen.every ? "all" : "some";
 
-  const save = (next: number[]) => {
+  const save = (next: Placement) => {
     setChosen(next);
     outstanding.current += 1;
     queue.current = queue.current
@@ -80,10 +86,10 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
         // resubmitting it would fail every later edit for a reason the admin
         // cannot see.
         const live = !initiatives.data
-          ? next
-          : next.filter((id) => initiatives.data?.some((one) => one.id === id));
-        await update.mutateAsync({ placed_initiative_ids: live });
-        settled.current = live;
+          ? next.ids
+          : next.ids.filter((id) => initiatives.data?.some((one) => one.id === id));
+        await update.mutateAsync({ placed_initiative_ids: next.every ? "all" : live });
+        settled.current = { every: next.every, ids: live };
       })
       // The update says when it fails; the queue only has to carry on.
       .catch(() => undefined)
@@ -97,23 +103,22 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
       });
   };
 
-  const toggle = (id: number, on: boolean) => {
-    // Ticking the last box keeps the list open rather than folding it into
-    // "every current initiative" under the admin's cursor.
-    setPicking(true);
-    save(on ? [...chosen, id] : chosen.filter((one) => one !== id));
-  };
+  // Ticking every box is still a list: a new initiative is placed only once
+  // it is ticked too.
+  const toggle = (id: number, on: boolean) =>
+    save({
+      every: false,
+      ids: on ? [...chosen.ids, id] : chosen.ids.filter((one) => one !== id),
+    });
 
-  const choose = (value: string) => {
-    if (value === "all") {
-      setPicking(false);
-      save(roster.map((one) => one.id));
-    } else {
-      // Nothing moves until a box is ticked: the current placements stay as
-      // they are, shown ticked.
-      setPicking(true);
-    }
-  };
+  // Choosing initiatives keeps the current placements, shown ticked, and stops
+  // placing new ones.
+  const choose = (value: string) =>
+    save(
+      value === "all"
+        ? { every: true, ids: roster.map((one) => one.id) }
+        : { every: false, ids: chosen.ids }
+    );
 
   return (
     <section className="space-y-3">
@@ -169,7 +174,7 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
               <div key={initiative.id} className="flex items-center gap-2">
                 <Checkbox
                   id={`placement-${plugin.id}-${initiative.id}`}
-                  checked={chosen.includes(initiative.id)}
+                  checked={chosen.ids.includes(initiative.id)}
                   onCheckedChange={(state) => toggle(initiative.id, state === true)}
                 />
                 <Label
@@ -179,13 +184,13 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
                   {initiative.name}
                 </Label>
                 {/* Only a placement the server holds has roles to set. */}
-                {offersRoles && chosen.includes(initiative.id) && placed.has(initiative.id) && (
+                {offersRoles && chosen.ids.includes(initiative.id) && placed.has(initiative.id) && (
                   <RolesLink initiativeId={initiative.id} initiativeName={initiative.name} />
                 )}
               </div>
             ))
           )}
-          {chosen.length === 0 && (
+          {chosen.ids.length === 0 && (
             <p className="text-muted-foreground text-sm">{t("plugins:placement.none")}</p>
           )}
         </div>

@@ -57,16 +57,18 @@ const initiativePage = { id: "board", path: "/board", scopes: ["initiative"] };
 const taskField = { key: "estimate", kind: "text", on: ["task"] };
 
 /**
- * An install placed in these initiatives. It shows a page inside initiatives
- * unless ``page`` is false, and the ``fields`` given.
+ * An install placed in these initiatives, and in every new one when ``every``.
+ * It shows a page inside initiatives unless ``page`` is false, and the
+ * ``fields`` given.
  */
-const plugin = (placed: number[], page = true, fields: object[] = []) =>
+const plugin = (placed: number[], page = true, fields: object[] = [], every = false) =>
   ({
     id: 7,
     name: "Automations",
     definition: { pages: page ? [initiativePage] : [], fields },
     requested_scopes: ["projects:read"],
     placed_initiative_ids: placed,
+    every_initiative: every,
   }) as unknown as CommunityPluginDetail;
 
 beforeEach(() => {
@@ -148,31 +150,38 @@ describe("PluginPlacementPanel", () => {
     await waitFor(() => expect(sent[2]).toEqual({ placed_initiative_ids: [2] }));
   });
 
-  it("reads a plug-in placed in every initiative as every current one, linking every placement's roles", async () => {
-    renderPage(() => <PluginPlacementPanel plugin={plugin([1, 2])} />);
+  it("reads a plug-in placed in every initiative as every one, linking every placement's roles", async () => {
+    renderPage(() => <PluginPlacementPanel plugin={plugin([1, 2], true, [], true)} />);
 
-    expect(await screen.findByLabelText("Every current initiative")).toBeChecked();
+    expect(await screen.findByLabelText("Every initiative")).toBeChecked();
     expect(screen.queryByLabelText("Platform")).toBeNull();
     expect(screen.getByRole("link", { name: "Roles in Platform" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Roles in Marketing" })).toBeTruthy();
 
-    // Choosing to pick shows the current placements and saves nothing.
+    // Choosing to pick keeps the current placements and stops placing new ones.
     (await screen.findByLabelText("Only the initiatives I choose")).click();
     expect(await screen.findByLabelText("Platform")).toBeChecked();
     expect(screen.getByLabelText("Marketing")).toBeChecked();
-    expect(sent).toEqual([]);
+    await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: [1, 2] }]));
+  });
+
+  it("reads every box ticked as the initiatives chosen, not every one", async () => {
+    renderPage(() => <PluginPlacementPanel plugin={plugin([1, 2])} />);
+
+    expect(await screen.findByLabelText("Only the initiatives I choose")).toBeChecked();
+    (await screen.findByLabelText("Every initiative")).click();
+    await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: "all" }]));
   });
 
   describe("every initiative in the community", () => {
     // The admin is a member of Platform only. Placement bounds where the
-    // plug-in's automations fire, so an initiative they never joined still
-    // counts — reading their memberships instead left automations silent there
-    // while the panel claimed "every current initiative".
-    it("places it in initiatives the admin is not a member of", async () => {
+    // plug-in's automations fire, so an initiative they never joined is still
+    // one they place it in.
+    it("offers initiatives the admin is not a member of", async () => {
       renderPage(() => <PluginPlacementPanel plugin={plugin([])} />);
 
-      (await screen.findByLabelText("Every current initiative")).click();
-      await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: [1, 2] }]));
+      await tick("Marketing");
+      await waitFor(() => expect(sent).toEqual([{ placed_initiative_ids: [2] }]));
     });
   });
 

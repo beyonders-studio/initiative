@@ -597,7 +597,7 @@ async def install_listing(
     ends, and installing it again calls the deletion off; any other install of
     the listing is refused. ``granted_scopes`` (checked as
     :func:`require_grantable` checks them), ``allowed_callers`` and
-    ``placements`` (``"all"`` is every initiative that exists now) land with
+    ``placements`` (``"all"`` is every initiative, new ones included) land with
     the install in one transaction. A tool plug-in's tables are made once it
     has committed (:func:`provision_tool`).
 
@@ -1269,13 +1269,16 @@ async def set_placed_initiatives(
     session: AsyncSession, plugin: GuildPlugin, initiative_ids: set[int] | None
 ) -> list[int]:
     """Place the install in exactly these initiatives, ``None`` being every
-    initiative that exists now, and answer the ones it is newly placed in.
+    initiative, new ones included (``every_initiative``), and answer the ones
+    it is newly placed in.
 
     Every id must be one of this guild's initiatives, read on the same routed
     session; anything else raises :class:`PlacementError` before anything is
-    written. A placement not listed is removed. What installing a mandatory
-    plug-in does, with ``None``; where it appears afterwards, new initiatives
-    included, is the seat's to decide.
+    written. A placement not listed is removed. A set leaves whether new
+    initiatives are placed as it is: the seat's choice of initiatives clears
+    it (``app.api.v1.tenant_endpoints.guild_plugins``). What installing a
+    mandatory plug-in does, with ``None``; where it appears afterwards is the
+    seat's to decide.
     """
     for entry in initiative_ids or ():
         if isinstance(entry, bool) or not isinstance(entry, int):
@@ -1286,6 +1289,9 @@ async def set_placed_initiatives(
     if unknown:
         raise PlacementError(f"initiative {unknown[0]} is not one of this guild's")
 
+    if initiative_ids is None:
+        plugin.every_initiative = True
+        session.add(plugin)
     current = await placed_initiative_ids(session, plugin.id)
     removed = current - wanted
     if removed:

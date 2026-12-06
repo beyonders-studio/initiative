@@ -851,6 +851,36 @@ async def test_the_seat_places_it_in_initiatives_this_guild_has(
     )
     assert response.status_code == 200, response.text
 
+    # Every initiative takes in each new one; a list, even of every one,
+    # does not.
+    async def placed_in_new(name: str) -> bool:
+        made = await client.post(
+            a.g("/initiatives/"), headers=a.headers, json={"name": name}
+        )
+        assert made.status_code == 201, made.text
+        detail = (await client.get(url, headers=a.headers)).json()
+        return made.json()["id"] in detail["placed_initiative_ids"]
+
+    response = await client.patch(
+        url, headers=a.headers, json={"placed_initiative_ids": "all"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["every_initiative"] is True
+    assert {a.initiative.id, other.initiative.id} <= set(
+        response.json()["placed_initiative_ids"]
+    )
+    assert await placed_in_new("Later")
+
+    everything = (await client.get(url, headers=a.headers)).json()
+    response = await client.patch(
+        url,
+        headers=a.headers,
+        json={"placed_initiative_ids": everything["placed_initiative_ids"]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["every_initiative"] is False
+    assert not await placed_in_new("Later still")
+
 
 async def test_the_seat_grants_a_subset_of_what_is_requested_and_allowed(
     client: AsyncClient, acting_user, session: AsyncSession, registration

@@ -121,6 +121,7 @@ async def install_records(
             "placed_initiative_ids": [
                 placement.initiative_id for placement in placements.get(row.id, [])
             ],
+            "every_initiative": row.every_initiative,
             "permissions": rules.get(int(row.id or 0), []),
         }
         for row in installs
