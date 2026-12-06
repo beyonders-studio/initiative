@@ -71,6 +71,7 @@ def _plugin(**overrides) -> SimpleNamespace:
             # Tracking its listing, which is what an install that never opted
             # out says and what the serializer reads.
             "auto_update": True,
+            "every_initiative": False,
             "pending_version": None,
             "definition": DEFINITION,
             "config": {},
