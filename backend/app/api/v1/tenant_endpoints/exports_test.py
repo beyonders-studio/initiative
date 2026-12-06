@@ -27,6 +27,7 @@ from sqlmodel import select
 
 from app.api import deps as api_deps
 from app.core.audit_events import AuditEventType
+from app.core.auth_context import AI_HEADER
 from app.core.config import settings
 from app.core.file_types import FileType
 from app.core.login_methods import LoginMethod
@@ -888,6 +889,69 @@ _PROJECT_REPORTS: dict[str, tuple[str, ...]] = {
     "csv": ("Task,Assignees,Due,Priority,Status",),
     "xlsx": (),
 }
+
+
+async def test_an_export_for_ai_holds_what_ai_reaches(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """A job a request serving AI starts renders with what AI reaches, so an
+    initiative closed to AI is left out of it. A file rendered with a
+    person's reach is refused to AI while it holds a closed initiative, and
+    while the community lets AI reach only the initiatives it chose: it may
+    hold rows of no initiative."""
+    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
+    seat = await acting_user(
+        guild_role=CommunityRole.superadmin, initiative=True, project=True
+    )
+    await create_task(session, seat.project, title="Open")
+    closed = await create_initiative(session, seat.guild, seat.user, name="Closed")
+    await create_task(
+        session, await create_project(session, closed, seat.user), title="Shut"
+    )
+    closed_url = seat.g(f"/initiatives/{closed.id}")
+    shut = await client.patch(
+        closed_url, headers=seat.headers, json={"allow_ai": False}
+    )
+    assert shut.status_code == 200, shut.text
+    ai = {**seat.headers, AI_HEADER: "1"}
+
+    async def rendered(headers: dict[str, str]) -> tuple[int, list[int]]:
+        resp = await _export(client, seat, "tasks", headers=headers, format="csv")
+        assert resp.status_code == 202, resp.text
+        await _run_worker()
+        await route_session_to_guild(session, seat.guild.id)
+        job = await session.get(DataJob, resp.json()["id"])
+        assert job.status == DataJobStatus.done, job.error
+        return job.id, sorted(job.initiative_ids)
+
+    async def download(job_id: int) -> int:
+        url = seat.g(f"/exports/jobs/{job_id}/download")
+        return (await client.get(url, headers=ai)).status_code
+
+    for_ai, held = await rendered(ai)
+    assert held == [seat.initiative.id]
+    assert await download(for_ai) == 200
+
+    for_person, held = await rendered(seat.headers)
+    assert held == sorted([seat.initiative.id, closed.id])
+    assert await download(for_person) == 403
+    opened = await client.patch(
+        closed_url, headers=seat.headers, json={"allow_ai": True}
+    )
+    assert opened.status_code == 200, opened.text
+    assert await download(for_person) == 200
+
+    chose = await client.patch(
+        f"/api/v1/communities/{seat.guild.id}/auth-settings",
+        headers=seat.headers,
+        json={
+            "allow_ai": False,
+            "allow_ai_initiatives": [seat.initiative.id, closed.id],
+        },
+    )
+    assert chose.status_code == 200, chose.text
+    assert await download(for_person) == 403
+    assert await download(for_ai) == 200
 
 
 async def test_a_project_exports_as_its_backup_or_its_report(

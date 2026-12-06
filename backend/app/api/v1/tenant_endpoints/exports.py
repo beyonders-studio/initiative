@@ -31,6 +31,7 @@ from app.api.deps import (
     get_current_active_user,
     require_seat,
 )
+from app.core import auth_context
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
 from app.core.messages import ExportMessages, InitiativeMessages
@@ -636,6 +637,17 @@ async def download_export_artifact(
     if job.source == "community":
         require_seat(guild_context, detail=ExportMessages.EXPORT_SUPERADMIN_REQUIRED)
     await _require_reach(session, current_user, job.initiative_ids)
+    # A file rendered with a person's reach may hold rows of no initiative,
+    # which AI reaches only where the community lets it reach every one.
+    if (
+        auth_context.current().ai
+        and not (job.params or {}).get("ai")
+        and not guild_context.ai_chose(None)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ExportMessages.EXPORT_OUT_OF_REACH,
+        )
     # An initiative's export is served, as it is taken, to those who manage it.
     if job.source == InitiativeExportAdapter.source:
         held = await session.exec(

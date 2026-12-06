@@ -23,6 +23,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import auth_context
 from app.core.config import settings
 from app.core.errors import CodedError
 from app.core.user_display import name_here
@@ -237,7 +238,8 @@ async def start_export(
         source=source,
         template_id=adapter.template_id,
         format=format,
-        params=params,
+        # A job an AI request starts renders as one (``worker._execute``).
+        params={**params, "ai": True} if auth_context.current().ai else params,
     )
     session.add(job)
     await session.commit()
