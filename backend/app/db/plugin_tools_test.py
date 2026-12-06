@@ -424,9 +424,9 @@ async def test_the_tool_is_there_where_it_is_placed_and_switched_on(
     rows a built-in tool's are: keyed by its kind, owned by no install, each
     role holding its keys as it holds a built-in tool's. Its layouts are
     drawn as declared, so none is stored. It is on only where its install is
-    placed, by the standing and by the initiative's ``can``: not in an
-    initiative made after the install until placed there, and unplaced, its
-    rows stay for placing it again. Turned off, it is on in no initiative,
+    placed, by the standing and by the initiative's ``can``: placed in every
+    initiative, in one made after the install too, and unplaced, its rows stay
+    for placing it again. Turned off, it is on in no initiative,
     and still there for the community's admin as a switched-off tool is."""
     seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     install = await install_tool_plugin(client, session, seat)
@@ -473,13 +473,13 @@ async def test_the_tool_is_there_where_it_is_placed_and_switched_on(
         context = await route_as(reader, user_id=seat.user.id, guild_id=seat.guild.id)
         await reader.rollback()
         on = {pair for pair in context.enabled_tools if pair.endswith(_KIND)}
-        assert on == {f"{i}:{_KIND}" for i in placed or [first]}
+        assert on == {f"{i}:{_KIND}" for i in placed or [first, later]}
         for initiative in (first, later):
             read = await client.get(
                 seat.g(f"/initiatives/{initiative}"), headers=seat.headers
             )
             assert (_KIND in read.json()["can"]["view"]) is (
-                initiative in (placed or [first])
+                initiative in (placed or [first, later])
             )
     await route_session_to_guild(session, seat.guild.id)
     assert len(rows) == await session.scalar(

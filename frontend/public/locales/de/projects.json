@@ -268,7 +268,6 @@
     "createError": "Aufgabe konnte nicht erstellt werden. Bitte versuche es erneut, sobald die Status geladen sind.",
     "bulkUpdated": "{{count}} Aufgabe aktualisiert",
     "bulkUpdated_other": "{{count}} Aufgaben aktualisiert",
-    "bulkUpdateError": "Aufgaben können derzeit nicht aktualisiert werden.",
     "bulkDeleted": "{{count}} Aufgabe gelöscht",
     "bulkDeleted_other": "{{count}} Aufgaben gelöscht",
     "bulkDeleteError": "Aufgaben können derzeit nicht gelöscht werden.",

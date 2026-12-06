@@ -262,6 +262,7 @@ export const useVersionHistoryMenu = ({
           shown={shown.body}
           kind={props.kind}
           itemId={props.item.id}
+          initiativeId={props.initiativeId ?? null}
           body={body}
           changes={looking.changes}
           onChanges={(changes) => setLooking((was) => ({ ...was, changes }))}

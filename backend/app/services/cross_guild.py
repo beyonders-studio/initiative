@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import not_
+from sqlalchemy import not_, or_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -96,6 +96,8 @@ async def member_guild_names(
     A key limited to one guild reaches that guild alone, for the same reason.
     A device's key, which a phone's home-screen widgets read with, reaches no
     guild whose notifications may not reach a phone or say what they are about.
+    A request that serves AI reaches no guild that turned AI off and chose no
+    initiative for it, as the guild path refuses it.
 
     ``guests=False`` leaves out the guilds the user is a guest of, for a reader
     of what a guild offers its members rather than of what was shared with
@@ -114,6 +116,15 @@ async def member_guild_names(
         conditions.append(
             rules.community_rule_sql(
                 Guild.id, "api_keys", user_id=GuildMembership.user_id
+            )
+        )
+    if recorded.ai:
+        # On for every initiative, or for the ones it chose; the guild path
+        # refuses one that lets AI reach none of them.
+        conditions.append(
+            or_(
+                rules.community_rule_sql(Guild.id, "allow_ai"),
+                rules.community_chose_sql(Guild.id, "allow_ai"),
             )
         )
     if recorded.device_key:

@@ -32,12 +32,4 @@ describe("useDeleteTag", () => {
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
   });
-
-  it("leaves a silent caller to report the failure once, itself", async () => {
-    const { result } = renderHook(() => useDeleteTag({ silent: true }), { wrapper });
-
-    await expect(result.current.mutateAsync(5)).rejects.toThrow("refused");
-
-    expect(mocks.error).not.toHaveBeenCalled();
-  });
 });

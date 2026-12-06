@@ -268,7 +268,6 @@
     "createError": "Impossible de créer la tâche. Réessayez une fois les statuts chargés.",
     "bulkUpdated": "{{count}} tâche mise à jour",
     "bulkUpdated_other": "{{count}} tâches mises à jour",
-    "bulkUpdateError": "Impossible de mettre à jour les tâches pour le moment.",
     "bulkDeleted": "{{count}} tâche supprimée",
     "bulkDeleted_other": "{{count}} tâches supprimées",
     "bulkDeleteError": "Impossible de supprimer les tâches pour le moment.",

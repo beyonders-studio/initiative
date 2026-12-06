@@ -59,10 +59,7 @@ from app.schemas.tenant.plugin_tool import (
 )
 from app.schemas.tenant.tool import ToolDuplicateRequest
 from app.services.content_sockets import sockets
-from app.services.permissions import Action
 from app.services.tenant import plugin_tool_rows as rows_service
-from app.services.tenant import tags as tags_service
-from app.services.tenant.soft_delete import trash
 
 router = APIRouter(route_class=ActorRoute)
 
@@ -98,23 +95,6 @@ async def _committed(
 
 def _tool_id(row: ToolRow) -> int:
     return int(row.tool["id"])
-
-
-async def _set_tags(
-    session: ActorSessionDep,
-    context: ActorContext,
-    kind: str,
-    row_id: int,
-    tag_ids: list[int],
-) -> None:
-    """Give a row exactly ``tag_ids``, as a built-in item's change does."""
-    await tags_service.set_entity_tags(
-        session,
-        tags_service.tag_links(routed_tools(session))[kind],
-        guild_id=context.guild_id,
-        entity_id=row_id,
-        tag_ids=tag_ids,
-    )
 
 
 @router.get("/{kind}", response_model=PluginToolRead, name="read_plugin_tool")
@@ -278,7 +258,7 @@ async def create_plugin_tool_row(
         )
         await session.flush()
     if body.tag_ids:
-        await _set_tags(session, context, kind, row_id, body.tag_ids)
+        await rows_service.set_tags(session, context, kind, row_id, body.tag_ids)
     await rows_service.text_saved(
         session,
         located,
@@ -332,20 +312,11 @@ async def update_plugin_tool_row(
     row = await rows_service.load_authorized(
         session, context, located, tools, row_id, action=rows_service.writing(located)
     )
-    values = rows_service.given_values(located, body)
-    await rows_service.require_members(session, context, located, values)
-    await rows_service.write(
-        session,
-        located,
-        row,
-        values,
-        author=current_user,
-        name=body.name,
-        position=body.position,
+    await rows_service.update_row(
+        session, located, row, body, user=current_user, context=context
     )
-    if body.tag_ids is not None:
-        await _set_tags(session, context, kind, row_id, body.tag_ids)
-    return await _committed(session, context, located, row_id, _tool_id(row), "updated")
+    await session.commit()
+    return await _read(session, context, located, row_id)
 
 
 @router.delete(
@@ -365,23 +336,13 @@ async def delete_plugin_tool_row(
     changing one asks of its tool, as a task asks of its project."""
     tools = routed_tools(session)
     located = rows_service.located_kind(tools, kind)
-    item = rows_service.parent_column(located) is not None
     row = await rows_service.load_authorized(
-        session,
-        context,
-        located,
-        tools,
-        row_id,
-        action=rows_service.writing(located) if item else Action.delete,
+        session, context, located, tools, row_id, action=rows_service.deleting(located)
     )
-    await trash(session, row, deleted_by_user_id=current_user.id)
+    await rows_service.delete_row(
+        session, located, row, user=current_user, context=context
+    )
     await session.commit()
-    sockets.signal(
-        routed_guild_id(session),
-        located.tool,
-        _tool_id(row),
-        "item_removed" if item else "deleted",
-    )
 
 
 @router.post(

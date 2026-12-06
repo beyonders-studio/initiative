@@ -52,6 +52,7 @@ export const initiativeCan = (overrides: Partial<InitiativeCan> = {}): Initiativ
   answer_join_requests: Boolean(overrides.manage),
   view: TOOLS.filter((tool) => DEFAULT_ENABLED_TOOLS.has(tool)),
   create: [],
+  close_to_ai: false,
   ...overrides,
 });
 
@@ -75,6 +76,7 @@ export function buildInitiative(overrides: Partial<InitiativeRead> = {}): Initia
     auto_join: false,
     join_form_id: null,
     keep_content_in: false,
+    allow_ai: true,
     created_at: "2026-01-15T00:00:00.000Z",
     updated_at: "2026-01-15T00:00:00.000Z",
     member_count: 0,

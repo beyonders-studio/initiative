@@ -38,7 +38,6 @@
     "bulkDeleteDescription_other": "{{count}} etiquetas se enviarán a la papelera y se ocultarán de todas las tareas, proyectos y archivos que las usen. Puedes restaurarlas desde Configuración → Papelera antes de que finalice el período de retención.",
     "bulkDeleted_one": "{{count}} etiqueta eliminada.",
     "bulkDeleted_other": "{{count}} etiquetas eliminadas.",
-    "bulkDeleteError": "No se pudieron eliminar algunas etiquetas.",
     "selectAll": "Seleccionar todas las etiquetas"
   },
   "picker": {

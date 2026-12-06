@@ -15,7 +15,9 @@ that happened to share a tab:
 
 ``restrictions``
     The restrictions a community puts on itself: refusing personal API keys,
-    and holding members to a shorter session than the deployment asks for.
+    holding members to a shorter session than the deployment asks for, and
+    keeping AI from its content, or from all but the initiatives it chose, as
+    an initiative may close itself to AI.
 
 Most guilds hold neither. A team bringing an identity provider holds the first;
 a community answering to an auditor holds both. Nobody gets the second as a
@@ -41,5 +43,6 @@ class CommunityAuthOption(str, Enum):
     #: May say which of the deployment's providers it counts as its own, where
     #: the people on them land, and whether members must arrive that way.
     providers = "providers"
-    #: May refuse personal API keys and shorten the session limit.
+    #: May refuse personal API keys, shorten the session limit and keep AI
+    #: from its content.
     restrictions = "restrictions"

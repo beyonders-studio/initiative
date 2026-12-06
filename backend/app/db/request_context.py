@@ -90,6 +90,8 @@ class SignIn:
     #: The account answers the deployment's own second-factor rule.
     platform_factor: bool = False
     on_behalf: bool = False
+    #: The request serves AI, which the community's AI rules govern.
+    ai: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -105,6 +107,7 @@ class SignIn:
             gucs.SATISFIED_CLAIMS: self.claims,
             gucs.SESSION_AMR: self.amr,
             gucs.PLATFORM_FACTOR: self.platform_factor,
+            gucs.AI: self.ai,
         }
 
 

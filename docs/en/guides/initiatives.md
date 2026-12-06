@@ -239,6 +239,15 @@ Some work shouldn't wander. The initiative's managers and community admins can k
 
 While it's on, nobody can export things from this initiative one at a time, or copy or move them to another initiative, managers and community admins included. Copies and moves inside the initiative still work, and so do the whole-initiative export above and the community's own export.
 
+### Keep AI out of an initiative
+
+Where the community has its own security standard and lets AI reach this initiative, its managers and community admins can keep AI out of it.
+
+1. Open **Initiative settings** and select **Details**.
+2. Under **AI**, turn off **Allow AI**.
+
+While it's off, the community's AI features, personal API keys and the AI assistants members connect can't reach anything in this initiative. Members signed in on a page work in it as before. The community's own choice of where AI reaches is under **Community settings › Security** (see [AI features](../security/community-security.md#ai-features)).
+
 ## Archive or delete an initiative
 
 Community admins archive and delete initiatives. A manager sees the **Danger zone** tab with a note to ask a community admin.

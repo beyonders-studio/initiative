@@ -11,7 +11,6 @@ A collection's metadata is defined at ``/property-definitions`` with
 whoever may change the collection.
 """
 
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -263,34 +262,9 @@ async def update_collection(
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
-    data = payload.model_dump(exclude_unset=True, exclude={"properties", "tag_ids"})
-    if data.get("name") is not None:
-        collection.name = data["name"].strip()
-    if "description" in data:
-        collection.description = (data["description"] or "").strip() or None
-    if "cover_file_id" in data:
-        cover = data["cover_file_id"]
-        if cover is not None and not await collections_service.holds(
-            session, collection.id, cover
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=CollectionMessages.COVER_NOT_IN_COLLECTION,
-            )
-        collection.cover_file_id = cover
-    if data.get("comments_enabled") is not None:
-        collection.comments_enabled = data["comments_enabled"]
-    if payload.tag_ids is not None:
-        await tags_service.set_entity_tags(
-            session,
-            _TAGS,
-            guild_id=guild_context.guild_id,
-            entity_id=collection.id,
-            tag_ids=payload.tag_ids,
-        )
-    await metadata_service.write_on_update(session, collection, payload.properties)
-    collection.updated_at = datetime.now(UTC)
-    session.add(collection)
+    await collections_service.update_collection(
+        session, collection, payload, user=current_user, context=guild_context
+    )
     await session.commit()
     return await _read(session, collection_id, guild_context)
 

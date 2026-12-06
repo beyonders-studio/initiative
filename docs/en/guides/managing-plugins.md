@@ -67,10 +67,10 @@ Members of the community can then send or forward mail to it, from an email addr
 A plug-in reads and changes things only in the initiatives it works in.
 
 1. Open the plug-in's settings.
-2. Under **Where this plug-in works**, pick **Every current initiative** or **Only the initiatives I choose**.
+2. Under **Where this plug-in works**, pick **Every initiative** or **Only the initiatives I choose**.
 3. If you're choosing, tick the initiatives.
 
-Each change saves straight away. With no initiatives chosen, the plug-in reaches nothing inside initiatives at all.
+Each change saves straight away. **Every initiative** takes in each new initiative as it is made; with **Only the initiatives I choose**, a new one stays out until you tick it, even when every box is ticked. With no initiatives chosen, the plug-in reaches nothing inside initiatives at all.
 
 For a plug-in that adds a [tool](plugins-and-marketplace.md#use-a-tool-a-plug-in-added), this is where the tool appears. Take an initiative off the list and the tool vanishes from it, with everything in it kept; put the initiative back and it all reappears.
 

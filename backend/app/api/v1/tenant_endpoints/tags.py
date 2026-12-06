@@ -17,7 +17,6 @@ from app.api.deps import (
     GuildContextDep,
     IncludeDeletedDep,
     RLSSessionDep,
-    SessionDep,
     get_current_active_user,
     plugin_scope,
 )
@@ -91,16 +90,6 @@ def _require_install_tagging_scopes(actor: ActorContext, target: str) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PluginMessages.SCOPE_REQUIRED,
         )
-
-
-async def _get_tag_or_404(session: SessionDep, tag_id: int, guild_id: int) -> Tag:
-    """Fetch a tag by ID, ensuring it belongs to the specified guild."""
-    stmt = select(Tag).where(Tag.id == tag_id)
-    result = await session.exec(stmt)
-    tag = result.one_or_none()
-    if tag is None:
-        raise KINDS["tag"].not_found()
-    return tag
 
 
 @router.get("/", response_model=list[TagRead])
@@ -244,7 +233,7 @@ async def get_tag(
     include_deleted: IncludeDeletedDep = False,
 ) -> TagRead:
     """Get a specific tag by ID."""
-    tag = await _get_tag_or_404(session, tag_id, guild_context.guild_id)
+    tag = await tags_service.get_tag(session, tag_id)
     return serialize_tag(tag, guild_id=guild_context.guild_id)
 
 
@@ -257,24 +246,11 @@ async def update_tag(
     guild_context: GuildContextDep,
 ) -> TagRead:
     """Update a tag's name or color."""
-    tag = await _get_tag_or_404(session, tag_id, guild_context.guild_id)
+    tag = await tags_service.get_tag(session, tag_id)
 
-    update_data = tag_in.model_dump(exclude_unset=True)
-    if "name" in update_data and update_data["name"] is not None:
-        await ensure_name_free(
-            session,
-            Tag.name,
-            update_data["name"],
-            Tag.id != tag.id,
-            detail=TagMessages.NAME_ALREADY_EXISTS,
-        )
-        tag.name = update_data["name"].strip()
-
-    if "color" in update_data and update_data["color"] is not None:
-        tag.color = update_data["color"]
-
-    tag.updated_at = datetime.now(UTC)
-    session.add(tag)
+    await tags_service.update_tag(
+        session, tag, tag_in, user=current_user, context=guild_context
+    )
     await session.commit()
     await session.refresh(tag)
     return serialize_tag(tag, guild_id=guild_context.guild_id)
@@ -290,7 +266,7 @@ async def delete_tag(
     """Soft-delete a tag. The tag moves to the guild's trash; junction rows
     stay in place (reads hide them via the soft-delete filter) and fall with
     the tag's ORM relationship cascade on hard purge."""
-    tag = await _get_tag_or_404(session, tag_id, guild_context.guild_id)
+    tag = await tags_service.get_tag(session, tag_id)
     await trash(
         session,
         tag,
@@ -393,7 +369,7 @@ async def get_tag_counts(
     initiative, not by opening a tag. Each figure is the ``total_count`` of
     the list the tag's page shows for that kind.
     """
-    tag = await _get_tag_or_404(session, tag_id, guild_context.guild_id)
+    tag = await tags_service.get_tag(session, tag_id)
     selects = [
         select(literal(kind), func.count())
         .select_from(spec.table)
@@ -429,7 +405,7 @@ async def get_tag_entities(
     """
     tools = guild_context.tools
     require_kind(tools, kind, TAG_TARGETS)
-    tag = await _get_tag_or_404(session, tag_id, guild_context.guild_id)
+    tag = await tags_service.get_tag(session, tag_id)
     spec = tags_service.tag_links(tools)[kind]
     conditions = await _tagged_conditions(
         kind, tag.id, session, current_user, guild_context

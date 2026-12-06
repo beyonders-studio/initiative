@@ -802,10 +802,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     #: lately, and whether the deployment allows that at all.
     allow_engagement_ranking: bool = True
     engagement_ranking_allowed_by_platform: bool = True
-    #: Whether AI features may send its content to a provider, and whether the
-    #: deployment offers AI here at all: switched on, and with the community's
-    #: own connections or the operator's open to it.
+    #: Whether AI may reach its content, and whether the deployment offers AI
+    #: here at all: switched on, and with the community's own connections or
+    #: the operator's open to it.
     allow_ai: bool = True
+    #: Short of every initiative, the initiatives AI reaches.
+    allow_ai_initiatives: list[int] = Field(default_factory=list)
     ai_offered_by_platform: bool = True
     #: Whether its requests may use the operator's connections.
     use_platform_ai: bool = True
@@ -847,6 +849,9 @@ class CommunityAuthSettingsUpdate(SanitizedBaseModel):
     redact_community_plugins: bool | None = None
     allow_engagement_ranking: bool | None = None
     allow_ai: bool | None = None
+    #: Replaced as a whole. An id that is not one of its initiatives is left
+    #: out.
+    allow_ai_initiatives: list[int] | None = None
     use_platform_ai: bool | None = None
     #: ``null`` leaves only the deployment's ceiling.
     guest_max_days: int | None = Field(default=None, ge=1)

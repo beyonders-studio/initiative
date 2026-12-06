@@ -130,6 +130,7 @@ export function buildToolPlugin(overrides: Partial<CommunityPluginRead> = {}): C
     features: ["tool"],
     definition: shelfDefinition(),
     placed_initiative_ids: [],
+    every_initiative: false,
     permissions: [],
     surface_access: [],
     item_access: [],

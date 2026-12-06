@@ -126,6 +126,7 @@ async def test_a_lent_seat_reaches_the_settings_and_none_of_the_work(
         "guest_max_days": None,
         "guest_max_days_by_platform": 90,
         "allow_ai": True,
+        "allow_ai_initiatives": [],
         "ai_offered_by_platform": False,
         "use_platform_ai": True,
         "set_by_deployment": [],

@@ -187,6 +187,7 @@
     "deleted_one": "{{count}} Eintrag gelöscht",
     "deleted_other": "{{count}} Einträge gelöscht",
     "deleteError": "Löschen ist derzeit nicht möglich.",
+    "editError": "Ändern ist derzeit nicht möglich.",
     "needEdit": "Du benötigst Bearbeitungszugriff auf jeden ausgewählten Eintrag.",
     "needDelete": "Du kannst nur Einträge löschen, die dir gehören."
   },
