@@ -39,7 +39,7 @@ from enum import Enum
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -1283,6 +1283,9 @@ async def set_placed_initiatives(
     for entry in initiative_ids or ():
         if isinstance(entry, bool) or not isinstance(entry, int):
             raise PlacementError("placement must be a list of initiative ids")
+    # An initiative created meanwhile waits for this choice, or this choice
+    # for it, so it is placed by the trigger or listed here, never missed.
+    await session.exec(text("LOCK TABLE initiatives IN SHARE MODE"))
     known = set((await session.exec(select(Initiative.id))).all())
     wanted = known if initiative_ids is None else set(initiative_ids)
     unknown = sorted(wanted - known)

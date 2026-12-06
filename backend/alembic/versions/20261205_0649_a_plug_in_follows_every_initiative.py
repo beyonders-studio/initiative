@@ -37,7 +37,12 @@ def _apply_upgrade() -> None:
 
 def downgrade() -> None:
     run_for_each_guild_schema(op.get_bind(), _apply_downgrade)
+    op.execute("DROP FUNCTION IF EXISTS public.fn_place_every_initiative()")
 
 
 def _apply_downgrade() -> None:
+    # The trigger provisioning renders reads the column.
+    op.execute(
+        "DROP TRIGGER IF EXISTS tr_initiatives_place_every_initiative ON initiatives"
+    )
     op.drop_column("guild_plugins", "every_initiative")

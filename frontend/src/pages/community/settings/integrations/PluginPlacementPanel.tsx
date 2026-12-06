@@ -41,6 +41,9 @@ interface Placement {
   ids: number[];
 }
 
+/** A placement to save, or one built from what the server last stored. */
+type Choice = Placement | ((stored: Placement) => Placement);
+
 export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
   const { t } = useTranslation(["plugins", "common"]);
   // Every initiative in the community, not the admin's own memberships. Placement
@@ -75,12 +78,14 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
   const placed = new Set(plugin.placed_initiative_ids);
   const mode = chosen.every ? "all" : "some";
 
-  const save = (next: Placement) => {
-    setChosen(next);
+  const save = (choice: Choice) => {
+    const build = (from: Placement) => (typeof choice === "function" ? choice(from) : choice);
+    setChosen(build);
     outstanding.current += 1;
     queue.current = queue.current
       .catch(() => undefined)
       .then(async () => {
+        const next = build(settled.current);
         // Only initiatives still on the roster are sent. An initiative deleted
         // after it was chosen leaves an id nothing on screen shows, and
         // resubmitting it would fail every later edit for a reason the admin
@@ -88,8 +93,11 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
         const live = !initiatives.data
           ? next.ids
           : next.ids.filter((id) => initiatives.data?.some((one) => one.id === id));
-        await update.mutateAsync({ placed_initiative_ids: next.every ? "all" : live });
-        settled.current = { every: next.every, ids: live };
+        const saved = await update.mutateAsync({
+          placed_initiative_ids: next.every ? "all" : live,
+        });
+        // What the server placed it in, which "all" leaves to the server.
+        settled.current = { every: saved.every_initiative, ids: saved.placed_initiative_ids };
       })
       // The update says when it fails; the queue only has to carry on.
       .catch(() => undefined)
@@ -111,13 +119,13 @@ export function PluginPlacementPanel({ plugin }: PluginPlacementPanelProps) {
       ids: on ? [...chosen.ids, id] : chosen.ids.filter((one) => one !== id),
     });
 
-  // Choosing initiatives keeps the current placements, shown ticked, and stops
-  // placing new ones.
+  // Choosing initiatives keeps the placements the server holds, shown ticked,
+  // and stops placing new ones.
   const choose = (value: string) =>
     save(
       value === "all"
         ? { every: true, ids: roster.map((one) => one.id) }
-        : { every: false, ids: chosen.ids }
+        : (stored) => ({ every: false, ids: stored.ids })
     );
 
   return (
