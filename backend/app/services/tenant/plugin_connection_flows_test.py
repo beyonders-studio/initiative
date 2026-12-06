@@ -2625,8 +2625,9 @@ class TestDeclarativePlugins:
     ):
         """A flow at each store's own address opens the vendor's install page
         while the install names no store, and authorizes and exchanges its
-        code at that store once it does, its query kept. A store that is not
-        one label is not sent to."""
+        code at that store once it does, its query kept. Naming another store
+        ends the connections made at the old one, and a flow begun there
+        finishes nothing. A store that is not one label is not sent to."""
         store = normalize_listing_definition(
             "plugin",
             {
@@ -2664,7 +2665,22 @@ class TestDeclarativePlugins:
                                 "map": '{"values": {"owner": response.body.name}}',
                             },
                         },
-                    }
+                    },
+                    {
+                        "id": "account",
+                        "scope": "interactive",
+                        "label": {"en": "Staff account"},
+                        "fields": [],
+                        "flow": {
+                            "type": "oauth2",
+                            "authorize_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/authorize",
+                            "token_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/access_token",
+                            "client_id": "{vendor.client_id}",
+                            "client_secret": "{vendor.client_secret}",
+                        },
+                    },
                 ],
                 "webhooks": None,
                 "events": [],
@@ -2705,6 +2721,35 @@ class TestDeclarativePlugins:
         ]
         stored = await _reload(session, seat.guild.id, plugin.id)
         assert stored.config["workspace"]["owner"] == "acme"
+        sealed = (
+            await session.exec(
+                select(GuildPluginSecret).where(
+                    GuildPluginSecret.install_id == plugin.id
+                )
+            )
+        ).one()
+        assert set(sealed.secrets["workspace"]) == {"access_token", "refresh_token"}
+
+        await _connected_row(session, seat, plugin, expires_in=3600)
+        begun = await _start(client, seat, plugin, "workspace")
+        renamed = await client.put(
+            seat.g(f"/plugins/{plugin.id}/settings/shop"),
+            headers=seat.headers,
+            json={"value": "beta"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        late = await _callback(
+            client, seat, state=begun["state"], code=vendor.authorize(None)
+        )
+
+        assert late["outcome"] == "not_recorded"
+        assert len(vendor.token_urls) == 1
+        assert (
+            "workspace" not in (await _reload(session, seat.guild.id, plugin.id)).config
+        )
+        left = await session.get(GuildPluginSecret, plugin.id)
+        assert "workspace" not in (left.secrets if left else {})
+        assert await _member_row(session, seat.guild.id, plugin.id) is None
 
         for shop in ("acme.evil", "-acme", "a" * 64):
             await name_the_store(shop)

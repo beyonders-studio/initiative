@@ -150,6 +150,7 @@ from app.services.tenant.connection_flow_state import (
     new_state,
 )
 from app.services.tenant.plugin_config import (
+    flow_settings,
     flow_values,
     install_settings,
     mint_connection_ref,
@@ -478,23 +479,6 @@ def _one_label(host: str, rest: str) -> bool:
     )
 
 
-def _waits_on_a_setting(flow: Mapping[str, Any], fields: Mapping[str, Any]) -> bool:
-    """Whether the flow's authorization names a setting the install holds no
-    value for yet."""
-    templates = [str(flow.get("authorize_url") or "")]
-    templates += [str(value) for value in (flow.get("authorize_params") or {}).values()]
-    for template in templates:
-        position = 0
-        while (start := template.find("{settings.", position)) != -1:
-            end = template.find("}", start)
-            if end == -1:
-                break
-            if fields.get(template[start + 1 : end]) in (None, ""):
-                return True
-            position = end + 1
-    return False
-
-
 def _with_query(url: str, params: list[tuple[str, str]]) -> str:
     """``url`` with ``params`` added to whatever query it already carries."""
     parts = urlsplit(url)
@@ -570,8 +554,8 @@ async def start_url(
     """Where to send the person starting this connection's flow: the vendor's
     authorization endpoint, installation-style or not (an install page opens
     only once ``after_connect`` finds no installation to connect), or the
-    install page itself while the authorization names a setting the install
-    has no value for, which the vendor's own install fills in. Nothing is
+    install page itself while the flow names a setting the install has no
+    value for, which the vendor's own install fills in. Nothing is
     stored: the state carries it, and for a flow an app begins, how it goes
     back to the app (:func:`app_handback`).
     """
@@ -581,8 +565,9 @@ async def start_url(
         raise ConnectionFlowError(GuildPluginMessages.CONNECTION_NOT_INTERACTIVE)
     vendor = await load_vendor_values(public_id)
     fields = flow_values(plugin, fields)
+    named = flow_settings(plugin, connection)
     install = flow.get("install_url")
-    if install and _waits_on_a_setting(flow, fields):
+    if install and any(value in (None, "") for value in named.values()):
         return _render_url(install, vendor=vendor, fields=fields)
     state = new_state(
         guild_id=guild_id,
@@ -595,6 +580,7 @@ async def start_url(
         phase="authorize",
         app_challenge=challenge,
         handback=handback,
+        settings=named,
     )
     return authorize_url(flow, vendor=vendor, fields=fields, state=state)
 
@@ -1204,6 +1190,9 @@ async def _load_for_flow(
     expected = "interactive" if state.user_id is not None else "static"
     if connection.get("scope") != expected:
         return None
+    # A flow finishes only with the settings it began with.
+    if flow_settings(plugin, connection) != state.settings:
+        return None
     registration = await registration_lookup.registration_for_definition(
         plugin.definition, listing_uid=plugin.listing_uid
     )
@@ -1566,7 +1555,7 @@ async def _finish(
             logger.info("plug-in connection: after_connect refused (%s)", answer.code)
         return Finished("refused")
 
-    kept = tokens if _keeps_tokens(state, target.flow) else None
+    kept = tokens if _keeps_tokens(state, target.connection) else None
     if answer.choices is None:
         return Finished(
             await _store(
@@ -1650,13 +1639,13 @@ async def _ask(
     return AfterConnect(refused=False, values={}, account_label=None)
 
 
-def _keeps_tokens(state: ConnectionFlowState, flow: Mapping[str, Any]) -> bool:
+def _keeps_tokens(state: ConnectionFlowState, connection: Mapping[str, Any]) -> bool:
     """Whether a flow's connection keeps the token set its code was exchanged
-    for: a member's does, a community's unless it is installation-style, and
-    the platform's never."""
+    for: a member's does, a community's unless it mints its own token, and the
+    platform's never."""
     if state.guild_id is None:
         return False
-    return state.user_id is not None or not flow.get("install_url")
+    return state.user_id is not None or token_of(connection) is None
 
 
 async def _store(

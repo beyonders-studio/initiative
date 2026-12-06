@@ -1102,7 +1102,9 @@ async def set_setting(
     the plug-in holds, now or as an earlier value, is refused with
     ``SETTING_UNAVAILABLE``. The value it replaces becomes the newest earlier
     one and stays the install's, and renaming back to an earlier one makes it
-    current again. Raises
+    current again. A connection whose flow names the setting in its addresses
+    was made with the value it replaces, so it ends, the community's and every
+    member's. Raises
     :class:`~app.services.tenant.plugin_config.PluginConfigError` for anything
     refused. The caller holds the install row.
     """
@@ -1138,11 +1140,26 @@ async def set_setting(
         settings.pop(key, None)
     else:
         settings[key] = new
+    name = f"settings.{key}"
+    reached = [
+        connection
+        for connection in plugin_config_service.definition_connections(
+            plugin.definition
+        )
+        if name in plugin_config_service.flow_settings(plugin, connection)
+    ]
+    for connection in reached:
+        if connection.get("scope") == "static":
+            await clear_static_connection(session, plugin, str(connection.get("id")))
+    members = {str(each.get("id")) for each in reached if each.get("scope") != "static"}
+    if members:
+        await connections_service.revoke_all(
+            session, plugin=plugin, reason="disconnected", connection_ids=members
+        )
     plugin.settings = settings
     plugin.setting_aliases = aliases
     touch(plugin)
     session.add(plugin)
-    name = f"settings.{key}"
     await audit_service.record(
         session,
         event_type=AuditEventType.PLUGIN_UPDATED,
