@@ -1,7 +1,7 @@
 /**
- * Sign in with Initiative's page: what a person sent here by a plug-in sees
- * signed out, the places they choose between signed in, and the offer to add
- * the plug-in when there is nowhere to open it yet.
+ * Sign in with Initiative's page: what a person sent here by a plug-in or an
+ * AI assistant sees signed out, what they allow signed in, and the offer to
+ * add the plug-in when there is nowhere to open it yet.
  */
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,6 +28,8 @@ const PAGE = { initialRoute: "/oauth/authorize", routerSearch: REQUEST };
 
 const CLIENT = {
   name: "Hoard",
+  assistant: false,
+  return_host: "hoard.example.test",
   listing_public_id: "acme.hoard",
   refusal_redirect: null,
   cancel_redirect: "https://hoard.example.test/signed-in?error=access_denied&state=s",
@@ -88,24 +90,55 @@ describe("PluginSignInPage", () => {
     expect(await screen.findByText(/asked to return somewhere/i)).toBeInTheDocument();
   });
 
-  it("sends the person back with a code for the place they choose", async () => {
+  it("names the communities a plug-in sees and sends back a code for the account", async () => {
     const user = userEvent.setup();
-    places({ places: [place(1), place(1, 7)], installed_community_ids: [1] });
+    places({ places: [place(1), place(1, 7), place(2)], installed_community_ids: [1, 2] });
     renderPage(PluginSignInPage, { ...PAGE, auth: { user: buildUser(), loading: false } });
 
-    await user.click(await screen.findByRole("button", { name: "Initiative 7 in Community 1" }));
+    expect(
+      await screen.findByText(
+        "Hoard will see which of your communities use it: Community 1 and Community 2."
+      )
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Allow" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalled());
     expect(assign).toHaveBeenCalledWith("https://hoard.example.test/signed-in?code=x");
-    expect(authorized).toEqual([{ ...REQUEST, community_id: 1, initiative_id: 7 }]);
+    expect(authorized).toEqual([
+      { ...REQUEST, resource: null, mcp_client_name: null, mcp_client_host: null },
+    ]);
   });
 
-  it("goes straight on when there is one place", async () => {
+  it("names the MCP client a plug-in signs the person in for", async () => {
     places({ places: [place(1)], installed_community_ids: [1] });
+    server.use(
+      http.get("/api/v1/plugin-platform/oauth/authorize/client", () =>
+        HttpResponse.json({ ...CLIENT, mcp_client_name: "Claude", mcp_client_host: "claude.ai" })
+      )
+    );
     renderPage(PluginSignInPage, { ...PAGE, auth: { user: buildUser(), loading: false } });
 
+    expect(await screen.findByText("Allow Claude to use Hoard?")).toBeInTheDocument();
+    expect(screen.getByText("You'll go back to claude.ai.")).toBeInTheDocument();
+  });
+
+  it("asks before an assistant uses the account, naming where it returns", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("/api/v1/plugin-platform/oauth/authorize/client", () =>
+        HttpResponse.json({ ...CLIENT, name: "Claude", assistant: true, return_host: "claude.ai" })
+      )
+    );
+    renderPage(PluginSignInPage, { ...PAGE, auth: { user: buildUser(), loading: false } });
+
+    expect(await screen.findByText("Allow Claude to use your account?")).toBeInTheDocument();
+    expect(screen.getByText("You'll go back to claude.ai.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Allow" }));
+
     await waitFor(() => expect(assign).toHaveBeenCalled());
-    expect(authorized).toEqual([{ ...REQUEST, community_id: 1, initiative_id: null }]);
+    expect(authorized).toEqual([
+      { ...REQUEST, resource: null, mcp_client_name: null, mcp_client_host: null },
+    ]);
   });
 
   it("offers to add the plug-in where the person runs a community, or to start one", async () => {

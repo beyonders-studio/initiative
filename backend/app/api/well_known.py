@@ -14,7 +14,11 @@ Google's verifiers fetch; every other ``/.well-known`` path answers 404 (the
 SPA catch-all reserves the prefix in ``app.main``).
 
 ``openid-configuration`` is Sign in with Initiative's provider metadata, for
-plug-ins that people open at their own address.
+plug-ins that people open at their own address, and
+``oauth-authorization-server`` the same document under the name OAuth clients
+look for (RFC 8414). ``oauth-protected-resource`` says which authorization
+server signs in for the MCP server (RFC 9728), under the bare name and with
+the MCP server's path appended, while the MCP server is served.
 """
 
 from __future__ import annotations
@@ -81,6 +85,42 @@ async def openid_configuration() -> JSONResponse:
     from app.services.marketplace import plugin_sign_in
 
     return JSONResponse(plugin_sign_in.discovery_document(), headers=_CACHE)
+
+
+@router.get("/oauth-authorization-server")
+async def oauth_authorization_server() -> JSONResponse:
+    """The same metadata as ``openid-configuration``, under the name OAuth
+    clients such as MCP clients look for (RFC 8414)."""
+    from app.services.marketplace import plugin_sign_in
+
+    return JSONResponse(plugin_sign_in.discovery_document(), headers=_CACHE)
+
+
+@router.get("/oauth-protected-resource")
+@router.get("/oauth-protected-resource/{path:path}")
+async def oauth_protected_resource(path: str = "") -> JSONResponse:
+    """Which authorization server signs in for the MCP server (RFC 9728).
+
+    Answers for the MCP server's address alone, with or without its trailing
+    slash, naming as its ``resource`` exactly the address it was asked about.
+    """
+    from app.core.config import PROJECT_NAME, settings
+    from app.services.auth import assistant_sign_in
+    from app.services.marketplace import plugin_sign_in
+
+    mcp = assistant_sign_in.mcp_resource()
+    asked = f"{plugin_sign_in.issuer()}/{path}" if path else mcp
+    if not settings.ENABLE_MCP or asked.rstrip("/") != mcp:
+        raise HTTPException(status_code=404)
+    return JSONResponse(
+        {
+            "resource": asked,
+            "authorization_servers": [plugin_sign_in.issuer()],
+            "bearer_methods_supported": ["header"],
+            "resource_name": PROJECT_NAME,
+        },
+        headers=_CACHE,
+    )
 
 
 @router.get("/security.txt")

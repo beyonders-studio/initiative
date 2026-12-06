@@ -94,8 +94,10 @@ __all__ = [
     "PLUGIN_PAGE_HANDOFF_LIFETIME",
     "PageHandoff",
     "authorize_surface",
+    "member_claims",
     "mint_page_handoff",
     "page_by_id",
+    "place_claims",
     "require_live_registration",
     "signing_material",
     "surface_claims",
@@ -244,17 +246,16 @@ def signing_material() -> tuple[str, str | None]:
         ) from exc
 
 
-async def surface_claims(
+async def member_claims(
     plugin: GuildPlugin,
     registration: registration_lookup.RegistrationSnapshot,
     *,
     surface_id: str,
     context: GuildContext,
-    initiative_id: int | None,
 ) -> dict[str, Any]:
-    """What a plug-in is told about the person opening one of its surfaces,
-    which :func:`authorize_surface` admitted: the claims beside each token's
-    envelope (see the module docstring)."""
+    """What a plug-in is told about the person in one community, whatever
+    place there they open it in: the member and the community by the
+    references the plug-in knows them by, and the surface."""
     guild_id = context.guild_id
     try:
         subject = await plugin_refs.ensure_plugin_ref(
@@ -270,7 +271,7 @@ async def surface_claims(
             status_code=status.HTTP_409_CONFLICT,
             detail=GuildPluginMessages.ERASE_PENDING,
         ) from exc
-    claims: dict[str, Any] = {
+    return {
         # The reference this plug-in knows the member by in this community
         # (OIDC Core §8.1 pairwise), never the row id: it is stable for the
         # plug-in here, across a reinstall, and unrelated to what any other
@@ -286,7 +287,15 @@ async def surface_claims(
         # The viewer's community role, from the standing the access decision
         # was measured on, so a plug-in need not ask for it separately.
         "community_admin": bool(context.is_admin),
-        # What the viewer holds of the plug-in here, from the same standing.
+    }
+
+
+def place_claims(
+    plugin: GuildPlugin, *, context: GuildContext, initiative_id: int | None
+) -> dict[str, Any]:
+    """What a plug-in is told about the person in one place: what they hold
+    of the plug-in there, and for an initiative whether they moderate it."""
+    claims: dict[str, Any] = {
         "permissions": [
             entry["id"]
             for entry in declared_permissions(plugin.definition)
@@ -306,6 +315,25 @@ async def surface_claims(
             and initiative_id in context.override_initiatives
         )
     return claims
+
+
+async def surface_claims(
+    plugin: GuildPlugin,
+    registration: registration_lookup.RegistrationSnapshot,
+    *,
+    surface_id: str,
+    context: GuildContext,
+    initiative_id: int | None,
+) -> dict[str, Any]:
+    """What a plug-in is told about the person opening one of its surfaces,
+    which :func:`authorize_surface` admitted: the claims beside each token's
+    envelope (see the module docstring)."""
+    return {
+        **await member_claims(
+            plugin, registration, surface_id=surface_id, context=context
+        ),
+        **place_claims(plugin, context=context, initiative_id=initiative_id),
+    }
 
 
 async def mint_page_handoff(

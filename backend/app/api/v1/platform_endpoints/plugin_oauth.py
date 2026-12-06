@@ -7,7 +7,8 @@ codes, because the reader is an OAuth client. The plug-in authenticates with a J
 it signs (RFC 7523 §2.2), or, for a member token, presents one as the grant
 itself (RFC 7523 §2.1); see :mod:`app.services.marketplace.plugin_oauth`. Sign in
 with Initiative's ``authorization_code`` and ``refresh_token`` grants are answered
-here too (:mod:`app.services.marketplace.plugin_sign_in`).
+here too (:mod:`app.services.marketplace.plugin_sign_in`), and an AI assistant's
+(:mod:`app.api.v1.platform_endpoints.assistant_oauth`).
 
 The endpoint takes no part in the default limit, which counts by address: each
 grant is counted against the plug-in its assertion verified as, in an
@@ -40,6 +41,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 
 from app.api.deps import SystemSessionDep, oauth2_scheme
+from app.api.v1.platform_endpoints.assistant_oauth import issue_assistant_token
 from app.core.identify import bearer_plugin_token
 from app.core.messages import AuthMessages
 from app.core.plugin_access_token import PluginAccessToken
@@ -50,6 +52,7 @@ from app.schemas.platform.plugin_oauth import (
     PluginInstallationRead,
     PluginOAuthErrorResponse,
 )
+from app.services.auth import assistant_sign_in
 from app.services.marketplace import (
     plugin_installs,
     plugin_oauth,
@@ -191,6 +194,12 @@ async def issue_plugin_access_token(
     docstring for the parameters."""
     try:
         params = await _read_form(request)
+        # A client that asserts nothing and names an assistant's client id is
+        # an AI assistant, which authenticates with its PKCE verifier alone.
+        if params["client_assertion"] is None and assistant_sign_in.is_client_id(
+            params["client_id"]
+        ):
+            return await issue_assistant_token(request, session, params)
         if params["grant_type"] in plugin_sign_in.GRANTS:
             signed_in = await plugin_sign_in.issue_token(
                 session,

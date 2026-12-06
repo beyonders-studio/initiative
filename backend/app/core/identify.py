@@ -155,6 +155,14 @@ def identify_token(
             return Identified(
                 token, allow, bearer=bearer, refused=AuthMessages.INVALID_TOKEN_PAYLOAD
             )
+        # An AI assistant's sign-in goes only where a personal API key does.
+        if payload.cli and CredentialKind.api_key not in allow:
+            return Identified(
+                token,
+                allow,
+                bearer=bearer,
+                refused=AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS,
+            )
         return Identified(token, allow, bearer=bearer, session=payload)
     return Identified(
         token, allow, bearer=bearer, refused=AuthMessages.COULD_NOT_VALIDATE_CREDENTIALS

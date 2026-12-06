@@ -464,7 +464,6 @@
   "PLUGIN_SIGN_IN_NOT_OFFERED": "El plug-in que te envió aquí no ofrece iniciar sesión con Initiative.",
   "PLUGIN_SIGN_IN_REDIRECT_MISMATCH": "El plug-in que te envió aquí pidió volver a un lugar al que no tiene permitido volver.",
   "PLUGIN_SIGN_IN_INVALID_REQUEST": "El plug-in que te envió aquí hizo una solicitud que no se puede usar. Vuelve e inténtalo de nuevo.",
-  "PLUGIN_SIGN_IN_PLACE_UNAVAILABLE": "Ya no puedes abrir el plug-in allí. Elige otro lugar.",
   "PLUGIN_SIGN_IN_SESSION_REQUIRED": "Inicia sesión en Initiative en este navegador para continuar.",
   "PLUGIN_SERVICE_DUPLICATE_PUBLIC_ID": "Ya hay un servicio de complemento registrado con ese identificador.",
   "PLUGIN_SERVICE_INVALID_PUBLIC_ID": "Ese identificador de complemento no es válido. Usa la forma editor.nombre, en minúsculas.",

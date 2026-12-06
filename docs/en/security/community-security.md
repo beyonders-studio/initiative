@@ -127,7 +127,7 @@ To turn it on:
 
 ## API access
 
-[Personal API keys](../account/api-keys-and-integrations.md) are how members reach Initiative from scripts, integrations and MCP clients. Every member's keys work in your community until you turn them off for that person.
+[Personal API keys](../account/api-keys-and-integrations.md) are how members reach Initiative from scripts, integrations and MCP clients, and an AI assistant a member signs in counts as one. Every member's keys work in your community until you turn them off for that person.
 
 To stop one person's keys reaching your community:
 

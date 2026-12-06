@@ -56,7 +56,7 @@ from app.core.security import (
 )
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.models.platform.auth_session import AuthSession
-from app.models.platform.user import User, may_sign_in
+from app.models.platform.user import LOGIN_STATUSES, User, may_sign_in
 from app.schemas.platform.token import Token
 from app.services import audit as audit_service
 from app.services import email as email_service
@@ -67,6 +67,7 @@ from app.services.auth import sessions as session_service
 from app.services.auth import subject as subject_service
 from app.services.auth import totp as totp_service
 from app.services.auth.assurance import SECOND_FACTOR_AMR
+from app.services.auth.sessions import RefreshOutcome
 from app.services.content_sockets import sockets as content_sockets
 from app.services.platform import api_keys as api_keys_service
 from app.services.platform import auth_posture, user_tokens
@@ -573,6 +574,7 @@ def mint_for(
         satisfied_providers=row.satisfied_providers,
         provider_auth=row.provider_auth,
         expires_in=access_ttl_for(row, now=row.created_at),
+        assistant=row.client is not None,
     )
     return OpenedSession(
         session=row,
@@ -580,6 +582,80 @@ def mint_for(
         access_max_age=access_max_age,
         refresh_token=issued.refresh_token,
     )
+
+
+async def renew_session(
+    system_session: AsyncSession,
+    *,
+    raw_refresh_token: str,
+    install: uuid.UUID | None = None,
+    idle: timedelta = timedelta(0),
+    client: str | None = None,
+) -> OpenedSession | None:
+    """Spend a refresh token for the session that renews it, and mint that
+    session's access token; ``None`` when it does not renew. Commits.
+
+    The ``rotate → commit → branch`` caller of
+    :func:`~app.services.auth.sessions.rotate_session`, for a browser or an
+    app (``client`` ``None``) and for an AI assistant (``client`` its digest).
+    Reuse of a spent token ends the whole chain and is recorded, and the
+    caller is told only that the token did not renew, never that a replay was
+    detected.
+    """
+    result = await session_service.rotate_session(
+        system_session,
+        raw_refresh_token=raw_refresh_token,
+        user_agent=audit_context.client_user_agent(),
+        ip=audit_context.client_ip(),
+        install_id=install,
+        idle=idle,
+        client=client,
+    )
+    if result.outcome is RefreshOutcome.REUSED and result.user_id is not None:
+        # No actor, for the same reason a refused sign-in has none, and more
+        # sharply: the renewal is authorised by possession of the token alone,
+        # and the credential has just been rejected. The account that owned
+        # the chain is what the replay was against.
+        await audit_service.record(
+            system_session,
+            event_type=AuditEventType.AUTH_REFRESH_REUSE_DETECTED,
+            actor_user_id=None,
+            target_user_id=result.user_id,
+            target_type="user",
+            target_id=result.user_id,
+            # How the renewal it was spent on went, which the security rules
+            # grade it by.
+            detail=result.replay.as_detail() if result.replay is not None else None,
+        )
+    # The name the replacement token will carry, in the rotation's own
+    # transaction. The raw refresh secret the rotation mints exists only in
+    # ``issued`` until the response carries it, so anything that can fail
+    # belongs before the commit that spends the presented one.
+    subject = (
+        await subject_service.subject_for_user(
+            system_session, user_id=result.issued.session.user_id
+        )
+        if result.ok and result.issued is not None
+        else None
+    )
+    # Commit BEFORE branching: one commit persists the rotation (ROTATED) or the
+    # theft-revocation (REUSED), so a rejection can't leave the chain kill
+    # uncommitted (see RotationResult).
+    await system_session.commit()
+    if not result.ok or result.issued is None or subject is None:
+        if result.outcome is RefreshOutcome.REUSED:
+            logger.warning("Refresh token replay detected; revoked session chain")
+        return None
+    issued = result.issued
+    user = await system_session.get(User, issued.session.user_id)
+    if user is None or user.status not in LOGIN_STATUSES:
+        # The account was deactivated/removed after the session was minted — kill
+        # the fresh session too rather than hand back a usable token.
+        await session_service.revoke_chain(system_session, session_id=issued.session.id)
+        await system_session.commit()
+        return None
+    # Bounded by the row it renews, the same way the first token was.
+    return mint_for(issued, subject=subject, token_version=user.token_version)
 
 
 @asynccontextmanager
@@ -618,6 +694,7 @@ async def issue_session(
     install: uuid.UUID | None = None,
     replaces: uuid.UUID | None = None,
     ends_by: datetime | None = None,
+    client: dict[str, str] | None = None,
 ) -> OpenedSession:
     """Stage a session and mint the access token for it.
 
@@ -635,6 +712,8 @@ async def issue_session(
     chain is revoked and its key store and push registration move here, so the
     device keeps its messages and is still one device. It is a new sign-in, so
     it starts its own chain and its own limits.
+
+    ``client`` makes it an AI assistant's sign-in (``auth_sessions.client``).
     """
     previous: uuid.UUID | None = None
     if install is not None:
@@ -671,6 +750,7 @@ async def issue_session(
         ip=audit_context.client_ip(),
         device_name=device_name,
         install_id=install,
+        client=client,
         ends_by=ends_by,
     )
     issued.session.continues_since = since

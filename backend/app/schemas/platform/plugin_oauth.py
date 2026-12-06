@@ -28,11 +28,12 @@ class PluginAccessTokenResponse(BaseModel):
     token_type: str = "Bearer"
     #: Seconds until the token stops being accepted.
     expires_in: int
-    #: The scopes the token carries, space-separated. Empty for a plug-in token.
+    #: The scopes the token carries, space-separated. Empty for a plug-in
+    #: token and for an AI assistant's sign-in.
     scope: str
-    #: Sign in with Initiative: the ID token for the place the person chose.
+    #: Sign in with Initiative: the ID token for the person's account.
     id_token: str | None = None
-    #: Sign in with Initiative: what the plug-in renews with.
+    #: Sign in with Initiative: what the plug-in or assistant renews with.
     refresh_token: str | None = None
 
 

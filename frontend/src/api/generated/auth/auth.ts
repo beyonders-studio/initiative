@@ -716,12 +716,11 @@ export const useAnswerSecondFactor = <TError = ErrorType<HTTPValidationError>, T
 /**
  * Rotate the refresh cookie → a fresh short-lived access token + new refresh.
  *
- * Single-use rotation with theft detection lives in the session service; this
- * endpoint is the ``rotate → commit → branch`` caller (see
- * ``services.auth.sessions``). Reuse of a spent token revokes the whole chain,
- * but the client is always told the same generic thing — never that a replay
- * was detected. Runs on the system engine: validation is a pre-auth lookup by
- * refresh-token hash.
+ * Single-use rotation with theft detection lives in the session service and
+ * :func:`renew_session`. Reuse of a spent token revokes the whole chain, but
+ * the client is always told the same generic thing — never that a replay was
+ * detected. Runs on the system engine: validation is a pre-auth lookup by
+ * refresh-token hash. An AI assistant's sign-in is never renewed here.
  * @summary Refresh Access Token
  */
 export const refreshAccessToken = (

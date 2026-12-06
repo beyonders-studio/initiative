@@ -2830,6 +2830,7 @@ export type ClientKind = (typeof ClientKind)[keyof typeof ClientKind];
 export const ClientKind = {
   mobile: "mobile",
   desktop: "desktop",
+  assistant: "assistant",
   unknown: "unknown",
 } as const;
 
@@ -11231,34 +11232,22 @@ export interface PluginServiceVendorSetupStart {
 }
 
 /**
- * The request, and the place the person chose.
- */
-export interface PluginSignInAuthorize {
-  client_id?: string | null;
-  redirect_uri?: string | null;
-  response_type?: string | null;
-  scope?: string | null;
-  state?: string | null;
-  nonce?: string | null;
-  code_challenge?: string | null;
-  code_challenge_method?: string | null;
-  /** @exclusiveMinimum 0 */
-  community_id: number;
-  initiative_id?: number | null;
-}
-
-/**
- * The plug-in asking, once its client and return address check out.
+ * The client asking, once it and its return address check out: a
+ * plug-in, or an AI assistant (``assistant``).
  */
 export interface PluginSignInClientRead {
   name: string;
-  listing_public_id: string;
+  assistant?: boolean;
+  return_host: string;
+  listing_public_id?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
   refusal_redirect?: string | null;
   cancel_redirect: string;
 }
 
 /**
- * Somewhere the person may open the plug-in.
+ * Somewhere the person may open the plug-in once signed in.
  */
 export interface PluginSignInPlaceRead {
   community_id: number;
@@ -11277,6 +11266,23 @@ export interface PluginSignInPlacesRead {
  */
 export interface PluginSignInRedirect {
   redirect_to: string;
+}
+
+/**
+ * The authorize request, as the plug-in sent it.
+ */
+export interface PluginSignInRequest {
+  client_id?: string | null;
+  redirect_uri?: string | null;
+  response_type?: string | null;
+  scope?: string | null;
+  state?: string | null;
+  nonce?: string | null;
+  code_challenge?: string | null;
+  code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 }
 
 /**
@@ -14957,6 +14963,9 @@ export type ReadSignInClientParams = {
   nonce?: string | null;
   code_challenge?: string | null;
   code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 };
 
 export type ReadSignInPlacesParams = {
@@ -14968,6 +14977,9 @@ export type ReadSignInPlacesParams = {
   nonce?: string | null;
   code_challenge?: string | null;
   code_challenge_method?: string | null;
+  resource?: string | null;
+  mcp_client_name?: string | null;
+  mcp_client_host?: string | null;
 };
 
 export type ReadPluginConnectionChoicesParams = {

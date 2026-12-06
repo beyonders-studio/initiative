@@ -21,6 +21,7 @@ from slowapi.middleware import SlowAPIMiddleware, _should_exempt, sync_check_lim
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -42,8 +43,10 @@ from app.core.compression import TextCompressionMiddleware
 from app.core.config import API_V1_STR, PROJECT_NAME, settings
 from app.core.csrf import CsrfOriginMiddleware
 from app.core.errors import CodedError
+from app.core.identify import identify
 from app.core.logging_config import configure_logging
 from app.core.messages import (
+    AuthMessages,
     CommonMessages,
     GuildMessages,
 )
@@ -836,13 +839,23 @@ def custom_openapi() -> dict:
 app.openapi = custom_openapi
 
 
-class McpBarePathMiddleware:
-    """Serve ``/api/v1/mcp`` as ``/api/v1/mcp/``.
+class McpMiddleware:
+    """Serve ``/api/v1/mcp`` as ``/api/v1/mcp/``, and challenge a request
+    with no credential to sign in.
 
     A Starlette ``Mount`` matches only the trailing-slash spelling, and MCP
     clients differ over which one they send. Rewriting the path in place serves
-    both from the one mount, with nothing for the client to follow. Plain ASGI
-    rather than ``BaseHTTPMiddleware``, so the streamed body passes through.
+    both from the one mount, with nothing for the client to follow.
+
+    A request that presents no credential, or one that its local check refuses
+    (an access token that has expired), is answered 401 with the challenge an
+    OAuth client reads to find where to sign in (RFC 9728 §5.1), naming the
+    MCP server's address as the client asked for it. Every tool call is
+    answered inside the MCP server, where a refusal is a tool's error rather
+    than a status a client renews on, so the challenge is made here. A
+    personal API key is opaque without the database and passes on to the
+    routes, which check it. Plain ASGI rather than ``BaseHTTPMiddleware``, so
+    the streamed body passes through.
     """
 
     def __init__(self, app: ASGIApp, prefix: str) -> None:
@@ -850,8 +863,33 @@ class McpBarePathMiddleware:
         self.prefix = prefix
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["path"] == self.prefix:
+        path = scope["path"] if scope["type"] == "http" else ""
+        if path != self.prefix and not path.startswith(f"{self.prefix}/"):
+            await self.app(scope, receive, send)
+            return
+        if path == self.prefix:
             scope = {**scope, "path": f"{self.prefix}/"}
+        identified = (
+            None if scope["method"] == "OPTIONS" else identify(HTTPConnection(scope))
+        )
+        if scope["method"] != "OPTIONS" and (
+            identified is None or identified.refused is not None
+        ):
+            asked = self.prefix if path == self.prefix else f"{self.prefix}/"
+            metadata = (
+                f"{settings.APP_URL.rstrip('/')}/.well-known/oauth-protected-resource"
+                f"{asked}"
+            )
+            error = ', error="invalid_token"' if identified is not None else ""
+            response = JSONResponse(
+                {"detail": AuthMessages.NOT_AUTHENTICATED},
+                status_code=401,
+                headers={
+                    "WWW-Authenticate": f'Bearer resource_metadata="{metadata}"{error}'
+                },
+            )
+            await response(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
 
@@ -867,7 +905,7 @@ if settings.ENABLE_MCP:
 
     _mcp_app = build_mcp_server(app).http_app(path="/")
     app.mount(f"{API_V1_STR}/mcp", _mcp_app)
-    app.add_middleware(McpBarePathMiddleware, prefix=f"{API_V1_STR}/mcp")
+    app.add_middleware(McpMiddleware, prefix=f"{API_V1_STR}/mcp")
     app.router.lifespan_context = combine_lifespans(lifespan, _mcp_app.lifespan)
 
 

@@ -97,9 +97,9 @@ class AuthContext:
     #: notifications may not reach a phone or say what they are about.
     device_key: bool = False
     #: Whether the request serves AI: every personal API key but a device's,
-    #: every call the MCP server forwards (:data:`AI_HEADER`), and the app's
-    #: own AI features (``app.api.deps.ai_request``). A community's AI rules
-    #: apply to it.
+    #: every AI assistant's sign-in, every call the MCP server forwards
+    #: (:data:`AI_HEADER`), and the app's own AI features
+    #: (``app.api.deps.ai_request``). A community's AI rules apply to it.
     ai: bool = False
     #: The session JWT that authenticated this request, for every session JWT
     #: that names its row.
