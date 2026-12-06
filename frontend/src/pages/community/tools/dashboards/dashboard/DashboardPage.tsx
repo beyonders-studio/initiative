@@ -1,10 +1,11 @@
-import { Eye } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ContentKind, DashboardViewMode, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
+import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
 import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
 import { WidgetPicker } from "@/components/tools/dashboards/WidgetPicker";
@@ -22,6 +23,8 @@ import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { referenceRef } from "@/lib/smartChips";
 import { toolListRoute, toolSettingsRoute } from "@/lib/tools";
+import { MAX_WIDGETS } from "@/lib/widgets/definition";
+import { Button } from "@/ui/button";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 
 import { DashboardUpdateBadge } from "./DashboardUpdateBadge";
@@ -67,6 +70,13 @@ export function DashboardPage() {
     initiativeId: dashboard?.initiative_id ?? null,
     save: (patch) => rename.mutateAsync(patch),
   });
+  // One "Add widget" for the header button and the app's create button alike.
+  const [picking, setPicking] = useState(false);
+  const atCap = editor.definition.widgets.length >= MAX_WIDGETS;
+  const canAddWidget = canEdit && catalogQuery.data !== undefined && !atCap;
+  useRegisterPrimaryCreateAction(
+    canAddWidget ? { run: () => setPicking(true), label: t("canvas.addWidget") } : null
+  );
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const configuring =
     editor.definition.widgets.find((widget) => widget.id === configuringId) ?? null;
@@ -104,11 +114,15 @@ export function DashboardPage() {
                   <DashboardUpdateBadge dashboard={dashboard} canEdit={canEdit} />
                   {canEdit && (
                     <>
-                      <WidgetPicker
-                        catalog={catalogQuery.data}
-                        widgetCount={editor.definition.widgets.length}
-                        onAdd={editor.addWidget}
-                      />
+                      {atCap && (
+                        <span className="text-muted-foreground text-xs">
+                          {t("canvas.widgetCap", { max: MAX_WIDGETS })}
+                        </span>
+                      )}
+                      <Button size="sm" disabled={!canAddWidget} onClick={() => setPicking(true)}>
+                        <Plus className="h-4 w-4" />
+                        {t("canvas.addWidget")}
+                      </Button>
                       {editor.isSaving && (
                         <span className="text-muted-foreground text-xs">{t("canvas.saving")}</span>
                       )}
@@ -154,6 +168,12 @@ export function DashboardPage() {
 
       {dashboard != null && <ToolCommentsPanel tool={Tool.dashboard} entity={dashboard} />}
 
+      <WidgetPicker
+        catalog={catalogQuery.data}
+        open={picking}
+        onOpenChange={setPicking}
+        onAdd={editor.addWidget}
+      />
       {dashboard != null && (
         <WidgetConfigDialog
           widget={configuring}

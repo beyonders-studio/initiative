@@ -63,8 +63,7 @@ const catalog = {
 
 const open = async (onAdd = vi.fn()) => {
   const user = userEvent.setup();
-  renderWithProviders(<WidgetPicker catalog={catalog} widgetCount={0} onAdd={onAdd} />);
-  await user.click(screen.getByRole("button", { name: /add widget/i }));
+  renderWithProviders(<WidgetPicker catalog={catalog} open onOpenChange={vi.fn()} onAdd={onAdd} />);
   // The names arrive from the widget modules, so the list is not readable until
   // the sandbox has answered.
   await screen.findByRole("button", { name: /^Stat/ });
@@ -127,12 +126,5 @@ describe("WidgetPicker", () => {
     await user.click(screen.getByRole("button", { name: /^Add Chart$/ }));
 
     expect(onAdd).toHaveBeenCalledWith("chart", "query", undefined);
-  });
-
-  it("will not open at the widget cap", () => {
-    renderWithProviders(<WidgetPicker catalog={catalog} widgetCount={50} onAdd={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /add widget/i })).toBeDisabled();
-    // Disabled with no explanation is a dead end, so the cap is stated next to it.
-    expect(screen.getByText(/can hold 50 widgets/i)).toBeInTheDocument();
   });
 });
