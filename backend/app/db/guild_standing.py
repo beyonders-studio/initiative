@@ -1198,6 +1198,11 @@ class GuildContext:
         """The community lets AI reach none of its initiatives."""
         return self.ai_reach == "chosen" and not self.ai_open
 
+    @property
+    def ai_reaches_all(self) -> bool:
+        """AI reaches every initiative and the rows of none."""
+        return self.ai_reach != "chosen" and not self.ai_closed
+
     # --- Identity ------------------------------------------------------------
 
     @property

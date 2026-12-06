@@ -298,7 +298,12 @@ const ChosenRow = ({
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              // What to choose from, which leaving everything ticks, is read first.
+              disabled={option.value === "chosen" && !initiatives.data}
+            >
               {option.label}
             </SelectItem>
           ))}

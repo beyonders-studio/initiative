@@ -898,7 +898,8 @@ async def test_an_export_for_ai_holds_what_ai_reaches(
     initiative closed to AI is left out of it. A file rendered with a
     person's reach is refused to AI while it holds a closed initiative, and
     while the community lets AI reach only the initiatives it chose: it may
-    hold rows of no initiative."""
+    hold rows of no initiative. The community's backup, which holds its files
+    and plug-ins' data too, is refused to AI unless AI reaches all of it."""
     monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
     seat = await acting_user(
         guild_role=CommunityRole.superadmin, initiative=True, project=True
@@ -931,6 +932,11 @@ async def test_an_export_for_ai_holds_what_ai_reaches(
     for_ai, held = await rendered(ai)
     assert held == [seat.initiative.id]
     assert await download(for_ai) == 200
+    backup = await _export(client, seat, "community", headers=ai)
+    assert (backup.status_code, backup.json()["detail"]) == (
+        403,
+        "EXPORT_OUT_OF_REACH",
+    )
 
     for_person, held = await rendered(seat.headers)
     assert held == sorted([seat.initiative.id, closed.id])

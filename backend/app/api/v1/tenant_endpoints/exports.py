@@ -496,6 +496,7 @@ async def export_community(
     seat fails the job closed), and once per cooldown window. Always returns
     ``202`` with a queued job to poll and download."""
     require_seat(guild_context, detail=ExportMessages.EXPORT_SUPERADMIN_REQUIRED)
+    _require_ai_reaches_all(guild_context)
     await _require_guild_cooldown_elapsed(session)
     result = await _start_export(
         session,
@@ -575,6 +576,17 @@ async def read_community_export_status(
     )
 
 
+def _require_ai_reaches_all(guild_context: GuildContext) -> None:
+    """Refuse a request serving AI the whole community's backup unless AI
+    reaches all of it: the backup holds its files and its plug-ins' data
+    beside its initiatives."""
+    if auth_context.current().ai and not guild_context.ai_reaches_all:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ExportMessages.EXPORT_OUT_OF_REACH,
+        )
+
+
 async def _require_reach(
     session: RLSSessionDep, user: User, initiative_ids: list[int]
 ) -> None:
@@ -636,6 +648,7 @@ async def download_export_artifact(
         )
     if job.source == "community":
         require_seat(guild_context, detail=ExportMessages.EXPORT_SUPERADMIN_REQUIRED)
+        _require_ai_reaches_all(guild_context)
     await _require_reach(session, current_user, job.initiative_ids)
     # A file rendered with a person's reach may hold rows of no initiative,
     # which AI reaches only where the community lets it reach every one.

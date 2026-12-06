@@ -127,14 +127,19 @@ vi.mock(import("@/hooks/useCommunities"), async (importOriginal) => ({
 
 vi.mock("@/hooks/useActiveCommunityId", () => ({ useActiveCommunityId: () => communityId }));
 
+/** Whether the community's initiatives have been read. */
+let initiativesRead = true;
+
 vi.mock(import("@/hooks/useInitiatives"), async (importOriginal) => ({
   ...(await importOriginal()),
   useCommunityInitiatives: () =>
     ({
-      data: [
-        { id: 7, name: "Clinic" },
-        { id: 8, name: "Front desk" },
-      ],
+      data: initiativesRead
+        ? [
+            { id: 7, name: "Clinic" },
+            { id: 8, name: "Front desk" },
+          ]
+        : undefined,
     }) as unknown as ReturnType<typeof useCommunityInitiatives>,
 }));
 
@@ -222,6 +227,7 @@ describe("SecurityPage", () => {
   beforeEach(() => {
     save.mockClear();
     refreshCommunities.mockClear();
+    initiativesRead = true;
     communityRole = "superadmin";
     grantSettingsLevel = null;
     communityId = 4;
@@ -525,6 +531,19 @@ describe("SecurityPage", () => {
       expect(save).toHaveBeenCalledWith(
         { redact_notification_initiatives: [7, 8] },
         expect.anything()
+      );
+    });
+
+    it("offers choosing only once the initiatives to choose from are read", async () => {
+      stored({ redact_notification_content: true });
+      initiativesRead = false;
+      const user = mounted();
+
+      await user.click(screen.getByRole("combobox", { name: /hide notification details/i }));
+
+      expect(await screen.findByRole("option", { name: "Only what I choose" })).toHaveAttribute(
+        "aria-disabled",
+        "true"
       );
     });
 
