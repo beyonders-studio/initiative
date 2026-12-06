@@ -669,6 +669,7 @@
   "COLLECTION_FILE_NOT_AVAILABLE": "Diese Datei gehört nicht zu den Dateien dieser Initiative, die du öffnen kannst",
   "COLLECTION_COVER_NOT_IN_COLLECTION": "Das Titelbild muss eine der Dateien dieser Sammlung sein",
   "COLLECTION_FILE_NOT_IN_COLLECTION": "Diese Datei ist nicht in dieser Sammlung",
+  "COLLECTION_LAST_FILE_STAYS": "Ein Plug-in kann die letzte Datei nicht aus einer Sammlung nehmen. Es archiviert die Sammlung stattdessen",
   "LIVE_SESSION_OWNS_CONTENT": "Das wird gerade gemeinsam bearbeitet. Stelle die Verbindung zur Bearbeitungssitzung wieder her, um deine Änderungen zu speichern.",
   "CONTENT_ONE_AT_A_TIME": "Der Text eines Dokuments wird immer nur für ein Dokument geändert.",
   "CONTENT_CHANGED": "Das wurde geändert, seit du es geöffnet hast. Lade neu, um die aktuelle Fassung zu sehen, und nimm deine Änderung dann erneut vor.",

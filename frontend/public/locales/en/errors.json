@@ -672,6 +672,7 @@
   "COLLECTION_FILE_NOT_AVAILABLE": "That file isn't one of this initiative's files that you can open",
   "COLLECTION_COVER_NOT_IN_COLLECTION": "The cover has to be one of this collection's own files",
   "COLLECTION_FILE_NOT_IN_COLLECTION": "That file isn't in this collection",
+  "COLLECTION_LAST_FILE_STAYS": "A plug-in can't take a collection's last file out. It archives the collection instead",
   "LIVE_SESSION_OWNS_CONTENT": "This is being edited live. Reconnect to the editing session to save your changes.",
   "CONTENT_ONE_AT_A_TIME": "A document's text is changed one document at a time.",
   "CONTENT_CHANGED": "This has changed since you opened it. Reload to see the latest version, then make your change again.",

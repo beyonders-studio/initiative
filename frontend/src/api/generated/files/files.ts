@@ -568,8 +568,9 @@ export const useAddCollectionFiles = <TError = ErrorType<HTTPValidationError>, T
 };
 /**
  * Take files out of a collection. The files stay where they are. A
- * collection left with no file goes to the trash, or is archived when an
- * installed plug-in emptied it.
+ * collection left with no file goes to the trash, so an installed plug-in
+ * may not take out the last file it can open: it archives the collection
+ * instead.
  * @summary Remove Collection Files
  */
 export const removeCollectionFiles = (

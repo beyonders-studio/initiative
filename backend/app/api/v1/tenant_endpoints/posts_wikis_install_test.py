@@ -18,13 +18,10 @@ from typing import Any
 
 from sqlmodel import select
 
-from app.core.messages import PluginMessages
+from app.core.messages import CollectionMessages, PluginMessages
 from app.core.relationships import RelationshipType
 from app.core.tools import Tool
-from app.db import post_commit
-from app.db.soft_delete_filter import select_including_deleted
 from app.main import plugin_openapi
-from app.models.tenant.collection import Collection
 from app.models.tenant.post import Post
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.testing import (
@@ -282,7 +279,8 @@ async def test_the_write_scopes_make_rows_the_install_owns(
     an owner grant naming the install, and edits it. It writes the pages of a
     wiki it may write, pins the posts it may write (its own, or one shared with
     it at write), and uploads pictures into a collection with the files
-    scopes. It may not delete the collection, and emptying it archives it."""
+    scopes. It may neither delete the collection nor take its last file out:
+    it archives it."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session,
@@ -469,15 +467,10 @@ async def test_the_write_scopes_make_rows_the_install_owns(
         headers=headers,
         params={"file_ids": [file_id]},
     )
-    assert emptied.status_code == 204, emptied.text
-    await post_commit.settle_all()
-    await route_session_to_guild(session, guild_id)
-    kept = (
-        await session.exec(
-            select_including_deleted(Collection)
-            .where(Collection.id == collection_id)
-            .execution_options(populate_existing=True)
-        )
-    ).one()
-    assert kept.deleted_at is None
-    assert kept.archived_at is not None
+    assert emptied.status_code == 409, emptied.text
+    assert emptied.json()["detail"] == CollectionMessages.LAST_FILE_STAYS
+    archived = await client.post(
+        guild_url(guild_id, f"/archive/collection/{collection_id}"), headers=headers
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived_at"] is not None

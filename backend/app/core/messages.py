@@ -1438,6 +1438,9 @@ class CollectionMessages:
     COVER_NOT_IN_COLLECTION = "COLLECTION_COVER_NOT_IN_COLLECTION"
     #: A collection's fields hold values for its own files only.
     FILE_NOT_IN_COLLECTION = "COLLECTION_FILE_NOT_IN_COLLECTION"
+    #: An installed plug-in leaves a collection a file it can open: an emptied
+    #: collection goes to the trash, and a plug-in archives one instead.
+    LAST_FILE_STAYS = "COLLECTION_LAST_FILE_STAYS"
 
 
 class WikiMessages:
