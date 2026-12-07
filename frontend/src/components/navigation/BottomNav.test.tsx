@@ -18,6 +18,15 @@ const mocks = vi.hoisted(() => ({
   mobile: vi.fn(),
   notifications: vi.fn(),
   globalCreate: vi.fn(),
+  staticData: vi.fn(),
+}));
+
+// The route's declared flags, as the shell's matches carry them: a plug-in's
+// route says so in its `staticData`, which the test router has no way to set.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useMatches: ({ select }: { select: (matches: { staticData: object }[]) => unknown }) =>
+    select([{ staticData: mocks.staticData() }]),
 }));
 
 vi.mock("@/hooks/useMyMessages", async (importOriginal) => ({
@@ -54,6 +63,7 @@ beforeEach(() => {
   mocks.mobile.mockReturnValue(true);
   mocks.notifications.mockReturnValue({ data: { unread_count: 0 } });
   mocks.globalCreate.mockReturnValue({ tool: true, task: true });
+  mocks.staticData.mockReturnValue({});
 });
 
 describe("the bottom bar", () => {
@@ -103,4 +113,22 @@ describe("the bottom bar", () => {
     await screen.findByRole("button", { name: "Create" });
     expect(screen.queryByRole("button", { name: /My Messages/ })).toBeNull();
   });
+
+  it.each([true, false])(
+    "keeps the floating buttons off a plug-in's frame (phone: %s)",
+    async (mobile) => {
+      mocks.mobile.mockReturnValue(mobile);
+      mocks.staticData.mockReturnValue({ fullBleed: true, hideFloatingActions: true });
+      setup();
+
+      // On a phone the pill stays: it is the way back out of the page.
+      if (mobile) {
+        await screen.findByRole("button", { name: "Open menu" });
+      } else {
+        expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /My Messages/ })).toBeNull();
+      }
+      expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    }
+  );
 });

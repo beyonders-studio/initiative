@@ -96,6 +96,14 @@ declare module "@tanstack/react-router" {
      * before the page renders.
      */
     fullBleed?: boolean;
+    /**
+     * Whether the floating create and message buttons stay off this route.
+     *
+     * A plug-in's page is an iframe filling the window, and the buttons sit
+     * over its bottom corner, where its own controls are. The mobile nav pill
+     * stays: it is the only way out of the page on a phone.
+     */
+    hideFloatingActions?: boolean;
   }
 
   interface HistoryState {
