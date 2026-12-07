@@ -410,34 +410,67 @@ describe("a comparison", () => {
   ];
   const days = (body: [string, number][]) => body.map(([day, done]) => [at(day), done]);
 
-  it("draws each measure again over the comparison's days, matched by place", async () => {
+  it("draws each measure again, each moment where it falls in the current period", async () => {
     const scene = await draw({
       source: "rows",
       columns,
+      // Nothing was done on December 2, so the statement has no row for it.
       rows: days([
         ["2026-12-01", 5],
-        ["2026-12-02", 7],
+        ["2026-12-03", 7],
       ]),
       compare: {
         columns,
-        // A day past the current period's last has no place to sit.
         rows: days([
           ["2026-11-01", 4],
           ["2026-11-02", 6],
           ["2026-11-03", 9],
         ]),
         caption: "Nov 1 – Nov 3, 2026",
+        first: at("2026-12-01"),
+        compareFirst: at("2026-11-01"),
       },
     });
     expect(scene.showLegend).toBe(true);
+    expect(scene.series[0].points.map((point) => point.x)).toEqual([
+      at("2026-12-01"),
+      at("2026-12-03"),
+    ]);
     expect(scene.series[1]).toEqual({
       name: "done · Nov 1 – Nov 3, 2026",
       comparisonOf: 0,
       points: [
         { x: at("2026-12-01"), y: 4, label: at("2026-11-01") },
         { x: at("2026-12-02"), y: 6, label: at("2026-11-02") },
+        { x: at("2026-12-03"), y: 9, label: at("2026-11-03") },
       ],
     });
+  });
+
+  it("counts a month as a calendar does", async () => {
+    const months = [{ name: "month", type: "date" as const, grain: "month" as const }, columns[1]];
+    const scene = await draw({
+      source: "rows",
+      columns: months,
+      rows: days([
+        ["2026-11-01", 5],
+        ["2026-12-01", 7],
+      ]),
+      compare: {
+        columns: months,
+        rows: days([
+          ["2026-10-01", 4],
+          ["2026-11-01", 6],
+        ]),
+        caption: "Oct 8 – Nov 6, 2026",
+        first: at("2026-11-07"),
+        compareFirst: at("2026-10-08"),
+      },
+    });
+    expect(scene.series[1].points.map((point) => point.x)).toEqual([
+      at("2026-11-01"),
+      at("2026-12-01"),
+    ]);
   });
 
   it("matches a category by its name, and draws none on a pie", async () => {
@@ -452,6 +485,8 @@ describe("a comparison", () => {
         ["a", 3],
       ],
       caption: "Nov",
+      first: 0,
+      compareFirst: 0,
     };
     expect((await draw(data)).series[1].points).toEqual([
       { x: "a", y: 3 },

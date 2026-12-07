@@ -344,7 +344,11 @@ async def test_a_dashboards_controls_narrow_and_compare_what_follows_them(
         "SELECT count(*) AS n FROM tasks t "
         "WHERE in_date_range(t.created_at) AND in_filter(t.project_id)"
     )
-    definition = dashboard_body(following, COUNT_TASKS) | {
+    # One task over the comparison's days, so this divides by zero there.
+    failing = (
+        "SELECT 1 / (count(*) - 1) AS n FROM tasks t WHERE in_date_range(t.created_at)"
+    )
+    definition = dashboard_body(following, COUNT_TASKS, failing) | {
         "controls": [
             {
                 "type": "date_range",
@@ -379,5 +383,6 @@ async def test_a_dashboards_controls_narrow_and_compare_what_follows_them(
     assert everything["result"]["rows"] == [[3]]
     assert everything["compare"] is None
     assert everything["ignores"] == ["c1", "c2"]
+    assert body["widgets"]["w3"]["error"] == QueryMessages.EXECUTION_FAILED
     assert body["controls"]["range"] == "last-30-days"
     assert body["controls"]["filters"] == {"project": [picked.id]}
