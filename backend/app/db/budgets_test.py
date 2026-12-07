@@ -256,7 +256,8 @@ TABLE_READ_NODES = 120
 #: asks of the thing it is on with an ``EXISTS`` per kind, inline on purpose
 #: (``app.db.initiative_rls._entity_readable``), and reads its definition
 #: twice, each with that table's own policies: 741 on 2026-12-03, 471 on
-#: 2026-12-04.
+#: 2026-12-04; 474 on 2026-12-07, with the three sub-selects of the AI leg
+#: (``Legs.ai_reaches``) in the initiative tables it reads.
 TABLE_READ_NODES_OVER = {"metadata_values": 475}
 
 
