@@ -13,6 +13,7 @@ import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useDashboardControls } from "@/hooks/useDashboardControls";
 import { busyRetryDelay, inQueryLane, retryWhileBusy } from "@/lib/queryLane";
 import { singularOf } from "@/lib/tools";
+import { previewPicks } from "@/lib/widgets/controls";
 import type { QueryOpts } from "@/types/query";
 
 /**
@@ -125,8 +126,9 @@ export const useSqlQuery = (
   options?: QueryOpts<QueryResponse>
 ) => {
   const communityId = useActiveCommunityId();
-  // On a dashboard, the reader's picks, so a preview shows what its tile does.
-  const picks = useDashboardControls()?.picks;
+  // On a dashboard, what its controls show, so a preview shows what its tile does.
+  const dashboard = useDashboardControls();
+  const picks = dashboard ? previewPicks(dashboard.controls, dashboard.picks) : undefined;
   return useQuery<QueryResponse>({
     queryKey: sqlQueryKey(
       communityId,

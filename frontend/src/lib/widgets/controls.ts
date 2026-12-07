@@ -91,3 +91,21 @@ export const newControl = (type: DashboardControlType, id: string): DashboardCon
     : type === "date_grouping"
       ? { id, type, options: { grain: DateBucket.week } }
       : { id, type, options: { field: "tasks." } };
+
+/** What a statement previewed in the editor follows: the dashboard's saved
+ *  starting range and grouping under the reader's picks, and the Filters they
+ *  picked. The server reads no saved value for a statement that is not
+ *  placed yet, so the editor sends what the dashboard shows. A preview draws
+ *  no comparison, so none is sent. */
+export const previewPicks = (
+  controls: readonly DashboardControl[],
+  picks: ControlPicks
+): ControlPicks => {
+  const range = controls.find((control) => control.type === "date_range");
+  const grouping = controls.find((control) => control.type === "date_grouping");
+  return {
+    ...(range?.type === "date_range" ? { range: picks.range ?? range.options.range } : {}),
+    ...(grouping?.type === "date_grouping" ? { grain: picks.grain ?? grouping.options.grain } : {}),
+    ...(picks.filter ? { filter: picks.filter } : {}),
+  };
+};

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseControlPicks, pickedFor, spellDay, spellFilter } from "./controls";
+import { parseControlPicks, pickedFor, previewPicks, spellDay, spellFilter } from "./controls";
 
 describe("parseControlPicks", () => {
   it("keeps the picks the server reads and drops anything else a link carries", () => {
@@ -30,5 +30,23 @@ describe("a Filter's pick", () => {
 
   it("spells a day in the reader's calendar", () => {
     expect(spellDay(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("previewPicks", () => {
+  it("starts each control on its saved value, under the reader's picks", () => {
+    const controls = [
+      {
+        id: "c1",
+        type: "date_range",
+        options: { range: "last-90-days", compare: "previous-year" },
+      },
+      { id: "c2", type: "date_grouping", options: { grain: "month" } },
+    ] as const;
+    expect(previewPicks(controls, {})).toEqual({ range: "last-90-days", grain: "month" });
+    expect(
+      previewPicks(controls, { range: "today", compare: "none", filter: ["member:3"] })
+    ).toEqual({ range: "today", grain: "month", filter: ["member:3"] });
+    expect(previewPicks([], { range: "today" })).toEqual({});
   });
 });
