@@ -387,6 +387,14 @@ def start_background_tasks() -> list[asyncio.Task]:
             )
         )
 
+    # Telling the relay which vendor routes this deployment's installs hold,
+    # so the official vendor apps' webhooks reach it. Only the deployments
+    # BeyondersStudio runs take part; any other runs no worker.
+    from app.services.marketplace import hook_relay
+
+    if hook_relay.address() is not None:
+        tasks.append(asyncio.create_task(hook_relay.loop.run(hook_relay.sync)))
+
     # Encrypting what was stored before STORAGE_ENCRYPTION was set. A
     # deployment that leaves it unset runs no worker. The first pass is at
     # boot; once every community is caught up a pass is one query. Until then
