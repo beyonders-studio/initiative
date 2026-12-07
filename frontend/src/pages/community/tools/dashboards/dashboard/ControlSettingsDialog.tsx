@@ -46,7 +46,7 @@ import { Field } from "@/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
 /** The kinds a Filter's picker draws, with the builder's own value input. */
-const PICKED_KINDS = new Set(["member", "project", "tag", "task_type", "select"]);
+const PICKED_KINDS = new Set(["member", "project", "task_type", "select"]);
 
 /** What "doesn't follow" is held as in a choice: a statement follows a
  *  control by a column or by nothing. */

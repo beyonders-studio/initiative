@@ -234,7 +234,7 @@ Somebody always wants last quarter instead of last month, or just the U10 team i
 | Control | What it changes |
 |---|---|
 | **Date range** | Which days the widgets cover (**Last 30 days**, **Quarter to date**, any days on the calendar), and what they're compared with: **Previous period**, **Previous year**, or **Previous year, same weekdays**. |
-| **Filter** | Narrows the widgets to the values somebody picks: a project, a person, a tag, a task type, a priority. A dashboard can have one Filter for each of those. |
+| **Filter** | Narrows the widgets to the values somebody picks: a project, a person, a task type, a priority. A dashboard can have one Filter for each of those. |
 | **Date grouping** | Whether dates are grouped **By day**, **By week**, **By month**, **By quarter** or **By year**. |
 
 What somebody picks is theirs alone. Nothing is saved, and nobody else's view changes, so it's safe to poke at. Their picks sit in the page's address, so copying the link sends exactly what they're looking at. A Filter starts at **All** every time.
