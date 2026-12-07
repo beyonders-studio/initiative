@@ -393,13 +393,7 @@ def start_background_tasks() -> list[asyncio.Task]:
     from app.services.marketplace import hook_relay
 
     if hook_relay.address() is not None:
-        tasks.append(
-            asyncio.create_task(
-                Loop("hook-relay", interval=hook_relay.SYNC_SECONDS).run(
-                    hook_relay.sync
-                )
-            )
-        )
+        tasks.append(asyncio.create_task(hook_relay.loop.run(hook_relay.sync)))
 
     # Encrypting what was stored before STORAGE_ENCRYPTION was set. A
     # deployment that leaves it unset runs no worker. The first pass is at

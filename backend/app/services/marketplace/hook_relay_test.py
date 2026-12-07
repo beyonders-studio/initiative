@@ -35,11 +35,19 @@ class FakeRelay:
         self.routes = {RELAYED: set(held)}
         self.refused: set[str] = set()
         self.calls: list[tuple[str, str]] = []
+        self.registrations = 0
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
         if path == "/v1/servers":
-            return httpx2.Response(201, json={"server_id": "srv_1", "server_key": "k"})
+            self.registrations += 1
+            if self.registrations > 1:
+                # A new server, holding nothing.
+                self.url, self.routes = None, {RELAYED: set()}
+            server_id = f"srv_{self.registrations}"
+            return httpx2.Response(
+                201, json={"server_id": server_id, "server_key": "k"}
+            )
         self.calls.append((request.method, path))
         if path == "/v1/hooks":
             return httpx2.Response(200, json={"listings": [RELAYED], "url": self.url})
@@ -135,6 +143,14 @@ async def test_the_relay_is_told_the_routes_installs_hold(
     relay.calls.clear()
     await hook_relay.sync()
     assert relay.calls == []
+
+    # Registered again, as push does after a refused key: the new server is
+    # told the address and the store.
+    await push_relay.forget("srv_1")
+    await hook_relay.sync()
+    assert relay.registrations == 2
+    assert relay.url == "https://initiativetasks.com"
+    assert relay.routes == {RELAYED: {"shop.myshopify.com"}}
 
     await set_rls_context(session, Unattributed())
     await session.exec(

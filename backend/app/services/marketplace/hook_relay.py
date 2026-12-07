@@ -30,6 +30,7 @@ from urllib.parse import quote, urlsplit
 import httpx2
 
 from app.core.config import settings
+from app.services.background_tasks import Loop
 from app.services.marketplace import plugin_installs
 from app.services.platform import push_relay
 
@@ -48,9 +49,10 @@ REREAD_SECONDS = 3600.0
 #: The most routes one pass adds or removes; the next pass carries on.
 CHANGES_PER_PASS = 500
 
-#: What the relay holds for this deployment, by listing, as last read or told;
-#: None until it has been read.
+#: What the relay holds for this deployment, by listing, as last read or told
+#: under ``_server_id``; None until it has been read.
 _held: dict[str, set[str]] | None = None
+_server_id: str | None = None
 _read_at = 0.0
 
 
@@ -68,7 +70,7 @@ def address() -> str | None:
 
 async def sync() -> None:
     """Bring the relay's list of this deployment's routes up to date."""
-    global _held, _read_at
+    global _held, _server_id, _read_at
     url = address()
     if url is None:
         return
@@ -78,12 +80,18 @@ async def sync() -> None:
             return
         relay = _Relay(client, *held)
         try:
-            if _held is None or time.monotonic() - _read_at > REREAD_SECONDS:
+            if (
+                _held is None
+                # Registered again, as push does after a refused key: a new
+                # server at the relay, holding nothing yet.
+                or _server_id != relay.server_id
+                or time.monotonic() - _read_at > REREAD_SECONDS
+            ):
                 _held = await relay.read(url)
                 if _held is None:
                     logger.warning("hook relay: the relay's routes could not be read")
                     return
-                _read_at = time.monotonic()
+                _server_id, _read_at = relay.server_id, time.monotonic()
             wanted = await plugin_installs.routes_held(list(_held))
             # Removals first, so a relay that is full has room for what follows.
             changes = [
@@ -97,6 +105,7 @@ async def sync() -> None:
             ]
             refused = 0
             for listing_uid, route, holds in changes[:CHANGES_PER_PASS]:
+                loop.beat()
                 if not await relay.tell(listing_uid, route, holds):
                     refused += 1
                 elif holds:
@@ -114,8 +123,11 @@ async def sync() -> None:
 
 def reset() -> None:
     """Forget what the relay holds, so the next pass reads it again."""
-    global _held, _read_at
-    _held, _read_at = None, 0.0
+    global _held, _server_id, _read_at
+    _held, _server_id, _read_at = None, None, 0.0
+
+
+loop = Loop("hook-relay", interval=SYNC_SECONDS)
 
 
 class _Unreachable(Exception):
