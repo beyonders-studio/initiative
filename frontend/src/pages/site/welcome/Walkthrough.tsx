@@ -1,28 +1,34 @@
 /**
- * The walkthrough: a week of notes on scraps of paper, from three parts of
- * somebody's life, folded up and filed into Initiative as the page scrolls.
+ * The walkthrough: a week of notes on scraps of paper, from a business, a
+ * volunteer group and a family, folded up and filed into Initiative as the
+ * page scrolls.
  *
  * It is pinned while the page scrolls past it, in scenes:
  *
  * 1. The notes lie scattered around an empty outline of the app, which grows
  *    and fills in as the page scrolls.
  * 2. Every note folds in half, then in half again, and goes into the app the
- *    way paper goes into a folder: the print shop's onto its order board, the
+ *    way paper goes into a folder: the med spa's onto its task board, the
  *    volunteer group's and the family's into their communities' cards beside
  *    it. Over the mess the heading says the team has a lot going on; as the
  *    notes fold, the tagline folds in over it a letter at a time.
- * 3. Each card swaps places with the big window in turn (scrolling does it, or
+ * 3. The med spa's window turns to its dashboard.
+ * 4. Each card swaps places with the big window in turn (scrolling does it, or
  *    its + button), and the window opens on that community: the volunteers'
- *    shifts on their calendar, the family's trip in a table.
- * 4. The window turns into a phone showing the same trip.
+ *    calendar, where their automation adds an event, then the family's chores
+ *    on their board.
+ * 5. The window turns into a phone showing the same chores.
  *
  * What the window shows is Initiative's own: the rail, the sidebar's parts,
- * the board's columns and task cards, the calendar, the task table and the
- * community cards, drawn from sample tasks and events, so it changes when the
- * app does. The drawing is laid out at one fixed size and scaled to fit. On a
- * phone, or for somebody who asked for less motion, each scene stands still
- * in a row that scrolls sideways. It is a picture, not a working screen, so a
- * screen reader gets the tagline, which is the page's heading, and skips it.
+ * the board's columns and task cards, dashboard tiles drawn by the widgets'
+ * scene renderer, the calendar, the notification line and the community
+ * cards, from sample tasks, numbers and events, so it changes when the app
+ * does. The med spa is marked HIPAA only where the server signs that
+ * agreement: Initiative Cloud and the demo. The drawing is laid out at one
+ * fixed size and scaled to fit. On a phone, or for somebody who asked for less
+ * motion, each scene stands still in a row that scrolls sideways. It is a
+ * picture, not a working screen, so a screen reader gets the tagline, which is
+ * the page's heading, and skips it.
  */
 
 import "@fontsource-variable/caveat";
@@ -80,11 +86,15 @@ import {
   sidebarMenuButtonVariants,
 } from "@/components/sidebar/sidebar";
 import { ColumnCount } from "@/components/tools/projects/KanbanColumn";
+import { useIsDemoServer } from "@/hooks/useDemoCopy";
 import { LAYOUT_NAMESPACES } from "@/hooks/useLayoutEnv";
+import { useServer } from "@/hooks/useServer";
+import { isCloudOrigin } from "@/lib/cloud";
 import { TASK_CARD, taskFields } from "@/lib/layouts/tasks";
 import { TOOL_ICONS, TOOLS, toolNavLabelKey } from "@/lib/tools";
 import { DarkBand } from "@/pages/site/DarkBand";
 import type { TranslateFn } from "@/types/i18n";
+import { Badge } from "@/ui/badge";
 import { BoardColumn, boardStackClass } from "@/ui/board-column";
 import {
   Breadcrumb,
@@ -101,22 +111,26 @@ import { type LayoutContext, LayoutTree } from "@/ui/layouts/tree";
 import { atLeast, useWidthClass } from "@/ui/lib/useWidthClass";
 import { cn } from "@/ui/lib/utils";
 import { pillClassName } from "@/ui/pop-up";
+import { RelativeTime } from "@/ui/relative-time";
+import { SceneRenderer } from "@/ui/scene/SceneRenderer";
+import type { SceneNode } from "@/ui/scene/sceneSpec";
 import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
 import { TooltipProvider } from "@/ui/tooltip";
 
-const SCENES = ["mess", "shop", "volunteers", "family", "phone"] as const;
+const SCENES = ["mess", "spa", "dashboard", "volunteers", "family", "phone"] as const;
 type Scene = (typeof SCENES)[number];
 
-const COMMUNITIES = ["shop", "volunteers", "family"] as const;
+const COMMUNITIES = ["spa", "volunteers", "family"] as const;
 type Community = (typeof COMMUNITIES)[number];
 
 /** How far through the walkthrough each scene starts, as a share of it. */
 const STARTS: Record<Scene, number> = {
   mess: 0,
-  shop: 0.2,
-  volunteers: 0.42,
-  family: 0.6,
-  phone: 0.78,
+  spa: 0.15,
+  dashboard: 0.3,
+  volunteers: 0.46,
+  family: 0.62,
+  phone: 0.8,
 };
 
 // ---------------------------------------------------------------------------
@@ -144,11 +158,12 @@ const BEZEL = 10;
 
 /** Where each community's box sits in each scene. */
 const SLOTS: Record<Scene, Record<Community, Place>> = {
-  mess: { shop: CENTER, volunteers: SMALL_A, family: SMALL_B },
-  shop: { shop: LARGE, volunteers: SMALL_A, family: SMALL_B },
-  volunteers: { volunteers: LARGE, shop: SMALL_A, family: SMALL_B },
-  family: { family: LARGE, shop: SMALL_A, volunteers: SMALL_B },
-  phone: { family: PHONE, shop: SMALL_A, volunteers: SMALL_B },
+  mess: { spa: CENTER, volunteers: SMALL_A, family: SMALL_B },
+  spa: { spa: LARGE, volunteers: SMALL_A, family: SMALL_B },
+  dashboard: { spa: LARGE, volunteers: SMALL_A, family: SMALL_B },
+  volunteers: { volunteers: LARGE, spa: SMALL_A, family: SMALL_B },
+  family: { family: LARGE, spa: SMALL_A, volunteers: SMALL_B },
+  phone: { family: PHONE, spa: SMALL_A, volunteers: SMALL_B },
 };
 
 const at = (place: Place): CSSProperties => ({
@@ -159,34 +174,50 @@ const at = (place: Place): CSSProperties => ({
 });
 
 const COLORS: Record<Community, string> = {
-  shop: "#0369a1",
+  spa: "#0f766e",
   volunteers: "#b45309",
   family: "#be185d",
 };
 const PHOTOS: Record<Community, string> = {
-  shop: "/homepage/print-shop.webp",
+  spa: "/homepage/med-spa.webp",
   volunteers: "/homepage/food-bank.webp",
   family: "/homepage/family.webp",
 };
-const MEMBERS: Record<Community, number> = { shop: 7, volunteers: 38, family: 6 };
-const ONLINE: Record<Community, number> = { shop: 2, volunteers: 5, family: 3 };
+const MEMBERS: Record<Community, number> = { spa: 14, volunteers: 38, family: 5 };
+const ONLINE: Record<Community, number> = { spa: 4, volunteers: 5, family: 3 };
 
 /** The tools each community has switched on, and how many of each it holds. */
 const TOOL_COUNTS: Record<Community, Partial<Record<Tool, number>>> = {
-  shop: { [Tool.project]: 3, [Tool.file]: 48, [Tool.calendar]: 1, [Tool.form]: 2 },
+  spa: {
+    [Tool.project]: 3,
+    [Tool.file]: 186,
+    [Tool.calendar]: 2,
+    [Tool.dashboard]: 1,
+    [Tool.form]: 4,
+  },
   volunteers: { [Tool.project]: 2, [Tool.calendar]: 1, [Tool.post]: 14, [Tool.form]: 1 },
-  family: { [Tool.project]: 4, [Tool.file]: 31, [Tool.calendar]: 1, [Tool.wiki]: 1 },
+  family: { [Tool.project]: 2, [Tool.file]: 31, [Tool.calendar]: 1, [Tool.wiki]: 1 },
 };
-/** The tool each community's window is open on. */
-const OPEN_TOOL: Record<Community, Tool> = {
-  shop: Tool.project,
-  volunteers: Tool.calendar,
-  family: Tool.project,
-};
+
+/** The tool a community's window is open on: the med spa's board, then its
+ *  dashboard. */
+const openTool = (community: Community, scene: Scene): Tool =>
+  community === "volunteers"
+    ? Tool.calendar
+    : community === "spa" && scene === "dashboard"
+      ? Tool.dashboard
+      : Tool.project;
 
 /** A community's tools, in the order the app lists them. */
 const toolsOf = (community: Community) =>
   TOOLS.filter((tool) => TOOL_COUNTS[community][tool] !== undefined);
+
+/** Whether this server signs a business associate agreement, which only
+ *  Initiative Cloud and the demo do: the med spa says HIPAA only there. */
+const useSignsBaa = () => {
+  const cloud = isCloudOrigin(useServer().getServerOrigin());
+  return useIsDemoServer() || cloud;
+};
 
 const useName = () => {
   const { t } = useTranslation("landing");
@@ -198,21 +229,21 @@ const useName = () => {
 // ---------------------------------------------------------------------------
 
 type NoteKey =
-  | "flyers"
-  | "menus"
-  | "cards"
-  | "banner"
-  | "programs"
-  | "sort"
-  | "distribution"
-  | "truck"
-  | "grant"
+  | "consults"
+  | "restock"
+  | "laser"
+  | "reviews"
+  | "promo"
   | "meeting"
-  | "insurance"
-  | "taxes"
-  | "roof"
-  | "registration"
-  | "budget";
+  | "sort"
+  | "grant"
+  | "truck"
+  | "distribution"
+  | "dishes"
+  | "lawn"
+  | "laundry"
+  | "trash"
+  | "dog";
 
 const status = (
   id: number,
@@ -256,6 +287,7 @@ const PEOPLE = {
   luis: person(2, "Luis"),
   jen: person(3, "Jen"),
   mark: person(4, "Mark"),
+  ava: person(5, "Ava"),
 };
 
 /** A day from today, at an hour, as the API writes it. */
@@ -317,33 +349,46 @@ const task = (
   ...more,
 });
 
-/** The order board's columns, and which notes end up in each. */
-const BOARD: { key: "new" | "proofing" | "ready"; status: TaskStatusRead; notes: NoteKey[] }[] = [
-  { key: "new", status: status(1, "todo", "#94A3B8", "circle"), notes: ["flyers", "menus"] },
-  {
-    key: "proofing",
-    status: status(2, "in_progress", "#3B82F6", "circle-play"),
-    notes: ["cards", "banner"],
-  },
-  { key: "ready", status: status(3, "done", "#22C55E", "circle-check"), notes: ["programs"] },
-];
+type ColumnKey = "todo" | "doing" | "done";
 
-/** What each of the shop's and the family's tasks has besides its title. */
-const TASKS: Partial<Record<NoteKey, Partial<TaskListRead>>> = {
-  flyers: { priority: "high", assignees: [PEOPLE.dana], due_date: dayAt(2, 17) },
-  menus: { assignees: [PEOPLE.luis], due_date: dayAt(5, 12) },
-  cards: { assignees: [PEOPLE.dana], due_date: dayAt(1, 12) },
-  banner: { priority: "low", assignees: [PEOPLE.luis], due_date: dayAt(6, 9) },
-  programs: { assignees: [PEOPLE.dana, PEOPLE.luis], due_date: dayAt(0, 15) },
-  insurance: { assignees: [PEOPLE.jen], due_date: dayAt(3, 12) },
-  taxes: { assignees: [PEOPLE.mark], due_date: dayAt(9, 8) },
-  roof: { assignees: [PEOPLE.jen], due_date: dayAt(7, 18) },
-  registration: { priority: "high", assignees: [PEOPLE.mark], due_date: dayAt(4, 20) },
-  budget: { assignees: [PEOPLE.jen, PEOPLE.mark], due_date: dayAt(9, 8) },
+const STATUSES: Record<ColumnKey, TaskStatusRead> = {
+  todo: status(1, "todo", "#94A3B8", "circle"),
+  doing: status(2, "in_progress", "#3B82F6", "circle-play"),
+  done: status(3, "done", "#22C55E", "circle-check"),
 };
 
-const FAMILY_TASKS: NoteKey[] = ["insurance", "taxes", "roof", "registration", "budget"];
-const TODO = status(1, "todo", "#94A3B8", "circle");
+/** The med spa's board: which notes end up in each column. */
+const BOARD: { key: ColumnKey; notes: NoteKey[] }[] = [
+  { key: "todo", notes: ["consults", "restock"] },
+  { key: "doing", notes: ["laser", "reviews"] },
+  { key: "done", notes: ["promo"] },
+];
+
+/** The family's chores, soonest first. */
+const CHORES: NoteKey[] = ["dog", "dishes", "trash", "laundry", "lawn"];
+
+/** What each task has besides a title. */
+const TASKS: Partial<Record<NoteKey, Partial<TaskListRead>>> = {
+  consults: { priority: "high", assignees: [PEOPLE.dana], due_date: dayAt(4, 9) },
+  restock: { assignees: [PEOPLE.luis], due_date: dayAt(2, 12) },
+  laser: { assignees: [PEOPLE.luis], due_date: dayAt(1, 10) },
+  reviews: { priority: "low", assignees: [PEOPLE.dana], due_date: dayAt(3, 17) },
+  promo: { assignees: [PEOPLE.dana, PEOPLE.luis], due_date: dayAt(0, 9) },
+  dishes: { assignees: [PEOPLE.ava], due_date: dayAt(0, 20) },
+  lawn: { assignees: [PEOPLE.mark], due_date: dayAt(5, 10) },
+  laundry: { assignees: [PEOPLE.jen], due_date: dayAt(1, 18) },
+  trash: { assignees: [PEOPLE.mark], due_date: dayAt(0, 21) },
+  dog: { priority: "high", assignees: [PEOPLE.ava], due_date: dayAt(0, 18) },
+};
+
+/** The board's tasks, column by column, with ids that stay put. */
+const boardTasks = (title: (key: NoteKey) => string) =>
+  BOARD.map((column, c) => ({
+    ...column,
+    tasks: column.notes.map((key, row) =>
+      task(c * 10 + row + 1, title(key), STATUSES[column.key], { ...TASKS[key] })
+    ),
+  }));
 
 /** The volunteers' shifts, as calendar events this week. */
 const SHIFTS: { key: NoteKey; day: number; from: number; to: number }[] = [
@@ -354,6 +399,9 @@ const SHIFTS: { key: NoteKey; day: number; from: number; to: number }[] = [
   // The coming Saturday's.
   { key: "distribution", day: (6 - new Date().getDay() + 7) % 7 || 7, from: 9, to: 12 },
 ];
+
+/** The event the volunteers' automation adds when a donation is offered. */
+const PICKUP = { day: 2, from: 16, to: 17 };
 
 // ---------------------------------------------------------------------------
 // The notes
@@ -396,10 +444,10 @@ interface Note {
 }
 
 const NOTES: Note[] = [
-  { key: "flyers", community: "shop", paper: "amber", tape: "corners", x: 40, y: 40, r: -6 },
-  { key: "insurance", community: "family", paper: "sky", tape: "top", x: 370, y: 10, r: 4 },
+  { key: "consults", community: "spa", paper: "amber", tape: "corners", x: 40, y: 40, r: -6 },
+  { key: "dishes", community: "family", paper: "sky", tape: "top", x: 370, y: 10, r: 4 },
   { key: "sort", community: "volunteers", paper: "amber", tape: "none", x: 690, y: 50, r: -3 },
-  { key: "menus", community: "shop", paper: "sky", tape: "corners", x: 1020, y: 20, r: 5 },
+  { key: "restock", community: "spa", paper: "sky", tape: "corners", x: 1020, y: 20, r: 5 },
   {
     key: "distribution",
     community: "volunteers",
@@ -410,19 +458,11 @@ const NOTES: Note[] = [
     r: -4,
   },
   { key: "truck", community: "volunteers", paper: "sky", tape: "none", x: 20, y: 340, r: 5 },
-  { key: "roof", community: "family", paper: "amber", tape: "corners", x: 360, y: 300, r: -7 },
-  { key: "cards", community: "shop", paper: "sky", tape: "top", x: 700, y: 360, r: 3 },
-  {
-    key: "registration",
-    community: "family",
-    paper: "amber",
-    tape: "none",
-    x: 1030,
-    y: 320,
-    r: -2,
-  },
+  { key: "lawn", community: "family", paper: "amber", tape: "corners", x: 360, y: 300, r: -7 },
+  { key: "laser", community: "spa", paper: "sky", tape: "top", x: 700, y: 360, r: 3 },
+  { key: "laundry", community: "family", paper: "amber", tape: "none", x: 1030, y: 320, r: -2 },
   { key: "grant", community: "volunteers", paper: "sky", tape: "corners", x: 1330, y: 350, r: 6 },
-  { key: "programs", community: "shop", paper: "amber", tape: "top", x: 60, y: 620, r: 3 },
+  { key: "promo", community: "spa", paper: "amber", tape: "top", x: 60, y: 620, r: 3 },
   {
     key: "meeting",
     community: "volunteers",
@@ -432,9 +472,9 @@ const NOTES: Note[] = [
     y: 640,
     r: -5,
   },
-  { key: "budget", community: "family", paper: "amber", tape: "none", x: 700, y: 610, r: 4 },
-  { key: "banner", community: "shop", paper: "sky", tape: "corners", x: 1010, y: 630, r: -6 },
-  { key: "taxes", community: "family", paper: "amber", tape: "top", x: 1320, y: 620, r: 2 },
+  { key: "trash", community: "family", paper: "amber", tape: "none", x: 700, y: 610, r: 4 },
+  { key: "reviews", community: "spa", paper: "sky", tape: "corners", x: 1010, y: 630, r: -6 },
+  { key: "dog", community: "family", paper: "amber", tape: "top", x: 1320, y: 620, r: 2 },
 ];
 
 const EASE = "cubic-bezier(.65,0,.35,1)";
@@ -453,8 +493,8 @@ interface Point {
 /** Where a note goes when it is filed, until the app has been measured: the
  *  top of its community's card, or about where its card is on the board. */
 const guessTarget = (note: Note): Point => {
-  if (note.community !== "shop") {
-    const box = SLOTS.shop[note.community];
+  if (note.community !== "spa") {
+    const box = SLOTS.spa[note.community];
     return { x: box.x + box.w / 2, y: box.y + 60 };
   }
   const column = BOARD.findIndex((each) => each.notes.includes(note.key));
@@ -731,7 +771,7 @@ const Rail = ({ community }: { community: Community }) => {
 };
 
 /** The community's sidebar: its name, search, and its one initiative's tools. */
-const Sidebar = ({ community }: { community: Community }) => {
+const Sidebar = ({ community, scene }: { community: Community; scene: Scene }) => {
   const { t } = useTranslation(["landing", "nav"]);
   const { t: tNav } = useTranslation("nav");
   const name = useName()(community);
@@ -785,7 +825,7 @@ const Sidebar = ({ community }: { community: Community }) => {
                           <span
                             data-sidebar="menu-button"
                             data-size="sm"
-                            data-active={tool === OPEN_TOOL[community]}
+                            data-active={tool === openTool(community, scene)}
                             className={cn(sidebarMenuButtonVariants({ size: "sm" }), "min-w-0")}
                           >
                             <Icon className="h-4 w-4" />
@@ -810,10 +850,20 @@ const Sidebar = ({ community }: { community: Community }) => {
   );
 };
 
-/** A project page's top: where it is, then its name. */
-const ProjectHeading = ({ community, project }: { community: Community; project: string }) => {
+/** A tool page's top: where it is, then its name, and the med spa's HIPAA
+ *  mark where the server signs for it. */
+const ToolHeading = ({
+  community,
+  tool,
+  title,
+}: {
+  community: Community;
+  tool: Tool;
+  title: string;
+}) => {
   const { t } = useTranslation("landing");
   const { t: tNav } = useTranslation("nav");
+  const signsBaa = useSignsBaa();
   return (
     <div className="space-y-2">
       <Breadcrumb>
@@ -821,11 +871,14 @@ const ProjectHeading = ({ community, project }: { community: Community; project:
           <BreadcrumbItem>{t(`tour.app.${community}.initiative`)}</BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbPage>{tNav(toolNavLabelKey(Tool.project))}</BreadcrumbPage>
+            <BreadcrumbPage>{tNav(toolNavLabelKey(tool))}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
-      <p className="font-semibold text-3xl tracking-tight">{project}</p>
+      <div className="flex items-center gap-3">
+        <p className="font-semibold text-3xl tracking-tight">{title}</p>
+        {community === "spa" && signsBaa ? <Badge>{t("tour.app.hipaa")}</Badge> : null}
+      </div>
     </div>
   );
 };
@@ -843,41 +896,39 @@ const TasksHeading = () => {
   );
 };
 
-/** The print shop's order board. Its cards come in once the notes are filed. */
-const ShopPage = ({ shown }: { shown: boolean }) => {
+/** The med spa's board. Its cards come in once the notes are filed, and say
+ *  where they are so the notes can be aimed at them. */
+const BoardPage = ({ shown }: { shown: boolean }) => {
   const { t } = useTranslation("landing");
   const view = useTaskView();
+  const columns = boardTasks((key) => t(`tour.notes.${key}`));
   return (
     <div className="space-y-6">
-      <ProjectHeading community="shop" project={t("tour.app.shop.project")} />
+      <ToolHeading community="spa" tool={Tool.project} title={t("tour.app.spa.project")} />
       <TasksHeading />
       <div className="flex gap-3">
-        {BOARD.map((column, c) => (
+        {columns.map((column, c) => (
           <BoardColumn
             key={column.key}
-            status={{ ...column.status, name: t(`tour.app.status.${column.key}`) }}
-            count={<ColumnCount taskCount={column.notes.length} />}
+            status={{ ...STATUSES[column.key], name: t(`tour.app.status.${column.key}`) }}
+            count={<ColumnCount taskCount={column.tasks.length} />}
             className="h-auto min-w-0 flex-1"
           >
             <div className={boardStackClass()}>
-              {column.notes.map((key, row) => (
+              {column.tasks.map((item, row) => (
                 <div
-                  key={key}
-                  data-note={key}
+                  key={item.id}
+                  data-note={column.notes[row]}
                   className="space-y-3 rounded-lg border bg-card p-3 shadow-sm"
                   style={
                     shown
-                      ? { animation: `liveIn 0.4s ease-out ${1.5 + (c + row) * 0.12}s both` }
+                      ? {
+                          animation: `liveIn 0.4s ease-out ${1.5 + (c + row) * 0.12}s both`,
+                        }
                       : { opacity: 0 }
                   }
                 >
-                  <LayoutTree
-                    node={TASK_CARD}
-                    item={task(c * 10 + row + 1, t(`tour.notes.${key}`), column.status, {
-                      ...TASKS[key],
-                    })}
-                    view={view}
-                  />
+                  <LayoutTree node={TASK_CARD} item={item} view={view} />
                 </div>
               ))}
             </div>
@@ -888,14 +939,128 @@ const ShopPage = ({ shown }: { shown: boolean }) => {
   );
 };
 
-/** The volunteer group's initiative, open on its calendar. */
+/** A week ago, two weeks ago…: the x of a weekly series, oldest first. */
+const weeksBack = (count: number) =>
+  Array.from({ length: count }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - 7 * (count - 1 - index));
+    return date.getTime();
+  });
+
+type TileLabel =
+  | "appointments"
+  | "revenue"
+  | "noShows"
+  | "weekly"
+  | "services"
+  | "facials"
+  | "laser"
+  | "injectables"
+  | "peels";
+
+/** The med spa's dashboard: what its work adds up to, in tiles the widgets'
+ *  own renderer draws. */
+const DashboardPage = ({ shown }: { shown: boolean }) => {
+  const { t } = useTranslation("landing");
+  const tiles = useMemo(() => {
+    const label = (key: TileLabel) => t(`tour.app.spa.tiles.${key}`);
+    const weekly = [52, 58, 61, 57, 66, 71, 74, 86];
+    const services = ["facials", "laser", "injectables", "peels"] as const;
+    const tiles: { key: TileLabel; wide?: boolean; scene: SceneNode }[] = [
+      {
+        key: "appointments",
+        scene: { kind: "metric", value: 86, delta: 0.16, deltaGood: "up" },
+      },
+      {
+        key: "revenue",
+        scene: { kind: "metric", value: 48200, format: "currency", delta: 0.18, deltaGood: "up" },
+      },
+      {
+        key: "noShows",
+        scene: { kind: "metric", value: 3, delta: -0.4, deltaGood: "down" },
+      },
+      {
+        key: "weekly",
+        wide: true,
+        scene: {
+          kind: "series",
+          mark: "area",
+          xTime: "week",
+          labels: "end",
+          series: [
+            {
+              name: label("weekly"),
+              points: weeksBack(weekly.length).map((x, index) => ({ x, y: weekly[index] })),
+            },
+          ],
+        },
+      },
+      {
+        key: "services",
+        scene: {
+          kind: "series",
+          mark: "bar",
+          horizontal: true,
+          series: [
+            {
+              points: services.map((key, index) => ({
+                x: label(key),
+                y: [34, 22, 19, 11][index],
+              })),
+            },
+          ],
+        },
+      },
+    ];
+    return tiles.map((tile) => ({ ...tile, title: label(tile.key) }));
+  }, [t]);
+  return (
+    <div className="space-y-6">
+      <ToolHeading community="spa" tool={Tool.dashboard} title={t("tour.app.spa.dashboard")} />
+      <div className="grid grid-cols-3 gap-4">
+        {tiles.map((tile, index) => (
+          <section
+            key={tile.key}
+            className={cn(
+              "flex flex-col overflow-hidden rounded-lg border bg-card p-3 text-card-foreground",
+              tile.wide && "col-span-2",
+              tile.scene.kind === "metric" ? "h-36" : "h-72"
+            )}
+            style={
+              shown ? { animation: `liveIn 0.4s ease-out ${0.2 + index * 0.1}s both` } : undefined
+            }
+          >
+            <h3 className="mb-2 shrink-0 truncate font-semibold text-sm">{tile.title}</h3>
+            <div className="min-h-0 flex-1">
+              <SceneRenderer node={tile.scene} />
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/** The volunteer group's initiative, open on its calendar. A moment after it
+ *  opens, their automation adds a pickup, and says so the way the bell does. */
 const VolunteersPage = ({ shown }: { shown: boolean }) => {
-  const { t } = useTranslation(["landing", "initiatives"]);
+  const { t } = useTranslation(["landing", "initiatives", "communities"]);
   const { t: tNav } = useTranslation("nav");
   const color = COLORS.volunteers;
+  const [addedAt, setAddedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!shown) {
+      setAddedAt(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setAddedAt(Date.now()), reducedMotion() ? 0 : 1400);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+  const pickup = t("landing:tour.app.volunteers.pickup");
   const entries = useMemo<CalendarEntry[]>(
-    () =>
-      SHIFTS.map((shift) => ({
+    () => [
+      ...SHIFTS.map((shift) => ({
         id: shift.key,
         title: t(`landing:tour.notes.${shift.key}`),
         startAt: dayAt(shift.day, shift.from),
@@ -903,11 +1068,25 @@ const VolunteersPage = ({ shown }: { shown: boolean }) => {
         color,
         draggable: false,
       })),
-    [t, color]
+      ...(addedAt
+        ? [
+            {
+              id: "pickup",
+              title: pickup,
+              startAt: dayAt(PICKUP.day, PICKUP.from),
+              endAt: dayAt(PICKUP.day, PICKUP.to),
+              color,
+              draggable: false,
+              unread: true,
+            },
+          ]
+        : []),
+    ],
+    [t, color, addedAt, pickup]
   );
   const [today] = useState(() => new Date());
   return (
-    <div className="space-y-6">
+    <div className="relative h-full space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1 border-l-2 pl-4" style={{ borderColor: color }}>
           <p className="font-semibold text-3xl tracking-tight">
@@ -948,26 +1127,48 @@ const VolunteersPage = ({ shown }: { shown: boolean }) => {
           hideListView
         />
       </div>
+      {addedAt ? (
+        <div
+          className="absolute right-0 bottom-0 w-80 rounded-md border bg-popover p-4 text-popover-foreground shadow-md"
+          style={{ animation: "liveIn 0.4s ease-out both" }}
+        >
+          <p className="border-b pb-2 font-semibold text-sm">
+            {t("communities:notifications.title")}
+          </p>
+          <div className="flex items-start gap-3 px-2 pt-3">
+            <div className="flex-1">
+              <p className="text-foreground text-sm">
+                {t("landing:tour.app.volunteers.added", {
+                  plugin: t("landing:tour.app.volunteers.plugin"),
+                  event: pickup,
+                })}
+              </p>
+              <RelativeTime date={addedAt} className="mt-1 block text-muted-foreground text-xs" />
+            </div>
+            <span className="mt-1 h-2.5 w-2.5 rounded-full bg-primary" />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };
 
-const useFamilyTasks = () => {
+const useChores = () => {
   const { t } = useTranslation("landing");
   return useMemo(
     () =>
-      FAMILY_TASKS.map((key, index) =>
-        task(index + 1, t(`tour.notes.${key}`), TODO, { ...TASKS[key] })
+      CHORES.map((key, index) =>
+        task(index + 1, t(`tour.notes.${key}`), STATUSES.todo, { ...TASKS[key] })
       ),
     [t]
   );
 };
 
-/** The family's trip, as its project's task table. */
+/** The family's chores, as its project's task table. */
 const FamilyPage = ({ shown }: { shown: boolean }) => {
   const { t } = useTranslation("landing");
   const view = useTaskView();
-  const tasks = useFamilyTasks();
+  const chores = useChores();
   const columns = useMemo(
     () =>
       ["title", "assignees", "dueDate"].flatMap((id) => {
@@ -978,25 +1179,35 @@ const FamilyPage = ({ shown }: { shown: boolean }) => {
   );
   return (
     <div className="space-y-6">
-      <ProjectHeading community="family" project={t("tour.app.family.project")} />
+      <ToolHeading community="family" tool={Tool.project} title={t("tour.app.family.project")} />
       <TasksHeading />
       <div style={shown ? { animation: "liveIn 0.5s ease-out 0.3s both" } : undefined}>
-        <DataTable columns={columns} data={tasks} />
+        <DataTable columns={columns} data={chores} />
       </div>
     </div>
   );
 };
 
 /** The whole app, open on one community. */
-const Desktop = ({ community, shown }: { community: Community; shown: boolean }) => (
+const Desktop = ({
+  community,
+  scene,
+  shown,
+}: {
+  community: Community;
+  scene: Scene;
+  shown: boolean;
+}) => (
   <div className="flex size-full bg-background text-left text-foreground">
     <Rail community={community} />
-    <Sidebar community={community} />
+    <Sidebar community={community} scene={scene} />
     <div className="min-w-0 flex-1 overflow-hidden p-8">
-      {community === "shop" ? (
-        <ShopPage shown={shown} />
-      ) : community === "volunteers" ? (
+      {community === "volunteers" ? (
         <VolunteersPage shown={shown} />
+      ) : community === "spa" && scene === "dashboard" ? (
+        <DashboardPage shown={shown} />
+      ) : community === "spa" ? (
+        <BoardPage shown={shown} />
       ) : (
         <FamilyPage shown={shown} />
       )}
@@ -1010,11 +1221,11 @@ const PHONE_NAV = [
   { key: "search", Icon: Search },
 ];
 
-/** The family's trip on a phone, under the app's floating navigation. */
+/** The family's chores on a phone, under the app's floating navigation. */
 const PhoneApp = () => {
   const { t } = useTranslation("landing");
   const view = useTaskView();
-  const tasks = useFamilyTasks();
+  const tasks = useChores();
   return (
     <div className="relative flex size-full flex-col bg-background text-left text-foreground">
       <div className="flex h-10 shrink-0 items-center justify-between px-6 font-semibold text-sm">
@@ -1025,7 +1236,7 @@ const PhoneApp = () => {
         </span>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-hidden px-4 pt-2">
-        <ProjectHeading community="family" project={t("tour.app.family.project")} />
+        <ToolHeading community="family" tool={Tool.project} title={t("tour.app.family.project")} />
         {tasks.map((item, index) => (
           <div
             key={item.id}
@@ -1143,7 +1354,7 @@ const Box = ({
           className={cn("absolute top-0 left-0", !still && MOVES, !desktop && "opacity-0")}
           style={{ ...APP, opacity: desktop && mess ? "var(--tour-fill, 1)" : undefined }}
         >
-          <Desktop community={community} shown={desktop && !mess} />
+          <Desktop community={community} scene={scene} shown={desktop && !mess} />
         </div>
       ) : null}
       {phone ? (
@@ -1188,13 +1399,13 @@ const Box = ({
 };
 
 /** Where each note goes when it is filed, measured from the app once the
- *  shop's board is drawn: a shop note onto its own card. */
+ *  med spa's board is drawn: a med spa note onto its own card. */
 const useTargets = (stage: RefObject<HTMLDivElement | null>, scene: Scene) => {
   const [measured, setMeasured] = useState<Partial<Record<NoteKey, Point>>>({});
   useLayoutEffect(() => {
     const root = stage.current;
-    if (!root || scene !== "shop") return;
-    const box = root.querySelector<HTMLElement>('[data-box="shop"]');
+    if (!root || scene !== "spa") return;
+    const box = root.querySelector<HTMLElement>('[data-box="spa"]');
     const found: Partial<Record<NoteKey, Point>> = {};
     for (const card of root.querySelectorAll<HTMLElement>("[data-note]")) {
       let x = card.offsetWidth / 2;
@@ -1411,8 +1622,8 @@ const useScrolledScene = (
       if (!run || !track.current) return;
       const done = run.run > 0 ? clamp(-run.start / run.run) : 0;
       setScene([...SCENES].reverse().find((each) => done >= STARTS[each]) ?? "mess");
-      track.current.style.setProperty("--tour-grow", String(clamp(done / 0.14)));
-      track.current.style.setProperty("--tour-fill", String(clamp((done - 0.08) / 0.08)));
+      track.current.style.setProperty("--tour-grow", String(clamp(done / 0.1)));
+      track.current.style.setProperty("--tour-fill", String(clamp((done - 0.05) / 0.08)));
     };
     const onScroll = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
@@ -1453,7 +1664,7 @@ const Pinned = () => {
 
   return (
     // Each scene gets most of a screen of scrolling.
-    <div ref={track} className="relative" style={{ height: "620dvh" }}>
+    <div ref={track} className="relative" style={{ height: "720dvh" }}>
       <div
         ref={pinned}
         className="sticky top-17 mx-auto flex h-[calc(100dvh-4.25rem)] max-w-7xl flex-col gap-6 px-8 pt-8 pb-6"
@@ -1500,9 +1711,11 @@ const Still = () => {
               <Fitted className="aspect-[2/1]">
                 <Stage scene={scene} still />
               </Fitted>
-              {scene === "shop" || scene === "volunteers" || scene === "family" ? (
-                <p className="font-bold text-lg leading-tight">{name(scene)}</p>
-              ) : null}
+              {scene === "mess" || scene === "phone" ? null : (
+                <p className="font-bold text-lg leading-tight">
+                  {name(scene === "dashboard" ? "spa" : scene)}
+                </p>
+              )}
             </li>
           ))}
         </ul>

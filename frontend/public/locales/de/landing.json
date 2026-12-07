@@ -29,44 +29,60 @@
   },
   "tour": {
     "notes": {
-      "flyers": "5.000 Flyer für Northside Immobilien",
-      "menus": "Speisekarten für Lucias Taqueria nachdrucken",
-      "cards": "Visitenkarten für Harbor Dental",
-      "banner": "Messebanner für Cedar & Co.",
-      "programs": "Programme für den Empfang der Handelskammer",
-      "sort": "Spenden erfassen und sortieren",
-      "distribution": "Ausgabe am Samstag",
-      "truck": "Lieferwagen im Lager abholen",
-      "grant": "Förderbericht durchgehen",
+      "consults": "Beratungen am Freitag bestätigen",
+      "restock": "Filler und Betäubungscreme nachbestellen",
+      "laser": "Laser-Wartung am Dienstag",
+      "reviews": "Bewertungen der Woche beantworten",
+      "promo": "Frühlingsaktion Gesichtsbehandlung startet",
       "meeting": "Vorstandssitzung: Abstimmung zum Budget",
-      "insurance": "Hausversicherung verlängern",
-      "taxes": "Belege an die Steuerberaterin schicken",
-      "roof": "Drei Angebote fürs Dach einholen",
-      "registration": "Kfz-Steuer ist fällig",
-      "budget": "Budget für nächsten Monat festlegen"
+      "sort": "Spenden erfassen und sortieren",
+      "grant": "Förderbericht durchgehen",
+      "truck": "Lieferwagen im Lager abholen",
+      "distribution": "Ausgabe am Samstag",
+      "dishes": "Abwasch nach dem Abendessen",
+      "lawn": "Rasen mähen",
+      "laundry": "Wäsche zusammenlegen",
+      "trash": "Donnerstagabend Müll rausstellen",
+      "dog": "Mit dem Hund gehen"
     },
     "app": {
       "status": {
-        "new": "Neu",
-        "proofing": "Korrektur",
-        "ready": "Fertig"
+        "todo": "Zu erledigen",
+        "doing": "In Arbeit",
+        "done": "Erledigt"
       },
-      "shop": {
-        "name": "Brightline Print Co.",
-        "initiative": "Laden",
-        "project": "Aufträge",
-        "description": "Druckaufträge für Firmen vor Ort, vom Korrekturabzug bis zur Abholung."
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Praxis",
+        "project": "Diese Woche",
+        "dashboard": "Praxisübersicht",
+        "description": "Gesichtsbehandlungen, Laser und Injektionen, gebucht und dokumentiert an einem Ort.",
+        "tiles": {
+          "appointments": "Termine diese Woche",
+          "revenue": "Umsatz diesen Monat",
+          "noShows": "Nicht erschienen",
+          "weekly": "Buchungen pro Woche",
+          "services": "Buchungen nach Leistung",
+          "facials": "Gesicht",
+          "laser": "Laser",
+          "injectables": "Injektionen",
+          "peels": "Peelings"
+        }
       },
       "volunteers": {
         "name": "Ehrenamt Gnadenkapelle",
         "initiative": "Ehrenamtliche",
-        "description": "Wir führen die Tafel: Schichten, Spenden und die Ausgabe am Samstag."
+        "description": "Wir führen die Tafel: Schichten, Spenden und die Ausgabe am Samstag.",
+        "pickup": "Spendenabholung bei Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} hat „{{event}}“ in den Kalender eingetragen."
       },
       "family": {
         "name": "Familie Parker",
         "initiative": "Zuhause",
-        "project": "Papierkram",
-        "description": "Hier behalten die Parkers Rechnungen, Papierkram und Reparaturen im Blick."
+        "project": "Hausarbeit",
+        "description": "Hier teilen die Parkers die Hausarbeit auf."
       }
     }
   },
