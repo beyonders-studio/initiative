@@ -76,6 +76,8 @@ def test_a_spelling_no_control_takes_is_refused():
         "2026-q5",
         "2026-1-1..2026-02-01",
         "2026-03-01..2026-02-01",
+        "2026-01-01..9999-12-31",
+        "9999-q4",
     ):
         with pytest.raises(PickError):
             parse_range(spelled, TODAY)

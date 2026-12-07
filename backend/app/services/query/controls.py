@@ -155,12 +155,13 @@ def _day(text: str) -> date:
 
 
 def _custom(text: str) -> DayRange | None:
-    """``first..last``, or ``None`` when *text* is not one."""
+    """``first..last``, or ``None`` when *text* is not one. Its last day
+    has a day after it, which its bounds end on."""
     first, separator, last = text.partition("..")
     if not separator:
         return None
     days = DayRange(_day(first), _day(last))
-    if days.first > days.last:
+    if days.first > days.last or days.last == date.max:
         raise PickError(text)
     return days
 
