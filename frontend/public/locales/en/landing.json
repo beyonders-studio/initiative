@@ -11,57 +11,9 @@
     "mainAria": "Main",
     "skip": "Skip to content"
   },
-  "hero": {
-    "title": "It's time to take the Initiative.",
-    "subtitle": "Initiative is the all-in-one project management platform designed for small businesses. Plan projects, track tasks, collaborate on documents and organize client work in one company brain your whole team shares.",
-    "freeTitle": "Free to sign up",
-    "freeBody": "Your account and the communities you keep to yourself are free. Every paid plan starts with a 14-day free trial.",
-    "betaTitle": "We're in beta",
-    "betaBody": "Personal accounts are free while we're in beta. Want paid features for your group? Ask us.",
-    "signUp": "Sign up",
-    "signIn": "Sign in",
-    "download": "Download",
-    "haveAccount": "Already have an account?",
-    "loading": "Loading…"
-  },
-  "communities": {
-    "members_one": "{{count}} member",
-    "members_other": "{{count}} members",
-    "toolsAria": "Tools",
-    "woodworks": {
-      "name": "Northfield Woodworks",
-      "activity": "Order 1042 is ready to ship",
-      "pill": "Today"
-    },
-    "roaster": {
-      "name": "Harbor Coffee Roasters",
-      "activity": "Roasted this week: 840 of 900 lb"
-    },
-    "printShop": {
-      "name": "Brightline Print Co.",
-      "activity": "3 new print orders came in overnight"
-    },
-    "medSpa": {
-      "name": "Juniper Med Spa",
-      "activity": "Dana's chart is ready for her Friday peel",
-      "pill": "HIPAA"
-    },
-    "alsoGoodFor": "Also good for",
-    "marquee": {
-      "soccer": "Northside Sunday League",
-      "pta": "Maple Street PTA",
-      "business": "Rosie's Bakery",
-      "books": "Second Chapter Book Club",
-      "breakfast": "154 Breakfast Club Restaurant",
-      "neighborhood": "Oak Hill Neighbors",
-      "theater": "Riverside Community Players",
-      "faith": "Grace Chapel Volunteers",
-      "robotics": "Lincoln High Robotics",
-      "family": "The Parker Family"
-    },
-    "pause": "Pause",
-    "play": "Play"
-  },
+  "taglineLead": "Your team has a lot going on.",
+  "tagline": "It's time to take the Initiative.",
+  "loading": "Loading…",
   "tools": {
     "title": "Initiative wears as many hats as you do",
     "description": "Projects, files, calendars, forms and more all work the same way. Learn one and your team knows them all.",
@@ -75,44 +27,47 @@
     "contacts": "Your clients and vendors, one tap from a call, with what's open for each.",
     "forms": "Client intake, requests and sign-ups, with every answer kept."
   },
-  "together": {
-    "titleStart": "Built for doing it",
-    "titleHighlight": "together",
-    "description": "Your team works on the same page at the same time. Share with everyone or only the people who need it, assign the work, and @mention whoever's next.",
-    "drawingAria": "A drawing of three people editing the same plan at once, with comments landing in the margin",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "flyers": "5,000 flyers for Northside Realty",
+      "menus": "Reprint menus for Lucia's Taqueria",
+      "cards": "Business cards for Harbor Dental",
+      "banner": "Trade show banner for Cedar & Co.",
+      "programs": "Programs for the Chamber luncheon",
+      "sort": "Log and sort donations",
+      "distribution": "Saturday distribution",
+      "truck": "Warehouse truck pickup",
+      "grant": "Grant report review",
+      "meeting": "Board meeting: budget vote",
+      "insurance": "Renew the home insurance",
+      "taxes": "Send receipts to the accountant",
+      "roof": "Get three quotes for the roof",
+      "registration": "Car registration is due",
+      "budget": "Set next month's budget"
     },
-    "doc": {
-      "title": "Cookout plan",
-      "sharedWith": "Shared with the committee",
-      "live": "Live",
-      "heading": "Season kickoff cookout",
-      "line1": "Saturday right after the game, Riverside Park. Everyone brings a chair.",
-      "line2Start": "Food gets going at",
-      "line2Selected": "11:30",
-      "line2End": ", so set-up starts at 9.",
-      "task1": "Ask the park about the grill spot",
-      "task2": "Borrow folding tables from the church hall",
-      "typed": "Dev brings the grill, Luis the ice, and"
-    },
-    "comments": {
-      "title": "Comments",
-      "justNow": "just now",
-      "mention": "@Luis",
-      "text": "can you be there by 9 to help set up?",
-      "reply": "I'll come early too, I have a trolley for the tables"
-    },
-    "points": {
-      "sameTitle": "Edit together, live",
-      "sameBody": "Pages, spreadsheets and whiteboards update as people type, with everyone's cursor in view.",
-      "shareTitle": "Share as much as you mean to",
-      "shareBody": "A board for the whole team, a budget for the two people who need it. Everyone sees only what they've been given.",
-      "handTitle": "Hand off work clearly",
-      "handBody": "Give a task to two people, @mention whoever's next, and the conversation stays on the thing it's about."
+    "app": {
+      "status": {
+        "new": "New",
+        "proofing": "Proofing",
+        "ready": "Ready"
+      },
+      "shop": {
+        "name": "Brightline Print Co.",
+        "initiative": "Shop",
+        "project": "Orders",
+        "description": "Custom print jobs for local businesses, from proof to pickup."
+      },
+      "volunteers": {
+        "name": "Grace Chapel Volunteers",
+        "initiative": "Volunteers",
+        "description": "We run the food pantry: shifts, donations and the Saturday distribution."
+      },
+      "family": {
+        "name": "The Parker Family",
+        "initiative": "Home",
+        "project": "Paperwork",
+        "description": "Where the Parkers keep the bills, the paperwork and the repairs."
+      }
     }
   },
   "hangout": {
@@ -281,7 +236,12 @@
     "body": "Setting up takes about a minute. Add a project and a few tasks, then send your team the link.",
     "start": "Start a community",
     "selfHost": "Run it on your own server",
-    "docs": "Read the docs"
+    "docs": "Read the docs",
+    "download": "Download",
+    "freeTitle": "Free to sign up",
+    "freeBody": "Your account and the communities you keep to yourself are free. Every paid plan starts with a 14-day free trial.",
+    "betaTitle": "We're in beta",
+    "betaBody": "Personal accounts are free while we're in beta. Want paid features for your group? Ask us."
   },
   "download": {
     "title": "Download",

@@ -313,6 +313,19 @@ export const LANDING_KEYFRAMES = `
     from { opacity: 1; }
     to { opacity: 0; }
   }
+  /* The walkthrough's tagline: a letter turns in on its left edge, swings a
+     little past flat in a brighter light, and settles; folding away, it leans
+     back before it turns out. */
+  @keyframes landingFoldIn {
+    0% { transform: rotateY(-92deg); opacity: 0; filter: brightness(.55); text-shadow: none; }
+    64% { transform: rotateY(8deg) translateZ(6px); opacity: 1; filter: brightness(1.08); text-shadow: 4px 0 10px rgb(251 191 36 / .35); }
+    100% { transform: rotateY(0deg); opacity: 1; filter: brightness(1); text-shadow: none; }
+  }
+  @keyframes landingFoldOut {
+    0% { transform: rotateY(0deg); opacity: 1; filter: brightness(1); text-shadow: none; }
+    50% { transform: rotateY(-12deg) translateZ(4px); opacity: 1; filter: brightness(1.05); text-shadow: -3px 0 8px rgb(251 191 36 / .3); }
+    100% { transform: rotateY(92deg); opacity: 0; filter: brightness(.55); text-shadow: none; }
+  }
   .landing-live:not(.landing-live--on) [data-live] { animation-play-state: paused; }
   /* The header's in-page links glide rather than jump. Scoped to the landing
      page by living in its own style block, and dropped for anybody who has
