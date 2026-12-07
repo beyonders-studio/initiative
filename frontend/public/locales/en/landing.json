@@ -29,44 +29,60 @@
   },
   "tour": {
     "notes": {
-      "flyers": "5,000 flyers for Northside Realty",
-      "menus": "Reprint menus for Lucia's Taqueria",
-      "cards": "Business cards for Harbor Dental",
-      "banner": "Trade show banner for Cedar & Co.",
-      "programs": "Programs for the Chamber luncheon",
-      "sort": "Log and sort donations",
-      "distribution": "Saturday distribution",
-      "truck": "Warehouse truck pickup",
-      "grant": "Grant report review",
+      "consults": "Confirm Friday's consults",
+      "restock": "Restock filler and numbing cream",
+      "laser": "Laser service visit Tuesday",
+      "reviews": "Answer this week's reviews",
+      "promo": "Spring facial promo goes live",
       "meeting": "Board meeting: budget vote",
-      "insurance": "Renew the home insurance",
-      "taxes": "Send receipts to the accountant",
-      "roof": "Get three quotes for the roof",
-      "registration": "Car registration is due",
-      "budget": "Set next month's budget"
+      "sort": "Log and sort donations",
+      "grant": "Grant report review",
+      "truck": "Warehouse truck pickup",
+      "distribution": "Saturday distribution",
+      "dishes": "Dishes after dinner",
+      "lawn": "Mow the lawn",
+      "laundry": "Fold the laundry",
+      "trash": "Trash out Thursday night",
+      "dog": "Walk the dog"
     },
     "app": {
       "status": {
-        "new": "New",
-        "proofing": "Proofing",
-        "ready": "Ready"
+        "todo": "To do",
+        "doing": "In progress",
+        "done": "Done"
       },
-      "shop": {
-        "name": "Brightline Print Co.",
-        "initiative": "Shop",
-        "project": "Orders",
-        "description": "Custom print jobs for local businesses, from proof to pickup."
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Clinic",
+        "project": "This week",
+        "dashboard": "Clinic overview",
+        "description": "Facials, laser and injectables, booked and charted in one place.",
+        "tiles": {
+          "appointments": "Appointments this week",
+          "revenue": "Revenue this month",
+          "noShows": "No-shows",
+          "weekly": "Bookings per week",
+          "services": "Bookings by service",
+          "facials": "Facials",
+          "laser": "Laser",
+          "injectables": "Injectables",
+          "peels": "Peels"
+        }
       },
       "volunteers": {
         "name": "Grace Chapel Volunteers",
         "initiative": "Volunteers",
-        "description": "We run the food pantry: shifts, donations and the Saturday distribution."
+        "description": "We run the food pantry: shifts, donations and the Saturday distribution.",
+        "pickup": "Donation pickup at Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} added “{{event}}” to the calendar."
       },
       "family": {
         "name": "The Parker Family",
         "initiative": "Home",
-        "project": "Paperwork",
-        "description": "Where the Parkers keep the bills, the paperwork and the repairs."
+        "project": "Chores",
+        "description": "Where the Parkers split up the chores."
       }
     }
   },

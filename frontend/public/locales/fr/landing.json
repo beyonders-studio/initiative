@@ -29,44 +29,60 @@
   },
   "tour": {
     "notes": {
-      "flyers": "5 000 flyers pour Northside Immobilier",
-      "menus": "Réimprimer les menus de la Taqueria de Lucia",
-      "cards": "Cartes de visite pour Harbor Dental",
-      "banner": "Bannière de salon pour Cedar & Co.",
-      "programs": "Programmes pour le déjeuner de la CCI",
-      "sort": "Enregistrer et trier les dons",
-      "distribution": "Distribution du samedi",
-      "truck": "Récupérer le camion à l'entrepôt",
-      "grant": "Relire le rapport de subvention",
+      "consults": "Confirmer les consultations de vendredi",
+      "restock": "Recommander filler et crème anesthésiante",
+      "laser": "Entretien du laser mardi",
+      "reviews": "Répondre aux avis de la semaine",
+      "promo": "Lancement de l'offre soins visage du printemps",
       "meeting": "Réunion du bureau : vote du budget",
-      "insurance": "Renouveler l'assurance habitation",
-      "taxes": "Envoyer les reçus au comptable",
-      "roof": "Trois devis pour le toit",
-      "registration": "Contrôle technique à prévoir",
-      "budget": "Fixer le budget du mois prochain"
+      "sort": "Enregistrer et trier les dons",
+      "grant": "Relire le rapport de subvention",
+      "truck": "Récupérer le camion à l'entrepôt",
+      "distribution": "Distribution du samedi",
+      "dishes": "Vaisselle après le dîner",
+      "lawn": "Tondre la pelouse",
+      "laundry": "Plier le linge",
+      "trash": "Sortir les poubelles jeudi soir",
+      "dog": "Promener le chien"
     },
     "app": {
       "status": {
-        "new": "Nouveau",
-        "proofing": "En BAT",
-        "ready": "Prêt"
+        "todo": "À faire",
+        "doing": "En cours",
+        "done": "Terminé"
       },
-      "shop": {
-        "name": "Brightline Print Co.",
-        "initiative": "Atelier",
-        "project": "Commandes",
-        "description": "Travaux d'impression pour les entreprises du coin, du BAT au retrait."
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Clinique",
+        "project": "Cette semaine",
+        "dashboard": "Vue d'ensemble de la clinique",
+        "description": "Soins du visage, laser et injections, rendez-vous et dossiers au même endroit.",
+        "tiles": {
+          "appointments": "Rendez-vous cette semaine",
+          "revenue": "Chiffre d'affaires du mois",
+          "noShows": "Absences",
+          "weekly": "Réservations par semaine",
+          "services": "Réservations par soin",
+          "facials": "Visage",
+          "laser": "Laser",
+          "injectables": "Injections",
+          "peels": "Peelings"
+        }
       },
       "volunteers": {
         "name": "Bénévoles de la chapelle Grace",
         "initiative": "Bénévoles",
-        "description": "Nous gérons la banque alimentaire : permanences, dons et distribution du samedi."
+        "description": "Nous gérons la banque alimentaire : permanences, dons et distribution du samedi.",
+        "pickup": "Collecte de dons chez Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} a ajouté « {{event}} » au calendrier."
       },
       "family": {
         "name": "La famille Parker",
         "initiative": "Maison",
-        "project": "Paperasse",
-        "description": "C'est ici que les Parker suivent les factures, la paperasse et les travaux."
+        "project": "Tâches ménagères",
+        "description": "C'est ici que les Parker se partagent les tâches ménagères."
       }
     }
   },
