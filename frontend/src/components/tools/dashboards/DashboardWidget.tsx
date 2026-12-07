@@ -41,6 +41,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 
+import { IgnoredControls } from "./DashboardControls";
 import { WidgetProvenance } from "./WidgetProvenance";
 import { WidgetTile } from "./WidgetTile";
 
@@ -179,6 +180,7 @@ export function DashboardWidget({
             />
           )}
         </div>
+        {!sampleData && saved && <IgnoredControls subject={subject} widgetId={widget.id} />}
         {!unconfigured && !restricted && drawable && (
           <Button
             size="icon"

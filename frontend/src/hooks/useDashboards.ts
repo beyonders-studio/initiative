@@ -16,7 +16,9 @@ import { invalidate, q } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
+import { canvasDataKey } from "@/hooks/useSqlQuery";
 import { queryClient } from "@/lib/queryClient";
+import { referenceRef } from "@/lib/smartChips";
 import type { MutationOpts } from "@/types/mutation";
 import type { QueryOpts } from "@/types/query";
 
@@ -98,12 +100,24 @@ export const useUpgradeDashboard = (
 export const useSetDashboardViewMode = (
   dashboardId: number,
   options?: MutationOpts<DashboardRead, DashboardViewMode>
-) =>
-  useCommunityMutation<DashboardRead, DashboardViewMode>(
+) => {
+  const communityId = useActiveCommunityId();
+  return useCommunityMutation<DashboardRead, DashboardViewMode>(
     {
       mutationFn: (communityId, mode) => setViewMode(communityId, dashboardId, { mode }),
-      invalidate: () => invalidateDashboardAndList(dashboardId),
+      // Its widgets answer anew, under every set of picks already seen.
+      invalidate: () =>
+        Promise.all([
+          invalidateDashboardAndList(dashboardId),
+          queryClient.invalidateQueries({
+            queryKey: canvasDataKey(communityId, referenceRef(Tool.dashboard, dashboardId)).slice(
+              0,
+              4
+            ),
+          }),
+        ]),
       errorKey: "dashboards:error",
     },
     options
   );
+};

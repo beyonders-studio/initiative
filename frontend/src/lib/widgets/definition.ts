@@ -9,12 +9,17 @@
  * the server's normalization come back as the truth.
  */
 
-import type { WidgetCatalog, WidgetCatalogEntry } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  DateBucket,
+  WidgetCatalog,
+  WidgetCatalogEntry,
+} from "@/api/generated/initiativeAPI.schemas";
 import type { WidgetBinding } from "@/hooks/useWidgetData";
 
 export const DEFINITION_SCHEMA_VERSION = 1;
-/** Mirrors MAX_WIDGETS in the backend validator; the canvas stops offering
- *  "add widget" here rather than letting a save 422. */
+/** Mirrors MAX_WIDGETS in the backend validator, which counts a dashboard's
+ *  controls with its widgets; the canvas stops offering "add widget" here
+ *  rather than letting a save 422. */
 export const MAX_WIDGETS = 50;
 export const GRID_COLUMNS = 12;
 
@@ -48,11 +53,33 @@ export interface PlacedWidget {
   mapping?: Record<string, number[]>;
 }
 
+/**
+ * One of a dashboard's controls: a widget with no place on the grid, drawn by
+ * the app above it, whose value every widget that follows it reads. The server
+ * holds one of each type and one Filter of each kind.
+ */
+export type DashboardControl =
+  | { id: string; type: "date_range"; options: { range: string; compare: string } }
+  | { id: string; type: "filter"; options: { field: string } }
+  | { id: string; type: "date_grouping"; options: { grain: DateBucket } };
+
+export type DashboardControlType = DashboardControl["type"];
+
+/** The dataset and field a Filter picks by, as its settings store them
+ *  (`tasks.assignee_id`); empty for any other control. */
+export const filterField = (control: DashboardControl): { dataset: string; field: string } => {
+  if (control.type !== "filter") return { dataset: "", field: "" };
+  const [dataset = "", field = ""] = control.options.field.split(".", 2);
+  return { dataset, field };
+};
+
 export interface DashboardDefinition {
   schema_version: number;
   kind: "dashboard";
   layout: { columns: number };
   widgets: DefinitionWidget[];
+  /** Absent on a dashboard that has none, as the server stores it. */
+  controls?: DashboardControl[];
 }
 
 export interface DashboardConfig {
@@ -76,7 +103,47 @@ export const readDefinition = (raw: unknown): DashboardDefinition => {
     kind: "dashboard",
     layout: { columns: value.layout?.columns ?? GRID_COLUMNS },
     widgets: Array.isArray(value.widgets) ? value.widgets : [],
+    ...(Array.isArray(value.controls) && value.controls.length ? { controls: value.controls } : {}),
   };
+};
+
+/** How many places a definition's cap counts: its widgets and its controls. */
+export const placesUsed = (definition: DashboardDefinition): number =>
+  definition.widgets.length + (definition.controls?.length ?? 0);
+
+/** The controls with `control` added, or put in place of the one with its id. */
+export const withControl = (
+  definition: DashboardDefinition,
+  control: DashboardControl
+): DashboardDefinition => {
+  const controls = definition.controls ?? [];
+  return {
+    ...definition,
+    controls: controls.some((held) => held.id === control.id)
+      ? controls.map((held) => (held.id === control.id ? control : held))
+      : [...controls, control],
+  };
+};
+
+export const withoutControl = (
+  definition: DashboardDefinition,
+  controlId: string
+): DashboardDefinition => {
+  const controls = (definition.controls ?? []).filter((held) => held.id !== controlId);
+  const { controls: _dropped, ...rest } = definition;
+  return controls.length ? { ...rest, controls } : rest;
+};
+
+/** An id no widget or control on the dashboard holds yet: `w1` for a widget,
+ *  `c1` for a control. */
+export const nextId = (definition: DashboardDefinition, prefix: "w" | "c"): string => {
+  const taken = new Set(
+    [...definition.widgets, ...(definition.controls ?? [])].map((placed) => placed.id)
+  );
+  for (let index = 1; ; index++) {
+    const candidate = `${prefix}${index}`;
+    if (!taken.has(candidate)) return candidate;
+  }
 };
 
 export const readConfig = (raw: unknown): DashboardConfig => {
@@ -123,14 +190,6 @@ export const isPluginWidgetType = (type: string): boolean =>
 export { unboundSlots } from "@/lib/widgets/sources";
 
 // --- editing ----------------------------------------------------------------
-
-const nextWidgetId = (widgets: DefinitionWidget[]): string => {
-  const taken = new Set(widgets.map((widget) => widget.id));
-  for (let index = 1; ; index++) {
-    const candidate = `w${index}`;
-    if (!taken.has(candidate)) return candidate;
-  }
-};
 
 /** The row below everything placed so far — where a new widget lands, rather
  *  than on top of an existing one. */
@@ -182,13 +241,7 @@ export const addWidget = (
   source: string,
   options?: Record<string, string>
 ): DashboardDefinition => {
-  const widget = newWidget(
-    catalog,
-    nextWidgetId(definition.widgets),
-    typeOrPreset,
-    source,
-    options
-  );
+  const widget = newWidget(catalog, nextId(definition, "w"), typeOrPreset, source, options);
   const entry = catalogEntry(catalog, widget.type);
   const grid = {
     x: 0,

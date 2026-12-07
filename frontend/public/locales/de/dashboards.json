@@ -315,5 +315,71 @@
   "community": {
     "title": "Community-Dashboards",
     "description": "Die eigenen Dashboards der Community. Jede Kachel zählt über die Initiativen hinweg, die du sehen kannst."
+  },
+  "controls": {
+    "heading": "Dashboard-Steuerelemente",
+    "bar": "Dashboard-Steuerelemente",
+    "updating": "Widgets werden aktualisiert",
+    "timesIn": "Zeiten in {{zone}}",
+    "settingsFor": "Einstellungen für {{control}}",
+    "all": "Alle",
+    "range": "Zeitraum",
+    "compare": "Vergleichen mit",
+    "startsOn": "Beginnt bei",
+    "filterBy": "Filtern nach",
+    "widgets": "Widgets, die ihm folgen",
+    "noQueryWidgets": "Noch liest kein Widget auf diesem Dashboard eine Abfrage.",
+    "doesNotFollow": "Folgt nicht",
+    "nothingToFollow": "Nichts, was es liest, kann dem folgen",
+    "unreadable": "Seine Abfrage kann nicht gelesen werden",
+    "untitled": "Widget ohne Titel",
+    "followsBy": "Wonach {{widget}} ihm folgt",
+    "candidate": "{{dataset}} · {{field}}",
+    "add": "Steuerelement hinzufügen",
+    "remove": "Steuerelement entfernen",
+    "saveFailed": "Das Steuerelement konnte nicht gespeichert werden.",
+    "ignores": "Folgt nicht: {{list}}",
+    "kinds": {
+      "date_range": "Zeitraum",
+      "filter": "Filter",
+      "date_grouping": "Datumsgruppierung"
+    },
+    "name": {
+      "date_range": "Zeitraum",
+      "filter": "Filter {{field}}",
+      "date_grouping": "Datumsgruppierung"
+    },
+    "the": {
+      "date_range": "der Zeitraum",
+      "filter": "der Filter {{field}}",
+      "date_grouping": "die Datumsgruppierung"
+    },
+    "about": {
+      "date_range": "Legt fest, welchen Zeitraum jedes Widget abdeckt, das ihm folgt, und womit er verglichen wird.",
+      "filter": "Beschränkt jedes Widget, das ihm folgt, auf die Werte, die jemand auswählt, etwa ein Projekt oder eine Person.",
+      "date_grouping": "Legt fest, ob Widgets, die ihm folgen, ihre Daten nach Tag, Woche, Monat, Quartal oder Jahr gruppieren."
+    },
+    "ranges": {
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "last-7-days": "Letzte 7 Tage",
+      "last-30-days": "Letzte 30 Tage",
+      "last-90-days": "Letzte 90 Tage",
+      "last-365-days": "Letzte 365 Tage",
+      "previous-week": "Letzte Woche",
+      "previous-month": "Letzter Monat",
+      "previous-quarter": "Letztes Quartal",
+      "previous-year": "Letztes Jahr",
+      "week-to-date": "Diese Woche bis heute",
+      "month-to-date": "Dieser Monat bis heute",
+      "quarter-to-date": "Dieses Quartal bis heute",
+      "year-to-date": "Dieses Jahr bis heute"
+    },
+    "comparisons": {
+      "none": "Kein Vergleich",
+      "previous-period": "Vorheriger Zeitraum",
+      "previous-year": "Vorjahr",
+      "previous-year-weekday": "Vorjahr, gleiche Wochentage"
+    }
   }
 }
