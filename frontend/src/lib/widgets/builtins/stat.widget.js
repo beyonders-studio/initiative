@@ -172,6 +172,8 @@ const strings = {
   total: { en: "Total", de: "Gesamt", es: "Total", fr: "Total" },
   of: { en: "of", de: "von", es: "de", fr: "sur" },
   points: { en: "points", de: "Punkte", es: "puntos", fr: "points" },
+  // "{days}" is the comparison's days, as the host wrote them.
+  versus: { en: "vs {days}", de: "ggü. {days}", es: "vs. {days}", fr: "vs {days}" },
 };
 
 /** One day, in milliseconds. */
@@ -259,7 +261,10 @@ function standing(say, state, current, target) {
  * is bucketed by day, the rows *are* a time series, so the widget splits them
  * into two halves and reports the later against the earlier — which is what
  * anyone reading a dashboard actually wants to know, and what the description
- * has promised since the first release without delivering it.
+ * has promised since the first release without delivering it. A dashboard's
+ * Date range with a comparison gives it a real earlier period instead: the
+ * same number over the comparison's days, which it reports against whatever
+ * the rows are.
  *
  * @param {import("../dataShapes").WidgetData} data
  * @param {import("../dataShapes").WidgetConfig} config
@@ -297,12 +302,16 @@ function render(data, config, context) {
 
   const goal = targetOf(config);
 
+  // The Date range's comparison, named by its days: "vs Oct 2 – Dec 7, 2025".
+  const versus = data.compare ? say("versus").replace("{days}", data.compare.caption) : undefined;
+
   /** The number against its target, in the caption and its tone. Which way is
    *  better is the same answer the trend chip reads. */
   const aimed = (node, current, points) => {
     if (!goal) return node;
     const state = pace(points, current, goal.value, goal.due, deltaGood === "down");
-    node.caption = `${say("target")} ${plain(goal.value)} · ${standing(say, state, current, goal.value)}`;
+    const aim = `${say("target")} ${plain(goal.value)} · ${standing(say, state, current, goal.value)}`;
+    node.caption = versus ? `${aim} · ${versus}` : aim;
     if (PACE_TONES[state]) node.tone = PACE_TONES[state];
     return node;
   };
@@ -344,6 +353,9 @@ function render(data, config, context) {
     return (later - earlier) / earlier;
   };
 
+  /** The chip for a change, or none where there is no change to claim. */
+  const trend = (change) => (change === null ? undefined : { delta: change, deltaGood: deltaGood });
+
   // Which columns fill this widget's slots, resolved by the host.
   const slots = context?.slots || {};
   const valueAt = (slots.value || [])[0];
@@ -368,9 +380,33 @@ function render(data, config, context) {
       ? data.columns[labelAt].type === "date"
       : false;
 
+  /** The row the options name, the largest or the first, or none for a total.
+   *  A time series always reports its total. */
+  const leadOf = (set) => {
+    if (overTime || !set.length) return undefined;
+    if (pick === "first") return set[0];
+    if (pick !== "largest") return undefined;
+    let best = set[0];
+    for (const row of set) if (number(row) > number(best)) best = row;
+    return best;
+  };
+
+  /** How far `value` moved from the same number over the comparison's days,
+   *  picked from its rows as this one was. Null with nothing to measure from:
+   *  no comparison, or one at nothing. */
+  const comparedTo = (value) => {
+    if (!data.compare) return null;
+    const set = data.compare.rows || [];
+    const lead = leadOf(set);
+    const before = lead ? number(lead) : set.reduce((sum, row) => sum + number(row), 0);
+    return before > 0 ? (value - before) / before : null;
+  };
+
   if (overTime) {
     const ordered = rows.slice().sort((a, b) => (a[labelAt] || 0) - (b[labelAt] || 0));
-    const change = changeOver(ordered.map(number));
+    // The comparison is the earlier period when there is one; without it, the
+    // series' own earlier half is.
+    const change = data.compare ? comparedTo(total) : changeOver(ordered.map(number));
     // The total as it stood after each period, which is what a target is
     // reached along.
     let running = 0;
@@ -380,12 +416,7 @@ function render(data, config, context) {
       if (typeof row[labelAt] === "number") climbed.push({ t: row[labelAt], y: running });
     }
     const node = aimed(
-      metric(
-        total,
-        heading,
-        ordered.length + " " + say("points"),
-        change === null ? undefined : { delta: change, deltaGood: deltaGood }
-      ),
+      metric(total, heading, versus || ordered.length + " " + say("points"), trend(change)),
       total,
       climbed
     );
@@ -395,21 +426,18 @@ function render(data, config, context) {
     );
   }
 
-  if (pick === "largest") {
-    let best = rows[0];
-    for (const row of rows) if (number(row) > number(best)) best = row;
-    return scene(
-      aimed(metric(number(best), name(best) || heading, say("of") + " " + total), number(best), [])
-    );
-  }
-  if (pick === "first") {
-    return scene(
-      aimed(
-        metric(number(rows[0]), name(rows[0]) || heading, say("of") + " " + total),
-        number(rows[0]),
-        []
-      )
-    );
-  }
-  return scene(aimed(metric(total, heading || say("total")), total, []));
+  const lead = leadOf(rows);
+  const value = lead ? number(lead) : total;
+  return scene(
+    aimed(
+      metric(
+        value,
+        lead ? name(lead) || heading : heading || say("total"),
+        versus || (lead ? say("of") + " " + total : undefined),
+        trend(comparedTo(value))
+      ),
+      value,
+      []
+    )
+  );
 }

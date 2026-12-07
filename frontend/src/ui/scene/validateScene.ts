@@ -141,17 +141,19 @@ const compact = <T extends Record<string, unknown>>(node: T): T => {
 
 // --- node parts ------------------------------------------------------------
 
+/** A place on the category axis: a name, or a number. */
+const position = (value: unknown): string | number => {
+  if (typeof value === "string") return text(value);
+  if (typeof value !== "number") fail(SceneErrorCode.NODE_INVALID);
+  return num(value);
+};
+
 const parsePoint = (raw: unknown): SeriesPoint => {
   if (!isPlainObject(raw)) fail(SceneErrorCode.NODE_INVALID);
   const point = raw as Record<string, unknown>;
-  const x = point.x;
-  if (typeof x !== "string" && typeof x !== "number") {
-    fail(SceneErrorCode.NODE_INVALID);
-  }
-  return {
-    x: typeof x === "string" ? text(x) : num(x),
-    y: num(point.y),
-  };
+  const parsed: SeriesPoint = { x: position(point.x), y: num(point.y) };
+  if (point.label !== undefined && point.label !== null) parsed.label = position(point.label);
+  return parsed;
 };
 
 const parseSeries = (raw: unknown): Series => {
@@ -160,7 +162,24 @@ const parseSeries = (raw: unknown): Series => {
     name: optText(raw.name),
     points: arrayOf(raw.points, SCENE_LIMITS.maxPoints).map(parsePoint),
     tone: optTone(raw.tone),
+    comparisonOf: optNum(raw.comparisonOf),
   });
+};
+
+/** A chart's series. A comparison names, by its index, another series of
+ *  the chart that is not a comparison itself. */
+const parseSeriesList = (raw: unknown): Series[] => {
+  const series = arrayOf(raw, SCENE_LIMITS.maxSeries).map(parseSeries);
+  for (const each of series) {
+    const base = each.comparisonOf;
+    if (
+      base !== undefined &&
+      !(Number.isInteger(base) && series[base] && series[base].comparisonOf === undefined)
+    ) {
+      fail(SceneErrorCode.NODE_INVALID);
+    }
+  }
+  return series;
 };
 
 const parseBaseline = (raw: unknown): TimelineBaseline | undefined => {
@@ -397,7 +416,7 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
       return compact({
         kind: "series" as const,
         mark: oneOf(node.mark, SERIES_MARKS) ?? fail(SceneErrorCode.ENUM_INVALID),
-        series: arrayOf(node.series, SCENE_LIMITS.maxSeries).map(parseSeries),
+        series: parseSeriesList(node.series),
         stacked: optBool(node.stacked),
         format: optFormat(node.format),
         xLabel: optText(node.xLabel),

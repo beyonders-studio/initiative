@@ -258,6 +258,42 @@ describe("validateScene — the trust boundary", () => {
     );
   });
 
+  it("keeps a comparison series and its points' own x, and refuses a label that is not one", () => {
+    const series = (label: unknown) =>
+      wrap({
+        kind: "series",
+        mark: "line",
+        series: [
+          { name: "Done", points: [{ x: 10, y: 3 }] },
+          { name: "Done · Oct", comparisonOf: 0, points: [{ x: 10, y: 2, label }] },
+        ],
+      });
+    const result = validateScene(series(4));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.spec.scene).toMatchObject({
+      series: [
+        { points: [{ x: 10, y: 3 }] },
+        { comparisonOf: 0, points: [{ x: 10, y: 2, label: 4 }] },
+      ],
+    });
+    expectCode(series({ x: 1 }), SceneErrorCode.NODE_INVALID);
+  });
+
+  it.each([-1, 0.5, 2, 1])("refuses a comparison of series %s, which is no other series", (of) => {
+    expectCode(
+      wrap({
+        kind: "series",
+        mark: "line",
+        series: [
+          { name: "Done", points: [{ x: 10, y: 3 }] },
+          { name: "Done · Oct", comparisonOf: of, points: [{ x: 10, y: 2 }] },
+        ],
+      }),
+      SceneErrorCode.NODE_INVALID
+    );
+  });
+
   it("caps table rows", () => {
     const rows = Array.from({ length: SCENE_LIMITS.maxRows + 1 }, () => ({ name: "x" }));
     expectCode(wrap({ kind: "table", columns: [{ key: "name" }], rows }), SceneErrorCode.TOO_LARGE);

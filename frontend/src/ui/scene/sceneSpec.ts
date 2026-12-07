@@ -167,12 +167,21 @@ export interface SeriesPoint {
   /** Category label (bar/pie) or axis position (line/area). */
   x: string | number;
   y: number;
+  /** What the point is, where it is drawn at another's x: a comparison's own
+   *  day, drawn against the current period's. Formatted as x is, and named in
+   *  the tooltip beside its value. */
+  label?: string | number;
 }
 
 export interface Series {
   name?: string;
   points: SeriesPoint[];
   tone?: Tone;
+  /** This series is the comparison of `series[comparisonOf]`: the same measure
+   *  over other days. It takes that series' color, is drawn dashed as a line or
+   *  an area and faint as a bar, and stacks apart from it. Indexes into the
+   *  node's `series`. */
+  comparisonOf?: number;
 }
 
 /** Where a series draws its values on the marks themselves.
