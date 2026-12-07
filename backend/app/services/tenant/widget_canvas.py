@@ -367,12 +367,17 @@ async def canvas_widget_data(
     for key, outcome in outcomes.items():
         if not isinstance(key, str):
             continue
+        compared = outcomes.get((key,))
+        # The same statement failing over the comparison's days fails the
+        # widget, as it would over the range's own, rather than reading as a
+        # widget with no comparison asked of it.
+        if isinstance(compared, query_service.QueryError):
+            outcome = compared
         if isinstance(outcome, query_service.QueryError):
             widgets[key] = DashboardWidgetData(
                 error=outcome.code, refused=_refused_sheet(outcome, canvas)
             )
             continue
-        compared = outcomes.get((key,))
         widgets[key] = DashboardWidgetData(
             result=_query_response(outcome),
             compare=_query_response(compared)
