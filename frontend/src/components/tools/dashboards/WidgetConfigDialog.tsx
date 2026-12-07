@@ -30,6 +30,7 @@ import {
   FileType,
   type QueryBuildRequest,
   type QuerySheetDescription,
+  Tool,
   type WidgetCatalog,
 } from "@/api/generated/initiativeAPI.schemas";
 import {
@@ -318,6 +319,8 @@ export function WidgetConfigDialog({
                   onChange={setBindingValue}
                   onStatus={setQueryStatus}
                   paramKey={param.key}
+                  // A document or a spreadsheet has no controls to follow.
+                  dashboardControls={Boolean(subject?.startsWith(`${Tool.dashboard}:`))}
                 />
               )
             )}
@@ -549,6 +552,7 @@ function QueryParam({
   paramKey,
   onChange,
   onStatus,
+  dashboardControls,
 }: {
   widgetType: string;
   binding: WidgetBinding;
@@ -558,6 +562,7 @@ function QueryParam({
   paramKey: keyof WidgetBinding;
   onChange: (patch: Partial<WidgetBinding>) => void;
   onStatus: (status: QueryStatus) => void;
+  dashboardControls: boolean;
 }) {
   const { t } = useTranslation(["dashboards", "common"]);
   const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
@@ -674,6 +679,7 @@ function QueryParam({
             sheet={built.isPlaceholderData ? undefined : built.data?.sheets?.[0]}
             plugin={built.isPlaceholderData ? undefined : built.data?.plugins?.[0]}
             names={names}
+            dashboardControls={dashboardControls}
           />
         ) : (
           <div className="space-y-2 rounded-lg border border-dashed p-3">

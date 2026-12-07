@@ -178,6 +178,10 @@
     "absolute": "À une date",
     "relativeDays": "Jours à partir d'aujourd'hui",
     "relativeHint": "Compté au moment où le tableau de bord est ouvert : la question ne se périme jamais.",
+    "valueFrom": "Valeur de",
+    "chosenHere": "Choisie ici",
+    "dashboardDates": "Dans la période du tableau de bord",
+    "dashboardFilter": "Correspond au filtre du tableau de bord",
     "noFields": "Rien à filtrer ici pour l'instant.",
     "matchPrefix": "Correspondre à",
     "match": "Tous ou au moins un",
@@ -227,6 +231,7 @@
     "everyRow": "Lignes",
     "asItIs": "Valeur",
     "exactTime": "Heure exacte",
+    "bucket": "Regrouper les dates",
     "groupBy": "Regrouper par",
     "groupedBy": "Une ligne par {{columns}}",
     "notGrouped": "Chaque ligne, telle quelle",
@@ -274,7 +279,8 @@
     "week": "Par semaine",
     "month": "Par mois",
     "quarter": "Par trimestre",
-    "year": "Par an"
+    "year": "Par an",
+    "grain": "Regroupement du tableau de bord"
   },
   "dataset": {
     "tasks": "Tâches",
