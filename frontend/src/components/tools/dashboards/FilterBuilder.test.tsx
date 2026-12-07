@@ -142,6 +142,18 @@ describe("FilterBuilder", () => {
     expect(await screen.findByText("Bug (Garden)")).toBeInTheDocument();
   });
 
+  it("keeps a closed list's values as they are spelled", async () => {
+    const onChange = mount(
+      [{ field: "priority", op: "in_", value: [] } as FilterNode],
+      [PRIORITY],
+      []
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Choose…"));
+    await user.click(await screen.findByRole("option", { name: /high/i }));
+    expect(onChange).toHaveBeenLastCalledWith([{ field: "priority", op: "in_", value: ["high"] }]);
+  });
+
   it("follows the dashboard's dates on a dashboard, with no operator to choose", async () => {
     const onChange = mount(
       [{ field: "due_date", op: "lt", value: { relative: 7 } }],
