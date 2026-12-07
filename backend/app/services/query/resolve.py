@@ -44,6 +44,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from itertools import islice
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import status
 from pglast import ast, parse_sql
@@ -1118,18 +1119,31 @@ def _target_grain(target: ast.ResTarget) -> tuple[str | None, str | None]:
     if _name_parts(call.funcname)[-1:] != ["date_trunc"]:
         return None, None
     args = call.args or ()
-    if not args or not isinstance(args[0], ast.A_Const):
-        return None, None
-    unit = getattr(args[0].val, "sval", None)
-    if not isinstance(unit, str) or unit.lower() not in GRAINS:
+    unit = _spelled(args[0]) if args else None
+    if unit is None or unit.lower() not in GRAINS:
         return None, None
     if len(args) < 3:
         return unit.lower(), None
-    zone = (
-        getattr(args[2].val, "sval", None) if isinstance(args[2], ast.A_Const) else None
-    )
-    # A zone read from each row names no one day its periods start on.
-    return (unit.lower(), zone) if isinstance(zone, str) else (None, None)
+    zone = _spelled(args[2])
+    # A zone read from each row names no one day its periods start on, nor
+    # does a spelling only Postgres reads (an offset, another letter case).
+    return (unit.lower(), zone) if _names_a_zone(zone) else (None, None)
+
+
+def _spelled(node: Any) -> str | None:
+    """The text a constant spells, through any casts around it."""
+    while isinstance(node, ast.TypeCast):
+        node = node.arg
+    value = getattr(node.val, "sval", None) if isinstance(node, ast.A_Const) else None
+    return value if isinstance(value, str) else None
+
+
+def _names_a_zone(zone: str | None) -> bool:
+    try:
+        ZoneInfo(zone or "")
+    except KeyError, ValueError, OSError:
+        return False
+    return True
 
 
 def _target_type(target: ast.ResTarget, scope: dict[str, Dataset]) -> FieldType | None:

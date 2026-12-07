@@ -559,14 +559,17 @@ def test_a_rounded_date_says_what_it_is_rounded_to():
 
 def test_a_rounded_column_keeps_the_zone_it_is_rounded_in():
     named = resolve(
-        "SELECT date_trunc('day', created_at, 'UTC'), date_trunc('week', created_at) "
-        "FROM tasks"
+        "SELECT date_trunc('day', created_at, 'UTC'), date_trunc('week', created_at), "
+        "date_trunc('month'::text, created_at, 'Pacific/Auckland'::text) FROM tasks"
     )
-    assert named.column_grains == ("day", "week")
-    assert named.column_zones == ("UTC", None)
-    # A zone read from each row names no one day a period starts on.
-    per_row = resolve("SELECT date_trunc('day', created_at, title) FROM tasks")
-    assert per_row.column_grains == (None,)
+    assert named.column_grains == ("day", "week", "month")
+    assert named.column_zones == ("UTC", None, "Pacific/Auckland")
+    # A zone read from each row, or one only Postgres reads, names no one day.
+    unnamed = resolve(
+        "SELECT date_trunc('day', created_at, title), "
+        "date_trunc('day', created_at, 'UTC+5') FROM tasks"
+    )
+    assert unnamed.column_grains == (None, None)
 
 
 _BUDGET = SheetCall("Budget", "Q3!A1:C")
