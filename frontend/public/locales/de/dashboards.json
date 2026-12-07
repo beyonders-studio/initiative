@@ -178,6 +178,10 @@
     "absolute": "An einem Datum",
     "relativeDays": "Tage ab heute",
     "relativeHint": "Zählt ab dem Moment, in dem das Dashboard geöffnet wird – veraltet also nie.",
+    "valueFrom": "Wert aus",
+    "chosenHere": "Hier gewählt",
+    "dashboardDates": "Im Zeitraum des Dashboards",
+    "dashboardFilter": "Passt zum Filter des Dashboards",
     "noFields": "Hier gibt es noch nichts zum Filtern.",
     "matchPrefix": "Auf",
     "match": "Alle oder einen erfüllen",
@@ -227,6 +231,7 @@
     "everyRow": "Zeilen",
     "asItIs": "Wert",
     "exactTime": "Genaue Zeit",
+    "bucket": "Datumswerte gruppieren",
     "groupBy": "Gruppieren nach",
     "groupedBy": "Eine Zeile je {{columns}}",
     "notGrouped": "Jede Zeile, wie sie ist",
@@ -274,7 +279,8 @@
     "week": "Nach Woche",
     "month": "Nach Monat",
     "quarter": "Nach Quartal",
-    "year": "Nach Jahr"
+    "year": "Nach Jahr",
+    "grain": "Gruppierung des Dashboards"
   },
   "dataset": {
     "tasks": "Aufgaben",

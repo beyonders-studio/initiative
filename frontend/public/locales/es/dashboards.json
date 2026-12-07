@@ -178,6 +178,10 @@
     "absolute": "En una fecha",
     "relativeDays": "Días desde hoy",
     "relativeHint": "Cuenta desde el momento en que se abre el panel, así que nunca se queda obsoleta.",
+    "valueFrom": "Valor de",
+    "chosenHere": "Elegido aquí",
+    "dashboardDates": "Dentro de las fechas del panel",
+    "dashboardFilter": "Coincide con el filtro del panel",
     "noFields": "Aquí todavía no hay nada por lo que filtrar.",
     "matchPrefix": "Cumplir",
     "match": "Cumplir todos o alguno",
@@ -227,6 +231,7 @@
     "everyRow": "Filas",
     "asItIs": "Valor",
     "exactTime": "Hora exacta",
+    "bucket": "Agrupar fechas",
     "groupBy": "Agrupar por",
     "groupedBy": "Una fila por cada {{columns}}",
     "notGrouped": "Cada fila, tal cual",
@@ -274,7 +279,8 @@
     "week": "Por semana",
     "month": "Por mes",
     "quarter": "Por trimestre",
-    "year": "Por año"
+    "year": "Por año",
+    "grain": "Agrupación del panel"
   },
   "dataset": {
     "tasks": "Tareas",
