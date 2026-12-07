@@ -102,6 +102,7 @@ __all__ = [
     "reindex_community",
     "reinstall_tool",
     "routed",
+    "routes_held",
     "set_status",
     "set_suspended",
     "suspension_moved",
@@ -349,6 +350,29 @@ async def routed(listing_uid: str, route_value: str) -> list[IndexedInstall]:
         )
         for row in rows
     ]
+
+
+async def routes_held(listing_uids: Collection[str]) -> dict[str, set[str]]:
+    """The route values the installs of each listing hold, in communities
+    still live: the values :func:`routed` finds an install by."""
+    if not listing_uids:
+        return {}
+    statement = (
+        select(PluginInstall.listing_uid, PluginInstall.hook_route)
+        .join(Guild, Guild.id == PluginInstall.guild_id)
+        .where(
+            col(PluginInstall.listing_uid).in_(sorted(listing_uids)),
+            col(PluginInstall.hook_route).is_not(None),
+            Guild.status.in_(sorted(LIVE_STATUS_VALUES)),
+        )
+        .distinct()
+    )
+    async with db_session.SystemSessionLocal() as session:
+        rows = (await session.exec(statement)).all()
+    held: dict[str, set[str]] = {uid: set() for uid in listing_uids}
+    for listing_uid, route in rows:
+        held[listing_uid].add(route)
+    return held
 
 
 async def listing_installs(listing_uid: str, route_value: str) -> list[IndexedInstall]:
