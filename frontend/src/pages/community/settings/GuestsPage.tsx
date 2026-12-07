@@ -150,6 +150,13 @@ export const GuestsPage = () => {
   const [guestDays, setGuestDays] = useState(7);
   const [initiativeIds, setInitiativeIds] = useState<string[]>([]);
   const [items, setItems] = useState<ChosenItem[]>([]);
+  // What it gives is picked by id, which another community reuses.
+  const [chosenFor, setChosenFor] = useState(communityId);
+  if (chosenFor !== communityId) {
+    setChosenFor(communityId);
+    setInitiativeIds([]);
+    setItems([]);
+  }
 
   const initiativesQuery = useCommunityInitiatives({ enabled: managesGuests });
   const initiativeNames = useMemo(

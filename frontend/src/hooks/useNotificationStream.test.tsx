@@ -92,15 +92,19 @@ describe("useNotificationStream", () => {
     vi.restoreAllMocks();
   });
 
-  it("refetches the inbox when the server says it changed", () => {
+  it("refetches the inbox when the server says it changed, and the reader's tasks on a new line", () => {
     renderWithProviders(<Probe />);
     const socket = latestSocket();
     socket.open();
     invalidations.mockClear();
 
     socket.receive({ resource: "notification", action: "created", ids: {} });
-
     expect(timesNamed(q.notifications())).toBe(1);
+    expect(timesNamed(q.myTasks())).toBe(1);
+
+    socket.receive({ resource: "notification", action: "read", ids: {} });
+    expect(timesNamed(q.notifications())).toBe(2);
+    expect(timesNamed(q.myTasks())).toBe(1);
   });
 
   it("hands an alert to the desktop app and reads nothing for it", () => {

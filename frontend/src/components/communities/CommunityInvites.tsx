@@ -244,6 +244,13 @@ export const MemberInvites = ({ invites }: { invites: ReturnType<typeof useCommu
   const atUserLimit = maxUsers !== null && (activeCommunity?.member_count ?? 0) >= maxUsers;
   const planName = activeCommunity?.tier_name ?? null;
 
+  // Initiatives are picked by id, which another community reuses.
+  const [joinsFor, setJoinsFor] = useState(communityId);
+  if (joinsFor !== communityId) {
+    setJoinsFor(communityId);
+    setJoins([]);
+  }
+
   // An invite may name any initiative the community's admin may, and only the
   // ones somebody else manages.
   const fullReach = Boolean(activeCommunity?.can.administer);
