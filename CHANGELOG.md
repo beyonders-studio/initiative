@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-07
+
 ### Added
 
 - **Initiative Cloud is live.** Sign up at [initiativetasks.com](https://initiativetasks.com) and we run the server for you; personal accounts are free during the beta. The phone and desktop apps start on Initiative Cloud, with your own server one choice away in the server menu. An app already connected to your own server stays there.
