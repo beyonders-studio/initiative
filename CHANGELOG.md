@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Dashboard widgets count days in your time zone.** Day, week and month groupings, and "today" in a filter, follow the time zone on your profile. A dashboard run as its initiative counts in the zone of whoever chose **Initiative**, and shows which.
+- **Dashboard widgets count days in your time zone.** Day, week and month groupings, and "today" in a filter, follow the time zone on your profile, unless the query names its own. A dashboard run as its initiative counts in the zone of whoever chose **Initiative**, and shows which.
 - **Menus for documents and spreadsheets.** File, Edit, View, Insert, Format and Tools sit over the page, each command where Word or Excel keeps it, such as **Export as** under File and **Theme** under Format. To stop typing in a document, switch it to **Viewing**, which replaces the lock; a spreadsheet imports a file from **File**.
 - **Send to… in one panel.** **Send to…** opens with the link to copy, **Export as…** for whoever may export, and the initiative's people, the most active there this week first. That order follows **Rank search by engagement**, and anyone who turned off **Count my activity toward search ranking** is listed by name.
 - **Plug-ins sign in to your whole account.** Signing in to a plug-in such as Automations or Hoard asks once, not for each community or initiative, and you move between places inside the plug-in. It still knows you by a separate reference in each community. **Plug-in developers:** sign-in reads the account-wide ID token of Initiative's plug-in kit, so a plug-in on an older kit needs updating.
