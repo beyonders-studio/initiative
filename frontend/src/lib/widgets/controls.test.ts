@@ -43,10 +43,16 @@ describe("previewPicks", () => {
       },
       { id: "c2", type: "date_grouping", options: { grain: "month" } },
     ] as const;
-    expect(previewPicks(controls, {})).toEqual({ range: "last-90-days", grain: "month" });
+    const none = new Set<string>();
+    expect(previewPicks(controls, {}, none)).toEqual({ range: "last-90-days", grain: "month" });
+    // A pick for a Filter the dashboard no longer has stays out.
     expect(
-      previewPicks(controls, { range: "today", compare: "none", filter: ["member:3"] })
+      previewPicks(
+        controls,
+        { range: "today", compare: "none", filter: ["member:3", "project:4"] },
+        new Set(["member"])
+      )
     ).toEqual({ range: "today", grain: "month", filter: ["member:3"] });
-    expect(previewPicks([], { range: "today" })).toEqual({});
+    expect(previewPicks([], { range: "today", filter: ["project:4"] }, none)).toEqual({});
   });
 });

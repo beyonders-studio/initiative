@@ -10,10 +10,11 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { loadWidgetData, loadWidgetSummary, runQuery } from "@/api/generated/query/query";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
-import { useDashboardControls } from "@/hooks/useDashboardControls";
+import { useDashboardControls, useFilterKeys } from "@/hooks/useDashboardControls";
 import { busyRetryDelay, inQueryLane, retryWhileBusy } from "@/lib/queryLane";
 import { singularOf } from "@/lib/tools";
 import { previewPicks } from "@/lib/widgets/controls";
+import type { DashboardControl } from "@/lib/widgets/definition";
 import type { QueryOpts } from "@/types/query";
 
 /**
@@ -119,6 +120,8 @@ export const useWidgetSummary = (
  * (`dashboard:7`, `file:12`). A statement that calls a plug-in is read only for
  * somebody who may change it.
  */
+const NO_CONTROLS: readonly DashboardControl[] = [];
+
 export const useSqlQuery = (
   sql: string | null,
   initiativeId: number | undefined,
@@ -128,7 +131,10 @@ export const useSqlQuery = (
   const communityId = useActiveCommunityId();
   // On a dashboard, what its controls show, so a preview shows what its tile does.
   const dashboard = useDashboardControls();
-  const picks = dashboard ? previewPicks(dashboard.controls, dashboard.picks) : undefined;
+  const filterKeys = useFilterKeys(dashboard?.controls ?? NO_CONTROLS);
+  const picks = dashboard
+    ? previewPicks(dashboard.controls, dashboard.picks, new Set(filterKeys.values()))
+    : undefined;
   return useQuery<QueryResponse>({
     queryKey: sqlQueryKey(
       communityId,

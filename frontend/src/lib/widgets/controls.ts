@@ -93,19 +93,21 @@ export const newControl = (type: DashboardControlType, id: string): DashboardCon
       : { id, type, options: { field: "tasks." } };
 
 /** What a statement previewed in the editor follows: the dashboard's saved
- *  starting range and grouping under the reader's picks, and the Filters they
- *  picked. The server reads no saved value for a statement that is not
- *  placed yet, so the editor sends what the dashboard shows. A preview draws
- *  no comparison, so none is sent. */
+ *  starting range and grouping under the reader's picks, and what they picked
+ *  for each Filter the dashboard has, by its key. The server reads no saved
+ *  value for a statement that is not placed yet, so the editor sends what the
+ *  dashboard shows. A preview draws no comparison, so none is sent. */
 export const previewPicks = (
   controls: readonly DashboardControl[],
-  picks: ControlPicks
+  picks: ControlPicks,
+  filterKeys: ReadonlySet<string>
 ): ControlPicks => {
   const range = controls.find((control) => control.type === "date_range");
   const grouping = controls.find((control) => control.type === "date_grouping");
+  const filter = picks.filter?.filter((text) => filterKeys.has(text.split(":")[0] ?? ""));
   return {
     ...(range?.type === "date_range" ? { range: picks.range ?? range.options.range } : {}),
     ...(grouping?.type === "date_grouping" ? { grain: picks.grain ?? grouping.options.grain } : {}),
-    ...(picks.filter ? { filter: picks.filter } : {}),
+    ...(filter?.length ? { filter } : {}),
   };
 };
