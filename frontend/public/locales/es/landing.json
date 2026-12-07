@@ -11,57 +11,9 @@
     "mainAria": "Principal",
     "skip": "Saltar al contenido"
   },
-  "hero": {
-    "title": "Es hora de tomar la Initiative.",
-    "subtitle": "Initiative es la plataforma todo en uno de gestión de proyectos pensada para pequeños negocios. Planifica proyectos, sigue tareas, colabora en documentos y organiza el trabajo con clientes en un único cerebro de empresa que comparte todo tu equipo.",
-    "freeTitle": "Registrarse es gratis",
-    "freeBody": "Tu cuenta y las comunidades solo para ti son gratis. Cada plan de pago empieza con 14 días de prueba gratis.",
-    "betaTitle": "Estamos en beta",
-    "betaBody": "Las cuentas personales son gratis mientras estamos en beta. ¿Quieres funciones de pago para tu grupo? Pregúntanos.",
-    "signUp": "Registrarse",
-    "signIn": "Iniciar sesión",
-    "download": "Descargar",
-    "haveAccount": "¿Ya tienes cuenta?",
-    "loading": "Cargando…"
-  },
-  "communities": {
-    "members_one": "{{count}} miembro",
-    "members_other": "{{count}} miembros",
-    "toolsAria": "Herramientas",
-    "woodworks": {
-      "name": "Northfield Woodworks",
-      "activity": "El pedido 1042 está listo para enviar",
-      "pill": "Hoy"
-    },
-    "roaster": {
-      "name": "Harbor Coffee Roasters",
-      "activity": "Tostado esta semana: 380 de 410 kg"
-    },
-    "printShop": {
-      "name": "Brightline Print Co.",
-      "activity": "Han entrado 3 pedidos de impresión esta noche"
-    },
-    "medSpa": {
-      "name": "Juniper Med Spa",
-      "activity": "La ficha de Dana está lista para su peeling del viernes",
-      "pill": "HIPAA"
-    },
-    "alsoGoodFor": "También sirve para",
-    "marquee": {
-      "soccer": "Liga dominical del Norte",
-      "pta": "AMPA Calle Arce",
-      "business": "Panadería Rosie",
-      "books": "Club de lectura Segundo Capítulo",
-      "breakfast": "Restaurante 154 Breakfast Club",
-      "neighborhood": "Vecinos de Oak Hill",
-      "theater": "Teatro comunitario Riverside",
-      "faith": "Voluntarios de la capilla Grace",
-      "robotics": "Robótica del instituto Lincoln",
-      "family": "Familia Parker"
-    },
-    "pause": "Pausar",
-    "play": "Reproducir"
-  },
+  "taglineLead": "Tu equipo tiene mucho entre manos.",
+  "tagline": "Es hora de tomar la Initiative.",
+  "loading": "Cargando…",
   "tools": {
     "title": "Initiative es tan todoterreno como tú",
     "description": "Proyectos, archivos, calendarios, formularios y más funcionan igual. Aprende uno y tu equipo los conoce todos.",
@@ -75,44 +27,47 @@
     "contacts": "Tus clientes y proveedores, a un toque de una llamada, con lo pendiente de cada uno.",
     "forms": "Altas de clientes, solicitudes e inscripciones, con cada respuesta guardada."
   },
-  "together": {
-    "titleStart": "Hecho para hacerlo",
-    "titleHighlight": "juntos",
-    "description": "Tu equipo trabaja en la misma página a la vez. Comparte con todos o solo con quien lo necesita, reparte el trabajo y @menciona a quien le toque.",
-    "drawingAria": "Un dibujo de tres personas editando el mismo plan a la vez, con comentarios que llegan al margen",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "flyers": "5.000 folletos para Northside Realty",
+      "menus": "Reimprimir las cartas de la Taquería de Lucía",
+      "cards": "Tarjetas de visita para Harbor Dental",
+      "banner": "Pancarta de feria para Cedar & Co.",
+      "programs": "Programas para el almuerzo de la Cámara de Comercio",
+      "sort": "Registrar y clasificar donaciones",
+      "distribution": "Reparto del sábado",
+      "truck": "Recoger la furgoneta en el almacén",
+      "grant": "Revisar el informe de la subvención",
+      "meeting": "Reunión de la junta: votar el presupuesto",
+      "insurance": "Renovar el seguro de la casa",
+      "taxes": "Mandar los recibos a la gestora",
+      "roof": "Pedir tres presupuestos para el tejado",
+      "registration": "Vence el impuesto del coche",
+      "budget": "Fijar el presupuesto del mes que viene"
     },
-    "doc": {
-      "title": "Plan de la parrillada",
-      "sharedWith": "Compartido con la comisión",
-      "live": "En vivo",
-      "heading": "Parrillada de inicio de temporada",
-      "line1": "El sábado justo después del partido, en Riverside Park. Cada uno trae una silla.",
-      "line2Start": "La comida empieza a las",
-      "line2Selected": "11:30",
-      "line2End": ", así que el montaje empieza a las 9.",
-      "task1": "Preguntar al parque por el sitio de la parrilla",
-      "task2": "Pedir mesas plegables al salón parroquial",
-      "typed": "Dev trae la parrilla, Luis el hielo, y"
-    },
-    "comments": {
-      "title": "Comentarios",
-      "justNow": "ahora mismo",
-      "mention": "@Luis",
-      "text": "¿puedes estar a las 9 para ayudar a montar?",
-      "reply": "Yo también llego antes, tengo un carrito para las mesas"
-    },
-    "points": {
-      "sameTitle": "Edición conjunta, en directo",
-      "sameBody": "Las páginas, hojas de cálculo y pizarras se actualizan mientras la gente escribe, con el cursor de cada uno a la vista.",
-      "shareTitle": "Comparte justo lo que quieras",
-      "shareBody": "Un tablero para todo el equipo, un presupuesto para las dos personas que lo necesitan. Cada uno ve solo lo que se le ha dado.",
-      "handTitle": "Pasa el trabajo con claridad",
-      "handBody": "Asigna una tarea a dos personas, @menciona a quien le toque, y la conversación se queda en el tema del que trata."
+    "app": {
+      "status": {
+        "new": "Nuevo",
+        "proofing": "En prueba",
+        "ready": "Listo"
+      },
+      "shop": {
+        "name": "Brightline Print Co.",
+        "initiative": "Taller",
+        "project": "Pedidos",
+        "description": "Trabajos de imprenta para negocios de la zona, de la prueba a la entrega."
+      },
+      "volunteers": {
+        "name": "Voluntarios de la capilla Grace",
+        "initiative": "Voluntarios",
+        "description": "Llevamos la despensa de alimentos: turnos, donaciones y el reparto del sábado."
+      },
+      "family": {
+        "name": "Familia Parker",
+        "initiative": "Casa",
+        "project": "Papeleo",
+        "description": "Aquí los Parker llevan las facturas, el papeleo y las reparaciones."
+      }
     }
   },
   "hangout": {
@@ -281,7 +236,12 @@
     "body": "Prepararlo lleva más o menos un minuto. Añade un proyecto y unas cuantas tareas, y mándale el enlace a tu equipo.",
     "start": "Crear una comunidad",
     "selfHost": "Ejecútalo en tu propio servidor",
-    "docs": "Leer la documentación"
+    "docs": "Leer la documentación",
+    "download": "Descargar",
+    "freeTitle": "Registrarse es gratis",
+    "freeBody": "Tu cuenta y las comunidades solo para ti son gratis. Cada plan de pago empieza con 14 días de prueba gratis.",
+    "betaTitle": "Estamos en beta",
+    "betaBody": "Las cuentas personales son gratis mientras estamos en beta. ¿Quieres funciones de pago para tu grupo? Pregúntanos."
   },
   "download": {
     "title": "Descarga",

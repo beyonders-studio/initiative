@@ -11,57 +11,9 @@
     "mainAria": "Hauptmenü",
     "skip": "Zum Inhalt springen"
   },
-  "hero": {
-    "title": "Zeit, die Initiative zu ergreifen.",
-    "subtitle": "Initiative ist die All-in-one-Plattform für Projektmanagement, gemacht für kleine Unternehmen. Projekte planen, Aufgaben verfolgen, gemeinsam an Dokumenten arbeiten und Kundenarbeit organisieren, in einem Firmengedächtnis, das dein ganzes Team teilt.",
-    "freeTitle": "Kostenlos registrieren",
-    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos. Jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
-    "betaTitle": "Wir sind in der Beta",
-    "betaBody": "Persönliche Konten sind kostenlos, solange wir in der Beta sind. Du möchtest bezahlte Funktionen für deine Gruppe? Frag uns.",
-    "signUp": "Registrieren",
-    "signIn": "Anmelden",
-    "download": "Download",
-    "haveAccount": "Schon ein Konto?",
-    "loading": "Lädt…"
-  },
-  "communities": {
-    "members_one": "{{count}} Mitglied",
-    "members_other": "{{count}} Mitglieder",
-    "toolsAria": "Werkzeuge",
-    "woodworks": {
-      "name": "Northfield Woodworks",
-      "activity": "Auftrag 1042 ist versandbereit",
-      "pill": "Heute"
-    },
-    "roaster": {
-      "name": "Harbor Coffee Roasters",
-      "activity": "Diese Woche geröstet: 380 von 410 kg"
-    },
-    "printShop": {
-      "name": "Brightline Print Co.",
-      "activity": "Über Nacht kamen 3 neue Druckaufträge rein"
-    },
-    "medSpa": {
-      "name": "Juniper Med Spa",
-      "activity": "Danas Akte ist bereit für ihr Peeling am Freitag",
-      "pill": "HIPAA"
-    },
-    "alsoGoodFor": "Passt auch für",
-    "marquee": {
-      "soccer": "Sonntagsliga Nord",
-      "pta": "Elternbeirat Ahornschule",
-      "business": "Bäckerei Rosie",
-      "books": "Buchclub Zweites Kapitel",
-      "breakfast": "154 Breakfast Club Restaurant",
-      "neighborhood": "Nachbarn am Eichenhügel",
-      "theater": "Theatergruppe am Fluss",
-      "faith": "Ehrenamt Gnadenkapelle",
-      "robotics": "Robotik-AG Lincoln-Gymnasium",
-      "family": "Familie Parker"
-    },
-    "pause": "Anhalten",
-    "play": "Abspielen"
-  },
+  "taglineLead": "Dein Team hat viel zu tun.",
+  "tagline": "Zeit, die Initiative zu ergreifen.",
+  "loading": "Lädt…",
   "tools": {
     "title": "Initiative ist so vielseitig wie du",
     "description": "Projekte, Dateien, Kalender, Formulare und mehr funktionieren alle gleich. Lerne eins, und dein Team kennt alle.",
@@ -75,44 +27,47 @@
     "contacts": "Deine Kunden und Lieferanten, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
     "forms": "Kundenaufnahme, Anfragen und Anmeldungen, jede Antwort aufbewahrt."
   },
-  "together": {
-    "titleStart": "Gemacht, um es",
-    "titleHighlight": "gemeinsam zu tun",
-    "description": "Dein Team arbeitet gleichzeitig auf derselben Seite. Teile mit allen oder nur mit denen, die es brauchen, verteile die Arbeit und @erwähne, wer als Nächstes dran ist.",
-    "drawingAria": "Eine Zeichnung von drei Leuten, die gleichzeitig denselben Plan bearbeiten, mit Kommentaren, die am Rand eintreffen",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "flyers": "5.000 Flyer für Northside Immobilien",
+      "menus": "Speisekarten für Lucias Taqueria nachdrucken",
+      "cards": "Visitenkarten für Harbor Dental",
+      "banner": "Messebanner für Cedar & Co.",
+      "programs": "Programme für den Empfang der Handelskammer",
+      "sort": "Spenden erfassen und sortieren",
+      "distribution": "Ausgabe am Samstag",
+      "truck": "Lieferwagen im Lager abholen",
+      "grant": "Förderbericht durchgehen",
+      "meeting": "Vorstandssitzung: Abstimmung zum Budget",
+      "insurance": "Hausversicherung verlängern",
+      "taxes": "Belege an die Steuerberaterin schicken",
+      "roof": "Drei Angebote fürs Dach einholen",
+      "registration": "Kfz-Steuer ist fällig",
+      "budget": "Budget für nächsten Monat festlegen"
     },
-    "doc": {
-      "title": "Grillplan",
-      "sharedWith": "Geteilt mit dem Ausschuss",
-      "live": "Live",
-      "heading": "Grillfest zum Saisonstart",
-      "line1": "Samstag direkt nach dem Spiel, Riverside Park. Jeder bringt einen Stuhl mit.",
-      "line2Start": "Essen gibt es ab",
-      "line2Selected": "11:30",
-      "line2End": ", Aufbau beginnt also um 9.",
-      "task1": "Den Park wegen des Grillplatzes fragen",
-      "task2": "Klapptische aus dem Gemeindesaal leihen",
-      "typed": "Dev bringt den Grill, Luis das Eis, und"
-    },
-    "comments": {
-      "title": "Kommentare",
-      "justNow": "gerade eben",
-      "mention": "@Luis",
-      "text": "kannst du um 9 da sein und beim Aufbau helfen?",
-      "reply": "Ich komme auch früher, ich habe einen Rollwagen für die Tische"
-    },
-    "points": {
-      "sameTitle": "Gemeinsam bearbeiten, live",
-      "sameBody": "Seiten, Tabellen und Whiteboards aktualisieren sich, während die Leute tippen, mit dem Cursor von allen im Blick.",
-      "shareTitle": "Teile so viel, wie du willst",
-      "shareBody": "Ein Board für das ganze Team, ein Budget für die zwei Leute, die es brauchen. Jeder sieht nur, was er bekommen hat.",
-      "handTitle": "Arbeit klar übergeben",
-      "handBody": "Gib eine Aufgabe zwei Personen, @erwähne, wer als Nächstes dran ist, und das Gespräch bleibt an der Sache, um die es geht."
+    "app": {
+      "status": {
+        "new": "Neu",
+        "proofing": "Korrektur",
+        "ready": "Fertig"
+      },
+      "shop": {
+        "name": "Brightline Print Co.",
+        "initiative": "Laden",
+        "project": "Aufträge",
+        "description": "Druckaufträge für Firmen vor Ort, vom Korrekturabzug bis zur Abholung."
+      },
+      "volunteers": {
+        "name": "Ehrenamt Gnadenkapelle",
+        "initiative": "Ehrenamtliche",
+        "description": "Wir führen die Tafel: Schichten, Spenden und die Ausgabe am Samstag."
+      },
+      "family": {
+        "name": "Familie Parker",
+        "initiative": "Zuhause",
+        "project": "Papierkram",
+        "description": "Hier behalten die Parkers Rechnungen, Papierkram und Reparaturen im Blick."
+      }
     }
   },
   "hangout": {
@@ -281,7 +236,12 @@
     "body": "Die Einrichtung dauert etwa eine Minute. Leg ein Projekt und ein paar Aufgaben an und schick deinem Team den Link.",
     "start": "Community gründen",
     "selfHost": "Auf deinem eigenen Server betreiben",
-    "docs": "Zur Doku"
+    "docs": "Zur Doku",
+    "download": "Download",
+    "freeTitle": "Kostenlos registrieren",
+    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos. Jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
+    "betaTitle": "Wir sind in der Beta",
+    "betaBody": "Persönliche Konten sind kostenlos, solange wir in der Beta sind. Du möchtest bezahlte Funktionen für deine Gruppe? Frag uns."
   },
   "download": {
     "title": "Hol dir",
