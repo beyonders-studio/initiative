@@ -152,11 +152,14 @@ Admins can make invite links, and so can anyone whose custom role includes **Inv
 1. Select **Invite members** on the community's front page, beside the member count. It's also at the top of the **Members** page and on the **Users** tab of Community settings.
 2. Set **Max uses**: how many people can join with this one link.
 3. Set **Expires in (days)**: how long it works.
-4. Select **Generate invite**.
-5. Select **Copy invite link**, the copy button beside the new link.
-6. Send the link however you like: email, text, the group chat.
+4. To put them straight into their initiatives, pick them under **Initiatives they join**, then pick a role beside each one. Leave it empty and they join the community alone.
+5. Select **Generate invite**.
+6. Select **Copy invite link**, the copy button beside the new link.
+7. Send the link however you like: email, text, the group chat.
 
-Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used and when it expires. Anyone who opens the link joins after signing in or making an account. A new link starts at one use and seven days; leave the days at 0 and it still runs out after seven.
+Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used, when it expires and where it leads, like "Joins Front desk as Member". Anyone who opens the link joins after signing in or making an account, and their first Home opens on the tasks people give them. A new link starts at one use and seven days; leave the days at 0 and it runs out after seven anyway.
+
+Admins can name any initiative. Somebody whose custom role includes **Invites** can name the initiatives they manage, with any of their roles except one with **Full access**, and sees only those initiatives on the invites in the list.
 
 For a quick one, right-click the community's icon on the rail and choose **Invite members**. That copies a fresh link for one person, good for seven days.
 
