@@ -1026,7 +1026,7 @@ def _boot(
             subprocess.run(["docker", "logs", name], check=False)
             _fail(f"{image} booted, but does not serve what it should", problems)
     finally:
-        _run(["docker", "stop", "--time", "30", name], cwd=REPO)
+        _run(["docker", "stop", "--timeout", "30", name], cwd=REPO)
         _run(["docker", "rm", name], cwd=REPO)
 
 
@@ -1128,9 +1128,13 @@ def main() -> None:
             # which its image does not ship.
             with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
                 checkout = Path(scratch) / "release"
+                venv = f"{scratch}/venv"
+                # The release's own environment, for uv and the seed alike, in
+                # place of the one ``uv run`` started this script in.
                 release_env = {
                     **before_billing,
-                    "UV_PROJECT_ENVIRONMENT": f"{scratch}/venv",
+                    "UV_PROJECT_ENVIRONMENT": venv,
+                    "VIRTUAL_ENV": venv,
                 }
                 _run(
                     ["git", "worktree", "add", "--detach", str(checkout), tag], cwd=REPO
@@ -1141,9 +1145,7 @@ def main() -> None:
                         cwd=checkout / "backend",
                         env=release_env,
                     )
-                    _seed(
-                        checkout / "backend", f"{scratch}/venv/bin/python", release_env
-                    )
+                    _seed(checkout / "backend", f"{venv}/bin/python", release_env)
                 finally:
                     _run(
                         ["git", "worktree", "remove", "--force", str(checkout)],
