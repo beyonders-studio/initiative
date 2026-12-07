@@ -767,13 +767,25 @@ class Legs:
         """A request that serves AI reaches the initiative ``initiative``
         names, or the rows of no initiative, only where the community lets AI
         reach it (``GuildContext.ai_chose``) and the initiative has not
-        closed itself to AI. Every other request does."""
-        chosen = f"{self.field('ai_reach')} IS NOT DISTINCT FROM 'chosen'"
+        closed itself to AI. Every other request does.
+
+        Inside a policy it reads three sub-selects rather than one for each
+        time it names a field (:meth:`fold`): whether the request reaches
+        every initiative it is not closed out of, the chosen ones, and the
+        ones closed to it."""
+        every = self.fold(
+            f"{self.bare('ai')} IS NOT TRUE"
+            f" OR {self.bare('ai_reach')} IS DISTINCT FROM 'chosen'"
+        )
+        sqltype = _STANDING_TYPES["ai_closed"]
+        closed = self.fold(
+            f"CASE WHEN {self.bare('ai')} IS NOT TRUE THEN ARRAY[]::{sqltype}"
+            f" ELSE {self.bare('ai_closed')} END"
+        )
         return (
-            f"({self.field('ai')} IS NOT TRUE OR CASE WHEN {initiative} IS NULL"
-            f" THEN NOT {chosen}"
-            f" ELSE (NOT {chosen} OR {initiative} = ANY ({self.field('ai_open')}))"
-            f" AND {initiative} <> ALL ({self.field('ai_closed')}) END)"
+            f"(({every} OR ({initiative} IS NOT NULL"
+            f" AND {initiative} = ANY ({self.field('ai_open')})))"
+            f" AND ({initiative} IS NULL OR {initiative} <> ALL ({closed}::{sqltype})))"
         )
 
     @property
