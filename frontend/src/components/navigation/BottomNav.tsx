@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useMatches, useNavigate } from "@tanstack/react-router";
 import { FilePlus, Home, Menu, MessageSquare, Plus, Search, SquareCheckBig } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -58,6 +58,11 @@ export function BottomNav() {
     select: (location) => location.pathname.startsWith("/messages"),
   });
   const showMessages = useDirectMessagesEnabled() && !onMessages;
+  // A route that fills the window with a plug-in's frame keeps the floating
+  // buttons off it; the mobile pill stays, as the way back out.
+  const hideFloating = useMatches({
+    select: (matches) => matches.some((match) => match.staticData?.hideFloatingActions === true),
+  });
   // The count belongs in the name rather than beside it: a label wins over
   // what is inside the button, so a badge nobody can read is a number only
   // some people get. Both buttons below say it the same way.
@@ -77,7 +82,7 @@ export function BottomNav() {
   // which itself hides when the user can create neither tasks nor files in
   // any of their communities.
   const canCreateGlobal = globalCreate.tool || globalCreate.task;
-  const hideAdd = isCreateContext ? action === null : !canCreateGlobal;
+  const hideAdd = hideFloating || (isCreateContext ? action === null : !canCreateGlobal);
 
   return (
     <div
@@ -142,7 +147,7 @@ export function BottomNav() {
             anywhere are starting something and seeing who has written. The
             quieter of the two is on the left, so the primary action stays where
             it has always been. */}
-          {!isMobile && showMessages && (
+          {!isMobile && showMessages && !hideFloating && (
             <Button
               variant="secondary"
               size="icon"
