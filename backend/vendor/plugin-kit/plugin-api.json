@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.5.1",
+    "version": "11.5.3",
     "x-initiative-source": {
       "version": "0.82.0",
-      "commit": "364b4c7189105d3f62f55643e2c7cd5db479c383"
+      "commit": "99a70d302b923cdc6c147593f69a64d3af0980f2"
     }
   },
   "servers": [
@@ -74,7 +74,28 @@
             "projects:read",
             "tags:read",
             "wikis:read"
-          ]
+          ],
+          "each": "event_types",
+          "scopes": {
+            "calendar_events": "calendars:read",
+            "calendars": "calendars:read",
+            "collections": "files:read",
+            "comments": "comments:read",
+            "communities": "members:read",
+            "contacts": "contacts:read",
+            "dashboards": "dashboards:read",
+            "files": "files:read",
+            "form_responses": "forms:read",
+            "forms": "forms:read",
+            "initiatives": "initiatives:read",
+            "posts": "posts:read",
+            "projects": "projects:read",
+            "tags": "tags:read",
+            "tasks": "projects:read",
+            "wiki_pages": "wikis:read",
+            "wikis": "wikis:read"
+          },
+          "tools": "read"
         },
         "parameters": [
           {
@@ -156,7 +177,28 @@
             "projects:read",
             "tags:read",
             "wikis:read"
-          ]
+          ],
+          "each": "event_types",
+          "scopes": {
+            "calendar_events": "calendars:read",
+            "calendars": "calendars:read",
+            "collections": "files:read",
+            "comments": "comments:read",
+            "communities": "members:read",
+            "contacts": "contacts:read",
+            "dashboards": "dashboards:read",
+            "files": "files:read",
+            "form_responses": "forms:read",
+            "forms": "forms:read",
+            "initiatives": "initiatives:read",
+            "posts": "posts:read",
+            "projects": "projects:read",
+            "tags": "tags:read",
+            "tasks": "projects:read",
+            "wiki_pages": "wikis:read",
+            "wikis": "wikis:read"
+          },
+          "tools": "read"
         },
         "parameters": [
           {
@@ -2993,7 +3035,7 @@
           "files"
         ],
         "summary": "Remove Collection Files",
-        "description": "Take files out of a collection. The files stay where they are. A\ncollection left with no file goes to the trash.",
+        "description": "Take files out of a collection. The files stay where they are. A\ncollection left with no file goes to the trash, so an installed plug-in\nmay not take out the last file it can open: it archives the collection\ninstead.",
         "operationId": "remove_collection_files",
         "security": [
           {
@@ -16916,6 +16958,17 @@
             "type": "array",
             "title": "Options",
             "default": []
+          },
+          "filter_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filter Key"
           }
         },
         "type": "object",
