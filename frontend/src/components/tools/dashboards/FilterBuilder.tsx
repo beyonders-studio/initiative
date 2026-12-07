@@ -718,9 +718,14 @@ export function ValueControl({
         value={list}
         items={optionList}
         placeholder={placeholder ?? t("dashboards:filterBuilder.chooseValue")}
-        // Ids travel as numbers; "me" is the DSL's own token and stays a string.
+        // Ids travel as numbers; a closed list's values, and "me", the DSL's
+        // own token, stay strings.
         onValueChange={(values) =>
-          onChange(values.map((value) => (value === "me" ? value : Number(value))))
+          onChange(
+            values.map((value) =>
+              value === "me" || spec.kind === "select" ? value : Number(value)
+            )
+          )
         }
       />
     );
