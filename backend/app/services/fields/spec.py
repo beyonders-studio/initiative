@@ -294,7 +294,10 @@ class FieldSpec:
     def filter_key(self) -> str | None:
         """Which dashboard Filter this field follows: its kind for a thing
         picked by id, its own name for a closed list (``priority``). ``None``
-        for a field no Filter picks."""
+        for a field no Filter picks, and for one worked out per row rather
+        than read from a column, which ``in_filter`` cannot name."""
+        if self.column is None:
+            return None
         if self.kind in FILTER_ID_KINDS:
             return self.kind.value
         if self.kind is ControlKind.select and self.options:

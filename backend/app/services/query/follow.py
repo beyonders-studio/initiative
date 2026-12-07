@@ -16,6 +16,7 @@ one the surface runs.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -189,17 +190,38 @@ def _parsed(sql: str, tools: ToolSet) -> ast.SelectStmt | None:
     )
 
 
-def _following_sql(select: ast.SelectStmt, control: str, tools: ToolSet) -> Following:
-    candidates = _candidates(_handles(select, tools), control, tools)
-    named = {candidate.column for candidate in candidates}
-    rounded = [text for _, _, on in _rounded(select) if (text := _text(on)) in named]
+def _spellings(
+    handles: list[tuple[str, str]], candidates: tuple[Candidate, ...], tools: ToolSet
+) -> dict[str, str]:
+    """Each way the statement may name a candidate, to the candidate: through
+    its handle, and by its field alone where no other dataset the statement
+    reads has a field of that name."""
+    owners = Counter(
+        spec.name for _, name in handles for spec in dataset(name, tools).fields
+    )
+    spelled = {candidate.column: candidate.column for candidate in candidates}
+    for candidate in candidates:
+        if owners[candidate.field] == 1:
+            spelled.setdefault(candidate.field, candidate.column)
+    return spelled
+
+
+def _following_sql(
+    select: ast.SelectStmt, control: str, tools: ToolSet
+) -> tuple[Following, dict[str, str]]:
+    handles = list(_handles(select, tools))
+    candidates = _candidates(iter(handles), control, tools)
+    spelled = _spellings(handles, candidates, tools)
+    rounded = [
+        spelled[text] for _, _, on in _rounded(select) if (text := _text(on)) in spelled
+    ]
     if control == GRAIN:
         candidates = _only(candidates, rounded)
         column = next(
             (
-                text
+                spelled[text]
                 for _, unit, on in _rounded(select)
-                if _text(unit) == GRAIN and (text := _text(on)) in named
+                if _text(unit) == GRAIN and (text := _text(on)) in spelled
             ),
             None,
         )
@@ -207,30 +229,31 @@ def _following_sql(select: ast.SelectStmt, control: str, tools: ToolSet) -> Foll
         word = IN_DATE_RANGE if control == DATES else IN_FILTER
         column = next(
             (
-                text
+                spelled[text]
                 for condition in _conditions(select)
                 if _is_call(condition, word)
-                and (text := _text(_argument(condition))) in named
+                and (text := _text(_argument(condition))) in spelled
             ),
             None,
         )
-    return Following(
+    following = Following(
         candidates=candidates,
         column=column,
         suggested=rounded[0] if control in (DATES, GRAIN) and rounded else None,
     )
+    return following, spelled
 
 
 def _rewritten_sql(
     select: ast.SelectStmt,
     control: str,
     column: str | None,
-    named: set[str],
+    spelled: dict[str, str],
     unit: str,
 ) -> None:
     if control == GRAIN:
         for call, written, on in _rounded(select):
-            if column is not None and _text(on) == column:
+            if column is not None and spelled.get(_text(on) or "") == column:
                 call.args = (_ref(GRAIN), on)
             elif _text(written) == GRAIN:
                 call.args = (ast.A_Const(val=ast.String(sval=unit)), on)
@@ -243,7 +266,7 @@ def _rewritten_sql(
         for condition in _conditions(select)
         if not (
             _is_call(condition, word)
-            and (control == DATES or _text(_argument(condition)) in named)
+            and (control == DATES or _text(_argument(condition)) in spelled)
         )
     ]
     if column is not None:
@@ -276,12 +299,11 @@ def follow_sql(
         if rewrite and column is not None:
             raise QueryError(QueryMessages.UNKNOWN_FIELD, column)
         return Following(), None
-    following = _following_sql(select, control, tools)
+    following, spelled = _following_sql(select, control, tools)
     if not rewrite:
         return following, None
     _choice(column, following.candidates)
-    named = {candidate.column for candidate in following.candidates}
-    _rewritten_sql(select, control, column, named, unit)
+    _rewritten_sql(select, control, column, spelled, unit)
     written = IndentedStream()(select)
     resolve(written, tools=tools)
     return following, written

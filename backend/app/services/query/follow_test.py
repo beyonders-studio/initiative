@@ -80,3 +80,19 @@ def test_a_builder_statement_follows_in_the_builders_own_words():
     )
     assert following.column == "completed_at"
     assert cleared is not None and cleared.where == []
+
+
+def test_a_field_written_without_its_table_is_the_same_field():
+    sql = (
+        "SELECT date_trunc('week', completed_at) AS week, count(*) AS n "
+        "FROM tasks WHERE in_filter(project_id) GROUP BY 1"
+    )
+    following, _ = follow_sql(sql, "grain", BUILTIN_TOOLS, unit="week")
+    assert following.suggested == "tasks.completed_at"
+    assert [c.column for c in following.candidates] == ["tasks.completed_at"]
+    following, _ = follow_sql(sql, "filter:project", BUILTIN_TOOLS, unit="week")
+    assert following.column == "tasks.project_id"
+
+    grouped = _follow(sql, "grain", "tasks.completed_at")
+    assert "date_trunc(grain, completed_at)" in grouped
+    assert resolve(_follow(grouped, "filter:project", None)).follows == ("grain",)
