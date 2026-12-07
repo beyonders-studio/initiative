@@ -166,6 +166,22 @@ const parseSeries = (raw: unknown): Series => {
   });
 };
 
+/** A chart's series. A comparison names, by its index, another series of
+ *  the chart that is not a comparison itself. */
+const parseSeriesList = (raw: unknown): Series[] => {
+  const series = arrayOf(raw, SCENE_LIMITS.maxSeries).map(parseSeries);
+  for (const each of series) {
+    const base = each.comparisonOf;
+    if (
+      base !== undefined &&
+      !(Number.isInteger(base) && series[base] && series[base].comparisonOf === undefined)
+    ) {
+      fail(SceneErrorCode.NODE_INVALID);
+    }
+  }
+  return series;
+};
+
 const parseBaseline = (raw: unknown): TimelineBaseline | undefined => {
   if (raw === undefined || raw === null) return undefined;
   if (!isPlainObject(raw)) fail(SceneErrorCode.NODE_INVALID);
@@ -400,7 +416,7 @@ const parseNode = (raw: unknown, depth: number, budget: Budget): SceneNode => {
       return compact({
         kind: "series" as const,
         mark: oneOf(node.mark, SERIES_MARKS) ?? fail(SceneErrorCode.ENUM_INVALID),
-        series: arrayOf(node.series, SCENE_LIMITS.maxSeries).map(parseSeries),
+        series: parseSeriesList(node.series),
         stacked: optBool(node.stacked),
         format: optFormat(node.format),
         xLabel: optText(node.xLabel),
