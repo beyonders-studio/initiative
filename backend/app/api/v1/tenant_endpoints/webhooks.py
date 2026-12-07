@@ -54,6 +54,7 @@ from app.api.actor_route import ActorRoute
 from app.api.deps import (
     ActorContext,
     ActorSessionDep,
+    CheckedItems,
     GuildContextDep,
     RLSSessionDep,
     get_current_active_user,
@@ -62,6 +63,7 @@ from app.api.deps import (
 from app.core import webhook_events
 from app.core.errors import CodedError
 from app.core.messages import WebhookSubscriptionMessages
+from app.core.plugin_scopes import PluginScopeAccess
 from app.db.guild_standing import InstallContext
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -86,8 +88,24 @@ router = APIRouter(route_class=ActorRoute)
 
 #: The routes an installed plug-in may call. Registering and rewriting ask the
 #: read scope of each event type's tool, which the service checks once it has
-#: the body; rewriting and removing reach only the install's own subscriptions.
+#: the body, and which the plug-in API publishes for a client to ask first;
+#: rewriting and removing reach only the install's own subscriptions.
 SubscriptionsByEventType = Annotated[
+    ActorContext,
+    Depends(
+        plugin_scope_checked(
+            webhook_events.event_read_scopes(),
+            per="event type",
+            each=CheckedItems(
+                "event_types",
+                webhook_events.event_scopes(),
+                tools=PluginScopeAccess.read,
+            ),
+        )
+    ),
+]
+#: Removing names no event types.
+SubscriptionByEventType = Annotated[
     ActorContext,
     Depends(plugin_scope_checked(webhook_events.event_read_scopes(), per="event type")),
 ]
@@ -385,7 +403,7 @@ async def update_subscription(
 async def delete_subscription(
     subscription_id: int,
     session: ActorSessionDep,
-    guild_context: SubscriptionsByEventType,
+    guild_context: SubscriptionByEventType,
 ) -> None:
     """Hard-delete a subscription. Who may is the DELETE policy, the same gates
     that govern the content it watches; a cross-guild lookup is a 404. An

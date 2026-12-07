@@ -1899,8 +1899,22 @@ def plugin_tool_scope(
     return dependency
 
 
+@dataclass(frozen=True)
+class CheckedItems:
+    """What a :func:`plugin_scope_checked` route's code asks of each item in
+    the body's list ``field``, published so a client can ask it before
+    sending: ``by_resource``, the scope an item needs by its resource (the
+    item up to its last ``.``), and ``tools``, the access a tool plug-in's
+    kind needs of its tool's scope. An item neither reaches is the route's
+    alone to decide."""
+
+    field: str
+    by_resource: Mapping[str, str]
+    tools: PluginScopeAccess | None = None
+
+
 def plugin_scope_checked(
-    scopes: Iterable[str], *, per: str
+    scopes: Iterable[str], *, per: str, each: CheckedItems | None = None
 ) -> Callable[..., Awaitable[ActorContext]]:
     """:func:`plugin_scope` for a route whose scope depends on what the request
     asks for, so no one scope fits the route: ``per`` names what decides it
@@ -1913,13 +1927,16 @@ def plugin_scope_checked(
 
     ``scopes`` is every scope such a check may ask, carried on
     :data:`PLUGIN_SCOPES_ATTRIBUTE` for the walk over the routes; ``per <per>``
-    is carried on :data:`PLUGIN_SCOPE_ATTRIBUTE`.
+    is carried on :data:`PLUGIN_SCOPE_ATTRIBUTE`. ``each`` publishes what the
+    route's code asks of each item (:class:`CheckedItems`).
     """
     asked = frozenset(scopes)
     if not asked:
         raise ValueError("a checked plug-in scope names the scopes it may ask")
     for scope in asked:
         parse_scope(scope)
+    if each is not None and not asked.issuperset(each.by_resource.values()):
+        raise ValueError("an item's scope is one the check may ask")
 
     async def dependency(
         request: Request,
@@ -1938,7 +1955,20 @@ def plugin_scope_checked(
     setattr(
         dependency,
         PLUGIN_SCOPE_DECLARATION_ATTRIBUTE,
-        {"per": label, "any_of": sorted(asked)},
+        {
+            "per": label,
+            "any_of": sorted(asked),
+            **(
+                {"each": each.field, "scopes": dict(sorted(each.by_resource.items()))}
+                if each is not None
+                else {}
+            ),
+            **(
+                {"tools": each.tools.value}
+                if each is not None and each.tools is not None
+                else {}
+            ),
+        },
     )
     dependency.__name__ = f"plugin_scope_per_{label}"
     dependency.__qualname__ = dependency.__name__

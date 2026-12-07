@@ -86,6 +86,32 @@ async def _row(session: Any, guild_id: int, subscription_id: int) -> Any:
     ).one_or_none()
 
 
+def test_the_plugin_api_publishes_the_scope_each_event_type_asks():
+    """What the service asks of each event type an install names is what the
+    plug-in API publishes, so a client can ask it before sending: the read
+    scope of its resource, a tool plug-in's kind's own tool scope, and nothing
+    for an event no scope reaches. Removing names no event types."""
+    from app.core import webhook_events
+    from app.main import plugin_openapi
+
+    operations = {
+        operation["operationId"]: operation["x-plugin-scope"]
+        for item in plugin_openapi()["paths"].values()
+        for operation in item.values()
+    }
+    for name in ("create_subscription", "update_subscription"):
+        declared = operations[name]
+        assert (declared["each"], declared["tools"]) == ("event_types", "read")
+        for event_type in webhook_events.event_types():
+            asked = webhook_events.read_scope_for(event_type)
+            resource = event_type.rpartition(".")[0]
+            assert declared["scopes"].get(resource) == (
+                f"{asked}:read" if asked else None
+            ), event_type
+    assert declared["scopes"]["calendar_events"] == "calendars:read"
+    assert "each" not in operations["delete_subscription"]
+
+
 async def test_an_install_subscribes_to_what_its_scopes_read_where_it_is_placed(
     client, session, acting_user, role_session, capfd
 ):
