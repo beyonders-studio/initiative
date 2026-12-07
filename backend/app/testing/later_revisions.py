@@ -43,9 +43,9 @@ LATER: tuple[str, ...] = (
 #: first: who made a row and the triggers that stamp it, a plug-in's rows in
 #: ``initiative_rules``, each tool's switch leaving ``initiatives`` for
 #: ``initiative_rules``, a comment naming its subject as a pair, Counters
-#: becoming a plug-in, Forms, and the forms asked on joining. A test running
-#: an older revision takes the ones after it off around it
-#: (:func:`step_newest`).
+#: becoming a plug-in, Forms, the forms asked on joining, and an invite's
+#: grants table taking the name ``invite_grants``. A test running an older
+#: revision takes the ones after it off around it (:func:`step_newest`).
 NEWEST: tuple[str, ...] = (
     "20261109_0591_who_made_it.py",
     "20261109_0592_every_author_is_stamped.py",
@@ -57,6 +57,7 @@ NEWEST: tuple[str, ...] = (
     "20261130_0629_roles_take_the_forms_pair.py",
     "20261130_0630_forms_asked_on_joining.py",
     "20261130_0631_forms_hold_their_shape.py",
+    "20261207_0654_an_invite_names_where_it_leads.py",
 )
 
 
