@@ -33,12 +33,43 @@ export const useOpenTaskCount = (dueAfter: string | null, dueBefore: string) => 
 };
 
 /** How many tasks the reader has made, in any state, across communities. */
-export const useCreatedTaskCount = () => {
+export const useCreatedTaskCount = (enabled = true) => {
   const params = useMemo<ListMyTasksParams>(
     () => ({ created: true, include_archived: true, page: 1, page_size: 1 }),
     []
   );
   return useListMyTasks(params, {
-    query: { staleTime: 60_000, select: (data) => data.total_count },
+    query: { enabled, staleTime: 60_000, select: (data) => data.total_count },
+  });
+};
+
+/** The first open task given to the reader, across communities, or null. */
+export const useFirstOpenTask = (enabled = true) => {
+  const params = useMemo<ListMyTasksParams>(
+    () => ({
+      conditions: [{ field: "status_category", op: "in_", value: OPEN }],
+      page: 1,
+      page_size: 1,
+    }),
+    []
+  );
+  return useListMyTasks(params, {
+    query: { enabled, staleTime: 60_000, select: (data) => data.items[0] ?? null },
+  });
+};
+
+/** How many tasks given to the reader are done, archived ones included. */
+export const useFinishedTaskCount = (enabled = true) => {
+  const params = useMemo<ListMyTasksParams>(
+    () => ({
+      conditions: [{ field: "status_category", op: "in_", value: ["done"] }],
+      include_archived: true,
+      page: 1,
+      page_size: 1,
+    }),
+    []
+  );
+  return useListMyTasks(params, {
+    query: { enabled, staleTime: 60_000, select: (data) => data.total_count },
   });
 };

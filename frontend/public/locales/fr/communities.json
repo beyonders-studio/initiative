@@ -208,6 +208,10 @@
     "refreshInvites": "Actualiser les invitations",
     "maxUsesLabel": "Utilisations max.",
     "expiresDaysLabel": "Expire dans (jours)",
+    "joinsLabel": "Initiatives qu'ils rejoignent",
+    "joinsPlaceholder": "Aucune",
+    "joinRole": "Rôle dans {{initiative}}",
+    "joinsAs": "Rejoint {{initiative}} en tant que {{role}}",
     "generateInvite": "Générer une invitation",
     "generatingInvite": "Création en cours…",
     "noActiveInvites": "Aucune invitation active.",
@@ -380,8 +384,8 @@
     "ticketUnnamed": "votre ticket",
     "defaultNotification": "Vous avez une nouvelle notification.",
     "push": {
-      "enableTitle": "Activer les notifications push",
-      "enableDescription": "Soyez averti des nouvelles tâches, des mentions et plus encore",
+      "enableTitle": "Être prévenu du nouveau travail",
+      "enableDescription": "Une notification sur ce téléphone quand quelqu'un vous confie une tâche, vous mentionne ou vous écrit.",
       "dismiss": "Ignorer",
       "enable": "Activer"
     },

@@ -208,6 +208,10 @@
     "refreshInvites": "Einladungen aktualisieren",
     "maxUsesLabel": "Maximale Verwendungen",
     "expiresDaysLabel": "Läuft ab in (Tagen)",
+    "joinsLabel": "Initiativen, denen sie beitreten",
+    "joinsPlaceholder": "Keine",
+    "joinRole": "Rolle in {{initiative}}",
+    "joinsAs": "Tritt {{initiative}} als {{role}} bei",
     "generateInvite": "Einladung generieren",
     "generatingInvite": "Wird erstellt…",
     "noActiveInvites": "Keine aktiven Einladungen.",
@@ -380,8 +384,8 @@
     "ticketUnnamed": "dein Ticket",
     "defaultNotification": "Du hast eine neue Benachrichtigung.",
     "push": {
-      "enableTitle": "Push-Benachrichtigungen aktivieren",
-      "enableDescription": "Lass dich über neue Aufgaben, Erwähnungen und mehr benachrichtigen",
+      "enableTitle": "Über neue Arbeit informiert werden",
+      "enableDescription": "Eine Benachrichtigung auf diesem Telefon, wenn dir jemand eine Aufgabe gibt, dich erwähnt oder dir schreibt.",
       "dismiss": "Verwerfen",
       "enable": "Aktivieren"
     },
