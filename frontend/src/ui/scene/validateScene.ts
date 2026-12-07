@@ -141,17 +141,19 @@ const compact = <T extends Record<string, unknown>>(node: T): T => {
 
 // --- node parts ------------------------------------------------------------
 
+/** A place on the category axis: a name, or a number. */
+const position = (value: unknown): string | number => {
+  if (typeof value === "string") return text(value);
+  if (typeof value !== "number") fail(SceneErrorCode.NODE_INVALID);
+  return num(value);
+};
+
 const parsePoint = (raw: unknown): SeriesPoint => {
   if (!isPlainObject(raw)) fail(SceneErrorCode.NODE_INVALID);
   const point = raw as Record<string, unknown>;
-  const x = point.x;
-  if (typeof x !== "string" && typeof x !== "number") {
-    fail(SceneErrorCode.NODE_INVALID);
-  }
-  return {
-    x: typeof x === "string" ? text(x) : num(x),
-    y: num(point.y),
-  };
+  const parsed: SeriesPoint = { x: position(point.x), y: num(point.y) };
+  if (point.label !== undefined && point.label !== null) parsed.label = position(point.label);
+  return parsed;
 };
 
 const parseSeries = (raw: unknown): Series => {
@@ -160,6 +162,7 @@ const parseSeries = (raw: unknown): Series => {
     name: optText(raw.name),
     points: arrayOf(raw.points, SCENE_LIMITS.maxPoints).map(parsePoint),
     tone: optTone(raw.tone),
+    comparisonOf: optNum(raw.comparisonOf),
   });
 };
 

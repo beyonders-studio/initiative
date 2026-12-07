@@ -64,6 +64,12 @@ export interface TabularData {
   source: "rows";
   columns: DataColumn[];
   rows: CellValue[][];
+  /** The same statement over the Date range's comparison: the same columns,
+   *  other rows. Only a widget that draws a comparison (Stat, Chart) is given
+   *  one. `caption` is the comparison's days as the reader reads them
+   *  ("Oct 2 – Dec 7, 2025"), written by the host, since the sandbox has no
+   *  clock or zone. */
+  compare?: { columns: DataColumn[]; rows: CellValue[][]; caption: string };
 }
 
 /**

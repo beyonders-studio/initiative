@@ -66,7 +66,11 @@ const toRows = (node: Node) => {
         byX.set(point.x, row);
         order.push(point.x);
       }
-      if (row[key] === undefined) row[key] = point.y;
+      if (row[key] === undefined) {
+        row[key] = point.y;
+        // A point drawn at another's x keeps its own, for the tooltip.
+        if (point.label !== undefined) row[`l${index}`] = point.label;
+      }
     }
   });
 
@@ -85,6 +89,9 @@ const axisProps = {
 const MAX_BAR = 24;
 /** The surface gap, painted as a stroke in the card color. */
 const GAP = 2;
+/** A comparison's line, and its bar's opacity: the same color, read second. */
+const DASH = "4 3";
+const FAINT = 0.4;
 
 /**
  * One tooltip listing every series at the hovered x.
@@ -92,7 +99,8 @@ const GAP = 2;
  * The value leads and the series name follows — the legend's hierarchy
  * inverted, because a reader who has already found the series wants the number.
  * Identity is a short stroke of the series color rather than a filled box: at
- * this density a swatch is data-weight ink doing a label's job.
+ * this density a swatch is data-weight ink doing a label's job. A comparison's
+ * point names its own x in place of the series, so both days are read.
  */
 function SeriesTooltip({
   active,
@@ -101,36 +109,63 @@ function SeriesTooltip({
   format,
   xTime,
   colors,
+  comparing,
+  faint,
 }: {
   active?: boolean;
-  payload?: { name?: string; value?: number; dataKey?: string }[];
+  payload?: {
+    name?: string;
+    value?: number;
+    dataKey?: string;
+    payload?: Record<string, string | number>;
+  }[];
   label?: string | number;
   format?: NumberFormat;
   xTime?: SeriesTimeUnit;
   colors: string[];
+  comparing: boolean[];
+  faint: boolean;
 }) {
   if (!active || !payload?.length) return null;
+  const place = (value: string | number) =>
+    xTime ? formatTimeBucket(value, xTime) : formatAxisValue(value, format);
   return (
     <div className="rounded-md border bg-popover px-2.5 py-2 text-popover-foreground shadow-md">
       <p className="mb-1 font-medium text-xs">
-        {xTime && label !== undefined
-          ? formatTimeBucket(label, xTime)
-          : formatAxisValue(label ?? "", format)}
+        {label === undefined ? formatAxisValue("", format) : place(label)}
       </p>
       <ul className="space-y-0.5">
-        {payload.map((entry, index) => (
-          <li key={entry.dataKey ?? index} className="flex items-center gap-2 text-xs">
-            <span
-              aria-hidden
-              className="h-0.5 w-3 shrink-0 rounded-full"
-              style={{ backgroundColor: colors[index] ?? colors[0] }}
-            />
-            <span className="font-semibold tabular-nums">
-              {typeof entry.value === "number" ? formatValue(entry.value, format) : "—"}
-            </span>
-            <span className="truncate text-muted-foreground">{entry.name}</span>
-          </li>
-        ))}
+        {payload.map((entry, index) => {
+          // The series an entry is, by its key in the row (`toRows`): the
+          // tooltip leaves out a series with no value here, so its place in
+          // the list is not its index.
+          const at = entry.dataKey?.startsWith("s") ? Number(entry.dataKey.slice(1)) : index;
+          const color = colors[at] ?? colors[0];
+          const own = entry.payload?.[`l${at}`];
+          return (
+            <li key={entry.dataKey ?? index} className="flex items-center gap-2 text-xs">
+              {comparing[at] && !faint ? (
+                <span
+                  aria-hidden
+                  className="h-0 w-3 shrink-0 border-t-2 border-dashed"
+                  style={{ borderColor: color }}
+                />
+              ) : (
+                <span
+                  aria-hidden
+                  className="h-0.5 w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: color, opacity: comparing[at] ? FAINT : undefined }}
+                />
+              )}
+              <span className="font-semibold tabular-nums">
+                {typeof entry.value === "number" ? formatValue(entry.value, format) : "—"}
+              </span>
+              <span className="truncate text-muted-foreground">
+                {own === undefined ? entry.name : place(own)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -159,17 +194,21 @@ const labelledIndexes = (values: number[], mode: Node["labels"]): Set<number> =>
 export function SeriesNode({ node }: { node: Node }) {
   const rows = useMemo(() => toRows(node), [node]);
   const names = node.series.map((series, index) => series.name ?? `Series ${index + 1}`);
-  const stackId = node.stacked ? "stack" : undefined;
+  // A comparison is read against its series, so it stacks with the other
+  // comparisons rather than on top of what it is compared with.
+  const comparing = node.series.map((series) => series.comparisonOf !== undefined);
+  const stackOf = (index: number) =>
+    node.stacked ? (comparing[index] ? "compare" : "stack") : undefined;
 
   // Emphasis: one series keeps its color and the rest go to the de-emphasis
   // gray. Color still follows the entity — the emphasized index is a property
   // of the scene, not of the current sort order — so filtering never repaints
-  // the survivors.
-  const colors = node.series.map((series, index) =>
+  // the survivors. A comparison wears its series' color, emphasis and all.
+  const colorOf = (index: number) =>
     node.emphasis !== undefined && node.emphasis !== index
       ? toneColor("muted")
-      : seriesColor(index, series.tone)
-  );
+      : seriesColor(index, node.series[index]?.tone);
+  const colors = node.series.map((series, index) => colorOf(series.comparisonOf ?? index));
 
   // Recharts hands its callbacks loosely-typed values, so these take `unknown`
   // and narrow, rather than asserting a shape the library does not promise.
@@ -186,8 +225,10 @@ export function SeriesNode({ node }: { node: Node }) {
 
   if (!rows.length) return null;
 
-  /** A label list for one series, or nothing when the scene asked for none. */
+  /** A label list for one series, or nothing when the scene asked for none. A
+   *  comparison is context, so its values go unlabelled. */
   const labelsFor = (index: number) => {
+    if (comparing[index]) return null;
     const values = node.series[index].points.map((point) => point.y);
     const wanted = labelledIndexes(values, node.labels);
     if (!wanted.size) return null;
@@ -213,7 +254,15 @@ export function SeriesNode({ node }: { node: Node }) {
   const tooltip = (
     <Tooltip
       cursor={{ fill: "var(--muted)", fillOpacity: 0.4 }}
-      content={<SeriesTooltip format={node.format} xTime={node.xTime} colors={colors} />}
+      content={
+        <SeriesTooltip
+          format={node.format}
+          xTime={node.xTime}
+          colors={colors}
+          comparing={comparing}
+          faint={node.mark === "bar"}
+        />
+      }
     />
   );
 
@@ -294,6 +343,8 @@ export function SeriesNode({ node }: { node: Node }) {
                 name={names[index]}
                 stroke={colors[index]}
                 strokeWidth={2}
+                strokeDasharray={comparing[index] ? DASH : undefined}
+                legendType={comparing[index] ? "plainline" : undefined}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 dot={false}
@@ -309,11 +360,15 @@ export function SeriesNode({ node }: { node: Node }) {
                 type="monotone"
                 dataKey={`s${index}`}
                 name={names[index]}
-                stackId={stackId}
+                stackId={stackOf(index)}
                 stroke={colors[index]}
                 strokeWidth={2}
+                strokeDasharray={comparing[index] ? DASH : undefined}
+                legendType={comparing[index] ? "plainline" : undefined}
                 fill={colors[index]}
-                fillOpacity={0.1}
+                // A comparison is its outline alone: a second fill over the
+                // first would muddy both.
+                fillOpacity={comparing[index] ? 0 : 0.1}
                 activeDot={{ r: 4, strokeWidth: GAP, stroke: "var(--card)" }}
               >
                 {labelsFor(index)}
@@ -354,16 +409,17 @@ export function SeriesNode({ node }: { node: Node }) {
             key={names[index]}
             dataKey={`s${index}`}
             name={names[index]}
-            stackId={stackId}
+            stackId={stackOf(index)}
             fill={colors[index]}
+            fillOpacity={comparing[index] ? FAINT : undefined}
             maxBarSize={MAX_BAR}
             // Rounded at the data end, square at the baseline.
             radius={node.horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
             // Surface-colored separation between touching fills — the stacked
             // segments here, and neighbouring bars at dense category counts.
             stroke="var(--card)"
-            strokeWidth={stackId ? GAP : 0}
-            activeBar={{ fillOpacity: 0.85 }}
+            strokeWidth={node.stacked ? GAP : 0}
+            activeBar={{ fillOpacity: (comparing[index] ? FAINT : 1) * 0.85 }}
           >
             {labelsFor(index)}
           </Bar>

@@ -401,3 +401,62 @@ describe("a split past the ceiling, and what it never merges", () => {
     ]);
   });
 });
+
+describe("a comparison", () => {
+  const at = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+  const columns = [
+    { name: "day", type: "date" as const },
+    { name: "done", type: "number" as const },
+  ];
+  const days = (body: [string, number][]) => body.map(([day, done]) => [at(day), done]);
+
+  it("draws each measure again over the comparison's days, matched by place", async () => {
+    const scene = await draw({
+      source: "rows",
+      columns,
+      rows: days([
+        ["2026-12-01", 5],
+        ["2026-12-02", 7],
+      ]),
+      compare: {
+        columns,
+        // A day past the current period's last has no place to sit.
+        rows: days([
+          ["2026-11-01", 4],
+          ["2026-11-02", 6],
+          ["2026-11-03", 9],
+        ]),
+        caption: "Nov 1 – Nov 3, 2026",
+      },
+    });
+    expect(scene.showLegend).toBe(true);
+    expect(scene.series[1]).toEqual({
+      name: "done · Nov 1 – Nov 3, 2026",
+      comparisonOf: 0,
+      points: [
+        { x: at("2026-12-01"), y: 4, label: at("2026-11-01") },
+        { x: at("2026-12-02"), y: 6, label: at("2026-11-02") },
+      ],
+    });
+  });
+
+  it("matches a category by its name, and draws none on a pie", async () => {
+    const data = counts([
+      ["a", 1],
+      ["b", 2],
+    ]);
+    data.compare = {
+      columns: data.columns,
+      rows: [
+        ["b", 5],
+        ["a", 3],
+      ],
+      caption: "Nov",
+    };
+    expect((await draw(data)).series[1].points).toEqual([
+      { x: "a", y: 3 },
+      { x: "b", y: 5 },
+    ]);
+    expect((await draw(data, { mark: "pie" })).series).toHaveLength(1);
+  });
+});

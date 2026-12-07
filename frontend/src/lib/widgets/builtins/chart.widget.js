@@ -386,7 +386,9 @@ function render(data, config, context) {
       showLegend: series.length > 1,
       labels: labels,
       horizontal: horizontal && mark === "bar" ? true : undefined,
-      emphasis: emphasisIndex(series),
+      // Chosen among the series themselves, which come first: a comparison
+      // wears the color of the one it compares.
+      emphasis: emphasisIndex(series.filter((each) => each.comparisonOf === undefined)),
     };
     return { v: 1, scene: scene };
   };
@@ -419,7 +421,9 @@ function render(data, config, context) {
           totals.set(key, entry);
           seen.push(entry);
         }
-        entry.total += point.y;
+        // The order and the cut are the current period's; a comparison only
+        // adds the categories it alone had.
+        if (series.comparisonOf === undefined) entry.total += point.y;
       }
     }
 
@@ -453,14 +457,14 @@ function render(data, config, context) {
 
     return list.map((series) => {
       const byX = new Map();
-      for (const point of series.points) byX.set(String(point.x), point.y);
+      for (const point of series.points) byX.set(String(point.x), point);
 
       const points = [];
       for (const entry of kept) {
-        const y = byX.get(String(entry.x));
+        const point = byX.get(String(entry.x));
         // A category this series never had stays absent rather than becoming a
         // zero it never reported; the renderer merges on x and leaves the gap.
-        if (y !== undefined) points.push({ x: entry.x, y: y });
+        if (point) points.push({ x: entry.x, y: point.y, label: point.label });
       }
       if (keptKeys) {
         // Every series folds its own tail, so the "Other" bar is whole rather
@@ -475,6 +479,7 @@ function render(data, config, context) {
 
       const arranged = { name: series.name, points: points };
       if (series.tone) arranged.tone = series.tone;
+      if (series.comparisonOf !== undefined) arranged.comparisonOf = series.comparisonOf;
       return arranged;
     });
   };
@@ -619,6 +624,34 @@ function render(data, config, context) {
         }));
 
   /**
+   * Each measure over the Date range's comparison, read against its own series
+   * and named with the comparison's days.
+   *
+   * A moment is matched by place, the comparison's third against the third,
+   * since the two periods name different days; the comparison's own day rides
+   * along for the tooltip, and a day past the current period's last has no
+   * place to sit. A category is the same category in both, so it is matched
+   * by name. A pie is one whole and a split is a series per group, so neither
+   * draws one.
+   */
+  const versus = data.compare;
+  const compared =
+    versus?.rows?.length && mark !== "pie" && splitAt === undefined
+      ? series.map((current, at) => ({
+          name: `${current.name} · ${versus.caption}`,
+          comparisonOf: at,
+          points: versus.rows
+            .slice(0, xTime ? current.points.length : undefined)
+            .map((row, rowIndex) => {
+              const own = labelOf(row, rowIndex);
+              const value = row[valueColumns[at]];
+              const y = typeof value === "number" ? value : 0;
+              return xTime ? { x: current.points[rowIndex].x, y: y, label: own } : { x: own, y: y };
+            }),
+        }))
+      : [];
+
+  /**
    * The target as a line across the chart, labelled with how the data is doing.
    *
    * The standing is read off one measure over time: the only series, or the
@@ -656,7 +689,7 @@ function render(data, config, context) {
 
   return withTarget(
     chart(
-      arrangeAll(series),
+      arrangeAll(series.concat(compared)),
       labelAt !== undefined && columns[labelAt] ? columns[labelAt].name : undefined,
       undefined,
       xTime
