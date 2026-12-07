@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Dashboard widgets count days in your time zone.** Day, week and month groupings, and "today" in a filter, follow the time zone on your profile. A dashboard run as its initiative counts in the zone of whoever chose **Initiative**, and shows which.
+- **Dashboard widgets count days in your time zone.** Day, week and month groupings, and "today" in a filter, follow the time zone on your profile, unless the query names its own. A dashboard run as its initiative counts in the zone of whoever chose **Initiative**, and shows which.
 - **A first Home for invited people.** Somebody who signs up from an invite starts on the tasks people give them, and **Getting started** takes them through seeing what's theirs, finishing something and getting the app. Accepting an invite with an account you already have goes to that community.
 - **Phones ask about notifications when there's a reason.** The phone app's banner waits until somebody has given you a task, and says what you'll be told about.
 - **Menus for documents and spreadsheets.** File, Edit, View, Insert, Format and Tools sit over the page, each command where Word or Excel keeps it, such as **Export as** under File and **Theme** under Format. To stop typing in a document, switch it to **Viewing**, which replaces the lock; a spreadsheet imports a file from **File**.
