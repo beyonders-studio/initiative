@@ -68,8 +68,17 @@ export interface TabularData {
    *  other rows. Only a widget that draws a comparison (Stat, Chart) is given
    *  one. `caption` is the comparison's days as the reader reads them
    *  ("Oct 2 – Dec 7, 2025"), written by the host, since the sandbox has no
-   *  clock or zone. */
-  compare?: { columns: DataColumn[]; rows: CellValue[][]; caption: string };
+   *  clock or zone. `first` and `compareFirst` are the first day of the
+   *  current period and of the comparison, at midnight UTC as a grouped date
+   *  is, so a widget can set each of the comparison's moments beside the
+   *  moment it stands for. */
+  compare?: {
+    columns: DataColumn[];
+    rows: CellValue[][];
+    caption: string;
+    first: number;
+    compareFirst: number;
+  };
 }
 
 /**

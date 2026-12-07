@@ -419,7 +419,14 @@ function render(data, config, context) {
         if (!entry) {
           entry = { x: point.x, total: 0 };
           totals.set(key, entry);
-          seen.push(entry);
+          // A moment only the comparison has goes where it falls among the
+          // current period's.
+          const next =
+            series.comparisonOf !== undefined && xTime && typeof point.x === "number"
+              ? seen.findIndex((other) => typeof other.x === "number" && other.x > point.x)
+              : -1;
+          if (next < 0) seen.push(entry);
+          else seen.splice(next, 0, entry);
         }
         // The order and the cut are the current period's; a comparison only
         // adds the categories it alone had.
@@ -624,30 +631,61 @@ function render(data, config, context) {
         }));
 
   /**
+   * How many of *unit* the day *to* is after the day *from*, each at midnight
+   * UTC, counted as a calendar counts them: the weeks between their Mondays,
+   * the months between their months.
+   */
+  const unitsBetween = (from, to, unit) => {
+    const a = new Date(from);
+    const b = new Date(to);
+    const years = b.getUTCFullYear() - a.getUTCFullYear();
+    if (unit === "year") return years;
+    if (unit === "quarter") {
+      return years * 4 + Math.floor(b.getUTCMonth() / 3) - Math.floor(a.getUTCMonth() / 3);
+    }
+    if (unit === "month") return years * 12 + b.getUTCMonth() - a.getUTCMonth();
+    const monday = (day) => day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
+    if (unit === "week") return Math.round((monday(to) - monday(from)) / (7 * DAY));
+    return Math.round((to - from) / DAY);
+  };
+
+  /** The moment *count* of *unit* after *moment*. */
+  const later = (moment, count, unit) => {
+    if (unit === "day" || unit === "week") return moment + count * (unit === "week" ? 7 : 1) * DAY;
+    const day = new Date(moment);
+    const months = unit === "year" ? 12 * count : unit === "quarter" ? 3 * count : count;
+    return Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + months, day.getUTCDate());
+  };
+
+  /**
    * Each measure over the Date range's comparison, read against its own series
    * and named with the comparison's days.
    *
-   * A moment is matched by place, the comparison's third against the third,
-   * since the two periods name different days; the comparison's own day rides
-   * along for the tooltip, and a day past the current period's last has no
-   * place to sit. A category is the same category in both, so it is matched
-   * by name. A pie is one whole and a split is a series per group, so neither
-   * draws one.
+   * A moment sits where it falls in the current period: as many of its unit
+   * after the current period's first day as it is after the comparison's, so
+   * a day either period has no row for stays a gap. The comparison's own day
+   * rides along for the tooltip. A category is the same category in both, so
+   * it is matched by name. A pie is one whole and a split is a series per
+   * group, so neither draws one.
    */
   const versus = data.compare;
+  const shift =
+    xTime && versus && typeof versus.first === "number" && typeof versus.compareFirst === "number"
+      ? unitsBetween(versus.compareFirst, versus.first, xTime)
+      : 0;
   const compared =
     versus?.rows?.length && mark !== "pie" && splitAt === undefined
       ? series.map((current, at) => ({
           name: `${current.name} · ${versus.caption}`,
           comparisonOf: at,
-          points: versus.rows
-            .slice(0, xTime ? current.points.length : undefined)
-            .map((row, rowIndex) => {
-              const own = labelOf(row, rowIndex);
-              const value = row[valueColumns[at]];
-              const y = typeof value === "number" ? value : 0;
-              return xTime ? { x: current.points[rowIndex].x, y: y, label: own } : { x: own, y: y };
-            }),
+          points: versus.rows.map((row, rowIndex) => {
+            const own = labelOf(row, rowIndex);
+            const value = row[valueColumns[at]];
+            const y = typeof value === "number" ? value : 0;
+            return xTime && typeof own === "number"
+              ? { x: later(own, shift, xTime), y: y, label: own }
+              : { x: own, y: y };
+          }),
         }))
       : [];
 

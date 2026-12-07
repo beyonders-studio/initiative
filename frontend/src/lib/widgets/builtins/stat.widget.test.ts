@@ -46,7 +46,13 @@ const compared = (
     source: "rows",
     columns,
     rows: body,
-    compare: { columns, rows: before, caption: "Nov 1 – Nov 4, 2026" },
+    compare: {
+      columns,
+      rows: before,
+      caption: "Nov 1 – Nov 4, 2026",
+      first: Date.UTC(2026, 11, 1),
+      compareFirst: Date.UTC(2026, 10, 1),
+    },
   };
 };
 
