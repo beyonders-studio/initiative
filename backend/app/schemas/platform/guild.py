@@ -319,12 +319,16 @@ class CommunityBillingSummaryRead(SanitizedBaseModel):
 
 
 class CommunityInviteGrant(SanitizedBaseModel):
-    """What a guest invite gives: an initiative to join, or one item in it at
-    ``read`` or ``write``."""
+    """What an invite gives: an initiative to join, with ``role_id`` on a
+    member invite, or on a guest invite one item in it at ``read`` or
+    ``write``."""
 
     model_config = ConfigDict(from_attributes=True)
 
     initiative_id: int
+    #: The initiative role a member invite joins with; none for the built-in
+    #: member role. Only on a whole initiative.
+    role_id: int | None = None
     #: The item and its level, all three or none. A tool's kind, one of the
     #: community's tools.
     resource_type: str | None = None
@@ -338,7 +342,7 @@ class CommunityInviteGrant(SanitizedBaseModel):
             self.resource_id is None,
             self.level is None,
         }
-        if len(named) != 1:
+        if len(named) != 1 or (self.role_id is not None and self.level is not None):
             raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
         return self
 
@@ -350,13 +354,18 @@ class CommunityInviteCreate(SanitizedBaseModel):
     #: Makes a guest invite: whoever redeems it is a guest for this many days,
     #: or the community's or the deployment's longest stay if that is shorter.
     guest_days: int | None = Field(default=None, ge=1)
-    #: What a guest invite gives. Only a guest invite gives anything.
+    #: What the invite gives: initiatives to join, and on a guest invite
+    #: items; a role only on a member invite.
     grants: list[CommunityInviteGrant] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
-    def _grants_need_a_guest(self) -> CommunityInviteCreate:
-        if self.grants and self.guest_days is None:
-            raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+    def _items_need_a_guest(self) -> CommunityInviteCreate:
+        guest = self.guest_days is not None
+        for grant in self.grants:
+            if (grant.level is not None and not guest) or (
+                grant.role_id is not None and guest
+            ):
+                raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
         return self
 
 
@@ -376,9 +385,9 @@ class CommunityInviteRead(SanitizedBaseModel):
     # address on redemption, from the ciphertext.
     invitee_email: str | None
     created_at: datetime
-    #: Set on a guest invite: how many days its guest stays, and what it
-    #: gives them.
+    #: Set on a guest invite: how many days its guest stays.
     guest_days: int | None = None
+    #: What the invite gives: the initiatives it joins, and a guest's items.
     grants: list[CommunityInviteGrant] = Field(default_factory=list)
 
     @field_validator("invitee_email", mode="after")

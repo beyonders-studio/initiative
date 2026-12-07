@@ -719,10 +719,12 @@ async def self_join(
     *,
     initiative: Initiative,
     user_id: int,
+    role: InitiativeRoleModel | None = None,
     actor_user_id: int | None = None,
     via: str = "self_join",
 ) -> InitiativeMember:
-    """Add ``user_id`` to ``initiative`` with the role their standing earns.
+    """Add ``user_id`` to ``initiative`` with ``role``, an invite's, or the
+    role their standing earns.
 
     The floor, not the ceiling: ``member`` is view-only on the core tools and
     creates nothing, and per-resource sharing still decides what is reachable
@@ -750,7 +752,7 @@ async def self_join(
         return existing
 
     role = await resolve_membership_role(
-        session, initiative=initiative, user_id=user_id
+        session, initiative=initiative, user_id=user_id, requested=role
     )
     if role is None:
         raise ValueError(InitiativeMessages.MEMBER_ROLE_NOT_FOUND)

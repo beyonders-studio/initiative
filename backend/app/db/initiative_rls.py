@@ -1406,16 +1406,24 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
 
 
 def administration_path() -> InitiativePath:
-    """A row the community's administration of its invites alone reads and
-    writes, whatever initiative it names: what a guest invite gives, which the
-    invites themselves answer to. Naming any initiative takes the admin rung's
-    reach into all of them beside the surface."""
-    predicate = (
-        f"({_P.system} OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write})"
-        f" OR ({_P.holds(AdminSurface.invites)} AND {_P.admin}))"
-    )
+    """A row whoever makes the community's invites reads and writes: what an
+    invite gives, which the invites themselves answer to. Naming any
+    initiative, or an item, takes the admin rung's reach into all of them
+    beside the surface; a manager names the whole of an initiative they
+    manage, as :func:`managed_write` admits them to its setup."""
+
+    def predicate(t: str, _write: WriteFlag) -> str:
+        managed = (
+            f"({_P.this_guild} AND {t}.resource_type IS NULL"
+            f" AND {t}.initiative_id = ANY ({_P.field('manager_initiatives')}))"
+        )
+        return (
+            f"({_P.system} OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write})"
+            f" OR ({_P.holds(AdminSurface.invites)} AND ({_P.admin} OR {managed})))"
+        )
+
     return InitiativePath(
-        predicate=lambda t, w: predicate,
+        predicate=predicate,
         initiative_expr=lambda r: f"{r}.initiative_id",
     )
 
@@ -2143,7 +2151,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "search_entries": named_tool_path(tools, entity=("entity_type", "entity_id")),
         # Integration config, reached by whoever can reach what it watches.
         "webhook_subscriptions": webhook_subscription_path(),
-        "guest_invite_grants": administration_path(),
+        "invite_grants": administration_path(),
         # Stored files, reached through the initiative whose content shows them.
         "uploads": uploads_path(),
         # Reports a community settles. Reached by whoever already sees everything
@@ -2731,7 +2739,7 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         "integration config; it reports on content, not on itself"
     ),
     "intake_bindings": Silent("routing config; it reports on no content"),
-    "guest_invite_grants": Silent("an invite's terms; redeeming it is recorded"),
+    "invite_grants": Silent("an invite's terms; redeeming it is recorded"),
     "share_requests": Silent(
         "a person asking; the sharing an answer writes is what changes"
     ),

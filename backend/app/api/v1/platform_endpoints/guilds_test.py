@@ -20,6 +20,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.audit_events import AuditEventType
+from app.core.messages import InitiativeMessages
 from app.models.platform.guild import (
     CommunityRole,
     Guild,
@@ -29,7 +30,12 @@ from app.models.platform.guild import (
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import User, UserRole, UserStatus
 from app.models.platform.user_passkey import UserPasskey
-from app.models.tenant.initiative import Initiative, InitiativeMember
+from app.models.tenant.initiative import (
+    Initiative,
+    InitiativeMember,
+    InitiativeRoleModel,
+)
+from app.models.tenant.invite_grant import InviteGrant
 from app.services.platform import rules
 from app.testing import drain_notices, emitted
 from app.testing.factories import (
@@ -37,6 +43,7 @@ from app.testing.factories import (
     create_federated_identity,
     create_guild,
     create_guild_membership,
+    create_initiative,
     create_user,
     get_auth_headers,
     get_auth_token,
@@ -763,6 +770,154 @@ async def test_an_admin_lists_and_revokes_the_guilds_invites(
 
     remaining = await client.get(url, headers=admin.headers)
     assert [row["id"] for row in remaining.json()] == [invites[1].id]
+
+
+async def test_a_member_invite_joins_the_initiatives_it_names_with_their_roles(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """A role is one of the initiative's own, and only on a whole initiative.
+    The invite's initiatives are joined before the auto-join ones, so an
+    auto-join initiative it names takes its role; one named without a role
+    joins at the member role."""
+    from app.services.tenant import initiatives as initiatives_service
+
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    plain = await create_initiative(session, admin.guild, admin.user)
+    other = await create_initiative(session, admin.guild, admin.user)
+    guild_id, auto_id, plain_id = admin.guild.id, admin.initiative.id, plain.id
+    await route_session_to_guild(session, guild_id)
+    admin.initiative.join_policy, admin.initiative.auto_join = "open", True
+    session.add(admin.initiative)
+    lead_id, stranger_id = [
+        (
+            await initiatives_service.get_role_by_name(
+                session, initiative_id=initiative_id, role_name="project_manager"
+            )
+        ).id
+        for initiative_id in (auto_id, other.id)
+    ]
+    await session.commit()
+    url = f"/api/v1/communities/{guild_id}/invites"
+
+    def invite(*grants: dict) -> dict:
+        return {"grants": list(grants)}
+
+    elsewhere = await client.post(
+        url,
+        headers=admin.headers,
+        json=invite({"initiative_id": auto_id, "role_id": stranger_id}),
+    )
+    assert elsewhere.status_code == 404, elsewhere.text
+    assert elsewhere.json()["detail"] == InitiativeMessages.ROLE_NOT_FOUND
+    item = await client.post(
+        url,
+        headers=admin.headers,
+        json=invite(
+            {
+                "initiative_id": auto_id,
+                "resource_type": "project",
+                "resource_id": 1,
+                "level": "read",
+            }
+        ),
+    )
+    assert item.status_code == 422, item.text
+
+    made = await client.post(
+        url,
+        headers=admin.headers,
+        json=invite(
+            {"initiative_id": auto_id, "role_id": lead_id}, {"initiative_id": plain_id}
+        ),
+    )
+    assert made.status_code == 201, made.text
+    listed = await client.get(url, headers=admin.headers)
+    assert [
+        (grant["initiative_id"], grant["role_id"])
+        for grant in listed.json()[0]["grants"]
+    ] == [(auto_id, lead_id), (plain_id, None)]
+
+    joiner = await acting_user()
+    joined = await client.post(
+        "/api/v1/communities/invite/accept",
+        json={"code": made.json()["code"]},
+        headers=joiner.headers,
+    )
+    assert joined.status_code == 200, joined.text
+    await route_session_to_guild(session, guild_id)
+    held = await session.exec(
+        select(InitiativeMember.initiative_id, InitiativeRoleModel.name)
+        .join(InitiativeRoleModel, InitiativeRoleModel.id == InitiativeMember.role_id)
+        .where(InitiativeMember.user_id == joiner.user.id)
+    )
+    assert sorted(held.all()) == sorted(
+        [(auto_id, "project_manager"), (plain_id, "member")]
+    )
+
+
+async def test_a_manager_who_makes_invites_names_only_their_own_initiatives(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Somebody who may make invites names an initiative they manage, at any
+    of its roles but one with Full access; withdrawing an invite takes all it
+    gives, whoever withdraws it."""
+    from app.services.tenant import initiatives as initiatives_service
+
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    other = await create_initiative(session, admin.guild, admin.user)
+    lead = await acting_user(
+        guild_role=CommunityRole.member, guild=admin.guild, initiative=admin.initiative
+    )
+    bystander = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
+    guild_id, own_id, other_id = admin.guild.id, admin.initiative.id, other.id
+    await route_session_to_guild(session, guild_id)
+    full_id = (
+        await initiatives_service.get_moderator_role(session, initiative_id=own_id)
+    ).id
+    await session.commit()
+    doors = await client.post(
+        admin.g("/custom-roles/"),
+        headers=admin.headers,
+        json={"name": "Doors", "base_rung": "member", "surfaces": ["invites"]},
+    )
+    assert doors.status_code == 201, doors.text
+    for person in (lead, bystander):
+        given = await client.put(
+            admin.g(f"/custom-roles/holders/{person.user.id}"),
+            headers=admin.headers,
+            json={"role_id": doors.json()["id"]},
+        )
+        assert given.status_code == 204, given.text
+    url = f"/api/v1/communities/{guild_id}/invites"
+
+    async def naming(actor, *grants: dict):
+        return await client.post(
+            url, headers=actor.headers, json={"grants": list(grants)}
+        )
+
+    own = await naming(lead, {"initiative_id": own_id})
+    assert own.status_code == 201, own.text
+    for actor, grant, code in (
+        (lead, {"initiative_id": other_id}, InitiativeMessages.MANAGER_REQUIRED),
+        (
+            lead,
+            {"initiative_id": own_id, "role_id": full_id},
+            InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN,
+        ),
+        (bystander, {"initiative_id": own_id}, InitiativeMessages.MANAGER_REQUIRED),
+    ):
+        refused = await naming(actor, grant)
+        assert (refused.status_code, refused.json()["detail"]) == (403, code)
+
+    both = await naming(admin, {"initiative_id": own_id}, {"initiative_id": other_id})
+    assert both.status_code == 201, both.text
+    withdrawn = await client.delete(f"{url}/{both.json()['id']}", headers=lead.headers)
+    assert withdrawn.status_code == 204
+    await route_session_to_guild(session, guild_id)
+    left = await session.exec(
+        select(InviteGrant).where(InviteGrant.invite_id == both.json()["id"])
+    )
+    assert left.all() == []
 
 
 async def test_an_invite_that_cannot_be_redeemed_is_refused(

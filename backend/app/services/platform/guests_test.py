@@ -12,11 +12,17 @@ from app.core.messages import GuildMessages
 from app.core.tools import Tool
 from app.db.request_context import SystemGuild
 from app.db.session import clear_rls_context, set_rls_context
-from app.models.platform.guild import CommunityRole, GuildInvite, GuildMembership
+from app.models.platform.guild import (
+    AdminSurface,
+    CommunityRole,
+    GuildInvite,
+    GuildMembership,
+)
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user_profile_view import MemberProfile
-from app.models.tenant.guest_invite_grant import GuestInviteGrant
+from app.models.tenant.custom_role import CustomRole, CustomRoleMember
 from app.models.tenant.initiative import InitiativeMember
+from app.models.tenant.invite_grant import InviteGrant
 from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.schemas.platform.guild import CommunityInviteGrant
 from app.services import cross_guild
@@ -676,29 +682,85 @@ async def test_a_guest_invite_gives_a_tool_plugins_row(client, acting_user, sess
 async def test_what_an_invite_gives_is_its_administrations_alone(
     acting_user, session, role_session
 ):
+    """The community's administrators read and write every row; a manager who
+    makes invites only the whole of an initiative they manage; a manager who
+    doesn't, none."""
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
-    member = await acting_user(
+    manager = await acting_user(
         guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
     )
+    doors = await acting_user(
+        guild_role=CommunityRole.member, guild=a.guild, initiative=a.initiative
+    )
+    other = await create_initiative(session, a.guild, a.user)
     await _platform(session)
     invite, _ = await guilds_service.create_guild_invite(
         session, guild_id=a.guild.id, created_by=a.user.id, guest_days=7
     )
     await set_rls_context(session, SystemGuild(a.guild.id))
-    session.add(GuestInviteGrant(invite_id=invite.id, initiative_id=a.initiative.id))
+    role = CustomRole(
+        name="Doors",
+        base_rung=CommunityRole.member.value,
+        surfaces=[AdminSurface.invites.value],
+    )
+    session.add(role)
+    await session.flush()
+    session.add(CustomRoleMember(user_id=doors.user.id, role_id=role.id))
+    own_id, other_id = a.initiative.id, other.id
+    session.add_all(
+        [
+            InviteGrant(invite_id=invite.id, initiative_id=own_id),
+            InviteGrant(invite_id=invite.id, initiative_id=other_id),
+            InviteGrant(
+                invite_id=invite.id,
+                initiative_id=own_id,
+                resource_type=Tool.project.value,
+                resource_id=1,
+                level=ResourceAccessLevel.read,
+            ),
+        ]
+    )
     await session.commit()
-    guild_id, invite_id, initiative_id = a.guild.id, invite.id, a.initiative.id
+    guild_id, invite_id = a.guild.id, invite.id
 
-    as_admin = await role_session("app_user")
-    await route_as(as_admin, user_id=a.user.id, guild_id=guild_id)
-    as_member = await role_session("app_user")
-    await route_as(as_member, user_id=member.user.id, guild_id=guild_id)
+    async def routed(user_id: int):
+        s = await role_session("app_user")
+        await route_as(s, user_id=user_id, guild_id=guild_id)
+        return s
 
-    assert len((await as_admin.exec(select(GuestInviteGrant))).all()) == 1
-    assert (await as_member.exec(select(GuestInviteGrant))).all() == []
-    as_member.add(GuestInviteGrant(invite_id=invite_id, initiative_id=initiative_id))
-    with pytest.raises(DBAPIError):
-        await as_member.flush()
+    async def initiatives(s) -> list[int]:
+        rows = await s.exec(select(InviteGrant))
+        return sorted(row.initiative_id for row in rows.all())
+
+    async def refused(s, grant: InviteGrant) -> None:
+        s.add(grant)
+        with pytest.raises(DBAPIError):
+            await s.flush()
+        await s.rollback()
+
+    assert await initiatives(await routed(a.user.id)) == sorted(
+        [own_id, own_id, other_id]
+    )
+    as_manager = await routed(manager.user.id)
+    assert await initiatives(as_manager) == []
+    await refused(as_manager, InviteGrant(invite_id=invite_id, initiative_id=own_id))
+
+    as_doors = await routed(doors.user.id)
+    assert await initiatives(as_doors) == [own_id]
+    as_doors.add(InviteGrant(invite_id=invite_id, initiative_id=own_id))
+    await as_doors.flush()
+    await as_doors.rollback()
+    await refused(as_doors, InviteGrant(invite_id=invite_id, initiative_id=other_id))
+    await refused(
+        as_doors,
+        InviteGrant(
+            invite_id=invite_id,
+            initiative_id=own_id,
+            resource_type=Tool.project.value,
+            resource_id=1,
+            level=ResourceAccessLevel.read,
+        ),
+    )
 
 
 async def test_what_was_archived_since_an_invite_was_made_is_not_given(

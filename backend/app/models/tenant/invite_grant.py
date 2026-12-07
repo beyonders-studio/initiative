@@ -15,29 +15,31 @@ from app.models.tenant._mixins import CreatedByMixin
 from app.models.tenant.resource_grant import ResourceAccessLevel
 
 
-class GuestInviteGrant(CreatedByMixin, table=True):
-    """What a guest invite gives whoever redeems it: an initiative to join, or
-    one item in it, at ``read`` or ``write``.
+class InviteGrant(CreatedByMixin, table=True):
+    """What an invite gives whoever redeems it: an initiative to join, with
+    ``role_id`` on a member invite, or on a guest invite one item in it, at
+    ``read`` or ``write``.
 
-    Written with the invite by the community's administrators, and applied
+    Written with the invite by whoever makes it (the community's
+    administrators, or a manager naming their own initiative), and applied
     when the invite is redeemed (``app.services.platform.guilds``): an
-    initiative becomes a membership with the role its standing earns, an item
-    a sharing row naming the guest. ``invite_id`` names a ``public.guild_invites``
-    row, which no key in a community's schema reaches; withdrawing the invite
-    deletes these with it.
+    initiative becomes a membership with the role named, or the one their
+    standing earns, an item a sharing row naming the guest. ``invite_id``
+    names a ``public.guild_invites`` row, which no key in a community's schema
+    reaches; withdrawing the invite deletes these with it.
     """
 
-    __tablename__ = "guest_invite_grants"
+    __tablename__ = "invite_grants"
     __table_args__ = (
         CheckConstraint(
             "(resource_type IS NULL) = (resource_id IS NULL)"
             " AND (resource_type IS NULL) = (level IS NULL)",
-            name="ck_guest_invite_grants_item",
+            name="ck_invite_grants_item",
             info={FROM_REGISTRY: True},
         ),
         CheckConstraint(
             "level IN ('read', 'write')",
-            name="ck_guest_invite_grants_level",
+            name="ck_invite_grants_level",
             info={FROM_REGISTRY: True},
         ),
     )
@@ -50,6 +52,16 @@ class GuestInviteGrant(CreatedByMixin, table=True):
             ForeignKey("initiatives.id", ondelete="CASCADE"),
             nullable=False,
         )
+    )
+    #: The initiative role a member invite joins with; NULL for the built-in
+    #: member role, which a role deleted since also falls back to.
+    role_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("initiative_roles.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
     )
     #: The item, with ``level``; all three NULL for the whole initiative. A
     #: tool's kind: a built-in tool's, or an installed tool plug-in's.
