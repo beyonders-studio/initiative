@@ -33,7 +33,7 @@ It becomes an ordinary dashboard of yours the moment you add it: rename it, rear
 
 ## Add a widget
 
-You need edit access to the dashboard. A dashboard holds up to 50 widgets.
+You need edit access to the dashboard. A dashboard holds up to 50 widgets, counting its [controls](#let-people-pick-the-dates-and-filters).
 
 1. Open the dashboard.
 2. Select **Add widget**.
@@ -227,20 +227,80 @@ The canvas saves as you go. On a phone the widgets stack into one column and sta
 
 A widget pointed at something you can't open says **You can't see this widget's data**, and one nobody has set up yet says **Choose what this shows**.
 
+## Let people pick the dates and filters
+
+Somebody always wants last quarter instead of last month, or just the U10 team instead of the whole league. **Dashboard controls** let whoever is looking change every widget at once, without asking you to rebuild anything. They sit in a row above the widgets, beside **Run dashboard as**.
+
+| Control | What it changes |
+|---|---|
+| **Date range** | Which days the widgets cover (**Last 30 days**, **Quarter to date**, any days on the calendar), and what they're compared with: **Previous period**, **Previous year**, or **Previous year, same weekdays**. |
+| **Filter** | Narrows the widgets to the values somebody picks: a project, a person, a tag, a task type, a priority. A dashboard can have one Filter for each of those. |
+| **Date grouping** | Whether dates are grouped **By day**, **By week**, **By month**, **By quarter** or **By year**. |
+
+What somebody picks is theirs alone. Nothing is saved, and nobody else's view changes, so it's safe to poke at. Their picks sit in the page's address, so copying the link sends exactly what they're looking at. A Filter starts at **All** every time.
+
+With a comparison picked, a **Stat** shows how far the number moved against the earlier days, and a **Chart** draws the earlier days beside the current ones, dashed for a line and faded for bars.
+
+### Add a control
+
+You need edit access to the dashboard.
+
+1. Select **Add widget**.
+2. Under **Dashboard controls**, pick **Date range**, **Filter** or **Date grouping**.
+3. Choose what it **Starts on**. For a Filter, choose what to **Filter by**.
+4. Under **Widgets that follow it**, choose for each widget which of its dates or fields follows the control, or **Doesn't follow**.
+5. Select **Add control**.
+
+Each widget starts on its best guess. For a Date range or a Date grouping, a widget follows by the date it already groups by, and for a Filter, a widget doesn't follow until you pick a field for it. Saving rewrites each chosen widget's query in one go.
+
+### Change which widgets follow a control
+
+1. Select the settings icon beside the control, above the widgets.
+2. Change the choices under **Widgets that follow it**, or what it **Starts on**.
+3. Select **Save**.
+
+**Remove control** in the same place takes it off the dashboard. The widgets keep their queries, and they show everything again until the control comes back.
+
+A widget that doesn't follow every control above it shows a small warning triangle in its corner. Point at it to see which ones it skips ("Doesn't follow the dates or the Project filter"). A plug-in widget or a summary can't follow a control, so it always has one.
+
+### Follow a control from the builder or SQL
+
+In **Configure**, a date filter can be **Within the dashboard's dates**, a filter on a field a Filter picks can be **Matches the dashboard's filter**, and a date under **Show** can be grouped by **Dashboard's grouping**. In SQL, the same three are words you write into the query:
+
+```sql
+SELECT date_trunc(grain, t.completed_at) AS week, count(*) AS done
+FROM tasks t
+WHERE in_date_range(t.completed_at) AND in_filter(t.project_id)
+GROUP BY 1
+```
+
+??? techspec "How the words are read"
+    - `in_date_range(col)` takes a date column. It becomes `col >= first AND col < day after last`, both bound as parameters, so an index on the column still helps. It works anywhere a condition does: `WHERE`, `CASE WHEN`, an aggregate's `FILTER`.
+    - `in_filter(col)` takes a column one of the dashboard's Filters picks, and follows the Filter of that kind whichever column holds it: an assignee in one widget, a creator in another. It becomes `col = ANY(values)`, or `true` at **All**.
+    - `grain` stands in for `date_trunc`'s unit and is written in as one of `day`, `week`, `month`, `quarter` or `year`.
+    - With no control to follow (a dashboard without one, a document, the editor with nothing picked), `in_date_range` and `in_filter` read as `true` and `grain` as `week`.
+    - Ranges count the way SQL does: **Last 30 days** runs from the day 30 days before today through today, and a week starts on Monday, as `date_trunc('week', …)` counts one. **Previous period** of a to-date range is the same days of the period before (December 1 to 6 against November 1 to 6).
+    - The address spells picks as `?range=quarter-to-date&compare=previous-year&grain=month`, and a range of days as `2026-10-01..2026-12-06`. `load_dashboard_data` over MCP takes the same.
+
+### Whose days these are
+
+Every widget counts days in the time zone of whoever is looking, from their profile, so "today" is their today. A dashboard running as [Initiative](#show-everyone-the-same-numbers) counts in the time zone of whoever chose **Initiative**, so the numbers really are the same for everyone, and it says which zone beside the choice (**Times in America/Chicago**).
+
 ## Show everyone the same numbers
 
 Seeing only what you can open is right almost everywhere, except for the number everybody in the meeting is supposed to be looking at. A total that's smaller for half the room just starts an argument.
 
-1. Open the dashboard and select **Settings**.
-2. On the **Details** tab, find **Run dashboard as**.
-3. Choose **Initiative**.
+1. Open the dashboard.
+2. In the row above the widgets, open **Run dashboard as** and choose **Initiative**.
+
+It's also on the **Details** tab of the dashboard's **Settings**.
 
 | Choice | What people see |
 |---|---|
 | **Individual** | Only what each person can open, so numbers can differ from person to person. New dashboards start here. |
 | **Initiative** | The same numbers for everyone, read with full access to the initiative, whatever their own access. People will see figures from things they can't open themselves, so use it with care. |
 
-A dashboard running as **Initiative** says **Same numbers for everyone** at the top. It only ever reads, and it keeps working when whoever switched it on leaves or changes role, because it's the dashboard's setting rather than that person's. **Me** in a filter still means whoever is looking: the widget counts across the whole initiative, then narrows to them.
+Everyone else sees **Same numbers for everyone** above the widgets. It only ever reads, and it keeps working when whoever switched it on leaves or changes role, because it's the dashboard's setting rather than that person's. **Me** in a filter still means whoever is looking: the widget counts across the whole initiative, then narrows to them.
 
 Choosing **Initiative** takes the role permission **Run dashboards as Initiative**, under the initiative's roles; managers and community admins always have it. So does changing anything about the widgets on such a dashboard, moving and resizing included, since the widgets decide what everybody sees. Anyone else who can edit it can switch it back to **Individual** first.
 

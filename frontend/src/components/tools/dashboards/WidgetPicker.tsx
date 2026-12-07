@@ -31,6 +31,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { WidgetTile } from "@/components/tools/dashboards/WidgetTile";
 import { useWidgetMetas } from "@/hooks/useWidgetMeta";
+import type { DashboardControlType } from "@/lib/widgets/definition";
 import { sampleFor } from "@/lib/widgets/sampleData";
 import { resolveMapping } from "@/lib/widgets/shape";
 import { type WidgetMeta, widgetDisplayName } from "@/lib/widgets/widgetMeta";
@@ -48,7 +49,15 @@ export interface WidgetPickerProps {
    *  spreadsheet's toolbar), which also keeps to the widget cap. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A dashboard's controls, offered after the widgets: what one chosen
+   *  here is set up by. Absent off a dashboard, which has none. */
+  onAddControl?: (type: DashboardControlType) => void;
+  /** The controls the dashboard holds; a Date range and a Date grouping are
+   *  one each. */
+  heldControls?: readonly DashboardControlType[];
 }
+
+const CONTROL_TYPES: readonly DashboardControlType[] = ["date_range", "filter", "date_grouping"];
 
 /** A catalog entry with everything the list needs to be searched and read. */
 interface PickerItem {
@@ -76,7 +85,14 @@ const shapeSummary = (entry: WidgetCatalogEntry, t: TFunction<"dashboards">): st
 const choices = (entry: WidgetCatalogEntry) =>
   entry.options.filter((option) => option.kind !== "number" && option.kind !== "date");
 
-export function WidgetPicker({ catalog, onAdd, open, onOpenChange }: WidgetPickerProps) {
+export function WidgetPicker({
+  catalog,
+  onAdd,
+  open,
+  onOpenChange,
+  onAddControl,
+  heldControls = [],
+}: WidgetPickerProps) {
   const { t, i18n } = useTranslation("dashboards");
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
@@ -166,6 +182,37 @@ export function WidgetPicker({ catalog, onAdd, open, onOpenChange }: WidgetPicke
                   </button>
                 </li>
               ))}
+              {onAddControl && (
+                <li>
+                  <h3 className="px-3 pt-3 pb-1 font-medium text-muted-foreground text-xs">
+                    {t("controls.heading")}
+                  </h3>
+                  <ul className="space-y-1">
+                    {CONTROL_TYPES.map((type) => (
+                      <li key={type}>
+                        <button
+                          type="button"
+                          // One Date range and one Date grouping; a Filter
+                          // per kind, which its settings keep to.
+                          disabled={type !== "filter" && heldControls.includes(type)}
+                          onClick={() => {
+                            onAddControl(type);
+                            onOpenChange(false);
+                          }}
+                          className="w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                        >
+                          <span className="block truncate font-medium text-sm">
+                            {t(`controls.kinds.${type}`)}
+                          </span>
+                          <span className="mt-0.5 line-clamp-2 block text-muted-foreground text-xs">
+                            {t(`controls.about.${type}`)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              )}
             </ul>
 
             <WidgetDetail

@@ -75,25 +75,66 @@ const withDay = ({ from, until }: LocalDateRange, day: Date): LocalDateRange => 
   return { from: day };
 };
 
+/** A range a field offers by name. The field reports its key rather than
+ *  working out its days, which are its caller's to say. */
+export interface DateRangePreset {
+  key: string;
+  label: string;
+}
+
 interface DateRangeFieldProps {
   /** Ties the trigger to a `<Label htmlFor>`. */
   id?: string;
   value: LocalDateRange;
   onChange: (next: LocalDateRange) => void;
+  /** Named ranges in place of the field's own quick picks, listed beside
+   *  the calendar; choosing one calls `onPreset` with its key. */
+  presets?: readonly DateRangePreset[];
+  onPreset?: (key: string) => void;
+  /** The preset the value is, marked in the list. */
+  preset?: string;
+  /** What the trigger says in place of the range read out: a preset's name. */
+  label?: string;
+  /** Both ends are always set: there is nothing to clear, and a range picked
+   *  on the calendar is reported once its second end is. */
+  required?: boolean;
 }
 
 /** Picks a span of days: a quick pick, or a start and an end on the calendar,
- *  where either end may be left open. */
-export function DateRangeField({ id, value, onChange }: DateRangeFieldProps) {
+ *  where either end may be left open unless the field is `required`. */
+export function DateRangeField({
+  id,
+  value,
+  onChange,
+  presets,
+  onPreset,
+  preset,
+  label,
+  required,
+}: DateRangeFieldProps) {
   const { t } = useTranslation("ui");
   const field = useFieldControl({ id });
   const formatRange = useFormatDateRange();
   const [open, setOpen] = useState(false);
+  // A required range with one end picked so far, held here until the other is.
+  const [draft, setDraft] = useState<LocalDateRange | null>(null);
+  const shown = draft ?? value;
   const set = isDateRangeSet(value);
+  const pick = (next: LocalDateRange) => {
+    if (required && !(next.from && next.until)) return setDraft(next);
+    setDraft(null);
+    onChange(next);
+  };
 
   return (
     <div className="flex items-center gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setDraft(null);
+        }}
+      >
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -105,60 +146,87 @@ export function DateRangeField({ id, value, onChange }: DateRangeFieldProps) {
             )}
           >
             <CalendarIcon className="h-4 w-4 shrink-0" />
-            <span className="truncate">{set ? formatRange(value) : t("dateRange.any")}</span>
+            <span className="truncate">
+              {label ?? (set ? formatRange(value) : t("dateRange.any"))}
+            </span>
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
-          <div className="flex flex-wrap gap-1 border-b p-2">
-            {QUICK_PICKS.map((pick) => (
-              <Button
-                key={pick.key}
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  onChange(pick.range(new Date()));
-                  setOpen(false);
-                }}
-              >
-                {t(`dateRange.${pick.key}`)}
-              </Button>
-            ))}
-          </div>
-          <Calendar
-            mode="range"
-            selected={{ from: value.from, to: value.until }}
-            onSelect={(_range, day) => onChange(withDay(value, day))}
-            defaultMonth={value.from ?? value.until}
-          />
-          <div className="space-y-1 border-t p-2 text-sm">
-            {(["from", "until"] as const).map((end) => {
-              const day = value[end];
-              return (
-                <div key={end} className="flex h-7 items-center justify-between gap-4">
-                  <span className="text-muted-foreground">{t(`dateRange.${end}Label`)}</span>
-                  <span className="flex items-center gap-1">
-                    {day ? dayFormat().format(day) : t("dateRange.open")}
-                    {day ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        aria-label={t(`dateRange.${end}Remove`)}
-                        onClick={() => onChange({ ...value, [end]: undefined })}
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
-                    ) : null}
-                  </span>
-                </div>
-              );
-            })}
+        <PopoverContent className="flex w-auto max-w-[95vw] flex-wrap p-0" align="start">
+          {presets ? (
+            <ul className="max-h-80 min-w-40 overflow-y-auto border-r p-1">
+              {presets.map((named) => (
+                <li key={named.key}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={named.key === preset}
+                    className="w-full justify-start aria-pressed:bg-accent"
+                    onClick={() => {
+                      setDraft(null);
+                      onPreset?.(named.key);
+                      setOpen(false);
+                    }}
+                  >
+                    {named.label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex w-full flex-wrap gap-1 border-b p-2">
+              {QUICK_PICKS.map((quick) => (
+                <Button
+                  key={quick.key}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    onChange(quick.range(new Date()));
+                    setOpen(false);
+                  }}
+                >
+                  {t(`dateRange.${quick.key}`)}
+                </Button>
+              ))}
+            </div>
+          )}
+          <div>
+            <Calendar
+              mode="range"
+              selected={{ from: shown.from, to: shown.until }}
+              onSelect={(_range, day) => pick(withDay(shown, day))}
+              defaultMonth={shown.from ?? shown.until}
+            />
+            <div className="space-y-1 border-t p-2 text-sm">
+              {(["from", "until"] as const).map((end) => {
+                const day = shown[end];
+                return (
+                  <div key={end} className="flex h-7 items-center justify-between gap-4">
+                    <span className="text-muted-foreground">{t(`dateRange.${end}Label`)}</span>
+                    <span className="flex items-center gap-1">
+                      {day ? dayFormat().format(day) : t("dateRange.open")}
+                      {day && !required ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6"
+                          aria-label={t(`dateRange.${end}Remove`)}
+                          onClick={() => onChange({ ...value, [end]: undefined })}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </PopoverContent>
       </Popover>
-      {set ? (
+      {set && !required ? (
         <Button
           type="button"
           variant="ghost"

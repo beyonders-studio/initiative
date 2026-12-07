@@ -315,5 +315,71 @@
   "community": {
     "title": "Community dashboards",
     "description": "The community's own dashboards. Each tile counts across the initiatives you can see."
+  },
+  "controls": {
+    "heading": "Dashboard controls",
+    "bar": "Dashboard controls",
+    "updating": "Updating the widgets",
+    "timesIn": "Times in {{zone}}",
+    "settingsFor": "Settings for {{control}}",
+    "all": "All",
+    "range": "Dates",
+    "compare": "Compare with",
+    "startsOn": "Starts on",
+    "filterBy": "Filter by",
+    "widgets": "Widgets that follow it",
+    "noQueryWidgets": "No widget on this dashboard reads a query yet.",
+    "doesNotFollow": "Doesn't follow",
+    "nothingToFollow": "Nothing it reads can follow this",
+    "unreadable": "Its query can't be read",
+    "untitled": "Untitled widget",
+    "followsBy": "What {{widget}} follows it by",
+    "candidate": "{{dataset}} · {{field}}",
+    "add": "Add control",
+    "remove": "Remove control",
+    "saveFailed": "The control couldn't be saved.",
+    "ignores": "Doesn't follow {{list}}",
+    "kinds": {
+      "date_range": "Date range",
+      "filter": "Filter",
+      "date_grouping": "Date grouping"
+    },
+    "name": {
+      "date_range": "Date range",
+      "filter": "{{field}} filter",
+      "date_grouping": "Date grouping"
+    },
+    "the": {
+      "date_range": "the dates",
+      "filter": "the {{field}} filter",
+      "date_grouping": "the date grouping"
+    },
+    "about": {
+      "date_range": "Sets the dates every widget that follows it covers, and what they're compared with.",
+      "filter": "Narrows every widget that follows it to the values a reader picks, such as a project or a person.",
+      "date_grouping": "Sets whether widgets that follow it group their dates by day, week, month, quarter or year."
+    },
+    "ranges": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last-7-days": "Last 7 days",
+      "last-30-days": "Last 30 days",
+      "last-90-days": "Last 90 days",
+      "last-365-days": "Last 365 days",
+      "previous-week": "Last week",
+      "previous-month": "Last month",
+      "previous-quarter": "Last quarter",
+      "previous-year": "Last year",
+      "week-to-date": "Week to date",
+      "month-to-date": "Month to date",
+      "quarter-to-date": "Quarter to date",
+      "year-to-date": "Year to date"
+    },
+    "comparisons": {
+      "none": "No comparison",
+      "previous-period": "Previous period",
+      "previous-year": "Previous year",
+      "previous-year-weekday": "Previous year, same weekdays"
+    }
   }
 }

@@ -20,6 +20,7 @@
  * becoming a request storm.
  */
 
+import { parseISO } from "date-fns";
 import { useCallback, useMemo, useRef } from "react";
 
 import { resolvePluginBinding } from "@/api/pluginData";
@@ -28,6 +29,7 @@ import { useSqlQuery, useWidgetQuery, useWidgetSummary } from "@/hooks/useSqlQue
 import type { DataMeta, WidgetData, WidgetSource } from "@/lib/widgets/dataShapes";
 import { WidgetErrorCode } from "@/lib/widgets/errors";
 import { emptyDataFor, normalizeQueryRows } from "@/lib/widgets/normalize";
+import { useFormatDateRange } from "@/ui/date-range-field";
 
 /** A normalized definition binding. Everything past `source` is the fetcher's
  *  to interpret — the backend deliberately does not re-declare these, so that
@@ -171,6 +173,15 @@ export function useWidgetData(
     { enabled: scoped && source === "query" && !placed }
   );
   const answering = placed ? widgetQuery : sqlQuery;
+  // The comparison's days, as the reader reads them: the sandbox has no clock
+  // or zone of its own to say them in.
+  const formatRange = useFormatDateRange();
+  const { compare_first: compareFirst, compare_last: compareLast } = widgetQuery.controls ?? {};
+  const compareCaption =
+    compareFirst && compareLast
+      ? formatRange({ from: parseISO(compareFirst), until: parseISO(compareLast) })
+      : undefined;
+  const compared = placed ? widgetQuery.compare : undefined;
   const summaryQuery = useWidgetSummary(binding.ref ?? null, binding.section, {
     enabled: scoped && source === "item" && !placed,
   });
@@ -278,8 +289,12 @@ export function useWidgetData(
         const answered = answering.data;
         const { columns, rows } = normalizeQueryRows(answered?.columns ?? [], answered?.rows ?? []);
         const meta: DataMeta = { total: rows.length, truncated: Boolean(answered?.truncated) };
+        const compare =
+          compared && compareCaption
+            ? { ...normalizeQueryRows(compared.columns, compared.rows), caption: compareCaption }
+            : undefined;
         return {
-          data: { source: "rows", columns, rows, meta },
+          data: { source: "rows", columns, rows, meta, ...(compare ? { compare } : {}) },
           isLoading: answering.isLoading,
           isUnbound: false,
           isRestricted: false,
@@ -402,6 +417,8 @@ export function useWidgetData(
     answering.data,
     answering.isLoading,
     answering.isError,
+    compared,
+    compareCaption,
     scoped,
     placed,
     subject,
