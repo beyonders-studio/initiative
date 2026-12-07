@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import logging
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -23,7 +23,7 @@ from app.core.encryption import SALT_EMAIL, encrypt_field, normalize_email
 from app.core.errors import CodedError
 from app.core.guild_auth_options import CommunityAuthOption
 from app.core.intake import IntakeStream
-from app.core.messages import GuildMessages
+from app.core.messages import GuildMessages, InitiativeMessages
 from app.core.palette import PRESET_HEX
 from app.core.rules import (
     OPTION_RULES,
@@ -63,8 +63,8 @@ from app.models.platform.member_moderation import MemberModeration, ModerationKi
 from app.models.platform.notification import NotificationType
 from app.models.platform.user import User, UserStatus
 from app.models.tenant.custom_role import CustomRole, CustomRoleMember
-from app.models.tenant.guest_invite_grant import GuestInviteGrant
 from app.models.tenant.guild_setting import GuildSetting
+from app.models.tenant.invite_grant import InviteGrant
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.schemas.color import stored_color
 from app.schemas.platform.guild import CommunityInviteGrant
@@ -111,9 +111,9 @@ class NotAGuestError(CodedError):
     status_code = 404
 
 
-class GuestGrantError(CodedError):
-    """Raised when a guest invite names an initiative or item the community
-    does not hold."""
+class InviteGrantError(CodedError):
+    """Raised when an invite names an initiative, role or item the community
+    does not hold, or one its maker may not name."""
 
     status_code = 404
 
@@ -1632,15 +1632,19 @@ async def create_guild_invite(
     guest_days: int | None = None,
     guest_role: CommunityRole = CommunityRole.guest,
     grants: Sequence[CommunityInviteGrant] = (),
+    managed: Collection[int] | None = None,
     actor_user_id: int | None = None,
 ) -> tuple[GuildInvite, str]:
     """Mint an invite, and return it with its code, which is not kept.
     ``guest_days`` makes it a guest invite: redeeming it makes a guest for
-    that long, held to the community's and the deployment's limits, and gives
-    them ``grants``. The session is routed into the community, where those are
-    kept. ``guest_role`` is the rung the guest holds: ``guest``, or on the demo
-    deployment a rung above it. ``actor_user_id`` names who for the record;
-    without one the invite is minted unrecorded."""
+    that long, held to the community's and the deployment's limits. Redeeming
+    any invite gives its ``grants``, which the session, routed into the
+    community, keeps there. ``managed`` is the initiatives its maker manages
+    when their reach stops there, and ``None`` for the admin rung's: such a
+    maker names only those, and no role with Full access. ``guest_role`` is
+    the rung the guest holds: ``guest``, or on the demo deployment a rung
+    above it. ``actor_user_id`` names who for the record; without one the
+    invite is minted unrecorded."""
     if guest_role is not CommunityRole.guest and not (
         settings.DEMO_MODE and guest_role in DEMO_GUEST_ROLES
     ):
@@ -1672,14 +1676,15 @@ async def create_guild_invite(
     session.add(invite)
     await session.flush()
     for asked in grants:
-        grant = GuestInviteGrant(
+        grant = InviteGrant(
             invite_id=cast(int, invite.id),
             initiative_id=asked.initiative_id,
             resource_type=asked.resource_type,
             resource_id=asked.resource_id,
             level=ResourceAccessLevel(asked.level) if asked.level else None,
+            role_id=asked.role_id,
         )
-        await _assert_grantable(session, grant)
+        await _assert_grantable(session, grant, managed=managed)
         session.add(grant)
     await session.flush()
     if actor_user_id is not None:
@@ -1695,7 +1700,7 @@ async def create_guild_invite(
     return invite, code
 
 
-async def _granted_row(session: AsyncSession, grant: GuestInviteGrant) -> Any:
+async def _granted_row(session: AsyncSession, grant: InviteGrant) -> Any:
     """The row of one of the community's tools a guest invite names, its
     ``id`` and ``initiative_id``, or None where it has no such tool or row."""
     from app.db.session import session_tools
@@ -1713,48 +1718,68 @@ async def _granted_row(session: AsyncSession, grant: GuestInviteGrant) -> Any:
     ).first()
 
 
-async def _assert_grantable(session: AsyncSession, grant: GuestInviteGrant) -> None:
-    """Raise ``GuestGrantError`` unless the community holds the initiative a
-    guest invite names, and the item, where it names one, in that initiative."""
+async def _assert_grantable(
+    session: AsyncSession, grant: InviteGrant, *, managed: Collection[int] | None
+) -> None:
+    """Raise ``InviteGrantError`` unless the community holds the initiative an
+    invite names, with the role, where it names one, in that initiative, and
+    the item, where it names one; and unless its maker may name them, as
+    :func:`create_guild_invite` says of ``managed``. The role rule is the one
+    adding a member directly follows."""
     from app.models.tenant.initiative import Initiative
+    from app.services.tenant import initiatives as initiatives_service
 
+    if managed is not None and grant.initiative_id not in managed:
+        raise InviteGrantError(InitiativeMessages.MANAGER_REQUIRED, 403)
     if await session.get(Initiative, grant.initiative_id) is None:
-        raise GuestGrantError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+        raise InviteGrantError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+    if grant.role_id is not None:
+        role = await initiatives_service.get_role_by_id(
+            session, role_id=grant.role_id, initiative_id=grant.initiative_id
+        )
+        if role is None:
+            raise InviteGrantError(InitiativeMessages.ROLE_NOT_FOUND)
+        if managed is not None and role.override_share_restrictions:
+            raise InviteGrantError(
+                InitiativeMessages.OVERRIDE_REQUIRES_GUILD_ADMIN, 403
+            )
     if grant.resource_type is None:
         return
     row = await _granted_row(session, grant)
     if row is None or row.initiative_id != grant.initiative_id:
-        raise GuestGrantError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+        raise InviteGrantError(GuildMessages.GUEST_GRANT_NOT_FOUND)
 
 
-async def guest_invite_grants(
+async def invite_grants(
     session: AsyncSession, *, invite_ids: Sequence[int]
-) -> dict[int, list[GuestInviteGrant]]:
-    """What each of these guest invites gives, by invite. The session is
-    routed into the community."""
+) -> dict[int, list[InviteGrant]]:
+    """What each of these invites gives, by invite. The session is routed
+    into the community."""
     if not invite_ids:
         return {}
     rows = await session.exec(
-        select(GuestInviteGrant)
-        .where(ids_in(GuestInviteGrant.invite_id, invite_ids))
-        .order_by(GuestInviteGrant.id)
+        select(InviteGrant)
+        .where(ids_in(InviteGrant.invite_id, invite_ids))
+        .order_by(InviteGrant.id)
     )
-    found: dict[int, list[GuestInviteGrant]] = {}
+    found: dict[int, list[InviteGrant]] = {}
     for row in rows:
         found.setdefault(row.invite_id, []).append(row)
     return found
 
 
-def _give_guest_invite_grants(
-    session: AsyncSession, *, invite: GuildInvite, user_id: int
+def _give_invite_grants(
+    session: AsyncSession, *, invite: GuildInvite, user_id: int, enroll: bool
 ) -> None:
     """Once ``session`` commits, give ``user_id`` what ``invite`` names: each
-    initiative joined with the role their standing earns, each item shared at
-    its level. Run in the community's cohort, as auto-join enrolment is, and
-    recorded as its administrator's. Each is given on its own: one deleted or
-    archived since is skipped, and the rest are still given."""
+    initiative joined with the role it names or the one their standing earns,
+    each item shared at its level. Run in the community's cohort and recorded
+    as its administrator's. Each is given on its own: one deleted or archived
+    since is skipped, and the rest are still given. With ``enroll``, a new
+    member is then put in the auto-join initiatives, after the invite's own,
+    so an initiative it names joins with its role."""
     from app.db.session import set_rls_context
-    from app.models.tenant.initiative import Initiative
+    from app.models.tenant.initiative import Initiative, InitiativeRoleModel
     from app.services import permissions as permissions_service
     from app.services.tenant import initiatives as initiatives_service
 
@@ -1763,31 +1788,42 @@ def _give_guest_invite_grants(
     async def give() -> None:
         async with cohorts.system_session(guild_id) as guild_session:
             await set_rls_context(guild_session, SystemGuild(guild_id))
-            grants = await guest_invite_grants(guild_session, invite_ids=[invite_id])
+            grants = await invite_grants(guild_session, invite_ids=[invite_id])
             for grant in grants.get(invite_id, []):
                 try:
                     async with guild_session.begin_nested():
                         await give_one(guild_session, grant)
                 except DBAPIError:
                     logger.info(
-                        "guest invite %s: %s %s not given to user %s",
+                        "invite %s: %s %s not given to user %s",
                         invite_id,
                         grant.resource_type or "initiative",
                         grant.resource_id or grant.initiative_id,
                         user_id,
                     )
             await guild_session.commit()
+            if enroll:
+                await initiatives_service.enroll_in_auto_join_initiatives(
+                    guild_session, guild_id=guild_id, user_id=user_id
+                )
+                await guild_session.commit()
 
-    async def give_one(guild_session: AsyncSession, grant: GuestInviteGrant) -> None:
+    async def give_one(guild_session: AsyncSession, grant: InviteGrant) -> None:
         if grant.resource_type is None:
             initiative = await guild_session.get(Initiative, grant.initiative_id)
             if initiative is not None:
+                role = (
+                    await guild_session.get(InitiativeRoleModel, grant.role_id)
+                    if grant.role_id is not None
+                    else None
+                )
                 await initiatives_service.self_join(
                     guild_session,
                     initiative=initiative,
                     user_id=user_id,
+                    role=role,
                     actor_user_id=actor,
-                    via="guest_invite",
+                    via="invite",
                 )
             return
         row = await _granted_row(guild_session, grant)
@@ -1829,7 +1865,13 @@ async def delete_guild_invite(
     actor_user_id: int | None = None,
 ) -> None:
     """Withdraw an invite. ``actor_user_id`` names who for the record; without
-    one the withdrawal is unrecorded."""
+    one the withdrawal is unrecorded.
+
+    What it gives goes with it once the withdrawal commits, on the community's
+    cohort session: all of it, whoever withdraws it, where the routed session
+    would reach only the rows its reader may."""
+    from app.db.session import set_rls_context
+
     stmt = select(GuildInvite).where(
         GuildInvite.id == invite_id,
         GuildInvite.guild_id == guild_id,
@@ -1837,9 +1879,17 @@ async def delete_guild_invite(
     result = await session.exec(stmt)
     invite = result.one_or_none()
     if invite:
-        await session.exec(
-            delete(GuestInviteGrant).where(col(GuestInviteGrant.invite_id) == invite.id)
-        )
+        withdrawn = invite.id
+
+        async def withdraw_terms() -> None:
+            async with cohorts.system_session(guild_id) as guild_session:
+                await set_rls_context(guild_session, SystemGuild(guild_id))
+                await guild_session.exec(
+                    delete(InviteGrant).where(col(InviteGrant.invite_id) == withdrawn)
+                )
+                await guild_session.commit()
+
+        post_commit.after_commit(session, withdraw_terms)
         if actor_user_id is not None:
             await audit_service.record(
                 session,
@@ -2522,7 +2572,10 @@ async def redeem_invite_for_user(
             session, guild_id=invite.guild_id, days=invite.guest_days
         )
         guest_until = datetime.now(UTC) + timedelta(days=days)
-    await ensure_membership(
+    joined = (
+        await get_membership(session, guild_id=invite.guild_id, user_id=user.id) is None
+    )
+    membership = await ensure_membership(
         session,
         guild_id=invite.guild_id,
         user_id=user.id,
@@ -2531,9 +2584,17 @@ async def redeem_invite_for_user(
         via="invite",
         invite_id=invite.id,
         guest_until=guest_until,
+        auto_join=False,
     )
-    if guest_until is not None:
-        _give_guest_invite_grants(session, invite=invite, user_id=user.id)
+    # A member invite's initiatives and roles are a member's: somebody it
+    # leaves a guest is given none of them.
+    if guest_until is not None or membership.guest_until is None:
+        _give_invite_grants(
+            session,
+            invite=invite,
+            user_id=user.id,
+            enroll=joined and guest_until is None,
+        )
     invite.uses += 1
     session.add(invite)
     guild = await get_guild(session, guild_id=invite.guild_id)

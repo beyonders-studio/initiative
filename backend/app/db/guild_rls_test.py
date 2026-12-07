@@ -454,7 +454,7 @@ _NO_SINGLE_PARENT = {
     "metadata_definitions": "initiative, project or collection configuration, or a plug-in's, not a tool's content",
     "resource_grants": "sharing itself; resource_access reads this table",
     "webhook_subscriptions": "integration config, gated by the initiative",
-    "guest_invite_grants": "an invite's terms, the community's administration's",
+    "invite_grants": "an invite's terms, the community's administration's",
     "uploads": "a stored file, gated by the initiative whose content shows it",
     # No sharing: seen through the files in it, changed by file makers.
     "collections": "seen through its files, changed by the initiative's file makers",

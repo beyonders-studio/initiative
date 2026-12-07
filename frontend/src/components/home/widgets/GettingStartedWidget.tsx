@@ -6,10 +6,12 @@
  * What it asks depends on why they signed up (the `path` the first home page
  * was made with): somebody who joined a community is not asked to invite
  * people to it, and somebody with a space of their own is not asked to find
- * one. Once everything is done it says so, and offers to go.
+ * one. Somebody invited is there for the work they are given, so theirs is
+ * seeing it, finishing some, and hearing about the next. Once everything is
+ * done it says so, and offers to go.
  *
- * Only getting the app cannot be seen from here, so opening the download page
- * is what ticks it.
+ * Getting the app and opening a task given to them cannot be seen from here,
+ * so the step's own button is what ticks them.
  */
 
 import { Capacitor } from "@capacitor/core";
@@ -25,12 +27,16 @@ import { YonderSays } from "@/components/start/YonderSays";
 import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useHomeViews } from "@/hooks/useHomeViews";
-import { useCreatedTaskCount } from "@/hooks/useOpenTaskCount";
+import {
+  useCreatedTaskCount,
+  useFinishedTaskCount,
+  useFirstOpenTask,
+} from "@/hooks/useOpenTaskCount";
 import { useTaskListName } from "@/hooks/useTaskListName";
 import { communityPath } from "@/lib/communityUrl";
 import type { HomeTaskList } from "@/lib/home/firstHome";
 import type { StartPath } from "@/lib/startFlow";
-import { toolDetailRoute } from "@/lib/tools";
+import { entityRefRoute, taskRoute, toolDetailRoute } from "@/lib/tools";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/lib/utils";
 import { Progress } from "@/ui/progress";
@@ -52,7 +58,7 @@ const listOf = (options: Record<string, unknown>): HomeTaskList | null => {
     : null;
 };
 
-/** Steps the reader said they have done, for the one this page cannot see. */
+/** Steps the reader said they have done, for the ones this page cannot see. */
 const ticked = (options: Record<string, unknown>): string[] =>
   Array.isArray(options.done) ? options.done.filter((id) => typeof id === "string") : [];
 
@@ -70,8 +76,11 @@ export const GettingStartedWidget = ({ options, onOptionsChange, onRemove }: Hom
   const { communities } = useCommunities();
   const { views, layout } = useHomeViews();
   const { customize } = useHomeActions();
-  const createdTasks = useCreatedTaskCount();
   const path = pathOf(options);
+  const invited = path === "invite";
+  const createdTasks = useCreatedTaskCount(!invited);
+  const firstOpen = useFirstOpenTask(invited).data ?? null;
+  const finishedTasks = useFinishedTaskCount(invited);
   const list = listOf(options);
   const listName = useTaskListName(list).data;
   const done = ticked(options);
@@ -98,75 +107,112 @@ export const GettingStartedWidget = ({ options, onOptionsChange, onRemove }: Hom
     </Button>
   );
 
-  const steps: Step[] = [
-    {
-      id: "community",
-      done: communities.length > 0,
-      title: t(`widgets.gettingStarted.community.${path}`),
-      hint: t("widgets.gettingStarted.community.hint"),
-      action: linkButton("/communities", t("widgets.gettingStarted.community.action")),
-    },
-    {
-      id: "task",
-      done: (createdTasks.data ?? 0) > 0,
-      title: t("widgets.gettingStarted.task.title"),
-      hint: listName
-        ? t("widgets.gettingStarted.task.hintList", { list: listName })
-        : t("widgets.gettingStarted.task.hint"),
-      action:
-        list && listName
-          ? linkButton(
-              communityPath(
-                list.communityId,
-                toolDetailRoute(Tool.project, list.initiativeId, list.projectId)
-              ),
-              t("widgets.gettingStarted.task.action", { list: listName })
-            )
-          : linkButton("/my-tools", t("widgets.gettingStarted.task.actionTools")),
-    },
-    ...(runsOne
-      ? [
-          {
-            id: "invite",
-            done: administered.some((community) => community.member_count > 1),
-            title: t("widgets.gettingStarted.invite.title"),
-            hint: t("widgets.gettingStarted.invite.hint"),
-            action: firstCommunity
+  const community: Step = {
+    id: "community",
+    done: communities.length > 0,
+    title: t(`widgets.gettingStarted.community.${path}`),
+    hint: t("widgets.gettingStarted.community.hint"),
+    action: linkButton("/communities", t("widgets.gettingStarted.community.action")),
+  };
+  const app: Step = {
+    id: "app",
+    done: Capacitor.isNativePlatform() || done.includes("app"),
+    title: t("widgets.gettingStarted.app.title"),
+    hint: invited
+      ? t("widgets.gettingStarted.app.hintInvite")
+      : t("widgets.gettingStarted.app.hint"),
+    action: linkButton("/download", t("widgets.gettingStarted.app.action"), () => tick("app")),
+  };
+
+  const steps: Step[] = invited
+    ? [
+        community,
+        {
+          id: "yours",
+          done: done.includes("yours"),
+          title: t("widgets.gettingStarted.yours.title"),
+          hint: firstOpen
+            ? t("widgets.gettingStarted.yours.hint")
+            : t("widgets.gettingStarted.yours.hintNone"),
+          action:
+            firstOpen?.community_id != null
               ? linkButton(
-                  communityPath(firstCommunity.id, "/settings/users"),
-                  t("widgets.gettingStarted.invite.action")
+                  communityPath(
+                    firstOpen.community_id,
+                    firstOpen.initiative_id != null
+                      ? taskRoute(firstOpen.initiative_id, firstOpen.project_id, firstOpen.id)
+                      : entityRefRoute("task", firstOpen.id)
+                  ),
+                  t("widgets.gettingStarted.yours.action"),
+                  () => tick("yours")
                 )
               : undefined,
-          },
-        ]
-      : []),
-    {
-      id: "profile",
-      done: Boolean(user?.avatar_url),
-      title: t("widgets.gettingStarted.profile.title"),
-      hint: t("widgets.gettingStarted.profile.hint"),
-      action: linkButton("/profile", t("widgets.gettingStarted.profile.action")),
-    },
-    {
-      id: "app",
-      done: Capacitor.isNativePlatform() || done.includes("app"),
-      title: t("widgets.gettingStarted.app.title"),
-      hint: t("widgets.gettingStarted.app.hint"),
-      action: linkButton("/download", t("widgets.gettingStarted.app.action"), () => tick("app")),
-    },
-    {
-      id: "home",
-      // Anything arranged, added or taken away, or a second view, counts.
-      done: layout.preset === undefined || views.views.length > 1,
-      title: t("widgets.gettingStarted.home.title"),
-      hint: t("widgets.gettingStarted.home.hint"),
-      action: customize ? (
-        <Button type="button" size="sm" variant="outline" onClick={customize}>
-          {t("widgets.gettingStarted.home.action")}
-        </Button>
-      ) : null,
-    },
-  ];
+        },
+        {
+          id: "finish",
+          done: (finishedTasks.data ?? 0) > 0,
+          title: t("widgets.gettingStarted.finish.title"),
+          hint: t("widgets.gettingStarted.finish.hint"),
+        },
+        app,
+      ]
+    : [
+        community,
+        {
+          id: "task",
+          done: (createdTasks.data ?? 0) > 0,
+          title: t("widgets.gettingStarted.task.title"),
+          hint: listName
+            ? t("widgets.gettingStarted.task.hintList", { list: listName })
+            : t("widgets.gettingStarted.task.hint"),
+          action:
+            list && listName
+              ? linkButton(
+                  communityPath(
+                    list.communityId,
+                    toolDetailRoute(Tool.project, list.initiativeId, list.projectId)
+                  ),
+                  t("widgets.gettingStarted.task.action", { list: listName })
+                )
+              : linkButton("/my-tools", t("widgets.gettingStarted.task.actionTools")),
+        },
+        ...(runsOne
+          ? [
+              {
+                id: "invite",
+                done: administered.some((community) => community.member_count > 1),
+                title: t("widgets.gettingStarted.invite.title"),
+                hint: t("widgets.gettingStarted.invite.hint"),
+                action: firstCommunity
+                  ? linkButton(
+                      communityPath(firstCommunity.id, "/settings/users"),
+                      t("widgets.gettingStarted.invite.action")
+                    )
+                  : undefined,
+              },
+            ]
+          : []),
+        {
+          id: "profile",
+          done: Boolean(user?.avatar_url),
+          title: t("widgets.gettingStarted.profile.title"),
+          hint: t("widgets.gettingStarted.profile.hint"),
+          action: linkButton("/profile", t("widgets.gettingStarted.profile.action")),
+        },
+        app,
+        {
+          id: "home",
+          // Anything arranged, added or taken away, or a second view, counts.
+          done: layout.preset === undefined || views.views.length > 1,
+          title: t("widgets.gettingStarted.home.title"),
+          hint: t("widgets.gettingStarted.home.hint"),
+          action: customize ? (
+            <Button type="button" size="sm" variant="outline" onClick={customize}>
+              {t("widgets.gettingStarted.home.action")}
+            </Button>
+          ) : null,
+        },
+      ];
 
   const finished = steps.filter((step) => step.done).length;
   const allDone = finished === steps.length;

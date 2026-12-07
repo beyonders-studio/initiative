@@ -774,8 +774,8 @@ async def list_community_invites(
     session: SettingsRLSSessionDep,
 ) -> list[CommunityInviteRead]:
     invites = await guilds_service.list_guild_invites(session, guild_id=guild_id)
-    grants = await guilds_service.guest_invite_grants(
-        session, invite_ids=[invite.id for invite in invites if invite.guest_days]
+    grants = await guilds_service.invite_grants(
+        session, invite_ids=[invite.id for invite in invites]
     )
     return [
         CommunityInviteRead.model_validate(invite).model_copy(
@@ -1485,10 +1485,11 @@ async def create_community_invite(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityInviteCreated:
     # A guest invite can open any initiative, so it takes the admin rung's view
-    # of all of them (or a settings grant), beside the invites surface.
-    if invite_in.guest_days is not None and not (
-        guild_context.is_admin or guild_context.settings_rung is not None
-    ):
+    # of all of them (or a settings grant), beside the invites surface. A
+    # member invite names the initiatives its maker manages, or with that
+    # reach any of them.
+    full_reach = guild_context.is_admin or guild_context.settings_rung is not None
+    if invite_in.guest_days is not None and not full_reach:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
@@ -1502,6 +1503,7 @@ async def create_community_invite(
         invitee_email=invite_in.invitee_email,
         guest_days=invite_in.guest_days,
         grants=invite_in.grants,
+        managed=None if full_reach else guild_context.manager_initiatives,
         actor_user_id=current_user.id,
     )
     await session.commit()
@@ -1533,6 +1535,7 @@ async def delete_community_invite(
         actor_user_id=current_user.id,
     )
     await session.commit()
+    await post_commit.settle(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

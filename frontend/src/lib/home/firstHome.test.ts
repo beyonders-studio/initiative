@@ -16,7 +16,7 @@ describe("firstHomeLayout", () => {
     ["personal", "myDay"],
     ["shared", "owner"],
     ["join", "community"],
-    ["invite", "community"],
+    ["invite", "assigned"],
   ] as const)(
     "starts a %s sign-up on the %s layout, with getting started first",
     (path, preset) => {
@@ -25,7 +25,9 @@ describe("firstHomeLayout", () => {
       const order = [...layout.widgets]
         .sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x)
         .map((widget) => widget.type);
-      expect(order.slice(0, 2)).toEqual(["greeting", "gettingStarted"]);
+      // Under the greeting where the layout has one, on top otherwise.
+      expect(order.filter((type) => type !== "greeting")[0]).toBe("gettingStarted");
+      expect(order.indexOf("greeting")).toBeLessThanOrEqual(0);
       expect(layout.widgets.find((w) => w.type === "gettingStarted")?.options).toEqual({ path });
       // Nothing clamped, dropped or stacked on anything else.
       expect(readHomeLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);

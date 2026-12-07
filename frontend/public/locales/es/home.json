@@ -116,6 +116,16 @@
         "hint": "Una comunidad de una persona es una comunidad muy tranquila.",
         "action": "Invitar a gente"
       },
+      "yours": {
+        "title": "Mira lo que es tuyo",
+        "hint": "Tus tareas están aquí en Inicio y en Mis tareas.",
+        "hintNone": "Cuando alguien te dé una tarea, aparecerá aquí.",
+        "action": "Abrir tu tarea"
+      },
+      "finish": {
+        "title": "Termina algo que te dieron",
+        "hint": "Marca una tarea como hecha cuando esté terminada."
+      },
       "profile": {
         "title": "Añade una foto de perfil",
         "hint": "Para que se sepa que eres tú en los comentarios y las tareas.",
@@ -124,6 +134,7 @@
       "app": {
         "title": "Consigue la app",
         "hint": "Tus tareas y mensajes, en el bolsillo.",
+        "hintInvite": "Para que te enteres del trabajo nuevo en cuanto sea tuyo.",
         "action": "Conseguir la app"
       },
       "home": {

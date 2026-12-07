@@ -147,9 +147,14 @@ _ALLOWED: dict[tuple[str, str], str] = {
         "enrolls a new member in the auto-join initiatives after the membership "
         "commits, on the community's cohort session"
     ),
-    (f"{_SERVICES}/guilds.py", "_give_guest_invite_grants.give"): (
-        "gives a new guest what their invite names after the membership "
-        "commits, on the community's cohort session"
+    (f"{_SERVICES}/guilds.py", "_give_invite_grants.give"): (
+        "gives the redeemer what their invite names, then enrolls a new member "
+        "in the auto-join initiatives, after the membership commits, on the "
+        "community's cohort session"
+    ),
+    (f"{_SERVICES}/guilds.py", "delete_guild_invite.withdraw_terms"): (
+        "removes what a withdrawn invite gave after the withdrawal commits, on "
+        "the community's cohort session"
     ),
     (f"{_SERVICES}/users.py", "_in_each_guild"): (
         "an account's per-community part of deactivation and erasure, one "

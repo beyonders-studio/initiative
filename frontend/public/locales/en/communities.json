@@ -208,6 +208,10 @@
     "refreshInvites": "Refresh invites",
     "maxUsesLabel": "Max uses",
     "expiresDaysLabel": "Expires in (days)",
+    "joinsLabel": "Initiatives they join",
+    "joinsPlaceholder": "None",
+    "joinRole": "Role in {{initiative}}",
+    "joinsAs": "Joins {{initiative}} as {{role}}",
     "generateInvite": "Generate invite",
     "generatingInvite": "Creating…",
     "noActiveInvites": "No active invites.",
@@ -380,8 +384,8 @@
     "ticketUnnamed": "your ticket",
     "defaultNotification": "You have a new notification.",
     "push": {
-      "enableTitle": "Enable Push Notifications",
-      "enableDescription": "Get notified about new tasks, mentions, and more",
+      "enableTitle": "Get told about new work",
+      "enableDescription": "A notification on this phone when someone gives you a task, mentions you or messages you.",
       "dismiss": "Dismiss",
       "enable": "Enable"
     },

@@ -4024,11 +4024,13 @@ export const CommunityInviteGrantLevel = {
 } as const;
 
 /**
- * What a guest invite gives: an initiative to join, or one item in it at
- * ``read`` or ``write``.
+ * What an invite gives: an initiative to join, with ``role_id`` on a
+ * member invite, or on a guest invite one item in it at ``read`` or
+ * ``write``.
  */
 export interface CommunityInviteGrant {
   initiative_id: number;
+  role_id?: number | null;
   resource_type?: string | null;
   resource_id?: number | null;
   level?: CommunityInviteGrantLevel;

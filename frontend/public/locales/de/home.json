@@ -116,6 +116,16 @@
         "hint": "Eine Community mit einer Person ist eine sehr stille Community.",
         "action": "Leute einladen"
       },
+      "yours": {
+        "title": "Sieh dir an, was deins ist",
+        "hint": "Deine Aufgaben stehen hier auf der Startseite und in Meine Aufgaben.",
+        "hintNone": "Wenn dir jemand eine Aufgabe gibt, erscheint sie hier.",
+        "action": "Deine Aufgabe öffnen"
+      },
+      "finish": {
+        "title": "Etwas erledigen, das dir gegeben wurde",
+        "hint": "Markiere eine Aufgabe als erledigt, wenn sie fertig ist."
+      },
       "profile": {
         "title": "Ein Profilbild hinzufügen",
         "hint": "Damit man dich in Kommentaren und bei Aufgaben erkennt.",
@@ -124,6 +134,7 @@
       "app": {
         "title": "Die App holen",
         "hint": "Deine Aufgaben und Nachrichten in der Hosentasche.",
+        "hintInvite": "Damit du von neuer Arbeit erfährst, sobald sie deine ist.",
         "action": "App holen"
       },
       "home": {

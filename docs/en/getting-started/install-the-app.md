@@ -98,7 +98,7 @@ Switching signs you out of the old server. The app keeps the last address you ty
 
 The Android app can notify you while it's closed, once whoever runs your server has [switched push on](../running-a-server/push-notifications.md).
 
-1. A few seconds after you sign in, a banner says **Enable Push Notifications**. Select **Enable**.
+1. Once somebody has given you a task, a banner says **Get told about new work**. Select **Enable**.
 2. Allow notifications when Android asks.
 
 Dismissed the banner? Go to **My Settings › Notifications** and select **Turn on** under **Push notifications**. If it says **Blocked**, open your phone's settings, find Initiative, and allow notifications there. Which things notify you is up to you; see [Notifications](../guides/notifications.md).

@@ -116,6 +116,16 @@
         "hint": "Une communauté d'une personne est une communauté très calme.",
         "action": "Inviter du monde"
       },
+      "yours": {
+        "title": "Voir ce qui est à vous",
+        "hint": "Vos tâches sont ici, sur l'accueil, et dans Mes tâches.",
+        "hintNone": "Quand quelqu'un vous confie une tâche, elle apparaît ici.",
+        "action": "Ouvrir votre tâche"
+      },
+      "finish": {
+        "title": "Terminer une tâche qu'on vous a confiée",
+        "hint": "Marquez une tâche comme faite quand elle est terminée."
+      },
       "profile": {
         "title": "Ajouter une photo de profil",
         "hint": "Pour qu'on vous reconnaisse dans les commentaires et les tâches.",
@@ -124,6 +134,7 @@
       "app": {
         "title": "Installer l'application",
         "hint": "Vos tâches et vos messages, dans votre poche.",
+        "hintInvite": "Pour savoir qu'un nouveau travail est à vous dès qu'il l'est.",
         "action": "Installer l'application"
       },
       "home": {

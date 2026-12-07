@@ -21,7 +21,7 @@ Nothing you do here changes anything for anybody else. Rearrange Home six times 
 
 ## Arrange your home page { #home }
 
-Home is a page of widgets, and it starts out arranged for whatever brought you here when you signed up: running your own to-do list, starting a community, or joining one. A **Getting started** card sits near the top with a few first things to do, and ticks each one off once you've actually done it. Select **Hide getting started** on it whenever you've had enough.
+Home is a page of widgets, and it starts out arranged for whatever brought you here when you signed up: running your own to-do list, starting a community, joining one, or an invite, which opens on the tasks people give you. A **Getting started** card sits near the top with a few first things to do, and ticks each one off once you've actually done it. Select **Hide getting started** on it whenever you've had enough.
 
 ### Move, resize or remove a widget
 
