@@ -53,18 +53,25 @@ type Node = Extract<SceneNode, { kind: "series" }>;
  *  for one mark, which a chart cannot draw. The first is kept rather than the
  *  last, so a widget that emits a duplicate cannot replace a value it already
  *  reported; the extra is dropped, which the table view shows identically. */
-const toRows = (node: Node) => {
+export const toRows = (node: Node) => {
   const byX = new Map<string | number, Record<string, string | number>>();
   const order: (string | number)[] = [];
 
   node.series.forEach((series, index) => {
     const key = `s${index}`;
     for (const point of series.points) {
-      let row = byX.get(point.x);
+      const x = point.x;
+      let row = byX.get(x);
       if (!row) {
-        row = { x: point.x };
-        byX.set(point.x, row);
-        order.push(point.x);
+        row = { x };
+        byX.set(x, row);
+        // A moment only a comparison has goes where it falls among the rest.
+        const next =
+          series.comparisonOf !== undefined && node.xTime && typeof x === "number"
+            ? order.findIndex((other) => typeof other === "number" && other > x)
+            : -1;
+        if (next < 0) order.push(x);
+        else order.splice(next, 0, x);
       }
       if (row[key] === undefined) {
         row[key] = point.y;
