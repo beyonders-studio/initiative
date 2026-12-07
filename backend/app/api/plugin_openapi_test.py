@@ -151,8 +151,13 @@ def test_json_query_parameters_are_published_as_json():
     items = {
         "conditions": {
             "anyOf": [
-                {"$ref": f"{_SCHEMA_REF}FilterCondition"},
-                {"$ref": f"{_SCHEMA_REF}FilterGroup"},
+                {"$ref": f"{_SCHEMA_REF}{name}"}
+                for name in (
+                    "FilterCondition",
+                    "FilterGroup",
+                    "FilterLinked",
+                    "FilterNamedIn",
+                )
             ]
         },
         "sorting": {"$ref": f"{_SCHEMA_REF}SortField"},

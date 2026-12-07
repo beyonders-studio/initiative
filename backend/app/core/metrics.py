@@ -5,19 +5,25 @@ The metric objects live here and nothing else does. The request edge
 (:mod:`app.db.session`) record statements, and ``/api/v1/metrics`` on the
 health router answers the scrape.
 
-Labels are route templates, methods, status codes, engine names and account or
-community statuses — never a community or a person, so a series never names
-who it is about.
+Labels are route templates, methods, status codes, engine names, account or
+community statuses, runner and queue names — never a community or a person, so
+a series never names who it is about.
 
 Every series is per process. A deployment running several replicas is
 scraped once per replica: request and statement series add up across them
-with ``sum``, while the platform totals — the same count read by each — are
-taken with ``max``.
+with ``sum``, while the platform totals and the queue ages — the same count
+read by each — are taken with ``max``.
+
+The background runners (every loop this process keeps going beside the
+requests it answers) report how long since each last came round, beside the
+bound past which it counts as wedged: a runner that died or hangs is a number
+that keeps growing rather than a quiet night.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
@@ -151,6 +157,23 @@ page_views = Counter(
     "Pages opened in the app, by route template.",
     ("route",),
 )
+queue_oldest_due = Gauge(
+    "initiative_queue_oldest_due_seconds",
+    "How long the oldest item due now in each platform queue has waited since "
+    "it came due; 0 when nothing is due.",
+    ("queue",),
+)
+email_outbox_sends = Counter(
+    "initiative_email_outbox_sends",
+    "Notification emails the outbox worker tried to send, by outcome: sent, "
+    "failed (to be tried again) or dead_lettered (given up after the last "
+    "attempt). Counted per queued item: a digest of five is five.",
+    ("outcome",),
+)
+#: Every value the email ``outcome`` label takes, each reported from boot.
+EMAIL_SEND_OUTCOMES = ("sent", "failed", "dead_lettered")
+for _outcome in EMAIL_SEND_OUTCOMES:
+    email_outbox_sends.labels(outcome=_outcome)
 Info("initiative_build", "The release this process is running.").info(
     {"version": get_version()}
 )
@@ -200,6 +223,36 @@ def record_platform_totals(
         active_users.labels(window=window).set(count)
 
 
+def record_queue_ages(ages: Mapping[str, float]) -> None:
+    """Replace each queue's age with a fresh reading. A queue left out keeps
+    the reading it had."""
+    for queue, seconds in ages.items():
+        queue_oldest_due.labels(queue=queue).set(seconds)
+
+
+#: Each watched runner, by name: the seconds past which it counts as wedged,
+#: and the monotonic clock's reading when it last came round.
+_runners: dict[str, tuple[float, float]] = {}
+
+
+def watch_runner(runner: str, *, stale_after: float) -> None:
+    """Report this background runner on every scrape from now on, as having
+    come round now.
+
+    ``stale_after`` is the longest the runner may legitimately go between
+    two passes: its longest sleep plus the longest step it takes.
+    """
+    _runners[runner] = (stale_after, time.monotonic())
+
+
+def runner_passed(runner: str) -> None:
+    """The runner started a pass, or a step of a long one. Nothing for a
+    runner nobody watches, such as one a test drives directly."""
+    watched = _runners.get(runner)
+    if watched is not None:
+        _runners[runner] = (watched[0], time.monotonic())
+
+
 #: The engines whose pools are reported, by the label they are reported under.
 _watched_engines: dict[str, AsyncEngine] = {}
 
@@ -235,4 +288,34 @@ class _PoolCollector(Collector):
         yield family
 
 
+class _RunnerCollector(Collector):
+    """How long since each watched runner came round, and the bound past
+    which that counts as wedged, read when Prometheus asks.
+
+    A runner whose task has ended is still reported: its number keeps
+    growing, which is what a dead loop should look like on a graph.
+    """
+
+    def collect(self) -> Iterator[GaugeMetricFamily]:
+        now = time.monotonic()
+        since = GaugeMetricFamily(
+            "initiative_runner_seconds_since_pass",
+            "Seconds since each background runner last started a pass, or a "
+            "step of a long one.",
+            labels=("runner",),
+        )
+        bound = GaugeMetricFamily(
+            "initiative_runner_stale_after_seconds",
+            "Seconds without a pass past which each background runner counts "
+            "as wedged: its longest sleep plus its longest step.",
+            labels=("runner",),
+        )
+        for runner, (stale_after, passed) in sorted(_runners.items()):
+            since.add_metric((runner,), now - passed)
+            bound.add_metric((runner,), stale_after)
+        yield since
+        yield bound
+
+
 REGISTRY.register(_PoolCollector())
+REGISTRY.register(_RunnerCollector())

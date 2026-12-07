@@ -1030,5 +1030,6 @@ export {
   SidebarMenuItem,
   SidebarProvider,
   SidebarSeparator,
+  sidebarMenuButtonVariants,
   useSidebar,
 };

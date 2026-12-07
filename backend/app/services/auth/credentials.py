@@ -9,8 +9,11 @@ is read first by ``app.core.identify``; this is the half that looks it up.
 
 What it records goes to ``app.core.auth_context``: the providers a session
 satisfied and what they asserted, the markers its ``amr`` carries, which session
-it was, and whether it was a personal API key and the guild
-that key is limited to. Everything is cleared first, so a credential of another
+it was, whether it was a personal API key and the guild that key is limited
+to, and whether it serves AI. An AI assistant's sign-in (its token's ``cli``)
+is recorded as a personal API key limited to no guild that serves AI, beside
+what its sign-in proved, so every rule about keys and about AI reads it as one
+and nothing reads it as the person's own session. Everything is cleared first, so a credential of another
 kind never inherits what a previous one recorded.
 
 Nothing here reads the account's status. Who may hold a session is the caller's
@@ -117,6 +120,16 @@ async def _session(session: AsyncSession, token_data: TokenPayload) -> Authentic
     session_id = _session_row_id(token_data.sid)
     if session_id is None:
         raise CredentialRefused(AuthMessages.INVALID_TOKEN)
+    if token_data.cli:
+        auth_context.record(
+            satisfied_providers=frozenset(token_data.sat or ()),
+            satisfied_claims=claims_from_provider_auth(token_data.satd),
+            session_amr=policy_markers(token_data.amr),
+            asked_of_account=asked_of_an_account(asked),
+            api_key_credential=True,
+            ai=True,
+        )
+        return Authenticated(user=user, kind=CredentialKind.api_key)
     auth_context.record(
         satisfied_providers=frozenset(token_data.sat or ()),
         satisfied_claims=claims_from_provider_auth(token_data.satd),
@@ -161,6 +174,7 @@ async def _api_key(session: AsyncSession, token: str) -> Authenticated | None:
         api_key_credential=True,
         api_key_guild_id=api_key.guild_id,
         device_key=api_key.install_id is not None,
+        ai=api_key.install_id is None,
     )
     return Authenticated(user=user, kind=CredentialKind.api_key, api_key=api_key)
 

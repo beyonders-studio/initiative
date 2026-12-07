@@ -51,6 +51,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     has_seat: true,
     auth_options: ["providers", "restrictions"],
     branding_enabled: true,
+    email_enabled: false,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -75,6 +76,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     has_seat: true,
     auth_options: ["providers"],
     branding_enabled: true,
+    email_enabled: false,
     support_enabled: true,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -99,6 +101,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     has_seat: true,
     auth_options: [],
     branding_enabled: false,
+    email_enabled: false,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -123,6 +126,7 @@ const communitiesData: PlatformCommunityStorageRead[] = [
     has_seat: true,
     auth_options: [],
     branding_enabled: true,
+    email_enabled: false,
     support_enabled: false,
     ai_connections_open: true,
     platform_ai_open: true,
@@ -545,6 +549,7 @@ describe("CommunitiesPage", () => {
     // Neither of these had a control at all before; both are the operator's.
     it.each([
       ["the banner entitlement", "Branding", { branding_enabled: false }],
+      ["the email entitlement", "Email", { email_enabled: true }],
       ["the help-request entitlement", "Help requests", { support_enabled: true }],
     ])("sets %s", async (_label, name, data) => {
       const user = await openSheet("Capped Community");

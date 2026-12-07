@@ -44,6 +44,7 @@ from app.schemas.query import FilterOp
 from app.services.fields import dataset
 from app.services.fields.registry import dataset_names
 from app.services.fields.spec import ControlKind
+from app.services.query.controls import GRAIN, GRAINS, IN_DATE_RANGE, IN_FILTER
 from app.services.query.resolve import (
     PLUGIN,
     SHEET,
@@ -73,8 +74,13 @@ _UP_TO_HERE = (
 )
 
 #: What a date column may be rounded to. The vocabulary ``date_trunc`` takes,
-#: narrowed to the buckets a tile is drawn at.
-BUCKETS = frozenset({"day", "week", "month", "quarter", "year"})
+#: narrowed to the buckets a tile is drawn at, or ``grain``: the dashboard's
+#: Date grouping.
+BUCKETS = frozenset({*GRAINS, GRAIN})
+
+#: The words a condition follows a dashboard's control by, by what its value
+#: names: ``{"control": "dates"}`` or ``{"control": "filter"}``.
+_CONTROL_WORDS = {"dates": IN_DATE_RANGE, "filter": IN_FILTER}
 
 #: How each operator is spelled in the tree.
 _OPERATORS = {
@@ -250,9 +256,13 @@ def _expression(
     if column.bucket:
         if column.bucket not in BUCKETS:
             raise QueryError(QueryMessages.UNSUPPORTED_SYNTAX, column.bucket)
+        unit = (
+            ast.ColumnRef(fields=(ast.String(sval=GRAIN),))
+            if column.bucket == GRAIN
+            else ast.A_Const(val=ast.String(sval=column.bucket))
+        )
         inner = ast.FuncCall(
-            funcname=(ast.String(sval="date_trunc"),),
-            args=(ast.A_Const(val=ast.String(sval=column.bucket)), inner),
+            funcname=(ast.String(sval="date_trunc"),), args=(unit, inner)
         )
     if column.aggregate:
         if column.aggregate not in AGGREGATES:
@@ -363,7 +373,13 @@ def _predicate(
 
 def _compare(left: ast.Node, condition: Condition, viewer: bool) -> ast.Node:
     """*condition*'s comparison with *left* on its left: a field, or a group's
-    count or total."""
+    count or total. A value naming a dashboard's control is that control's
+    word, whatever the operator."""
+    if isinstance(condition.value, Mapping) and "control" in condition.value:
+        word = _CONTROL_WORDS.get(condition.value["control"])
+        if word is None:
+            raise QueryError(QueryMessages.UNSUPPORTED_SYNTAX, "control")
+        return ast.FuncCall(funcname=(ast.String(sval=word),), args=(left,))
     if condition.op is FilterOp.is_null:
         # The DSL's is_null carries whether it means null or not-null.
         return ast.NullTest(arg=left, nulltesttype=0 if condition.value else 1)

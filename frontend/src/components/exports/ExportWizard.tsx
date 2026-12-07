@@ -52,6 +52,9 @@ export type ExportWizardScope =
       /** What its content starts narrowed to: the exporting person's own
        *  view of it, where there is one. */
       content?: ExportContentSeed;
+      /** A document's widgets as the exporting person sees them, by widget
+       *  id, taken as a report starts (`pictureWidgets`). */
+      pictures?: () => Promise<Record<string, string>>;
     };
 
 /** One person's view of a project's tasks, for an export of that project to
@@ -926,13 +929,14 @@ function EntitiesExportWizard({
 }: ExportWizardProps & { scope: EntitiesScope }) {
   const { t } = useTranslation("exports");
   const describeFilters = useDescribeFilters();
-  const { tool, ids, formats, filenameStem, extraActions = [], content: seed } = scope;
+  const { tool, ids, formats, filenameStem, extraActions = [], content: seed, pictures } = scope;
   const contentFilter = CONTENT_FILTERS[tool];
 
   // A tool with one format and nothing client-side has no choice to offer,
-  // so the wizard starts past it.
+  // so the wizard starts past it, with that one chosen.
   const only = formats.length === 1 && extraActions.length === 0 ? formats[0] : null;
-  const [option, setOption] = useState<ExportFormatOption | null>(only);
+  const [picked, setPicked] = useState<ExportFormatOption | null>(null);
+  const option = only ?? picked;
   const backup = option?.format === "json";
   // The exporting person's own view, where there is one, exactly as it
   // shows: it is what they asked to export, whichever format carries it.
@@ -943,7 +947,7 @@ function EntitiesExportWizard({
   const { step, go, commit, back, canGoBack, exportJob } = useExportWizardFlow<
     "format" | "content" | "confirm"
   >(open, only ? (contentFilter ? "content" : "confirm") : "format", () => {
-    setOption(only);
+    setPicked(null);
   });
   // The view loads after the wizard mounts, and can change while it is
   // closed, so each opening starts from it as it is then.
@@ -962,18 +966,20 @@ function EntitiesExportWizard({
   const backupFormats = formats.filter((format) => format.format === "json");
   const reportFormats = formats.filter((format) => format.format !== "json");
 
-  const startExport = () => {
+  const startExport = async () => {
     if (exportJob.busy || !option) {
       return;
     }
     commit("progress");
+    const sent =
+      pictures && !backup ? { ...filters, widgets: { pictures: await pictures() } } : filters;
     void exportJob.start({
       endpoint: toolExportEndpoint(tool),
       params: {
         ids,
         format: option.format,
         ...option.extraParams,
-        ...(Object.keys(filters).length > 0 ? { filters: JSON.stringify(filters) } : {}),
+        ...(Object.keys(sent).length > 0 ? { filters: JSON.stringify(sent) } : {}),
       },
       fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
     });
@@ -988,7 +994,7 @@ function EntitiesExportWizard({
         if (!seed && (format.format === "json") !== backup) {
           setContent((prev) => forOutput(prev, format.format === "json"));
         }
-        setOption(format);
+        setPicked(format);
         go(contentFilter ? "content" : "confirm");
       }}
     >
@@ -1078,7 +1084,7 @@ function EntitiesExportWizard({
               </p>
             ) : null}
           </div>
-          <Button className="w-full" disabled={exportJob.busy} onClick={startExport}>
+          <Button className="w-full" disabled={exportJob.busy} onClick={() => void startExport()}>
             {t("wizard.start")}
           </Button>
         </div>

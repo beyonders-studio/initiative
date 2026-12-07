@@ -1,8 +1,9 @@
 from collections.abc import Iterable
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import ColumnElement, Select, func
+from sqlalchemy import ColumnElement, Integer, Select, bindparam, func
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, selectinload, undefer
 from sqlmodel import select
 
@@ -21,6 +22,7 @@ from app.api.deps import (
     require_surface,
 )
 from app.core.audit_events import AuditEventType
+from app.core.guild_auth_options import CommunityAuthOption
 from app.core.messages import (
     AuthMessages,
     FormMessages,
@@ -78,9 +80,10 @@ from app.services import rls as rls_service
 from app.services.content_sockets import sockets as content_sockets
 from app.services.membership import initiative_scope_clause
 from app.services.platform import accounts as accounts_service
+from app.services.platform import guild_entitlements, presence
 from app.services.platform import guilds as guilds_service
-from app.services.platform import presence
 from app.services.platform import users as users_service
+from app.services.tenant import engagement_levels
 from app.services.tenant import forms as forms_service
 from app.services.tenant import guild_plugins as guild_plugins_service
 from app.services.tenant import initiatives as initiatives_service
@@ -421,11 +424,9 @@ async def update_initiative_defaults(
         actor_user_id=current_user.id,
     )
     await session.commit()
-    # What each open connection may see and edit has moved with the switches.
-    guild_id = guild_context.guild_id
-    await content_sockets.refresh_users(
-        guild_id, content_sockets.users_in_guild(guild_id)
-    )
+    # What each open connection may see and edit has moved with the switches,
+    # on every process holding one.
+    await content_sockets.recheck_guild(guild_context.guild_id)
     return defaults
 
 
@@ -930,6 +931,13 @@ async def update_initiative(
     _require_known(tools, guild_context.tools.by_kind)
     auto_pin = dict(update_data.pop("auto_pin", None) or {})
     _require_known(auto_pin, guild_context.tools.by_kind)
+    allow_ai = update_data.pop("allow_ai", None)
+    # Closing it to AI is one of the community's AI rules, so it needs the
+    # option they need; opening it again never does.
+    if allow_ai is False:
+        await guild_entitlements.require_auth_option(
+            session, guild_context.guild_id, CommunityAuthOption.restrictions
+        )
     if tools:
         defaults = await initiatives_service.community_defaults(session)
         if any(
@@ -1005,6 +1013,10 @@ async def update_initiative(
     await pins_service.write_auto_pins(
         session, initiative_id, {by_kind[kind]: on for kind, on in auto_pin.items()}
     )
+    if allow_ai is not None:
+        await initiatives_service.close_to_ai(
+            session, initiative_id, closed=not allow_ai
+        )
     members = await _member_ids(session, initiative_id) if tools else []
     await session.commit()
     await content_sockets.refresh_users(guild_context.guild_id, members)
@@ -1518,6 +1530,13 @@ async def search_initiative_members(
         description="Case-insensitive substring match on the member's name.",
     ),
     user_id: Annotated[list[int] | None, Query(max_length=MAX_ID_FILTER_VALUES)] = None,
+    sort_by: Literal["name", "active"] = Query(
+        default="name",
+        description=(
+            "Unsearched, ``active`` lists first the people who changed the most "
+            "in the initiative lately, where the community ranks engagement."
+        ),
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=0, le=100),
 ) -> UserSummaryListResponse:
@@ -1543,6 +1562,15 @@ async def search_initiative_members(
     )
     if user_id:
         base = base.where(MemberProfile.id.in_(user_id))
+    if (
+        sort_by == "active"
+        and not (search and search.strip())
+        and (ranked := await engagement_levels.most_active(session, initiative_id))
+    ):
+        rank = func.array_position(
+            bindparam("ranked", ranked, type_=ARRAY(Integer)), MemberProfile.id
+        )
+        order = (rank.asc().nulls_last(), *order)
 
     count_stmt = select(func.count()).select_from(base.subquery())
     users, total_count, actual_page = await paginated_query(

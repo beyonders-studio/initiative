@@ -162,13 +162,14 @@
     "deleteSuccess": "API key deleted",
     "deleteError": "Unable to delete API key",
     "signedInTitle": "Where you're signed in",
-    "signedInDescription": "The browsers and devices currently signed in to your account. Signing one out ends that session only.",
+    "signedInDescription": "The browsers, devices and AI assistants currently signed in to your account. Signing one out ends that session only.",
     "noSignedIn": "Nowhere else",
     "noSignedInHint": "When you sign in from another browser or device, it will appear here.",
     "thisDevice": "This device",
     "thisBrowser": "This browser",
     "devicesHeading": "Devices",
     "browsersHeading": "Browsers",
+    "assistantsHeading": "AI assistants",
     "activeAt": "active {{when}}",
     "signOut": "Sign out",
     "signOutDialogTitle": "Sign this device out?",
@@ -1352,6 +1353,8 @@
       "supportLabel": "Help requests",
       "supportHelp": "Let their members send a help request. Off, the Ask for help control opens the FAQ instead.",
       "supportNeedsIntake": "Nowhere to send a help request yet. Bind the support stream to a project under Platform settings › Intake, and this can be switched on.",
+      "emailLabel": "Email",
+      "emailHelp": "Let them pick a mail name and give their projects, calendars and plug-ins email addresses. Off, those addresses refuse mail.",
       "aiConnectionsLabel": "Its own AI connections",
       "aiConnectionsHelp": "Lets the community set up AI providers of its own. They serve it ahead of yours. Off, the ones it has are kept and not used.",
       "platformAILabel": "Platform AI",
@@ -1363,7 +1366,7 @@
       "authOption": {
         "restrictions": {
           "label": "Its own security standard",
-          "help": "Its admins can refuse personal API keys and hold members to a twelve-hour session. For communities answering to an auditor; most never need it."
+          "help": "Its admins can keep AI and personal API keys out of the initiatives they choose, and hold members to a twelve-hour session. For communities answering to an auditor; most never need it."
         },
         "providers": {
           "label": "Its own sign-in",
@@ -2133,7 +2136,7 @@
     "engagementRanking": {
       "title": "Search ranking",
       "label": "Count my activity toward search ranking",
-      "help": "When on, the items you open and change help decide what your communities' search lists first. Nobody can see what you opened. Turn it off and your activity stops counting from the next hourly update.",
+      "help": "When on, the items you open and change help decide what your communities' search lists first, and the changes you make help decide who Send lists first. Nobody can see what you opened. Turn it off and Send stops counting you at once, and search from the next hourly update.",
       "saved": "Search ranking saved.",
       "error": "Couldn't save your search ranking choice. Try again."
     }
@@ -2283,17 +2286,30 @@
     },
     "redact": {
       "label": "Hide notification details",
-      "onHelp": "Notifications about this community say the kind of thing that happened once they leave the app, and phone widgets show nothing of it. Members see all of it here.",
+      "everything": "Everything",
+      "chosen": "Only what I choose",
+      "everythingHelp": "Notifications about this community say the kind of thing that happened once they leave the app, and phone widgets show nothing of it. Members see all of it here.",
       "offHelp": "Notifications about this community name what they are about once they leave the app.",
-      "platformHelp": "your server hides notification details everywhere"
+      "platformHelp": "your server hides notification details everywhere",
+      "chosenHelp": "Notifications about what you tick below say only the kind of thing that happened once they leave the app, and phone widgets leave it out. Everything else names what it is about.",
+      "pick": "What to hide",
+      "redact_community_notices": "Community notices",
+      "redact_community_noticesHelp": "Notices about the community itself, like who joined or asked to join.",
+      "redact_community_plugins": "Community-wide plug-ins",
+      "redact_community_pluginsHelp": "Everything in the plug-ins the whole community uses, like its calendar or contacts."
     },
     "ai": {
       "label": "AI features",
-      "help": "Lets members use AI features in this community. Turned off, nothing here is sent to an AI provider."
+      "everything": "Every initiative",
+      "chosen": "Only the initiatives I choose",
+      "pick": "Where AI may reach",
+      "everythingHelp": "AI features, personal API keys and AI assistants members connect can reach every initiative here, new ones included.",
+      "chosenHelp": "AI features, personal API keys and AI assistants members connect reach only the initiatives you tick below, and none of the community's own content.",
+      "offHelp": "Nothing here is sent to an AI provider, and personal API keys and AI assistants can't reach this community."
     },
     "ranking": {
       "label": "Rank search by engagement",
-      "help": "Search lists what more members have recently opened or worked on higher. Only a rough level is kept for each item, never who opened it or how many times, and it's never shared outside this community.",
+      "help": "Search lists what more members have recently opened or worked on higher, and Send lists the people who changed the most in an initiative this week first. Only a rough level is kept for each item, never who opened it or how many times, and it's never shared outside this community.",
       "platformHelp": "your server has turned engagement ranking off for every community"
     }
   },

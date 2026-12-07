@@ -11,110 +11,86 @@
     "mainAria": "Main",
     "skip": "Skip to content"
   },
-  "hero": {
-    "titleLine1": "Your group has a lot going on.",
-    "titleLine2": "It's time to take the Initiative.",
-    "titleAria": "Your group has a lot going on. It's time to take the Initiative.",
-    "subtitle": "Your group's projects, tasks, files and plans, in one place. Instead of across a group chat, two spreadsheets, an email thread from March, and the head of whoever's been doing this the longest.",
-    "freeTitle": "Free to sign up",
-    "freeBody": "Your account and the communities you keep to yourself are free, and every paid plan starts with a 14-day free trial.",
-    "signUp": "Sign up",
-    "signIn": "Sign in",
-    "download": "Download",
-    "haveAccount": "Already have an account?",
-    "loading": "Loading…"
-  },
-  "communities": {
-    "members_one": "{{count}} member",
-    "members_other": "{{count}} members",
-    "toolsAria": "Tools",
-    "dnd": {
-      "name": "Tuesday night D&D",
-      "activity": "Your turn to bring snacks",
-      "pill": "You're up"
-    },
-    "band": {
-      "name": "The band",
-      "activity": "Rehearsal moved to Thursday"
-    },
-    "pta": {
-      "name": "Hillside PTA",
-      "activity": "Cakes promised: 41 of 60"
-    },
-    "alsoGoodFor": "Also good for",
-    "marquee": {
-      "soccer": "Northside Sunday League",
-      "pta": "Maple Street PTA",
-      "business": "Rosie's Bakery",
-      "books": "Second Chapter Book Club",
-      "breakfast": "154 Breakfast Club Restaurant",
-      "neighborhood": "Oak Hill Neighbors",
-      "theater": "Riverside Community Players",
-      "faith": "Grace Chapel Volunteers",
-      "robotics": "Lincoln High Robotics",
-      "family": "The Parker Family"
-    },
-    "pause": "Pause",
-    "play": "Play"
-  },
+  "taglineLead": "Your team has a lot going on.",
+  "tagline": "It's time to take the Initiative.",
+  "loading": "Loading…",
   "tools": {
-    "title": "Learn one tool, know the rest",
-    "description": "Everything in a community is a tool. They're shared, tagged and commented on the same way, so the second one feels familiar before you've opened it.",
-    "note": "Switch on the ones your group needs. Switching one off later deletes nothing.",
-    "projects": "Boards, tables and calendars of the same tasks, with confetti if you want it.",
+    "title": "Initiative wears as many hats as you do",
+    "description": "Projects, files, calendars, forms and more all work the same way. Learn one and your team knows them all.",
+    "note": "Switch on what your business needs. Switching one off later deletes nothing.",
+    "projects": "Boards, tables, Gantt charts and calendars of the same tasks.",
     "files": "Pages, spreadsheets and whiteboards you edit together live.",
-    "calendars": "Events with RSVPs and reminders, so you're not the one reminding everyone.",
-    "dashboards": "Your numbers on one screen, and people only see what they have access to.",
-    "wikis": "Write down what the group knows, with links that keep working after a rename.",
+    "calendars": "Events with RSVPs and reminders that follow up for you.",
+    "dashboards": "Your numbers on one screen. Each person sees only what they have access to.",
+    "wikis": "How your business runs, written down where everyone can find it.",
     "posts": "Announcements that don't get buried, with polls and read receipts.",
-    "contacts": "Everyone the work is for or with, one tap from a call, with what's open for each.",
-    "forms": "Questions people answer, from a request to a sign-up, every answer kept with its version."
+    "contacts": "Your clients and vendors, one tap from a call, with what's open for each.",
+    "forms": "Client intake, requests and sign-ups, with every answer kept."
   },
-  "together": {
-    "titleStart": "Built for doing it",
-    "titleHighlight": "together",
-    "description": "Three people on the same plan at once, with nobody's copy winning and no \"which version is this\". Share a page with the whole group or just the committee, give a task to two people, and @mention whoever's next.",
-    "drawingAria": "A drawing of three people editing the same plan at once, with comments landing in the margin",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "consults": "Confirm Friday's consults",
+      "restock": "Restock filler and numbing cream",
+      "laser": "Laser service visit Tuesday",
+      "reviews": "Answer this week's reviews",
+      "promo": "Spring facial promo goes live",
+      "meeting": "Board meeting: budget vote",
+      "sort": "Log and sort donations",
+      "grant": "Grant report review",
+      "truck": "Warehouse truck pickup",
+      "distribution": "Saturday distribution",
+      "dishes": "Dishes after dinner",
+      "lawn": "Mow the lawn",
+      "laundry": "Fold the laundry",
+      "trash": "Trash out Thursday night",
+      "dog": "Walk the dog"
     },
-    "doc": {
-      "title": "Cookout plan",
-      "sharedWith": "Shared with the committee",
-      "live": "Live",
-      "heading": "Season kickoff cookout",
-      "line1": "Saturday right after the game, Riverside Park. Everyone brings a chair.",
-      "line2Start": "Food gets going at",
-      "line2Selected": "11:30",
-      "line2End": ", so set-up starts at 9.",
-      "task1": "Ask the park about the grill spot",
-      "task2": "Borrow folding tables from the church hall",
-      "typed": "Dev brings the grill, Luis the ice, and"
-    },
-    "comments": {
-      "title": "Comments",
-      "justNow": "just now",
-      "mention": "@Luis",
-      "text": "can you be there by 9 to help set up?",
-      "reply": "I'll come early too, I have a trolley for the tables"
-    },
-    "points": {
-      "sameTitle": "Same page, literally",
-      "sameBody": "Pages, spreadsheets and whiteboards update as people type, with everyone's cursor where they are. Nobody emails back a copy.",
-      "shareTitle": "Share as much as you mean to",
-      "shareBody": "A board for the whole group, a budget for the three people who need it. Everyone sees only what they've been given.",
-      "handTitle": "Hand things over, out loud",
-      "handBody": "Give a task to two people, @mention whoever's next, and the conversation stays on the thing it's about."
+    "app": {
+      "status": {
+        "todo": "To do",
+        "doing": "In progress",
+        "done": "Done"
+      },
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Clinic",
+        "project": "This week",
+        "dashboard": "Clinic overview",
+        "description": "Facials, laser and injectables, booked and charted in one place.",
+        "tiles": {
+          "appointments": "Appointments this week",
+          "revenue": "Revenue this month",
+          "noShows": "No-shows",
+          "weekly": "Bookings per week",
+          "services": "Bookings by service",
+          "facials": "Facials",
+          "laser": "Laser",
+          "injectables": "Injectables",
+          "peels": "Peels"
+        }
+      },
+      "volunteers": {
+        "name": "Grace Chapel Volunteers",
+        "initiative": "Volunteers",
+        "description": "We run the food pantry: shifts, donations and the Saturday distribution.",
+        "pickup": "Donation pickup at Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} added “{{event}}” to the calendar."
+      },
+      "family": {
+        "name": "The Parker Family",
+        "initiative": "Home",
+        "project": "Chores",
+        "description": "Where the Parkers split up the chores."
+      }
     }
   },
   "hangout": {
     "titleStart": "This is where your community",
     "titleHighlight": "hangs out",
     "titleEnd": ", too",
-    "description": "Post the news, run a poll, plan Saturday's game and see who's coming, all in the same place you keep the stuff that needs doing. It works the same for a rec league, a volunteer crew or the group that's been meeting for coffee since 2009.",
+    "description": "Post news, run polls and plan events in the same place the work gets done. It works the same for a small business, a volunteer crew or a rec league.",
     "drawingAria": "A drawing of a community on Initiative",
     "community": {
       "name": "Eastside Rec Soccer",
@@ -159,7 +135,7 @@
     },
     "points": {
       "planTitle": "Plan things together",
-      "planBody": "Make an event, see who's going, and let the reminders do the nagging. A weekly game and a once-a-year fundraiser work the same way.",
+      "planBody": "Make an event, see who's coming, and let the reminders follow up.",
       "loopTitle": "Keep everyone in the loop",
       "loopBody": "Posts that stay pinned, polls people actually answer, and a list of who still hasn't read the announcement.",
       "aroundTitle": "See who's around",
@@ -200,11 +176,11 @@
     }
   },
   "between": {
-    "title": "And the bits in between",
+    "title": "Everything works together",
     "description": "These work the same way in every tool.",
     "comments": {
-      "title": "The conversation sits on the thing",
-      "body": "Comments, replies and reactions live on the task or doc they're about, so the next person can actually find them.",
+      "title": "Conversations stay with the work",
+      "body": "Comments, replies and reactions live on the task or doc they're about, so the next person can find them.",
       "author": "Sam",
       "on": "on Float checklist",
       "mention": "@Priya",
@@ -225,7 +201,7 @@
     },
     "search": {
       "title": "Find the thing you half remember",
-      "body": "Ctrl K searches docs, spreadsheets, whiteboards and comments, and it's fine if you spell it wrong.",
+      "body": "Ctrl K searches docs, spreadsheets, whiteboards and comments, typos included.",
       "query": "flaot",
       "result1": "Float checklist",
       "result2": "Fix the float wheel",
@@ -246,8 +222,8 @@
       "item3": "Committee minutes, May"
     },
     "notify": {
-      "title": "Notifications that know when to shut up",
-      "body": "Bell, email or push, set per group, with quiet hours because nobody needs the PTA at 2am.",
+      "title": "Notifications on your terms",
+      "body": "Bell, email or push, set per community, with quiet hours.",
       "toastTitle": "Rehearsal moved to Thursday",
       "toastWhere": "The band, Calendar",
       "quiet": "Quiet hours",
@@ -261,22 +237,27 @@
       "m2": "which thing",
       "m3": "you know which thing"
     },
-    "imports": "Moving in from somewhere else?",
+    "imports": "Import your projects and docs from",
     "cardsAria": "Features every tool shares"
   },
   "safe": {
     "title": "You cannot break this",
-    "body": "Deleted something? It goes to the Trash and you can get it back. Moved a task somewhere daft? Move it back, nobody saw.",
+    "body": "Deleted things wait in the Trash until you restore them. Earlier versions stay in each item's history.",
     "item": "Book the hall",
     "deleted": "Deleted 2 minutes ago by you",
     "restore": "Restore"
   },
   "closer": {
-    "title": "Your group's not on here yet?",
-    "body": "Starting a community takes about a minute. Make one board, add a few tasks, and send people the link.",
+    "title": "Your team's not on here yet?",
+    "body": "Setting up takes about a minute. Add a project and a few tasks, then send your team the link.",
     "start": "Start a community",
     "selfHost": "Run it on your own server",
-    "docs": "Read the docs"
+    "docs": "Read the docs",
+    "download": "Download",
+    "freeTitle": "Free to sign up",
+    "freeBody": "Your account and the communities you keep to yourself are free. Every paid plan starts with a 14-day free trial.",
+    "betaTitle": "We're in beta",
+    "betaBody": "Personal accounts are free while we're in beta. Want paid features for your group? Ask us."
   },
   "download": {
     "title": "Download",
@@ -324,6 +305,19 @@
     "unavailableTitle": "Plans aren't available right now",
     "unavailableBody": "The price book didn't load. Give it a minute and try again.",
     "back": "Back to the front page"
+  },
+  "planRequest": {
+    "open": "Request paid features",
+    "title": "Request paid features",
+    "description": "Tell us what your group needs. We'll write back to the address you give.",
+    "email": "Your email",
+    "message": "What you need",
+    "messagePlaceholder": "Who it's for, how many people, and which features…",
+    "send": "Send request",
+    "sending": "Sending…",
+    "sentTitle": "Request sent",
+    "sent": "Thanks. We'll write back to {{email}}.",
+    "error": "Your request couldn't be sent. Try again in a few minutes."
   },
   "footer": {
     "tagline": "Open source, and staying that way.",
@@ -380,8 +374,8 @@
     "notFound": "Couldn't find that release. It may not have shipped yet."
   },
   "meta": {
-    "homeTitle": "Initiative: your group has a lot going on, and it's time to take the Initiative",
-    "homeDescription": "Your group's projects, tasks, files, events and conversations in one place, on the web, Android, iPhone and your computer.",
+    "homeTitle": "Initiative: all-in-one project management for small businesses",
+    "homeDescription": "Plan projects, track tasks, collaborate on documents and organize client work in one company brain, on the web, Android, iPhone and your computer.",
     "downloadTitle": "Download Initiative",
     "downloadDescription": "Get Initiative on Android, iPhone, iPad or your computer, or keep using it in the browser.",
     "pricingTitle": "Pricing · Initiative",

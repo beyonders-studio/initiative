@@ -165,11 +165,10 @@
   "send": {
     "button": "Envoyer à…",
     "copyLink": "Copier le lien",
+    "link": "Lien",
+    "exportAs": "Exporter en…",
     "title": "Envoyer à…",
-    "description": "Ils le reçoivent dans leurs notifications et l’ouvrent sur l’appareil qu’ils utilisent.",
     "people": "Personnes",
-    "addPeople": "Ajouter des personnes",
-    "remove": "Retirer {{name}}",
     "letIn": "Si quelqu’un ne peut pas encore l’ouvrir",
     "letAsk": "Le laisser demander",
     "submit": "Envoyer",

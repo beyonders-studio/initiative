@@ -31,6 +31,7 @@ from app.db.authorization import standing_arg
 from app.db.blocking import asks, counting, open_expr
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.session import routed_guild_id
+from app.models.platform.user import User
 from app.models.tenant.form import Form, FormAnswersPer, FormResponse, FormVersion
 from app.models.tenant.initiative import Initiative
 from app.models.tenant.metadata import (
@@ -48,9 +49,11 @@ from app.schemas.tenant.form import (
     FormQuestionRead,
     FormResponseBrief,
     FormResponseRead,
+    FormResponseWrite,
     FormSection,
     FormSectionRead,
     FormSubject,
+    FormUpdate,
     FormVersionRead,
     FormVersionSummary,
 )
@@ -614,6 +617,27 @@ async def publish(
     return draft
 
 
+async def update_form(
+    session: AsyncSession,
+    form: Form,
+    changes: FormUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Form:
+    """Write ``changes`` to ``form``: its name, introduction or how it takes
+    its answers. The caller commits."""
+    data = changes.model_dump(exclude_unset=True)
+    if "description" in data:
+        data["description"] = data["description"] or ""
+    if data:
+        for field, value in data.items():
+            setattr(form, field, value)
+        form.updated_at = datetime.now(UTC)
+        session.add(form)
+    return form
+
+
 # ---------------------------------------------------------------------------
 # Responses
 # ---------------------------------------------------------------------------
@@ -919,6 +943,53 @@ async def write_answers(
         removed=removed,
         form_version_id=response.form_version_id,
     )
+
+
+async def update_response(
+    session: AsyncSession,
+    response: FormResponse,
+    changes: FormResponseWrite,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> FormResponse:
+    """Write ``changes`` to ``response``, which the caller commits: its
+    respondent's answers, held to the version they answered, and the tags its
+    form's writers send on anyone's."""
+    # Imported here: the access module loads its rows through this one.
+    from app.api import resource_access
+
+    form = response.form
+    answering = bool(changes.answers or changes.removed or changes.submit)
+    if changes.tag_ids is not None:
+        resource_access.authorize(
+            Tool.form, form, user, context=context, access="write"
+        )
+        await tags_service.set_entity_tags(
+            session,
+            tags_service.EXTRA_TAG_LINKS["form_response"],
+            guild_id=context.guild_id,
+            entity_id=response.id,
+            tag_ids=changes.tag_ids,
+        )
+        if not answering:
+            response.updated_at = datetime.now(UTC)
+            session.add(response)
+            return response
+    if response.respondent_id != context.user_id:
+        raise refusal(FormMessages.RESPONDENT_ONLY, status.HTTP_403_FORBIDDEN)
+    require_editable(form, response)
+    await write_answers(session, response, form, changes.answers, changes.removed)
+    response.updated_at = datetime.now(UTC)
+    # A submitted response stays complete through every edit after it.
+    if changes.submit or response.submitted_at is not None:
+        await session.flush()
+        version = await get_version(session, response.form_id, response.form_version_id)
+        await settle_answers(session, response, form, version)
+        if response.submitted_at is None:
+            response.submitted_at = datetime.now(UTC)
+    session.add(response)
+    return response
 
 
 async def read_responses(

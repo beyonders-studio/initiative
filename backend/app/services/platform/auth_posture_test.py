@@ -36,7 +36,11 @@ FACTOR_REQUIREMENT = SignInRequirement("required", None, frozenset({LoginMethod.
 
 async def _put(session: AsyncSession, guild_id: int | None, key: str, value: Any):
     """Put ``value`` in place directly, as a rule's own write would leave it."""
-    await rules.put(session, key, value, guild_id=guild_id)
+    of = getattr(COMMUNITY_RULES.get(key), "of", None) if guild_id else None
+    if of:
+        await rules.put_initiatives(session, guild_id, of, value)
+    else:
+        await rules.put(session, key, value, guild_id=guild_id)
     await session.commit()
 
 
@@ -125,8 +129,17 @@ CASES: dict[tuple[str, str], Case] = {
     ("community", "allow_push_notifications"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_email_notifications"): Case(True, False, GUILD_SETTINGS),
     ("community", "redact_notification_content"): Case(False, True, GUILD_SETTINGS),
+    ("community", "redact_notification_initiatives"): Case(
+        frozenset(), frozenset({1}), GUILD_SETTINGS
+    ),
+    ("community", "redact_community_notices"): Case(False, True, GUILD_SETTINGS),
+    ("community", "redact_community_plugins"): Case(False, True, GUILD_SETTINGS),
     ("community", "allow_engagement_ranking"): Case(True, False, GUILD_SETTINGS),
     ("community", "allow_ai"): Case(True, False, GUILD_SETTINGS),
+    # Its rows open AI to initiatives, so taking one away tightens.
+    ("community", "allow_ai_initiatives"): Case(
+        frozenset({1}), frozenset(), GUILD_SETTINGS
+    ),
     ("community", "use_platform_ai"): Case(True, False, GUILD_SETTINGS),
     # Its writer is not a guest, so is not asked to meet it.
     ("community", "guest_auth_policy"): Case(
@@ -197,9 +210,10 @@ async def test_loosening_is_never_refused_and_records_once(
 async def test_tightening_asks_for_entitlement_offer_and_writer(
     session: AsyncSession,
 ):
-    """For every rule, in order: a community rule with an entitlement needs
-    it, and one without tightens in any community; a rule something must
-    answer needs the deployment to permit it; and its writer must answer it."""
+    """For every rule, from its loose value, in order: a community rule with
+    an entitlement needs it, and one without tightens in any community; a
+    rule something must answer needs the deployment to permit it; and its
+    writer must answer it."""
     unentitled = await _context(session, "community", entitled=False)
     entitled = {
         "platform": await _context(session, "platform"),
@@ -211,6 +225,7 @@ async def test_tightening_asks_for_entitlement_offer_and_writer(
             if COMMUNITY_RULES[key].entitlement is None:
                 await auth_posture.change(unentitled, {key: case.tight})
                 continue
+            await _put(session, unentitled.guild_id, key, case.loose)
             refused = await _refused(unentitled, key, case.tight)
             assert (refused.status_code, refused.detail) == (
                 404,

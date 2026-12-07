@@ -11,110 +11,86 @@
     "mainAria": "Principal",
     "skip": "Aller au contenu"
   },
-  "hero": {
-    "titleLine1": "Votre groupe a beaucoup à gérer.",
-    "titleLine2": "Il est temps de prendre l'Initiative.",
-    "titleAria": "Votre groupe a beaucoup à gérer. Il est temps de prendre l'Initiative.",
-    "subtitle": "Les projets, tâches, fichiers et plans de votre groupe, au même endroit. Plutôt qu'éparpillés entre un chat de groupe, deux tableurs, un fil d'e-mails de mars et la tête de la personne qui s'en occupe depuis le plus longtemps.",
-    "freeTitle": "L'inscription est gratuite",
-    "freeBody": "Votre compte et les communautés rien que pour vous sont gratuits, et chaque forfait payant commence par 14 jours d'essai gratuits.",
-    "signUp": "S'inscrire",
-    "signIn": "Se connecter",
-    "download": "Télécharger",
-    "haveAccount": "Déjà un compte ?",
-    "loading": "Chargement…"
-  },
-  "communities": {
-    "members_one": "{{count}} membre",
-    "members_other": "{{count}} membres",
-    "toolsAria": "Outils",
-    "dnd": {
-      "name": "D&D du mardi soir",
-      "activity": "C'est à vous d'apporter les snacks",
-      "pill": "À vous"
-    },
-    "band": {
-      "name": "Le groupe de musique",
-      "activity": "Répétition déplacée à jeudi"
-    },
-    "pta": {
-      "name": "Parents d'élèves de Hillside",
-      "activity": "Gâteaux promis : 41 sur 60"
-    },
-    "alsoGoodFor": "Marche aussi pour",
-    "marquee": {
-      "soccer": "Ligue du dimanche Nord",
-      "pta": "Parents d'élèves rue des Érables",
-      "business": "Boulangerie Rosie",
-      "books": "Club de lecture Deuxième Chapitre",
-      "breakfast": "Restaurant 154 Breakfast Club",
-      "neighborhood": "Voisins d'Oak Hill",
-      "theater": "Troupe de Riverside",
-      "faith": "Bénévoles de la chapelle Grace",
-      "robotics": "Robotique du lycée Lincoln",
-      "family": "La famille Parker"
-    },
-    "pause": "Pause",
-    "play": "Lecture"
-  },
+  "taglineLead": "Votre équipe a beaucoup à gérer.",
+  "tagline": "Il est temps de prendre l'Initiative.",
+  "loading": "Chargement…",
   "tools": {
-    "title": "Un outil appris, tous les autres compris",
-    "description": "Tout dans une communauté est un outil. On les partage, les étiquette et les commente de la même façon, donc le deuxième vous semble familier avant même de l'ouvrir.",
-    "note": "Activez ceux dont votre groupe a besoin. En désactiver un plus tard ne supprime rien.",
-    "projects": "Tableaux, listes et calendriers des mêmes tâches, avec des confettis si le cœur vous en dit.",
+    "title": "Initiative a autant de casquettes que vous",
+    "description": "Projets, fichiers, calendriers, formulaires et plus encore fonctionnent tous de la même façon. Apprenez-en un, votre équipe les connaît tous.",
+    "note": "Activez ce dont votre entreprise a besoin. En désactiver un plus tard ne supprime rien.",
+    "projects": "Tableaux, listes, diagrammes de Gantt et calendriers des mêmes tâches.",
     "files": "Pages, tableurs et tableaux blancs que vous modifiez ensemble en direct.",
-    "calendars": "Des événements avec réponses et rappels, pour que ce ne soit pas vous qui relanciez tout le monde.",
-    "dashboards": "Vos chiffres sur un seul écran, et chacun ne voit que ce à quoi il a accès.",
-    "wikis": "Notez ce que le groupe sait, avec des liens qui marchent toujours après un renommage.",
+    "calendars": "Des événements avec réponses et rappels qui relancent à votre place.",
+    "dashboards": "Vos chiffres sur un seul écran. Chacun ne voit que ce à quoi il a accès.",
+    "wikis": "Le fonctionnement de votre entreprise, écrit là où tout le monde le trouve.",
     "posts": "Des annonces qui ne se perdent pas, avec sondages et accusés de lecture.",
-    "contacts": "Tous ceux pour qui ou avec qui vous travaillez, à un geste d’un appel, avec ce qui reste ouvert pour chacun.",
-    "forms": "Des questions auxquelles on répond, de la demande à l’inscription, chaque réponse gardée avec sa version."
+    "contacts": "Vos clients et fournisseurs, à un geste d’un appel, avec ce qui reste ouvert pour chacun.",
+    "forms": "Accueil des clients, demandes et inscriptions, chaque réponse gardée."
   },
-  "together": {
-    "titleStart": "Fait pour le faire",
-    "titleHighlight": "ensemble",
-    "description": "Trois personnes sur le même plan en même temps, sans que la copie de l'un l'emporte et sans « c'est quelle version, ça ? ». Partagez une page avec tout le groupe ou seulement le comité, confiez une tâche à deux personnes et @mentionnez la personne suivante.",
-    "drawingAria": "Un dessin de trois personnes modifiant le même plan en même temps, avec des commentaires qui arrivent dans la marge",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "consults": "Confirmer les consultations de vendredi",
+      "restock": "Recommander filler et crème anesthésiante",
+      "laser": "Entretien du laser mardi",
+      "reviews": "Répondre aux avis de la semaine",
+      "promo": "Lancement de l'offre soins visage du printemps",
+      "meeting": "Réunion du bureau : vote du budget",
+      "sort": "Enregistrer et trier les dons",
+      "grant": "Relire le rapport de subvention",
+      "truck": "Récupérer le camion à l'entrepôt",
+      "distribution": "Distribution du samedi",
+      "dishes": "Vaisselle après le dîner",
+      "lawn": "Tondre la pelouse",
+      "laundry": "Plier le linge",
+      "trash": "Sortir les poubelles jeudi soir",
+      "dog": "Promener le chien"
     },
-    "doc": {
-      "title": "Plan du barbecue",
-      "sharedWith": "Partagé avec le comité",
-      "live": "En direct",
-      "heading": "Barbecue de début de saison",
-      "line1": "Samedi juste après le match, à Riverside Park. Chacun apporte une chaise.",
-      "line2Start": "On mange à partir de",
-      "line2Selected": "11h30",
-      "line2End": ", donc l'installation commence à 9h.",
-      "task1": "Demander au parc pour l'emplacement du barbecue",
-      "task2": "Emprunter des tables pliantes à la salle paroissiale",
-      "typed": "Dev apporte le barbecue, Luis la glace, et"
-    },
-    "comments": {
-      "title": "Commentaires",
-      "justNow": "à l'instant",
-      "mention": "@Luis",
-      "text": "tu peux être là à 9h pour aider à installer ?",
-      "reply": "J'arrive tôt aussi, j'ai un chariot pour les tables"
-    },
-    "points": {
-      "sameTitle": "Sur la même page, littéralement",
-      "sameBody": "Les pages, tableurs et tableaux blancs se mettent à jour pendant que les gens tapent, avec le curseur de chacun là où il est. Personne ne renvoie une copie par mail.",
-      "shareTitle": "Partagez juste ce que vous voulez",
-      "shareBody": "Un tableau pour tout le groupe, un budget pour les trois personnes qui en ont besoin. Chacun ne voit que ce qu'on lui a donné.",
-      "handTitle": "Passez le relais à voix haute",
-      "handBody": "Confiez une tâche à deux personnes, @mentionnez la personne suivante, et la conversation reste sur ce dont elle parle."
+    "app": {
+      "status": {
+        "todo": "À faire",
+        "doing": "En cours",
+        "done": "Terminé"
+      },
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Clinique",
+        "project": "Cette semaine",
+        "dashboard": "Vue d'ensemble de la clinique",
+        "description": "Soins du visage, laser et injections, rendez-vous et dossiers au même endroit.",
+        "tiles": {
+          "appointments": "Rendez-vous cette semaine",
+          "revenue": "Chiffre d'affaires du mois",
+          "noShows": "Absences",
+          "weekly": "Réservations par semaine",
+          "services": "Réservations par soin",
+          "facials": "Visage",
+          "laser": "Laser",
+          "injectables": "Injections",
+          "peels": "Peelings"
+        }
+      },
+      "volunteers": {
+        "name": "Bénévoles de la chapelle Grace",
+        "initiative": "Bénévoles",
+        "description": "Nous gérons la banque alimentaire : permanences, dons et distribution du samedi.",
+        "pickup": "Collecte de dons chez Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} a ajouté « {{event}} » au calendrier."
+      },
+      "family": {
+        "name": "La famille Parker",
+        "initiative": "Maison",
+        "project": "Tâches ménagères",
+        "description": "C'est ici que les Parker se partagent les tâches ménagères."
+      }
     }
   },
   "hangout": {
     "titleStart": "C'est aussi là que votre communauté",
     "titleHighlight": "se retrouve",
     "titleEnd": "",
-    "description": "Publiez les nouvelles, lancez un sondage, organisez le match de samedi et voyez qui vient, au même endroit que tout ce qu'il reste à faire. Ça marche pareil pour une ligue amateur, une équipe de bénévoles ou la bande qui se retrouve pour le café depuis 2009.",
+    "description": "Publiez les nouvelles, lancez des sondages et organisez des événements là où le travail se fait. Ça marche pareil pour une petite entreprise, une équipe de bénévoles ou une ligue amateur.",
     "drawingAria": "Un dessin d'une communauté sur Initiative",
     "community": {
       "name": "Foot amateur de l'Est",
@@ -159,7 +135,7 @@
     },
     "points": {
       "planTitle": "Organiser ensemble",
-      "planBody": "Créez un événement, voyez qui vient et laissez les rappels faire les relances. Un match hebdomadaire et une collecte annuelle fonctionnent pareil.",
+      "planBody": "Créez un événement, voyez qui vient et laissez les rappels faire les relances.",
       "loopTitle": "Tenir tout le monde au courant",
       "loopBody": "Des publications qui restent épinglées, des sondages auxquels les gens répondent vraiment, et la liste de qui n'a toujours pas lu l'annonce.",
       "aroundTitle": "Voir qui est là",
@@ -200,11 +176,11 @@
     }
   },
   "between": {
-    "title": "Et tout ce qu'il y a entre les deux",
+    "title": "Tout fonctionne ensemble",
     "description": "Ça fonctionne de la même façon dans chaque outil.",
     "comments": {
-      "title": "La conversation reste sur le sujet",
-      "body": "Commentaires, réponses et réactions restent sur la tâche ou le document concerné, pour que la personne suivante les trouve vraiment.",
+      "title": "Les conversations restent avec le travail",
+      "body": "Commentaires, réponses et réactions restent sur la tâche ou le document concerné, pour que la personne suivante les trouve.",
       "author": "Sam",
       "on": "sur Liste du char",
       "mention": "@Priya",
@@ -225,7 +201,7 @@
     },
     "search": {
       "title": "Retrouvez ce dont vous vous souvenez à moitié",
-      "body": "Ctrl K cherche dans les documents, tableurs, tableaux blancs et commentaires, et ce n'est pas grave si vous l'écrivez mal.",
+      "body": "Ctrl K cherche dans les documents, tableurs, tableaux blancs et commentaires, fautes de frappe comprises.",
       "query": "chare",
       "result1": "Liste du char",
       "result2": "Réparer la roue du char",
@@ -246,8 +222,8 @@
       "item3": "Compte rendu, mai"
     },
     "notify": {
-      "title": "Des notifications qui savent se taire",
-      "body": "Cloche, e-mail ou push, réglés par groupe, avec des heures calmes, parce que personne n'a besoin des parents d'élèves à 2 h du matin.",
+      "title": "Des notifications selon vos règles",
+      "body": "Cloche, e-mail ou push, réglés par communauté, avec des heures calmes.",
       "toastTitle": "Répétition déplacée à jeudi",
       "toastWhere": "Le groupe, Calendrier",
       "quiet": "Heures calmes",
@@ -261,22 +237,27 @@
       "m2": "quel truc",
       "m3": "tu sais très bien quel truc"
     },
-    "imports": "Vous arrivez d'ailleurs ?",
+    "imports": "Importez vos projets et documents depuis",
     "cardsAria": "Ce que tous les outils partagent"
   },
   "safe": {
     "title": "Vous ne pouvez rien casser",
-    "body": "Vous avez supprimé quelque chose ? Ça part dans la corbeille et vous pouvez le récupérer. Vous avez déplacé une tâche n'importe où ? Remettez-la, personne n'a rien vu.",
+    "body": "Ce qui est supprimé attend dans la corbeille jusqu'à ce que vous le restauriez. Les versions précédentes restent dans l'historique de chaque élément.",
     "item": "Réserver la salle",
     "deleted": "Supprimé par vous il y a 2 minutes",
     "restore": "Restaurer"
   },
   "closer": {
-    "title": "Votre groupe n'est pas encore là ?",
-    "body": "Créer une communauté prend environ une minute. Créez un tableau, ajoutez quelques tâches et envoyez le lien aux autres.",
+    "title": "Votre équipe n'est pas encore là ?",
+    "body": "La mise en place prend environ une minute. Ajoutez un projet et quelques tâches, puis envoyez le lien à votre équipe.",
     "start": "Créer une communauté",
     "selfHost": "L'héberger sur votre propre serveur",
-    "docs": "Lire la documentation"
+    "docs": "Lire la documentation",
+    "download": "Télécharger",
+    "freeTitle": "L'inscription est gratuite",
+    "freeBody": "Votre compte et les communautés rien que pour vous sont gratuits. Chaque forfait payant commence par 14 jours d'essai gratuits.",
+    "betaTitle": "Nous sommes en bêta",
+    "betaBody": "Les comptes personnels sont gratuits pendant la bêta. Vous voulez des fonctionnalités payantes pour votre groupe ? Demandez-nous."
   },
   "download": {
     "title": "Télécharger",
@@ -324,6 +305,19 @@
     "unavailableTitle": "Les formules ne sont pas disponibles pour le moment",
     "unavailableBody": "La grille tarifaire n'a pas pu se charger. Patientez un instant et réessayez.",
     "back": "Retour à l'accueil"
+  },
+  "planRequest": {
+    "open": "Demander des fonctionnalités payantes",
+    "title": "Demander des fonctionnalités payantes",
+    "description": "Dites-nous ce dont votre groupe a besoin. Nous répondrons à l'adresse que vous indiquez.",
+    "email": "Votre e-mail",
+    "message": "Ce dont vous avez besoin",
+    "messagePlaceholder": "Pour qui, combien de personnes et quelles fonctionnalités…",
+    "send": "Envoyer la demande",
+    "sending": "Envoi…",
+    "sentTitle": "Demande envoyée",
+    "sent": "Merci. Nous répondrons à {{email}}.",
+    "error": "Votre demande n'a pas pu être envoyée. Réessayez dans quelques minutes."
   },
   "footer": {
     "tagline": "Open source, et ça le restera.",
@@ -380,8 +374,8 @@
     "notFound": "Impossible de trouver cette version. Elle n'est peut-être pas encore sortie."
   },
   "meta": {
-    "homeTitle": "Initiative : votre groupe a beaucoup à gérer, et il est temps de prendre l'Initiative",
-    "homeDescription": "Les projets, tâches, fichiers, événements et discussions de votre groupe au même endroit, sur le web, Android, iPhone et votre ordinateur.",
+    "homeTitle": "Initiative : gestion de projets tout-en-un pour les petites entreprises",
+    "homeDescription": "Planifiez vos projets, suivez les tâches, collaborez sur vos documents et organisez le travail client dans un seul cerveau d'entreprise, sur le web, Android, iPhone et votre ordinateur.",
     "downloadTitle": "Télécharger Initiative",
     "downloadDescription": "Installez Initiative sur Android, iPhone, iPad ou votre ordinateur, ou continuez dans le navigateur.",
     "pricingTitle": "Tarifs · Initiative",

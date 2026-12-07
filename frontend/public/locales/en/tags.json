@@ -38,7 +38,6 @@
     "bulkDeleteDescription_other": "{{count}} tags will be sent to the trash and hidden from all tasks, projects, and files that use them. You can restore them from Settings → Trash before the retention period ends.",
     "bulkDeleted_one": "{{count}} tag deleted.",
     "bulkDeleted_other": "{{count}} tags deleted.",
-    "bulkDeleteError": "Some tags could not be deleted.",
     "selectAll": "Select all tags"
   },
   "picker": {

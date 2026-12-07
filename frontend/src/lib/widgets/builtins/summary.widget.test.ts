@@ -60,13 +60,15 @@ describe("summary widget", () => {
     const [heading, missing, fields, board] = scene.children;
     expect(heading).toMatchObject({ kind: "text", text: "Plans", open: thing });
     expect(missing).toMatchObject({ kind: "text", tone: "warning" });
+    // Dates sit on their lines, red when late; the rest are badges, a
+    // priority toned by its level.
     expect(fields).toMatchObject({
-      kind: "table",
-      rows: [
-        { name: { value: "Priorität" }, value: "Dringend" },
-        { name: { value: "Fällig" }, value: { format: "date", tone: "negative" } },
-        { name: { value: "Budget" }, value: 12 },
-        { value: "Ja" },
+      kind: "facts",
+      lines: [{ label: "Fällig", value: { format: "date", tone: "negative" } }],
+      badges: [
+        { label: "Priorität", value: { value: "Dringend", tone: "negative" } },
+        { label: "Budget", value: 12 },
+        { label: "Wiederholt sich", value: "Ja" },
       ],
     });
     expect(board).toMatchObject({
@@ -75,15 +77,64 @@ describe("summary widget", () => {
     });
   });
 
-  it("draws a checklist as the editor's check list", async () => {
+  it("reads its words and checklist before its fields", async () => {
     const scene = (await draw({
       thing,
       name: "Task",
+      text: { markdown: "What we agreed" },
       checklist: [{ text: "Ship it", done: true }],
+      fields: [
+        { key: "status", type: "text", value: "Doing" },
+        { key: "priority", type: "text", value: "high" },
+        { key: "type", type: "text", value: "Task" },
+        { key: "assignees", type: "names", value: ["Ada", "Grace"] },
+        { key: "tags", type: "names", value: ["urgent"] },
+      ],
     })) as StackNode;
-    expect(scene.children[1]).toMatchObject({
+    const [heading, words, checklist, fields] = scene.children;
+    expect(heading).toMatchObject({ kind: "text", text: "Task" });
+    expect(words).toMatchObject({ kind: "rich", markdown: "What we agreed" });
+    expect(checklist).toMatchObject({
       kind: "rich",
       doc: { root: { children: [{ type: "list", listType: "check" }] } },
+    });
+    // People are a line, as on a task's card; tags are badges of their own.
+    expect(fields).toEqual({
+      kind: "facts",
+      lines: [{ label: "Assignees", value: ["Ada", "Grace"] }],
+      badges: [
+        { label: "Status", value: "Doing" },
+        { label: "Priority", value: { value: "High", tone: "warning" } },
+        { label: "Type", value: "Task" },
+        { label: "Tags", value: ["urgent"] },
+      ],
+    });
+  });
+
+  it("leaves a sheet's empty cells empty", async () => {
+    const scene = (await draw({
+      thing: { ...thing, kind: "file" },
+      name: "Budget",
+      tables: [
+        {
+          title: "Sheet1",
+          columns: [
+            { name: "Item", type: "text" },
+            { name: "Cost", type: "number" },
+          ],
+          rows: [
+            ["Venue", 300],
+            ["Snacks", null],
+          ],
+        },
+      ],
+    })) as StackNode;
+    expect(scene.children.at(-1)).toMatchObject({
+      kind: "table",
+      rows: [
+        { c0: "Venue", c1: 300 },
+        { c0: "Snacks", c1: "" },
+      ],
     });
   });
 });

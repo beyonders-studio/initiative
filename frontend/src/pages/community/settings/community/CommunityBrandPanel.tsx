@@ -1,19 +1,20 @@
 /**
  * The community's brand: three colors, Primary, Secondary and Accent, which
- * start as defaults, and two fonts, Heading and Body.
+ * start as defaults, and two fonts, Heading and Body, which start as the
+ * app's own.
  *
  * The colors come first in every color picker in the community and the fonts
  * first in its font menus; the community home sets its titles in the Heading
  * font and the rest in the Body font. Each font is one the font menu offers
  * or a file uploaded here, and each change saves the moment it is made, as
- * the artwork above does.
+ * the artwork above does. The app's own font is a role the brand leaves unset.
  *
  * Where the community's plan does not include branding, its brand is shown as
- * it is and only its fonts can be removed.
+ * it is and its fonts can only go back to the app's own.
  */
 
 import { X } from "lucide-react";
-import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -30,6 +31,7 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/ui/button";
+import { DEFAULT_FONT_NAME } from "@/ui/fonts";
 import {
   BRAND_COLOR_ROLES,
   BRAND_FONT_ROLES,
@@ -86,9 +88,9 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
 
   const setColor = (role: BrandColorRole, value: string) =>
     put({ fonts, colors: { ...colors, [role]: value } });
-  const setFont = (role: BrandFontRole, name: string | null) => {
+  const setFont = (role: BrandFontRole, name: string) => {
     const { [role]: _, ...rest } = fonts;
-    put({ colors, fonts: name ? { ...rest, [role]: { name } } : rest });
+    put({ colors, fonts: name === DEFAULT_FONT_NAME ? rest : { ...rest, [role]: { name } } });
   };
   const renameFont = (role: BrandFontRole, name: string) => {
     const font = fonts[role];
@@ -97,19 +99,6 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
   };
 
   const setColors = BRAND_COLOR_ROLES.filter((role) => colors[role]);
-  const setFonts = BRAND_FONT_ROLES.filter((role) => fonts[role]);
-  const removeButton = (label: string, onClick: () => void) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      disabled={save.isPending}
-      onClick={onClick}
-    >
-      <X />
-    </Button>
-  );
 
   // Every save sends the whole brand, so nothing is offered until it is known.
   if (!brand) {
@@ -137,9 +126,10 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
         <p className="text-muted-foreground text-sm">
           {t("communities:settings.brand.notIncluded")}
         </p>
-        {[...setColors, ...setFonts].map((role) => {
+        {[...setColors, ...BRAND_FONT_ROLES].map((role) => {
           const label = t(`ui:brandRole.${role}`);
           const color = role in colors ? colors[role as BrandColorRole] : undefined;
+          const font = color ? undefined : fonts[role as BrandFontRole];
           return (
             <div key={role} className="flex items-center gap-3 text-sm">
               {color ? (
@@ -151,13 +141,20 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
               ) : null}
               <span className="font-medium">{label}</span>
               <span className="text-muted-foreground">
-                {color ?? fonts[role as BrandFontRole]?.name}
+                {color ?? font?.name ?? DEFAULT_FONT_NAME}
               </span>
-              {color
-                ? null
-                : removeButton(t("communities:settings.brand.remove", { role: label }), () =>
-                    setFont(role as BrandFontRole, null)
-                  )}
+              {font ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("communities:settings.brand.remove", { role: label })}
+                  disabled={save.isPending}
+                  onClick={() => setFont(role as BrandFontRole, DEFAULT_FONT_NAME)}
+                >
+                  <X />
+                </Button>
+              ) : null}
             </div>
           );
         })}
@@ -210,10 +207,6 @@ export const CommunityBrandPanel = ({ community }: { community: CommunityRead })
             onPick={(name) => setFont(role, name)}
             onRename={(name) => renameFont(role, name)}
             onUpload={() => upload(role)}
-            remove={removeButton(
-              t("communities:settings.brand.remove", { role: t(`ui:brandRole.${role}`) }),
-              () => setFont(role, null)
-            )}
           />
         ))}
         <p className="text-muted-foreground text-sm">
@@ -232,11 +225,10 @@ interface BrandFontRowProps {
   onPick: (name: string) => void;
   onRename: (name: string) => void;
   onUpload: () => void;
-  remove: ReactNode;
 }
 
-/** One role's font: picked from the menu's fonts or uploaded, its name, and
- *  the community's name set in it. */
+/** One role's font: the app's own, one of the menu's or uploaded, its name,
+ *  and the community's name set in it. */
 const BrandFontRow = ({
   role,
   font,
@@ -245,7 +237,6 @@ const BrandFontRow = ({
   onPick,
   onRename,
   onUpload,
-  remove,
 }: BrandFontRowProps) => {
   const { t } = useTranslation(["communities", "ui"]);
   const label = t(`ui:brandRole.${role}`);
@@ -262,8 +253,7 @@ const BrandFontRow = ({
       <div className="flex flex-wrap items-center gap-2">
         <FontSelect
           id={`brand-font-${role}`}
-          value={font ? (font.url ? UPLOADED : font.name) : ""}
-          placeholder={t("communities:settings.brand.fontNone")}
+          value={font ? (font.url ? UPLOADED : font.name) : DEFAULT_FONT_NAME}
           disabled={busy}
           onValueChange={(value) => value !== UPLOADED && onPick(value)}
         >
@@ -272,7 +262,6 @@ const BrandFontRow = ({
         <Button type="button" variant="outline" disabled={busy} onClick={onUpload}>
           {t("communities:settings.brand.upload")}
         </Button>
-        {font ? remove : null}
       </div>
       {font?.url ? (
         <Input
@@ -285,11 +274,9 @@ const BrandFontRow = ({
           onBlur={() => onRename(name.trim())}
         />
       ) : null}
-      {font ? (
-        <p className="text-2xl" style={{ fontFamily: brandFamily(role) }}>
-          {sample}
-        </p>
-      ) : null}
+      <p className="text-2xl" style={{ fontFamily: brandFamily(role) }}>
+        {sample}
+      </p>
     </div>
   );
 };

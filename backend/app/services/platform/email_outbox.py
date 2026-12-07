@@ -28,10 +28,11 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Table, func, insert, text
+from sqlalchemy import ScalarSelect, Table, func, insert, text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import metrics
 from app.core.email_i18n import email_t
 from app.core.encryption import (
     SALT_EMAIL,
@@ -56,12 +57,21 @@ from app.services.platform import notification_policy, notification_prefs, user_
 
 logger = logging.getLogger(__name__)
 
-#: How often the worker looks for due mail. Mail due at once wakes it
-#: (:data:`CHANNEL`); this is for mail that comes due later, and a lost wake.
+#: How often the worker looks for due mail while its bus connection is down,
+#: and no wake can reach it.
 EMAIL_OUTBOX_POLL_SECONDS = 15
 
-#: Where writing mail that is due at once wakes the worker.
+#: How long it waits while the bus is up. Mail written or re-timed anywhere
+#: wakes it (:data:`CHANNEL`), the bus coming back up wakes it, and each pass
+#: answers when the next mail it knows of comes due, so looking is only for a
+#: wake that went astray on a connection the bus has not yet seen drop.
+EMAIL_OUTBOX_IDLE_SECONDS = 300
+
+#: Where writing or re-timing mail wakes the worker.
 CHANNEL = "email_outbox"
+
+#: Where a session notes the transaction it last woke the worker from.
+_WOKEN = "email_outbox.woken"
 
 _TABLE: Table = EmailOutboxItem.__table__
 
@@ -88,6 +98,8 @@ async def enqueue(
     category: NotificationCategory,
     pieces: email_service.EmailPieces,
     guild_id: int | None = None,
+    initiative_id: int | None = None,
+    tool: str | None = None,
     notification_id: int | None = None,
     prefs: Mapping[str, Any] | None = None,
 ) -> bool:
@@ -99,15 +111,17 @@ async def enqueue(
 
     The deployment's and the community's switches are applied here as well as
     at send: one of them declining writes nothing, and either of them asking
-    for a redacted notification stores the kind of thing that happened instead
-    of what it was about — so the row carries no more than the mail will.
+    for a redacted notification where it happened (``initiative_id`` and
+    ``tool``, as its bell line places it) stores the kind of thing that
+    happened instead of what it was about — so the row carries no more than
+    the mail will.
 
     ``prefs`` is the recipient's settings document, which the caller has
     already loaded to decide the email was wanted at all. The switches are read
     once per transaction of ``session``, so a fan-out asks once.
     """
     shown = notification_policy.apply(
-        await notification_policy.for_send(session, guild_id),
+        (await notification_policy.for_send(session, guild_id)).at(initiative_id, tool),
         pieces,
         category=category,
         locale=getattr(recipient, "locale", None) or "en",
@@ -137,6 +151,8 @@ async def enqueue(
             notification_id=notification_id,
             category=category.value,
             guild_id=guild_id,
+            initiative_id=initiative_id,
+            tool=tool,
             locale=getattr(recipient, "locale", None) or "en",
             subject=pieces.subject,
             headline=pieces.headline,
@@ -148,14 +164,30 @@ async def enqueue(
         )
         .inline()
     )
-    await _wake_if_due(session, due)
+    await _wake(session)
     return True
 
 
-async def _wake_if_due(session: AsyncSession, due: datetime) -> None:
-    """Wake the worker once ``session`` commits, when the mail is due now."""
-    if due <= datetime.now(UTC):
-        await session.exec(select(func.pg_notify(CHANNEL, "")))
+async def _wake(session: AsyncSession) -> None:
+    """Wake the worker on every process once ``session`` commits.
+
+    Whenever the mail is due: a woken pass reads when the next mail comes
+    due, so mail due later goes at its time whichever process wrote it, and
+    the worker may sleep past its interval in between.
+
+    Once per transaction is enough, as Postgres sends a transaction's identical
+    notifications once, so a fan-out to a thousand people sends one. A
+    savepoint is a transaction of its own here: one rolled back takes its
+    notification with it.
+    """
+    sync = session.sync_session
+    woken = session.info.get(_WOKEN)
+    if woken is not None and woken is (
+        sync.get_nested_transaction() or sync.get_transaction()
+    ):
+        return
+    await session.exec(select(func.pg_notify(CHANNEL, "")))
+    session.info[_WOKEN] = sync.get_nested_transaction() or sync.get_transaction()
 
 
 async def enqueue_account_letter(
@@ -222,7 +254,7 @@ async def enqueue_account_letter(
         )
         .inline()
     )
-    await _wake_if_due(session, now)
+    await _wake(session)
 
 
 async def recompute_pending(
@@ -254,7 +286,6 @@ async def recompute_pending(
     ).all()
     now = datetime.now(UTC)
     moved = 0
-    soonest: datetime | None = None
     for row in rows:
         record = row[0] if isinstance(row, tuple) else row
         try:
@@ -272,10 +303,9 @@ async def recompute_pending(
             record.deliver_after = due
             session.add(record)
             moved += 1
-            soonest = due if soonest is None else min(soonest, due)
-    if soonest is not None:
+    if moved:
         await session.flush()
-        await _wake_if_due(session, soonest)
+        await _wake(session)
     return moved
 
 
@@ -365,8 +395,9 @@ async def _send_one(
     user: User,
     rows: list[EmailOutboxItem],
     now: datetime,
-) -> None:
-    """Compose and send one account's due mail, then settle it.
+) -> int:
+    """Compose and send one account's due mail, then settle it. Returns how
+    many rows it gave up on, for the caller to count once they are committed.
 
     A security letter goes on its own, to every address the account has proved,
     and nothing drops it. The rest is notification mail: anything read in the
@@ -390,7 +421,7 @@ async def _send_one(
                 continue
             shown = (
                 notification_policy.apply(
-                    policies[row.guild_id],
+                    policies[row.guild_id].at(row.initiative_id, row.tool),
                     email_service.EmailPieces(
                         subject=row.subject,
                         headline=row.headline,
@@ -417,6 +448,7 @@ async def _send_one(
         rows = [row for row in rows if row.id not in stale and row.id not in refused]
 
     _settings, accent = await email_service.email_context(session)
+    dead_lettered = 0
     for batch in [[letter] for letter in letters] + ([rows] if rows else []):
         ids = [row.id for row in batch]
         try:
@@ -478,16 +510,42 @@ async def _send_one(
             # Mail that was configured when these were written and is not now
             # is held the same way: nothing has been lost, and a later pass
             # finds them once it is configured again.
-            if not isinstance(exc, email_service.EmailNotConfiguredError):
+            failed = not isinstance(exc, email_service.EmailNotConfiguredError)
+            if failed:
                 logger.exception("email-outbox: send failed for user %s", user.id)
-            await session.exec(
-                outbox_ledger.back_off(
-                    _TABLE, _TABLE.c.id.in_(ids), now=now, spent="failed_at"
+            backed_off = (
+                await session.exec(
+                    outbox_ledger.back_off(
+                        _TABLE, _TABLE.c.id.in_(ids), now=now, spent="failed_at"
+                    ).returning(_TABLE.c.failed_at)
                 )
+            ).all()
+            dead_lettered += _count_failure(
+                [failed_at for (failed_at,) in backed_off], failed=failed
             )
             continue
         await _settle(session, ids, now=now)
         logger.info("email-outbox: sent %d item(s) to user %s", len(ids), user.id)
+        metrics.email_outbox_sends.labels(outcome="sent").inc(len(ids))
+    return dead_lettered
+
+
+def _count_failure(failed_at: Sequence[datetime | None], *, failed: bool) -> int:
+    """Count the rows a send that raised has put back, and return how many
+    were given up on.
+
+    ``sent`` and ``failed`` count what happened at the mail server, so they
+    are counted as it happens: a row whose transaction then rolls back is
+    tried again, and that is another send. A row the back-off stamped
+    ``failed_at`` on is dead-lettered whatever the cause, but that is a claim
+    about the row, true only once the stamp commits, so the caller counts it
+    after the commit. The rest are failed when the send itself failed. Mail
+    held while no server is configured is not a failed send, and is not
+    counted until it is given up."""
+    dead = sum(1 for stamp in failed_at if stamp is not None)
+    if failed and len(failed_at) > dead:
+        metrics.email_outbox_sends.labels(outcome="failed").inc(len(failed_at) - dead)
+    return dead
 
 
 async def _answer_link(
@@ -573,6 +631,9 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> None:
         still_open=_OPEN,
     )
     for user_id in user_ids:
+        # Each recipient is a step of the pass: their mail is a call to the
+        # mail server, and a pass may serve fifty.
+        loop.beat()
         # One recipient at a time, held until their mail is settled.
         rows = await outbox_ledger.claim(
             session, EmailOutboxItem, [user_id], now=now, still_open=_OPEN
@@ -587,21 +648,43 @@ async def _run_pass(session: AsyncSession, *, now: datetime) -> None:
             # the rows, and there is nobody to send to meanwhile.
             await session.commit()
             continue
-        await _send_one(session, user=user, rows=rows, now=now)
+        dead_lettered = await _send_one(session, user=user, rows=rows, now=now)
         await session.commit()
+        if dead_lettered:
+            metrics.email_outbox_sends.labels(outcome="dead_lettered").inc(
+                dead_lettered
+            )
 
 
 async def hint(_payload: str) -> None:
-    """Mail due at once was written. Registered on :data:`CHANNEL`."""
+    """Mail was written or re-timed. Registered on :data:`CHANNEL`."""
     loop.wake()
 
 
-async def process_email_outbox() -> None:
+async def on_bus_connected() -> None:
+    """The bus is up, so it was down, and mail written meanwhile woke nobody:
+    look now. Registered with :func:`hint`."""
+    loop.wake()
+
+
+async def process_email_outbox() -> datetime | None:
+    """Send whatever is due, and answer when the next mail comes due: mail
+    waiting for its cadence or to be tried again, or a time already past while
+    a pass holds some (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
         await _run_pass(session, now=datetime.now(UTC))
+        return await outbox_ledger.next_due(session, EmailOutboxItem, still_open=_OPEN)
+
+
+def oldest_due() -> ScalarSelect[float]:
+    """Seconds the oldest mail due now has waited since it came due, 0 when
+    none is: the scrape's ``email_outbox`` queue, read from the first entry of
+    ``ix_email_outbox_due``. Mail waiting for its cadence, or to be tried
+    again, is not due yet; mail given up is not open."""
+    return outbox_ledger.waited(_TABLE.c.deliver_after, *_OPEN)
 
 
 async def sweep_settled(session: AsyncSession, *, now: datetime | None = None) -> int:
@@ -618,6 +701,12 @@ async def sweep_settled(session: AsyncSession, *, now: datetime | None = None) -
     return result.rowcount or 0
 
 
-#: The worker's loop: woken as mail due at once is written, and run every
-#: :data:`EMAIL_OUTBOX_POLL_SECONDS` for the rest.
-loop = Loop("email-outbox", interval=EMAIL_OUTBOX_POLL_SECONDS)
+#: The worker's loop: woken as mail is written, run when the next mail it knows
+#: of comes due, and otherwise every :data:`EMAIL_OUTBOX_IDLE_SECONDS` in case
+#: a wake went missing (every :data:`EMAIL_OUTBOX_POLL_SECONDS` while the bus
+#: is down).
+loop = Loop(
+    "email-outbox",
+    interval=EMAIL_OUTBOX_POLL_SECONDS,
+    idle=EMAIL_OUTBOX_IDLE_SECONDS,
+)

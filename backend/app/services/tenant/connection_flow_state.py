@@ -18,6 +18,9 @@ installation id the vendor's setup address returned. A ``choose`` state
 carries the accounts, and the token set for a flow that keeps one: its code is
 spent, so they cannot be asked for again.
 
+It carries the install's values for the settings the flow's addresses name,
+so a flow whose settings changed on the way finishes nothing.
+
 A flow an app began also carries the app's S256 challenge and how the flow is
 handed back to it (:data:`HANDBACKS`): the app holds no session in the browser
 the vendor returns to, so the flow ends in the app, which redeems it with the
@@ -31,7 +34,7 @@ import hashlib
 import json
 import secrets
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -148,6 +151,9 @@ class ConnectionFlowState:
     #: For ``choose``, on a flow that keeps its token set: the one its code was
     #: exchanged for, as ``TokenSet``'s fields.
     tokens: dict[str, Any] | None = None
+    #: The install's values, when the flow began, for the settings its
+    #: addresses name (``plugin_config.flow_settings``).
+    settings: dict[str, Any] = field(default_factory=dict)
 
     @property
     def for_platform(self) -> bool:
@@ -200,6 +206,7 @@ def new_state(
     public_id: str | None = None,
     app_challenge: str = "",
     handback: str = "",
+    settings: dict[str, Any] | None = None,
 ) -> ConnectionFlowState:
     return ConnectionFlowState(
         guild_id=guild_id,
@@ -213,6 +220,7 @@ def new_state(
         public_id=public_id,
         app_challenge=app_challenge,
         handback=handback,
+        settings=settings or {},
     )
 
 
@@ -233,6 +241,7 @@ def encode_state(state: ConnectionFlowState) -> str:
             "h": state.handback,
             "k": list(state.choices),
             "t": state.tokens,
+            "n": state.settings,
         },
         separators=(",", ":"),
     )
@@ -268,6 +277,7 @@ def decode_state(
             handback=str(data.get("h") or ""),
             choices=tuple(_choice(choice) for choice in data.get("k") or []),
             tokens=data.get("t") if isinstance(data.get("t"), dict) else None,
+            settings=dict(data.get("n") or {}),
         )
     except (ValueError, KeyError, TypeError) as exc:
         raise FlowStateError("malformed state") from exc

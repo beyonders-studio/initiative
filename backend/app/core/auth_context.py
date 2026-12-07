@@ -96,6 +96,11 @@ class AuthContext:
     #: with. The cross-guild aggregates leave out a community whose
     #: notifications may not reach a phone or say what they are about.
     device_key: bool = False
+    #: Whether the request serves AI: every personal API key but a device's,
+    #: every AI assistant's sign-in, every call the MCP server forwards
+    #: (:data:`AI_HEADER`), and the app's own AI features
+    #: (``app.api.deps.ai_request``). A community's AI rules apply to it.
+    ai: bool = False
     #: The session JWT that authenticated this request, for every session JWT
     #: that names its row.
     session_credential: SessionCredential | None = None
@@ -106,6 +111,12 @@ _EMPTY = AuthContext()
 _current: contextvars.ContextVar[AuthContext] = contextvars.ContextVar(
     "auth_context", default=_EMPTY
 )
+
+
+#: The header the MCP server sets on each call it forwards, so the call
+#: counts as AI whatever credential it carries. It only ever narrows what the
+#: request reaches.
+AI_HEADER = "X-Initiative-AI"
 
 
 def current() -> AuthContext:

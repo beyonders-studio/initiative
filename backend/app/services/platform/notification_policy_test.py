@@ -13,6 +13,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.notification_categories import NotificationCategory
+from app.core.rules import SetBy
 from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notification import NotificationType
 from app.services import email as email_service
@@ -72,6 +73,36 @@ async def test_the_stricter_of_the_pair_binds(session: AsyncSession) -> None:
     assert (resolved.push, resolved.email, resolved.redact) == (False, False, True)
     # A notification belonging to no community is the deployment's answer alone.
     assert (await notification_policy.resolve(session, None)).push is False
+
+
+async def test_a_community_redacts_where_it_chose(session: AsyncSession) -> None:
+    """Short of everything, its chosen initiatives and, where it says so, its
+    community-wide plug-ins' content or its own notices. Asked with no place,
+    anything chosen redacts. A deployment row of the rule holds its choices
+    too."""
+    guild = await create_guild(session)
+    await rules.put_initiatives(
+        session, guild.id, "redact_notification_content", frozenset({7})
+    )
+    await rules.put(session, "redact_community_plugins", True, guild_id=guild.id)
+    await session.commit()
+
+    policy = await notification_policy.resolve(session, guild.id)
+    assert policy.redact is True
+    assert policy.at(7, "project").redact is True
+    assert policy.at(8, "project").redact is False
+    assert policy.at(None, "calendar").redact is True
+    assert policy.at(None, None).redact is False
+
+    await rules.put(
+        session,
+        "redact_notification_content",
+        False,
+        guild_id=guild.id,
+        set_by=SetBy.deployment,
+    )
+    await session.commit()
+    assert (await notification_policy.resolve(session, guild.id)).redact is False
 
 
 async def test_resolve_many_answers_each_community(session: AsyncSession) -> None:

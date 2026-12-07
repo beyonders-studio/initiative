@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import (
     APIRouter,
@@ -17,7 +17,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import (
@@ -88,6 +88,7 @@ from app.models.platform.guild_image import (
     GuildImageVariant,
 )
 from app.models.platform.user import User, UserStatus
+from app.models.tenant.initiative import Initiative
 from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityAuthPolicyRead,
@@ -773,8 +774,8 @@ async def list_community_invites(
     session: SettingsRLSSessionDep,
 ) -> list[CommunityInviteRead]:
     invites = await guilds_service.list_guild_invites(session, guild_id=guild_id)
-    grants = await guilds_service.guest_invite_grants(
-        session, invite_ids=[invite.id for invite in invites if invite.guest_days]
+    grants = await guilds_service.invite_grants(
+        session, invite_ids=[invite.id for invite in invites]
     )
     return [
         CommunityInviteRead.model_validate(invite).model_copy(
@@ -1254,7 +1255,7 @@ async def _auth_settings_response(
         # The seat's switches and limits, as it wrote them. Its sign-in
         # requirements are read above, with the providers they name.
         **{
-            key: value
+            key: sorted(value) if isinstance(value, frozenset) else value
             for key, value in community.items()
             if key in CommunityAuthSettingsRead.model_fields
             and key not in ("auth_policy", "guest_auth_policy")
@@ -1342,6 +1343,17 @@ async def update_community_auth_settings(
         # ``null`` is an answer for the guests' limit: no limit of its own.
         or (key == "guest_max_days" and key in payload.model_fields_set)
     }
+    # Only the community's own initiatives are chosen.
+    for rule in COMMUNITY_RULES.values():
+        chosen = changes.get(rule.per_initiative or "")
+        if chosen is not None:
+            changes[cast(str, rule.per_initiative)] = frozenset(
+                (
+                    await seat_session.exec(
+                        select(Initiative.id).where(col(Initiative.id).in_(chosen))
+                    )
+                ).all()
+            )
     for key in requirements:
         asked = getattr(payload, key)
         if asked is not None:
@@ -1473,10 +1485,11 @@ async def create_community_invite(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityInviteCreated:
     # A guest invite can open any initiative, so it takes the admin rung's view
-    # of all of them (or a settings grant), beside the invites surface.
-    if invite_in.guest_days is not None and not (
-        guild_context.is_admin or guild_context.settings_rung is not None
-    ):
+    # of all of them (or a settings grant), beside the invites surface. A
+    # member invite names the initiatives its maker manages, or with that
+    # reach any of them.
+    full_reach = guild_context.is_admin or guild_context.settings_rung is not None
+    if invite_in.guest_days is not None and not full_reach:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=GuildMessages.COMMUNITY_ADMIN_REQUIRED,
@@ -1490,6 +1503,7 @@ async def create_community_invite(
         invitee_email=invite_in.invitee_email,
         guest_days=invite_in.guest_days,
         grants=invite_in.grants,
+        managed=None if full_reach else guild_context.manager_initiatives,
         actor_user_id=current_user.id,
     )
     await session.commit()
@@ -1521,6 +1535,7 @@ async def delete_community_invite(
         actor_user_id=current_user.id,
     )
     await session.commit()
+    await post_commit.settle(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

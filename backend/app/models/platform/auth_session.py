@@ -152,6 +152,15 @@ class AuthSession(SQLModel, table=True):
     install_id: uuid.UUID | None = Field(
         default=None, sa_column=Column(Uuid, nullable=True)
     )
+    #: The AI assistant this sign-in was made for, through Sign in with
+    #: Initiative's OAuth (``app.services.auth.assistant_sign_in``): its
+    #: ``name``, the ``host`` its sign-in returned to, and ``id``, a digest of
+    #: its client id. NULL for a browser's or an app's. Carried across every
+    #: renewal; its access tokens say so (``cli``), and it is never renewed
+    #: as anything else.
+    client: dict[str, str] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     #: When the sign-in this session continues began, where it took the place
     #: of another (a step-up, a replacement). Its own chain starts afresh, so
     #: this is what still says how long the person has been signed in here.

@@ -116,6 +116,10 @@ export const pluginHasMemberConnections = (definition?: Record<string, unknown> 
     (connection) => (connection as { scope?: string } | null)?.scope === "interactive"
   );
 
+/** Whether the plug-in takes email at an address of its own. */
+export const pluginTakesEmail = (definition?: Record<string, unknown> | null): boolean =>
+  typeof definition?.email === "object" && definition.email !== null;
+
 /** Whether a plug-in adds a tool of its own to the community. */
 export const isToolPlugin = (definition?: Record<string, unknown> | null): boolean =>
   definition?.plugin_kind === "tool";

@@ -414,6 +414,18 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
     assert response.status_code == 200, response.text
     assert response.json()["fields"]["count"] == 1
 
+    # Its rows are edited in bulk under the same write scope.
+    bulk = guild_url(installed.guild.id, f"/edit/{COUNTER}/bulk")
+    edit = {"entity_ids": [counter.json()["id"]], "changes": {"name": "Rounds"}}
+    response = await client.post(
+        bulk, headers=install_headers(installed, [read]), json=edit
+    )
+    assert response.status_code == 403, response.text
+    response = await client.post(
+        bulk, headers=install_headers(installed, [write]), json=edit
+    )
+    assert response.status_code == 200, response.text
+
     response = await client.post(
         url,
         headers=install_headers(installed, [write]),

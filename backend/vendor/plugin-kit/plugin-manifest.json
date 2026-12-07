@@ -223,6 +223,11 @@
     "webhooks": {
       "$ref": "#/$defs/webhooks"
     },
+    "email": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The plug-in takes email: a community that installs it can give the installation an address, and Initiative posts each email one of its members sends there, as received, to the plug-in's 'email' hook, naming the member. An empty object. Container plug-ins only."
+    },
     "schedules": {
       "type": "array",
       "maxItems": 8,
@@ -265,14 +270,14 @@
       "properties": {
         "page": {
           "$ref": "#/$defs/identifier",
-          "description": "The id of one of this plug-in's pages: the page somebody lands in after signing in at the plug-in's own address. Who may open it is decided as for that page inside Initiative, so somebody signs in only to a place where they could open it there."
+          "description": "The id of one of this plug-in's pages: the page somebody lands in after signing in at the plug-in's own address. Who may open it is decided as for that page inside Initiative: a sign-in reaches only the places where the person could open it there."
         },
         "return_path": {
           "$ref": "#/$defs/path",
           "description": "Where Initiative sends somebody back with an authorization code: this path on the origin the deployment serves the plug-in's pages from. Matched exactly."
         }
       },
-      "description": "Sign in with Initiative: people may also open the plug-in at its own address, full-window, signing in with their Initiative account through OpenID Connect's authorization code flow. The ID token carries what the page handoff carries for the place they chose, and renews against Initiative. Needs 'pages'. Absent: the plug-in's pages open only inside Initiative."
+      "description": "Sign in with Initiative: people may also open the plug-in at its own address, full-window, signing in with their Initiative account through OpenID Connect's authorization code flow. The sign-in reaches the person's whole account: the ID token lists every community where they may open the plug-in, each with its places, and renews against Initiative. Needs 'pages'. Absent: the plug-in's pages open only inside Initiative."
     },
     "dashboards": {
       "type": "array",
@@ -998,13 +1003,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "description": "The vendor's authorization endpoint, https. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "The vendor's authorization endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'. While it names a setting that holds nothing yet, Connect opens 'install_url' instead, where the vendor's own install fills it in."
         },
         "token_url": {
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "description": "The vendor's token endpoint, https. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "The vendor's token endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'."
         },
         "client_id": {
           "type": "string",
@@ -1042,12 +1047,12 @@
             "type": "string",
             "maxLength": 2000
           },
-          "description": "Extra query parameters for the authorization request. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "Extra query parameters for the authorization request. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'."
         },
         "install_url": {
           "type": "string",
           "maxLength": 300,
-          "description": "Static connections only. The vendor's install page, for a connection an organization installs. The person signs in first, and after_connect runs with no installation_id: it answers the installations the person controls as choices, and the install page opens when there are none. The vendor then returns to the setup address with the installation's id, and one more authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "Static connections only. The vendor's install page, for a connection an organization installs. The person signs in first, and after_connect runs with no installation_id: it answers the installations the person controls as choices, and the install page opens when there are none. The vendor then returns to the setup address with the installation's id, and one more authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'."
         },
         "after_connect": {
           "anyOf": [
@@ -1072,7 +1077,7 @@
         "revoke_url": {
           "type": "string",
           "maxLength": 300,
-          "description": "The vendor's revocation endpoint: RFC 7009's for 'rfc7009', or GitHub's grant address (https://api.github.com/applications/{vendor.client_id}/grant) for 'github_grant'. Required when 'revoke' is either. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "The vendor's revocation endpoint: RFC 7009's for 'rfc7009', or GitHub's grant address (https://api.github.com/applications/{vendor.client_id}/grant) for 'github_grant'. Required when 'revoke' is either. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls."
         }
       }
     },
@@ -1095,7 +1100,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "description": "Where the signed JWT is posted, https. The answer's 'token' (or 'access_token') and 'expires_at' (or 'expires_in') are read. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "Where the signed JWT is posted, https. The answer's 'token' (or 'access_token') and 'expires_at' (or 'expires_in') are read. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls."
         },
         "exchange_body": {
           "anyOf": [

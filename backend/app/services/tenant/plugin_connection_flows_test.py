@@ -58,7 +58,10 @@ from app.models.platform.access_grant import (
 from app.models.platform.community_timer import CommunityTimer
 from app.models.platform.guild import CommunityRole, CommunityStatus, GuildMembership
 from app.models.platform.plugin_install import PluginInstall
-from app.models.platform.plugin_service_registration import RegistrationKind
+from app.models.platform.plugin_service_registration import (
+    PluginServiceRegistration,
+    RegistrationKind,
+)
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.guild_plugin_secret import GuildPluginSecret
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
@@ -68,7 +71,13 @@ from app.models.tenant.plugin_hook_delivery import PluginHookDelivery
 from app.models.tenant.plugin_placement import PluginPlacement
 from app.models.tenant.plugin_schedule_run import PluginScheduleRun
 from app.services.marketplace import declarative as declarative_service
-from app.services.marketplace import expressions, plugin_installs
+from app.services.marketplace import (
+    expressions,
+    platform_connections,
+    plugin_installs,
+    registration_lookup,
+)
+from app.services.marketplace.definitions import normalize_listing_definition
 from app.services.marketplace.registration_lookup import (
     invalidate_registrations,
     load_registrations,
@@ -2611,6 +2620,147 @@ class TestDeclarativePlugins:
         session.expunge_all()
         assert await session.get(PluginInstall, (seat.guild.id, plugin_id)) is None
 
+    async def test_a_stores_own_address_is_filled_from_the_install_setting(
+        self, client: AsyncClient, acting_user, session, vendor, declarative
+    ):
+        """A flow at each store's own address opens the vendor's install page
+        while the install names no store, and authorizes and exchanges its
+        code at that store once it does, its query kept. Naming another store
+        ends the connections made at the old one, and a flow begun there
+        finishes nothing. A store that is not one label is not sent to."""
+        store = normalize_listing_definition(
+            "plugin",
+            {
+                **declarative_github(DECLARATIVE_ID),
+                "hosts": ["*.github.test"],
+                "settings": [{"key": "shop", "type": "string", "label": {"en": "S"}}],
+                "connections": [
+                    {
+                        "id": "workspace",
+                        "scope": "static",
+                        "label": {"en": "Store"},
+                        "fields": [
+                            {
+                                "key": "owner",
+                                "type": "string",
+                                "label": {"en": "Owner"},
+                                "managed": True,
+                            }
+                        ],
+                        "flow": {
+                            "type": "oauth2",
+                            "authorize_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/authorize?grant_options[]=per-user",
+                            "token_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/access_token?expiring=1",
+                            "client_id": "{vendor.client_id}",
+                            "client_secret": "{vendor.client_secret}",
+                            "pkce": False,
+                            "install_url": "https://github.test/apps/initiative",
+                            "after_connect": {
+                                "request": {
+                                    "method": "GET",
+                                    "url": '"https://api.github.test/shop"',
+                                },
+                                "map": '{"values": {"owner": response.body.name}}',
+                            },
+                        },
+                    },
+                    {
+                        "id": "account",
+                        "scope": "interactive",
+                        "label": {"en": "Staff account"},
+                        "fields": [],
+                        "flow": {
+                            "type": "oauth2",
+                            "authorize_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/authorize",
+                            "token_url": "https://{settings.shop}.github.test"
+                            "/login/oauth/access_token",
+                            "client_id": "{vendor.client_id}",
+                            "client_secret": "{vendor.client_secret}",
+                        },
+                    },
+                ],
+                "webhooks": None,
+                "events": [],
+                "endpoints": [],
+                "features": [],
+            },
+            public_id=DECLARATIVE_ID,
+        )
+        await _declarative_listing(session, store)
+        seat = await acting_user(guild_role=CommunityRole.superadmin)
+        plugin = await _declarative_install(session, seat, definition=store)
+
+        started = await _start(client, seat, plugin, "workspace")
+
+        assert started["_url"].geturl() == "https://github.test/apps/initiative"
+
+        async def name_the_store(shop: str) -> None:
+            await route_session_to_guild(session, seat.guild.id)
+            await session.exec(
+                update(GuildPlugin)
+                .where(GuildPlugin.id == plugin.id)
+                .values(settings={"shop": shop})
+            )
+            await session.commit()
+
+        await name_the_store("acme")
+        started = await _start(client, seat, plugin, "workspace")
+        vendor.api_answers = [{"body": {"name": "acme"}}]
+        landing = await _callback(
+            client, seat, state=started["state"], code=vendor.authorize(None)
+        )
+
+        assert started["_url"].netloc == "acme.github.test"
+        assert started["grant_options[]"] == "per-user"
+        assert landing["outcome"] == "connected"
+        assert vendor.token_urls == [
+            "https://acme.github.test/login/oauth/access_token?expiring=1"
+        ]
+        stored = await _reload(session, seat.guild.id, plugin.id)
+        assert stored.config["workspace"]["owner"] == "acme"
+        sealed = (
+            await session.exec(
+                select(GuildPluginSecret).where(
+                    GuildPluginSecret.install_id == plugin.id
+                )
+            )
+        ).one()
+        assert set(sealed.secrets["workspace"]) == {"access_token", "refresh_token"}
+
+        await _connected_row(session, seat, plugin, expires_in=3600)
+        begun = await _start(client, seat, plugin, "workspace")
+        renamed = await client.put(
+            seat.g(f"/plugins/{plugin.id}/settings/shop"),
+            headers=seat.headers,
+            json={"value": "beta"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        late = await _callback(
+            client, seat, state=begun["state"], code=vendor.authorize(None)
+        )
+
+        assert late["outcome"] == "not_recorded"
+        assert len(vendor.token_urls) == 1
+        assert (
+            "workspace" not in (await _reload(session, seat.guild.id, plugin.id)).config
+        )
+        left = await session.get(GuildPluginSecret, plugin.id)
+        assert "workspace" not in (left.secrets if left else {})
+        assert await _member_row(session, seat.guild.id, plugin.id) is None
+
+        for shop in ("acme.evil", "-acme", "a" * 64):
+            await name_the_store(shop)
+            refused = await client.post(
+                seat.g(f"/plugins/{plugin.id}/connections/workspace/connect"),
+                headers=seat.headers,
+            )
+            assert refused.json()["detail"] == (
+                GuildPluginMessages.CONNECTION_VENDOR_NOT_CONFIGURED
+            ), shop
+
     async def test_a_delivery_is_mapped_once_and_tried_again_until_it_is(
         self,
         client: AsyncClient,
@@ -3372,6 +3522,37 @@ class TestPlatformConnection:
             patched.setattr(declarative_service, "map_delivery", busy)
             assert await removed_after(1, 42, status=503) is False
         assert await removed_after(1, 42) is True
+
+    async def test_a_due_check_asks_whether_the_plug_in_is_live_as_it_reads(
+        self, client: AsyncClient, acting_user, session, vendor, declarative
+    ):
+        """The worker finds each connection whose check is due on a live
+        registration, and asks whether it is live in the statement that reads
+        it: it loads no registration snapshot, which runs out between two of
+        its passes and would be loaded afresh each time. A suspended
+        plug-in's connection is not checked."""
+        await _declarative_listing(session)
+        owner = await acting_user()
+        vendor.api_answers = [_installations((42, "acme"))]
+        landing = await _connect_for_every_community(
+            client, owner, declarative.id, vendor
+        )
+        assert landing["outcome"] == "connected"
+
+        invalidate_registrations()
+        due = await platform_connections._due(datetime.now(UTC))
+        assert [(public_id, connection) for public_id, connection, *_ in due] == [
+            (DECLARATIVE_ID, "workspace")
+        ]
+        assert registration_lookup._cache is None
+
+        await session.exec(
+            update(PluginServiceRegistration)
+            .where(PluginServiceRegistration.id == declarative.id)
+            .values(suspended_at=datetime.now(UTC))
+        )
+        await session.commit()
+        assert await platform_connections._due(datetime.now(UTC)) == []
 
 
 def _syncing(**schedule: str) -> dict:

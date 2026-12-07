@@ -46,7 +46,7 @@ const PRESET_FOR: Record<StartPath, HomePresetId> = {
   personal: "myDay",
   shared: "owner",
   join: "community",
-  invite: "community",
+  invite: "assigned",
 };
 
 /** Getting started goes under the greeting, and everything below moves down to make room. */

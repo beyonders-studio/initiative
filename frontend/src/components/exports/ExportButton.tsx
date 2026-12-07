@@ -1,4 +1,5 @@
 import { ChevronDown, FileDown } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useExportJob } from "@/hooks/useExportJob";
@@ -45,11 +46,63 @@ export interface ExportButtonProps {
   /** Adopt a stored pending job on mount — see useExportJob for the
    * one-adopter-per-view rule. */
   resumePending?: boolean;
-  variant?: "outline" | "default";
+  variant?: "outline" | "default" | "ghost";
+  /** Called as an export is picked, so whatever offered it can close. */
+  onExport?: () => void;
+  /** A document's widgets, drawn for a report of it (`useWidgetPictures`). */
+  pictures?: WidgetPictures;
   /** Client-side entries appended to the menu (e.g. whiteboard PNG/SVG,
    * which only Excalidraw's own renderer can produce — the server never
    * renders scenes). Forces the menu even with a single engine format. */
   extraActions?: ExportExtraAction[];
+}
+
+/** A document's widgets as the page shows them, pictured by widget id. */
+export type WidgetPictures = () => Promise<Record<string, string>>;
+
+/**
+ * Exporting in one of the formats straight away, with nothing to choose on
+ * the way. A report draws the widgets `pictures` takes as it starts; the
+ * importable file needs none.
+ */
+export function useExportFormat({
+  endpoint,
+  params,
+  filenameStem,
+  pictures,
+  resumePending,
+  onExport,
+}: Pick<
+  ExportButtonProps,
+  "endpoint" | "params" | "filenameStem" | "pictures" | "resumePending" | "onExport"
+>) {
+  const { busy, start } = useExportJob({ resumePending });
+  // Picturing the widgets comes before the job, and is part of it.
+  const [drawing, setDrawing] = useState(false);
+  const exportAs = async (option: ExportFormatOption) => {
+    if (busy || drawing) return;
+    onExport?.();
+    let drawn: Record<string, string> | null = null;
+    if (pictures && option.format !== "json") {
+      setDrawing(true);
+      try {
+        drawn = await pictures();
+      } finally {
+        setDrawing(false);
+      }
+    }
+    return start({
+      endpoint,
+      params: {
+        ...params,
+        format: option.format,
+        ...option.extraParams,
+        ...(drawn ? { filters: JSON.stringify({ widgets: { pictures: drawn } }) } : {}),
+      },
+      fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
+    });
+  };
+  return { busy: busy || drawing, exportAs };
 }
 
 export function ExportButton({
@@ -60,17 +113,19 @@ export function ExportButton({
   label,
   resumePending,
   variant = "outline",
+  onExport,
+  pictures,
   extraActions = [],
 }: ExportButtonProps) {
   const { t } = useTranslation("exports");
-  const { busy, start } = useExportJob({ resumePending });
-
-  const handleExport = (option: ExportFormatOption) =>
-    start({
-      endpoint,
-      params: { ...params, format: option.format, ...option.extraParams },
-      fallbackFilename: `${option.filenameStem ?? filenameStem}.${option.format}`,
-    });
+  const { busy, exportAs: handleExport } = useExportFormat({
+    endpoint,
+    params,
+    filenameStem,
+    pictures,
+    resumePending,
+    onExport,
+  });
 
   const idleLabel = label ?? t("export.button");
   // A single engine format with no extras needs no menu — the button IS the
@@ -79,6 +134,7 @@ export function ExportButton({
   const menuMode = formats.length > 1 || extraActions.length > 0;
   const trigger = (withChevron: boolean) => (
     <Button
+      type="button"
       variant={variant}
       size="sm"
       pending={busy}

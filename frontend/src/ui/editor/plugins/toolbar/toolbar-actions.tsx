@@ -70,6 +70,7 @@ import { useTranslation } from "react-i18next";
 
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
+import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -103,15 +104,22 @@ export interface EditorAction {
   active?: boolean;
   /** Its name with its keyboard shortcut, for the button's tooltip. */
   title?: string;
+  /** Its keyboard shortcut alone, for a menu entry's end. */
+  shortcut?: string;
 }
 
 /** A picker in the row drawn flat, like the buttons beside it. */
 export const TOOLBAR_SELECT =
   "h-8 w-auto gap-1 border-transparent px-2 shadow-none hover:bg-accent";
 
-/** A shortcut on the modifier this platform uses, as its tooltip spells it. */
-export const withShortcut = (label: string, key: string) =>
-  `${label} (${IS_APPLE ? "⌘" : "Ctrl+"}${key})`;
+/** A shortcut on the modifier this platform uses: ⌘B on a Mac, Ctrl+B elsewhere. */
+export const shortcutOf = (key: string) => `${IS_APPLE ? "⌘" : "Ctrl+"}${key}`;
+
+/** A name with its shortcut, as a tooltip spells it. */
+export const withShortcut = (label: string, key: string) => `${label} (${shortcutOf(key)})`;
+
+export const UNDO_SHORTCUT = shortcutOf("Z");
+export const REDO_SHORTCUT = IS_APPLE ? "⇧⌘Z" : "Ctrl+Y";
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
@@ -227,18 +235,33 @@ const TEXT_FORMATS = [
   { id: "strikethrough", labelKey: "strikethrough", Icon: StrikethroughIcon, key: null },
 ] as const;
 
-/** The ids, for reading them off a selection. */
-export const TEXT_FORMAT_IDS = TEXT_FORMATS.map((format) => format.id);
+const TEXT_FORMAT_IDS = TEXT_FORMATS.map((format) => format.id);
+const SUB_SUPER_IDS: TextFormatType[] = ["subscript", "superscript"];
+
+/** Which of `ids` the selection carries, kept up as it moves. */
+const useSelectionFormats = (ids: readonly TextFormatType[]): TextFormatType[] => {
+  const [active, setActive] = useState<TextFormatType[]>([]);
+  useUpdateToolbarHandler((selection) => {
+    if (!($isRangeSelection(selection) || $isTableSelection(selection))) return;
+    const formats = ids.filter((format) => selection.hasFormat(format));
+    setActive((prev) =>
+      prev.length === formats.length && formats.every((f) => prev.includes(f)) ? prev : formats
+    );
+  });
+  return active;
+};
 
 /** Bold, italic, underline and strikethrough, with what the selection has. */
-export const useTextFormatActions = (activeFormats: string[]): EditorAction[] => {
+export const useTextFormatActions = (): EditorAction[] => {
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
+  const activeFormats = useSelectionFormats(TEXT_FORMAT_IDS);
 
   return TEXT_FORMATS.map(({ id, labelKey, Icon, key }) => ({
     id,
     label: t(labelKey),
     title: key ? withShortcut(t(labelKey), key) : t(labelKey),
+    shortcut: key ? shortcutOf(key) : undefined,
     icon: <Icon className="size-4" />,
     active: activeFormats.includes(id),
     run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, id as TextFormatType),
@@ -248,18 +271,21 @@ export const useTextFormatActions = (activeFormats: string[]): EditorAction[] =>
 export const useSubSuperActions = (): EditorAction[] => {
   const { activeEditor } = useToolbarContext();
   const { t } = useTranslation("editor");
+  const activeFormats = useSelectionFormats(SUB_SUPER_IDS);
 
   return [
     {
       id: "subscript",
       label: t("subscript"),
       icon: <SubscriptIcon className="size-4" />,
+      active: activeFormats.includes("subscript"),
       run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, "subscript"),
     },
     {
       id: "superscript",
       label: t("superscript"),
       icon: <SuperscriptIcon className="size-4" />,
+      active: activeFormats.includes("superscript"),
       run: () => activeEditor.dispatchCommand(FORMAT_TEXT_COMMAND, "superscript"),
     },
   ];

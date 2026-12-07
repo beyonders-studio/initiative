@@ -167,6 +167,14 @@ async def _smtp_password() -> str | None:
     return decrypt_field(secrets_row.smtp_password_encrypted, SALT_SMTP_PASSWORD)
 
 
+#: How long a send waits on the mail server at each step: the connection, each
+#: reply, and handing over the message. smtplib waits forever by default, so a
+#: relay that takes the connection and then stops answering would hold the
+#: send's thread, and the email outbox pass awaiting it, for good. Past this
+#: the send raises, and the outbox backs the mail off and tries again.
+SMTP_TIMEOUT_SECONDS = 30
+
+
 def _smtp_context(reject_unauthorized: bool) -> ssl.SSLContext:
     if reject_unauthorized:
         return ssl.create_default_context()
@@ -179,10 +187,14 @@ def _smtp_context(reject_unauthorized: bool) -> ssl.SSLContext:
 def _deliver(config: SMTPConfig, message: EmailMessage) -> None:
     context = _smtp_context(config.reject_unauthorized)
     if config.secure:
-        with smtplib.SMTP_SSL(config.host, config.port, context=context) as client:
+        with smtplib.SMTP_SSL(
+            config.host, config.port, context=context, timeout=SMTP_TIMEOUT_SECONDS
+        ) as client:
             _send_via_client(client, config, message)
     else:
-        with smtplib.SMTP(config.host, config.port) as client:
+        with smtplib.SMTP(
+            config.host, config.port, timeout=SMTP_TIMEOUT_SECONDS
+        ) as client:
             client.ehlo()
             try:
                 client.starttls(context=context)
@@ -271,6 +283,7 @@ async def send_email(
     html_body: str,
     text_body: str | None = None,
     settings_obj: AppSetting | None = None,
+    reply_to: str | None = None,
 ) -> None:
     if not recipients:
         raise ValueError("At least one recipient email is required")
@@ -284,6 +297,8 @@ async def send_email(
     message["Subject"] = subject
     message["From"] = config.from_address
     message["To"] = ", ".join(recipients)
+    if reply_to:
+        message["Reply-To"] = reply_to
     plain = text_body or _strip_html(html_body)
     message.set_content(plain)
     message.add_alternative(_inline_css(html_body), subtype="html")
@@ -320,6 +335,33 @@ async def send_test_email(session: AsyncSession, recipient: str) -> None:
         html_body=html_body,
         text_body=email_t("test.body", locale=locale, escape=False),
         settings_obj=settings_obj,
+    )
+
+
+async def send_plan_request_email(
+    session: AsyncSession, *, recipient: str, requester: str, message: str
+) -> None:
+    """A visitor's request for a paid plan, to the operations address, in
+    English like every letter to the deployment's staff. Answering it answers
+    the visitor."""
+    settings_obj, accent = await _email_context(session)
+    html_body = _build_html_layout(
+        email_t("planRequest.title"),
+        f"<p>{email_t('planRequest.body', requester=requester)}</p>"
+        # Their own words, as text, kept to their lines.
+        f'<p style="white-space:pre-wrap">{_html.escape(message)}</p>',
+        accent,
+    )
+    await send_email(
+        session,
+        recipients=[recipient],
+        subject=email_t("planRequest.subject", escape=False, requester=requester),
+        html_body=html_body,
+        text_body=email_t("planRequest.body", escape=False, requester=requester)
+        + "\n\n"
+        + message,
+        settings_obj=settings_obj,
+        reply_to=requester,
     )
 
 

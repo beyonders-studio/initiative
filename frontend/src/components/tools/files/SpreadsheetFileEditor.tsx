@@ -85,6 +85,7 @@ import {
   negativeRendersRed,
   resolveCellFormat,
   resolveCellStyle,
+  type StylePreview,
 } from "@/lib/spreadsheet/styles";
 import { extentOf, workbookFormulas } from "@/lib/spreadsheet/workbookDoc";
 import { styleToCss } from "@/ui/cell-format";
@@ -95,6 +96,7 @@ import {
   ContextMenuTrigger,
 } from "@/ui/context-menu";
 import { cn } from "@/ui/lib/utils";
+import type { PageMenus } from "@/ui/menu-bar";
 
 export type { SpreadsheetContent };
 
@@ -141,6 +143,8 @@ interface SpreadsheetFileEditorProps {
   /** The file this workbook is, and its initiative: the dashboard widgets
    *  over its cells read through it. Without it none is drawn or placed. */
   file?: { id: number; initiativeId: number };
+  /** What the page adds to the workbook's menus. */
+  menus?: PageMenus;
 }
 
 /** A cell's own menu, for a grid that offers one: its history. Without it,
@@ -197,6 +201,7 @@ export const SpreadsheetFileEditor = ({
   marks = null,
   onCellHistory,
   file,
+  menus,
 }: SpreadsheetFileEditorProps) => {
   const { t } = useTranslation(["files", "common"]);
 
@@ -1001,6 +1006,8 @@ export const SpreadsheetFileEditor = ({
 
   const attachCellInput = cellInput.attach;
   const fillPreview = fill.preview;
+  // A cell style pointed at in the toolbar, drawn on the selection.
+  const [stylePreview, setStylePreview] = useState<StylePreview | null>(null);
   const renderCell = useCallback(
     (r: number, c: number, left: number, top: number) => {
       // A merged block is drawn once, from its top-left cell, over the cells
@@ -1039,7 +1046,14 @@ export const SpreadsheetFileEditor = ({
       // a file the variable is unset and the cell takes the page's.
       const cellCss = {
         fontFamily: "var(--theme-body)",
-        ...styleToCss(resolveCellStyle(r, c, formatting)),
+        ...styleToCss(
+          resolveCellStyle(
+            r,
+            c,
+            formatting,
+            isInSel(r, c) ? (stylePreview ?? undefined) : undefined
+          )
+        ),
       };
       // A formula error, or a red/redParens negative number, wins over any
       // explicit text color (Excel's numFmt color section overrides font).
@@ -1086,6 +1100,7 @@ export const SpreadsheetFileEditor = ({
       activeView,
       evaluator,
       formatting,
+      stylePreview,
       sel.focus,
       sel.mode,
       selBox,
@@ -1308,7 +1323,7 @@ export const SpreadsheetFileEditor = ({
           labels wrapping them keep their default click behaviour. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: mousedown only suppresses focus theft; every control inside keeps its own semantics */}
       <div
-        className="flex min-w-0 shrink-0 items-center gap-2 overflow-hidden border-border border-b bg-muted/20 px-3 py-2"
+        className="flex min-w-0 shrink-0 flex-col overflow-hidden border-border border-b bg-muted/20 px-2 py-1"
         onMouseDown={(e) => {
           const target = e.target as HTMLElement | null;
           if (target?.closest("input,label,textarea,[contenteditable]")) return;
@@ -1336,6 +1351,10 @@ export const SpreadsheetFileEditor = ({
           canRedo={history.canRedo}
           onMerge={mergeSelection}
           onInsertWidget={file ? insertWidget : undefined}
+          onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
+          menus={menus}
+          returnFocus={focusGrid}
+          onPreviewStyle={setStylePreview}
         />
       </div>
 
@@ -1608,7 +1627,6 @@ export const SpreadsheetFileEditor = ({
         canAdd={sheets.length < MAX_SHEETS}
         onSelect={selectSheet}
         onAdd={handleAddSheet}
-        onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
         onRename={workbook.renameSheet}
         onDelete={handleDeleteSheet}
         onDuplicate={handleDuplicateSheet}

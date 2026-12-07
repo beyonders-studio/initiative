@@ -76,6 +76,13 @@ class BatchedNotice(SQLModel, table=True):
     #: gone out yet.
     reaction_id: int | None = Field(default=None, nullable=True, index=True)
     emoji: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    #: Where it happened, as its bell line says: the initiative (``None`` at
+    #: community level) and the tool. Both ``None`` on a line queued before
+    #: they were recorded.
+    initiative_id: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
+    )
+    tool: str | None = Field(default=None, sa_column=Column(String(32), nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

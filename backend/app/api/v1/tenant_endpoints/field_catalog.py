@@ -29,6 +29,7 @@ from app.schemas.sql_query import QueryVocabulary
 from app.services import fields as fields_registry
 from app.services.fields.grouping import describe_groupings
 from app.services.fields.registry import dataset_names
+from app.services.query.controls import GRAIN, IN_DATE_RANGE, IN_FILTER
 from app.services.query.resolve import ALLOWED_FUNCTIONS, PLUGIN, SHEET, VIEWER
 
 router = APIRouter(route_class=ActorRoute)
@@ -95,9 +96,11 @@ def read_query_vocabulary(guild_context: GuildContextDep) -> QueryVocabulary:
     one it accepts. Beside a dataset's fields (above), this is everything a
     client needs to complete a statement somebody is writing. ``sheet`` is
     among the functions: it is called in ``FROM``, to read a spreadsheet.
+    ``in_date_range`` and ``in_filter`` are too, and ``grain`` among the
+    tokens: the words a statement follows its dashboard's controls by.
     """
     return QueryVocabulary(
         datasets=sorted(dataset_names(guild_context.tools)),
-        functions=sorted(ALLOWED_FUNCTIONS | {SHEET, PLUGIN}),
-        tokens=[VIEWER],
+        functions=sorted(ALLOWED_FUNCTIONS | {SHEET, PLUGIN, IN_DATE_RANGE, IN_FILTER}),
+        tokens=[VIEWER, GRAIN],
     )

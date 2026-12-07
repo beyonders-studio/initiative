@@ -45,7 +45,7 @@ Close the panel halfway through and your draft waits as a **Help request draft**
 
 Notices that tell you to get in touch, like the age question, a suspended community or a community out of seats, have **Ask for help** beside them. It opens the same request, already set to what the notice is about.
 
-Whoever runs your server decides which communities can send help requests; see [Platform roles](../running-a-server/platform-roles.md).
+Whoever runs your server decides which communities can send help requests; see [Platform roles](../running-a-server/platform-roles.md). On Initiative Cloud, help requests may not be available on some plans.
 
 ## Follow a request in My Tickets
 

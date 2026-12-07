@@ -202,6 +202,11 @@ export const useNotificationStream = () => {
           resync();
         } else if (frame.resource === "notification") {
           void refreshNotifications(frame.action);
+          // A new notice is often a task somebody gave this person: their own
+          // task lists read again wherever they are shown.
+          if (frame.action === "created") {
+            void invalidate(q.myTasks());
+          }
         } else if (frame.resource === "alert") {
           // The desktop app's system notifications; nothing else reads them.
           receiveAlert(frame);

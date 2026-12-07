@@ -3,10 +3,12 @@
 Rooms are ``(guild_id, kind, id)``, so per-schema ids never collide across
 guilds. A re-check re-runs the guild entry and then the socket's own authorizer,
 and what the authorizer returns replaces the socket's rooms; nothing (or an
-error) closes it. Frames go through each socket's own outbox.
+error) closes it. Frames go through each socket's own outbox. A re-check made
+on one process reaches the sockets every other process holds, over Postgres.
 """
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -16,19 +18,27 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.deps import GuildAccessError
 from app.core import auth_context
 from app.core.tools import Tool
+from app.db import post_commit
 from app.models.platform.user import Presence, UserStatus
 from app.services import content_sockets
 from app.services.auth import sessions as session_service
 from app.services.content_sockets import (
+    CHANNEL,
+    IDS_PER_NOTICE,
     WS_CREDENTIAL_ENDED,
     ContentSockets,
     Credential,
+    Reach,
+    Recheck,
     Subscriber,
     Wire,
+    account_room,
     guild_room,
     initiative_room,
     resource_room,
 )
+from app.services.platform import notify_bus
+from app.services.platform.notify_bus import NotifyBus
 from app.services.platform.ws_auth import authenticate_ws_token
 from app.testing import create_user, get_auth_token
 from app.testing.sockets import FakeWebSocket, settle
@@ -58,10 +68,15 @@ async def register():
     auth_context.reset()
     reg = ContentSockets()
     yield reg
+    _close_register(reg)
+
+
+def _close_register(reg: ContentSockets) -> None:
     for sub in list(reg._subs.values()):
         reg.leave(sub.websocket)
-    if reg._loop_task is not None:
-        reg._loop_task.cancel()
+    for task in (reg._loop_task, reg._draining):
+        if task is not None:
+            task.cancel()
 
 
 def _join(
@@ -616,3 +631,310 @@ async def test_a_token_version_bump_closes_the_socket(
     await register.revoke_user_everywhere(user.id)
 
     assert ws.closed == WS_CREDENTIAL_ENDED
+
+
+# ── across processes ────────────────────────────────────────────────────────
+#
+# Each process holds its own share of the sockets, and the change that calls
+# for a re-check is routinely made on another one. Two registers stand in for
+# two processes, each listening on a bus of its own, with the suite's Postgres
+# carrying the notice between them.
+
+
+@pytest.fixture
+async def announcing(bus, register):
+    """``register`` wired to ``bus`` as ``app.main`` wires the process's own,
+    with the bus up. Returns the bus."""
+    bus.register(CHANNEL, register.hear, on_connect=register.on_bus_connected)
+    await bus.come_up(CHANNEL)
+    return bus
+
+
+@pytest.fixture
+async def other_process(announcing):
+    """Another process: a register of its own, listening on a bus of its own
+    on the same database, up before the test seats anything in it.
+
+    Yields that register and a queue each notice lands in once the other
+    process has run the re-check it named.
+    """
+    other = ContentSockets()
+    done: asyncio.Queue[str] = asyncio.Queue()
+    up = asyncio.Event()
+
+    async def hear(payload: str) -> None:
+        await other.hear(payload)
+        done.put_nowait(payload)
+
+    async def came_up() -> None:
+        up.set()
+
+    other_bus = NotifyBus()
+    other_bus.register(CHANNEL, hear, on_connect=other.on_bus_connected)
+    other_bus.register(CHANNEL, hear, on_connect=came_up)
+    await other_bus.start()
+    try:
+        await asyncio.wait_for(up.wait(), timeout=10)
+        yield other, done
+    finally:
+        await other_bus.stop()
+        _close_register(other)
+
+
+def _record_notices(monkeypatch) -> list[tuple[str, str]]:
+    """Keep every notice the register sends rather than sending it."""
+    sent: list[tuple[str, str]] = []
+
+    async def notify(channel: str, payload: str) -> None:
+        sent.append((channel, payload))
+
+    monkeypatch.setattr(notify_bus, "notify", notify)
+    return sent
+
+
+@pytest.mark.parametrize(
+    "recheck",
+    [
+        lambda reg: reg.revoke_user(1, USER.id),
+        lambda reg: reg.refresh_users(1, [USER.id]),
+        lambda reg: reg.revoke_user_everywhere(USER.id),
+        lambda reg: reg.recheck_room(DOC),
+        lambda reg: reg.recheck_guild(1),
+    ],
+    ids=[
+        "revoke_user",
+        "refresh_users",
+        "revoke_user_everywhere",
+        "recheck_room",
+        "recheck_guild",
+    ],
+)
+async def test_a_recheck_reaches_the_sockets_another_process_holds(
+    register, other_process, monkeypatch, recheck
+) -> None:
+    """Made here, held there: the other process re-checks its socket, and only
+    the sockets the re-check names."""
+    other, done = other_process
+    _patch_entry(monkeypatch)
+    lost, bystander = FakeWebSocket(), FakeWebSocket()
+    _join(other, lost, rooms={DOC}, authorize=_answers())
+    elsewhere = resource_room(2, "file", 3)
+    _join(
+        other,
+        bystander,
+        rooms={elsewhere},
+        guild_id=2,
+        user=SimpleNamespace(id=2),
+        authorize=_answers(),
+    )
+
+    await recheck(register)
+    await asyncio.wait_for(done.get(), timeout=10)
+
+    assert lost.closed == status.WS_1008_POLICY_VIOLATION
+    assert other.room_size(DOC) == 0
+    assert bystander.closed is None
+
+
+async def test_the_sender_rechecks_its_own_sockets_once(
+    register, announcing, monkeypatch
+) -> None:
+    """It re-checks before it announces, and skips its own notice when
+    Postgres hands it back."""
+    seen = _patch_entry(monkeypatch)
+    _join(register, FakeWebSocket(), rooms={DOC}, authorize=_answers(DOC))
+
+    await register.revoke_user(1, USER.id)
+    await announcing.hear(CHANNEL)
+
+    assert len(seen) == 1
+    assert register._draining is None
+
+
+async def test_a_bus_coming_up_rechecks_every_socket_held(
+    bus, register, monkeypatch
+) -> None:
+    """Delivery is at-most-once, and a process whose bus was down cannot know
+    what it missed: coming up, it re-checks every socket it holds, account
+    sockets included."""
+    asked = _seat_everywhere(register, monkeypatch)
+
+    bus.register(CHANNEL, register.hear, on_connect=register.on_bus_connected)
+    await bus.come_up()
+    assert register._draining is not None
+    await register._draining
+
+    assert asked == {1: 1, 2: 1, 3: 1}
+
+
+async def test_told_another_process_was_refused_rechecks_every_socket_held(
+    register, monkeypatch
+) -> None:
+    """Whose sockets a refused notice named was not kept, so the process that
+    was refused asks for everything."""
+    asked = _seat_everywhere(register, monkeypatch)
+
+    await register.hear(Recheck(Reach.everything).encode("another-process"))
+
+    assert asked == {1: 1, 2: 1, 3: 1}
+
+
+def _seat_everywhere(reg: ContentSockets, monkeypatch) -> dict[int, int]:
+    """Seat a socket in guild 1, one in guild 2 and an account socket, each
+    keeping its rooms on a re-check. Returns how often each account's socket
+    was asked."""
+    _patch_entry(monkeypatch)
+    asked: dict[int, int] = {}
+
+    def keeping(rooms):
+        async def authorize(_session, user):
+            asked[user.id] = asked.get(user.id, 0) + 1
+            return frozenset(rooms)
+
+        return authorize
+
+    seats = [
+        (1, SimpleNamespace(id=1), DOC),
+        (2, SimpleNamespace(id=2), resource_room(2, "file", 3)),
+        (None, SimpleNamespace(id=3), account_room(3)),
+    ]
+    for guild_id, user, room in seats:
+        _join(
+            reg,
+            FakeWebSocket(),
+            rooms={room},
+            guild_id=guild_id,  # type: ignore[arg-type]
+            user=user,
+            authorize=keeping({room}),
+        )
+    return asked
+
+
+async def test_a_refused_notice_is_owed_to_everyone_once_the_bus_is_back(
+    bus, register, monkeypatch
+) -> None:
+    """The others never heard it and their own buses never dropped, so nothing
+    else would tell them. The debt stands until the notice for it has gone."""
+    _patch_entry(monkeypatch)
+
+    await register.revoke_user(1, USER.id)
+    await post_commit.settle_all()
+    assert register._owed_elsewhere is True
+    # Still down: the notice for the debt is refused too, and the debt stands.
+    await register.on_bus_connected()
+    assert register._owed_elsewhere is True
+
+    arrived: asyncio.Queue[str] = asyncio.Queue()
+    bus.register(CHANNEL, register.hear, on_connect=register.on_bus_connected)
+    bus.register(CHANNEL, arrived.put)
+    await bus.come_up()
+    payload = await asyncio.wait_for(arrived.get(), timeout=10)
+
+    assert Recheck.decode(payload) == (register.origin, Recheck(Reach.everything))
+    assert register._owed_elsewhere is False
+
+
+async def test_notices_that_arrive_together_cost_one_recheck_each(
+    register, monkeypatch
+) -> None:
+    seen = _patch_entry(monkeypatch)
+    _join(register, FakeWebSocket(), rooms={DOC}, authorize=_answers(DOC))
+    notice = Recheck(Reach.users, 1, (USER.id,)).encode("another-process")
+
+    await asyncio.gather(*(register.hear(notice) for _ in range(5)))
+
+    assert len(seen) == 1
+
+
+async def test_many_accounts_go_as_several_notices(register, monkeypatch) -> None:
+    sent = _record_notices(monkeypatch)
+    monkeypatch.setattr(content_sockets, "IDS_PER_NOTICE", 2)
+
+    await register.refresh_users(1, [5, 4, 3, 2, 1])
+    await post_commit.settle_all()
+
+    assert {channel for channel, _ in sent} == {CHANNEL}
+    named = []
+    for _, payload in sent:
+        read = Recheck.decode(payload)
+        assert read is not None
+        named.append(read[1].user_ids)
+    assert named == [(1, 2), (3, 4), (5,)]
+
+
+def test_a_full_notice_fits_in_one_pg_notify() -> None:
+    """``pg_notify`` refuses 8000 bytes or more."""
+    widest = Recheck(
+        Reach.users,
+        2**31 - 1,
+        tuple(range(2**31 - IDS_PER_NOTICE, 2**31)),
+    )
+
+    assert len(widest.encode(ContentSockets().origin).encode()) < 8000
+
+
+async def test_a_change_every_process_reads_for_itself_is_kept_here(
+    register, monkeypatch
+) -> None:
+    """The room sink re-seats people from the change log, which every process
+    reads for itself: announcing it too would re-check each socket once per
+    process."""
+    seen = _patch_entry(monkeypatch)
+    sent = _record_notices(monkeypatch)
+    _join(register, FakeWebSocket(), rooms={DOC}, authorize=_answers(DOC))
+
+    await register.refresh_users(1, [USER.id], announce=False)
+    await post_commit.settle_all()
+
+    assert sent == []
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "recheck",
+    [
+        Recheck(Reach.users, 3, (1, 2)),
+        Recheck(Reach.accounts, user_ids=(7,)),
+        Recheck(Reach.room, room=(3, "file", 9)),
+        Recheck(Reach.guild, 3),
+        Recheck(Reach.everything),
+    ],
+    ids=lambda recheck: recheck.reach.value,
+)
+def test_a_notice_reads_back_as_it_was_written(recheck) -> None:
+    assert Recheck.decode(recheck.encode("a-process")) == ("a-process", recheck)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "not json at all",
+        json.dumps({"origin": "x"}),
+        json.dumps({"origin": "x", "reach": "nobody"}),
+        json.dumps({"origin": 7, "reach": "everything"}),
+        json.dumps({"origin": "x", "reach": "users", "guild": 1, "users": [True]}),
+        json.dumps({"origin": "x", "reach": "users", "guild": "1", "users": [1]}),
+        json.dumps({"origin": "x", "reach": "users", "guild": 1, "users": "1"}),
+        json.dumps({"origin": "x", "reach": "accounts", "users": [1.0]}),
+        json.dumps({"origin": "x", "reach": "room", "room": [1, "file"]}),
+        json.dumps({"origin": "x", "reach": "room", "room": [1, 5, 3]}),
+        json.dumps({"origin": "x", "reach": "guild"}),
+        json.dumps(["origin", "reach"]),
+        "[" * 3999 + "]" * 3999,
+    ],
+)
+async def test_a_notice_not_in_our_shape_is_dropped(
+    register, monkeypatch, payload
+) -> None:
+    """Nothing on the channel that is not ours takes the listener down or
+    re-checks anything."""
+    seen = _patch_entry(monkeypatch)
+    ws = FakeWebSocket()
+    _join(register, ws, rooms={DOC}, authorize=_answers())
+
+    assert Recheck.decode(payload) is None
+    await register.hear(payload)
+
+    assert seen == []
+    assert ws.closed is None
+    assert register._draining is None

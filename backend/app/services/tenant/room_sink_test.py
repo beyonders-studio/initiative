@@ -3,18 +3,23 @@
 The sink is the only thing that puts a frame on the ``/events/updates`` bus, so
 these pin what it will and will not send: the tenancy boundary it inherits from
 the room key, the envelope staying identifiers-only, and the two ways it reads
-the log covering for each other.
+the log covering for each other, the sweep looking as often as a hint can be
+missed.
 """
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Self
 
+from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tool_set import BUILTIN_TOOLS
 from app.db.request_context import SystemGuild
+from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.event_outbox import EventOutbox
 from app.services.content_sockets import RoomKey, guild_room, initiative_room, sockets
@@ -377,3 +382,224 @@ async def test_a_roster_change_reaches_the_newcomer_and_evicts_nobody(
         assert len(watcher.named("tasks")) > admin_heard, (
             "the roster moving closed a room it did not open"
         )
+
+
+async def test_the_sweep_waits_only_as_long_as_a_lost_hint_can_go_unseen(
+    session, acting_user, bus, monkeypatch
+):
+    """While the bus is up the sweep looks rarely, so the ways a hint can go
+    astray that this process can see start one at once: the bus coming back
+    up, and a hint whose rows could not be read. The window reaches back past
+    the longest wait, so a hint lost where nothing here saw it is still found
+    by the next look; while the bus is down the sweep looks every interval,
+    and one that could not read a guild looks again after the interval."""
+    loop = room_sink.loop
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    assert loop._longest() == room_sink.ROOM_SWEEP_SECONDS
+
+    async def _not_heard(_payload: str) -> None:
+        """The hints themselves are left out: these are the ones that went
+        astray."""
+
+    async with _Watcher(a.guild.id, a.initiative.id) as watcher:
+        bus.register(
+            room_sink.CHANNEL, _not_heard, on_connect=room_sink.on_bus_connected
+        )
+        loop._woken.clear()
+        await bus.come_up()
+        assert loop._woken.is_set()
+        assert loop._longest() == room_sink.ROOM_SWEEP_IDLE_SECONDS
+        await watcher.catch_up()
+        assert watcher.socket.sent[-1] == room_sink.EVERYTHING
+
+        # A hint whose rows could not be read: the sweep goes for them.
+        lost = await create_task(session, a.project)
+        txn = await _txn_of(session, a.guild.id, "tasks", lost.id)
+        read = room_sink._rows_of_transaction
+
+        async def _unreadable(*_args):
+            raise RuntimeError("the database went away")
+
+        monkeypatch.setattr(room_sink, "_rows_of_transaction", _unreadable)
+        loop._woken.clear()
+        await room_sink.deliver(f"guild_{a.guild.id}:{txn}")
+        monkeypatch.setattr(room_sink, "_rows_of_transaction", read)
+        assert loop._woken.is_set()
+        assert lost.id not in [c["resource"]["id"] for c in watcher.named("tasks")]
+        await watcher.catch_up()
+        assert lost.id in [c["resource"]["id"] for c in watcher.named("tasks")]
+
+        # A hint lost where nothing here saw it, as long ago as the longest
+        # wait between two looks: still in the window.
+        unseen = await create_task(session, a.project)
+        await set_rls_context(session, SystemGuild(a.guild.id))
+        await session.exec(
+            text(
+                "UPDATE event_outbox SET occurred_at = occurred_at - make_interval("
+                "secs => :ago) WHERE resource_type = 'tasks' AND resource_id = :id"
+            ).bindparams(ago=room_sink.ROOM_SWEEP_IDLE_SECONDS, id=unseen.id)
+        )
+        await session.commit()
+        await watcher.catch_up()
+        assert unseen.id in [c["resource"]["id"] for c in watcher.named("tasks")]
+
+        # A guild the sweep could not read is read again after the interval.
+        async def _no_window(*_args):
+            raise RuntimeError("the database went away")
+
+        assert await room_sink.process_room_sweep() is None
+        monkeypatch.setattr(room_sink, "_rows_in_window", _no_window)
+        answered = await room_sink.process_room_sweep()
+        assert answered is not None and answered <= datetime.now(UTC)
+
+    await bus.stop()
+    assert loop._longest() == room_sink.ROOM_SWEEP_SECONDS
+
+
+async def test_a_hint_for_a_guild_nobody_here_watches_drops_its_mark(
+    session, acting_user
+):
+    """The sweep that drops the mark of a guild nobody watches any more may be
+    minutes off, so a hint for it drops the mark too: the next socket to arrive
+    is brought up to the log's end rather than told what happened while nobody
+    here was looking."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    async with _Watcher(a.guild.id, a.initiative.id):
+        pass
+    room_sink._delivered[a.guild.id] = {0}
+
+    task = await create_task(session, a.project)
+    await room_sink.deliver(
+        f"guild_{a.guild.id}:{await _txn_of(session, a.guild.id, 'tasks', task.id)}"
+    )
+
+    assert a.guild.id not in room_sink._delivered
+
+
+@contextmanager
+def _arrived(guild_id: int, *initiative_ids: int) -> Generator[FakeWebSocket]:
+    """A socket seated in a guild nobody here watched, before any sweep has
+    read it: the moment between somebody arriving and the record beginning."""
+    room_sink._missed_hints = False
+    room_sink._delivered.pop(guild_id, None)
+    socket = FakeWebSocket()
+    watch_events_bus(guild_id, initiative_ids, socket, user_id=NOBODY)
+    try:
+        yield socket
+    finally:
+        sockets.leave(socket)  # type: ignore[arg-type]
+        room_sink._delivered.pop(guild_id, None)
+        room_sink._failed_hints.discard(guild_id)
+
+
+async def test_the_first_socket_in_a_guild_begins_its_record_at_once(
+    session, acting_user
+):
+    """The sweep may be minutes off, and until it has read a guild nothing
+    tells a missed row from one that came before whoever arrived. So the first
+    socket in a guild asks for one; another tab in a guild already watched
+    does not, and the sweep it asked for marks what was there as seen."""
+    loop = room_sink.loop
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    await create_task(session, a.project)
+
+    loop._woken.clear()
+    with _arrived(a.guild.id, a.initiative.id) as first:
+        assert loop._woken.is_set(), "the first socket in a guild asked for no sweep"
+
+        loop._woken.clear()
+        second = FakeWebSocket()
+        watch_events_bus(a.guild.id, (a.initiative.id,), second, user_id=NOBODY)
+        try:
+            assert not loop._woken.is_set(), "a guild already watched asked again"
+        finally:
+            sockets.leave(second)  # type: ignore[arg-type]
+
+        await room_sink.process_room_sweep()
+        await settle()
+        assert a.guild.id in room_sink._delivered
+        assert first.sent == [], "told a tab what it fetched as it mounted"
+
+
+async def test_a_hint_lost_before_the_record_begins_is_owned_up_to(
+    session, acting_user, monkeypatch
+):
+    """A hint whose rows could not be read, for a guild with no record yet:
+    the sweep cannot tell its rows from the ones that came before whoever
+    arrived, so instead of marking them all seen it tells the room it missed
+    something. A hint that succeeds in between does not mark the window seen
+    either, and once the record is begun the room is not told again."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+
+    with _arrived(a.guild.id, a.initiative.id) as socket:
+        lost = await create_task(session, a.project)
+        txn = await _txn_of(session, a.guild.id, "tasks", lost.id)
+        read = room_sink._rows_of_transaction
+
+        async def _unreadable(*_args):
+            raise RuntimeError("the database went away")
+
+        monkeypatch.setattr(room_sink, "_rows_of_transaction", _unreadable)
+        await room_sink.deliver(f"guild_{a.guild.id}:{txn}")
+        monkeypatch.setattr(room_sink, "_rows_of_transaction", read)
+        assert a.guild.id not in room_sink._delivered
+        assert a.guild.id in room_sink._failed_hints
+
+        heard = await create_task(session, a.project)
+        await room_sink.deliver(
+            f"guild_{a.guild.id}:{await _txn_of(session, a.guild.id, 'tasks', heard.id)}"
+        )
+        await settle()
+        assert a.guild.id not in room_sink._delivered, "marked a lost row as seen"
+        tasks = [
+            c["resource"]["id"]
+            for frame in socket.sent
+            for c in frame.get("changes", [])
+            if c["resource"]["type"] == "tasks"
+        ]
+        assert tasks == [heard.id]
+
+        await room_sink.process_room_sweep()
+        await settle()
+        assert socket.sent[-1] == room_sink.EVERYTHING
+        assert a.guild.id in room_sink._delivered
+        assert a.guild.id not in room_sink._failed_hints
+
+        told = len(socket.sent)
+        await room_sink.process_room_sweep()
+        await settle()
+        assert len(socket.sent) == told, "told the room again"
+
+
+async def test_a_deaf_sweep_never_takes_a_guild_for_a_first_sight(
+    session, acting_user, monkeypatch
+):
+    """The bus coming back up means hints went missing for a stretch nobody
+    can measure. A guild the sweep then reads for the first time is told so
+    rather than marked seen, and one the deaf sweep could not read at all is
+    told so by the next, which is not deaf itself."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
+    await create_task(session, a.project)
+
+    with _arrived(a.guild.id, a.initiative.id) as socket:
+        room_sink._missed_hints = True
+        await room_sink.process_room_sweep()
+        await settle()
+        assert socket.sent == [room_sink.EVERYTHING]
+        assert a.guild.id in room_sink._delivered
+
+        # The deaf pass cannot read the guild; the one after it is not deaf.
+        window = room_sink._rows_in_window
+
+        async def _no_window(*_args):
+            raise RuntimeError("the database went away")
+
+        room_sink._missed_hints = True
+        monkeypatch.setattr(room_sink, "_rows_in_window", _no_window)
+        await room_sink.process_room_sweep()
+        monkeypatch.setattr(room_sink, "_rows_in_window", window)
+        assert not room_sink._missed_hints
+        await room_sink.process_room_sweep()
+        await settle()
+        assert socket.sent == [room_sink.EVERYTHING, room_sink.EVERYTHING]
+        assert a.guild.id in room_sink._delivered

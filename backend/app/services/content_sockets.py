@@ -23,11 +23,13 @@ What they share is everything else, and that lives here once:
   ``None`` (or nothing) disconnects.
 * **Continuous re-authorization.** Removing someone from a guild or an
   initiative re-checks their sockets at once (``revoke_user``); a change to
-  one resource's sharing re-checks that room (``recheck_room``); everything
-  else is caught by the loop every ``REAUTH_INTERVAL_SECONDS``. The credential
-  the socket was opened with is re-checked too: ending a sign-in
-  (``revoke_user_everywhere``) closes the sockets that sign-in opened, with
-  ``WS_CREDENTIAL_ENDED``, and leaves the account's others open.
+  one resource's sharing re-checks that room (``recheck_room``); a change to
+  what a whole community may do re-checks every socket in it
+  (``recheck_guild``); everything else is caught by the loop every
+  ``REAUTH_INTERVAL_SECONDS``. The credential the socket was opened with is
+  re-checked too: ending a sign-in (``revoke_user_everywhere``) closes the
+  sockets that sign-in opened, with ``WS_CREDENTIAL_ENDED``, and leaves the
+  account's others open.
 * **One writer per socket.** Every frame to a registered socket goes through
   its own bounded outbox, drained by its own task — the account socket's
   inbox and account frames included. Fan-out puts a frame in each outbox and
@@ -40,8 +42,28 @@ tool's row and a file open costs one entry, not three — with at most
 ``RECHECK_CONCURRENCY`` groups in flight.
 
 What this holds is one process's own sockets. Where the API runs as several
-workers each holds a share; the events bus reaches every worker because the
-room sink reads the change log, not because anything here is shared.
+processes each holds a share, and the change that calls for a re-check is
+routinely made on another process than the one holding the socket. So every
+immediate re-check is announced on the notify bus (:data:`CHANNEL`) as well as
+run here, and every process runs it on the sockets it holds:
+
+* **A notice names whose sockets, and decides nothing.** Accounts in a guild,
+  an account everywhere, a room, a guild, or everything: ids, never a room a
+  socket may join. What each socket may reach is read again from the database
+  where the socket is held, by the same re-check a change made there runs.
+* **The sender has already acted.** It re-checks its own sockets at once and
+  skips its own notice when it comes back round.
+* **What arrives is gathered up.** Notices land in one set of sockets owed a
+  re-check, drained by one task at a time, so a burst of notices naming the
+  same people costs one re-check of each, under ``RECHECK_CONCURRENCY``.
+* **A bus that was down is a gap both ways**, and coming back up is the only
+  notice of it. A process that could not send tells every other to re-check
+  everything it holds; a process that could not hear re-checks everything it
+  holds. Either is one early pass of the loop, which stays the bound behind
+  both.
+
+The events bus reaches every process by another road: the room sink reads the
+change log every process can read.
 """
 
 from __future__ import annotations
@@ -49,11 +71,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import enum
+import json
 import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -62,7 +85,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import GuildAccessError, establish_guild_access
-from app.core import auth_context
+from app.core import auth_context, metrics
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db import post_commit
@@ -71,7 +94,8 @@ from app.db.cohorts import request_sessionmaker
 from app.db.session import RLS_CONTEXT_MAX_AGE_SECONDS
 from app.models.platform.user import Presence, User, UserStatus
 from app.services.auth import sessions as session_service
-from app.services.platform import presence
+from app.services.background_tasks import BUSY_SECONDS
+from app.services.platform import notify_bus, presence
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +103,10 @@ logger = logging.getLogger(__name__)
 #: open socket. Half the session layer's snapshot-age bound, so a healthy loop
 #: re-validates every socket well before a held context could go stale.
 REAUTH_INTERVAL_SECONDS = RLS_CONTEXT_MAX_AGE_SECONDS // 2
+
+#: The re-check loop as a watched runner (``app.core.metrics``), from the
+#: first socket this process holds.
+REAUTH_RUNNER = "content_socket_reauth"
 
 #: Groups re-checked at once. Each holds one pooled connection while it runs.
 RECHECK_CONCURRENCY = 8
@@ -90,6 +118,13 @@ OUTBOX_LIMIT = 256
 #: whose access has (``WS_1008_POLICY_VIOLATION``). A client holding a newer
 #: credential for the same account reconnects with it.
 WS_CREDENTIAL_ENDED = 4001
+
+#: The Postgres channel re-checks are announced on, for the other processes.
+CHANNEL = "content_sockets"
+
+#: Accounts named in one notice. ``pg_notify`` refuses a payload of 8000 bytes
+#: or more; this many ids, written without spaces, stay well under it.
+IDS_PER_NOTICE = 500
 
 #: ``(guild_id, kind, id)``; ``guild_id`` is ``None`` only for an account room.
 RoomKey = tuple[int | None, str, int]
@@ -252,6 +287,109 @@ class RoomMember:
     meta: Mapping[str, Any]
 
 
+class Reach(enum.Enum):
+    """Which of a process's sockets one re-check is for."""
+
+    #: Some accounts' sockets in one guild.
+    users = "users"
+    #: Some accounts' sockets in every guild, and their account sockets.
+    accounts = "accounts"
+    #: Every socket in one room.
+    room = "room"
+    #: Every socket in one guild.
+    guild = "guild"
+    #: Every socket the process holds.
+    everything = "everything"
+
+
+@dataclass(frozen=True)
+class Recheck:
+    """Whose sockets to re-check, as one process tells the others.
+
+    Ids and nothing else. The process holding a socket reads what it may reach
+    from the database, so the same notice means the same thing wherever it
+    lands, and one more than was needed costs only a re-check.
+    """
+
+    reach: Reach
+    guild_id: int | None = None
+    user_ids: tuple[int, ...] = ()
+    room: RoomKey | None = None
+
+    def split(self) -> list[Recheck]:
+        """This as notices ``pg_notify`` takes: one per ``IDS_PER_NOTICE``
+        accounts."""
+        if len(self.user_ids) <= IDS_PER_NOTICE:
+            return [self]
+        return [
+            replace(self, user_ids=self.user_ids[start : start + IDS_PER_NOTICE])
+            for start in range(0, len(self.user_ids), IDS_PER_NOTICE)
+        ]
+
+    def encode(self, origin: str) -> str:
+        """One notice, stamped with the process sending it."""
+        message: dict[str, Any] = {"origin": origin, "reach": self.reach.value}
+        if self.guild_id is not None:
+            message["guild"] = self.guild_id
+        if self.user_ids:
+            message["users"] = list(self.user_ids)
+        if self.room is not None:
+            message["room"] = list(self.room)
+        return json.dumps(message, separators=(",", ":"))
+
+    @classmethod
+    def decode(cls, payload: str) -> tuple[str, Recheck] | None:
+        """The sender and the re-check one notice names, or ``None`` for
+        anything that is not exactly the shape :meth:`encode` writes."""
+        try:
+            message = json.loads(payload)
+            origin = message["origin"]
+            if not isinstance(origin, str):
+                return None
+            reach = Reach(message["reach"])
+            match reach:
+                case Reach.users:
+                    recheck = cls(
+                        reach,
+                        guild_id=_an_id(message["guild"]),
+                        user_ids=_ids(message["users"]),
+                    )
+                case Reach.accounts:
+                    recheck = cls(reach, user_ids=_ids(message["users"]))
+                case Reach.room:
+                    guild_id, kind, resource_id = message["room"]
+                    if not isinstance(kind, str):
+                        return None
+                    recheck = cls(
+                        reach,
+                        room=(
+                            None if guild_id is None else _an_id(guild_id),
+                            kind,
+                            _an_id(resource_id),
+                        ),
+                    )
+                case Reach.guild:
+                    recheck = cls(reach, guild_id=_an_id(message["guild"]))
+                case Reach.everything:
+                    recheck = cls(reach)
+        except ValueError, KeyError, TypeError, RecursionError:
+            return None
+        return origin, recheck
+
+
+def _an_id(value: object) -> int:
+    """An id as a notice spells it: a JSON integer, and not a boolean."""
+    if type(value) is not int:
+        raise TypeError("not an id")
+    return value
+
+
+def _ids(values: object) -> tuple[int, ...]:
+    if not isinstance(values, list):
+        raise TypeError("not a list of ids")
+    return tuple(_an_id(value) for value in values)
+
+
 class ContentSockets:
     """The register. Every mutation is synchronous, so the asyncio loop is its
     lock: nothing reads it half-changed."""
@@ -264,7 +402,18 @@ class ContentSockets:
         # guild_id -> user_id -> how many of that user's presence sockets are
         # open here. Two tabs are one person.
         self._present: dict[int, dict[int, int]] = {}
+        self._first_in_guild: list[Callable[[int], None]] = []
         self._loop_task: asyncio.Task[None] | None = None
+        #: Who this register is on the bus, so its own notices are known when
+        #: they come back round.
+        self.origin = uuid.uuid4().hex
+        #: Sockets another process's notice, or a gap in the bus, says are
+        #: owed a re-check, and the one task draining them.
+        self._owed: set[Subscriber] = set()
+        self._draining: asyncio.Task[None] | None = None
+        #: Whether a notice was refused since the bus was last up: the other
+        #: processes are owed a re-check of everything once it is back.
+        self._owed_elsewhere = False
 
     # ── membership ─────────────────────────────────────────────────────────
 
@@ -284,8 +433,11 @@ class ContentSockets:
         )
         for key in sub.rooms:
             self._rooms.setdefault(key, set()).add(sub)
+        new_guild: int | None = None
         if sub.presence:
             if sub.guild_id is not None:
+                if sub.guild_id not in self._present:
+                    new_guild = sub.guild_id
                 present = self._present.setdefault(sub.guild_id, {})
                 present[sub.user_id] = present.get(sub.user_id, 0) + 1
             presence.online.arrived(
@@ -293,6 +445,21 @@ class ContentSockets:
             )
         sub.writer = asyncio.create_task(self._write(sub))
         self._ensure_loop()
+        if new_guild is not None:
+            for callback in self._first_in_guild:
+                callback(new_guild)
+
+    def on_first_in_guild(self, callback: Callable[[int], None]) -> None:
+        """Call ``callback(guild_id)`` whenever this process seats an events-bus
+        socket in a guild it held none for.
+
+        For whatever keeps a per-guild account of what this process's sockets
+        have been told, and has to begin one as somebody arrives rather than
+        whenever it next looks. Called from inside :meth:`join`, once the
+        register is whole again, so it must neither await nor change the
+        register: asking a loop for a pass is the shape of it.
+        """
+        self._first_in_guild.append(callback)
 
     def leave(self, websocket: WebSocket) -> None:
         """Forget a socket. Idempotent: the endpoint's ``finally`` and a
@@ -447,34 +614,170 @@ class ContentSockets:
         return [user_id for user_id, guilds in self._by_user.items() if None in guilds]
 
     # ── re-checks ──────────────────────────────────────────────────────────
+    #
+    # Each of these runs on this process's sockets at once and is announced to
+    # the others. Call them once the change has committed: the processes that
+    # hear it read the database as soon as it arrives.
 
     async def revoke_user(self, guild_id: int, user_id: int) -> None:
         """Re-check one account's sockets in one guild now. Call after a guild
         or initiative membership change, a role change or a grant revoke."""
-        await self._recheck(list(self._by_user.get(user_id, {}).get(guild_id, ())))
+        await self._everywhere(Recheck(Reach.users, guild_id, (user_id,)))
 
-    async def refresh_users(self, guild_id: int, user_ids: Iterable[int]) -> None:
+    async def refresh_users(
+        self, guild_id: int, user_ids: Iterable[int], *, announce: bool = True
+    ) -> None:
         """The same for several accounts: their rooms are recomputed, so an
-        initiative someone was just added to reaches their open tab."""
-        await self._recheck(
-            [
-                sub
-                for user_id in set(user_ids)
-                for sub in self._by_user.get(user_id, {}).get(guild_id, ())
-            ]
-        )
+        initiative someone was just added to reaches their open tab.
+
+        ``announce=False`` keeps it to this process, for a caller every
+        process runs for itself (the room sink, reading the change log).
+        """
+        ids = tuple(sorted(set(user_ids)))
+        if not ids:
+            return
+        recheck = Recheck(Reach.users, guild_id, ids)
+        if announce:
+            await self._everywhere(recheck)
+        else:
+            await self._recheck(self._held(recheck))
 
     async def revoke_user_everywhere(self, user_id: int) -> None:
         """Re-check an account's sockets in every guild. For a change to the
         account or to one of its sign-ins; each socket answers for its own
         credential, so those opened on one that still stands stay open."""
-        await self._recheck(
-            [sub for subs in self._by_user.get(user_id, {}).values() for sub in subs]
-        )
+        await self._everywhere(Recheck(Reach.accounts, user_ids=(user_id,)))
 
     async def recheck_room(self, room: RoomKey) -> None:
         """Re-check everyone in one room, after that resource's sharing changed."""
-        await self._recheck(list(self._rooms.get(room, ())))
+        await self._everywhere(Recheck(Reach.room, room=room))
+
+    async def recheck_guild(self, guild_id: int) -> None:
+        """Re-check every socket in one guild, after a change to what the whole
+        community may do. Named by the guild rather than by who is connected:
+        who that is differs from one process to the next."""
+        await self._everywhere(Recheck(Reach.guild, guild_id))
+
+    async def _everywhere(self, recheck: Recheck) -> None:
+        """Tell the other processes, and re-check here.
+
+        The telling is a task of its own, started first so the others begin
+        while this one works. The caller is usually a request, and the bus is
+        one connection every notice from this process waits its turn on: a
+        sign-out must not wait on it. What the bus refuses is owed rather than
+        lost; see :meth:`on_bus_connected`.
+        """
+        post_commit.spawn(self._announce(recheck))
+        await self._recheck(self._held(recheck))
+
+    async def _announce(self, recheck: Recheck) -> None:
+        for notice in recheck.split():
+            if not await self._send(notice):
+                self._owed_elsewhere = True
+                return
+
+    async def _send(self, recheck: Recheck) -> bool:
+        """Put one notice on the bus, and whether it went.
+
+        A bus that cannot be reached is not an error anybody can act on here:
+        this process's own sockets are re-checked either way, and the bus logs
+        its own outage. So it is noted at debug and the caller carries on.
+        """
+        try:
+            await notify_bus.notify(CHANNEL, recheck.encode(self.origin))
+        except Exception:
+            logger.debug(
+                "content sockets: cross-process re-check unavailable", exc_info=True
+            )
+            return False
+        return True
+
+    def _held(self, recheck: Recheck) -> list[Subscriber]:
+        """The sockets this process holds that ``recheck`` names."""
+        match recheck.reach:
+            case Reach.users:
+                return [
+                    sub
+                    for user_id in recheck.user_ids
+                    for sub in self._by_user.get(user_id, {}).get(recheck.guild_id, ())
+                ]
+            case Reach.accounts:
+                return [
+                    sub
+                    for user_id in recheck.user_ids
+                    for subs in self._by_user.get(user_id, {}).values()
+                    for sub in subs
+                ]
+            case Reach.room:
+                return list(self._rooms.get(recheck.room, ())) if recheck.room else []
+            case Reach.guild:
+                return [
+                    sub
+                    for guilds in self._by_user.values()
+                    for sub in guilds.get(recheck.guild_id, ())
+                ]
+            case Reach.everything:
+                return list(self._subs.values())
+
+    async def hear(self, payload: str) -> None:
+        """Run a re-check another process announced on the sockets held here.
+        Registered on :data:`CHANNEL` in the app's lifespan.
+
+        A notice that is not exactly the shape this writes is dropped, and
+        this process's own is skipped: it re-checked its sockets before
+        sending. Returns once the re-check it asked for has run.
+        """
+        read = Recheck.decode(payload)
+        if read is None:
+            logger.warning("content sockets: unreadable notice on %s", CHANNEL)
+            return
+        origin, recheck = read
+        if origin == self.origin:
+            return
+        draining = self._owe(self._held(recheck))
+        if draining is not None:
+            # Shielded: the drain is shared, and one listener going away must
+            # not stop the re-checks owed to everyone else's notices.
+            await asyncio.shield(draining)
+
+    async def on_bus_connected(self) -> None:
+        """The bus is up, so it was down, and both directions of it were.
+        Registered in the app's lifespan.
+
+        Outward: a notice that was refused is owed to every other process, and
+        whose sockets it named is not kept, so each is told to re-check
+        everything it holds. The mark stays until that notice has gone.
+
+        Inward: this process heard nothing while it was away and cannot know
+        what, so it re-checks everything it holds. Started here and not
+        waited for, so the other subscribers' catch-up is not held behind it.
+        """
+        if self._owed_elsewhere and await self._send(Recheck(Reach.everything)):
+            self._owed_elsewhere = False
+        self._owe(self._subs.values())
+
+    def _owe(self, targets: Iterable[Subscriber]) -> asyncio.Task[None] | None:
+        """Add ``targets`` to the sockets owed a re-check, and return the task
+        that will run it, or ``None`` when ``targets`` is empty."""
+        targets = list(targets)
+        if not targets:
+            return None
+        self._owed.update(targets)
+        if self._draining is None or self._draining.done():
+            self._draining = asyncio.create_task(self._drain())
+        return self._draining
+
+    async def _drain(self) -> None:
+        """Re-check what is owed until nothing is. What arrives while one pass
+        runs waits for the next, as one batch: notices naming the same people
+        cost one re-check of each."""
+        while self._owed:
+            owed = [sub for sub in self._owed if sub.websocket in self._subs]
+            self._owed.clear()
+            try:
+                await self._recheck(owed)
+            except Exception:
+                logger.exception("content socket re-check from the bus failed")
 
     async def _recheck(self, targets: list[Subscriber]) -> None:
         if not targets:
@@ -610,8 +913,12 @@ class ContentSockets:
     async def _reauth_loop(self) -> None:
         """Re-check every socket every interval: the bound on how long a change
         nobody announced can take to reach an open socket."""
+        metrics.watch_runner(
+            REAUTH_RUNNER, stale_after=REAUTH_INTERVAL_SECONDS + BUSY_SECONDS
+        )
         while True:
             await asyncio.sleep(REAUTH_INTERVAL_SECONDS)
+            metrics.runner_passed(REAUTH_RUNNER)
             try:
                 await self._recheck(list(self._subs.values()))
             except Exception:

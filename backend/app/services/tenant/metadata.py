@@ -74,7 +74,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased, joinedload, selectinload
 from sqlmodel import SQLModel, col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -102,6 +102,7 @@ from app.db.authorization import standing_arg
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import entity_tables, governing_path
+from app.db.query import iter_leaf_conditions, relative_date
 from app.db.request_context import SystemGuild
 from app.db.session import (
     RLS_CONTEXT_MAX_AGE_SECONDS,
@@ -1422,12 +1423,14 @@ async def summaries_by_id(
             col(MetadataDefinition.install_id).is_(None),
             col(MetadataDefinition.form_version_id).is_(None),
         )
+    # A value is read with its definition joined onto it: each row has one,
+    # and a list pays per statement rather than per row.
     rows = (
         await session.exec(
             select(MetadataValue)
             .where(_of(target, ids), _values_of(owned))
             .options(
-                selectinload(MetadataValue.definition),
+                joinedload(MetadataValue.definition),
                 selectinload(MetadataValue.value_user),
                 selectinload(MetadataValue.value_file).undefer(File.smart_link_url),
             )
@@ -1561,6 +1564,10 @@ def _coerce_filter_scalar(property_type: MetadataType, raw: Any) -> Any:
                 if lowered in {"false", "0", "no"}:
                     return False
             return None
+        if property_type in (MetadataType.date, MetadataType.datetime):
+            relative = relative_date(raw)
+            if relative is not None:
+                return relative
         if property_type is MetadataType.date:
             if isinstance(raw, datetime):
                 return raw.date()
@@ -1886,6 +1893,35 @@ def parse_property_filters(raw: str | None) -> list[ParsedPropertyFilter]:
             value = normalize_is_null_value(value)
         parsed.append(ParsedPropertyFilter(property_id=pid, op=op, value=value))
     return parsed
+
+
+def condition_values(conditions: list) -> tuple[list[int], list[str]]:
+    """The properties (``property_values``) and plug-in fields
+    (``plugin_values``) a list's ``conditions`` filter by, wherever they sit,
+    a linked or named_in condition's included, for
+    :func:`load_definitions_by_ids` and :func:`filter_fields` to read once.
+    Raises ``ValueError`` past :data:`MAX_PROPERTY_FILTERS`, as each compiles
+    to a lookup of its own."""
+    leaves = [
+        cond
+        for cond in iter_leaf_conditions(conditions, joined=True)
+        if cond.field in ("property_values", "plugin_values")
+    ]
+    if len(leaves) > MAX_PROPERTY_FILTERS:
+        raise ValueError("too many property filters")
+    properties: list[int] = []
+    plugin_fields: list[str] = []
+    for cond in leaves:
+        if not isinstance(cond.value, dict):
+            continue
+        if cond.field == "plugin_values":
+            plugin_fields.append(str(cond.value.get("field")))
+            continue
+        try:
+            properties.append(int(cond.value.get("property_id")))
+        except TypeError, ValueError:
+            continue
+    return properties, plugin_fields
 
 
 async def load_definitions_by_ids(
@@ -3322,7 +3358,8 @@ async def _plugin_summaries(
     an array (:func:`assembled`): those of installs that are on and placed in
     the item's initiative, whose field's permission the reader holds there and
     whose plug-in they are old enough for (:class:`_Offered`). One query for
-    the page, and one for its installs' declarations.
+    the page, and one for its installs' declarations when any of them has a
+    value on it.
 
     ``session`` is the reader's, so which values it reads is the table's
     policies' answer; which installs' values are drawn is decided here. An
@@ -3357,6 +3394,9 @@ async def _plugin_summaries(
             .order_by(MetadataDefinition.id, *NEWEST_FIRST)
         )
     ).all()
+    if not rows:
+        # No plug-in has a value here, so no install has anything to declare.
+        return {}
     # Each install's fields, permissions and minimum age, read once each.
     declares = {
         install_id: (fields, permissions, minimum)

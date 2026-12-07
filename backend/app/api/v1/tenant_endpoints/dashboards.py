@@ -17,7 +17,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlmodel import select
 
@@ -35,7 +35,6 @@ from app.core.messages import (
     MarketplaceMessages,
 )
 from app.core.references import format_ref
-from app.core.tool_set import ToolSet
 from app.core.tools import Tool
 from app.db.session import routed_guild_id
 from app.models.platform.marketplace import (
@@ -44,6 +43,7 @@ from app.models.platform.marketplace import (
 from app.models.platform.user import User
 from app.models.tenant.dashboard import Dashboard, DashboardViewMode
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.schemas.sql_query import ControlPicks
 from app.schemas.tenant.dashboard import (
     DashboardCreate,
     DashboardDataResponse,
@@ -67,10 +67,6 @@ from app.services.tenant import metadata as metadata_service
 from app.services.tenant import ownership as ownership_service
 from app.services.tenant import tags as tags_service
 from app.services.tenant import view_as, widget_canvas
-from app.services.tenant.dashboard_definition import (
-    normalize_dashboard_config,
-    normalize_dashboard_definition,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -80,17 +76,6 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _normalize_body(
-    definition: dict, config: dict, tools: ToolSet
-) -> tuple[dict, dict]:
-    """Validate a definition + its config together, for the community with
-    ``tools``. Raises 422 with the validator's machine code so the client can
-    localize it."""
-    clean_definition = normalize_dashboard_definition(definition or {}, tools)
-    clean_config = normalize_dashboard_config(config or {}, clean_definition, tools)
-    return clean_definition, clean_config
 
 
 def _listing_canvas(version: MarketplaceListingVersion) -> dict:
@@ -207,11 +192,11 @@ async def create_dashboard(
         listing_id, listing_version = listing.id, version.version
         # Validated again on the way in: the catalog validated it at publish
         # time, but this build decides what it can render *now*.
-        definition, config = _normalize_body(
+        definition, config = dashboards_service.normalize_body(
             _listing_canvas(version), dashboard_in.config, guild_context.tools
         )
     else:
-        definition, config = _normalize_body(
+        definition, config = dashboards_service.normalize_body(
             dashboard_in.definition, dashboard_in.config, guild_context.tools
         )
 
@@ -285,35 +270,10 @@ async def update_dashboard(
         guild_context,
         access="write",
     )
-    updated = False
-    update_data = dashboard_in.model_dump(exclude_unset=True)
-
-    if "name" in update_data and update_data["name"] is not None:
-        dashboard.name = update_data["name"].strip()
-        updated = True
-    if "description" in update_data:
-        dashboard.description = update_data["description"]
-        updated = True
-
-    # Definition and config are validated as a pair even when only one is sent,
-    # so config can never outlive the widgets it configures.
-    if "definition" in update_data or "config" in update_data:
-        definition = update_data.get("definition", dashboard.definition)
-        config = update_data.get("config", dashboard.config)
-        normalized, normalized_config = _normalize_body(
-            definition, config, guild_context.tools
-        )
-        if (normalized, normalized_config) != (dashboard.definition, dashboard.config):
-            _check_view_mode_allows(dashboard, guild_context)
-        dashboard.definition, dashboard.config = normalized, normalized_config
-        updated = True
-
-    if updated:
-        dashboard.updated_at = datetime.now(UTC)
-        session.add(dashboard)
-        await attachments_service.claim_uploads(session, dashboard)
-        await session.commit()
-
+    await dashboards_service.update_dashboard(
+        session, dashboard, dashboard_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
@@ -359,12 +319,12 @@ async def upgrade_dashboard(
             detail=MarketplaceMessages.ALREADY_LATEST_VERSION,
         )
 
-    definition, config = _normalize_body(
+    definition, config = dashboards_service.normalize_body(
         _listing_canvas(version), dashboard.config, guild_context.tools
     )
     # A new version replaces what this dashboard asks, which is the same act as
     # editing it.
-    _check_view_mode_allows(dashboard, guild_context)
+    dashboards_service.check_view_mode_allows(dashboard, guild_context)
     dashboard.definition = definition
     dashboard.config = config
     dashboard.listing_version = version.version
@@ -375,45 +335,28 @@ async def upgrade_dashboard(
     return await read_after_write(session, dashboard.id, current_user, guild_context)
 
 
-def _check_view_mode_allows(dashboard: Dashboard, guild_context: GuildContext) -> None:
-    """Whether the caller may change what this dashboard's widgets ask.
-
-    A dashboard that runs as its initiative reads everything in it, so what its
-    statements ask is what everybody who opens it sees. Changing them takes
-    the same permission as turning it on; anybody else with write access can
-    switch it back to Individual first.
-    """
-    if view_as.runs_as_initiative(dashboard) and not view_as.may_run_as_initiative(
-        guild_context, dashboard.initiative_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=DashboardMessages.VIEW_MODE_EDIT_NOT_ALLOWED,
-        )
-
-
 @router.get("/{dashboard_id}/data", response_model=DashboardDataResponse)
 async def load_dashboard_data(
     dashboard_id: int,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    picks: Annotated[ControlPicks, Query()],
 ) -> DashboardDataResponse:
-    """Answer every query widget on this dashboard at once.
+    """Answer every query widget on this dashboard at once, its controls set
+    as *picks* say or as it starts.
 
     The canvas is one unit of work: its gates are asked once, its widgets'
     statements run as one statement in one transaction, and every tile reads
     the same moment. A widget whose statement is refused says so in its own
     entry; the rest still answer. What runs is each widget's own stored
-    statement, never one the request supplies.
+    statement, never one the request supplies: a pick only sets the values
+    of the controls it follows.
     """
     canvas = await widget_canvas.load_canvas(
         session, format_ref(Tool.dashboard, dashboard_id), current_user, guild_context
     )
-    return DashboardDataResponse(
-        initiative_id=canvas.initiative_id,
-        widgets=await widget_canvas.canvas_widget_data(session, canvas),
-    )
+    return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
 @router.put("/{dashboard_id}/view-mode", response_model=DashboardRead)
@@ -430,7 +373,8 @@ async def set_view_mode(
     the dashboard's initiative, the same for everyone who can open it — the
     dashboard's access, not the caller's. Either takes write access to the
     dashboard; turning ``initiative`` on also takes the initiative role
-    permission for it, which managers always hold.
+    permission for it, which managers always hold. Choosing ``initiative``
+    saves the caller's zone, which its statements then read in for everyone.
     """
     dashboard = await resource_access.load_authorized(
         session,
@@ -448,11 +392,15 @@ async def set_view_mode(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=DashboardMessages.VIEW_MODE_NOT_ALLOWED,
         )
+    zone = (
+        current_user.timezone if wanted == DashboardViewMode.initiative.value else None
+    )
+    changed = dashboard.view_mode != wanted or dashboard.time_zone != zone
+    dashboard.time_zone = zone
     if dashboard.view_mode != wanted:
         previous = dashboard.view_mode
         dashboard.view_mode = wanted
         dashboard.updated_at = datetime.now(UTC)
-        session.add(dashboard)
         await audit_service.record(
             session,
             event_type=AuditEventType.SHARING_GRANT_CHANGED,
@@ -465,6 +413,8 @@ async def set_view_mode(
                 "view_mode": {"from": previous, "to": wanted},
             },
         )
+    if changed:
+        session.add(dashboard)
         await session.commit()
 
     return await read_after_write(session, dashboard_id, current_user, guild_context)

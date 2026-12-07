@@ -162,13 +162,14 @@
     "deleteSuccess": "Clave API eliminada",
     "deleteError": "No se pudo eliminar la clave API",
     "signedInTitle": "Dónde has iniciado sesión",
-    "signedInDescription": "Los navegadores y dispositivos con la sesión iniciada en tu cuenta. Cerrar uno termina solo esa sesión.",
+    "signedInDescription": "Los navegadores, dispositivos y asistentes de IA con la sesión iniciada en tu cuenta. Cerrar uno termina solo esa sesión.",
     "noSignedIn": "En ningún otro sitio",
     "noSignedInHint": "Cuando inicies sesión desde otro navegador o dispositivo, aparecerá aquí.",
     "thisDevice": "Este dispositivo",
     "thisBrowser": "Este navegador",
     "devicesHeading": "Dispositivos",
     "browsersHeading": "Navegadores",
+    "assistantsHeading": "Asistentes de IA",
     "activeAt": "actividad {{when}}",
     "signOut": "Cerrar sesión",
     "signOutDialogTitle": "¿Cerrar la sesión de este dispositivo?",
@@ -1429,6 +1430,8 @@
       "supportLabel": "Solicitudes de ayuda",
       "supportHelp": "Permite que sus miembros envíen una solicitud de ayuda. Desactivado, el control Pedir ayuda abre las preguntas frecuentes.",
       "supportNeedsIntake": "Todavía no hay dónde enviar una solicitud de ayuda. Vincule el flujo de soporte a un proyecto en Configuración de la plataforma › Entradas y esto podrá activarse.",
+      "emailLabel": "Correo",
+      "emailHelp": "Deja que elijan un nombre de correo y den direcciones de correo a sus proyectos, calendarios y complementos. Desactivado, esas direcciones rechazan el correo.",
       "aiConnectionsLabel": "Sus propias conexiones de IA",
       "aiConnectionsHelp": "Permite que la comunidad configure sus propios proveedores de IA. Se usan antes que los tuyos. Desactivado, los que tiene se conservan y no se usan.",
       "platformAILabel": "IA de la plataforma",
@@ -1440,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Su propio estándar de seguridad",
-          "help": "Sus administradores pueden rechazar las claves de API personales y limitar a los miembros a una sesión de doce horas. Para comunidades que rinden cuentas ante un auditor; la mayoría nunca lo necesita."
+          "help": "Sus administradores pueden mantener la IA y las claves de API personales fuera de las iniciativas que elijan, y limitar a los miembros a una sesión de doce horas. Para comunidades que rinden cuentas ante un auditor; la mayoría nunca lo necesita."
         },
         "providers": {
           "label": "Su propio inicio de sesión",
@@ -2133,7 +2136,7 @@
     "engagementRanking": {
       "title": "Orden de búsqueda",
       "label": "Contar mi actividad en el orden de búsqueda",
-      "help": "Si está activado, los elementos que abres y modificas ayudan a decidir qué muestra primero la búsqueda de tus comunidades. Nadie puede ver lo que abriste. Desactívalo y tu actividad deja de contar a partir de la próxima actualización horaria.",
+      "help": "Si está activado, los elementos que abres y modificas ayudan a decidir qué muestra primero la búsqueda de tus comunidades, y tus cambios, a quién muestra primero Enviar. Nadie puede ver lo que abriste. Desactívalo y Enviar deja de contarte al momento, y la búsqueda a partir de la próxima actualización horaria.",
       "saved": "Orden de búsqueda guardado.",
       "error": "No se pudo guardar tu elección sobre el orden de búsqueda. Inténtalo de nuevo."
     }
@@ -2283,17 +2286,30 @@
     },
     "redact": {
       "label": "Ocultar los detalles de las notificaciones",
-      "onHelp": "Las notificaciones de esta comunidad dicen solo qué tipo de cosa pasó una vez fuera de la app, y los widgets del teléfono no muestran nada de ella. Los miembros lo ven todo aquí.",
+      "everything": "Todo",
+      "chosen": "Solo lo que elija",
+      "everythingHelp": "Las notificaciones de esta comunidad dicen solo qué tipo de cosa pasó una vez fuera de la app, y los widgets del teléfono no muestran nada de ella. Los miembros lo ven todo aquí.",
       "offHelp": "Las notificaciones sobre esta comunidad dicen de qué tratan al salir de la aplicación.",
-      "platformHelp": "tu servidor oculta los detalles de las notificaciones en todas partes"
+      "platformHelp": "tu servidor oculta los detalles de las notificaciones en todas partes",
+      "chosenHelp": "Las notificaciones sobre lo que marques abajo dicen solo qué tipo de cosa pasó una vez fuera de la app, y los widgets del teléfono lo omiten. Todo lo demás dice de qué trata.",
+      "pick": "Qué ocultar",
+      "redact_community_notices": "Avisos de la comunidad",
+      "redact_community_noticesHelp": "Avisos sobre la propia comunidad, como quién se unió o pidió unirse.",
+      "redact_community_plugins": "Plug-ins de toda la comunidad",
+      "redact_community_pluginsHelp": "Todo lo de los plug-ins que usa toda la comunidad, como su calendario o sus contactos."
     },
     "ai": {
       "label": "Funciones de IA",
-      "help": "Permite a los miembros usar funciones de IA en esta comunidad. Desactivada, nada de aquí se envía a un proveedor de IA."
+      "everything": "Todas las iniciativas",
+      "chosen": "Solo las iniciativas que elija",
+      "pick": "Hasta dónde llega la IA",
+      "everythingHelp": "Las funciones de IA, las claves de API personales y los asistentes de IA que conectan los miembros llegan a todas las iniciativas de aquí, también a las nuevas.",
+      "chosenHelp": "Las funciones de IA, las claves de API personales y los asistentes de IA que conectan los miembros solo llegan a las iniciativas que marque abajo, y a nada del contenido propio de la comunidad.",
+      "offHelp": "Nada de aquí se envía a un proveedor de IA, y las claves de API personales y los asistentes de IA no llegan a esta comunidad."
     },
     "ranking": {
       "label": "Ordenar la búsqueda por participación",
-      "help": "La búsqueda muestra más arriba lo que más miembros han abierto o trabajado recientemente. Solo se guarda un nivel aproximado de cada elemento, nunca quién lo abrió ni cuántas veces, y nunca se comparte fuera de esta comunidad.",
+      "help": "La búsqueda muestra más arriba lo que más miembros han abierto o trabajado recientemente, y Enviar muestra primero a quienes más han cambiado en una iniciativa esta semana. Solo se guarda un nivel aproximado de cada elemento, nunca quién lo abrió ni cuántas veces, y nunca se comparte fuera de esta comunidad.",
       "platformHelp": "tu servidor ha desactivado el orden por participación en todas las comunidades"
     }
   },

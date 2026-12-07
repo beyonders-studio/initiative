@@ -6,7 +6,7 @@ icon: lucide/scale
 
 This page is for whoever answers questions about data for their group: who owns it, where it's kept, what Initiative stores in a browser and about use, what leaves the server, and how people get their data out or erase it.
 
-Everything here describes the software, which is the same whoever runs it. Whoever runs your server decides where it runs and sets some of the time limits below. See [Self-host or let us host it](../self-host-or-hosted.md).
+Everything here describes the software, which is the same whoever runs it. Whoever runs your server decides where it runs and sets some of the time limits below. See [Self-host or let us host it](../self-host-or-hosted.md). On Initiative Cloud that's us, and [Initiative Cloud](initiative-cloud.md) covers what we do.
 
 ## Who owns what
 
@@ -22,7 +22,7 @@ Nothing in Initiative sends your content to an AI model on its own. An AI featur
 
 ## Where your data lives
 
-Everything Initiative stores sits in the deployment's PostgreSQL database and its file storage, which is a local disk or an S3-compatible store. Whoever runs the server chooses where those are, so data residency follows from where it's deployed. A self-hosted server in your office keeps your data in your office.
+Everything Initiative stores sits in the deployment's PostgreSQL database and its file storage, which is a local disk or an S3-compatible store. Whoever runs the server chooses where those are, so data residency follows from where it's deployed. A self-hosted server in your office keeps your data in your office. Initiative Cloud keeps it with us, on Google Cloud. See [Initiative Cloud](initiative-cloud.md).
 
 The exceptions are what Initiative keeps in a browser and what leaves the server, both below.
 
@@ -99,7 +99,9 @@ Two records of how a community's content is used are kept inside that community'
 | **Personal items.** One row per person per item: their latest open (when, and whether it came from search or the activity feed), whether they bookmarked it, subscribed or unsubscribed, a task reminder, and where they put a project in their own list. | Every open is kept 7 days. After that, an open of a project, file or other tool stays while it's among the person's recent items (20 unless they change **Recent items in tab bar**), and any other open is deleted. Bookmarks, subscriptions, reminders and places last until the person removes them. The whole row is deleted when the item is purged from the trash, when the person leaves the community, or when their account is erased. | Recent-item tabs, bookmarks, notifications, the order of their activity feed and project list, and, from opens, the engagement levels below. Each person sees only their own. |
 | **Engagement levels.** A rough level for each item that at least three different people opened or changed in the last 7 days. No person and no count. | Worked out again every hour, so an item drops out once fewer than three people have engaged with it in the past week. | Ordering search, the command palette and pickers. Shown to nobody, and read only beside items the reader can already open. |
 
-The levels come from the opens above and from the change log Initiative keeps for 7 days. No decision is made about a person. Anyone can stop their own activity counting with **Count my activity toward search ranking**, under **My Settings → Privacy**, and it stops counting from the next hourly update. A community with its own security standard can turn the levels off, and whoever runs the server can turn them off for every community. Either way, they're deleted at the next hourly pass. See [Ranking search by engagement](community-security.md#ranking-search-by-engagement).
+The levels come from the opens above and from the change log Initiative keeps for 7 days. No decision is made about a person. Anyone can stop their own activity counting with **Count my activity toward search ranking**, under **My Settings → Privacy**, and it stops counting from the next hourly update. A community with its own security standard can turn the levels off, and whoever runs the server can turn them off for every community. Either way, they're deleted at the next hourly pass.
+
+The same switches decide whether **Send to…** lists the people who changed the most in an initiative first. That order is counted from the change log when the list opens, from the changes the person sending could see, and is kept nowhere. Anyone who turned off **Count my activity toward search ranking** is listed by name, from that moment. See [Ranking search by engagement](community-security.md#ranking-search-by-engagement).
 
 ## What leaves the server
 
@@ -127,7 +129,7 @@ The breach check and the registry are on by default, and whoever runs the server
 
 ### Getting your data out
 
-- **Export any tool**, such as a project, file, wiki or calendar, to a portable file you can keep or import elsewhere, from its settings' **Advanced** tab. Exporting belongs to whoever can delete the thing: its owner, a community admin, or somebody with full access in its initiative. An initiative with **Block exports, and copies and moves to other initiatives** turned on exports none of its items.
+- **Export any tool**, such as a project, file, wiki or calendar, to a portable file you can keep or import elsewhere, from **Send to…** › **Export as…** on its page or its settings' **Advanced** tab. A text document exported from its own page pictures each widget in it as you see it; the pictures are stored like a pasted picture that was never saved, and deleted a day later. Exporting belongs to whoever can delete the thing: its owner, a community admin, or somebody with full access in its initiative. An initiative with **Block exports, and copies and moves to other initiatives** turned on exports none of its items.
 - **Export a whole initiative** from its settings, and a whole community with **Export this community**, which only its superadmin can use. Each export holds what the person exporting can see. A community can export everything once every 48 hours, unless the server changes that.
 - **Export spreadsheets** as CSV, Excel (XLSX) or JSON, projects and counter groups as CSV or XLSX, and contacts as CSV.
 - **Export calendar events** as standard `.ics` files.
@@ -218,7 +220,7 @@ A self-hosted server's data is between whoever runs it and whoever is asking. No
 **What belongs to whoever runs the server:**
 
 - **Data protection law (such as the GDPR or the CCPA):** the organization using Initiative decides what it collects, why it's allowed to, and how it answers its own members' requests. Initiative supplies the technical side: export, erasure, access control, and residency by choice of host.
-- **Formal certifications (such as SOC 2 or ISO 27001) and regulated data (such as HIPAA):** earned by the hosting and the processes around it: key management, backups, monitoring, physical security and staff access.
+- **Formal certifications (such as SOC 2 or ISO 27001) and regulated data (such as HIPAA):** earned by the hosting and the processes around it: key management, backups, monitoring, physical security and staff access. On Initiative Cloud those are ours, and we sign a business associate agreement for health information. See [Health information and HIPAA](initiative-cloud.md#health-information-and-hipaa).
 - **Backups, disaster recovery, monitoring and updates.** See the [server guide](../running-a-server/index.md).
 
 !!! warning "No legal advice"

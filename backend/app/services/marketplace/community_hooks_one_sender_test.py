@@ -9,7 +9,8 @@ one appears:
 
 * nothing outside ``community_hooks`` names ``call_hook``;
 * the hook address (``HOOKS_PATH``) is used by ``call_hook`` and nothing else;
-* no other code spells the hook path out.
+* no other code spells the hook path out. ``hook_relay`` names the push
+  relay's own ``/v1/hooks`` API, which is not a plug-in's, so it is let be.
 
 The walk is syntactic, like ``app/services/platform/notice_outbox_guard_test.py``.
 Docstrings and comments are not read, and ``app/testing`` is the plug-ins'
@@ -31,6 +32,7 @@ _BACKEND_DIR = _APP_DIR.parent
 
 _SENDER = "app/services/marketplace/community_hooks.py"
 _FLOWS = "app/services/tenant/plugin_connection_flows.py"
+_RELAY = "app/services/marketplace/hook_relay.py"
 
 
 def _modules() -> list[tuple[str, ast.Module]]:
@@ -127,4 +129,4 @@ def test_only_the_community_hook_queue_sends_a_hook():
                 and "/v1/hooks" in node.value
             ):
                 spelled.add(rel)
-    assert spelled == {_FLOWS}
+    assert spelled == {_FLOWS, _RELAY}

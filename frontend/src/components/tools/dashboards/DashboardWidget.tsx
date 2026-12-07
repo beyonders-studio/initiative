@@ -41,6 +41,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { cn } from "@/ui/lib/utils";
 
+import { IgnoredControls } from "./DashboardControls";
 import { WidgetProvenance } from "./WidgetProvenance";
 import { WidgetTile } from "./WidgetTile";
 
@@ -179,12 +180,14 @@ export function DashboardWidget({
             />
           )}
         </div>
+        {!sampleData && saved && <IgnoredControls subject={subject} widgetId={widget.id} />}
         {!unconfigured && !restricted && drawable && (
           <Button
             size="icon"
             variant="ghost"
             className="h-6 w-6 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/widget:opacity-100"
             aria-label={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
+            title={t(view === "scene" ? "canvas.tableView" : "canvas.chartView")}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => setView(view === "scene" ? "table" : "scene")}
           >

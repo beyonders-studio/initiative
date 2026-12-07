@@ -21,6 +21,7 @@ from slowapi.middleware import SlowAPIMiddleware, _should_exempt, sync_check_lim
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -42,8 +43,10 @@ from app.core.compression import TextCompressionMiddleware
 from app.core.config import API_V1_STR, PROJECT_NAME, settings
 from app.core.csrf import CsrfOriginMiddleware
 from app.core.errors import CodedError
+from app.core.identify import identify
 from app.core.logging_config import configure_logging
 from app.core.messages import (
+    AuthMessages,
     CommonMessages,
     GuildMessages,
 )
@@ -178,7 +181,7 @@ async def lifespan(app: FastAPI):
     # background and a deployment that cannot reach it still delivers every
     # frame to the sockets this process holds.
     from app.db import timers
-    from app.services import sweep_timers
+    from app.services import content_sockets, sweep_timers
     from app.services.platform import (
         billing_changes,
         email_outbox,
@@ -196,11 +199,26 @@ async def lifespan(app: FastAPI):
     notify_bus.register(
         room_sink.CHANNEL, room_sink.deliver, on_connect=room_sink.on_bus_connected
     )
+    # A membership, grant or sign-in ended on any process: every process
+    # re-checks the open sockets it holds for it.
+    notify_bus.register(
+        content_sockets.CHANNEL,
+        content_sockets.sockets.hear,
+        on_connect=content_sockets.sockets.on_bus_connected,
+    )
     # The same hint wakes the webhook drain in a subscribed community.
     notify_bus.register(room_sink.CHANNEL, outbox_poller.hint)
     notify_bus.register(timers.WAKE_CHANNEL, sweep_timers.hint)
-    notify_bus.register(notice_outbox.CHANNEL, notice_outbox.hint)
-    notify_bus.register(email_outbox.CHANNEL, email_outbox.hint)
+    notify_bus.register(
+        notice_outbox.CHANNEL,
+        notice_outbox.hint,
+        on_connect=notice_outbox.on_bus_connected,
+    )
+    notify_bus.register(
+        email_outbox.CHANNEL,
+        email_outbox.hint,
+        on_connect=email_outbox.on_bus_connected,
+    )
     # A committed change row: billing is pinged to read its change log.
     notify_bus.register(billing_changes.CHANNEL, billing_changes.hint)
     # A plug-in suspended or lifted, or an install's status set, by any
@@ -217,9 +235,17 @@ async def lifespan(app: FastAPI):
 
     collaboration_manager.ensure_persistence_loop()
 
+    # Email to the communities' addresses, where the deployment takes it.
+    from app.services import inbound_email
+
+    mail_server = await inbound_email.start()
+
     try:
         yield
     finally:
+        if mail_server is not None:
+            mail_server.close()
+            await mail_server.wait_closed()
         await collaboration_manager.stop_persistence_loop()
         await notify_bus.stop()
         # Shutdown: cancel the background notification tasks.
@@ -664,14 +690,17 @@ app.include_router(well_known_router)
 def _inject_query_schemas(openapi_schema: dict) -> None:
     """Inject shared query filter/sort schemas into OpenAPI components.
 
-    These schemas (FilterCondition, FilterOp, FilterGroup, SortField, SortDir)
-    are defined in ``app.schemas.query`` and used by list endpoints that accept
-    a ``conditions`` JSON query parameter.  Injecting them here lets Orval
-    auto-generate TypeScript types so the frontend never hand-defines them.
+    These schemas (FilterCondition, FilterOp, FilterGroup, FilterLinked,
+    FilterNamedIn, SortField, SortDir) are defined in ``app.schemas.query``
+    and used by list endpoints that accept a ``conditions`` JSON query
+    parameter.  Injecting them here lets Orval auto-generate TypeScript types
+    so the frontend never hand-defines them.
     """
     from app.schemas.query import (
         FilterCondition,
         FilterGroup,
+        FilterLinked,
+        FilterNamedIn,
         FilterOp,
         SortDir,
         SortField,
@@ -679,7 +708,8 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
 
     schemas = openapi_schema.setdefault("components", {}).setdefault("schemas", {})
 
-    for model in (FilterCondition, FilterGroup, SortField):
+    items = (FilterCondition, FilterGroup, FilterLinked, FilterNamedIn)
+    for model in (*items, SortField):
         full = model.model_json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -709,12 +739,19 @@ def _inject_query_schemas(openapi_schema: dict) -> None:
     # JSON-encoded value. Publishing them under ``content: application/json``
     # gives the decoded type, and tells a client to send the whole list as a
     # single JSON string rather than as repeated keys.
-    fc_ref = {"$ref": "#/components/schemas/FilterCondition"}
-    fg_ref = {"$ref": "#/components/schemas/FilterGroup"}
     sf_ref = {"$ref": "#/components/schemas/SortField"}
     json_params = {
-        # An item is either a leaf comparison or an AND/OR group.
-        "conditions": {"type": "array", "items": {"anyOf": [fc_ref, fg_ref]}},
+        # An item is a leaf comparison, an AND/OR group, or a condition on
+        # another kind's items.
+        "conditions": {
+            "type": "array",
+            "items": {
+                "anyOf": [
+                    {"$ref": f"#/components/schemas/{model.__name__}"}
+                    for model in items
+                ]
+            },
+        },
         "sorting": {"type": "array", "items": sf_ref},
     }
     for path_item in openapi_schema.get("paths", {}).values():
@@ -802,13 +839,23 @@ def custom_openapi() -> dict:
 app.openapi = custom_openapi
 
 
-class McpBarePathMiddleware:
-    """Serve ``/api/v1/mcp`` as ``/api/v1/mcp/``.
+class McpMiddleware:
+    """Serve ``/api/v1/mcp`` as ``/api/v1/mcp/``, and challenge a request
+    with no credential to sign in.
 
     A Starlette ``Mount`` matches only the trailing-slash spelling, and MCP
     clients differ over which one they send. Rewriting the path in place serves
-    both from the one mount, with nothing for the client to follow. Plain ASGI
-    rather than ``BaseHTTPMiddleware``, so the streamed body passes through.
+    both from the one mount, with nothing for the client to follow.
+
+    A request that presents no credential, or one that its local check refuses
+    (an access token that has expired), is answered 401 with the challenge an
+    OAuth client reads to find where to sign in (RFC 9728 §5.1), naming the
+    MCP server's address as the client asked for it. Every tool call is
+    answered inside the MCP server, where a refusal is a tool's error rather
+    than a status a client renews on, so the challenge is made here. A
+    personal API key is opaque without the database and passes on to the
+    routes, which check it. Plain ASGI rather than ``BaseHTTPMiddleware``, so
+    the streamed body passes through.
     """
 
     def __init__(self, app: ASGIApp, prefix: str) -> None:
@@ -816,8 +863,33 @@ class McpBarePathMiddleware:
         self.prefix = prefix
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["path"] == self.prefix:
+        path = scope["path"] if scope["type"] == "http" else ""
+        if path != self.prefix and not path.startswith(f"{self.prefix}/"):
+            await self.app(scope, receive, send)
+            return
+        if path == self.prefix:
             scope = {**scope, "path": f"{self.prefix}/"}
+        identified = (
+            None if scope["method"] == "OPTIONS" else identify(HTTPConnection(scope))
+        )
+        if scope["method"] != "OPTIONS" and (
+            identified is None or identified.refused is not None
+        ):
+            asked = self.prefix if path == self.prefix else f"{self.prefix}/"
+            metadata = (
+                f"{settings.APP_URL.rstrip('/')}/.well-known/oauth-protected-resource"
+                f"{asked}"
+            )
+            error = ', error="invalid_token"' if identified is not None else ""
+            response = JSONResponse(
+                {"detail": AuthMessages.NOT_AUTHENTICATED},
+                status_code=401,
+                headers={
+                    "WWW-Authenticate": f'Bearer resource_metadata="{metadata}"{error}'
+                },
+            )
+            await response(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
 
@@ -833,7 +905,7 @@ if settings.ENABLE_MCP:
 
     _mcp_app = build_mcp_server(app).http_app(path="/")
     app.mount(f"{API_V1_STR}/mcp", _mcp_app)
-    app.add_middleware(McpBarePathMiddleware, prefix=f"{API_V1_STR}/mcp")
+    app.add_middleware(McpMiddleware, prefix=f"{API_V1_STR}/mcp")
     app.router.lifespan_context = combine_lifespans(lifespan, _mcp_app.lifespan)
 
 

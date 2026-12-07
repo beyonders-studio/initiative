@@ -219,7 +219,7 @@
     "description": "Ce plug-in affiche sa page, et lit et modifie le contenu, uniquement dans les initiatives que vous choisissez.",
     "descriptionNoPage": "Ce plug-in lit et modifie le contenu uniquement dans les initiatives que vous choisissez.",
     "descriptionTool": "L'outil de ce plug-in n'est présent que dans les initiatives que vous choisissez. Dans chacune, l'initiative l'active ou le désactive, et ses rôles décident qui l'utilise.",
-    "all": "Toutes les initiatives actuelles",
+    "all": "Toutes les initiatives",
     "some": "Uniquement les initiatives que je choisis",
     "none": "Aucune initiative choisie : ce plug-in n'atteint rien à l'intérieur des initiatives.",
     "roles": {
@@ -444,5 +444,22 @@
   "filters": {
     "searchLabel": "Nom ou texte",
     "search": "Rechercher par nom ou texte"
+  },
+  "link": {
+    "title": "Connecter un plug-in",
+    "choose": "Choisissez la communauté à laquelle le connecter. Vous pouvez le connecter là où vous êtes superadmin.",
+    "connectIn": "Le connecter à {{community}}",
+    "startCommunity": "Créer une communauté pour lui",
+    "askAnAdmin": "Vous n'êtes encore superadmin d'aucune communauté ici. Demandez à un superadmin de le connecter.",
+    "notTheSeat": "Seul un superadmin de {{community}} peut connecter ceci.",
+    "unavailable": "Ce lien ne peut pas s'ouvrir pour l'instant. Réessayez dans un moment.",
+    "connectTitle": "Connecter {{name}}",
+    "addFirst": "{{name}} n'est pas encore dans {{community}}. Ajoutez-le d'abord, puis revenez ici pour le connecter.",
+    "add": "Ajouter {{name}}",
+    "notThisPlugin": "Ce lien demande à {{name}} quelque chose qu'il n'a pas : impossible de le connecter d'ici.",
+    "connectBody": "Ceci connecte {{name}} dans {{community}} avec :",
+    "replaces": "Remplace {{value}}",
+    "connectedNow": "Connecté pour l'instant en tant que {{account}}. Une nouvelle connexion le remplace.",
+    "connect": "Connecter"
   }
 }

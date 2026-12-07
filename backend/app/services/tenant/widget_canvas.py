@@ -8,14 +8,19 @@ no policy behind it, and this is what stands in for one.
 
 An item's widgets read as its reader, in its initiative. Only a dashboard may
 run as its initiative, by its view mode, and a summary reads as its reader
-even there.
+even there. Every statement reads in its reader's zone, or on a dashboard run
+as its initiative in the zone saved on it.
+
+Only a dashboard holds controls. What a reader picked in them is resolved into
+the statements that follow them before anything runs, and a widget that draws
+a comparison runs its statement a second time with the comparison's days.
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from sqlmodel import select
@@ -37,19 +42,26 @@ from app.db.session import routed_context, routed_tools
 from app.models.platform.user import User
 from app.models.tenant.dashboard import Dashboard
 from app.models.tenant.guild_plugin import GuildPlugin
-from app.schemas.sql_query import QueryColumnDescription, QueryResponse
-from app.schemas.tenant.dashboard import DashboardWidgetData
+from app.schemas.sql_query import ControlPicks, QueryColumnDescription, QueryResponse
+from app.schemas.tenant.dashboard import (
+    DashboardControlsRead,
+    DashboardDataResponse,
+    DashboardWidgetData,
+)
 from app.schemas.tenant.plugin_data import PluginDataResponse
 from app.services import query as query_service
 from app.services.marketplace import plugin_data
 from app.services.query import plugins as query_plugins
+from app.services.query.controls import FILTER_CONTROL, Settled, settle, today_in
 from app.services.tenant import summaries, view_as
 from app.services.tenant.content_references import BODY_COLUMNS
 from app.services.tenant.dashboard_definition import (
     MAX_WIDGETS,
+    WIDGET_SPECS,
     DashboardDefinitionError,
     normalize_placed_widget,
     placed_widgets,
+    saved_controls,
 )
 
 
@@ -68,6 +80,15 @@ class Canvas:
     as_installation: bool = False
     #: Who is reading, whom a summary reads as.
     user: User | None = None
+    #: The zone its statements read in.
+    zone: str = "UTC"
+    #: The starting values of its Date range and Date grouping, by type: a
+    #: dashboard's controls.
+    saved: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: What a statement names to follow each of its controls, by id.
+    followed: Mapping[str, str] = field(default_factory=dict)
+    #: The widgets that draw a Date range's comparison.
+    comparing: frozenset[str] = frozenset()
 
     def displays(self, plugin_uid: str, endpoint_id: str) -> bool:
         """Whether a widget saved here displays this plug-in endpoint."""
@@ -99,13 +120,28 @@ async def load_canvas(
         session, kind, entity_id, user, guild_context, access=access
     )
     routed = routed_context(session)
+    own_zone = user.timezone if user is not None else "UTC"
     if isinstance(row, Dashboard):
+        as_initiative = view_as.runs_as_initiative(row)
+        definition = row.definition or {}
+        saved, followed = saved_controls(definition, routed_tools(session))
         return Canvas(
             initiative_id=row.initiative_id,
             bindings=_dashboard_bindings(row),
             context=view_as.initiative_context(row, routed) or routed,
-            as_installation=view_as.runs_as_initiative(row),
+            as_installation=as_initiative,
             user=user,
+            zone=(row.time_zone or "UTC") if as_initiative else own_zone,
+            saved=saved,
+            followed=followed,
+            comparing=frozenset(
+                str(widget["id"])
+                for widget in definition.get("widgets") or ()
+                if isinstance(widget, dict)
+                and getattr(
+                    WIDGET_SPECS.get(widget.get("type")), "draws_comparison", False
+                )
+            ),
         )
     holder = (
         row if hasattr(type(row), "initiative_id") else resource_access.parent_of(row)
@@ -117,6 +153,7 @@ async def load_canvas(
         ),
         context=routed,
         user=user,
+        zone=own_zone,
     )
 
 
@@ -189,17 +226,43 @@ def _query_response(result: query_service.QueryResult) -> QueryResponse:
     )
 
 
+def _controls_read(settled: Settled) -> DashboardControlsRead:
+    days, compared = settled.days, settled.compare_days
+    return DashboardControlsRead(
+        range=settled.range,
+        first=days.first if days else None,
+        last=days.last if days else None,
+        compare=settled.compare,
+        compare_first=compared.first if compared else None,
+        compare_last=compared.last if compared else None,
+        grain=settled.controls.grain,
+        filters={key: list(values) for key, values in settled.filters.items()},
+    )
+
+
 async def canvas_widget_data(
-    session: AsyncSession, canvas: Canvas
-) -> dict[str, DashboardWidgetData]:
-    """Every widget on a canvas that reads data, answered together.
+    session: AsyncSession, canvas: Canvas, picks: ControlPicks | None = None
+) -> DashboardDataResponse:
+    """Every widget on a canvas that reads data, answered together, with what
+    *picks* set its controls to.
 
     Its statements run as one statement in one transaction, so every widget
     reads the same moment, and its plug-in widgets are called together, each
-    with the endpoint and parameters it stores.
+    with the endpoint and parameters it stores. A widget that draws a
+    comparison and follows the Date range is run again in the same statement
+    with the comparison's days.
 
     Raises :class:`query_service.QueryError` when the canvas as a whole is
-    refused; a single widget's refusal is its own entry."""
+    refused, and a pick no control takes is refused; a single widget's
+    refusal is its own entry."""
+    filter_keys = {
+        word.removeprefix(f"{FILTER_CONTROL}:")
+        for word in canvas.followed.values()
+        if word.startswith(f"{FILTER_CONTROL}:")
+    }
+    settled = settle(
+        canvas.saved, filter_keys, picks or ControlPicks(), today_in(canvas.zone)
+    )
     # Everything each widget needs from the session is read first, one widget
     # after another; then every plug-in is called together.
     widgets: dict[str, DashboardWidgetData] = {}
@@ -216,7 +279,9 @@ async def canvas_widget_data(
             if source == "query" and isinstance(sql, str) and sql.strip():
                 sources[widget_id] = (
                     sql,
-                    query_service.resolve(sql, tools=routed_tools(session)),
+                    query_service.resolve(
+                        sql, tools=routed_tools(session), controls=settled.controls
+                    ),
                 )
             elif source == "item":
                 widgets[widget_id] = await summaries.answer(
@@ -275,29 +340,65 @@ async def canvas_widget_data(
                     cached=answer.cached,
                 )
             )
-    statements: dict[str, query_service.ResolvedQuery] = {}
+    # A comparison is keyed by its widget's id in a tuple, beside the
+    # widget's own statement keyed by the id alone.
+    statements: dict[str | tuple[str], query_service.ResolvedQuery] = {}
     for widget_id, (sql, statement) in sources.items():
         try:
-            statements[widget_id] = query_plugins.resolved_with(
+            statements[widget_id] = statement = query_plugins.resolved_with(
                 sql, statement, read_rows
             )
         except query_service.QueryError as refused:
             widgets[widget_id] = DashboardWidgetData(error=refused.code)
+            continue
+        if (
+            settled.compare_days is not None
+            and widget_id in canvas.comparing
+            and statement.bounds
+        ):
+            statements[(widget_id,)] = statement.compared(settled.compare_days.bounds)
 
     outcomes = await query_service.execute_canvas(
         statements,
         context=canvas.context,
         initiative_id=canvas.initiative_id,
+        zone=canvas.zone,
     )
-    for widget_id, outcome in outcomes.items():
-        widgets[widget_id] = (
-            DashboardWidgetData(
+    for key, outcome in outcomes.items():
+        if not isinstance(key, str):
+            continue
+        compared = outcomes.get((key,))
+        # The same statement failing over the comparison's days fails the
+        # widget, as it would over the range's own, rather than reading as a
+        # widget with no comparison asked of it.
+        if isinstance(compared, query_service.QueryError):
+            outcome = compared
+        if isinstance(outcome, query_service.QueryError):
+            widgets[key] = DashboardWidgetData(
                 error=outcome.code, refused=_refused_sheet(outcome, canvas)
             )
-            if isinstance(outcome, query_service.QueryError)
-            else DashboardWidgetData(result=_query_response(outcome))
+            continue
+        widgets[key] = DashboardWidgetData(
+            result=_query_response(outcome),
+            compare=_query_response(compared)
+            if isinstance(compared, query_service.QueryResult)
+            else None,
         )
-    return widgets
+    # A widget that answered names the controls it pays no heed to; a plug-in
+    # or summary widget has no statement to follow one by.
+    for key, entry in widgets.items():
+        if entry.error is None:
+            follows = statements[key].follows if key in statements else ()
+            entry.ignores = [
+                control_id
+                for control_id, word in canvas.followed.items()
+                if word not in follows
+            ]
+    return DashboardDataResponse(
+        initiative_id=canvas.initiative_id,
+        widgets=widgets,
+        controls=_controls_read(settled) if canvas.followed else None,
+    )
 
 
 def _refused_sheet(refused: query_service.QueryError, canvas: Canvas) -> str | None:

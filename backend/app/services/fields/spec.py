@@ -19,10 +19,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import Enum
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from app.core.tools import Tool
 from app.schemas.query import FilterOp
+
+if TYPE_CHECKING:
+    from app.core.tool_set import ToolSet
 
 
 class FieldType(str, Enum):
@@ -151,6 +154,14 @@ class SortContext:
     tz: str | None = None
 
 
+def _builtin_tools() -> ToolSet:
+    # Read on use: the tool set imports every model, which this module does
+    # not.
+    from app.core.tool_set import BUILTIN_TOOLS
+
+    return BUILTIN_TOOLS
+
+
 @dataclass(frozen=True)
 class FieldContext:
     """What a resolver needs that the field itself cannot know.
@@ -170,6 +181,9 @@ class FieldContext:
     #: the server's. Present here too so one context serves a request that both
     #: filters and orders.
     tz: str | None = None
+    #: The community's tools, whose kinds a linked or named_in condition names:
+    #: the built-in tools' where the request is not routed into one community.
+    tools: ToolSet = dataclass_field(default_factory=_builtin_tools)
 
 
 class Resolver(Protocol):
@@ -193,6 +207,20 @@ class GroupReader(Protocol):
     the rows' ids, the groups each row is in (``fields.grouping.Group``s)."""
 
     def __call__(self, session: Any, ids: list[int]) -> Any: ...
+
+
+#: The kinds a dashboard Filter picks rows of, by id.
+FILTER_ID_KINDS = frozenset(
+    {
+        ControlKind.member,
+        ControlKind.project,
+        ControlKind.initiative,
+        ControlKind.tag,
+        ControlKind.task_status,
+        ControlKind.task_type,
+        ControlKind.calendar,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -261,6 +289,20 @@ class FieldSpec:
         """Whether the control picks several values at once — which is exactly
         whether it offers ``in_``, rather than a second list saying so."""
         return FilterOp.in_ in self.offered_ops
+
+    @property
+    def filter_key(self) -> str | None:
+        """Which dashboard Filter this field follows: its kind for a thing
+        picked by id, its own name for a closed list (``priority``). ``None``
+        for a field no Filter picks, and for one worked out per row rather
+        than read from a column, which ``in_filter`` cannot name."""
+        if self.column is None:
+            return None
+        if self.kind in FILTER_ID_KINDS:
+            return self.kind.value
+        if self.kind is ControlKind.select and self.options:
+            return self.name
+        return None
 
     def __post_init__(self) -> None:
         if (

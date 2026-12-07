@@ -169,7 +169,6 @@
       "colors": "Colors",
       "fonts": "Fonts",
       "remove": "Remove {{role}}",
-      "fontNone": "Pick a font",
       "upload": "Upload a font",
       "uploadHint": "A .woff2, .woff, .ttf or .otf file of up to 2 MB. Upload a variable font to get every weight from one file.",
       "fontName": "{{role}} font name",
@@ -177,6 +176,17 @@
       "saved": "Brand saved",
       "failed": "Couldn't save the brand.",
       "loadFailed": "Couldn't load the brand."
+    },
+    "email": {
+      "title": "Email",
+      "description": "Your projects, calendars and plug-ins can each have an email address under your community's mail name. Members email or forward work to them; mail from anyone else is refused.",
+      "mailName": "Mail name",
+      "mailNamePlaceholder": "your-community",
+      "example": "Addresses read like {{address}}. Once a name is yours, no other community can take it.",
+      "save": "Save mail name",
+      "saved": "Mail name saved",
+      "failed": "Couldn't save the mail name",
+      "notIncluded": "Your community's plan doesn't include email."
     }
   },
   "users": {
@@ -198,6 +208,10 @@
     "refreshInvites": "Refresh invites",
     "maxUsesLabel": "Max uses",
     "expiresDaysLabel": "Expires in (days)",
+    "joinsLabel": "Initiatives they join",
+    "joinsPlaceholder": "None",
+    "joinRole": "Role in {{initiative}}",
+    "joinsAs": "Joins {{initiative}} as {{role}}",
     "generateInvite": "Generate invite",
     "generatingInvite": "Creating…",
     "noActiveInvites": "No active invites.",
@@ -370,8 +384,8 @@
     "ticketUnnamed": "your ticket",
     "defaultNotification": "You have a new notification.",
     "push": {
-      "enableTitle": "Enable Push Notifications",
-      "enableDescription": "Get notified about new tasks, mentions, and more",
+      "enableTitle": "Get told about new work",
+      "enableDescription": "A notification on this phone when someone gives you a task, mentions you or messages you.",
       "dismiss": "Dismiss",
       "enable": "Enable"
     },
@@ -503,6 +517,8 @@
     "error": "The billing portal couldn't be opened. Try the link again in a moment.",
     "nativeTitle": "Not available in the app",
     "nativeDescription": "Plan changes aren't available in the app.",
+    "pausedTitle": "Plan changes aren't open yet",
+    "pausedDescription": "Plans can't be changed on this server yet.",
     "openedTitle": "Opened in your browser",
     "openedDescription": "The billing portal is open in your browser."
   },

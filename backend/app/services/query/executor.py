@@ -23,12 +23,13 @@ perfectly legal, and it does so without executing it.
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Hashable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from asyncpg.exceptions import (
     DatabaseDroppedError,
@@ -41,6 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.messages import QueryMessages
+from app.core.user_input_validators import resolve_zone
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.request_context import QUERYABLE, ContentGrantee, Member, RequestContext
@@ -79,7 +81,8 @@ class QueryColumn:
     type: FieldType
     #: The period the column is rounded to (``date_trunc``'s unit), or ``None``.
     grain: str | None = None
-    #: SQL DATE values retain their calendar day when rendered in any zone.
+    #: Each value is a calendar day, at midnight UTC, which keeps its day when
+    #: rendered in any zone: a SQL DATE, or a date rounded with ``date_trunc``.
     date_only: bool = False
 
 
@@ -132,7 +135,7 @@ def _column_type(attribute: Any, enum_oids: set[int]) -> FieldType:
     return FieldType.text
 
 
-def _wire(value: Any) -> Any:
+def _wire(value: Any, *, day_in: ZoneInfo | None = None) -> Any:
     """One value, in a spelling a client can hold.
 
     Two conversions, both so that a query's rows read like every other part of
@@ -142,7 +145,13 @@ def _wire(value: Any) -> Any:
     as a string and stop counting as one. A JSON document is its text, as a
     compiled canvas spells it. Anything else with no JSON spelling is written
     out rather than dropped.
+
+    With *day_in*, a moment is the day it falls on there: a date rounded with
+    ``date_trunc`` starts at midnight in the zone the statement ran in, and is
+    sent as that day, as a SQL DATE is.
     """
+    if isinstance(value, datetime) and day_in is not None:
+        value = (value.astimezone(day_in) if value.tzinfo else value).date()
     if value is None or isinstance(value, (str, bool, int, float)):
         return value
     if isinstance(value, Decimal):
@@ -183,10 +192,26 @@ async def _described(
                 else _column_type(attribute, enum_oids)
             ),
             grain=grains[position] if position < len(grains) else None,
-            date_only=attribute.type.name == "date",
+            date_only=attribute.type.name == "date"
+            or (position < len(grains) and grains[position] is not None),
         )
         for position, attribute in enumerate(attributes)
     )
+
+
+def _days_in(
+    columns: tuple[QueryColumn, ...], statement: ResolvedQuery, zone: str
+) -> list[ZoneInfo | None]:
+    """The zone each column's moments are read as days in, by position: the
+    one its ``date_trunc`` names, or the run's, for a rounded column; none for
+    any other."""
+    zones = statement.column_zones
+    return [
+        resolve_zone((zones[position] if position < len(zones) else None) or zone)
+        if column.grain
+        else None
+        for position, column in enumerate(columns)
+    ]
 
 
 #: How many queries one guild may have running at once, across the deployment.
@@ -224,23 +249,28 @@ async def _claim_a_slot(connection: AsyncConnection, guild_id: int) -> bool:
 #: form of ``SET LOCAL`` and takes its value as a parameter, where ``SET`` takes
 #: only a literal — so the settings arrive bound rather than written into SQL.
 #: The last two are constants: one query is one backend's worth of the server's
-#: attention, and it is not compiled.
+#: attention, and it is not compiled. The zone is the reader's, so a day, a
+#: week and ``current_date`` are theirs.
 _TRANSACTION_LIMITS = text(
     "SELECT set_config('statement_timeout', :statement_timeout, true),"
     " set_config('work_mem', :work_mem, true),"
+    " set_config('TimeZone', :time_zone, true),"
     " set_config('max_parallel_workers_per_gather', '0', true),"
     " set_config('jit', 'off', true)"
 )
 
 
-async def _bound_transaction(connection: Any, *, timeout_ms: int | None = None) -> None:
+async def _bound_transaction(
+    connection: Any, *, zone: str = "UTC", timeout_ms: int | None = None
+) -> None:
     """Put the limits on the transaction, before anything of the reader's runs.
 
     Issued through SQLAlchemy rather than the driver underneath it, so they
-    land inside the transaction it is managing — all four are local to one, and
-    ``SET TRANSACTION READ ONLY`` has to be the first thing in it, ahead of the
-    statement that sets the rest. *timeout_ms* defaults to one statement's
-    bound.
+    land inside the transaction it is managing — all of them are local to one,
+    and ``SET TRANSACTION READ ONLY`` has to be the first thing in it, ahead of
+    the statement that sets the rest. *zone* is an IANA name, read through
+    :func:`resolve_zone` so a stale one reads as UTC; *timeout_ms* defaults to
+    one statement's bound.
     """
     await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
     await connection.execute(
@@ -248,6 +278,7 @@ async def _bound_transaction(connection: Any, *, timeout_ms: int | None = None) 
         {
             "statement_timeout": str(timeout_ms or QUERY_STATEMENT_TIMEOUT_MS),
             "work_mem": QUERY_WORK_MEM,
+            "time_zone": resolve_zone(zone).key,
         },
     )
 
@@ -319,6 +350,7 @@ async def _with_cells(
         statement.source,
         {**statement.read, **await sheets.read(session, unread, guild_id)},
         statement.tools,
+        statement.controls,
     )
 
 
@@ -327,8 +359,9 @@ async def execute(
     *,
     context: RequestContext,
     initiative_id: int | None = None,
+    zone: str = "UTC",
 ) -> QueryResult:
-    """Run an already-resolved statement under *context*.
+    """Run an already-resolved statement under *context*, in *zone*.
 
     *context* is what the request's own session established
     (:func:`app.db.session.routed_context`), replayed here with the query
@@ -357,7 +390,7 @@ async def execute(
         raw = await sqlalchemy_connection.get_raw_connection()
         connection = raw.driver_connection
 
-        await _bound_transaction(sqlalchemy_connection)
+        await _bound_transaction(sqlalchemy_connection, zone=zone)
         if not await _claim_a_slot(sqlalchemy_connection, guild_id):
             raise QueryError(QueryMessages.BUSY, str(guild_id))
         await set_rls_context(session, routed)
@@ -370,6 +403,7 @@ async def execute(
         prepared = await connection.prepare(statement.sql)
         columns = await _described(connection, prepared, statement)
 
+        days = _days_in(columns, statement, zone)
         limit = QUERY_MAX_ROWS
         rows: list[tuple[Any, ...]] = []
         truncated = False
@@ -377,7 +411,12 @@ async def execute(
             if len(rows) >= limit:
                 truncated = True
                 break
-            rows.append(tuple(_wire(value) for value in record))
+            rows.append(
+                tuple(
+                    _wire(value, day_in=day)
+                    for value, day in zip(record, days, strict=False)
+                )
+            )
 
         await session.rollback()
         return QueryResult(
@@ -441,7 +480,7 @@ async def describe(
         return columns, statement
 
 
-def _from_json(value: Any, type_name: str) -> Any:
+def _from_json(value: Any, type_name: str, day_in: ZoneInfo | None = None) -> Any:
     """One value of a compiled canvas's rows, in the spelling :func:`_wire`
     gives the same value read on its own.
 
@@ -461,7 +500,7 @@ def _from_json(value: Any, type_name: str) -> Any:
         except ValueError:
             # ``infinity`` and its like have no instant to convert to.
             return value
-        return _wire(moment)
+        return _wire(moment, day_in=day_in)
     if type_name == "numeric" and isinstance(value, (int, float)):
         return float(value)
     if type_name in {"json", "jsonb"}:
@@ -469,16 +508,17 @@ def _from_json(value: Any, type_name: str) -> Any:
     return value
 
 
-async def _run_compiled(
-    statements: Mapping[str, ResolvedQuery],
+async def _run_compiled[K: Hashable](
+    statements: Mapping[K, ResolvedQuery],
     *,
     guild_id: int,
     routed: RequestContext,
-) -> dict[str, QueryResult | QueryError]:
+    zone: str,
+) -> dict[K, QueryResult | QueryError]:
     """Every statement in *statements*, as one compiled statement, in one
     transaction holding one slot. A statement whose sheet cannot be read
     answers with that refusal, and the rest run without it."""
-    outcomes: dict[str, QueryResult | QueryError] = {}
+    outcomes: dict[K, QueryResult | QueryError] = {}
     async with cohorts.query_sessionmaker(guild_id)() as session:
         await session.begin()
         sqlalchemy_connection = await session.connection()
@@ -486,13 +526,13 @@ async def _run_compiled(
         connection = raw.driver_connection
 
         await _bound_transaction(
-            sqlalchemy_connection, timeout_ms=QUERY_CANVAS_TIMEOUT_MS
+            sqlalchemy_connection, zone=zone, timeout_ms=QUERY_CANVAS_TIMEOUT_MS
         )
         if not await _claim_a_slot(sqlalchemy_connection, guild_id):
             raise QueryError(QueryMessages.BUSY, str(guild_id))
         await set_rls_context(session, routed)
 
-        runnable: dict[str, ResolvedQuery] = {}
+        runnable: dict[K, ResolvedQuery] = {}
         for key, statement in statements.items():
             try:
                 runnable[key] = await _with_cells(session, statement, guild_id)
@@ -506,13 +546,18 @@ async def _run_compiled(
 
         # Each widget is prepared — planned, not run — for the columns it
         # returns, which the JSON the compiled statement answers with does not
-        # carry.
-        shapes = []
+        # carry. A statement written the same way, such as a widget's
+        # comparison, returns the same columns.
+        described: dict[str, tuple[tuple[QueryColumn, ...], list[str]]] = {}
         for key in keys:
-            prepared = await connection.prepare(statements[key].sql)
-            columns = await _described(connection, prepared, statements[key])
-            type_names = [a.type.name for a in prepared.get_attributes()]
-            shapes.append((columns, type_names))
+            sql = statements[key].sql
+            if sql not in described:
+                prepared = await connection.prepare(sql)
+                described[sql] = (
+                    await _described(connection, prepared, statements[key]),
+                    [a.type.name for a in prepared.get_attributes()],
+                )
+        shapes = [described[statements[key].sql] for key in keys]
 
         compiled = compile_canvas(
             [statements[key] for key in keys],
@@ -532,6 +577,7 @@ async def _run_compiled(
 
     for index, key in enumerate(keys):
         columns, type_names = shapes[index]
+        days = _days_in(columns, statements[key], zone)
         answered = record[index] if record is not None else None
         rows = json.loads(answered) if isinstance(answered, str) else (answered or [])
         truncated = len(rows) > QUERY_MAX_ROWS
@@ -539,7 +585,7 @@ async def _run_compiled(
             columns=columns,
             rows=tuple(
                 tuple(
-                    _from_json(row.get(f"f{position + 1}"), type_name)
+                    _from_json(row.get(f"f{position + 1}"), type_name, days[position])
                     for position, type_name in enumerate(type_names)
                 )
                 for row in rows[:QUERY_MAX_ROWS]
@@ -551,13 +597,14 @@ async def _run_compiled(
     return outcomes
 
 
-async def execute_canvas(
-    statements: Mapping[str, ResolvedQuery],
+async def execute_canvas[K: Hashable](
+    statements: Mapping[K, ResolvedQuery],
     *,
     context: RequestContext,
     initiative_id: int | None = None,
-) -> dict[str, QueryResult | QueryError]:
-    """Run every widget on a canvas, keyed as *statements* is.
+    zone: str = "UTC",
+) -> dict[K, QueryResult | QueryError]:
+    """Run every widget on a canvas, keyed as *statements* is, in *zone*.
 
     The statements are compiled into one (:mod:`app.services.query.canvas`)
     and run in one transaction holding one of the guild's slots, under the
@@ -576,19 +623,22 @@ async def execute_canvas(
     try:
         async with _translated_failures():
             return dict(
-                await _run_compiled(statements, guild_id=guild_id, routed=routed)
+                await _run_compiled(
+                    statements, guild_id=guild_id, routed=routed, zone=zone
+                )
             )
     except QueryError as refused:
         if refused.code == QueryMessages.BUSY:
             raise
 
-    outcomes: dict[str, QueryResult | QueryError] = {}
+    outcomes: dict[K, QueryResult | QueryError] = {}
     for key, statement in statements.items():
         try:
             outcomes[key] = await execute(
                 statement,
                 context=context,
                 initiative_id=initiative_id,
+                zone=zone,
             )
         except QueryError as refused:
             outcomes[key] = refused

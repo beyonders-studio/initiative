@@ -2,38 +2,59 @@
  * Sending somebody something: a line in their bell that opens it, on whichever
  * device they tap it, with a note if there is one.
  *
- * The people of the thing's initiative are offered. Whoever can't open it yet
- * is let in by a sender who may share it, at the rung chosen here; otherwise
- * the line tells them it is there, and opening it offers to ask for access.
- * The server decides who is which and refuses anybody it may not tell.
+ * Its link comes first, to copy instead, with the rung beside it that lets in
+ * whoever it is sent to who can't open it yet, for a sender who may share it;
+ * otherwise the line tells them it is there, and opening it offers to ask for
+ * access. Then the people of the thing's initiative, the ones who changed the
+ * most there lately first, where the community ranks engagement, and the
+ * note. An export, for whoever may, sits quietly opposite Send. The server
+ * decides who is which and refuses anybody it may not tell.
  */
 
 import { useLocation } from "@tanstack/react-router";
-import { Eye, Link2, MessageCircleQuestion, Pencil, Send, X } from "lucide-react";
+import {
+  Check,
+  Eye,
+  type LucideIcon,
+  MessageCircleQuestion,
+  Pencil,
+  Search,
+  Send,
+} from "lucide-react";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ContentKind, SearchEntityType } from "@/api/generated/initiativeAPI.schemas";
+import type { ContentKind, SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ExportButton } from "@/components/exports/ExportButton";
+import { itemExportFormats, useWidgetPictures } from "@/components/exports/ItemExportButton";
 import { MemberAvatar, type MemberLike } from "@/components/members/MemberSearchSelect";
+import { useToolDetail } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
-import { useCopyLink } from "@/hooks/useCopyLink";
+import { useServerUrl } from "@/hooks/useCopyLink";
 import { useSendTo, useShareStanding } from "@/hooks/useShareRequests";
 import { type MemberSearchScope, useMemberSearch } from "@/hooks/useUsers";
 import { communityPath } from "@/lib/communityUrl";
 import { entityRefTypeFor } from "@/lib/entityResolver";
+import { exportFilenameStem } from "@/lib/exportDownload";
 import { toast } from "@/lib/mascotToast";
-import { entityRefRoute } from "@/lib/tools";
+import { entityRefRoute, isBuiltInTool, toolExportEndpoint, toolKebabSingular } from "@/lib/tools";
 import { getUserDisplayName, getUserHandle } from "@/lib/userDisplay";
 import type { DialogProps } from "@/types/dialog";
 import { Button } from "@/ui/button";
-import { Combobox } from "@/ui/combobox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
-import { Field } from "@/ui/field";
-import { Label } from "@/ui/label";
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@/ui/carousel";
+import { CopyButton } from "@/ui/copy-button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/dialog";
+import { Input } from "@/ui/input";
 import { cn } from "@/ui/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import { Textarea } from "@/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 
 /** Mirrors the backend's limit on a send's note, which is the authority. */
 const NOTE_MAX_LENGTH = 1000;
@@ -90,7 +111,7 @@ const useSentLink = ({ kind, entityId }: SendTarget): string => {
 const COMMUNITY_SCOPE: MemberSearchScope = { type: "community" };
 
 export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps & SendTarget) => {
-  const { t } = useTranslation("access");
+  const { t } = useTranslation(["access", "common"]);
   const id = useId();
   const { user } = useAuth();
   // The tool that decides it, where the sender stands on it, and its
@@ -98,12 +119,10 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
   const standing = useShareStanding(kind as SearchEntityType, entityId);
   const initiativeId = standing.data?.initiative_id;
   const mayLetIn = standing.data?.level === "owner";
-  const link = useSentLink({ kind, entityId });
-  const copyLink = useCopyLink();
+  const url = useServerUrl()(useSentLink({ kind, entityId }));
 
   const [chosen, setChosen] = useState<MemberLike[]>([]);
   const [query, setQuery] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [note, setNote] = useState("");
   const [letIn, setLetIn] = useState<LetIn>("read");
 
@@ -111,14 +130,13 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
     () => (initiativeId != null ? { type: "initiative", initiativeId } : COMMUNITY_SCOPE),
     [initiativeId]
   );
-  const search = useMemberSearch(scope, { search: query, enabled: pickerOpen });
-  const offered = useMemo(
-    () =>
-      (search.data?.items ?? []).filter(
-        (member) => member.id !== user?.id && !chosen.some((c) => c.id === member.id)
-      ),
-    [search.data, user?.id, chosen]
-  );
+  const search = useMemberSearch(scope, { search: query, activeFirst: true });
+  const offered = (search.data?.items ?? []).filter((member) => member.id !== user?.id);
+  const isChosen = (member: MemberLike) => chosen.some((c) => c.id === member.id);
+  const toggle = (member: MemberLike) =>
+    setChosen((all) =>
+      isChosen(member) ? all.filter((c) => c.id !== member.id) : [...all, member]
+    );
 
   const sendTo = useSendTo({
     onSuccess: (result) => {
@@ -142,102 +160,150 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
     });
   };
 
+  // Whoever is picked stays in view whatever the search shows.
+  const people = [...chosen, ...offered.filter((member) => !isChosen(member))];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t("send.title")}</DialogTitle>
-          <DialogDescription>{t("send.description")}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-people`}>{t("send.people")}</Label>
-            {chosen.length > 0 ? (
-              <ul className="flex flex-wrap gap-2">
-                {chosen.map((member) => (
-                  <li
-                    key={member.id}
-                    className="flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-0.5 text-sm"
-                  >
-                    <MemberAvatar user={member} />
-                    {getUserDisplayName(member)}
-                    <button
-                      type="button"
-                      className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      aria-label={t("send.remove", { name: getUserDisplayName(member) })}
-                      onClick={() => setChosen((all) => all.filter((c) => c.id !== member.id))}
-                    >
-                      <X className="size-3.5" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <Combobox
-              id={`${id}-people`}
-              items={offered.map((member) => ({
-                value: String(member.id),
-                label: getUserDisplayName(member),
-                sublabel: member.display_name?.trim() ? getUserHandle(member) : undefined,
-              }))}
-              onValueChange={(value) => {
-                const member = offered.find((m) => m.id === Number(value));
-                if (member) setChosen((all) => [...all, member]);
-              }}
-              onSearchChange={setQuery}
-              onOpenChange={setPickerOpen}
-              loading={search.isFetching && offered.length === 0}
-              placeholder={t("send.addPeople")}
-              searchPlaceholder={t("share.searchPeople")}
-              emptyMessage={t("share.noPeople")}
-              disabled={sendTo.isPending}
-            />
-          </div>
-          {mayLetIn ? (
-            <div className="space-y-2">
-              <Label id={`${id}-let-in`}>{t("send.letIn")}</Label>
-              <ToggleGroup
-                type="single"
-                variant="outline"
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Input
+                aria-label={t("send.link")}
+                value={url}
+                readOnly
+                className="pr-10"
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <CopyButton
+                value={url}
+                aria-label={t("send.copyLink")}
+                title={t("send.copyLink")}
+                copiedMessage={t("common:pageLinkCopied")}
+                variant="ghost"
+                size="icon-sm"
+                className="absolute top-1/2 right-0.5 -translate-y-1/2"
+              />
+            </div>
+            {mayLetIn ? (
+              <Select
                 value={letIn}
-                onValueChange={(next) => {
-                  if (next) setLetIn(next as LetIn);
-                }}
-                aria-labelledby={`${id}-let-in`}
-                className="flex-wrap justify-start"
+                onValueChange={(next) => setLetIn(next as LetIn)}
                 disabled={sendTo.isPending}
               >
-                <ToggleGroupItem value="read" className="px-3">
-                  <Eye />
-                  {t("request.view")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="write" className="px-3">
-                  <Pencil />
-                  {t("request.edit")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="ask" className="px-3">
-                  <MessageCircleQuestion />
-                  {t("send.letAsk")}
-                </ToggleGroupItem>
-              </ToggleGroup>
+                <SelectTrigger
+                  aria-label={t("send.letIn")}
+                  title={t("send.letIn")}
+                  className="w-auto shrink-0 gap-2"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="read">
+                    <LetInOption icon={Eye} label={t("request.view")} />
+                  </SelectItem>
+                  <SelectItem value="write">
+                    <LetInOption icon={Pencil} label={t("request.edit")} />
+                  </SelectItem>
+                  <SelectItem value="ask">
+                    <LetInOption icon={MessageCircleQuestion} label={t("send.letAsk")} />
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            ) : null}
+          </div>
+          <section className="space-y-2" aria-labelledby={`${id}-people`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 id={`${id}-people`} className="font-medium text-sm">
+                {t("send.people")}
+              </h3>
+              {/* Searched on the server, so the shelf shows what it answers. */}
+              <div className="relative w-44">
+                <Search
+                  className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label={t("share.searchPeople")}
+                  placeholder={t("share.searchPeople")}
+                  className="h-8 pl-8"
+                  disabled={sendTo.isPending}
+                />
+              </div>
             </div>
-          ) : null}
-          <Field label={t("request.note")}>
-            <Textarea
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder={t("request.notePlaceholder")}
-              maxLength={NOTE_MAX_LENGTH}
-              rows={3}
-              disabled={sendTo.isPending}
-            />
-          </Field>
-          <div className="flex flex-wrap justify-between gap-2">
-            <Button type="button" variant="outline" onClick={() => void copyLink(link)}>
-              <Link2 />
-              {t("send.copyLink")}
-            </Button>
-            <Button type="submit" pending={sendTo.isPending} disabled={chosen.length === 0}>
+            {people.length === 0 ? (
+              <p className="py-6 text-center text-muted-foreground text-sm">
+                {search.isFetching ? t("common:loading") : t("share.noPeople")}
+              </p>
+            ) : (
+              <Carousel aria-labelledby={`${id}-people`}>
+                <CarouselContent className="-ml-1">
+                  {people.map((member) => {
+                    const name = getUserDisplayName(member);
+                    const picked = isChosen(member);
+                    return (
+                      <CarouselItem key={member.id} className="basis-auto pl-1">
+                        <button
+                          type="button"
+                          className="flex w-16 flex-col items-center gap-1 rounded-md p-1 text-xs transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                          aria-label={name}
+                          aria-pressed={picked}
+                          title={member.display_name?.trim() ? getUserHandle(member) : undefined}
+                          onClick={() => toggle(member)}
+                          disabled={sendTo.isPending}
+                        >
+                          <span className="relative">
+                            <MemberAvatar
+                              user={member}
+                              className={cn(
+                                "h-11 w-11 text-sm",
+                                picked && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                              )}
+                            />
+                            {picked ? (
+                              <Check
+                                className="absolute -right-1 -bottom-1 size-4 rounded-full bg-primary p-0.5 text-primary-foreground"
+                                aria-hidden
+                              />
+                            ) : null}
+                          </span>
+                          <span className="w-full truncate text-center">{name}</span>
+                        </button>
+                      </CarouselItem>
+                    );
+                  })}
+                </CarouselContent>
+                <CarouselPrevious />
+                <CarouselNext />
+              </Carousel>
+            )}
+          </section>
+          <Textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            aria-label={t("request.note")}
+            placeholder={t("request.notePlaceholder")}
+            maxLength={NOTE_MAX_LENGTH}
+            rows={3}
+            disabled={sendTo.isPending}
+          />
+          <div className="flex items-center gap-2">
+            {isBuiltInTool(kind) ? (
+              <ExportItem tool={kind} entityId={entityId} onExport={() => onOpenChange(false)} />
+            ) : null}
+            <Button
+              type="submit"
+              className="ml-auto"
+              pending={sendTo.isPending}
+              disabled={chosen.length === 0}
+            >
               <Send />
               {t("send.submit")}
             </Button>
@@ -245,5 +311,43 @@ export const SendToDialog = ({ open, onOpenChange, kind, entityId }: DialogProps
         </form>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/** A rung as the menu and its button show it. */
+const LetInOption = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (
+  <span className="flex items-center gap-2">
+    <Icon className="size-4" aria-hidden />
+    {label}
+  </span>
+);
+
+/** Exporting it, for whoever may, in one of its formats, from the read its
+ *  page has already made. A file's read carries the type its formats follow. */
+const ExportItem = ({
+  tool,
+  entityId,
+  onExport,
+}: {
+  tool: Tool;
+  entityId: number;
+  onExport: () => void;
+}) => {
+  const { t } = useTranslation("access");
+  const item = useToolDetail(tool, entityId).data;
+  const pictures = useWidgetPictures(tool, item);
+  const formats = item ? itemExportFormats(tool, item) : [];
+  if (!item?.can.export || formats.length === 0) return null;
+  return (
+    <ExportButton
+      endpoint={toolExportEndpoint(tool)}
+      params={{ ids: [entityId] }}
+      formats={formats}
+      filenameStem={exportFilenameStem(item.name, toolKebabSingular(tool))}
+      label={t("send.exportAs")}
+      variant="ghost"
+      onExport={onExport}
+      pictures={pictures}
+    />
   );
 };

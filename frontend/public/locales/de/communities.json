@@ -169,7 +169,6 @@
       "colors": "Farben",
       "fonts": "Schriften",
       "remove": "{{role}} entfernen",
-      "fontNone": "Schrift wählen",
       "upload": "Schrift hochladen",
       "uploadHint": "Eine .woff2-, .woff-, .ttf- oder .otf-Datei bis 2 MB. Mit einer variablen Schrift bekommst du jede Stärke aus einer Datei.",
       "fontName": "Name der Schrift für {{role}}",
@@ -177,6 +176,17 @@
       "saved": "Marke gespeichert",
       "failed": "Die Marke konnte nicht gespeichert werden.",
       "loadFailed": "Die Marke konnte nicht geladen werden."
+    },
+    "email": {
+      "title": "E-Mail",
+      "description": "Deine Projekte, Kalender und Plug-ins können je eine E-Mail-Adresse unter dem Mail-Namen deiner Community haben. Mitglieder senden Arbeit dorthin oder leiten sie weiter. Mails von allen anderen werden abgelehnt.",
+      "mailName": "Mail-Name",
+      "mailNamePlaceholder": "deine-community",
+      "example": "Adressen sehen so aus: {{address}}. Sobald ein Name dir gehört, kann keine andere Community ihn nehmen.",
+      "save": "Mail-Namen speichern",
+      "saved": "Mail-Name gespeichert",
+      "failed": "Mail-Name konnte nicht gespeichert werden",
+      "notIncluded": "Der Tarif deiner Community enthält keine E-Mail."
     }
   },
   "users": {
@@ -198,6 +208,10 @@
     "refreshInvites": "Einladungen aktualisieren",
     "maxUsesLabel": "Maximale Verwendungen",
     "expiresDaysLabel": "Läuft ab in (Tagen)",
+    "joinsLabel": "Initiativen, denen sie beitreten",
+    "joinsPlaceholder": "Keine",
+    "joinRole": "Rolle in {{initiative}}",
+    "joinsAs": "Tritt {{initiative}} als {{role}} bei",
     "generateInvite": "Einladung generieren",
     "generatingInvite": "Wird erstellt…",
     "noActiveInvites": "Keine aktiven Einladungen.",
@@ -370,8 +384,8 @@
     "ticketUnnamed": "dein Ticket",
     "defaultNotification": "Du hast eine neue Benachrichtigung.",
     "push": {
-      "enableTitle": "Push-Benachrichtigungen aktivieren",
-      "enableDescription": "Lass dich über neue Aufgaben, Erwähnungen und mehr benachrichtigen",
+      "enableTitle": "Über neue Arbeit informiert werden",
+      "enableDescription": "Eine Benachrichtigung auf diesem Telefon, wenn dir jemand eine Aufgabe gibt, dich erwähnt oder dir schreibt.",
       "dismiss": "Verwerfen",
       "enable": "Aktivieren"
     },
@@ -503,6 +517,8 @@
     "error": "Das Abrechnungsportal konnte nicht geöffnet werden. Versuche es gleich noch einmal über den Link.",
     "nativeTitle": "In der App nicht verfügbar",
     "nativeDescription": "Tarifänderungen sind in der App nicht verfügbar.",
+    "pausedTitle": "Tarifänderungen sind noch nicht möglich",
+    "pausedDescription": "Auf diesem Server lassen sich Tarife noch nicht ändern.",
     "openedTitle": "Im Browser geöffnet",
     "openedDescription": "Das Abrechnungsportal ist in deinem Browser geöffnet."
   },

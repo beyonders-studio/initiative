@@ -8,6 +8,11 @@
     "title": "SMTP-Testnachricht",
     "body": "Diese Testnachricht bestätigt, dass die SMTP‑Einstellungen korrekt konfiguriert sind."
   },
+  "planRequest": {
+    "subject": "Anfrage für einen bezahlten Tarif von {{requester}}",
+    "title": "Jemand möchte einen bezahlten Tarif",
+    "body": "{{requester}} hat auf der Startseite nach bezahlten Funktionen gefragt. Antworte auf diese E-Mail, um zu antworten. Die Nachricht:"
+  },
   "verification": {
     "subject": "Bestätige dein Initiative-Konto",
     "title": "Bestätige deine E-Mail-Adresse",

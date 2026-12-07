@@ -61,6 +61,12 @@ SALT_PLUGIN_SIGN_IN_REFRESH = b"app-sign-in-refresh"  # stored value, do not cha
 # Where a page of a plug-in's installs ends, handed to the plug-in to ask for the next
 # one. Transient: never stored.
 SALT_PLUGIN_INSTALLS_CURSOR = b"app-installs-cursor"  # stored value, do not change
+# An AI assistant's registration (RFC 7591), handed back to it as its client
+# id. Never stored: the assistant presents it with every request.
+SALT_ASSISTANT_CLIENT = b"assistant-client"  # stored value, do not change
+# An AI assistant's authorization code, on its way through the person's browser
+# to the assistant. Transient: it lives a minute and is spent once.
+SALT_ASSISTANT_CODE = b"assistant-code"
 # A sign-in finished in the phone's browser, on its way back to the app that
 # began it. Transient: it lives two minutes and is spent once.
 SALT_NATIVE_HANDOFF = b"native-handoff"

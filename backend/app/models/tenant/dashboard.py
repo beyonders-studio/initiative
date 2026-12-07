@@ -125,6 +125,12 @@ class Dashboard(
             server_default=DashboardViewMode.individual.value,
         ),
     )
+    #: The zone a dashboard run as its initiative answers in: that of whoever
+    #: chose ``initiative``, so its days are the same for everyone. Read only
+    #: in that mode; an individual dashboard answers in each viewer's own.
+    time_zone: str | None = Field(
+        default=None, sa_column=Column(String(64), nullable=True)
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

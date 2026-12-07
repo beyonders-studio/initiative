@@ -2,7 +2,8 @@
 
 The worker is the only thing that sends notification email, so these cover the
 four decisions it makes — what is due, what has been superseded, what the
-account still wants, and whether one message or several.
+account still wants, and whether one message or several — and when it next
+looks.
 """
 
 import re
@@ -10,16 +11,20 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import text
+from prometheus_client import REGISTRY
+from sqlalchemy import event, text
+from sqlalchemy.engine import Engine
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import metrics
 from app.core.encryption import hash_email
 from app.core.notification_categories import NotificationCategory
 from app.models.platform.email_outbox import EmailOutboxItem
 from app.models.platform.notification import NotificationType
 from app.models.platform.user_token import UserToken, UserTokenPurpose
 from app.services import email as email_service
+from app.services import outbox_ledger
 from app.services.auth import account_changes, addresses
 from app.services.platform import email_outbox, rules, user_notifications
 from app.testing import create_guild, create_user, set_notification_prefs
@@ -210,7 +215,8 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
     session: AsyncSession, configured, sent
 ):
     """By the recipient or by the row's community, which may also have started
-    redacting since; a security letter goes regardless, on its own."""
+    redacting since where the row happened; a security letter goes
+    regardless, on its own."""
     user = await create_user(session, email="switched-off@example.com")
     quiet = await create_guild(session, creator=user)
     redacting = await create_guild(session, creator=user)
@@ -223,6 +229,8 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
             user,
             category=NotificationCategory.subscriptions,
             guild_id=guild.id,
+            initiative_id=7,
+            tool="project",
             pieces=_pieces(body="<strong>Alice</strong> replied on Q3 budget"),
         )
     await set_notification_prefs(
@@ -231,7 +239,9 @@ async def test_a_channel_switched_off_after_writing_is_not_delivered(
         {"categories": {"mentions": {"email": False}, "account": {"email": False}}},
     )
     await rules.put(session, "allow_email_notifications", False, guild_id=quiet.id)
-    await rules.put(session, "redact_notification_content", True, guild_id=redacting.id)
+    await rules.put_initiatives(
+        session, redacting.id, "redact_notification_content", frozenset({7})
+    )
     session.add_all([quiet, redacting])
     await session.commit()
     await email_outbox.enqueue_account_letter(
@@ -339,6 +349,148 @@ async def test_a_failed_send_backs_off_rather_than_vanishing(
     assert row.claimed_at is None
 
 
+def _sends() -> dict[str, float]:
+    return {
+        outcome: REGISTRY.get_sample_value(
+            "initiative_email_outbox_sends_total", {"outcome": outcome}
+        )
+        or 0.0
+        for outcome in metrics.EMAIL_SEND_OUTCOMES
+    }
+
+
+def _counted(before: dict[str, float]) -> dict[str, float]:
+    after = _sends()
+    return {outcome: after[outcome] - before[outcome] for outcome in after}
+
+
+async def test_sent_mail_is_counted_by_the_item(
+    session: AsyncSession, configured, sent
+):
+    """A digest of two is one message and two items sent."""
+    user = await create_user(session, email="counted@example.com")
+    for body in ("<strong>Alpha</strong> happened", "<strong>Beta</strong> happened"):
+        await email_outbox.enqueue(
+            session,
+            user,
+            category=NotificationCategory.subscriptions,
+            pieces=_pieces(body),
+        )
+    await session.commit()
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    assert len(sent) == 1
+    assert _counted(before) == {"sent": 2, "failed": 0, "dead_lettered": 0}
+
+
+async def test_a_failed_send_is_counted_and_its_last_is_dead_lettered(
+    session: AsyncSession, configured, monkeypatch
+):
+    user = await create_user(session, email="given-up@example.com")
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service, "deliver", AsyncMock(side_effect=RuntimeError("smtp down"))
+    )
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+    assert _counted(before) == {"sent": 0, "failed": 1, "dead_lettered": 0}
+
+    # Every wait spent: the next failure gives it up.
+    await session.exec(
+        text(
+            "UPDATE email_outbox SET attempts = :spent,"
+            " deliver_after = now() - interval '1 second' WHERE user_id = :user"
+        ).bindparams(spent=len(outbox_ledger.BACKOFF_SECONDS), user=user.id)
+    )
+    await session.commit()
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user.id)
+    assert row.failed_at is not None
+    assert _counted(before) == {"sent": 0, "failed": 0, "dead_lettered": 1}
+
+
+async def test_a_dead_letter_is_counted_only_once_it_commits(
+    session: AsyncSession, configured, monkeypatch
+):
+    """A give-up whose transaction rolls back leaves the row queued, so it is
+    not counted; the retry that does commit is counted, once."""
+    user = await create_user(session, email="rolled-back@example.com")
+    # The rollback below expires every loaded object.
+    user_id = user.id
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    await session.exec(
+        text(
+            "UPDATE email_outbox SET attempts = :spent WHERE user_id = :user"
+        ).bindparams(spent=len(outbox_ledger.BACKOFF_SECONDS), user=user_id)
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service, "deliver", AsyncMock(side_effect=RuntimeError("smtp down"))
+    )
+    before = _sends()
+
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            session, "commit", AsyncMock(side_effect=RuntimeError("commit lost"))
+        )
+        with pytest.raises(RuntimeError, match="commit lost"):
+            await email_outbox._run_pass(session, now=datetime.now(UTC))
+    await session.rollback()
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is None and row.sent_at is None
+    assert _counted(before)["dead_lettered"] == 0
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user_id)
+    assert row.failed_at is not None
+    assert _counted(before)["dead_lettered"] == 1
+
+
+async def test_mail_held_while_no_server_is_configured_is_not_a_failed_send(
+    session: AsyncSession, configured, monkeypatch
+):
+    user = await create_user(session, email="held@example.com")
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.mentions, pieces=_pieces()
+    )
+    await session.commit()
+    monkeypatch.setattr(
+        email_service, "email_context", AsyncMock(return_value=(None, "#123456"))
+    )
+    monkeypatch.setattr(
+        email_service,
+        "deliver",
+        AsyncMock(side_effect=email_service.EmailNotConfiguredError("no host")),
+    )
+    before = _sends()
+
+    await email_outbox._run_pass(session, now=datetime.now(UTC))
+
+    (row,) = await _rows(session, user.id)
+    assert row.attempts == 1 and row.failed_at is None
+    assert _counted(before) == {"sent": 0, "failed": 0, "dead_lettered": 0}
+
+
 async def test_changing_when_you_read_re_times_what_is_waiting(
     session: AsyncSession, configured
 ):
@@ -432,3 +584,84 @@ async def test_going_back_to_instant_releases_what_a_digest_was_holding(
     assert moved == 1
     (row,) = await _rows(session, user.id)
     assert row.deliver_after <= datetime.now(UTC) + timedelta(seconds=5)
+
+
+async def test_the_worker_sleeps_until_the_next_mail_is_due(
+    session: AsyncSession, configured
+):
+    """A pass answers when the next mail it knows of comes due, so mail waiting
+    for its cadence goes at its time rather than at the worker's next look.
+    Mail already sent is not waited for."""
+    assert await email_outbox.process_email_outbox() is None
+
+    user = await create_user(session, email="sleeps@example.com", timezone="UTC")
+    await set_notification_prefs(
+        session, user, {"email": {"cadence": "daily", "at": "08:00"}}
+    )
+    await email_outbox.enqueue(
+        session, user, category=NotificationCategory.subscriptions, pieces=_pieces()
+    )
+    await session.commit()
+    (row,) = await _rows(session, user.id)
+
+    assert await email_outbox.process_email_outbox() == row.deliver_after
+
+    row.sent_at = datetime.now(UTC)
+    session.add(row)
+    await session.commit()
+    assert await email_outbox.process_email_outbox() is None
+
+
+async def test_mail_written_anywhere_wakes_the_worker(
+    session: AsyncSession, configured, bus
+):
+    """Mail due later wakes the worker as mail due now does, so every process
+    learns when it comes due, and a fan-out wakes it once. The bus coming up
+    wakes it too, for what was written while nobody was listening; only while
+    the bus is up does the worker sleep past its interval."""
+    loop = email_outbox.loop
+    bus.register(
+        email_outbox.CHANNEL,
+        email_outbox.hint,
+        on_connect=email_outbox.on_bus_connected,
+    )
+    loop._woken.clear()
+    await bus.come_up(email_outbox.CHANNEL)
+    assert loop._woken.is_set()
+    assert loop._longest() == email_outbox.EMAIL_OUTBOX_IDLE_SECONDS
+
+    daily = {"email": {"cadence": "daily", "at": "08:00"}}
+    readers = [
+        await create_user(session, email=f"digest-{n}@example.com", timezone="UTC")
+        for n in range(2)
+    ]
+    for reader in readers:
+        await set_notification_prefs(session, reader, daily)
+    loop._woken.clear()
+    wakes: list[str] = []
+
+    def _count(_conn, _cursor, statement, *_args) -> None:
+        if "pg_notify" in statement:
+            wakes.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", _count)
+    try:
+        for reader in readers:
+            await email_outbox.enqueue(
+                session,
+                reader,
+                category=NotificationCategory.subscriptions,
+                pieces=_pieces(),
+            )
+        await session.commit()
+    finally:
+        event.remove(Engine, "before_cursor_execute", _count)
+    for reader in readers:
+        (row,) = await _rows(session, reader.id)
+        assert row.deliver_after > datetime.now(UTC)
+    assert len(wakes) == 1
+    await bus.hear(email_outbox.CHANNEL)
+    assert loop._woken.is_set()
+
+    await bus.stop()
+    assert loop._longest() == email_outbox.EMAIL_OUTBOX_POLL_SECONDS

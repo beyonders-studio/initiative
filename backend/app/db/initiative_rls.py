@@ -40,6 +40,7 @@ from app.core.relationships import (
     Provenance,
     RelationshipType,
 )
+from app.core.rules import SURFACE_PLUGINS
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolRecord, ToolSet
 from app.core.tools import (
     INSTALL_METADATA_KIND,
@@ -59,6 +60,7 @@ from app.db.authorization import (
     managed_write,
     plugin_narrowed,
     plugin_scope,
+    seat_write,
     sql_values,
 )
 from app.db.presence import present, present_to_member
@@ -201,9 +203,9 @@ def _switch_leg(tool: ToolRecord, initiative: str, write: bool = False) -> str:
     tool plug-in's is first asked whether its install's state leaves it there
     at all (:func:`tool_present`), which nobody's standing overrides."""
     leg = (
-        f"({_GUILD_ADMIN} OR {_PAM_ANY} OR {initiative} IS NULL"
-        f" OR ({_P.this_guild} AND ({initiative}::text || ':{tool.kind}')"
-        f" = ANY ({_P.field('enabled_tools')})))"
+        f"({_P.reaches_everything} OR {initiative} IS NULL"
+        f" OR ({initiative}::text || ':{tool.kind}')"
+        f" = ANY ({_P.in_this_guild('enabled_tools')}))"
     )
     if not tool.installed:
         return leg
@@ -1404,16 +1406,24 @@ def metadata_values_path(tools: ToolSet) -> InitiativePath:
 
 
 def administration_path() -> InitiativePath:
-    """A row the community's administration of its invites alone reads and
-    writes, whatever initiative it names: what a guest invite gives, which the
-    invites themselves answer to. Naming any initiative takes the admin rung's
-    reach into all of them beside the surface."""
-    predicate = (
-        f"({_P.system} OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write})"
-        f" OR ({_P.holds(AdminSurface.invites)} AND {_P.admin}))"
-    )
+    """A row whoever makes the community's invites reads and writes: what an
+    invite gives, which the invites themselves answer to. Naming any
+    initiative, or an item, takes the admin rung's reach into all of them
+    beside the surface; a manager names the whole of an initiative they
+    manage, as :func:`managed_write` admits them to its setup."""
+
+    def predicate(t: str, _write: WriteFlag) -> str:
+        managed = (
+            f"({_P.this_guild} AND {t}.resource_type IS NULL"
+            f" AND {t}.initiative_id = ANY ({_P.field('manager_initiatives')}))"
+        )
+        return (
+            f"({_P.system} OR ({POLICY_SETTINGS_ADMIN} AND {_P.pam_write})"
+            f" OR ({_P.holds(AdminSurface.invites)} AND ({_P.admin} OR {managed})))"
+        )
+
     return InitiativePath(
-        predicate=lambda t, w: predicate,
+        predicate=predicate,
         initiative_expr=lambda r: f"{r}.initiative_id",
     )
 
@@ -1676,11 +1686,10 @@ def _named_tool_gate(t: str, write: bool, tools: ToolSet) -> str:
     # The switch no longer needs an arm per tool: the pair the standing carries
     # is ``<initiative>:<tool>``, and the row names its own tool in a column.
     switch = (
-        f"({_GUILD_ADMIN} OR {_PAM_ANY} OR {t}.initiative_id IS NULL"
+        f"({_P.reaches_everything} OR {t}.initiative_id IS NULL"
         f" OR {t}.dac_tool IS NULL"
-        f" OR ({_P.this_guild}"
-        f" AND ({t}.initiative_id::text || ':' || {t}.dac_tool)"
-        f" = ANY ({_P.field('enabled_tools')})))"
+        f" OR ({t}.initiative_id::text || ':' || {t}.dac_tool)"
+        f" = ANY ({_P.in_this_guild('enabled_tools')}))"
     )
     if tools.installed:
         installed = sql_values(tool.kind for tool in tools.installed)
@@ -1894,6 +1903,34 @@ def evidence_path() -> InitiativePath:
         initiative_expr=lambda r: (
             f"COALESCE((SELECT mr.initiative_id FROM moderation_reports mr "
             f"WHERE mr.id = {r}.report_id), {case.initiative_expr(r)})"
+        ),
+    )
+
+
+def email_addresses_path() -> InitiativePath:
+    """An address is reached as what takes its mail is. A project's or a
+    calendar's is read by whoever reads that row, and naming it asks to write
+    the row, sharing included: one :data:`ENTITY_ACCESS_FN` call. An
+    install's is read by every member, as the install is, and named by the
+    seat, which installs it, while the deployment leaves plug-ins open.
+    """
+
+    def predicate(t: str, w: bool) -> str:
+        project = _entity_call(f"'{Tool.project.value}'", f"{t}.project_id", w, w)
+        calendar = _entity_call(f"'{Tool.calendar.value}'", f"{t}.calendar_id", w, w)
+        install = seat_write(SURFACE_PLUGINS) if w else "true"
+        return (
+            f"(CASE WHEN {t}.project_id IS NOT NULL THEN {project}"
+            f" WHEN {t}.calendar_id IS NOT NULL THEN {calendar}"
+            f" ELSE {install} END)"
+        )
+
+    return InitiativePath(
+        predicate=predicate,
+        initiative_expr=lambda r: (
+            f"COALESCE((SELECT p.initiative_id FROM projects p "
+            f"WHERE p.id = {r}.project_id), (SELECT c.initiative_id "
+            f"FROM calendars c WHERE c.id = {r}.calendar_id))"
         ),
     )
 
@@ -2114,7 +2151,7 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "search_entries": named_tool_path(tools, entity=("entity_type", "entity_id")),
         # Integration config, reached by whoever can reach what it watches.
         "webhook_subscriptions": webhook_subscription_path(),
-        "guest_invite_grants": administration_path(),
+        "invite_grants": administration_path(),
         # Stored files, reached through the initiative whose content shows them.
         "uploads": uploads_path(),
         # Reports a community settles. Reached by whoever already sees everything
@@ -2144,6 +2181,9 @@ def paths_for(tools: ToolSet) -> dict[str, InitiativePath]:
         "idea_votes": via_item(_PROJECTS, "tasks", "task_id"),
         # What a person attached: reached as its report or its case is.
         "evidence": evidence_path(),
+        # Where email to the community lands: reached as its project, its
+        # calendar or its install is.
+        "email_addresses": email_addresses_path(),
         # A vote's poll_id is keyed with its option to the option, not to the poll,
         # so no key leads to the poll: the vote walks to its post by the id alone.
         "post_poll_votes": via_item(_POSTS, "post_polls", "poll_id"),
@@ -2699,7 +2739,7 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
         "integration config; it reports on content, not on itself"
     ),
     "intake_bindings": Silent("routing config; it reports on no content"),
-    "guest_invite_grants": Silent("an invite's terms; redeeming it is recorded"),
+    "invite_grants": Silent("an invite's terms; redeeming it is recorded"),
     "share_requests": Silent(
         "a person asking; the sharing an answer writes is what changes"
     ),
@@ -2710,6 +2750,7 @@ EVENT_SOURCES: dict[str, Emit | Silent] = {
     "idea_votes": Silent("who voted; the vote sweep tells voters what moved"),
     "uploads": Silent("a stored file; the content showing it is what changed"),
     "evidence": Silent("an attached file; its case or report is what changed"),
+    "email_addresses": Silent("routing config; it reports on no content"),
     # -- Guild-level tables that emit ---------------------------------------
     # The structural initiative tables are deliberately exempt from
     # initiative-member RLS (a membership table gated by the membership check it

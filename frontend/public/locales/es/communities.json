@@ -169,7 +169,6 @@
       "colors": "Colores",
       "fonts": "Fuentes",
       "remove": "Quitar {{role}}",
-      "fontNone": "Elige una fuente",
       "upload": "Subir una fuente",
       "uploadHint": "Un archivo .woff2, .woff, .ttf u .otf de hasta 2 MB. Sube una fuente variable para tener todos los grosores en un solo archivo.",
       "fontName": "Nombre de la fuente de {{role}}",
@@ -177,6 +176,17 @@
       "saved": "Marca guardada",
       "failed": "No se pudo guardar la marca.",
       "loadFailed": "No se pudo cargar la marca."
+    },
+    "email": {
+      "title": "Correo",
+      "description": "Tus proyectos, calendarios y complementos pueden tener cada uno una dirección de correo bajo el nombre de correo de tu comunidad. Los miembros les envían o reenvían trabajo. Se rechaza el correo de cualquier otra persona.",
+      "mailName": "Nombre de correo",
+      "mailNamePlaceholder": "tu-comunidad",
+      "example": "Las direcciones se ven así: {{address}}. Cuando un nombre es tuyo, ninguna otra comunidad puede quedárselo.",
+      "save": "Guardar nombre de correo",
+      "saved": "Nombre de correo guardado",
+      "failed": "No se pudo guardar el nombre de correo",
+      "notIncluded": "El plan de tu comunidad no incluye correo."
     }
   },
   "users": {
@@ -198,6 +208,10 @@
     "refreshInvites": "Actualizar invitaciones",
     "maxUsesLabel": "Usos máximos",
     "expiresDaysLabel": "Expira en (días)",
+    "joinsLabel": "Iniciativas a las que se unen",
+    "joinsPlaceholder": "Ninguna",
+    "joinRole": "Rol en {{initiative}}",
+    "joinsAs": "Se une a {{initiative}} como {{role}}",
     "generateInvite": "Generar invitación",
     "generatingInvite": "Creando…",
     "noActiveInvites": "No hay invitaciones activas.",
@@ -370,8 +384,8 @@
     "ticketUnnamed": "tu ticket",
     "defaultNotification": "Tienes una nueva notificación.",
     "push": {
-      "enableTitle": "Activar notificaciones push",
-      "enableDescription": "Recibe notificaciones sobre nuevas tareas, menciones y más",
+      "enableTitle": "Entérate del trabajo nuevo",
+      "enableDescription": "Una notificación en este teléfono cuando alguien te da una tarea, te menciona o te escribe.",
       "dismiss": "Descartar",
       "enable": "Activar"
     },
@@ -503,6 +517,8 @@
     "error": "No se pudo abrir el portal de facturación. Vuelve a probar el enlace en un momento.",
     "nativeTitle": "No disponible en la app",
     "nativeDescription": "Los cambios de plan no están disponibles en la app.",
+    "pausedTitle": "Los cambios de plan aún no están abiertos",
+    "pausedDescription": "En este servidor todavía no se puede cambiar de plan.",
     "openedTitle": "Abierto en tu navegador",
     "openedDescription": "El portal de facturación está abierto en tu navegador."
   },

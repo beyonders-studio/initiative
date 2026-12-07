@@ -9,6 +9,11 @@ and a visit holds it (``taken_until``) while it works; one whose work failed
 waits and is tried again (``attempts``). A row whose body is gone is done,
 and a delivery with its id or its body is not queued again. A row lives 24
 hours; the outbox retention pass removes it after that.
+
+An email to an install's address is queued here too, naming the member who
+sent it, and goes to the plug-in's ``email`` hook. It is tried for seven days
+from its arrival rather than a number of times: once accepted, the row is the
+only copy.
 """
 
 from __future__ import annotations
@@ -73,6 +78,12 @@ class PluginHookDelivery(SQLModel, table=True):
     #: The value it was routed to the install by.
     route: str | None = Field(
         default=None, sa_column=Column(String(length=200), nullable=True)
+    )
+    #: The member who sent it, for an email to the install's address
+    #: (``app.services.inbound_email``), which goes to the ``email`` hook; none
+    #: for a vendor's delivery.
+    member_id: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
     )
     attempts: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")

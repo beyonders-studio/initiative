@@ -319,12 +319,16 @@ class CommunityBillingSummaryRead(SanitizedBaseModel):
 
 
 class CommunityInviteGrant(SanitizedBaseModel):
-    """What a guest invite gives: an initiative to join, or one item in it at
-    ``read`` or ``write``."""
+    """What an invite gives: an initiative to join, with ``role_id`` on a
+    member invite, or on a guest invite one item in it at ``read`` or
+    ``write``."""
 
     model_config = ConfigDict(from_attributes=True)
 
     initiative_id: int
+    #: The initiative role a member invite joins with; none for the built-in
+    #: member role. Only on a whole initiative.
+    role_id: int | None = None
     #: The item and its level, all three or none. A tool's kind, one of the
     #: community's tools.
     resource_type: str | None = None
@@ -338,7 +342,7 @@ class CommunityInviteGrant(SanitizedBaseModel):
             self.resource_id is None,
             self.level is None,
         }
-        if len(named) != 1:
+        if len(named) != 1 or (self.role_id is not None and self.level is not None):
             raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
         return self
 
@@ -350,13 +354,18 @@ class CommunityInviteCreate(SanitizedBaseModel):
     #: Makes a guest invite: whoever redeems it is a guest for this many days,
     #: or the community's or the deployment's longest stay if that is shorter.
     guest_days: int | None = Field(default=None, ge=1)
-    #: What a guest invite gives. Only a guest invite gives anything.
+    #: What the invite gives: initiatives to join, and on a guest invite
+    #: items; a role only on a member invite.
     grants: list[CommunityInviteGrant] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
-    def _grants_need_a_guest(self) -> CommunityInviteCreate:
-        if self.grants and self.guest_days is None:
-            raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
+    def _items_need_a_guest(self) -> CommunityInviteCreate:
+        guest = self.guest_days is not None
+        for grant in self.grants:
+            if (grant.level is not None and not guest) or (
+                grant.role_id is not None and guest
+            ):
+                raise ValueError(GuildMessages.GUEST_GRANT_NOT_FOUND)
         return self
 
 
@@ -376,9 +385,9 @@ class CommunityInviteRead(SanitizedBaseModel):
     # address on redemption, from the ciphertext.
     invitee_email: str | None
     created_at: datetime
-    #: Set on a guest invite: how many days its guest stays, and what it
-    #: gives them.
+    #: Set on a guest invite: how many days its guest stays.
     guest_days: int | None = None
+    #: What the invite gives: the initiatives it joins, and a guest's items.
     grants: list[CommunityInviteGrant] = Field(default_factory=list)
 
     @field_validator("invitee_email", mode="after")
@@ -549,6 +558,9 @@ class PlatformCommunityStorageRead(SanitizedBaseModel):
     # Off by default: the deployment that receives them is the one that decides
     # it is staffing them.
     support_enabled: bool = False
+    # Whether this guild may receive email at addresses of its own (operator
+    # toggle). Off by default.
+    email_enabled: bool = False
     # Whether this guild's seat may set up its own AI connections (closed by
     # default), and install and configure plug-ins, and whether its admins may
     # define and give custom roles (both open by default) (operator toggles).
@@ -680,6 +692,8 @@ class PlatformCommunityStorageUpdate(SanitizedBaseModel):
     branding_enabled: bool | None = None
     # Help-request entitlement. Omit-to-skip, same as the one above.
     support_enabled: bool | None = None
+    # Received-email entitlement. Omit-to-skip, same as the one above.
+    email_enabled: bool | None = None
     # The seat's own AI connections and plug-ins, the community's custom
     # roles, and the operator's AI connections. Omit-to-skip, same as above.
     ai_connections_open: bool | None = None
@@ -782,6 +796,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     allow_push_notifications: bool = True
     allow_email_notifications: bool = True
     redact_notification_content: bool = False
+    #: Short of redacting everything, what it redacts: the initiatives it
+    #: chose, its own notices (about no initiative and no tool), and the
+    #: content of its community-wide plug-ins.
+    redact_notification_initiatives: list[int] = Field(default_factory=list)
+    redact_community_notices: bool = False
+    redact_community_plugins: bool = False
     #: The deployment's answers to the same three, so the page can say that a
     #: switch has nothing to add rather than offering the same answer twice.
     push_allowed_by_platform: bool = True
@@ -791,10 +811,12 @@ class CommunityAuthSettingsRead(SanitizedBaseModel):
     #: lately, and whether the deployment allows that at all.
     allow_engagement_ranking: bool = True
     engagement_ranking_allowed_by_platform: bool = True
-    #: Whether AI features may send its content to a provider, and whether the
-    #: deployment offers AI here at all: switched on, and with the community's
-    #: own connections or the operator's open to it.
+    #: Whether AI may reach its content, and whether the deployment offers AI
+    #: here at all: switched on, and with the community's own connections or
+    #: the operator's open to it.
     allow_ai: bool = True
+    #: Short of every initiative, the initiatives AI reaches.
+    allow_ai_initiatives: list[int] = Field(default_factory=list)
     ai_offered_by_platform: bool = True
     #: Whether its requests may use the operator's connections.
     use_platform_ai: bool = True
@@ -829,8 +851,16 @@ class CommunityAuthSettingsUpdate(SanitizedBaseModel):
     allow_push_notifications: bool | None = None
     allow_email_notifications: bool | None = None
     redact_notification_content: bool | None = None
+    #: Replaced as a whole. An id that is not one of its initiatives is left
+    #: out.
+    redact_notification_initiatives: list[int] | None = None
+    redact_community_notices: bool | None = None
+    redact_community_plugins: bool | None = None
     allow_engagement_ranking: bool | None = None
     allow_ai: bool | None = None
+    #: Replaced as a whole. An id that is not one of its initiatives is left
+    #: out.
+    allow_ai_initiatives: list[int] | None = None
     use_platform_ai: bool | None = None
     #: ``null`` leaves only the deployment's ceiling.
     guest_max_days: int | None = Field(default=None, ge=1)

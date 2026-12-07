@@ -16,6 +16,20 @@ Most of this happens under the project's **Settings**, at the top right of the p
 
 The **Icon (optional)**, **Start date** and **End date** below them save as soon as you change them. You can also rename a project by selecting its name at the top of the project.
 
+## Email tasks into a project
+
+Give a project an address, and anyone in the community who can add tasks to it can email or forward work there. Each email becomes a task, with the subject as its title and the message as its description, attachments included. A reply to that email lands as a comment on the task, so the back-and-forth with the supplier stays with the work, where everybody can find it.
+
+Your community needs a [mail name](running-a-community.md#pick-your-communitys-mail-name) first.
+
+1. Open the project and select **Settings**.
+2. On the **Details** tab, under **Email address**, type a name, such as `orders`.
+3. Select **Save address**.
+
+**Copy address** puts the whole address on your clipboard, ready to pass around. **Remove address** takes it away, and mail to it is turned back from then on.
+
+Mail only gets in from an email address on a member's account. Anybody else's is turned away, so a supplier's email reaches the project by somebody forwarding it.
+
 ## Change a project's workflow { #statuses }
 
 Every project starts with three statuses: **To Do**, **In Progress** and **Done**. Each one belongs to one of four stages (**Backlog**, **To Do**, **In Progress**, **Done**), which is how **Archive done tasks** knows what counts as done. Backlog is there if you want a holding pen ahead of To Do.

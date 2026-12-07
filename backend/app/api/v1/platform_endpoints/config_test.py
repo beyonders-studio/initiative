@@ -64,9 +64,11 @@ async def test_config_is_unauthenticated_and_says_what_a_self_host_offers(
             monkeypatch.setattr(settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
         response = await client.get("/api/v1/config")
         assert response.status_code == 200
-        assert response.json()["billing"] == {"url": "https://billing.example.com"}, (
-            signing
-        )
+        assert response.json()["billing"] == {
+            "url": "https://billing.example.com",
+            "sales_paused": False,
+            "takes_plan_requests": False,
+        }, signing
 
 
 async def test_config_reports_a_captcha_only_when_it_is_fully_configured(

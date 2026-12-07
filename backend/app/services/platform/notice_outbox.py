@@ -25,7 +25,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import Table, delete, func, insert, update
+from sqlalchemy import ScalarSelect, Table, delete, func, insert, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -42,6 +42,7 @@ from app.services.platform import (
     notification_prefs,
     push_config,
     push_notifications,
+    user_notifications,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,9 +50,15 @@ logger = logging.getLogger(__name__)
 #: The channel a committed enqueue wakes the worker on.
 CHANNEL = "notice_outbox"
 
-#: How long the worker waits without a wake before looking anyway, for a wake
-#: lost while its bus connection was being rebuilt.
+#: How long the worker waits without a wake before looking anyway, while its
+#: bus connection is down and no wake can reach it.
 NOTICE_OUTBOX_POLL_SECONDS = 15
+
+#: How long it waits while the bus is up. Every notice written wakes it, the
+#: bus coming back up wakes it, and each pass answers when the next row it
+#: knows of comes due, so looking is only for a wake that went astray on a
+#: connection the bus has not yet seen drop.
+NOTICE_OUTBOX_IDLE_SECONDS = 300
 
 #: The waits between attempts, in seconds. A push that fails after the last
 #: is given up; a bell line never is, and keeps trying at the last step.
@@ -109,19 +116,33 @@ def row(
     }
 
 
+#: Where in a community something a push gathers happened: the community,
+#: the initiative and the tool, as a bell line places it.
+Place = tuple[int | None, int | None, str | None]
+
+
 def _policy_of(
     policies: Mapping[int | None, notification_policy.NotificationPolicy],
     guild_id: int | None,
     data: Mapping[str, Any],
 ) -> notification_policy.NotificationPolicy:
-    """The answer a row is sent under: its community's, joined with every
-    community a push of its own gathers from.
+    """The answer a row is sent under: its community's at the row's place,
+    joined with every community a push of its own gathers from, at each place
+    it gathers from where it names them.
 
     Such a push goes while any of them still sends push. Once one of them has
     stopped, or any redacts, it says only the kind of thing that happened.
     """
-    policy = policies[guild_id]
-    gathered = [policies[gid] for gid in data.get("communities", ())]
+    where = user_notifications.place(data)
+    policy = policies[guild_id].at(
+        cast(int | None, where["initiative_id"]), cast(str | None, where["tool"])
+    )
+    places = data.get("places")
+    gathered = (
+        [policies[gid].at(initiative_id, tool) for gid, initiative_id, tool in places]
+        if places
+        else [policies[gid] for gid in data.get("communities", ())]
+    )
     if not gathered:
         return policy
     sending = [answer for answer in gathered if answer.push]
@@ -129,7 +150,7 @@ def _policy_of(
         notification_policy.NotificationPolicy(
             push=bool(sending),
             email=all(answer.email for answer in gathered),
-            redact=len(sending) < len(gathered)
+            redact_all=len(sending) < len(gathered)
             or any(answer.redact for answer in gathered),
         )
     )
@@ -146,6 +167,7 @@ async def notice(
     push_data: Mapping[str, Any] | None = None,
     email: email_service.EmailPieces | None = None,
     communities: Iterable[int | None] = (),
+    places: Iterable[Place] = (),
     **fields: Any,
 ) -> dict[str, Any]:
     """One recipient's row, holding no more than the notice may say.
@@ -157,12 +179,18 @@ async def notice(
     worker's question.
 
     ``communities`` are the ones a push of its own gathers from — a digest's,
-    a hold summary's. The row keeps them, and each one's switches are applied
-    alongside, here and at send.
+    a hold summary's — and ``places`` where in them, when it knows. The row
+    keeps them, and each one's switches are applied alongside, here and at
+    send.
     """
-    gathered = sorted({gid for gid in communities if gid is not None})
+    places = list(dict.fromkeys(place for place in places if place[0] is not None))
+    gathered = sorted(
+        {gid for gid in communities if gid is not None} | {gid for gid, _, _ in places}
+    )
     if gathered:
         data = {**data, "communities": gathered}
+    if places:
+        data = {**data, "places": places}
     policy = _policy_of(
         await notification_policy.for_send_many(session, {guild_id, *gathered}),
         guild_id,
@@ -219,12 +247,13 @@ async def queue_push(
     user: User,
     push: push_notifications.Push,
     communities: Iterable[int | None] = (),
+    places: Iterable[Place] = (),
 ) -> bool:
     """Write down a push of its own — a digest's, a hold summary's, a
     message's — whose bell line is written elsewhere or not at all. The worker
     sends it and tries again if it fails, under the switches of the
-    ``communities`` it gathers from as well as the deployment's. Returns
-    whether one may go at all."""
+    ``communities`` it gathers from, at the ``places`` in them where it names
+    them, as well as the deployment's. Returns whether one may go at all."""
     item = await notice(
         session,
         user,
@@ -234,6 +263,7 @@ async def queue_push(
         push=(push.title, push.body),
         push_data=push.data,
         communities=communities,
+        places=places,
         kind="push",
     )
     if item["push_title"] is None:
@@ -433,21 +463,46 @@ async def _push(
     await _back_off(session, sorted(retry), now=now, give_up=True)
 
 
-async def process_notice_outbox() -> None:
-    """Deliver everything that is due, a batch at a time."""
+async def process_notice_outbox() -> datetime | None:
+    """Deliver everything that is due, a batch at a time, and answer when the
+    next row comes due: one waiting to be tried again, or a time already past
+    while a pass holds one (:func:`~app.services.outbox_ledger.next_due`)."""
     from app.db.session import SystemSessionLocal, set_rls_context
 
     async with SystemSessionLocal() as session:
         await set_rls_context(session, Unattributed())
+        # Each batch after the first is a step of the pass, which drains them
+        # all.
         while await _run_pass(session, now=datetime.now(UTC)):
-            pass
+            loop.beat()
+        return await outbox_ledger.next_due(session, NoticeOutboxItem)
 
 
-#: The worker's loop: woken as notices are committed, and run every
-#: :data:`NOTICE_OUTBOX_POLL_SECONDS` in case a wake went missing.
-loop = Loop("notice-outbox", interval=NOTICE_OUTBOX_POLL_SECONDS)
+def oldest_due() -> ScalarSelect[float]:
+    """Seconds the oldest notice due now has waited since it came due, 0 when
+    none is: the scrape's ``notice_outbox`` queue, read from the first entry
+    of ``ix_notice_outbox_due``. A delivered notice is deleted, and one waiting
+    to be tried again is not due yet."""
+    return outbox_ledger.waited(_TABLE.c.deliver_after)
+
+
+#: The worker's loop: woken as notices are committed, run when the next row it
+#: knows of comes due, and otherwise every :data:`NOTICE_OUTBOX_IDLE_SECONDS`
+#: in case a wake went missing (every :data:`NOTICE_OUTBOX_POLL_SECONDS` while
+#: the bus is down).
+loop = Loop(
+    "notice-outbox",
+    interval=NOTICE_OUTBOX_POLL_SECONDS,
+    idle=NOTICE_OUTBOX_IDLE_SECONDS,
+)
 
 
 async def hint(_payload: str) -> None:
     """A committed transaction wrote notices. Registered on :data:`CHANNEL`."""
+    loop.wake()
+
+
+async def on_bus_connected() -> None:
+    """The bus is up, so it was down, and a notice written meanwhile woke
+    nobody: look now. Registered with :func:`hint`."""
     loop.wake()

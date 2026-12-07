@@ -120,9 +120,10 @@ async def test_a_community_narrows_its_own_answers_and_is_told_the_deployments(
 ) -> None:
     """The community's page is told what the deployment already asks, so a
     switch with nothing to add says so, while the community's own answers
-    stay as it set them. The seat sets them, they apply while the community
-    holds the ``restrictions`` option, and they reach no other community."""
-    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    stay as it set them. The seat sets them, redacting everything or only the
+    initiatives it chose among its own, they apply while the community holds
+    the ``restrictions`` option, and they reach no other community."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
     await guild_administration(session, seat.guild, auth_options=["restrictions"])
     elsewhere = await create_guild(session)
 
@@ -162,6 +163,24 @@ async def test_a_community_narrows_its_own_answers_and_is_told_the_deployments(
     assert stored["redact_notification_content"] is True
     resolved = await notification_policy.resolve(session, seat.guild.id)
     assert (resolved.push, resolved.redact) == (False, True)
+
+    written = await client.patch(
+        _settings(seat.guild.id),
+        json={
+            "redact_notification_content": False,
+            "redact_notification_initiatives": [seat.initiative.id, 10_000_000],
+            "redact_community_notices": True,
+        },
+        headers=seat.headers,
+    )
+    assert written.status_code == 200, written.text
+    body = written.json()
+    assert body["redact_notification_initiatives"] == [seat.initiative.id]
+    assert body["redact_community_notices"] is True
+    resolved = await notification_policy.resolve(session, seat.guild.id)
+    assert resolved.at(seat.initiative.id, "project").redact is True
+    assert resolved.at(None, None).redact is True
+    assert resolved.at(None, "calendar").redact is False
 
     stored = (await rules.community_values(session, [elsewhere.id], applied=False))[
         elsewhere.id

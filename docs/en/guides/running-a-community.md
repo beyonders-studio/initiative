@@ -68,15 +68,29 @@ Pictures save as soon as you pick them. Below the banner you can set the **Banne
 
 ## Set your brand colors and fonts
 
-A brand is three colors and two fonts that members find first wherever they pick one. Admins can set it, and so can anyone whose custom role includes **Profile**.
+A brand is three colors and two fonts that members find first wherever they pick one. Admins can set it, and so can anyone whose custom role includes **Profile**. On Initiative Cloud, brand colors, fonts and banner pictures may not be available on some plans.
 
 1. Open Community settings and select **Community**.
 2. Under **Brand**, pick a color for any of **Primary**, **Secondary** and **Accent**. Each starts as a default, so the ones you leave alone still look reasonable.
-3. For **Heading** and **Body**, pick one of the fonts on offer, or select **Upload a font** and choose a .woff2, .woff, .ttf or .otf file of up to 2 MB. An uploaded font takes its name from the file; change it in the box under the menu.
+3. **Heading** and **Body** start in Outfit, the app's own font. Pick another of the fonts on offer, or select **Upload a font** and choose a .woff2, .woff, .ttf or .otf file of up to 2 MB. An uploaded font takes its name from the file; change it in the box under the menu. Pick **Outfit** to go back.
 
 Everything saves as soon as you pick it. Your colors then sit at the top of every color picker in the community, so the tags, statuses and text colors people choose can match. Your fonts sit at the top of the font menu in documents, wiki pages and spreadsheets. Text set in **Heading** follows the community's heading font, so if you change the font later, that text changes with it. The community home sets its name, headings and card titles in **Heading** and the rest of its text in **Body**. The rest of the app keeps each person's own theme.
 
 One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely.
+
+## Pick your community's mail name
+
+Your projects, calendars and plug-ins can each have an email address, so members can forward work straight into them. The addresses all sit under one mail name for the whole community, like `orders@acme.in.example.com`. You'll only see this where your server receives email.
+
+Admins can pick it, and so can anyone whose custom role includes **Profile**.
+
+1. Open Community settings and select **Community**.
+2. Under **Email**, type a **Mail name**, in lowercase letters, digits and hyphens.
+3. Select **Save mail name**.
+
+Once a name is yours, no other community can have it. You can change it later, but the old one stops taking mail, so anyone who saved an old address will need the new one. If **Email** says your plan doesn't include it, whoever runs your server can switch it on. On Initiative Cloud, community email may not be available on some plans.
+
+Then give things their addresses: see [Email tasks into a project](project-setup.md#email-tasks-into-a-project), [Forward invitations to a calendar](calendar.md#forward-invitations-to-a-calendar) and [Give a plug-in an email address](managing-plugins.md#give-a-plug-in-an-email-address).
 
 ## Say where your community is
 
@@ -138,15 +152,18 @@ Admins can make invite links, and so can anyone whose custom role includes **Inv
 1. Select **Invite members** on the community's front page, beside the member count. It's also at the top of the **Members** page and on the **Users** tab of Community settings.
 2. Set **Max uses**: how many people can join with this one link.
 3. Set **Expires in (days)**: how long it works.
-4. Select **Generate invite**.
-5. Select **Copy invite link**, the copy button beside the new link.
-6. Send the link however you like: email, text, the group chat.
+4. To put them straight into their initiatives, pick them under **Initiatives they join**, then pick a role beside each one. Leave it empty and they join the community alone.
+5. Select **Generate invite**.
+6. Select **Copy invite link**, the copy button beside the new link.
+7. Send the link however you like: email, text, the group chat.
 
-Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used and when it expires. Anyone who opens the link joins after signing in or making an account. A new link starts at one use and seven days; leave the days at 0 and it still runs out after seven.
+Copy it now, because the full link is only shown once. The invite then appears in the list below, with how many times it has been used, when it expires and where it leads, like "Joins Front desk as Member". Anyone who opens the link joins after signing in or making an account, and their first Home opens on the tasks people give them. A new link starts at one use and seven days; leave the days at 0 and it runs out after seven anyway.
+
+Admins can name any initiative. Somebody whose custom role includes **Invites** can name the initiatives they manage, with any of their roles except one with **Full access**, and sees only those initiatives on the invites in the list.
 
 For a quick one, right-click the community's icon on the rail and choose **Invite members**. That copies a fresh link for one person, good for seven days.
 
-When every seat in the community is taken, no new invite can be made. Remove somebody, or ask whoever runs your server to raise the limit.
+When every seat in the community is taken, no new invite can be made. Remove somebody, or ask whoever runs your server to raise the limit. On Initiative Cloud, the limits on members, guests and storage come with your plan.
 
 Somebody who needs one project for three weeks, rather than the whole community for good, is better off as a [guest](../sharing/guests.md).
 

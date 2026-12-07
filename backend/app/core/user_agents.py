@@ -24,6 +24,8 @@ class ClientKind(str, Enum):
 
     mobile = "mobile"
     desktop = "desktop"
+    #: An AI assistant's sign-in (``auth_sessions.client``).
+    assistant = "assistant"
     unknown = "unknown"
 
 

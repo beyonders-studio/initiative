@@ -127,6 +127,11 @@
       "label": "Exporte sowie Kopien und Verschiebungen in andere Initiativen sperren",
       "help": "Solange dies aktiv ist, kann niemand etwas aus dieser Initiative exportieren oder in eine andere Initiative kopieren oder verschieben, auch Manager und Community-Admins nicht. Kopien und Verschiebungen innerhalb dieser Initiative funktionieren weiterhin, ebenso der Initiativen-Export unten."
     },
+    "ai": {
+      "title": "KI",
+      "label": "KI erlauben",
+      "help": "Solange dies aus ist, erreichen die KI-Funktionen der Community, persönliche API-Schlüssel und KI-Assistenten, die Mitglieder verbinden, nichts in dieser Initiative."
+    },
     "membersTitle": "Mitglieder",
     "membersDescription": "Initiative-Projektmanager und Community-Administratoren können die Mitgliedschaft verwalten.",
     "filterByName": "Nach Name filtern",

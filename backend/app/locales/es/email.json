@@ -8,6 +8,11 @@
     "title": "Email de prueba SMTP",
     "body": "Este es un email de prueba que confirma que la configuración SMTP está correcta."
   },
+  "planRequest": {
+    "subject": "Solicitud de plan de pago de {{requester}}",
+    "title": "Alguien quiere un plan de pago",
+    "body": "{{requester}} ha pedido funciones de pago desde la página principal. Responde a este correo para contestarle. Ha escrito:"
+  },
   "verification": {
     "subject": "Verifica tu cuenta de Initiative",
     "title": "Verifica tu email",

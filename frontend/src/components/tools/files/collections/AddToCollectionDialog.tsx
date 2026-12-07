@@ -50,6 +50,8 @@ interface AddToCollectionDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called once they are in, before the dialog closes. */
   onDone?: () => void;
+  /** Open on naming a new collection of them, for files picked to start one. */
+  startNew?: boolean;
 }
 
 /** Where a new collection starts: blank, a ready-made shape, or the shape of
@@ -72,13 +74,14 @@ export const AddToCollectionDialog = ({
   open,
   onOpenChange,
   onDone,
+  startNew = false,
 }: AddToCollectionDialogProps) => {
   const { t, i18n } = useTranslation(["files", "common", "layouts"]);
   const gp = useCommunityPath();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   // Choosing how a new one starts, once it is named.
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState(startNew);
   const [start, setStart] = useState<Start>({ kind: "blank" });
   const collections = useCollections(open ? initiativeId : null);
   const all = collections.data?.items ?? [];
@@ -148,7 +151,7 @@ export const AddToCollectionDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("collections.addTo")}</DialogTitle>
+          <DialogTitle>{t(making ? "collections.new" : "collections.addTo")}</DialogTitle>
           <DialogDescription>
             {t("collections.addToDescription", { count: fileIds.length })}
           </DialogDescription>

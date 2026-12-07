@@ -52,6 +52,14 @@
       "source": "https://github.com/hafontia/Assistant",
       "files": ["(^|/)Assistant-[^/]*\\.woff2?$"],
       "licenceFile": "fonts/assistant.txt"
+    },
+    {
+      "name": "Caveat",
+      "shippedBy": "@fontsource-variable/caveat (the handwriting on the front page's notes)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/googlefonts/caveat",
+      "files": ["(^|/)caveat-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource-variable/caveat", "file": "LICENSE" }
     }
   ]
 }

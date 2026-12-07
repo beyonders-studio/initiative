@@ -116,9 +116,10 @@ const strings = {
  * Built-in: summary — one thing in full, read-only.
  *
  * The server reads the thing as the person reading, whatever the dashboard
- * runs as, and answers in the parts every tool shares: fields, a picture, a
- * progress, words, a checklist, a board, a list, tables and answers. This
- * draws whichever parts arrive, in that order, and knows nothing of kinds.
+ * runs as, and answers in the parts every tool shares: a picture, words, a
+ * checklist, a progress, fields, a board, a list, tables and answers. This
+ * draws whichever parts arrive, in that order, and knows nothing of kinds:
+ * what it says first, then what it is, then what it holds.
  *
  * @param {import("../dataShapes").WidgetData} data
  */
@@ -131,7 +132,7 @@ function render(data, _config, context) {
   const say = (key) => resolve(strings[key]);
 
   const summary = data.source === "summary" ? data.summary : null;
-  if (!summary) return { v: 3, scene: { kind: "empty", message: say("choose") } };
+  if (!summary) return { v: 4, scene: { kind: "empty", message: say("choose") } };
 
   const ref = (thing) => {
     const out = { community_id: thing.community_id, kind: thing.kind, id: thing.id };
@@ -164,6 +165,9 @@ function render(data, _config, context) {
     return value;
   };
 
+  // The badge a task's card wears for each priority.
+  const priorityTones = { low: "muted", medium: "accent", high: "warning", urgent: "negative" };
+
   const card = (entry) => {
     const out = { title: entry.title };
     if (entry.chips?.length) out.chips = entry.chips;
@@ -179,39 +183,7 @@ function render(data, _config, context) {
   ];
   if (summary.section_missing) parts.push(caption(say("sectionMissing"), "warning"));
 
-  const fields = summary.fields || [];
-  if (fields.length) {
-    parts.push({
-      kind: "table",
-      columns: [
-        { key: "name", label: "" },
-        { key: "value", label: "" },
-      ],
-      rows: fields.map((field) => {
-        const value = cell(field.type, field.value, field.key);
-        return {
-          name: { value: field.label || say("field." + field.key) || field.key, tone: "muted" },
-          value:
-            field.late && value && typeof value === "object"
-              ? { ...value, tone: "negative" }
-              : value,
-        };
-      }),
-    });
-  }
-
   if (summary.picture) parts.push({ kind: "image", item: ref(summary.thing) });
-
-  const progress = summary.progress;
-  if (progress?.total) {
-    parts.push({
-      kind: "progress",
-      value: progress.done,
-      max: progress.total,
-      label: say("done"),
-      caption: progress.done + "/" + progress.total,
-    });
-  }
 
   const text = summary.text;
   if (text && (text.markdown || text.doc)) {
@@ -265,6 +237,43 @@ function render(data, _config, context) {
     });
   }
 
+  const progress = summary.progress;
+  if (progress?.total) {
+    parts.push({
+      kind: "progress",
+      value: progress.done,
+      max: progress.total,
+      label: say("done"),
+      caption: progress.done + "/" + progress.total,
+    });
+  }
+
+  // Its facts as its card shows them: who has it and when on lines of their
+  // own, then a badge for each of the rest, each of its tags a badge of its
+  // own and a priority toned as the card tones it.
+  const lines = [];
+  const badges = [];
+  for (const field of summary.fields || []) {
+    const label = field.label || say("field." + field.key) || field.key;
+    const key = String(field.key || "");
+    const person = key === "assignees" || key === "author" || key.startsWith("rsvp.");
+    if (field.type === "names") {
+      (person ? lines : badges).push({ label, value: field.value });
+    } else if (field.type === "date" || field.type === "day" || person) {
+      const value = cell(field.type, field.value, field.key);
+      lines.push({
+        label,
+        value:
+          field.late && value && typeof value === "object" ? { ...value, tone: "negative" } : value,
+      });
+    } else {
+      const value = cell(field.type, field.value, field.key);
+      const tone = key === "priority" ? priorityTones[field.value] : undefined;
+      badges.push({ label, value: tone ? { value, tone } : value });
+    }
+  }
+  if (lines.length || badges.length) parts.push({ kind: "facts", lines, badges });
+
   if (summary.board?.length) {
     parts.push({
       kind: "board",
@@ -297,7 +306,8 @@ function render(data, _config, context) {
       rows: table.rows.map((row) => {
         const out = {};
         table.columns.forEach((column, index) => {
-          out[keys[index]] = cell(column.type, row[index]);
+          // An empty cell of a sheet stays empty.
+          out[keys[index]] = cell(column.type, row[index]) ?? "";
         });
         return out;
       }),
@@ -343,7 +353,7 @@ function render(data, _config, context) {
   }
 
   return {
-    v: 3,
-    scene: { kind: "stack", direction: "column", gap: "md", scroll: true, children: parts },
+    v: 4,
+    scene: { kind: "stack", direction: "column", gap: "sm", scroll: true, children: parts },
   };
 }

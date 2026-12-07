@@ -230,7 +230,7 @@ const SmartTitleEditor = ({ item: task, label }: EditorProps) => {
 const DescriptionEditor = ({ item: task, label }: EditorProps) => {
   const { t } = useTranslation("tasks");
   const { readOnly, initiativeId, leaving, askScope, preview } = useTaskLayout();
-  const { isEnabled: aiEnabled } = useAIEnabled();
+  const { isEnabled: aiEnabled } = useAIEnabled(initiativeId);
   const generate = useGenerateTaskDescription();
   // A task being added has nothing yet for AI to write from.
   const adding = useContext(ItemDraftContext) !== null;
@@ -757,13 +757,14 @@ const TaskRecurrenceEditor = ({ item: task, label }: EditorProps) => {
 };
 
 const Checklist = ({ item: task, label }: EditorProps) => {
-  const { readOnly, askScope } = useTaskLayout();
+  const { readOnly, askScope, initiativeId } = useTaskLayout();
   const save = useTaskFieldSave(task, label, askScope);
   // A task being added keeps its list in the draft, sent with it.
   const adding = useContext(ItemDraftContext) !== null;
   return (
     <TaskChecklist
       taskId={task.id}
+      initiativeId={initiativeId}
       items={task.checklist ?? []}
       canEdit={!readOnly}
       onDraftChange={

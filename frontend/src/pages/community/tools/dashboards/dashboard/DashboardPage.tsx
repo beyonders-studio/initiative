@@ -1,10 +1,12 @@
-import { Eye } from "lucide-react";
-import { useState } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ContentKind, DashboardViewMode, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolCommentsPanel } from "@/components/comments/ToolCommentsPanel";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
+import { useRegisterPrimaryCreateAction } from "@/components/navigation/CreateActionContext";
 import { DashboardCanvas } from "@/components/tools/dashboards/DashboardCanvas";
 import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
 import { WidgetPicker } from "@/components/tools/dashboards/WidgetPicker";
@@ -14,6 +16,7 @@ import { ToolAccessStatus } from "@/components/tools/ToolAccessStatus";
 import { ToolChest, ToolChestSegment } from "@/components/tools/ToolChest";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import { useCanonicalInitiativeId } from "@/hooks/useCanonicalInitiativeId";
+import { DashboardControlsProvider } from "@/hooks/useDashboardControls";
 import { useDashboardEditor } from "@/hooks/useDashboardEditor";
 import { useDashboard, useUpdateDashboard, useWidgetCatalog } from "@/hooks/useDashboards";
 import { useReadOnOpen } from "@/hooks/useNotifications";
@@ -22,19 +25,14 @@ import { useRouteId } from "@/hooks/useRouteId";
 import { useCommunityPath } from "@/lib/communityUrl";
 import { referenceRef } from "@/lib/smartChips";
 import { toolListRoute, toolSettingsRoute } from "@/lib/tools";
+import { newControl, parseControlPicks } from "@/lib/widgets/controls";
+import { type DashboardControl, MAX_WIDGETS, nextId, placesUsed } from "@/lib/widgets/definition";
+import { Button } from "@/ui/button";
 import { DetailHeaderSkeleton } from "@/ui/page-skeletons";
 
+import { ControlSettingsDialog } from "./ControlSettingsDialog";
+import { DashboardControlsBar } from "./DashboardControlsBar";
 import { DashboardUpdateBadge } from "./DashboardUpdateBadge";
-
-function InitiativeViewNotice() {
-  const { t } = useTranslation("dashboards");
-  return (
-    <p className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-      <Eye className="h-3.5 w-3.5" aria-hidden />
-      {t("viewMode.notice")}
-    </p>
-  );
-}
 
 export function DashboardPage() {
   const { t } = useTranslation(["dashboards", "common"]);
@@ -67,9 +65,28 @@ export function DashboardPage() {
     initiativeId: dashboard?.initiative_id ?? null,
     save: (patch) => rename.mutateAsync(patch),
   });
+  // One "Add widget" for the header button and the app's create button alike.
+  const [picking, setPicking] = useState(false);
+  // Controls count toward the cap beside the widgets, as the server counts them.
+  const atCap = placesUsed(editor.definition) >= MAX_WIDGETS;
+  const canAddWidget = canEdit && catalogQuery.data !== undefined && !atCap;
+  useRegisterPrimaryCreateAction(
+    canAddWidget ? { run: () => setPicking(true), label: t("canvas.addWidget") } : null
+  );
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const configuring =
     editor.definition.widgets.find((widget) => widget.id === configuringId) ?? null;
+
+  // The reader's picks, from the address bar, for every tile and the bar.
+  // Only the picks: the address may hold other routes' parameters too.
+  const search = useSearch({ strict: false });
+  const picks = useMemo(() => parseControlPicks(search), [search]);
+  const controls = editor.definition.controls;
+  const controlsValue = useMemo(() => ({ controls: controls ?? [], picks }), [controls, picks]);
+  const [settingUp, setSettingUp] = useState<{
+    control: DashboardControl;
+    isNew: boolean;
+  } | null>(null);
 
   if (dashboardId === null || dashboardQuery.isError) {
     return (
@@ -88,84 +105,121 @@ export function DashboardPage() {
   // breadcrumb, title, and toolbar away and rebuild them a moment later, which
   // is what made an ordinary load look like a reload.
   return (
-    <div className="space-y-6">
-      {dashboard ? (
-        <ToolPageHeader
-          tool={Tool.dashboard}
-          initiativeId={dashboard.initiative_id}
-          starId={dashboard.id}
-          settingsTo={
-            canEdit ? toolSettingsRoute(Tool.dashboard, initiativeId, dashboard.id) : undefined
-          }
-          chest={
-            <ToolChest tool={Tool.dashboard} entity={dashboard}>
-              <ToolChestSegment>
-                <div className="flex items-center gap-2">
-                  <DashboardUpdateBadge dashboard={dashboard} canEdit={canEdit} />
-                  {canEdit && (
-                    <>
-                      <WidgetPicker
-                        catalog={catalogQuery.data}
-                        widgetCount={editor.definition.widgets.length}
-                        onAdd={editor.addWidget}
-                      />
-                      {editor.isSaving && (
-                        <span className="text-muted-foreground text-xs">{t("canvas.saving")}</span>
-                      )}
-                    </>
-                  )}
-                </div>
-              </ToolChestSegment>
-            </ToolChest>
-          }
-          title={dashboard.name}
-          onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
-          // A dashboard's page has no menu of its own beside its name.
-          titleExtras={<ItemMenu>{history.item}</ItemMenu>}
-        >
-          {dashboard.description && (
-            <p className="text-muted-foreground text-sm">{dashboard.description}</p>
-          )}
-          {dashboard.view_mode === DashboardViewMode.initiative && <InitiativeViewNotice />}
-        </ToolPageHeader>
-      ) : (
-        <DetailHeaderSkeleton actions={0} description={false} />
-      )}
+    <DashboardControlsProvider value={controlsValue}>
+      <div className="space-y-6">
+        {dashboard ? (
+          <ToolPageHeader
+            tool={Tool.dashboard}
+            initiativeId={dashboard.initiative_id}
+            starId={dashboard.id}
+            settingsTo={
+              canEdit ? toolSettingsRoute(Tool.dashboard, initiativeId, dashboard.id) : undefined
+            }
+            chest={
+              <ToolChest tool={Tool.dashboard} entity={dashboard}>
+                <ToolChestSegment>
+                  <div className="flex items-center gap-2">
+                    <DashboardUpdateBadge dashboard={dashboard} canEdit={canEdit} />
+                    {canEdit && (
+                      <>
+                        {atCap && (
+                          <span className="text-muted-foreground text-xs">
+                            {t("canvas.widgetCap", { max: MAX_WIDGETS })}
+                          </span>
+                        )}
+                        <Button size="sm" disabled={!canAddWidget} onClick={() => setPicking(true)}>
+                          <Plus className="h-4 w-4" />
+                          {t("canvas.addWidget")}
+                        </Button>
+                        {editor.isSaving && (
+                          <span className="text-muted-foreground text-xs">
+                            {t("canvas.saving")}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </ToolChestSegment>
+              </ToolChest>
+            }
+            title={dashboard.name}
+            onRename={canEdit ? (name) => rename.mutateAsync({ name }) : undefined}
+            // A dashboard's page has no menu of its own beside its name.
+            titleExtras={<ItemMenu>{history.item}</ItemMenu>}
+          >
+            {dashboard.description && (
+              <p className="text-muted-foreground text-sm">{dashboard.description}</p>
+            )}
+          </ToolPageHeader>
+        ) : (
+          <DetailHeaderSkeleton actions={0} description={false} />
+        )}
 
-      <DashboardCanvas
-        definition={editor.definition}
-        config={editor.config}
-        catalog={catalogQuery.data}
-        initiativeId={dashboard?.initiative_id}
-        subject={dashboard ? referenceRef(Tool.dashboard, dashboard.id) : undefined}
-        canEdit={canEdit}
-        isLoading={!dashboard}
-        onLayoutChange={editor.replaceDefinition}
-        onConfigureWidget={setConfiguringId}
-        onRemoveWidget={editor.removeWidget}
-      />
-
-      <ToolRelationsPanel
-        tool={Tool.dashboard}
-        entity={dashboard}
-        canEdit={canEdit}
-        entityTitle={dashboard?.name}
-      />
-
-      {dashboard != null && <ToolCommentsPanel tool={Tool.dashboard} entity={dashboard} />}
-
-      {dashboard != null && (
-        <WidgetConfigDialog
-          widget={configuring}
+        {dashboard && (
+          <DashboardControlsBar
+            dashboard={dashboard}
+            controls={controlsValue.controls}
+            picks={picks}
+            canEdit={canEdit}
+            onSettings={(controlId) => {
+              const control = controlsValue.controls.find((held) => held.id === controlId);
+              if (control) setSettingUp({ control, isNew: false });
+            }}
+          />
+        )}
+        <DashboardCanvas
+          definition={editor.definition}
+          config={editor.config}
           catalog={catalogQuery.data}
-          initiativeId={dashboard.initiative_id}
-          subject={referenceRef(Tool.dashboard, dashboard.id)}
-          open={configuring !== null}
-          onOpenChange={(next) => !next && setConfiguringId(null)}
-          onSave={(patch) => configuringId && editor.updateWidget(configuringId, patch)}
+          initiativeId={dashboard?.initiative_id}
+          subject={dashboard ? referenceRef(Tool.dashboard, dashboard.id) : undefined}
+          canEdit={canEdit}
+          isLoading={!dashboard}
+          onLayoutChange={editor.replaceDefinition}
+          onConfigureWidget={setConfiguringId}
+          onRemoveWidget={editor.removeWidget}
         />
-      )}
-      {history.sheet}
-    </div>
+
+        <ToolRelationsPanel
+          tool={Tool.dashboard}
+          entity={dashboard}
+          canEdit={canEdit}
+          entityTitle={dashboard?.name}
+        />
+
+        {dashboard != null && <ToolCommentsPanel tool={Tool.dashboard} entity={dashboard} />}
+
+        <WidgetPicker
+          catalog={catalogQuery.data}
+          open={picking}
+          onOpenChange={setPicking}
+          onAdd={editor.addWidget}
+          heldControls={controlsValue.controls.map((control) => control.type)}
+          onAddControl={(type) =>
+            setSettingUp({ control: newControl(type, nextId(editor.definition, "c")), isNew: true })
+          }
+        />
+        {dashboard != null && (
+          <WidgetConfigDialog
+            widget={configuring}
+            catalog={catalogQuery.data}
+            initiativeId={dashboard.initiative_id}
+            subject={referenceRef(Tool.dashboard, dashboard.id)}
+            open={configuring !== null}
+            onOpenChange={(next) => !next && setConfiguringId(null)}
+            onSave={(patch) => configuringId && editor.updateWidget(configuringId, patch)}
+          />
+        )}
+        <ControlSettingsDialog
+          control={settingUp?.control ?? null}
+          isNew={settingUp?.isNew ?? false}
+          definition={editor.definition}
+          open={settingUp !== null}
+          onOpenChange={(next) => !next && setSettingUp(null)}
+          onSave={editor.replaceDefinition}
+        />
+        {history.sheet}
+      </div>
+    </DashboardControlsProvider>
   );
 }

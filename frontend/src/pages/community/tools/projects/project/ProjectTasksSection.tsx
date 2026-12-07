@@ -13,7 +13,7 @@ import type {
   TaskStatusRead,
   TaskUpdate,
 } from "@/api/generated/initiativeAPI.schemas";
-import { Tool } from "@/api/generated/initiativeAPI.schemas";
+import { ContentKind, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { invalidate, q } from "@/api/query-keys";
 import {
   buildTaskCalendarEntries,
@@ -44,6 +44,7 @@ import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
 import { ToolPresetSelect } from "@/components/tools/ToolPresetSelect";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
+import { doneBefore, useDeleteMany, useEditMany } from "@/hooks/useBulk";
 import { useColumnLimits } from "@/hooks/useColumnLimits";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { useInitiative } from "@/hooks/useInitiatives";
@@ -58,8 +59,6 @@ import {
   type UpdateTaskVariables,
   useArchiveDoneTasks,
   useBulkArchiveTasks,
-  useBulkDeleteTasks,
-  useBulkUpdateTasks,
   useCreateTask,
   useReorderTasks,
   useTasks,
@@ -89,6 +88,7 @@ import { presetName } from "@/ui/layouts/presets";
 import type { LayoutNode } from "@/ui/layouts/tree";
 import { browserTimezone } from "@/ui/lib/timezones";
 import { useDragSensors } from "@/ui/lib/useDragSensors";
+import { withZone } from "@/ui/recurrence/recurrence";
 import { StatusMessage } from "@/ui/status-message";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
@@ -177,6 +177,7 @@ export const ProjectTasksSection = ({
       // resetScroll: naming the layout in the URL is bookkeeping about the
       // list you are already looking at — the router's default would throw
       // you back to the top of it on every pick.
+      // viewTransition: one layout fades into the next rather than swapping.
       void navigate({
         to: ".",
         // A preset is one layout's: another starts from this person's own.
@@ -187,6 +188,7 @@ export const ProjectTasksSection = ({
         })) as never,
         replace: true,
         resetScroll: false,
+        viewTransition: true,
       });
     },
     [layouts, rememberLayout, navigate]
@@ -491,9 +493,8 @@ export const ProjectTasksSection = ({
     onSuccess: applyTaskUpdateToLocal,
   });
 
-  const bulkUpdateTasks = useBulkUpdateTasks({
-    onSuccess: (updatedTasks) => {
-      const count = updatedTasks.length;
+  const bulkUpdateTasks = useEditMany(ContentKind.task, {
+    onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.bulkUpdated", { count }));
       // setSelectedTasks([]);
       setIsBulkEditDialogOpen(false);
@@ -501,13 +502,19 @@ export const ProjectTasksSection = ({
     },
   });
 
-  const bulkDeleteTasks = useBulkDeleteTasks({
-    onSuccess: (_data, taskIds) => {
-      const count = taskIds.length;
+  // A selection that stopped partway keeps what is left of it, to try again.
+  const keepUndone = (error: Error) => {
+    const done = doneBefore(error);
+    setSelectedTasks((selected) => selected.filter((task) => !done.has(task.id)));
+  };
+
+  const bulkDeleteTasks = useDeleteMany(ContentKind.task, {
+    onSuccess: ({ updated_count: count }) => {
       toast.success(t("tasks.bulkDeleted", { count }));
       setSelectedTasks([]);
       setLocalOverride(null);
     },
+    onError: keepUndone,
   });
 
   const bulkArchiveTasks = useBulkArchiveTasks({
@@ -516,6 +523,7 @@ export const ProjectTasksSection = ({
       setSelectedTasks([]);
       setLocalOverride(null);
     },
+    onError: keepUndone,
   });
 
   const archiveDoneTasks = useArchiveDoneTasks({
@@ -1186,8 +1194,8 @@ export const ProjectTasksSection = ({
               isSubmitting={bulkUpdateTasks.isPending}
               onApply={(changes) => {
                 bulkUpdateTasks.mutate({
-                  taskIds: selectedTasks.map((t) => t.id),
-                  changes: changes as Parameters<typeof bulkUpdateTasks.mutate>[0]["changes"],
+                  ids: selectedTasks.map((t) => t.id),
+                  changes: withZone(changes),
                 });
               }}
             />

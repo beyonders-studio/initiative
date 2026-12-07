@@ -378,6 +378,58 @@ describe("HomePage", () => {
     await waitFor(() => expect(keptLayout(kept).widgets).toEqual([]));
   });
 
+  it("walks somebody invited to the work they were given", async () => {
+    const user = userEvent.setup();
+    const given = buildTask({ id: 12, title: "Open the till", community_id: 1, initiative_id: 3 });
+    server.use(
+      http.get("/api/v1/me/tasks", ({ request }) => {
+        // The first open task given to them; nothing finished yet.
+        const open = new URL(request.url).searchParams.get("conditions")?.includes("todo");
+        const items = open ? [given] : [];
+        return HttpResponse.json({
+          items,
+          total_count: items.length,
+          page: 1,
+          page_size: 1,
+          has_next: false,
+        });
+      })
+    );
+    const kept = keepLayout({
+      version: 1,
+      preset: "assigned",
+      widgets: [
+        {
+          id: "gettingStarted",
+          type: "gettingStarted",
+          grid: { x: 0, y: 0, w: 12, h: 5 },
+          options: { path: "invite" },
+        },
+      ],
+    });
+    renderHome();
+
+    const card = (await screen.findByRole("heading", { name: "Getting started" })).closest(
+      "div.rounded-xl"
+    ) as HTMLElement;
+    const open = await within(card).findByRole("link", { name: "Open your task" });
+    expect(open).toHaveAttribute("href", "/c/1/i/3/projects/1/tasks/12");
+    const steps = within(card)
+      .getAllByRole("listitem")
+      .map((step) => step.querySelector("p")?.textContent);
+    expect(steps).toEqual([
+      "Join the community you were invited to (done)",
+      "See what's yours",
+      "Finish something you were given",
+      "Get the app",
+    ]);
+
+    await user.click(open);
+    await waitFor(() =>
+      expect(keptLayout(kept).widgets[0].options).toMatchObject({ done: ["yours"] })
+    );
+  });
+
   it("lets Yonder sit the greeting out", async () => {
     const user = userEvent.setup();
     stubNoTasks();

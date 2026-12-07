@@ -103,6 +103,7 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsUsageRouteImpor
 import { Route as ServerRequiredAuthenticatedCCommunityIdSettingsUsersRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/settings/users'
 import { Route as ServerRequiredAuthenticatedCCommunityIdShareRequestsBatchIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/share-requests_.$batchId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdTagsTagIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/tags_.$tagId'
+import { Route as ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRouteImport } from './routes/_serverRequired/_authenticated/plugins.connect.$publicId.$connectionId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings'
 import { Route as ServerRequiredAuthenticatedCCommunityIdContactsContactIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/index'
@@ -150,6 +151,7 @@ import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsMe
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsPropertiesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/properties'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/roles'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/wikis/index'
+import { Route as ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/plugins_.connect.$publicId.$connectionId'
 import { Route as ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/events/$eventId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdIndexRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/index'
 import { Route as ServerRequiredAuthenticatedCCommunityIdIInitiativeIdCalendarsCalendarIdSettingsRouteImport } from './routes/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/calendars/$calendarId/settings'
@@ -770,6 +772,14 @@ const ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute =
     path: '/tags/$tagId',
     getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
   } as any)
+const ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute =
+  ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRouteImport.update(
+    {
+      id: '/plugins/connect/$publicId/$connectionId',
+      path: '/plugins/connect/$publicId/$connectionId',
+      getParentRoute: () => ServerRequiredAuthenticatedRoute,
+    } as any,
+  )
 const ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRoute =
   ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdIndexRouteImport.update(
     {
@@ -1171,6 +1181,14 @@ const ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisIndexRoute =
       path: '/wikis/',
       getParentRoute: () =>
         ServerRequiredAuthenticatedCCommunityIdIInitiativeIdRoute,
+    } as any,
+  )
+const ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute =
+  ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRouteImport.update(
+    {
+      id: '/plugins_/connect/$publicId/$connectionId',
+      path: '/plugins/connect/$publicId/$connectionId',
+      getParentRoute: () => ServerRequiredAuthenticatedCCommunityIdRoute,
     } as any,
   )
 const ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute =
@@ -1828,6 +1846,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
   '/c/$communityId/share-requests/$batchId': typeof ServerRequiredAuthenticatedCCommunityIdShareRequestsBatchIdRoute
   '/c/$communityId/tags/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
+  '/plugins/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute
   '/c/$communityId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/c/$communityId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
   '/c/$communityId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
@@ -1867,6 +1886,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId/i/$initiativeId/settings/members': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsMembersRoute
   '/c/$communityId/i/$initiativeId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
+  '/c/$communityId/plugins/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute
   '/c/$communityId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
   '/c/$communityId/dashboards/$dashboardId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
@@ -2026,6 +2046,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
   '/c/$communityId/share-requests/$batchId': typeof ServerRequiredAuthenticatedCCommunityIdShareRequestsBatchIdRoute
   '/c/$communityId/tags/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
+  '/plugins/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute
   '/c/$communityId/calendars': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/c/$communityId/contacts': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
   '/c/$communityId/dashboards': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
@@ -2060,6 +2081,7 @@ export interface FileRoutesByTo {
   '/c/$communityId/i/$initiativeId/settings/members': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsMembersRoute
   '/c/$communityId/i/$initiativeId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsPropertiesRoute
   '/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
+  '/c/$communityId/plugins/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute
   '/c/$communityId/calendars/$calendarId/settings': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/c/$communityId/contacts/$contactId/settings': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
   '/c/$communityId/dashboards/$dashboardId/settings': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
@@ -2219,6 +2241,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/settings/users': typeof ServerRequiredAuthenticatedCCommunityIdSettingsUsersRoute
   '/_serverRequired/_authenticated/c/$communityId/share-requests_/$batchId': typeof ServerRequiredAuthenticatedCCommunityIdShareRequestsBatchIdRoute
   '/_serverRequired/_authenticated/c/$communityId/tags_/$tagId': typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRoute
+  '/_serverRequired/_authenticated/plugins/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/': typeof ServerRequiredAuthenticatedCCommunityIdContactsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/dashboards/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsIndexRoute
@@ -2258,6 +2281,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/members': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsMembersRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/properties': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsPropertiesRoute
   '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/roles': typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdSettingsRolesRoute
+  '/_serverRequired/_authenticated/c/$communityId/plugins_/connect/$publicId/$connectionId': typeof ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute
   '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdContactsContactIdSettingsIndexRoute
   '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/': typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdSettingsIndexRoute
@@ -2425,6 +2449,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/settings/users'
     | '/c/$communityId/share-requests/$batchId'
     | '/c/$communityId/tags/$tagId'
+    | '/plugins/connect/$publicId/$connectionId'
     | '/c/$communityId/calendars/'
     | '/c/$communityId/contacts/'
     | '/c/$communityId/dashboards/'
@@ -2464,6 +2489,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/settings/members'
     | '/c/$communityId/i/$initiativeId/settings/properties'
     | '/c/$communityId/i/$initiativeId/settings/roles'
+    | '/c/$communityId/plugins/connect/$publicId/$connectionId'
     | '/c/$communityId/calendars/$calendarId/settings/'
     | '/c/$communityId/contacts/$contactId/settings/'
     | '/c/$communityId/dashboards/$dashboardId/settings/'
@@ -2623,6 +2649,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/settings/users'
     | '/c/$communityId/share-requests/$batchId'
     | '/c/$communityId/tags/$tagId'
+    | '/plugins/connect/$publicId/$connectionId'
     | '/c/$communityId/calendars'
     | '/c/$communityId/contacts'
     | '/c/$communityId/dashboards'
@@ -2657,6 +2684,7 @@ export interface FileRouteTypes {
     | '/c/$communityId/i/$initiativeId/settings/members'
     | '/c/$communityId/i/$initiativeId/settings/properties'
     | '/c/$communityId/i/$initiativeId/settings/roles'
+    | '/c/$communityId/plugins/connect/$publicId/$connectionId'
     | '/c/$communityId/calendars/$calendarId/settings'
     | '/c/$communityId/contacts/$contactId/settings'
     | '/c/$communityId/dashboards/$dashboardId/settings'
@@ -2815,6 +2843,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/settings/users'
     | '/_serverRequired/_authenticated/c/$communityId/share-requests_/$batchId'
     | '/_serverRequired/_authenticated/c/$communityId/tags_/$tagId'
+    | '/_serverRequired/_authenticated/plugins/connect/$publicId/$connectionId'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/'
     | '/_serverRequired/_authenticated/c/$communityId/dashboards/'
@@ -2854,6 +2883,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/members'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/properties'
     | '/_serverRequired/_authenticated/c/$communityId/i/$initiativeId/settings/roles'
+    | '/_serverRequired/_authenticated/c/$communityId/plugins_/connect/$publicId/$connectionId'
     | '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/contacts/$contactId/settings/'
     | '/_serverRequired/_authenticated/c/$communityId/dashboards/$dashboardId/settings/'
@@ -3597,6 +3627,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdTagsTagIdRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
     }
+    '/_serverRequired/_authenticated/plugins/connect/$publicId/$connectionId': {
+      id: '/_serverRequired/_authenticated/plugins/connect/$publicId/$connectionId'
+      path: '/plugins/connect/$publicId/$connectionId'
+      fullPath: '/plugins/connect/$publicId/$connectionId'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedRoute
+    }
     '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/': {
       id: '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/'
       path: '/calendars/$calendarId'
@@ -3925,6 +3962,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/c/$communityId/i/$initiativeId/wikis/'
       preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdWikisIndexRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdIInitiativeIdRoute
+    }
+    '/_serverRequired/_authenticated/c/$communityId/plugins_/connect/$publicId/$connectionId': {
+      id: '/_serverRequired/_authenticated/c/$communityId/plugins_/connect/$publicId/$connectionId'
+      path: '/plugins/connect/$publicId/$connectionId'
+      fullPath: '/c/$communityId/plugins/connect/$publicId/$connectionId'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedCCommunityIdRoute
     }
     '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/events/$eventId/': {
       id: '/_serverRequired/_authenticated/c/$communityId/calendars/$calendarId/events/$eventId/'
@@ -4950,6 +4994,7 @@ interface ServerRequiredAuthenticatedCCommunityIdRouteChildren {
   ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdDashboardsDashboardIdIndexRoute
   ServerRequiredAuthenticatedCCommunityIdFormsFormIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdFormsFormIdIndexRoute
   ServerRequiredAuthenticatedCCommunityIdFormsFormIdResponsesResponseIdRoute: typeof ServerRequiredAuthenticatedCCommunityIdFormsFormIdResponsesResponseIdRoute
+  ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute: typeof ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute
   ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute: typeof ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute
 }
 
@@ -5003,6 +5048,8 @@ const ServerRequiredAuthenticatedCCommunityIdRouteChildren: ServerRequiredAuthen
       ServerRequiredAuthenticatedCCommunityIdFormsFormIdIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdFormsFormIdResponsesResponseIdRoute:
       ServerRequiredAuthenticatedCCommunityIdFormsFormIdResponsesResponseIdRoute,
+    ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute:
+      ServerRequiredAuthenticatedCCommunityIdPluginsConnectPublicIdConnectionIdRoute,
     ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute:
       ServerRequiredAuthenticatedCCommunityIdCalendarsCalendarIdEventsEventIdIndexRoute,
   }
@@ -5113,6 +5160,7 @@ interface ServerRequiredAuthenticatedRouteChildren {
   ServerRequiredAuthenticatedUHandleRoute: typeof ServerRequiredAuthenticatedUHandleRoute
   ServerRequiredAuthenticatedMyTicketsIndexRoute: typeof ServerRequiredAuthenticatedMyTicketsIndexRoute
   ServerRequiredAuthenticatedCCommunityIdBillingRoute: typeof ServerRequiredAuthenticatedCCommunityIdBillingRoute
+  ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute: typeof ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute
 }
 
 const ServerRequiredAuthenticatedRouteChildren: ServerRequiredAuthenticatedRouteChildren =
@@ -5155,6 +5203,8 @@ const ServerRequiredAuthenticatedRouteChildren: ServerRequiredAuthenticatedRoute
       ServerRequiredAuthenticatedMyTicketsIndexRoute,
     ServerRequiredAuthenticatedCCommunityIdBillingRoute:
       ServerRequiredAuthenticatedCCommunityIdBillingRoute,
+    ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute:
+      ServerRequiredAuthenticatedPluginsConnectPublicIdConnectionIdRoute,
   }
 
 const ServerRequiredAuthenticatedRouteWithChildren =

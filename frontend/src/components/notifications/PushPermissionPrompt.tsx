@@ -1,63 +1,43 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/hooks/useAuth";
+import { useFirstOpenTask } from "@/hooks/useOpenTaskCount";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { getItem, setItem } from "@/lib/storage";
 import { Button } from "@/ui/button";
 
 const DISMISS_STORAGE_KEY = "push-prompt-dismissed";
-const SHOW_DELAY_MS = 3000;
 
+/**
+ * On a phone, asks to send notifications once the reader has a task somebody
+ * gave them: the moment the reason is plain. Dismissed, it stays away on this
+ * device.
+ */
 export const PushPermissionPrompt = () => {
   const { permissionStatus, requestPermission, isSupported } = usePushNotifications();
   const { user } = useAuth();
   const { t } = useTranslation("communities");
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    // Don't show if:
-    // - Not supported (web platform)
-    // - Not logged in
-    // - Already dismissed
-    // - Permission already granted or denied
-    if (!isSupported || !user) {
-      return;
-    }
-
-    if (permissionStatus !== "prompt") {
-      return;
-    }
-
-    const wasDismissed = getItem(DISMISS_STORAGE_KEY);
-    if (wasDismissed) {
-      return;
-    }
-
-    // Show banner after delay
-    const timer = setTimeout(() => {
-      setShow(true);
-    }, SHOW_DELAY_MS);
-
-    return () => clearTimeout(timer);
-  }, [isSupported, user, permissionStatus]);
+  const [hidden, setHidden] = useState(() => Boolean(getItem(DISMISS_STORAGE_KEY)));
+  const asks = isSupported && Boolean(user) && permissionStatus === "prompt" && !hidden;
+  const assigned = useFirstOpenTask(asks).data;
 
   const handleDismiss = () => {
     setItem(DISMISS_STORAGE_KEY, "true");
-    setShow(false);
+    setHidden(true);
   };
 
   const handleEnable = async () => {
     try {
       await requestPermission();
-      setShow(false);
+      setHidden(true);
     } catch (err) {
       console.error("Failed to request push permission:", err);
     }
   };
 
-  if (!show) {
+  if (!asks || !assigned) {
     return null;
   }
 

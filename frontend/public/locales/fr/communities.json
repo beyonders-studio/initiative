@@ -169,7 +169,6 @@
       "colors": "Couleurs",
       "fonts": "Polices",
       "remove": "Retirer {{role}}",
-      "fontNone": "Choisir une police",
       "upload": "Envoyer une police",
       "uploadHint": "Un fichier .woff2, .woff, .ttf ou .otf de 2 Mo maximum. Envoie une police variable pour avoir toutes les graisses dans un seul fichier.",
       "fontName": "Nom de la police {{role}}",
@@ -177,6 +176,17 @@
       "saved": "Image de marque enregistrée",
       "failed": "Impossible d'enregistrer l'image de marque.",
       "loadFailed": "Impossible de charger l'image de marque."
+    },
+    "email": {
+      "title": "E-mail",
+      "description": "Vos projets, calendriers et plug-ins peuvent chacun avoir une adresse e-mail sous le nom de messagerie de votre communauté. Les membres leur envoient ou transfèrent du travail. Le courrier de toute autre personne est refusé.",
+      "mailName": "Nom de messagerie",
+      "mailNamePlaceholder": "votre-communaute",
+      "example": "Les adresses ressemblent à {{address}}. Une fois qu'un nom est à vous, aucune autre communauté ne peut le prendre.",
+      "save": "Enregistrer le nom de messagerie",
+      "saved": "Nom de messagerie enregistré",
+      "failed": "Impossible d'enregistrer le nom de messagerie",
+      "notIncluded": "La formule de votre communauté n'inclut pas l'e-mail."
     }
   },
   "users": {
@@ -198,6 +208,10 @@
     "refreshInvites": "Actualiser les invitations",
     "maxUsesLabel": "Utilisations max.",
     "expiresDaysLabel": "Expire dans (jours)",
+    "joinsLabel": "Initiatives qu'ils rejoignent",
+    "joinsPlaceholder": "Aucune",
+    "joinRole": "Rôle dans {{initiative}}",
+    "joinsAs": "Rejoint {{initiative}} en tant que {{role}}",
     "generateInvite": "Générer une invitation",
     "generatingInvite": "Création en cours…",
     "noActiveInvites": "Aucune invitation active.",
@@ -370,8 +384,8 @@
     "ticketUnnamed": "votre ticket",
     "defaultNotification": "Vous avez une nouvelle notification.",
     "push": {
-      "enableTitle": "Activer les notifications push",
-      "enableDescription": "Soyez averti des nouvelles tâches, des mentions et plus encore",
+      "enableTitle": "Être prévenu du nouveau travail",
+      "enableDescription": "Une notification sur ce téléphone quand quelqu'un vous confie une tâche, vous mentionne ou vous écrit.",
       "dismiss": "Ignorer",
       "enable": "Activer"
     },
@@ -503,6 +517,8 @@
     "error": "Le portail de facturation n’a pas pu être ouvert. Réessayez le lien dans un instant.",
     "nativeTitle": "Indisponible dans l’application",
     "nativeDescription": "Les changements de forfait ne sont pas disponibles dans l’application.",
+    "pausedTitle": "Les changements de forfait ne sont pas encore ouverts",
+    "pausedDescription": "Les forfaits ne peuvent pas encore être changés sur ce serveur.",
     "openedTitle": "Ouvert dans votre navigateur",
     "openedDescription": "Le portail de facturation est ouvert dans votre navigateur."
   },

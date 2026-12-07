@@ -231,6 +231,8 @@ async def _authenticate(
         authenticated = await credentials.authenticate(session, identified)
     except CredentialRefused as exc:
         raise exc.as_http() from exc
+    if request.headers.get(auth_context.AI_HEADER):
+        auth_context.record(ai=True)
     return _admit(request, authenticated, resource)
 
 
@@ -365,6 +367,20 @@ async def _active_user(
     # ``app.core.rate_limit.get_user_or_ip_key``.
     request.state.user_id = current_user.id
     return current_user
+
+
+async def ai_request(
+    _current_user: Annotated[User, Depends(get_current_user)],
+) -> None:
+    """Mark the request as serving AI, so the community's AI rules govern
+    what it reaches. A route of the app's own AI features names it in its
+    ``dependencies``, which are resolved before its other parameters and so
+    before the community is established; once the account is read, since
+    reading it starts the request's record afresh."""
+    auth_context.record(ai=True)
+
+
+AIRequestDep = Depends(ai_request)
 
 
 async def get_current_active_user(
@@ -547,6 +563,7 @@ def _sign_in(satisfied: frozenset[int], on_behalf: bool) -> SignIn:
         amr=recorded.session_amr,
         platform_factor=recorded.platform_factor,
         on_behalf=on_behalf,
+        ai=recorded.ai,
     )
 
 
@@ -1350,6 +1367,11 @@ async def establish_guild_access(
         on_behalf=on_behalf,
         for_seat=for_seat,
     )
+    # A community that lets AI reach none of its initiatives refuses a request
+    # that serves AI, its settings included.
+    if auth_context.current().ai and guild_context.ai_refused:
+        await restore_rls_context(session, looked_up)
+        raise GuildAccessError(detail=GuildMessages.COMMUNITY_AI_REFUSED)
     # The community's sign-in rule governs its work, not the surface that sets
     # the rule: an administrator keeps that one while their session does not
     # answer it.
@@ -1759,14 +1781,19 @@ def plugin_scope(scope: str) -> Callable[..., Awaitable[ActorContext]]:
 
 
 def plugin_scope_by(
-    param: str, scopes: Mapping[str, str]
+    param: str,
+    scopes: Mapping[str, str],
+    *,
+    tools: PluginScopeAccess | None = None,
 ) -> Callable[..., Awaitable[ActorContext]]:
     """:func:`plugin_scope` for a route that serves several kinds of thing, named
     by the path parameter ``param``: an installed plug-in's request needs
-    ``scopes[<the parameter's value>]``. A value with no entry is one no plug-in
-    may ask about, and an installation token gets 403 (``PLUGIN_SCOPE_REQUIRED``)
-    for it. A person passes through to the ordinary seam, as with
-    :func:`plugin_scope`.
+    ``scopes[<the parameter's value>]``. With ``tools``, a value naming a kind
+    of one of the community's tool plug-ins needs that tool's scope at
+    ``tools``, as :func:`plugin_tool_scope` asks it. Any other value is one no
+    plug-in may ask about, and an installation token gets 403
+    (``PLUGIN_SCOPE_REQUIRED``) for it. A person passes through to the
+    ordinary seam, as with :func:`plugin_scope`.
 
     The returned callable carries every scope it may ask on
     :data:`PLUGIN_SCOPES_ATTRIBUTE`, and ``by <param>`` on
@@ -1782,7 +1809,17 @@ def plugin_scope_by(
         person: Annotated[User | None, Depends(get_actor_user)],
     ) -> ActorContext:
         if person is None:
-            scope = scopes.get(str(request.path_params.get(param)))
+            value = str(request.path_params.get(param))
+            scope = scopes.get(value)
+            if scope is None and tools is not None:
+                from app.db.tool_rows import locate
+
+                context = await _establish_install_request(request, session, None)
+                located = locate(context.tools, value)
+                if located is not None and context.holds(
+                    f"{located.tool.scope}:{tools.value}"
+                ):
+                    return context
             if scope is None:
                 # Read locally first, so a token that is not one answers 401
                 # whatever it asked for.
@@ -1801,7 +1838,11 @@ def plugin_scope_by(
     setattr(
         dependency,
         PLUGIN_SCOPE_DECLARATION_ATTRIBUTE,
-        {"by": param, "scopes": dict(sorted(scopes.items()))},
+        {
+            "by": param,
+            "scopes": dict(sorted(scopes.items())),
+            **({"tools": tools.value} if tools is not None else {}),
+        },
     )
     dependency.__name__ = f"plugin_scope_by_{param}"
     dependency.__qualname__ = dependency.__name__
@@ -1858,8 +1899,22 @@ def plugin_tool_scope(
     return dependency
 
 
+@dataclass(frozen=True)
+class CheckedItems:
+    """What a :func:`plugin_scope_checked` route's code asks of each item in
+    the body's list ``field``, published so a client can ask it before
+    sending: ``by_resource``, the scope an item needs by its resource (the
+    item up to its last ``.``), and ``tools``, the access a tool plug-in's
+    kind needs of its tool's scope. An item neither reaches is the route's
+    alone to decide."""
+
+    field: str
+    by_resource: Mapping[str, str]
+    tools: PluginScopeAccess | None = None
+
+
 def plugin_scope_checked(
-    scopes: Iterable[str], *, per: str
+    scopes: Iterable[str], *, per: str, each: CheckedItems | None = None
 ) -> Callable[..., Awaitable[ActorContext]]:
     """:func:`plugin_scope` for a route whose scope depends on what the request
     asks for, so no one scope fits the route: ``per`` names what decides it
@@ -1872,13 +1927,16 @@ def plugin_scope_checked(
 
     ``scopes`` is every scope such a check may ask, carried on
     :data:`PLUGIN_SCOPES_ATTRIBUTE` for the walk over the routes; ``per <per>``
-    is carried on :data:`PLUGIN_SCOPE_ATTRIBUTE`.
+    is carried on :data:`PLUGIN_SCOPE_ATTRIBUTE`. ``each`` publishes what the
+    route's code asks of each item (:class:`CheckedItems`).
     """
     asked = frozenset(scopes)
     if not asked:
         raise ValueError("a checked plug-in scope names the scopes it may ask")
     for scope in asked:
         parse_scope(scope)
+    if each is not None and not asked.issuperset(each.by_resource.values()):
+        raise ValueError("an item's scope is one the check may ask")
 
     async def dependency(
         request: Request,
@@ -1897,7 +1955,20 @@ def plugin_scope_checked(
     setattr(
         dependency,
         PLUGIN_SCOPE_DECLARATION_ATTRIBUTE,
-        {"per": label, "any_of": sorted(asked)},
+        {
+            "per": label,
+            "any_of": sorted(asked),
+            **(
+                {"each": each.field, "scopes": dict(sorted(each.by_resource.items()))}
+                if each is not None
+                else {}
+            ),
+            **(
+                {"tools": each.tools.value}
+                if each is not None and each.tools is not None
+                else {}
+            ),
+        },
     )
     dependency.__name__ = f"plugin_scope_per_{label}"
     dependency.__qualname__ = dependency.__name__

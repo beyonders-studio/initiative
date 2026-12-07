@@ -116,6 +116,16 @@
         "hint": "A community of one is a very quiet community.",
         "action": "Invite people"
       },
+      "yours": {
+        "title": "See what's yours",
+        "hint": "Your tasks are here on Home and in My tasks.",
+        "hintNone": "When someone gives you a task, it shows up here.",
+        "action": "Open your task"
+      },
+      "finish": {
+        "title": "Finish something you were given",
+        "hint": "Mark a task done when it's finished."
+      },
       "profile": {
         "title": "Add a profile picture",
         "hint": "So people know it's you in comments and on tasks.",
@@ -124,6 +134,7 @@
       "app": {
         "title": "Get the app",
         "hint": "Your tasks and messages, in your pocket.",
+        "hintInvite": "So you hear about new work the moment it's yours.",
         "action": "Get the app"
       },
       "home": {

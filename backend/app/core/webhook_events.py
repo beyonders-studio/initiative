@@ -216,10 +216,18 @@ def read_scope_for(event_type: str, tools: ToolSet = BUILTIN_TOOLS) -> str | Non
     return _read_scopes(tools).get(resource)
 
 
+def event_scopes() -> dict[str, str]:
+    """Each built-in resource whose events a plug-in can hear, to the scope it
+    holds to hear them (``calendar_events`` to ``calendars:read``), as the
+    plug-in API publishes them. A tool plug-in's events need its own tool's,
+    ``<kind>:read``."""
+    return {
+        resource: f"{scope}:read"
+        for resource, scope in _read_scopes().items()
+        if scope is not None
+    }
+
+
 def event_read_scopes() -> frozenset[str]:
-    """Every scope a plug-in may need to hear some built-in event type: the
-    read scope of each resource whose events a plug-in can hear. A tool
-    plug-in's events need its own tool's, ``<kind>:read``."""
-    return frozenset(
-        f"{resource}:read" for resource in _read_scopes().values() if resource
-    )
+    """Every scope a plug-in may need to hear some built-in event type."""
+    return frozenset(event_scopes().values())

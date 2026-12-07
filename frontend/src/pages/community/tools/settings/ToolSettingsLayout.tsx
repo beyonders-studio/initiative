@@ -24,6 +24,7 @@ import { Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
+import type { ExportFormatOption } from "@/components/exports/ExportButton";
 import { SettingsTabsNav } from "@/components/settings/SettingsTabsNav";
 import { ToolPageHeader } from "@/components/tools/ToolPageHeader";
 import type { GrantsChange } from "@/hooks/toolHooks";
@@ -48,7 +49,6 @@ import { canUseArchiveCard } from "./ToolArchiveCard";
 import { canUseDuplicateCard } from "./ToolDuplicateCard";
 import {
   type SettingsPlugin,
-  type ToolExportOptions,
   type ToolMutation,
   type ToolSettingsEntity,
   ToolSettingsProvider,
@@ -78,11 +78,8 @@ export interface ToolSettingsLayoutProps {
   /** Extra fields inside the Details card itself, below the description. Each
    *  saves on its own; the card's Save button is for the name and description. */
   detailsInline?: ReactNode;
-  /**
-   * Overrides for the export card the Advanced section gives every tool — only
-   * for a tool whose formats depend on the entity.
-   */
-  exportOptions?: ToolExportOptions;
+  /** A tool plug-in's row's export formats, which come with its settings. */
+  exportFormats?: ExportFormatOption[];
   /**
    * Whole extra sections, for settings too large to sit in a card (project
    * task statuses). Each `value` is the route segment serving it, so a tab
@@ -103,7 +100,7 @@ export const ToolSettingsLayout = ({
   remove,
   detailsExtra,
   detailsInline,
-  exportOptions,
+  exportFormats,
   extraTabs = [],
 }: ToolSettingsLayoutProps) => {
   const { t, i18n } = useTranslation(["common", "nav", "access", "layouts"]);
@@ -222,7 +219,7 @@ export const ToolSettingsLayout = ({
           remove,
           detailsExtra,
           detailsInline,
-          exportOptions,
+          exportFormats,
         }}
       >
         <Suspense fallback={<SettingsPaneSkeleton />}>

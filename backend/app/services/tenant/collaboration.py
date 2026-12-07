@@ -31,10 +31,12 @@ from sqlalchemy import update as sa_update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import metrics
 from app.db import cohorts, post_commit
 from app.db.request_context import SystemGuild
 from app.db.session import guild_context, install_context, set_rls_context
 from app.services import editor_engine
+from app.services.background_tasks import BUSY_SECONDS
 from app.services.content_sockets import resource_room, sockets
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import body_history, body_states
@@ -553,6 +555,10 @@ RoomKey = tuple[int, str, int]
 # How often the sweeper writes rooms that have changed.
 PERSISTENCE_INTERVAL_SECONDS = 30
 
+#: The sweeper as a watched runner (``app.core.metrics``): each sweep and each
+#: room in one comes round.
+PERSISTENCE_RUNNER = "collaboration_persistence"
+
 
 class CollaborationManager:
     """
@@ -895,6 +901,7 @@ class CollaborationManager:
                 if room.is_dirty or not room.is_empty()
             ]
         for room in targets:
+            metrics.runner_passed(PERSISTENCE_RUNNER)
             try:
                 await self.save(room)
             except Exception as exc:
@@ -942,8 +949,12 @@ class CollaborationManager:
         a restart or a dropped connection takes with it. This bounds what an
         abnormal exit can cost to one interval's worth of edits.
         """
+        metrics.watch_runner(
+            PERSISTENCE_RUNNER, stale_after=self._persistence_interval + BUSY_SECONDS
+        )
         while True:
             await asyncio.sleep(self._persistence_interval)
+            metrics.runner_passed(PERSISTENCE_RUNNER)
             try:
                 await self.persist_dirty_rooms()
             except Exception as exc:

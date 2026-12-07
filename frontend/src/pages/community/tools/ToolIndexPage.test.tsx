@@ -358,22 +358,23 @@ describe("the tool index page's bulk actions", () => {
     await userEvent.click(await screen.findByRole("button", { name, pressed: false }));
   };
 
-  it("duplicates and deletes a selection through the tool's own routes", async () => {
+  it("duplicates through the tool's own route and deletes a selection in one request", async () => {
     stubList(Tool.wiki, [
       row(Tool.wiki, { id: 4, name: "Standup" }),
       row(Tool.wiki, { id: 5, name: "Retro" }),
       row(Tool.wiki, { id: 6, name: "Review" }),
     ]);
     const duplicated: string[] = [];
-    const deleted: string[] = [];
+    const deletions: { kind: string; ids: number[] }[] = [];
     server.use(
       communityHttp.post("/wikis/:id/duplicate", ({ params }) => {
         duplicated.push(String(params.id));
         return HttpResponse.json({ id: 40, initiative_id: INITIATIVE_ID });
       }),
-      communityHttp.delete("/wikis/:id", ({ params }) => {
-        deleted.push(String(params.id));
-        return new HttpResponse(null, { status: 204 });
+      communityHttp.post("/delete/:kind/bulk", async ({ params, request }) => {
+        const { entity_ids } = (await request.json()) as { entity_ids: number[] };
+        deletions.push({ kind: String(params.kind), ids: [...entity_ids].sort() });
+        return HttpResponse.json({ updated_count: entity_ids.length });
       })
     );
 
@@ -392,7 +393,7 @@ describe("the tool index page's bulk actions", () => {
     await userEvent.click(screen.getByRole("button", { name: shared("delete") }));
     const confirm = await screen.findByRole("alertdialog");
     await userEvent.click(within(confirm).getByRole("button", { name: shared("delete") }));
-    await waitFor(() => expect(deleted.sort()).toEqual(["4", "5", "6"]));
+    await waitFor(() => expect(deletions).toEqual([{ kind: "wiki", ids: [4, 5, 6] }]));
   });
 
   it("refuses sharing on an archived selection, and says why", async () => {

@@ -1362,6 +1362,32 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             guest_base=frozenset({SELECT}),
         ),
     ),
+    # Every mail name a community has had, never deleted, so none is given to
+    # another community. The listener reads it on the system engine before it
+    # knows the community; the community's members read its own, and holders
+    # of its profile surface add one.
+    "mail_names": SharedTable(
+        rls=TableRls(
+            policies=(
+                Policy(
+                    "mail_names_member_read",
+                    SELECT,
+                    ("app_guild_base", "app_guild_base_ro"),
+                    using=guild_scoped("guild_id"),
+                ),
+                Policy(
+                    "mail_names_profile_insert",
+                    INSERT,
+                    ("app_guild_base",),
+                    check=routed_admin_write("guild_id", AdminSurface.profile),
+                ),
+            ),
+        ),
+        grants=Grants(
+            app_admin=frozenset({SELECT}),
+            app_guild_base=frozenset({SELECT, INSERT}),
+        ),
+    ),
     # Bans and timeouts, one row per person per community. Joining reads it on
     # the system engine; the community's roster holders keep it; the person's
     # own standing and membership lookup read their own row.

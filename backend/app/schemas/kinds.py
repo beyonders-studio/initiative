@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import Enum
+from typing import Any
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from app.core.messages import KindMessages
 from app.core.tool_set import ToolSet
@@ -33,6 +34,21 @@ class BulkResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     updated_count: int
+
+
+class BulkDeleteRequest(SanitizedBaseModel):
+    """Many things of one kind to put in the trash together: every one of
+    them or none."""
+
+    entity_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
+
+
+class BulkEditRequest(BulkDeleteRequest):
+    """One change to many things of one kind, made to every one of them or to
+    none. ``changes`` is the kind's own update, the body its single ``PATCH``
+    takes, and is held to that."""
+
+    changes: dict[str, Any]
 
 
 def installed_kinds(tools: ToolSet, *, items: bool = True) -> frozenset[str]:

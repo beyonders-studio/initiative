@@ -24,7 +24,7 @@ Initiative comes two ways, and it's the same software in both. The real differen
 
 Everything in the app is in both versions, including every protection, from the walls between communities to the encryption on private messages. Nothing is held back to make the hosted version look better.
 
-Your data is yours either way, and you can export it, delete it or take it somewhere else. See [Data & compliance](security/data-and-compliance.md).
+Your data is yours either way, and you can export it, delete it or take it somewhere else. See [Data & compliance](security/data-and-compliance.md), and [Initiative Cloud](security/initiative-cloud.md) for what we do as your host.
 
 ## What's different
 
@@ -33,7 +33,8 @@ Your data is yours either way, and you can export it, delete it or take it somew
 | Cost | Free, plus whatever the machine costs you | A paid subscription |
 | Setup | A Docker Compose file that brings its own database | Sign up |
 | Updates, backups, uptime | Yours | Ours |
-| Where your data lives | Wherever you put it | With us |
+| Where your data lives | Wherever you put it | With us, on Google Cloud |
+| Health information (HIPAA) | Yours to arrange | We sign a business associate agreement |
 | Who you ask when it breaks | You, and other people who run it | Us |
 | Plug-ins that connect to another service | You set them up once | Already set up |
 

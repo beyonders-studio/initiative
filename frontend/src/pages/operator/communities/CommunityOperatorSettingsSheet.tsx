@@ -404,6 +404,16 @@ export const CommunityOperatorSettingsSheet = ({
               />
             </SettingsRow>
             <SettingsRow
+              label={t("communities.sheet.emailLabel")}
+              description={t("communities.sheet.emailHelp")}
+            >
+              <Switch
+                checked={community.email_enabled}
+                onCheckedChange={(checked) => patch({ email_enabled: Boolean(checked) })}
+                disabled={update.isPending || planLocked}
+              />
+            </SettingsRow>
+            <SettingsRow
               label={t("communities.sheet.aiConnectionsLabel")}
               description={t("communities.sheet.aiConnectionsHelp")}
             >

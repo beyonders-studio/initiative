@@ -268,7 +268,6 @@
     "createError": "Unable to create task. Please try again once statuses load.",
     "bulkUpdated": "{{count}} task updated",
     "bulkUpdated_other": "{{count}} tasks updated",
-    "bulkUpdateError": "Unable to update tasks right now.",
     "bulkDeleted": "{{count}} task deleted",
     "bulkDeleted_other": "{{count}} tasks deleted",
     "bulkDeleteError": "Unable to delete tasks right now.",

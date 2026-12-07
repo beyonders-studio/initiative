@@ -23,6 +23,7 @@
   "search": "Suchen",
   "selectAnOption": "Option auswählen",
   "back": "Zurück",
+  "forward": "Vor",
   "next": "Weiter",
   "submit": "Absenden",
   "reset": "Zurücksetzen",
@@ -91,6 +92,23 @@
     "action": "Duplizieren",
     "duplicating": "Wird dupliziert…",
     "done": "Dupliziert"
+  },
+  "emailAddress": {
+    "label": "E-Mail-Adresse",
+    "placeholder": "name",
+    "hint": {
+      "project_id": "E-Mails, die ein Mitglied hierher sendet oder weiterleitet, werden zu Aufgaben in diesem Projekt, und eine Antwort auf so eine E-Mail zu einem Kommentar an der Aufgabe. Mails von allen anderen werden abgelehnt.",
+      "calendar_id": "Einladungen, die ein Mitglied hierher weiterleitet, werden zu Terminen in diesem Kalender, und ihre Änderungen und Absagen ändern sie. Mails von allen anderen werden abgelehnt.",
+      "install_id": "E-Mails, die ein Mitglied hierher sendet oder weiterleitet, gehen an dieses Plug-in. Mails von allen anderen werden abgelehnt."
+    },
+    "needsMailName": "Deine Community braucht einen Mail-Namen, bevor etwas darin eine E-Mail-Adresse bekommt. Ein Admin legt ihn in den Einstellungen der Community fest.",
+    "save": "Adresse speichern",
+    "remove": "Adresse entfernen",
+    "copy": "Adresse kopieren",
+    "copied": "Adresse kopiert",
+    "saved": "E-Mail-Adresse gespeichert",
+    "removed": "E-Mail-Adresse entfernt",
+    "failed": "E-Mail-Adresse konnte nicht gespeichert werden"
   },
   "toolSettings": {
     "archive": {
@@ -169,6 +187,7 @@
     "deleted_one": "{{count}} Eintrag gelöscht",
     "deleted_other": "{{count}} Einträge gelöscht",
     "deleteError": "Löschen ist derzeit nicht möglich.",
+    "editError": "Ändern ist derzeit nicht möglich.",
     "needEdit": "Du benötigst Bearbeitungszugriff auf jeden ausgewählten Eintrag.",
     "needDelete": "Du kannst nur Einträge löschen, die dir gehören."
   },

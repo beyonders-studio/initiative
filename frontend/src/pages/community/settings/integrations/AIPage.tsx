@@ -52,7 +52,11 @@ export const AIPage = () => {
 
   const connectionsQuery = useCommunityConnections({ enabled: holdsTheSeat && showOwn });
   // With AI off on Security, no connection can be turned on.
-  const aiOff = Boolean(settings?.auth_options.includes("restrictions") && !settings.allow_ai);
+  const aiOff = Boolean(
+    settings?.auth_options.includes("restrictions") &&
+      !settings.allow_ai &&
+      settings.allow_ai_initiatives.length === 0
+  );
   const update = useUpdateCommunityAuthSettings(communityId);
 
   const mutations: ConnectionMutations = {

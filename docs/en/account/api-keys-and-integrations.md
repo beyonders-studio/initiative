@@ -62,7 +62,8 @@ Some situations stop a key working without disabling it, and it works again when
 
 - your account is suspended or deactivated;
 - your server requires a second factor and you haven't [set one up](two-factor-authentication.md), because a key can't type a code;
-- a community has switched off your API access, or asks for a second factor or its own sign-in provider each session, which a key can't answer.
+- a community has switched off your API access, or asks for a second factor or its own sign-in provider each session, which a key can't answer;
+- a community has kept AI out of it, or of some of its initiatives: a key counts as AI, so it reaches only the initiatives AI may (see [AI features](../security/community-security.md#ai-features)).
 
 ## Calendar subscription links
 
@@ -70,13 +71,28 @@ When you [subscribe to a calendar](../guides/calendar.md#subscribe-from-another-
 
 ## Connect an AI assistant
 
-Initiative can talk to AI assistants through the **Model Context Protocol** (MCP), so an assistant can do things like "list my projects", "add a task to the Auth project" or "what changed in the budget doc this week". It uses one of your API keys, and the same access rules as everything else apply: an assistant reaches only what you could reach.
+Initiative can talk to AI assistants through the **Model Context Protocol** (MCP), so an assistant can do things like "list my projects", "add a task to the Auth project" or "what changed in the budget doc this week". The same access rules as everything else apply: an assistant reaches only what you could reach.
 
-- It's off unless whoever runs your server turns it on.
+It's off unless whoever runs your server turns it on.
+
+### Sign the assistant in
+
+1. In your assistant, add a connector or MCP server with your server's address followed by `/api/v1/mcp`, like `https://initiative.example.com/api/v1/mcp`.
+2. The assistant sends you to Initiative. Sign in if you aren't already.
+3. Initiative names the assistant and the site you'll go back to. If that's where you started, select **Allow**.
+
+The assistant now works as you in every community you're in. It can read, create and edit things, move a task between statuses, tick off checklist items and link two things together. It can't delete or archive anything, change who something is shared with, run Initiative's AI features or touch your account settings. Keep your assistant asking before each change.
+
+It stays signed in until you [sign it out](sign-in-and-security.md#where-youre-signed-in), where it's listed under **AI assistants**. A community that switches off your API access shuts it out of that community, and its [AI features](../security/community-security.md#ai-features) setting keeps it out of the initiatives AI may not reach.
+
+### Use an API key instead
+
+An assistant that can't sign in, or one you want to hold to less, can use one of your API keys instead:
+
 - With a **Read-only** key, the assistant can read but every change it tries is refused.
-- With a full-access key, it can create and edit things, move a task between statuses, tick off checklist items and link two things together. It can't delete or archive anything, change who something is shared with, or run Initiative's AI features.
+- With a full-access key, it can do what a signed-in assistant can.
 
-A read-only key limited to one community is the right call for most assistants. Reach for a full-access key only when you want the assistant making changes, and keep your assistant asking before each one.
+A read-only key limited to one community suits an assistant you only want reading.
 
 Connecting a client, and every tool an assistant gets, are on the developer site's [MCP](https://beyonders-studio.github.io/initiative/developers/api/mcp/) page.
 

@@ -2,16 +2,33 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
 
-from app.core import audit_context
+from app.core import audit_context, metrics
 
 logger = logging.getLogger(__name__)
 
 #: How often the hourly pass runs.
 HOURLY_PASS_SECONDS = 3600
+
+#: The longest one step of a background pass may take before its runner
+#: counts as wedged, unless the loop declares longer. A step is a few
+#: statements, or a call out under its own timeout, which take seconds, so this
+#: is a wide margin. A loop whose pass works through a list (a batch, a
+#: recipient, a community at a time) beats between the items
+#: (:meth:`Loop.beat`), so the bound is for one item and not the whole list.
+BUSY_SECONDS = 600
+
+
+def _hearing() -> bool:
+    """Whether this process's notify bus is up, so that a wake any process
+    sends reaches it. Asked of whichever bus is in place at the time."""
+    from app.services.platform import notify_bus
+
+    return notify_bus.bus.running
 
 
 class Loop:
@@ -21,44 +38,135 @@ class Loop:
     called. A woken pass waits ``settle`` seconds first, so wakes arriving
     together are served by one pass. Without an ``interval`` it runs only when
     woken. A pass that fails is logged, and the loop carries on.
+
+    A pass may answer when the loop next has work, as a ``datetime``: the loop
+    then sleeps until that moment if it comes before the next pass would, so
+    work whose time is known is done at its time. An answer whose moment has
+    already come is work the pass left due, such as a retry that keeps
+    failing, and it is looked at again after the interval, as is everything
+    after a pass that failed.
+
+    ``idle`` lets a loop sleep longer than the interval when it knows of
+    nothing sooner. It is for a loop that every new piece of work wakes over
+    the notify bus, whichever process wrote it, and whose pass answers every
+    due time it would otherwise find by looking: such a loop looks only to
+    catch a wake that went astray. Those wakes reach it only while the bus is
+    up, so the bus is asked before each sleep and at least every interval
+    during one, and while it is down the loop sleeps no longer than the
+    interval, as if it had no wakes at all. A loop with ``idle`` registers a
+    wake for the bus coming up as well, since what went past while it was down
+    was heard by nobody.
+
+    A timed loop is watched (``initiative_runner_*`` in
+    :mod:`app.core.metrics`, under :attr:`runner`): each pass it starts, and
+    each :meth:`beat` inside one, counts as it coming round, and
+    :attr:`stale_after` is how long it may go without. ``busy`` is the longest
+    step it may legitimately take, when that is longer than
+    :data:`BUSY_SECONDS`.
     """
 
     def __init__(
-        self, name: str, *, interval: float | None = None, settle: float = 0.0
+        self,
+        name: str,
+        *,
+        interval: float | None = None,
+        settle: float = 0.0,
+        busy: float = BUSY_SECONDS,
+        idle: float | None = None,
     ) -> None:
+        if idle is not None and (interval is None or idle < interval):
+            raise ValueError("idle is a longer sleep than the interval")
         self.name = name
         self.interval = interval
         self.settle = settle
+        self.busy = busy
+        self.idle = idle
         self._woken = asyncio.Event()
+
+    @property
+    def runner(self) -> str:
+        """The name the loop is reported under."""
+        return self.name.replace("-", "_")
+
+    @property
+    def stale_after(self) -> float | None:
+        """Seconds without a pass past which the loop counts as wedged: the
+        longest it sleeps, then the longest step it takes. ``None`` for a loop
+        that runs only when woken, which may rightly sleep for ever."""
+        if self.interval is None:
+            return None
+        return (self.idle or self.interval) + self.settle + self.busy
+
+    def _longest(self) -> float:
+        """The longest the loop may sleep now, from the end of its last pass:
+        ``idle`` while the bus can wake it, the interval otherwise."""
+        assert self.interval is not None
+        if self.idle is not None and _hearing():
+            return self.idle
+        return self.interval
 
     def wake(self) -> None:
         """Ask for a pass. Returns at once."""
         self._woken.set()
 
+    def beat(self) -> None:
+        """Count the start of a step of a long pass as the loop coming round,
+        so a loop working through a long list reads as busy rather than
+        wedged, and one stuck on a single item still reads as stuck."""
+        metrics.runner_passed(self.runner)
+
     async def run(self, work: Callable[[], Awaitable[object]]) -> None:
-        logger.info("%s worker started (interval=%ss)", self.name, self.interval)
+        logger.info(
+            "%s worker started (interval=%ss, idle=%ss)",
+            self.name,
+            self.interval,
+            self.idle,
+        )
+        if self.stale_after is not None:
+            metrics.watch_runner(self.runner, stale_after=self.stale_after)
         try:
             # A timed loop starts with a pass; one that is only woken waits.
             if self.interval is None:
-                await self._wait()
+                await self._wait(None)
             while True:
                 self._woken.clear()
+                self.beat()
                 with audit_context.job(self.name):
                     try:
-                        await work()
+                        answer = await work()
                     except Exception:  # pragma: no cover
                         logger.exception("%s worker encountered an error", self.name)
-                await self._wait()
+                        # What the pass was doing is still to do.
+                        answer = datetime.now(UTC)
+                await self._wait(answer if isinstance(answer, datetime) else None)
         except asyncio.CancelledError:  # pragma: no cover
             logger.info("%s worker cancelled", self.name)
             raise
 
-    async def _wait(self) -> None:
-        try:
-            await asyncio.wait_for(self._woken.wait(), timeout=self.interval)
-        except TimeoutError:
+    async def _wait(self, due: datetime | None) -> None:
+        """Sleep until woken, until ``due``, or for as long as the loop may."""
+        if self.interval is None:
+            await self._woken.wait()
+            await asyncio.sleep(self.settle)
             return
-        await asyncio.sleep(self.settle)
+        clock = asyncio.get_running_loop().time
+        began = clock()
+        until = math.inf
+        if due is not None:
+            ahead = (due - datetime.now(UTC)).total_seconds()
+            until = began + (ahead if ahead > 0 else self.interval)
+        while True:
+            left = min(until, began + self._longest()) - clock()
+            if left <= 0:
+                return
+            try:
+                await asyncio.wait_for(
+                    self._woken.wait(), timeout=min(left, self.interval)
+                )
+            except TimeoutError:
+                continue
+            await asyncio.sleep(self.settle)
+            return
 
 
 async def hourly_pass() -> None:
@@ -73,7 +181,7 @@ async def hourly_pass() -> None:
 
 
 def start_background_tasks() -> list[asyncio.Task]:
-    from app.services import sweep_timers
+    from app.services import oidc_refresh, sweep_timers
     from app.services.auth.held_changes import (
         HOLD_SWEEP_POLL_SECONDS,
         process_due_holds,
@@ -90,10 +198,6 @@ def start_background_tasks() -> list[asyncio.Task]:
     from app.services.notifications import (
         HOLD_SUMMARY_POLL_SECONDS,
         process_hold_summaries,
-    )
-    from app.services.oidc_refresh import (
-        OIDC_SYNC_POLL_SECONDS,
-        process_oidc_refresh_sync,
     )
     from app.services.platform import email_outbox, notice_outbox, security_signals
     from app.services.platform.access_grants import (
@@ -136,7 +240,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         TOKEN_PURGE_POLL_SECONDS,
         process_expired_token_purge,
     )
-    from app.services.tenant.room_sink import ROOM_SWEEP_SECONDS, process_room_sweep
+    from app.services.tenant import room_sink
 
     tasks = [
         # Every sweep that works community by community, in only the
@@ -189,17 +293,17 @@ def start_background_tasks() -> list[asyncio.Task]:
             ).run(security_signals.process_flush)
         ),
         asyncio.create_task(
-            Loop("oidc-refresh-sync", interval=OIDC_SYNC_POLL_SECONDS).run(
-                process_oidc_refresh_sync
-            )
+            oidc_refresh.loop.run(oidc_refresh.process_oidc_refresh_sync)
         ),
+        # A community's schema and stored files go in one step of its purge,
+        # and an account is erased from every community it was in in one.
         asyncio.create_task(
-            Loop("guild-purge", interval=GUILD_PURGE_POLL_SECONDS).run(
+            Loop("guild-purge", interval=GUILD_PURGE_POLL_SECONDS, busy=3600).run(
                 process_guild_purges
             )
         ),
         asyncio.create_task(
-            Loop("account-purge", interval=ACCOUNT_PURGE_POLL_SECONDS).run(
+            Loop("account-purge", interval=ACCOUNT_PURGE_POLL_SECONDS, busy=3600).run(
                 process_account_purges
             )
         ),
@@ -217,9 +321,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         # pg_notify; this covers the hints raised while a worker's bus
         # connection was rebuilding, and reads nothing for a guild this
         # process holds no socket for.
-        asyncio.create_task(
-            Loop("room-sweep", interval=ROOM_SWEEP_SECONDS).run(process_room_sweep)
-        ),
+        asyncio.create_task(room_sink.loop.run(room_sink.process_room_sweep)),
         asyncio.create_task(
             Loop("token-purge", interval=TOKEN_PURGE_POLL_SECONDS).run(
                 process_expired_token_purge
@@ -262,7 +364,12 @@ def start_background_tasks() -> list[asyncio.Task]:
     if settings.DEMO_MODE:
         from app.demo.copies import pool_pass
 
-        tasks.append(asyncio.create_task(Loop("demo-pool", interval=60).run(pool_pass)))
+        # A pass builds the pool up one community at a time.
+        tasks.append(
+            asyncio.create_task(
+                Loop("demo-pool", interval=60, busy=1800).run(pool_pass)
+            )
+        )
 
     # The marketplace registry needs a trusted root. A build without one runs
     # no worker at all. Each pass asks the platform switch first, so turning
@@ -280,16 +387,28 @@ def start_background_tasks() -> list[asyncio.Task]:
             )
         )
 
+    # Telling the relay which vendor routes this deployment's installs hold,
+    # so the official vendor apps' webhooks reach it. Only the deployments
+    # BeyondersStudio runs take part; any other runs no worker.
+    from app.services.marketplace import hook_relay
+
+    if hook_relay.address() is not None:
+        tasks.append(asyncio.create_task(hook_relay.loop.run(hook_relay.sync)))
+
     # Encrypting what was stored before STORAGE_ENCRYPTION was set. A
     # deployment that leaves it unset runs no worker. The first pass is at
-    # boot; once every community is caught up a pass is one query.
+    # boot; once every community is caught up a pass is one query. Until then
+    # one pass re-writes every object stored in the clear, which takes as long
+    # as the storage does, so it may take as long as the wait between passes.
     if settings.STORAGE_ENCRYPTION:
         from app.services import storage_encryption
 
         tasks.append(
             asyncio.create_task(
                 Loop(
-                    "storage-encryption", interval=storage_encryption.PASS_SECONDS
+                    "storage-encryption",
+                    interval=storage_encryption.PASS_SECONDS,
+                    busy=storage_encryption.PASS_SECONDS,
                 ).run(storage_encryption.encrypt_existing)
             )
         )

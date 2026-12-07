@@ -6,11 +6,13 @@ narrowed to the item's initiative.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from app.core.file_types import FileType
 from app.core.messages import DashboardMessages, QueryMessages
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.resource_grant import ResourceAccessLevel
-from app.services.tenant.view_as_test import COUNT_TASKS
+from app.services.tenant.view_as_test import COUNT_TASKS, dashboard_body, dashboards_on
 from app.testing import (
     create_file,
     create_initiative,
@@ -322,3 +324,65 @@ async def test_a_spreadsheet_its_reader_cannot_open_is_asked_for(
 
     assert theirs["widgets"]["a"]["error"] == QueryMessages.SHEET_NOT_FOUND
     assert theirs["widgets"]["a"]["refused"] == f"file:{workbook.id}"
+
+
+async def test_a_dashboards_controls_narrow_and_compare_what_follows_them(
+    client, session, acting_user
+):
+    """A widget that names the Date range and a Filter answers for the
+    reader's picks, and again for the comparison; one that names neither says
+    which controls it does not follow."""
+    admin = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    await dashboards_on(session, admin.initiative)
+    picked = await create_project(session, admin.initiative, admin.user)
+    other = await create_project(session, admin.initiative, admin.user)
+    now = datetime.now(UTC)
+    await create_task(session, picked, created_at=now)
+    await create_task(session, picked, created_at=now - timedelta(days=45))
+    await create_task(session, other, created_at=now)
+    following = (
+        "SELECT count(*) AS n FROM tasks t "
+        "WHERE in_date_range(t.created_at) AND in_filter(t.project_id)"
+    )
+    # One task over the comparison's days, so this divides by zero there.
+    failing = (
+        "SELECT 1 / (count(*) - 1) AS n FROM tasks t WHERE in_date_range(t.created_at)"
+    )
+    definition = dashboard_body(following, COUNT_TASKS, failing) | {
+        "controls": [
+            {
+                "type": "date_range",
+                "options": {"range": "last-30-days", "compare": "previous-period"},
+            },
+            {"type": "filter", "options": {"field": "tasks.project_id"}},
+        ]
+    }
+    created = await client.post(
+        admin.g("/dashboards/"),
+        json={
+            "name": "Picks",
+            "initiative_id": admin.initiative.id,
+            "definition": definition,
+        },
+        headers=admin.headers,
+    )
+    assert created.status_code == 201, created.text
+
+    answered = await client.get(
+        admin.g(f"/dashboards/{created.json()['id']}/data"),
+        params={"filter": f"project:{picked.id}"},
+        headers=admin.headers,
+    )
+
+    assert answered.status_code == 200, answered.text
+    body = answered.json()
+    narrowed, everything = body["widgets"]["w1"], body["widgets"]["w2"]
+    assert narrowed["result"]["rows"] == [[1]]
+    assert narrowed["compare"]["rows"] == [[1]]
+    assert narrowed["ignores"] == []
+    assert everything["result"]["rows"] == [[3]]
+    assert everything["compare"] is None
+    assert everything["ignores"] == ["c1", "c2"]
+    assert body["widgets"]["w3"]["error"] == QueryMessages.EXECUTION_FAILED
+    assert body["controls"]["range"] == "last-30-days"
+    assert body["controls"]["filters"] == {"project": [picked.id]}

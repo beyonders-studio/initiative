@@ -4,8 +4,8 @@
  *
  * On a wide screen a tile is the size its grid cell says, so a long list
  * scrolls within it rather than pushing the page. Stacked on a narrow screen a
- * tile has no fixed height and the body simply grows, and a chevron before the
- * title folds it away.
+ * tile has no fixed height and the body simply grows. Either way a chevron
+ * before the title folds it away.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -25,7 +25,7 @@ export interface HomeTileFoldState {
   onOpenChange: (open: boolean) => void;
 }
 
-/** Whether the tile is folded, in the narrow stack; `null` on the grid and in a
+/** Whether the tile is folded; `null` while the grid is being arranged and in a
  *  pop-out, where the tile's size is set for it and nothing folds. */
 export const HomeTileFold = createContext<HomeTileFoldState | null>(null);
 
@@ -82,7 +82,8 @@ export const HomeWidgetCard = ({
       <div
         className={cn(
           "flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-2",
-          open && "border-b"
+          // Folded on the grid, the title row fills the tile's one row.
+          open ? "border-b" : "flex-1"
         )}
       >
         <div className="flex min-w-0 items-center">

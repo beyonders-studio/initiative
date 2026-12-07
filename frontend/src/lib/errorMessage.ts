@@ -55,6 +55,18 @@ function codeFromValidationDetail(detail: ValidationDetail[]): string | null {
   return null;
 }
 
+/** An action on many things that stopped partway: `done` of the `total`
+ *  things asked for went through before `reason` refused the rest. */
+export class StoppedPartway extends Error {
+  constructor(
+    readonly done: number[],
+    readonly total: number,
+    readonly reason: unknown
+  ) {
+    super("stopped partway");
+  }
+}
+
 /**
  * Extract a user-facing error message from an API error response.
  *
@@ -64,6 +76,15 @@ function codeFromValidationDetail(detail: ValidationDetail[]): string | null {
  * the provided fallback key or the raw detail string.
  */
 export function getErrorMessage(error: unknown, fallbackKey?: string): string {
+  if (error instanceof StoppedPartway) {
+    return translate("stoppedPartway", {
+      ns: "errors",
+      count: error.done.length,
+      total: error.total,
+      reason: getErrorMessage(error.reason, fallbackKey),
+    });
+  }
+
   const axiosError = error as AxiosError<{
     detail?: string | ValidationDetail[];
     params?: ErrorParams;

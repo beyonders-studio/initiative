@@ -11,7 +11,6 @@ A collection's metadata is defined at ``/property-definitions`` with
 whoever may change the collection.
 """
 
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -26,6 +25,9 @@ from app.api.deps import (
     ActorSessionDep,
     ActorUserDep,
     GuildContext,
+    GuildContextDep,
+    InstallContext,
+    RLSSessionDep,
     plugin_scope,
 )
 from app.core.collection_shapes import SHAPES_BY_KEY
@@ -263,34 +265,9 @@ async def update_collection(
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
-    data = payload.model_dump(exclude_unset=True, exclude={"properties", "tag_ids"})
-    if data.get("name") is not None:
-        collection.name = data["name"].strip()
-    if "description" in data:
-        collection.description = (data["description"] or "").strip() or None
-    if "cover_file_id" in data:
-        cover = data["cover_file_id"]
-        if cover is not None and not await collections_service.holds(
-            session, collection.id, cover
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=CollectionMessages.COVER_NOT_IN_COLLECTION,
-            )
-        collection.cover_file_id = cover
-    if data.get("comments_enabled") is not None:
-        collection.comments_enabled = data["comments_enabled"]
-    if payload.tag_ids is not None:
-        await tags_service.set_entity_tags(
-            session,
-            _TAGS,
-            guild_id=guild_context.guild_id,
-            entity_id=collection.id,
-            tag_ids=payload.tag_ids,
-        )
-    await metadata_service.write_on_update(session, collection, payload.properties)
-    collection.updated_at = datetime.now(UTC)
-    session.add(collection)
+    await collections_service.update_collection(
+        session, collection, payload, user=current_user, context=guild_context
+    )
     await session.commit()
     return await _read(session, collection_id, guild_context)
 
@@ -298,11 +275,11 @@ async def update_collection(
 @router.delete("/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_collection(
     collection_id: int,
-    session: ActorSessionDep,
-    current_user: ActorUserDep,
-    guild_context: FilesWrite,
+    session: RLSSessionDep,
+    guild_context: GuildContextDep,
 ) -> None:
-    """Send a collection to the trash. Its files stay where they are."""
+    """Send a collection to the trash. Its files stay where they are. A
+    person's to do: an installed plug-in archives one instead."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
@@ -470,9 +447,18 @@ async def remove_collection_files(
     ],
 ) -> None:
     """Take files out of a collection. The files stay where they are. A
-    collection left with no file goes to the trash."""
+    collection left with no file goes to the trash, so an installed plug-in
+    may not take out the last file it can open: it archives the collection
+    instead."""
     collection = await resource_access.load_child(
         session, Collection, collection_id, access="write"
     )
     await collections_service.remove_files(session, collection, file_ids)
+    if isinstance(
+        guild_context, InstallContext
+    ) and not await collections_service.holds(session, collection.id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=CollectionMessages.LAST_FILE_STAYS,
+        )
     await session.commit()

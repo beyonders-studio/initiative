@@ -162,13 +162,14 @@
     "deleteSuccess": "API-Schlüssel gelöscht",
     "deleteError": "API-Schlüssel konnte nicht gelöscht werden",
     "signedInTitle": "Wo du angemeldet bist",
-    "signedInDescription": "Die Browser und Geräte, die gerade in deinem Konto angemeldet sind. Eine Abmeldung beendet nur diese eine Sitzung.",
+    "signedInDescription": "Die Browser, Geräte und KI-Assistenten, die gerade in deinem Konto angemeldet sind. Eine Abmeldung beendet nur diese eine Sitzung.",
     "noSignedIn": "Sonst nirgends",
     "noSignedInHint": "Sobald du dich in einem anderen Browser oder auf einem anderen Gerät anmeldest, erscheint es hier.",
     "thisDevice": "Dieses Gerät",
     "thisBrowser": "Dieser Browser",
     "devicesHeading": "Geräte",
     "browsersHeading": "Browser",
+    "assistantsHeading": "KI-Assistenten",
     "activeAt": "aktiv {{when}}",
     "signOut": "Abmelden",
     "signOutDialogTitle": "Dieses Gerät abmelden?",
@@ -1429,6 +1430,8 @@
       "supportLabel": "Hilfeanfragen",
       "supportHelp": "Erlaubt den Mitgliedern, eine Hilfeanfrage zu senden. Aus öffnet „Hilfe anfordern“ stattdessen die FAQ.",
       "supportNeedsIntake": "Hilfeanfragen können derzeit nirgendwohin gesendet werden. Verknüpfen Sie den Support-Stream unter Plattformeinstellungen › Eingang mit einem Projekt, dann lässt sich dies einschalten.",
+      "emailLabel": "E-Mail",
+      "emailHelp": "Lass sie einen Mail-Namen wählen und ihren Projekten, Kalendern und Plug-ins E-Mail-Adressen geben. Ist es aus, lehnen diese Adressen Mails ab.",
       "aiConnectionsLabel": "Eigene KI-Verbindungen",
       "aiConnectionsHelp": "Erlaubt der Community, eigene KI-Anbieter einzurichten. Sie gehen Ihren vor. Aus bleiben die vorhandenen erhalten und werden nicht genutzt.",
       "platformAILabel": "Plattform-KI",
@@ -1440,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Eigener Sicherheitsstandard",
-          "help": "Ihre Admins können persönliche API-Schlüssel ablehnen und Mitglieder auf eine Sitzung von zwölf Stunden begrenzen. Für Communities, die einem Prüfer Rechenschaft schulden; die meisten brauchen das nie."
+          "help": "Ihre Admins können KI und persönliche API-Schlüssel aus den Initiativen ihrer Wahl heraushalten und Mitglieder auf eine Sitzung von zwölf Stunden begrenzen. Für Communities, die einem Prüfer Rechenschaft schulden; die meisten brauchen das nie."
         },
         "providers": {
           "label": "Eigene Anmeldung",
@@ -2133,7 +2136,7 @@
     "engagementRanking": {
       "title": "Suchreihenfolge",
       "label": "Meine Aktivität für die Suchreihenfolge zählen",
-      "help": "Eingeschaltet helfen die Elemente, die du öffnest und änderst, zu entscheiden, was die Suche deiner Communities zuerst zeigt. Niemand kann sehen, was du geöffnet hast. Schalte es aus, und deine Aktivität zählt ab der nächsten stündlichen Aktualisierung nicht mehr.",
+      "help": "Eingeschaltet helfen die Elemente, die du öffnest und änderst, zu entscheiden, was die Suche deiner Communities zuerst zeigt, und deine Änderungen, wen Senden zuerst zeigt. Niemand kann sehen, was du geöffnet hast. Schalte es aus, und Senden zählt dich sofort nicht mehr, die Suche ab der nächsten stündlichen Aktualisierung.",
       "saved": "Suchreihenfolge gespeichert.",
       "error": "Deine Auswahl zur Suchreihenfolge konnte nicht gespeichert werden. Versuch es noch einmal."
     }
@@ -2283,17 +2286,30 @@
     },
     "redact": {
       "label": "Details in Benachrichtigungen ausblenden",
-      "onHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
+      "everything": "Alles",
+      "chosen": "Nur was ich auswähle",
+      "everythingHelp": "Benachrichtigungen über diese Community nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy zeigen nichts davon. Mitglieder sehen hier alles.",
       "offHelp": "Benachrichtigungen zu dieser Community nennen, worum es geht, sobald sie die App verlassen.",
-      "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus"
+      "platformHelp": "dein Server blendet Benachrichtigungsdetails überall aus",
+      "chosenHelp": "Benachrichtigungen zu dem, was du unten ankreuzt, nennen außerhalb der App nur die Art des Ereignisses, und Widgets auf dem Handy lassen es weg. Alles andere nennt, worum es geht.",
+      "pick": "Was ausgeblendet wird",
+      "redact_community_notices": "Community-Hinweise",
+      "redact_community_noticesHelp": "Hinweise zur Community selbst, etwa wer beigetreten ist oder beitreten möchte.",
+      "redact_community_plugins": "Community-weite Plug-ins",
+      "redact_community_pluginsHelp": "Alles in den Plug-ins, die die ganze Community nutzt, etwa ihr Kalender oder ihre Kontakte."
     },
     "ai": {
       "label": "KI-Funktionen",
-      "help": "Lässt Mitglieder KI-Funktionen in dieser Community nutzen. Ausgeschaltet wird nichts von hier an einen KI-Anbieter gesendet."
+      "everything": "Jede Initiative",
+      "chosen": "Nur die Initiativen, die ich auswähle",
+      "pick": "Wohin KI reichen darf",
+      "everythingHelp": "KI-Funktionen, persönliche API-Schlüssel und KI-Assistenten, die Mitglieder verbinden, erreichen jede Initiative hier, auch neue.",
+      "chosenHelp": "KI-Funktionen, persönliche API-Schlüssel und KI-Assistenten, die Mitglieder verbinden, erreichen nur die Initiativen, die du unten ankreuzt, und nichts von den eigenen Inhalten der Community.",
+      "offHelp": "Nichts von hier wird an einen KI-Anbieter gesendet, und persönliche API-Schlüssel und KI-Assistenten erreichen diese Community nicht."
     },
     "ranking": {
       "label": "Suche nach Beteiligung ordnen",
-      "help": "Die Suche zeigt weiter oben, was mehr Mitglieder in letzter Zeit geöffnet oder bearbeitet haben. Für jedes Element wird nur eine grobe Stufe gespeichert, nie wer es geöffnet hat oder wie oft, und sie wird nie außerhalb dieser Community geteilt.",
+      "help": "Die Suche zeigt weiter oben, was mehr Mitglieder in letzter Zeit geöffnet oder bearbeitet haben, und Senden zeigt zuerst, wer in einer Initiative diese Woche am meisten geändert hat. Für jedes Element wird nur eine grobe Stufe gespeichert, nie wer es geöffnet hat oder wie oft, und sie wird nie außerhalb dieser Community geteilt.",
       "platformHelp": "dein Server hat die Ordnung nach Beteiligung für alle Communities ausgeschaltet"
     }
   },

@@ -162,13 +162,14 @@
     "deleteSuccess": "Clé d'API supprimée",
     "deleteError": "Impossible de supprimer la clé API",
     "signedInTitle": "Où vous êtes connecté",
-    "signedInDescription": "Les navigateurs et appareils actuellement connectés à votre compte. En déconnecter un met fin à cette session uniquement.",
+    "signedInDescription": "Les navigateurs, appareils et assistants IA actuellement connectés à votre compte. En déconnecter un met fin à cette session uniquement.",
     "noSignedIn": "Nulle part ailleurs",
     "noSignedInHint": "Dès que vous vous connectez depuis un autre navigateur ou appareil, il apparaîtra ici.",
     "thisDevice": "Cet appareil",
     "thisBrowser": "Ce navigateur",
     "devicesHeading": "Appareils",
     "browsersHeading": "Navigateurs",
+    "assistantsHeading": "Assistants IA",
     "activeAt": "actif {{when}}",
     "signOut": "Déconnecter",
     "signOutDialogTitle": "Déconnecter cet appareil ?",
@@ -1429,6 +1430,8 @@
       "supportLabel": "Demandes d'aide",
       "supportHelp": "Permet à leurs membres d'envoyer une demande d'aide. Désactivé, le bouton Demander de l'aide ouvre la FAQ.",
       "supportNeedsIntake": "Aucune destination pour une demande d’aide pour l’instant. Reliez le flux de support à un projet dans Paramètres de la plateforme › Réception, et ceci pourra être activé.",
+      "emailLabel": "E-mail",
+      "emailHelp": "Laissez-la choisir un nom de messagerie et donner des adresses e-mail à ses projets, calendriers et plug-ins. Désactivé, ces adresses refusent le courrier.",
       "aiConnectionsLabel": "Ses propres connexions d'IA",
       "aiConnectionsHelp": "Permet à la communauté de configurer ses propres fournisseurs d'IA. Ils passent avant les vôtres. Désactivé, ceux qu'elle a sont conservés et ne servent plus.",
       "platformAILabel": "IA de la plateforme",
@@ -1440,7 +1443,7 @@
       "authOption": {
         "restrictions": {
           "label": "Son propre standard de sécurité",
-          "help": "Ses administrateurs peuvent refuser les clés d'API personnelles et limiter les membres à une session de douze heures. Pour les communautés qui rendent des comptes à un auditeur ; la plupart n'en ont jamais besoin."
+          "help": "Ses administrateurs peuvent tenir l'IA et les clés d'API personnelles à l'écart des initiatives de leur choix, et limiter les membres à une session de douze heures. Pour les communautés qui rendent des comptes à un auditeur ; la plupart n'en ont jamais besoin."
         },
         "providers": {
           "label": "Sa propre connexion",
@@ -2133,7 +2136,7 @@
     "engagementRanking": {
       "title": "Classement de la recherche",
       "label": "Compter mon activité dans le classement de la recherche",
-      "help": "Activé, les éléments que vous ouvrez et modifiez aident à décider ce que la recherche de vos communautés affiche en premier. Personne ne peut voir ce que vous avez ouvert. Désactivez-le et votre activité cesse de compter dès la prochaine mise à jour horaire.",
+      "help": "Activé, les éléments que vous ouvrez et modifiez aident à décider ce que la recherche de vos communautés affiche en premier, et vos modifications, qui Envoyer affiche en premier. Personne ne peut voir ce que vous avez ouvert. Désactivez-le et Envoyer cesse de vous compter aussitôt, la recherche dès la prochaine mise à jour horaire.",
       "saved": "Classement de la recherche enregistré.",
       "error": "Impossible d'enregistrer votre choix pour le classement de la recherche. Réessayez."
     }
@@ -2283,17 +2286,30 @@
     },
     "redact": {
       "label": "Masquer les détails des notifications",
-      "onHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
+      "everything": "Tout",
+      "chosen": "Seulement ce que je choisis",
+      "everythingHelp": "Les notifications de cette communauté disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone n'en affichent rien. Les membres voient tout ici.",
       "offHelp": "Les notifications concernant cette communauté indiquent de quoi il s'agit une fois sorties de l'application.",
-      "platformHelp": "votre serveur masque les détails des notifications partout"
+      "platformHelp": "votre serveur masque les détails des notifications partout",
+      "chosenHelp": "Les notifications sur ce que vous cochez ci-dessous disent seulement ce qui s'est passé une fois hors de l'app, et les widgets du téléphone l'omettent. Tout le reste indique de quoi il s'agit.",
+      "pick": "Ce qu'il faut masquer",
+      "redact_community_notices": "Avis de la communauté",
+      "redact_community_noticesHelp": "Avis sur la communauté elle-même, comme qui l'a rejointe ou demandé à la rejoindre.",
+      "redact_community_plugins": "Plug-ins de toute la communauté",
+      "redact_community_pluginsHelp": "Tout ce qui se trouve dans les plug-ins utilisés par toute la communauté, comme son calendrier ou ses contacts."
     },
     "ai": {
       "label": "Fonctions d'IA",
-      "help": "Permet aux membres d'utiliser les fonctions d'IA dans cette communauté. Désactivée, rien d'ici n'est envoyé à un fournisseur d'IA."
+      "everything": "Toutes les initiatives",
+      "chosen": "Seulement les initiatives que je choisis",
+      "pick": "Où l'IA peut aller",
+      "everythingHelp": "Les fonctions d'IA, les clés d'API personnelles et les assistants d'IA que les membres connectent atteignent toutes les initiatives d'ici, nouvelles comprises.",
+      "chosenHelp": "Les fonctions d'IA, les clés d'API personnelles et les assistants d'IA que les membres connectent n'atteignent que les initiatives cochées ci-dessous, et rien du contenu propre à la communauté.",
+      "offHelp": "Rien d'ici n'est envoyé à un fournisseur d'IA, et les clés d'API personnelles et les assistants d'IA n'atteignent pas cette communauté."
     },
     "ranking": {
       "label": "Classer la recherche par engagement",
-      "help": "La recherche place plus haut ce que davantage de membres ont récemment ouvert ou modifié. Seul un niveau approximatif est conservé pour chaque élément, jamais qui l'a ouvert ni combien de fois, et il n'est jamais partagé en dehors de cette communauté.",
+      "help": "La recherche place plus haut ce que davantage de membres ont récemment ouvert ou modifié, et Envoyer affiche d'abord les personnes qui ont le plus modifié dans une initiative cette semaine. Seul un niveau approximatif est conservé pour chaque élément, jamais qui l'a ouvert ni combien de fois, et il n'est jamais partagé en dehors de cette communauté.",
       "platformHelp": "votre serveur a désactivé le classement par engagement pour toutes les communautés"
     }
   },

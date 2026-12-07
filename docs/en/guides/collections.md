@@ -24,15 +24,16 @@ If the collection [requires](layouts.md#required-fields) some values of its file
 
 ## Start a new collection
 
-A collection starts from files, so the first one is made the same way as above.
+A collection starts from at least one file.
 
-1. Select the files and choose **Add to collection**, as above.
-2. Type a name in **New collection name**.
-3. Select **Add to new collection**.
+1. On the **Files** tab, select **New collection** beside the **Collections** heading.
+2. Pick the file it starts with. More can go in once it's made.
+3. Type its **Name**.
 4. Choose how it starts: **Blank**, or one of the ready-made shapes below.
 5. Optional: under **Or copy the shape of**, pick another collection to copy its properties and what its views show (without its files).
-6. Check the **Name**.
-7. Select **Create collection**.
+6. Select **Create collection**.
+
+To start one with several files at once, select them on the **Files** tab, choose **Add to collection**, type a name in **New collection name** and select **Add to new collection**. It then asks the same questions.
 
 | Shape | What it's for | Views | Properties |
 |---|---|---|---|

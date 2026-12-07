@@ -44,7 +44,21 @@ export interface RelativeDate {
   relative: number;
 }
 
-export type ConditionValue = string | number | boolean | null | (string | number)[] | RelativeDate;
+/** Whatever one of the dashboard's controls is set to: its Date range for a
+ *  date, its Filter for a field one picks. The server writes it as
+ *  `in_date_range(field)` or `in_filter(field)`, whatever the operator. */
+export interface ControlValue {
+  control: "dates" | "filter";
+}
+
+export type ConditionValue =
+  | string
+  | number
+  | boolean
+  | null
+  | (string | number)[]
+  | RelativeDate
+  | ControlValue;
 
 export interface FilterLeaf {
   field: string;
@@ -68,6 +82,9 @@ export const isRelativeDate = (value: unknown): value is RelativeDate =>
   value !== null &&
   typeof (value as RelativeDate).relative === "number";
 
+export const isControlValue = (value: unknown): value is ControlValue =>
+  typeof value === "object" && value !== null && "control" in value;
+
 // --- the field declarations -------------------------------------------------
 
 /** How a value is chosen, and therefore how it is rendered back. The server's
@@ -87,6 +104,9 @@ export interface FilterFieldSpec {
   /** What it is called, for a field that is not one of the registry's own:
    *  a range's column, named by its header as written. */
   label?: string;
+  /** Which dashboard Filter a condition on it may follow, by the key that
+   *  Filter's picks are sent under; absent for a field no Filter picks. */
+  filterKey?: string;
 }
 
 /** Where a closed vocabulary's labels live, by the field that holds it.
@@ -118,6 +138,7 @@ export const toFilterFieldSpec = (described: FieldDescription): FilterFieldSpec 
   ops: described.ops,
   multiple: described.multiple,
   options: described.options,
+  ...(described.filter_key ? { filterKey: described.filter_key } : {}),
 });
 
 /** One field, found by name. Takes the list because these are pure functions

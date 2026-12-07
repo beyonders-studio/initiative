@@ -84,6 +84,7 @@ import {
 import type {
   ListFilesParams,
   ResourceGrantSchema,
+  ToolCan,
   ToolDuplicateRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
@@ -97,10 +98,7 @@ import {
   getListMyProjectsQueryOptions,
   getListMyWikisQueryOptions,
 } from "@/api/generated/my-tools/my-tools";
-import {
-  deletePluginToolRow,
-  duplicatePluginToolRow,
-} from "@/api/generated/plugin-tools/plugin-tools";
+import { duplicatePluginToolRow } from "@/api/generated/plugin-tools/plugin-tools";
 import {
   createPost,
   deletePost,
@@ -559,8 +557,12 @@ const wikiEndpoints = {
 interface ToolQueries {
   listQuery: (communityId: number, params?: ToolListParams) => ReadQuery<ToolListPage>;
   myListQuery: (params?: ToolMyListParams) => ReadQuery<ToolListPage>;
-  /** Reads one — what the page title asks of whichever tool the route is in. */
-  detailQuery: (communityId: number, id: number) => ReadQuery<{ name: string }>;
+  /** Reads one — what the page title asks of whichever tool the route is in,
+   *  and what the Send dialog asks before it offers an export. */
+  detailQuery: (
+    communityId: number,
+    id: number
+  ) => ReadQuery<{ id: number; name: string; can: ToolCan }>;
   /** Makes one from a name and its initiative — what `useCreateTool` sends every tool. */
   create: (
     communityId: number,
@@ -609,6 +611,10 @@ export const toolDetailQuery = (tool: Tool, communityId: number, id: number) => 
   return detailQuery(communityId, id);
 };
 
+/** That row, read: for a caller that holds the tool as a value. */
+export const useToolDetail = (tool: Tool, id: number) =>
+  useQuery(toolDetailQuery(tool, useActiveCommunityId(), id));
+
 /**
  * Copy one of `tool` into an initiative, its own unless `data` names another.
  * The new one is in that tool's lists, so they refetch.
@@ -632,7 +638,8 @@ export const useDuplicateTool = (
 
 /** What a bulk change to `tool`'s rows makes stale: its lists, or for a
  *  tool plug-in's kind every plug-in row list. */
-const listsOf = (tool: string) => (isBuiltInTool(tool) ? q.toolList(tool) : q.pluginToolRows());
+export const listsOf = (tool: string) =>
+  isBuiltInTool(tool) ? q.toolList(tool) : q.pluginToolRows();
 
 /**
  * Every request of a bulk action, run to the end. When some fail, the list is
@@ -665,26 +672,6 @@ export const useDuplicateTools = (tool: string, options?: MutationOpts<Duplicate
         ),
       invalidate: () => invalidate(listsOf(tool)),
       errorKey: "common:bulkActions.duplicateError",
-    },
-    options
-  );
-
-/** Delete every one of `ids`. */
-export const useDeleteTools = (tool: string, options?: MutationOpts<void, number[]>) =>
-  useCommunityMutation<void, number[]>(
-    {
-      mutationFn: async (communityId, ids) => {
-        await settleAll(
-          tool,
-          ids.map((id) =>
-            isBuiltInTool(tool)
-              ? TOOL_HOOKS[tool].remove(communityId, id)
-              : deletePluginToolRow(communityId, tool, id)
-          )
-        );
-      },
-      invalidate: () => invalidate(listsOf(tool)),
-      errorKey: "common:bulkActions.deleteError",
     },
     options
   );

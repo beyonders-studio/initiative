@@ -191,7 +191,7 @@ def plugin_value(value: Any, kind: str, locale: str, tz: str | None) -> Any:
         return title if isinstance(title, str) and title else url
     if kind == "checkbox":
         return yes_no(value, locale) if isinstance(value, bool) else None
-    if kind in ("number", "scale", "currency"):
+    if kind in ("number", "scale", "currency", "counter"):
         return number(value) if _is_number(value) else None
     if not isinstance(value, str) or not value:
         return None

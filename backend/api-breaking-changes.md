@@ -7,6 +7,19 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.82.0
+
+### AI assistants sign in, and plug-ins sign in to the whole account
+
+An AI assistant's sign-in is listed beside the person's other sign-ins as a
+new kind, `assistant`; a client draws a kind it does not know as an unknown
+device. The authorize page's client is a plug-in or an assistant, and an
+assistant has no marketplace listing.
+
+- GET /api/v1/auth/sessions added the new `assistant` enum value to the `items/kind` response property for the response status `200`
+- GET /api/v1/plugin-platform/oauth/authorize/client the response property `listing_public_id` became optional for the status `200`
+- GET /api/v1/plugin-platform/oauth/authorize/client response property `listing_public_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+
 ## After 0.81.1
 
 ### A widget's preview names what it sits on

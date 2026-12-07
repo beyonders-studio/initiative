@@ -203,6 +203,9 @@ const allTasks = (): Spec => compose(resourceAndMe("tasks"), resourceAndMe("cale
 
 const task = (taskId: number): Spec => ({ communityExact: [`/api/v1/tasks/${taskId}`] });
 
+/** The reader's own tasks across communities, and nothing in a community. */
+const myTasks = (): Spec => ({ personalPrefix: ["/api/v1/me/tasks"] });
+
 // ── Projects (community) ─────────────────────────────────────────────────────────
 
 const projectTaskStatuses = (projectId: number): Spec => ({
@@ -716,6 +719,7 @@ export const q = {
   allTags,
   allWikis,
   allTasks,
+  myTasks,
   announcements,
   appConfig,
   pluginServices,

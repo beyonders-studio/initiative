@@ -118,6 +118,9 @@ class LockNamespace(IntEnum):
     PLUGIN_FIELDS = _tag(b"PFLD")
     #: Working out a guild's engagement levels, so one replica does each.
     ENGAGEMENT_LEVELS = _tag(b"ENGL")
+    #: One email to one address, keyed by guild, address and Message-ID, so a
+    #: copy waits for the delivery it repeats.
+    INBOUND_EMAIL = _tag(b"MAIL")
 
     # -- keyed by an account ------------------------------------------------
     #: Creating communities under the daily limit.

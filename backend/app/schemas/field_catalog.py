@@ -39,6 +39,9 @@ class FieldDescription(SanitizedBaseModel):
     #: keeping its own copy, so a value added by a migration shows up on its
     #: own. Empty for a field whose values a lookup has to enumerate.
     options: list[str] = []
+    #: Which dashboard Filter a statement on this field may follow, by the key
+    #: its picks are sent under; empty for a field no Filter picks.
+    filter_key: str | None = None
 
 
 class RelationDescription(SanitizedBaseModel):

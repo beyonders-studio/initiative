@@ -1,14 +1,17 @@
 /**
- * A document's or a spreadsheet's Theme button: Brand, the built-in themes
- * and the reader's own, a click putting the file on one; and Customize, which
- * edits the file's theme in place.
+ * A document's or a spreadsheet's Theme, in its Format menu: Brand, the
+ * built-in themes and the reader's own, a click putting the file on one; and
+ * Customize, which edits the file's theme in place.
+ *
+ * Pointing at a theme in the list, or moving to it with the keyboard, shows
+ * the file in it; leaving the list puts the file's own back.
  *
  * A file keeps a copy of its theme, so it looks the same to everybody however
  * its maker's themes change later. A theme the list does not hold (somebody
  * else's, or one from the marketplace) is listed first, with Save to my themes.
  */
 
-import { Check, Palette, X } from "lucide-react";
+import { Palette } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,13 +22,20 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/ui/dropdown-menu";
 import { DEFAULT_FONT_NAME, fontOf } from "@/ui/fonts";
 import { BRAND_COLOR_ROLES, BRAND_FONT_ROLES, useBrand } from "@/ui/host";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
-import { cn } from "@/ui/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { SelectItem } from "@/ui/select";
 import { BUILT_IN_THEMES, brandTheme, sameTheme, themeFamily } from "@/ui/theme";
 import { FontSelect, ThemeColorField } from "@/ui/theme-fields";
 
@@ -40,15 +50,33 @@ const offeredFonts = (theme: Theme): Theme => {
   };
 };
 
-export const ThemeMenu = ({ file }: { file: FileRead }) => {
+/** One theme as the menu lists it. */
+interface Row {
+  key: string;
+  theme: Theme;
+  name: string;
+  /** The brand's own, which the file follows rather than copies. */
+  isBrand?: boolean;
+}
+
+/**
+ * The file's Theme submenu, for its Format menu, and the Customize dialog it
+ * opens. The page draws the dialog, so it stays open once the menu closes,
+ * and draws the file in `shown`: the theme pointed at, then the one being
+ * saved until the file comes back with it, then the file's own.
+ */
+export const useThemeMenu = (file: FileRead | undefined) => {
   const { t } = useTranslation("files");
   const brand = useBrand();
-  const updateFile = useUpdateFile(file.id, {
+  const updateFile = useUpdateFile(file?.id ?? 0, {
     onError: (error) => toast.error(getErrorMessage(error, "files:theme.changeFailed")),
   });
   const mine = useCustomThemes();
-  const [open, setOpen] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  // Null in `theme` is Brand.
+  const [pointedAt, setPointedAt] = useState<{ theme: Theme | null } | null>(null);
+
+  if (!file?.can.edit) return { item: null, dialog: null, shown: file?.theme };
 
   const brandName = t("theme.brand");
   const onBrand = brandTheme(brand, brandName);
@@ -59,6 +87,22 @@ export const ThemeMenu = ({ file }: { file: FileRead }) => {
       : theme.name;
   const listed = [...BUILT_IN_THEMES, ...mine.themes];
   const unlisted = current && !listed.some((theme) => sameTheme(theme, current)) ? current : null;
+
+  const rows = (themes: readonly Theme[], prefix: string): Row[] =>
+    themes.map((theme, index) => ({
+      key: `${prefix}-${index}`,
+      theme,
+      name: builtInName(theme),
+    }));
+  const general: Row[] = [
+    ...(onBrand ? [{ key: "brand", theme: onBrand, name: brandName, isBrand: true }] : []),
+    ...rows(BUILT_IN_THEMES, "builtIn"),
+  ];
+  const yours = rows(mine.themes, "mine");
+  const all = [...(unlisted ? rows([unlisted], "file") : []), ...general, ...yours];
+  const chosen = all.find((row) =>
+    row.isBrand ? current === null : current !== null && sameTheme(row.theme, current)
+  );
 
   const setTheme = (theme: Theme | null) => {
     if (theme === current || (theme && current && sameTheme(theme, current))) return;
@@ -75,110 +119,105 @@ export const ThemeMenu = ({ file }: { file: FileRead }) => {
   const saveToMine = (theme: Theme) =>
     mine.add(theme).then(() => toast.success(t("theme.saved", { name: theme.name })));
 
-  if (!file.can.edit) return null;
-
-  const row = (key: string, theme: Theme, { isBrand = false, removable = false } = {}) => {
-    const name = isBrand ? brandName : builtInName(theme);
-    const chosen = isBrand ? current === null : current !== null && sameTheme(theme, current);
-    return (
-      <li key={key} className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-pressed={chosen}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            chosen && "bg-accent"
-          )}
-          disabled={updateFile.isPending}
-          onClick={() => setTheme(isBrand ? null : theme)}
-        >
-          <span className="flex shrink-0 gap-0.5" aria-hidden="true">
-            {BRAND_COLOR_ROLES.map((role) => (
-              <span
-                key={role}
-                className="size-3.5 rounded-sm border border-foreground/15"
-                style={{ backgroundColor: theme.colors[role] }}
-              />
-            ))}
-          </span>
+  const radio = (row: Row) => (
+    <DropdownMenuRadioItem
+      key={row.key}
+      value={row.key}
+      disabled={updateFile.isPending}
+      // Radix focuses the item under the pointer as well as the one the arrow
+      // keys reach, and takes focus back when the pointer leaves it.
+      onFocus={() => setPointedAt({ theme: row.isBrand ? null : row.theme })}
+      onBlur={() => setPointedAt(null)}
+    >
+      <span className="flex shrink-0 gap-0.5" aria-hidden="true">
+        {BRAND_COLOR_ROLES.map((role) => (
           <span
-            className="min-w-0 flex-1 truncate"
-            style={{ fontFamily: themeFamily({ theme, brand: isBrand }, "heading") }}
-          >
-            {name}
-          </span>
-          {chosen ? <Check aria-hidden="true" className="size-4 shrink-0" /> : null}
-        </button>
-        {removable ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            aria-label={t("theme.remove", { name })}
-            disabled={mine.isPending}
-            onClick={() => void mine.remove(theme)}
-          >
-            <X />
-          </Button>
-        ) : null}
-      </li>
-    );
-  };
+            key={role}
+            className="size-3.5 rounded-sm border border-foreground/15"
+            style={{ backgroundColor: row.theme.colors[role] }}
+          />
+        ))}
+      </span>
+      <span
+        className="min-w-0 flex-1 truncate"
+        style={{
+          fontFamily: themeFamily({ theme: row.theme, brand: Boolean(row.isBrand) }, "heading"),
+        }}
+      >
+        {row.name}
+      </span>
+    </DropdownMenuRadioItem>
+  );
 
-  return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="sm">
-            <Palette className="h-4 w-4" />
-            {t("theme.button")}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-72 space-y-3 p-2" align="start">
-          {unlisted ? (
-            <section className="space-y-1">
-              <ul>{row("file", unlisted)}</ul>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full"
-                disabled={mine.isPending}
-                onClick={() => void saveToMine(unlisted)}
-              >
-                {t("theme.saveToMine")}
-              </Button>
-            </section>
-          ) : null}
-          <ul>
-            {onBrand ? row("brand", onBrand, { isBrand: true }) : null}
-            {BUILT_IN_THEMES.map((theme) => row(theme.name, theme))}
-          </ul>
-          {mine.themes.length ? (
-            <section className="space-y-1">
-              <h3 className="px-2 font-medium text-muted-foreground text-xs">{t("theme.yours")}</h3>
-              <ul>
-                {mine.themes.map((theme, index) =>
-                  row(`mine-${index}`, theme, { removable: true })
-                )}
-              </ul>
-            </section>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => {
-              setOpen(false);
-              setCustomizing(true);
+  const sending = updateFile.isPending ? updateFile.variables : undefined;
+  const trying =
+    pointedAt ?? (sending && "theme" in sending ? { theme: sending.theme ?? null } : null);
+
+  return {
+    shown: trying ? trying.theme : current,
+    item: (
+      <DropdownMenuSub onOpenChange={(open) => (open ? undefined : setPointedAt(null))}>
+        <DropdownMenuSubTrigger>
+          <Palette />
+          {t("theme.button")}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-64">
+          <DropdownMenuRadioGroup
+            value={chosen?.key ?? ""}
+            onValueChange={(key) => {
+              const row = all.find((each) => each.key === key);
+              if (row) setTheme(row.isBrand ? null : row.theme);
             }}
           >
+            {unlisted ? (
+              <>
+                {radio(all[0])}
+                <DropdownMenuItem
+                  disabled={mine.isPending}
+                  onSelect={() => void saveToMine(unlisted)}
+                >
+                  {t("theme.saveToMine")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            {general.map(radio)}
+            {yours.length ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="font-medium text-muted-foreground text-xs">
+                  {t("theme.yours")}
+                </DropdownMenuLabel>
+                {yours.map(radio)}
+              </>
+            ) : null}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          {yours.length ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={mine.isPending}>
+                {t("theme.removeFromMine")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {yours.map((row) => (
+                  <DropdownMenuItem
+                    key={row.key}
+                    aria-label={t("theme.remove", { name: row.name })}
+                    onSelect={() => void mine.remove(row.theme)}
+                  >
+                    {row.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null}
+          <DropdownMenuItem onSelect={() => setCustomizing(true)}>
             {t("theme.customize")}
-          </Button>
-        </PopoverContent>
-      </Popover>
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ),
+    dialog: (
       <Dialog open={customizing} onOpenChange={setCustomizing}>
         <DialogContent>
           <DialogHeader>
@@ -196,8 +235,8 @@ export const ThemeMenu = ({ file }: { file: FileRead }) => {
           ) : null}
         </DialogContent>
       </Dialog>
-    </>
-  );
+    ),
+  };
 };
 
 /** The file's theme, each change saved to the file the moment it is made, as
@@ -263,9 +302,7 @@ const CustomizeFields = ({
               onValueChange={(font) =>
                 onChange({ ...theme, fonts: { ...theme.fonts, [role]: font } })
               }
-            >
-              <SelectItem value={DEFAULT_FONT_NAME}>{DEFAULT_FONT_NAME}</SelectItem>
-            </FontSelect>
+            />
           </div>
         ))}
       </fieldset>

@@ -6,7 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsDemoServer } from "@/hooks/useDemoCopy";
 import { normalizeServerUrl, useServer } from "@/hooks/useServer";
-import { CLOUD_OPEN, CLOUD_SERVER_URL, isCloudOrigin } from "@/lib/cloud";
+import { CLOUD_SERVER_URL, isCloudOrigin } from "@/lib/cloud";
 import { getSelfHostedAddress, setSelfHostedAddress } from "@/lib/serverStorage";
 import { clearStart } from "@/lib/startFlow";
 import AppEnvironment from "@/plugins/appEnvironment";
@@ -22,8 +22,8 @@ import { Input } from "@/ui/input";
 import { cn } from "@/ui/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 
-/** Whether the server a sign-in goes to is Initiative Cloud, once it is open. */
-const useIsCloudServer = (): boolean => isCloudOrigin(useServer().getServerOrigin()) && CLOUD_OPEN;
+/** Whether the server a sign-in goes to is Initiative Cloud. */
+const useIsCloudServer = (): boolean => isCloudOrigin(useServer().getServerOrigin());
 
 /**
  * Leaving a server: a sign-up begun on it stays there, and leaving signs out
@@ -92,10 +92,8 @@ const AppServerPicker = ({ className }: { className?: string }) => {
   const { t } = useTranslation("auth");
   const { serverUrl } = useServer();
   const cloud = useIsCloudServer();
-  // An app with no server of its own starts on Initiative Cloud, once it is open.
-  const [where, setWhere] = useState(
-    (CLOUD_OPEN && serverUrl === null) || cloud ? "cloud" : "selfHosted"
-  );
+  // An app with no server of its own starts on Initiative Cloud.
+  const [where, setWhere] = useState(serverUrl === null || cloud ? "cloud" : "selfHosted");
   const { switchToCloud, switching, error } = useSwitchToCloud();
   // The choice holds while a server is being reached, so the one shown is the
   // one the app ends up on.
@@ -113,9 +111,7 @@ const AppServerPicker = ({ className }: { className?: string }) => {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="cloud" disabled={!CLOUD_OPEN}>
-            {CLOUD_OPEN ? t("server.cloud") : `${t("server.cloud")} · ${t("server.cloudSoon")}`}
-          </SelectItem>
+          <SelectItem value="cloud">{t("server.cloud")}</SelectItem>
           <SelectItem value="selfHosted">{t("server.selfHosted")}</SelectItem>
         </SelectContent>
       </Select>
@@ -211,11 +207,8 @@ const ServerMenu = ({
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem disabled={!CLOUD_OPEN} onSelect={onChooseCloud}>
+        <DropdownMenuItem onSelect={onChooseCloud}>
           <span className="flex-1">{t("server.cloud")}</span>
-          {CLOUD_OPEN ? null : (
-            <span className="text-muted-foreground text-xs">{t("server.cloudSoon")}</span>
-          )}
           {cloud ? <Check aria-hidden /> : null}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onChooseOwn}>

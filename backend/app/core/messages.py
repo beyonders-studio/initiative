@@ -36,6 +36,9 @@ class CommonMessages:
     #: Content with a live collaboration room has that room as its writer; a
     #: save from outside the session is refused.
     LIVE_SESSION_OWNS_CONTENT = "LIVE_SESSION_OWNS_CONTENT"
+    #: A bulk edit named a document's body, which is saved one document at a
+    #: time.
+    CONTENT_ONE_AT_A_TIME = "CONTENT_ONE_AT_A_TIME"
     VERSION_NOT_FOUND = "VERSION_NOT_FOUND"
     CANNOT_DELETE_LAST_VERSION = "CANNOT_DELETE_LAST_VERSION"
     #: Somebody else uploaded a version at the same moment.
@@ -216,6 +219,9 @@ class GuildMessages:
     #: minted into the guild and when a request carrying one addresses it, so
     #: the answer reads the same wherever it is met.
     COMMUNITY_API_KEYS_REFUSED = "COMMUNITY_API_KEYS_REFUSED"
+    #: The community lets AI reach none of its initiatives: a personal API
+    #: key, or one of the app's AI features, addressed it.
+    COMMUNITY_AI_REFUSED = "COMMUNITY_AI_REFUSED"
     COMMUNITY_AUTH_POLICY_INVALID_PROVIDER = "COMMUNITY_AUTH_POLICY_INVALID_PROVIDER"
     COMMUNITY_PERMISSION_REQUIRED = "COMMUNITY_PERMISSION_REQUIRED"
     COMMUNITY_ADMIN_REQUIRED = "COMMUNITY_ADMIN_REQUIRED"
@@ -1208,6 +1214,19 @@ class QueryMessages:
     #: thing to compare them with is a field that holds one.
     VIEWER_NEEDS_A_PERSON = "QUERY_VIEWER_NEEDS_A_PERSON"
 
+    # A dashboard's controls.
+
+    #: ``in_date_range()`` takes one column that holds a date.
+    DATE_RANGE_NEEDS_A_DATE = "QUERY_DATE_RANGE_NEEDS_A_DATE"
+    #: ``in_filter()`` takes one column of a kind a Filter picks: a person, a
+    #: project, a status, a closed list.
+    FILTER_NEEDS_A_KIND = "QUERY_FILTER_NEEDS_A_KIND"
+    #: ``grain`` stands only as ``date_trunc``'s unit.
+    GRAIN_NEEDS_DATE_TRUNC = "QUERY_GRAIN_NEEDS_DATE_TRUNC"
+    #: A range, comparison, grouping or filter pick that is none of the
+    #: spellings a control takes.
+    CONTROL_PICK_INVALID = "QUERY_CONTROL_PICK_INVALID"
+
     # Spreadsheets.
 
     #: ``sheet()`` takes a spreadsheet's id or name, then a range as text.
@@ -1380,6 +1399,12 @@ class DashboardMessages:
     VIEW_MODE_EDIT_NOT_ALLOWED = "DASHBOARD_VIEW_MODE_EDIT_NOT_ALLOWED"
     BINDING_SQL_TOO_LONG = "BINDING_SQL_TOO_LONG"
     WIDGET_MAPPING_INVALID = "WIDGET_MAPPING_INVALID"
+    #: A control a dashboard already has: one Date range, one Date grouping,
+    #: and one Filter of each kind.
+    CONTROL_DUPLICATE = "DASHBOARD_CONTROL_DUPLICATE"
+    #: A control of no type this build has, or one set up with a field or a
+    #: starting value it does not take.
+    CONTROL_INVALID = "DASHBOARD_CONTROL_INVALID"
 
 
 class PostMessages:
@@ -1432,6 +1457,9 @@ class CollectionMessages:
     COVER_NOT_IN_COLLECTION = "COLLECTION_COVER_NOT_IN_COLLECTION"
     #: A collection's fields hold values for its own files only.
     FILE_NOT_IN_COLLECTION = "COLLECTION_FILE_NOT_IN_COLLECTION"
+    #: An installed plug-in leaves a collection a file it can open: an emptied
+    #: collection goes to the trash, and a plug-in archives one instead.
+    LAST_FILE_STAYS = "COLLECTION_LAST_FILE_STAYS"
 
 
 class WikiMessages:
@@ -1639,6 +1667,8 @@ class GuildPluginMessages:
     CONNECTION_VENDOR_NOT_CONFIGURED = (
         "COMMUNITY_PLUGIN_CONNECTION_VENDOR_NOT_CONFIGURED"
     )
+    #: A flow names one of the install's settings, which holds no value yet.
+    CONNECTION_SETTING_EMPTY = "COMMUNITY_PLUGIN_CONNECTION_SETTING_EMPTY"
 
     # --- acting as a member ---
     #: No request from this plug-in to act as the caller, by that id.
@@ -1787,21 +1817,22 @@ class PluginServiceMessages:
 
 
 class PluginSignInMessages:
-    """Codes for Sign in with Initiative's own page, which a plug-in sent
-    somebody to. Shown there rather than sent back, because each one means the
+    """Codes for Sign in with Initiative's own page, which a plug-in or an AI
+    assistant sent somebody to. Shown there rather than sent back, because each one means the
     request cannot be trusted to name where to send them."""
 
-    #: No live plug-in with pages answers to the request's ``client_id``.
+    #: No live plug-in with pages, and no assistant this server signs in,
+    #: answers to the request's ``client_id``.
     UNKNOWN_CLIENT = "PLUGIN_SIGN_IN_UNKNOWN_CLIENT"
     #: The plug-in's manifest declares no ``sign_in``.
     NOT_OFFERED = "PLUGIN_SIGN_IN_NOT_OFFERED"
-    #: ``redirect_uri`` is not the one the plug-in's manifest names.
+    #: ``redirect_uri`` is not one the plug-in's manifest or the assistant's
+    #: registration names.
     REDIRECT_MISMATCH = "PLUGIN_SIGN_IN_REDIRECT_MISMATCH"
     #: The request is malformed: no state, no PKCE ``S256`` challenge, no nonce.
     INVALID_REQUEST = "PLUGIN_SIGN_IN_INVALID_REQUEST"
-    #: The place chosen no longer admits the person, or holds no such plug-in.
-    PLACE_UNAVAILABLE = "PLUGIN_SIGN_IN_PLACE_UNAVAILABLE"
-    #: Signing in to a plug-in takes a signed-in session, not an API key.
+    #: Allowing a plug-in or an assistant takes a signed-in session, not an
+    #: API key.
     SESSION_REQUIRED = "PLUGIN_SIGN_IN_SESSION_REQUIRED"
 
 
@@ -2112,6 +2143,17 @@ class BillingMessages:
     ITEM_FAILED = "BILLING_ITEM_FAILED"
 
 
+class PlanRequestMessages:
+    """Codes for the front page's requests for a paid plan, taken while sales
+    are paused (``BILLING_SALES_PAUSED``)."""
+
+    #: Nothing here takes one: sales are not paused, or there is no operations
+    #: address or mail server to send it with.
+    NOT_TAKEN = "PLAN_REQUESTS_NOT_TAKEN"
+    #: The letter to the operations address could not be sent.
+    NOT_SENT = "PLAN_REQUEST_NOT_SENT"
+
+
 class DirectMessageMessages:
     """Who may ask to message an account, and who it will not hear from."""
 
@@ -2244,3 +2286,25 @@ class CustomRoleMessages:
     CUSTOM_ROLE_SET_BY_DEPLOYMENT = "CUSTOM_ROLE_SET_BY_DEPLOYMENT"
     #: A role the deployment defined has the name, capitals aside.
     CUSTOM_ROLE_NAME_RESERVED = "CUSTOM_ROLE_NAME_RESERVED"
+
+
+class EmailMessages:
+    """The email a community receives at its addresses."""
+
+    #: This deployment receives no email (``INBOUND_EMAIL_DOMAIN`` is empty).
+    EMAIL_NOT_RECEIVED = "EMAIL_NOT_RECEIVED"
+    #: The community's plan does not include email.
+    EMAIL_NOT_ENTITLED = "EMAIL_NOT_ENTITLED"
+    #: A mail name or address name is not lowercase letters, digits and inner
+    #: hyphens, at most 63 characters.
+    MAIL_LABEL_INVALID = "MAIL_LABEL_INVALID"
+    #: Another community has, or has had, the mail name.
+    MAIL_NAME_TAKEN = "MAIL_NAME_TAKEN"
+    #: The community has no mail name to put an address under.
+    MAIL_NAME_REQUIRED = "MAIL_NAME_REQUIRED"
+    #: Something else in the community has the address.
+    EMAIL_ADDRESS_TAKEN = "EMAIL_ADDRESS_TAKEN"
+    #: An address names a project or a calendar, and only one.
+    EMAIL_ADDRESS_ONE_TARGET = "EMAIL_ADDRESS_ONE_TARGET"
+    #: The plug-in does not take email.
+    PLUGIN_TAKES_NO_EMAIL = "PLUGIN_TAKES_NO_EMAIL"

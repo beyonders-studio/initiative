@@ -178,6 +178,10 @@
     "absolute": "En una fecha",
     "relativeDays": "Días desde hoy",
     "relativeHint": "Cuenta desde el momento en que se abre el panel, así que nunca se queda obsoleta.",
+    "valueFrom": "Valor de",
+    "chosenHere": "Elegido aquí",
+    "dashboardDates": "Dentro de las fechas del panel",
+    "dashboardFilter": "Coincide con el filtro del panel",
     "noFields": "Aquí todavía no hay nada por lo que filtrar.",
     "matchPrefix": "Cumplir",
     "match": "Cumplir todos o alguno",
@@ -227,6 +231,7 @@
     "everyRow": "Filas",
     "asItIs": "Valor",
     "exactTime": "Hora exacta",
+    "bucket": "Agrupar fechas",
     "groupBy": "Agrupar por",
     "groupedBy": "Una fila por cada {{columns}}",
     "notGrouped": "Cada fila, tal cual",
@@ -274,7 +279,8 @@
     "week": "Por semana",
     "month": "Por mes",
     "quarter": "Por trimestre",
-    "year": "Por año"
+    "year": "Por año",
+    "grain": "Agrupación del panel"
   },
   "dataset": {
     "tasks": "Tareas",
@@ -309,5 +315,71 @@
   "community": {
     "title": "Paneles de la comunidad",
     "description": "Los paneles propios de la comunidad. Cada mosaico cuenta en todas las iniciativas que puedes ver."
+  },
+  "controls": {
+    "heading": "Controles del panel",
+    "bar": "Controles del panel",
+    "updating": "Actualizando los widgets",
+    "timesIn": "Horas en {{zone}}",
+    "settingsFor": "Configuración de {{control}}",
+    "all": "Todos",
+    "range": "Fechas",
+    "compare": "Comparar con",
+    "startsOn": "Empieza en",
+    "filterBy": "Filtrar por",
+    "widgets": "Widgets que lo siguen",
+    "noQueryWidgets": "Ningún widget de este panel lee una consulta todavía.",
+    "doesNotFollow": "No lo sigue",
+    "nothingToFollow": "Nada de lo que lee puede seguirlo",
+    "unreadable": "Su consulta no se puede leer",
+    "untitled": "Widget sin título",
+    "followsBy": "Lo que {{widget}} usa para seguirlo",
+    "candidate": "{{dataset}} · {{field}}",
+    "add": "Añadir control",
+    "remove": "Quitar control",
+    "saveFailed": "No se pudo guardar el control.",
+    "ignores": "No sigue {{list}}",
+    "kinds": {
+      "date_range": "Rango de fechas",
+      "filter": "Filtro",
+      "date_grouping": "Agrupación de fechas"
+    },
+    "name": {
+      "date_range": "Rango de fechas",
+      "filter": "Filtro de {{field}}",
+      "date_grouping": "Agrupación de fechas"
+    },
+    "the": {
+      "date_range": "las fechas",
+      "filter": "el filtro de {{field}}",
+      "date_grouping": "la agrupación de fechas"
+    },
+    "about": {
+      "date_range": "Fija las fechas que cubre cada widget que lo sigue y con qué se comparan.",
+      "filter": "Limita cada widget que lo sigue a los valores que elija quien lo lee, como un proyecto o una persona.",
+      "date_grouping": "Fija si los widgets que lo siguen agrupan sus fechas por día, semana, mes, trimestre o año."
+    },
+    "ranges": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "last-7-days": "Últimos 7 días",
+      "last-30-days": "Últimos 30 días",
+      "last-90-days": "Últimos 90 días",
+      "last-365-days": "Últimos 365 días",
+      "previous-week": "La semana pasada",
+      "previous-month": "El mes pasado",
+      "previous-quarter": "El trimestre pasado",
+      "previous-year": "El año pasado",
+      "week-to-date": "Semana hasta hoy",
+      "month-to-date": "Mes hasta hoy",
+      "quarter-to-date": "Trimestre hasta hoy",
+      "year-to-date": "Año hasta hoy"
+    },
+    "comparisons": {
+      "none": "Sin comparación",
+      "previous-period": "Periodo anterior",
+      "previous-year": "Año anterior",
+      "previous-year-weekday": "Año anterior, mismos días de la semana"
+    }
   }
 }

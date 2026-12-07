@@ -38,7 +38,7 @@ from __future__ import annotations
 import math
 import re
 import string
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from app.core.currencies import CURRENCY_CODES
@@ -1003,12 +1003,15 @@ def _template(
     what: str,
     vendor_keys: set[str],
     field_keys: set[str],
+    setting_keys: frozenset[str] | None = None,
+    hosts: Iterable[str] = (),
     required: bool = True,
     https: bool = False,
 ) -> str | None:
-    """A declared value that may name ``{vendor.<key>}`` or ``{<key>}``, each
-    of which must be declared: a vendor field, or one of the connection's own
-    fields."""
+    """A declared value that may name ``{vendor.<key>}``, ``{<key>}`` or,
+    where ``setting_keys`` is given, ``{settings.<key>}``, each of which must
+    be declared: a vendor field, one of the connection's own fields, or one of
+    the plug-in's settings."""
     text = clean_text(raw, what=what, limit=MAX_TEMPLATE_LENGTH, required=required)
     if text is None:
         return None
@@ -1016,18 +1019,40 @@ def _template(
     if https:
         if not text.startswith("https://"):
             fail(f"{what} must be an https address")
-        # The host is the plug-in's to state; a value is filled in after it.
-        if "{" in re.split(r"[/?#]", text[len("https://") :], maxsplit=1)[0]:
-            fail(f"{what} fills a value into its host")
-    _check_placeholders(text, what=what, vendor_keys=vendor_keys, field_keys=field_keys)
+        host = re.split(r"[/?#]", text[len("https://") :], maxsplit=1)[0]
+        if "{" in host and not _fills_a_declared_host(host, hosts):
+            fail(f"{what} fills a value into its host other than a '*.' host it calls")
+    _check_placeholders(
+        text,
+        what=what,
+        vendor_keys=vendor_keys,
+        field_keys=field_keys,
+        setting_keys=setting_keys,
+    )
     return text
 
 
+def _fills_a_declared_host(host: str, hosts: Iterable[str]) -> bool:
+    """``host`` is one value and then the rest of one of ``hosts`` that starts
+    with ``*.``: ``{shop}.myshopify.com`` for ``*.myshopify.com``. The flow
+    holds what is filled in to one label (:func:`flows._render_url`)."""
+    if not host.startswith("{") or "}" not in host:
+        return False
+    rest = host[host.index("}") + 1 :]
+    return "{" not in rest and f"*{rest}" in hosts
+
+
 def _check_placeholders(
-    text: str, *, what: str, vendor_keys: set[str], field_keys: set[str]
+    text: str,
+    *,
+    what: str,
+    vendor_keys: set[str],
+    field_keys: set[str],
+    setting_keys: frozenset[str] | None = None,
 ) -> None:
-    """Every ``{vendor.<key>}`` and ``{<key>}`` ``text`` names is declared: a
-    vendor field, or one of the connection's own fields."""
+    """Every ``{vendor.<key>}``, ``{settings.<key>}`` and ``{<key>}`` ``text``
+    names is declared: a vendor field, a setting, or one of the connection's
+    own fields."""
     position = 0
     while True:
         start = text.find("{", position)
@@ -1042,6 +1067,14 @@ def _check_placeholders(
                 fail(
                     f"{what} names {{{name}}}, which the vendor block does not declare"
                 )
+        elif name.startswith("settings."):
+            if setting_keys is None:
+                fail(
+                    f"{what} names {{{name}}}: only a flow's authorization, token "
+                    "and install addresses name a setting"
+                )
+            if name[len("settings.") :] not in setting_keys:
+                fail(f"{what} names {{{name}}}, which is not one of its settings")
         elif name not in field_keys:
             fail(f"{what} names {{{name}}}, which is not a field of this connection")
         position = end + 1
@@ -1080,11 +1113,16 @@ def _flow(
     scope: str,
     field_keys: set[str],
     vendor_keys: set[str],
+    setting_keys: frozenset[str],
+    hosts: list[str],
     declarative: bool,
     auth_header: str,
 ) -> dict[str, Any]:
     """How Initiative establishes a connection: an OAuth 2.0 authorization code
-    flow, with the vendor client's values named from the vendor block."""
+    flow, with the vendor client's values named from the vendor block. The
+    addresses a flow sends the person and its code to may also name the
+    install's settings; its revocation, sent once the install may be gone,
+    does not."""
     flow = require_mapping(raw, f"{what} flow")
     flow_type = flow.get("type")
     if flow_type not in FLOW_TYPES:
@@ -1096,13 +1134,16 @@ def _flow(
             what=f"{what} flow.{key}",
             vendor_keys=vendor_keys,
             field_keys=field_keys,
+            hosts=hosts,
             **kwargs,
         )
 
     cleaned: dict[str, Any] = {
         "type": flow_type,
-        "authorize_url": template("authorize_url", https=True),
-        "token_url": template("token_url", https=True),
+        "authorize_url": template(
+            "authorize_url", https=True, setting_keys=setting_keys
+        ),
+        "token_url": template("token_url", https=True, setting_keys=setting_keys),
         "client_id": template("client_id"),
         "pkce": flow.get("pkce") is not False,
         "after_connect": _after_connect(
@@ -1147,12 +1188,15 @@ def _flow(
                     what=f"{what} flow.authorize_params.{key}",
                     vendor_keys=vendor_keys,
                     field_keys=field_keys,
+                    setting_keys=setting_keys,
                 )
                 or ""
             )
     cleaned["authorize_params"] = params
 
-    install = template("install_url", required=False, https=True)
+    install = template(
+        "install_url", required=False, https=True, setting_keys=setting_keys
+    )
     if install is not None:
         if scope != "static":
             fail(f"{what}: an install page is for a static connection")
@@ -1179,7 +1223,12 @@ def _flow(
 
 
 def _token(
-    raw: Any, *, what: str, field_keys: set[str], vendor_keys: set[str]
+    raw: Any,
+    *,
+    what: str,
+    field_keys: set[str],
+    vendor_keys: set[str],
+    hosts: list[str],
 ) -> dict[str, Any]:
     """An access token Initiative mints on demand with a vendor key."""
     token = require_mapping(raw, f"{what} token")
@@ -1193,6 +1242,7 @@ def _token(
             what=f"{what} token.{key}",
             vendor_keys=vendor_keys,
             field_keys=field_keys,
+            hosts=hosts,
             **kwargs,
         )
 
@@ -1225,7 +1275,13 @@ def _token(
 
 
 def _connection(
-    raw: Any, *, vendor_keys: set[str], declarative: bool, auth_header: str
+    raw: Any,
+    *,
+    vendor_keys: set[str],
+    setting_keys: frozenset[str],
+    hosts: list[str],
+    declarative: bool,
+    auth_header: str,
 ) -> dict[str, Any]:
     connection = require_mapping(raw, "connection")
     connection_id = check_identifier(connection.get("id"), what="connection id")
@@ -1281,6 +1337,8 @@ def _connection(
             scope=scope,
             field_keys=seen,
             vendor_keys=vendor_keys,
+            setting_keys=setting_keys,
+            hosts=hosts,
             declarative=declarative,
             auth_header=auth_header,
         )
@@ -1323,7 +1381,7 @@ def _connection(
         if scope != "static":
             fail(f"{what}: a minted token belongs to a static connection")
         cleaned["token"] = _token(
-            token_raw, what=what, field_keys=seen, vendor_keys=vendor_keys
+            token_raw, what=what, field_keys=seen, vendor_keys=vendor_keys, hosts=hosts
         )
 
     hint = _access_hint(connection.get("access_hint"), what=what)
@@ -3757,6 +3815,11 @@ def normalize_service_plugin_definition(
                 "service plug-in: a declarative plug-in has no pages; a page is "
                 "served by a container"
             )
+        if body.get("email") is not None:
+            fail(
+                "service plug-in: a declarative plug-in takes no email; email goes "
+                "to a container's hook"
+            )
         scopes = _requested_scopes(body.get("scopes"), where="scopes")
         if any(not scope.endswith(":read") for scope in scopes):
             fail(
@@ -3778,14 +3841,33 @@ def normalize_service_plugin_definition(
                 "service plug-in: a container plug-in declares its scopes in its "
                 "service block"
             )
+        if body.get("email") is not None and require_mapping(
+            body["email"], "service plug-in: email"
+        ):
+            fail("service plug-in: email is an empty object")
     auth_header = (auth or {}).get("header", DEFAULT_AUTH_HEADER)
     vendor = _vendor(body.get("vendor"))
     vendor_keys = {field["key"] for field in (vendor or {}).get("fields", [])}
 
+    settings = [
+        _setting(entry)
+        for entry in require_list(
+            body.get("settings"), "service plug-in: settings", MAX_SETTINGS
+        )
+    ]
+    setting_keys: set[str] = set()
+    for setting in settings:
+        if setting["key"] in setting_keys:
+            fail(f"service plug-in: two settings share the key {setting['key']!r}")
+        setting_keys.add(setting["key"])
+
+    # A flow's addresses may name a setting, so settings are read first.
     connections = [
         _connection(
             entry,
             vendor_keys=vendor_keys,
+            setting_keys=frozenset(setting_keys),
+            hosts=hosts,
             declarative=declarative,
             auth_header=auth_header,
         )
@@ -3922,18 +4004,6 @@ def normalize_service_plugin_definition(
             fail(f"service plug-in: two fields share the key {field['key']!r}")
         field_kinds[field["key"]] = field["on"]
 
-    settings = [
-        _setting(entry)
-        for entry in require_list(
-            body.get("settings"), "service plug-in: settings", MAX_SETTINGS
-        )
-    ]
-    setting_keys: set[str] = set()
-    for setting in settings:
-        if setting["key"] in setting_keys:
-            fail(f"service plug-in: two settings share the key {setting['key']!r}")
-        setting_keys.add(setting["key"])
-
     # After the fields and actions, because a part's nodes name them.
     parts = [
         _part(
@@ -3984,6 +4054,8 @@ def normalize_service_plugin_definition(
         cleaned["connections"] = connections
     if webhooks is not None:
         cleaned["webhooks"] = webhooks
+    if body.get("email") is not None:
+        cleaned["email"] = {}
     if schedules:
         cleaned["schedules"] = schedules
     if endpoints:

@@ -46,10 +46,6 @@ vi.mock("@/hooks/useIdeas", async () => ({
 }));
 
 vi.mock("@/lib/openExternal", () => ({ openExternal }));
-vi.mock("@/lib/cloud", async () => ({
-  ...(await vi.importActual<typeof import("@/lib/cloud")>("@/lib/cloud")),
-  CLOUD_OPEN: true,
-}));
 
 import { CLOUD_ORIGIN } from "@/lib/cloud";
 
@@ -63,6 +59,11 @@ const Menu = () => {
       {feedback.offered ? (
         <button type="button" onClick={feedback.open}>
           Open feedback
+        </button>
+      ) : null}
+      {feedback.openIdeas ? (
+        <button type="button" onClick={feedback.openIdeas}>
+          Suggestions
         </button>
       ) : null}
       <FeedbackHost />
@@ -80,11 +81,13 @@ describe("FeedbackDialog", () => {
     voteMutate.mockReset();
   });
 
-  const openAgain = async () => {
-    // An open dialog hides the page behind it, the menu's item included.
-    const button = await screen.findByRole("button", { name: "Open feedback", hidden: true });
+  // An open dialog hides the page behind it, the menu's items included, and
+  // whether it is open outlives a test, as it does a remount.
+  const press = async (name: string) => {
+    const button = await screen.findByRole("button", { name, hidden: true });
     act(() => button.click());
   };
+  const openAgain = () => press("Open feedback");
 
   // Each test signs in somebody new, whose draft starts empty.
   const open = async (user = buildUser()) => {
@@ -102,6 +105,27 @@ describe("FeedbackDialog", () => {
     expect(sent.get("app_version")).toBe("0.0.0-test");
     expect(sent.get("route")).toBe("/c/$communityId");
     expect(screen.queryByLabelText("What would you like Initiative to do?")).toBeNull();
+  });
+
+  it("offers the Suggestions page on Cloud, and Cloud's from a server sending feedback there", async () => {
+    const onCloud = renderPage(Menu, {
+      auth: { user: buildUser() },
+      server: { getServerOrigin: () => CLOUD_ORIGIN },
+    });
+    await press("Suggestions");
+    expect(onCloud.router.state.location.pathname).toBe("/suggestions");
+    onCloud.unmount();
+
+    // Feedback taken here, off Cloud: there is no board to reach.
+    const elsewhere = renderPage(Menu, { auth: { user: buildUser() } });
+    await screen.findByRole("button", { name: "Open feedback", hidden: true });
+    expect(screen.queryByRole("button", { name: "Suggestions", hidden: true })).toBeNull();
+    elsewhere.unmount();
+
+    feedbackMode.current = "cloud";
+    renderPage(Menu, { auth: { user: buildUser() } });
+    await press("Suggestions");
+    expect(openExternal).toHaveBeenCalledWith(`${CLOUD_ORIGIN}/suggestions`);
   });
 
   it("starts on an idea and sends what was written, the contact choice and where the app was", async () => {

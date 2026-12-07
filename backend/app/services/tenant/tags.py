@@ -51,12 +51,15 @@ from app.core.relationships import (
 )
 from app.core.search import SearchEntityType
 from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
-from app.core.tools import TAGGABLE_EXTRAS, Tool
+from app.core.tools import KINDS, TAGGABLE_EXTRAS, Tool
 from app.db.base import MODELS_BY_TABLE
+from app.db.guild_standing import ActorContext
+from app.models.platform.user import User
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.tag import Tag
-from app.schemas.tenant.tag import tag_summaries
+from app.schemas.tenant.tag import TagUpdate, tag_summaries
 from app.services.tenant.lifecycle_tree import set_columns
+from app.services.tenant.names import ensure_name_free
 
 __all__ = [
     "EXTRA_TAG_LINKS",
@@ -468,3 +471,40 @@ async def bulk_edit_tags(
         await set_columns(
             session, spec.table, entity_ids, {"updated_at": datetime.now(UTC)}
         )
+
+
+async def get_tag(session: AsyncSession, tag_id: int) -> Tag:
+    """The community's tag ``tag_id``, or not found."""
+    tag = (await session.exec(select(Tag).where(Tag.id == tag_id))).one_or_none()
+    if tag is None:
+        raise KINDS["tag"].not_found()
+    return tag
+
+
+async def update_tag(
+    session: AsyncSession,
+    tag: Tag,
+    changes: TagUpdate,
+    *,
+    user: User | None,
+    context: ActorContext,
+) -> Tag:
+    """Write ``changes`` to ``tag``, its name or color, which the caller
+    commits. Its name stays the community's alone."""
+    update_data = changes.model_dump(exclude_unset=True)
+    if "name" in update_data and update_data["name"] is not None:
+        await ensure_name_free(
+            session,
+            Tag.name,
+            update_data["name"],
+            Tag.id != tag.id,
+            detail=TagMessages.NAME_ALREADY_EXISTS,
+        )
+        tag.name = update_data["name"].strip()
+
+    if "color" in update_data and update_data["color"] is not None:
+        tag.color = update_data["color"]
+
+    tag.updated_at = datetime.now(UTC)
+    session.add(tag)
+    return tag

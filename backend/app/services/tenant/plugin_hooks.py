@@ -115,7 +115,14 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["DELIVERY_TTL", "expire_deliveries", "next_due", "receive", "run_due"]
+__all__ = [
+    "DELIVERY_TTL",
+    "EMAIL_DELIVERY_TTL",
+    "expire_deliveries",
+    "next_due",
+    "receive",
+    "run_due",
+]
 
 #: How long a delivery's id and digest are remembered once its work is done.
 DELIVERY_TTL = timedelta(hours=24)
@@ -127,6 +134,11 @@ DELIVERY_LEASE = timedelta(minutes=5)
 RETRY_AFTER = timedelta(minutes=1)
 #: How many times a delivery's work is tried before it is given up.
 ATTEMPTS = 8
+#: How long an email to an install's address is tried for, from its arrival
+#: (``app.services.inbound_email``), however many times that takes.
+EMAIL_DELIVERY_TTL = timedelta(days=7)
+#: The longest an email waits between two tries.
+EMAIL_RETRY_CEILING = timedelta(hours=1)
 
 _DIGESTS = {"hmac_sha256": hashlib.sha256, "hmac_sha1": hashlib.sha1}
 
@@ -440,6 +452,8 @@ async def _claim(session: AsyncSession) -> Row | None:
             PluginHookDelivery.headers,
             PluginHookDelivery.route,
             PluginHookDelivery.attempts,
+            PluginHookDelivery.member_id,
+            PluginHookDelivery.expires_at,
         )
     )
     claimed = result.first()
@@ -451,9 +465,13 @@ async def _settle(session: AsyncSession, row: Row, *, done: bool) -> None:
     """Settle a held delivery, committing it with whatever its work staged
     on ``session``. Done, its body goes and its id and digest stay remembered
     for :data:`DELIVERY_TTL` from now; otherwise it waits :data:`RETRY_AFTER`,
-    doubled for each failure, and is given up after :data:`ATTEMPTS`."""
+    doubled for each failure, and is given up after :data:`ATTEMPTS`. An
+    email waits no longer than :data:`EMAIL_RETRY_CEILING` and is given up
+    once its :data:`EMAIL_DELIVERY_TTL` has run out."""
+    now = datetime.now(UTC)
+    email = row.member_id is not None
     attempts = row.attempts if done else row.attempts + 1
-    if not done and attempts >= ATTEMPTS:
+    if not done and (now >= row.expires_at if email else attempts >= ATTEMPTS):
         logger.warning(
             "plug-in hooks: delivery %s for install %s was given up after %s tries",
             row.delivery_id,
@@ -461,17 +479,18 @@ async def _settle(session: AsyncSession, row: Row, *, done: bool) -> None:
             attempts,
         )
         done = True
+    wait = RETRY_AFTER * 2 ** min(attempts - 1, 16)
     values: dict[str, Any] = (
         {
             "body": None,
             "taken_until": None,
             "attempts": attempts,
-            "expires_at": datetime.now(UTC) + DELIVERY_TTL,
+            "expires_at": now + DELIVERY_TTL,
         }
         if done
         else {
             "attempts": attempts,
-            "taken_until": datetime.now(UTC) + RETRY_AFTER * 2 ** (attempts - 1),
+            "taken_until": now + (min(wait, EMAIL_RETRY_CEILING) if email else wait),
         }
     )
     await session.exec(
@@ -491,8 +510,10 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
     when the next comes due. A delivery whose install is gone, off, no
     longer the registration's, or no longer routing by the value it came by
     (the community connected another installation since) is dropped, its id and
-    digest remembered. What a delivery emits and sets is committed with its
-    settlement, so a visit that stops leaves it waiting whole."""
+    digest remembered; an email, which its sender was told is taken, waits out
+    an install that is off or a plug-in that is not live until it expires.
+    What a delivery emits and sets is committed with its settlement, so a
+    visit that stops leaves it waiting whole."""
     live = {
         registration.listing_uid: registration
         for registration in (await registration_lookup.load_registrations()).values()
@@ -501,20 +522,48 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
     while (row := await _claim(session)) is not None:
         plugin = await session.get(GuildPlugin, row.install_id, populate_existing=True)
         registration = live.get(plugin.listing_uid or "") if plugin else None
-        pinned = (plugin.definition or {}).get("webhooks") if plugin else None
+        email = row.member_id is not None
+        pinned = (
+            (plugin.definition or {}).get("email" if email else "webhooks")
+            if plugin
+            else None
+        )
+        if (
+            email
+            and plugin is not None
+            and isinstance(pinned, dict)
+            and (registration is None or not plugin.enabled)
+        ):
+            await _settle(session, row, done=False)
+            continue
         if (
             plugin is None
             or registration is None
             or not isinstance(pinned, dict)
             or not plugin.enabled
             or not owns_install(plugin, registration)
-            or plugin_installs.hook_route(
-                plugin.definition,
-                effective_config(plugin, registration.platform_connections),
+            or (
+                not email
+                and plugin_installs.hook_route(
+                    plugin.definition,
+                    effective_config(plugin, registration.platform_connections),
+                )
+                != row.route
             )
-            != row.route
         ):
             await _settle(session, row, done=True)
+            continue
+        if email:
+            # Nothing is held here while the plug-in answers.
+            await session.commit()
+            done = await _send_email(
+                registration,
+                guild_id=guild_id,
+                install_id=row.install_id,
+                member_id=row.member_id,
+                body=bytes(row.body),
+            )
+            await _settle(session, row, done=done)
             continue
         # Nothing is held here while the install's own sessions do the work.
         await session.commit()
@@ -547,6 +596,42 @@ async def run_due(session: AsyncSession, guild_id: int) -> datetime | None:
             done = False
         await _settle(session, row, done=done)
     return (await session.exec(next_due(datetime.now(UTC)))).first()
+
+
+async def _send_email(
+    registration: RegistrationSnapshot,
+    *,
+    guild_id: int,
+    install_id: int,
+    member_id: int,
+    body: bytes,
+) -> bool:
+    """An email to the install's address goes to its plug-in's ``email`` hook,
+    as received, with what the plug-in calls the member who sent it. Whether
+    it was accepted."""
+    from app.services.marketplace import plugin_refs
+
+    try:
+        member = await plugin_refs.ensure_plugin_ref(
+            guild_id=guild_id, public_id=registration.public_id, user_id=member_id
+        )
+        await community_hooks.call_now(
+            "email",
+            public_id=registration.public_id,
+            base_url=registration.base_url,
+            guild_id=guild_id,
+            install_id=install_id,
+            body={"member": member, "message": base64.b64encode(body).decode()},
+        )
+    except (flows.HookError, TimeoutError) as exc:
+        logger.warning(
+            "plug-in hooks: %s did not take an email for guild %s (%s)",
+            registration.public_id,
+            guild_id,
+            type(exc).__name__,
+        )
+        return False
+    return True
 
 
 async def _forward(

@@ -197,6 +197,11 @@ class Task(
         CheckConstraint(
             "recurrence_limit BETWEEN 1 AND 24", name="ck_tasks_recurrence_limit"
         ),
+        Index(
+            "ix_tasks_email_message_id",
+            "email_message_id",
+            postgresql_where=text("email_message_id IS NOT NULL"),
+        ),
     )
     _display_field = "title"
 
@@ -284,6 +289,11 @@ class Task(
         sa_column=Column(
             Numeric(20, 10, asdecimal=False), nullable=False, server_default="0"
         ),
+    )
+    # The Message-ID of the email the task was made from
+    # (``app.services.inbound_email``), which a reply to it names.
+    email_message_id: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
     )
     # When the task entered a ``done``-category status, cleared when it leaves
     # one. Kept in step with ``task_status.category`` by

@@ -289,6 +289,7 @@ def mint_access_token(
     provider_auth: dict[str, Any] | None = None,
     expires_in: timedelta | None = None,
     now: datetime | None = None,
+    assistant: bool = False,
 ) -> tuple[str, int]:
     """Mint a short-lived, stateless access token for one session.
 
@@ -304,6 +305,10 @@ def mint_access_token(
     account of its authentication event, keyed by provider id (see
     ``services.auth.assurance``). Absent when no provider contributed one, so a
     password session's token keeps the shape it always had.
+
+    ``cli`` marks an AI assistant's sign-in (``auth_sessions.client``), which
+    the request path treats as a personal API key reaching every community
+    and never as the person's own session.
     """
     issued = now or datetime.now(UTC)
     ttl = expires_in or timedelta(minutes=settings.AUTH_ACCESS_TTL_MINUTES)
@@ -320,6 +325,8 @@ def mint_access_token(
     }
     if provider_auth:
         payload["satd"] = provider_auth
+    if assistant:
+        payload["cli"] = True
     return sign_hs256(payload), int(ttl.total_seconds())
 
 

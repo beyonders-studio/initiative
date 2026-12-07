@@ -180,6 +180,18 @@ Pull a whole season's games in at once from any calendar app that exports `.ics`
 
 Repeating events come in repeating, with their skipped dates and any date changed on its own. If an event can't be imported (one with no start date, say), the dialog names it.
 
+## Forward invitations to a calendar
+
+Give a calendar an address, and members can forward the invitations they get (the league's game schedule, the dentist, the HOA meeting nobody wants to go to) straight onto it. Each invitation becomes an event. When the organizer sends an update, forward that too and the event changes to match. Forward a cancellation and the event goes, or just the one date it cancels.
+
+Your community needs a [mail name](running-a-community.md#pick-your-communitys-mail-name) first, and you need to be able to change the calendar.
+
+1. Open the calendar's settings from the gear beside it under the title.
+2. On **Details**, under **Email address**, type a name, such as `games`.
+3. Select **Save address**.
+
+Anyone who can add events to the calendar can then send to it, from an email address on their account. A message with no invitation in it is turned away.
+
 ## Export events to a .ics file
 
 To push the schedule into everyone's phone calendar, including the members who will never under any circumstances open Initiative:
@@ -227,7 +239,7 @@ Community calendars hold the community's own events and no tasks. Removing the p
 
 Open the calendar's settings from the gear beside it under the title.
 
-- **Details** holds its name, description, **Color**, tags, metadata and the **Comments** switch.
+- **Details** holds its name, description, **Email address** (see [above](#forward-invitations-to-a-calendar)), **Color**, tags, metadata and the **Comments** switch.
 - **Access** sets who can view, add events, or own it: **Viewer**, **Editor**, **Owner**, or everyone in the initiative. See [Sharing projects & files](../sharing/sharing-projects-and-files.md).
 - **Advanced** has **Export**, **Archive** and **Delete**.
 

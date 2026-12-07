@@ -8,7 +8,7 @@
  * stays beside it as the one button.
  */
 
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,6 +36,10 @@ const Header = ({ current }: { current?: Place }) => {
   const { registrationOpen, showsPricing } = useFrontDoor();
   const onCloud = isCloudOrigin(useServer().getServerOrigin());
   const [open, setOpen] = useState(false);
+  const here = useLocation({ select: (location) => location.href });
+  // Signing in from one of the header's places comes back to it. The front
+  // page sends somebody signed in home anyway.
+  const back = current ? { next: here } : {};
 
   const places: { key: Place; to: string; label: string }[] = [
     { key: "download", to: "/download", label: t("nav.download") },
@@ -72,7 +76,7 @@ const Header = ({ current }: { current?: Place }) => {
               {t("nav.docs")}
             </a>
             {registrationOpen ? (
-              <Link to="/login" search={true} className={navLink}>
+              <Link to="/login" search={(prev) => ({ ...prev, ...back })} className={navLink}>
                 {t("nav.signIn")}
               </Link>
             ) : null}
@@ -82,9 +86,11 @@ const Header = ({ current }: { current?: Place }) => {
           </div>
           <Button asChild>
             {registrationOpen ? (
-              <Link to="/start">{t("nav.signUp")}</Link>
+              <Link to="/start" search={back}>
+                {t("nav.signUp")}
+              </Link>
             ) : (
-              <Link to="/login" search={true}>
+              <Link to="/login" search={(prev) => ({ ...prev, ...back })}>
                 {t("nav.signIn")}
               </Link>
             )}
@@ -130,7 +136,7 @@ const Header = ({ current }: { current?: Place }) => {
           {registrationOpen ? (
             <Link
               to="/login"
-              search={true}
+              search={(prev) => ({ ...prev, ...back })}
               className="flex min-h-14 items-center justify-between font-semibold text-lg"
             >
               {t("nav.signIn")}

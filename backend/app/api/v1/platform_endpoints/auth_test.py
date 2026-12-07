@@ -2027,7 +2027,7 @@ async def test_refresh_rotates_the_cookie_it_is_given(
     into a fresh access token that authenticates. Replaying a spent one is 401
     and recorded against the chain's owner. A rotation that cannot finish
     spends nothing, so the presented cookie rotates on the next attempt."""
-    from app.api.v1.platform_endpoints import auth as auth_endpoints
+    from app.api.v1.platform_endpoints import session_opening
 
     resp = await client.post("/api/v1/auth/refresh")
     assert resp.status_code == 401
@@ -2088,7 +2088,7 @@ async def test_refresh_rotates_the_cookie_it_is_given(
 
     with monkeypatch.context() as patched, pytest.raises(RuntimeError):
         patched.setattr(
-            auth_endpoints.subject_service, "subject_for_user", _fails, raising=True
+            session_opening.subject_service, "subject_for_user", _fails, raising=True
         )
         await client.post("/api/v1/auth/refresh")
 

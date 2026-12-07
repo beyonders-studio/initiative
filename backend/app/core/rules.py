@@ -76,6 +76,13 @@ class StoredRule:
     #: default stands until the deployment says otherwise for one community;
     #: only the deployment writes one.
     surface: bool = False
+    #: The field a community's chosen initiatives for this rule are read and
+    #: written as: its rows that name an initiative, each saying the rule of
+    #: that initiative alone. ``None`` for a rule said only of the community.
+    per_initiative: str | None = None
+    #: The rule this one is a part of. Only the community writes it, and a
+    #: deployment row of that rule holds this one at its default too.
+    part_of: str | None = None
 
 
 class SetBy(str, Enum):
@@ -92,6 +99,8 @@ def writers(rule: StoredRule) -> frozenset[SetBy]:
     """Who may write a community rule (``rule_key_writers``)."""
     if rule.paid or rule.surface:
         return frozenset({SetBy.deployment})
+    if rule.part_of:
+        return frozenset({SetBy.community})
     return frozenset(SetBy)
 
 
@@ -282,11 +291,29 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     # its answer and the deployment's applies.
     StoredRule("allow_push_notifications", _ON, True, _RESTRICTIONS),
     StoredRule("allow_email_notifications", _ON, True, _RESTRICTIONS),
-    StoredRule("redact_notification_content", _ON, False, _RESTRICTIONS),
+    # Redacting everything, or only the initiatives it chose and, beside
+    # them, its own notices (those about no initiative and no tool) and its
+    # community-wide plug-ins' content.
+    StoredRule(
+        "redact_notification_content",
+        _ON,
+        False,
+        _RESTRICTIONS,
+        per_initiative="redact_notification_initiatives",
+    ),
+    *(
+        StoredRule(
+            key, _ON, False, _RESTRICTIONS, part_of="redact_notification_content"
+        )
+        for key in ("redact_community_notices", "redact_community_plugins")
+    ),
     # Its half of engagement ranking; off wins.
     StoredRule("allow_engagement_ranking", _ON, True, _RESTRICTIONS),
-    # Whether AI features may send its content to a provider at all.
-    StoredRule("allow_ai", _ON, True, _RESTRICTIONS),
+    # Whether AI may reach its content: every initiative, or only the ones it
+    # chose, or none.
+    StoredRule(
+        "allow_ai", _ON, True, _RESTRICTIONS, per_initiative="allow_ai_initiatives"
+    ),
     # Whether its requests may go to the operator's connections. Off, only its
     # own serve it. Needs no option: giving up what the deployment offers is
     # always the community's to do.
@@ -303,7 +330,7 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     # part, so these carry no option of their own.
     StoredRule("auth_policy", Slot.methods, SignInRequirement()),
     StoredRule("guest_auth_policy", Slot.methods, SignInRequirement()),
-    # What the community's plan gives it. The four switches are billing's
+    # What the community's plan gives it. The switches are billing's
     # capability names; the figures are its limits, none without a row.
     # May say which of the deployment's providers it counts as its own, where
     # the people on them land, and whether members must arrive that way.
@@ -314,6 +341,8 @@ COMMUNITY_RULES: dict[str, StoredRule] = _catalog(
     StoredRule("branding", _ON, True, paid=True),
     # May send a help request to whoever runs the deployment.
     StoredRule("help_requests", _ON, False, paid=True),
+    # May receive email at addresses of its own.
+    StoredRule("email", _ON, False, paid=True),
     # The most members it may hold; guests take no seat.
     StoredRule("max_users", Slot.amount, None, paid=True),
     # The most guests it may hold at once; 0 lets no new guest in.

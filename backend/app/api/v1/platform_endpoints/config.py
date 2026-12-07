@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from app.api.deps import SessionDep
+from app.api.v1.platform_endpoints.plan_requests import plan_request_recipient
 from app.core.config import (
     CAPACITOR_NATIVE_ORIGINS,
     captcha_frame_content_security_policy,
@@ -57,6 +58,12 @@ class BillingConfig(BaseModel):
     """
 
     url: str
+    #: Temporary (``BILLING_SALES_PAUSED``): nothing is sold here, so the SPA
+    #: treats every device as one that may not sell.
+    sales_paused: bool = False
+    #: Whether the front page takes requests for a paid plan instead: sales
+    #: are paused, and there is an operations address and mail to send with.
+    takes_plan_requests: bool = False
 
 
 class AppConfig(BaseModel):
@@ -148,7 +155,15 @@ async def get_app_config(session: SessionDep) -> AppConfig:
 
     # Billing portal link-out: exposed only when the operator configured a
     # billing URL. Absent ⇒ the SPA hides every tier/upgrade/manage surface.
-    billing = BillingConfig(url=settings.BILLING_URL) if settings.BILLING_URL else None
+    billing = (
+        BillingConfig(
+            url=settings.BILLING_URL,
+            sales_paused=settings.BILLING_SALES_PAUSED,
+            takes_plan_requests=await plan_request_recipient(session) is not None,
+        )
+        if settings.BILLING_URL
+        else None
+    )
 
     app_settings = await app_settings_service.get_app_settings(session)
     stored = await rules.platform_values(session)

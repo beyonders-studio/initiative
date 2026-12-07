@@ -65,6 +65,8 @@ const RUNNING = ["count", "sum"] as const;
 /** How a running aggregate is held in the "Show as" choice. */
 const RUNNING_PREFIX = "running_";
 const BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
+/** The bucket that is whatever the dashboard's Date grouping says. */
+const GRAIN = "grain";
 
 /** The one column that is not a field: how many rows there are. */
 const COUNT_ALL: QueryColumnSpec = { field: "*", aggregate: "count", alias: "count" };
@@ -126,6 +128,9 @@ export interface QueryBuilderProps {
   /** What the server calls each column, in order: the name a sort and a group
    *  condition name it by. Absent until it has answered for this description. */
   names?: readonly string[];
+  /** Whether the statement is a widget's on a dashboard, so it may follow the
+   *  dashboard's Date range, Filters and Date grouping. */
+  dashboardControls?: boolean;
 }
 
 export function QueryBuilder({
@@ -137,6 +142,7 @@ export function QueryBuilder({
   plugins,
   plugin,
   names,
+  dashboardControls = false,
 }: QueryBuilderProps) {
   const { t, i18n } = useTranslation(["dashboards", "common"]);
   const reading = spec.sheet ?? null;
@@ -604,7 +610,7 @@ export function QueryBuilder({
                   setColumn(index, { ...column, bucket: bucket === "none" ? null : bucket })
                 }
               >
-                <SelectTrigger className="w-32">
+                <SelectTrigger className="w-32" aria-label={t("dashboards:builder.bucket")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -614,6 +620,10 @@ export function QueryBuilder({
                       {t(`dashboards:bucket.${bucket}` as const, { defaultValue: bucket })}
                     </SelectItem>
                   ))}
+                  {/* Off a dashboard, only so a saved one still reads as chosen. */}
+                  {(dashboardControls || column.bucket === GRAIN) && (
+                    <SelectItem value={GRAIN}>{t("dashboards:bucket.grain")}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             )}
@@ -663,6 +673,7 @@ export function QueryBuilder({
           initiativeId={initiativeId}
           value={(spec.where ?? []) as FilterNode[]}
           onChange={(where) => patch({ where })}
+          dashboardControls={dashboardControls}
         />
       </section>
 

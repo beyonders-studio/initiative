@@ -37,7 +37,7 @@ DIRECTORY: list[dict] = [
         "categories": [CommunityCategory.art, CommunityCategory.ttrpg],
         "admin": "Elara Moonwhisper",
         "members": ["Thorn Ironforge", "Vex Shadowstep"],
-        "photo": "book-pages",
+        "photo": "print-shop",
         "initiatives": [
             {
                 "name": "Map Swap",
@@ -88,7 +88,7 @@ DIRECTORY: list[dict] = [
             "Aurelia Brightshield",
             "Thorn Ironforge",
         ],
-        "photo": "theater",
+        "photo": "family",
         "initiatives": [
             {
                 "name": "Playtest Queue",
@@ -135,7 +135,7 @@ DIRECTORY: list[dict] = [
             "Platform Member",
             "Platform Support",
         ],
-        "photo": "breakfast-club",
+        "photo": "food-bank",
         "initiatives": [
             {
                 "name": "This Month's Tables",
@@ -175,7 +175,7 @@ DIRECTORY: list[dict] = [
         "categories": [CommunityCategory.art, CommunityCategory.technology],
         "admin": "Vex Shadowstep",
         "members": ["Elara Moonwhisper", "Seraphina Dawnlight"],
-        "photo": "classroom",
+        "photo": "print-shop",
         "initiatives": [
             {
                 "name": "Studio",
@@ -221,7 +221,7 @@ DIRECTORY: list[dict] = [
             "Dungeon Master",
             "Kael Windrunner",
         ],
-        "photo": "street",
+        "photo": "family",
         "initiatives": [
             {
                 "name": "Season Plan",
@@ -266,7 +266,7 @@ DIRECTORY: list[dict] = [
         "categories": [CommunityCategory.business, CommunityCategory.education],
         "admin": "Thorn Ironforge",
         "members": ["Platform Operator", "Platform Moderator"],
-        "photo": "campus",
+        "photo": "food-bank",
         "join_policy": CommunityJoinPolicy.request,
         "initiatives": [
             {

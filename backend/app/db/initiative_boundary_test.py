@@ -189,6 +189,8 @@ _SHAPES: dict[str, dict[str, Any]] = {
     "search_entries": {"chunk_ix": 99},
     # One binding per stream.
     "intake_bindings": {"stream": _DISTINCT},
+    # An address names exactly one project, calendar or install.
+    "email_addresses": {"project_id": _Parent("projects")},
 }
 
 #: A row of the table on the left is read only with a row of the one on the
@@ -221,7 +223,7 @@ def _not_a_moderators(tools: ToolSet) -> dict[str, frozenset[str]]:
 
 #: Tables the community's administration reads and writes rather than an
 #: initiative's members, whose positive control is the community admin.
-_ADMINISTERED: frozenset[str] = frozenset({"guest_invite_grants"})
+_ADMINISTERED: frozenset[str] = frozenset({"invite_grants"})
 
 #: Tables whose row names its subject by kind, swept once per kind it may name
 #: in the community, so every kind's arm of the policy is proven and not only

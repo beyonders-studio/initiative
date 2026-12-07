@@ -8,6 +8,7 @@ import type { SheetId } from "@/lib/spreadsheet/sheets";
 import {
   type CellFmt,
   type ColumnFmt,
+  mergeStyle,
   type NumberFormat,
   type RowFmt,
   type SpreadsheetFormatting,
@@ -72,20 +73,6 @@ export interface CellPatch {
   format?: NumberFormat | null;
   style?: Partial<CellStyle>;
 }
-
-/** Shallow-merge a style patch; ``undefined`` values remove their key. */
-const mergeStyle = (
-  base: CellStyle | undefined,
-  patch: Partial<CellStyle> | undefined
-): Record<string, unknown> | undefined => {
-  if (patch === undefined) return base as Record<string, unknown> | undefined;
-  const merged: Record<string, unknown> = { ...(base ?? {}) };
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === undefined) delete merged[k];
-    else merged[k] = v;
-  }
-  return merged;
-};
 
 const applyColumnPatch = (
   prev: ColumnFmt | undefined,

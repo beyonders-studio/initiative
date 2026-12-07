@@ -9,6 +9,8 @@ from app.services.fields.registry import (
     dataset_names,
     default_filters,
     describe,
+    joins,
+    read_people,
     sort_expression,
     sort_fields,
 )
@@ -34,6 +36,8 @@ __all__ = [
     "dataset_names",
     "default_filters",
     "describe",
+    "joins",
+    "read_people",
     "sort_expression",
     "sort_fields",
 ]

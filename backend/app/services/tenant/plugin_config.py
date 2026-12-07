@@ -213,6 +213,35 @@ def install_settings(plugin: Any) -> dict[str, Any]:
     }
 
 
+def flow_values(plugin: Any, stored: Mapping[str, Any] | None) -> dict[str, Any]:
+    """What a connection's flow fills its addresses from: the connection's
+    stored values, its tokens left out, and the install's settings as
+    ``settings.<key>``, which no field key can be."""
+    values = without_tokens(stored)
+    for key, value in (plugin.settings or {}).items():
+        values[f"settings.{key}"] = value
+    return values
+
+
+def flow_settings(plugin: Any, connection: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The settings a connection's flow names in its addresses, keyed as
+    :func:`flow_values` keys them, each with the install's value now."""
+    flow = (connection or {}).get("flow")
+    if not isinstance(flow, dict):
+        return {}
+    addresses = ("authorize_url", "token_url", "install_url")
+    templates = [str(flow.get(key) or "") for key in addresses]
+    templates += [str(value) for value in (flow.get("authorize_params") or {}).values()]
+    settings = plugin.settings or {}
+    named: dict[str, Any] = {}
+    for template in templates:
+        for piece in template.split("{settings.")[1:]:
+            if "}" in piece:
+                key = piece[: piece.index("}")]
+                named[f"settings.{key}"] = settings.get(key)
+    return named
+
+
 def token_of(connection: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The connection's ``token``, when it declares one."""
     token = (connection or {}).get("token")

@@ -1,18 +1,20 @@
 /**
- * Where the account is signed in: the devices, then the browsers.
+ * Where the account is signed in: the devices, the browsers, then the AI
+ * assistants.
  *
  * A device is the phone or desktop app, one row for each copy installed: its
  * sign-in with the message device collecting under it, or a message device with
  * no sign-in. A browser is its session. A browser names itself by what its user
- * agent says it is, and the app by the name it signed in with.
+ * agent says it is, the app by the name it signed in with, and an assistant by
+ * the name it registered with.
  *
  * A phone or desktop app, and a device with no sign-in, are removed: signed out
- * and their messages withdrawn. A browser is signed out, which withdraws its
- * messages too. The session doing the reading is marked rather than offered an
- * end: signing the current one out is what the sign-out button is, on every
- * page.
+ * and their messages withdrawn. A browser or an assistant is signed out, which
+ * withdraws a browser's messages too. The session doing the reading is marked
+ * rather than offered an end: signing the current one out is what the sign-out
+ * button is, on every page.
  */
-import { Monitor, MonitorSmartphone, Smartphone, Trash2 } from "lucide-react";
+import { Bot, Monitor, MonitorSmartphone, Smartphone, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -34,13 +36,16 @@ const KIND_ICONS = {
   [Kind.mobile]: Smartphone,
   [Kind.desktop]: Monitor,
   [Kind.unknown]: MonitorSmartphone,
+  [Kind.assistant]: Bot,
 } as const;
 
 /** When a session was last used, or when it began if it has not been since. */
 const lastActiveAt = (session: SignedInSessionInfo) => session.last_used_at ?? session.started_at;
 
-/** A device is removed; a browser is signed out. */
+/** A device is removed; a browser or an assistant is signed out. */
 const isRemoved = (session: SignedInSessionInfo) => session.id === null || session.device;
+
+const isAssistant = (session: SignedInSessionInfo) => session.kind === Kind.assistant;
 
 const SignedInRow = ({
   session,
@@ -124,8 +129,9 @@ export const SignedInSection = () => {
     { heading: t("security.devicesHeading"), rows: sessions.filter(isRemoved) },
     {
       heading: t("security.browsersHeading"),
-      rows: sessions.filter((session) => !isRemoved(session)),
+      rows: sessions.filter((session) => !isRemoved(session) && !isAssistant(session)),
     },
+    { heading: t("security.assistantsHeading"), rows: sessions.filter(isAssistant) },
   ].filter((group) => group.rows.length > 0);
   const endable = sessions.filter((session) => session.id !== null && !session.is_current);
   const removing = pendingEnd !== null && isRemoved(pendingEnd);

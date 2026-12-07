@@ -32,6 +32,7 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core import auth_context
 from app.core.messages import ExportMessages
 from app.core.user_display import name_here
 from app.db import cohorts
@@ -248,28 +249,39 @@ async def _execute(
     if user is None or user.status != UserStatus.active:
         raise export_engine.ExportError(ExportMessages.EXPORT_CREATOR_INACTIVE)
 
+    params = dict(job.params or {})
+    # A job an AI request started reaches what AI reaches.
+    ai = bool(params.pop("ai", False))
+
     async def build() -> export_engine.RenderRequest:
         async with _open_read_session(guild_id) as user_session:
-            # Resolve membership/PAM and route the session as the creator;
-            # raises GuildAccessError (-> failed job) if their access is gone.
-            # The job is user-attributed system work — its enqueueing request
-            # already passed the guild auth-policy gate, so it carries the
-            # system sentinel.
-            await establish_guild_access(user_session, user, guild_id, on_behalf=True)
-            request = await adapter.build(
-                user_session,
-                user=user,
-                guild_id=guild_id,
-                params=job.params or {},
-                format=job.format,
-            )
-            # Load the guild brand while the routed session is still open (it
-            # reads the shared guild row); the icon bytes ride on the request.
-            from app.services.export.branding import apply_brand
-            from app.services.export.stamp import stamp_export
+            auth_context.reset(auth_context.AuthContext(ai=ai))
+            try:
+                # Resolve membership/PAM and route the session as the creator;
+                # raises GuildAccessError (-> failed job) if their access is
+                # gone. The job is user-attributed system work — its enqueueing
+                # request already passed the guild auth-policy gate, so it
+                # carries the system sentinel.
+                await establish_guild_access(
+                    user_session, user, guild_id, on_behalf=True
+                )
+                request = await adapter.build(
+                    user_session,
+                    user=user,
+                    guild_id=guild_id,
+                    params=params,
+                    format=job.format,
+                )
+                # Load the guild brand while the routed session is still open
+                # (it reads the shared guild row); the icon bytes ride on the
+                # request.
+                from app.services.export.branding import apply_brand
+                from app.services.export.stamp import stamp_export
 
-            request = await apply_brand(request, user_session)
-            return stamp_export(request, await name_here(user_session, user))
+                request = await apply_brand(request, user_session)
+                return stamp_export(request, await name_here(user_session, user))
+            finally:
+                auth_context.reset()
 
     request = await data_jobs.while_beating(
         build(), heartbeat, every=atlassian.HEARTBEAT_SECONDS

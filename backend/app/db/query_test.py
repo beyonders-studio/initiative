@@ -5,8 +5,9 @@ a mapped column or is dropped, and a value is bound as a parameter.
 """
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from sqlalchemy import (
     Boolean,
     Column,
@@ -20,6 +21,7 @@ from sqlalchemy import (
 )
 from sqlmodel import select
 
+from app.core.errors import CodedError
 from app.db.query import (
     FETCH_ALL_WINDOW,
     apply_filters,
@@ -35,7 +37,15 @@ from app.db.query import (
     parse_conditions,
     parse_sort_fields,
 )
-from app.schemas.query import FilterCondition, FilterGroup, FilterOp, SortDir, SortField
+from app.schemas.query import (
+    FilterCondition,
+    FilterGroup,
+    FilterLinked,
+    FilterNamedIn,
+    FilterOp,
+    SortDir,
+    SortField,
+)
 
 _test_metadata = MetaData()
 _dummy_table = Table(
@@ -521,6 +531,64 @@ def test_a_date_string_binds_as_a_date():
     assert not offenders, offenders
 
 
+def test_a_relative_date_is_now_moved_by_whole_days():
+    """``{"relative": N}`` is read against now on a date or a timestamp, and
+    refused as anything but a whole number of days, or on another column."""
+    for field in ("due_at", "due_on"):
+        compiled = apply_filters(
+            select(_dummy_table),
+            _DummyModel,
+            [C(field=field, op=FilterOp.lt, value={"relative": -30})],
+        ).compile()
+        assert f"dummy_items.{field} < now() + :now_1" in str(compiled)
+        assert compiled.params["now_1"] == timedelta(days=-30)
+
+    offenders = []
+    for field, days in [
+        ("due_at", 1.5),
+        ("due_at", True),
+        ("due_at", "3"),
+        ("due_on", None),
+        ("due_at", 10**12),
+        ("score", 3),
+    ]:
+        try:
+            apply_filters(
+                select(_dummy_table),
+                _DummyModel,
+                [C(field=field, op=FilterOp.gte, value={"relative": days})],
+            )
+        except CodedError as exc:
+            if exc.code != "QUERY_INVALID_CONDITIONS":
+                offenders.append((field, days, exc.code))
+        else:
+            offenders.append((field, days, "accepted"))
+    assert not offenders, offenders
+
+
+def test_a_join_goes_to_the_callers_compiler():
+    """A linked or named_in condition is compiled by ``joins``, negated as any
+    condition is, inside a group too; without one it is refused."""
+    seen = []
+
+    def joins(cond):
+        seen.append(cond)
+        return _dummy_table.c.id == 7
+
+    linked = FilterLinked(linked={"kind": "task", "type": "depends_on"}, negate=True)
+    named = FilterNamedIn(named_in={"kind": "task", "property_id": 3})
+    stmt = apply_filters(
+        select(_dummy_table),
+        _DummyModel,
+        [linked, G(logic="or", conditions=[named, C(field="name", value="x")])],
+        joins=joins,
+    )
+    assert seen == [linked, named]
+    assert "dummy_items.id != 7" in _tail(stmt)
+    with pytest.raises(CodedError):
+        apply_filters(select(_dummy_table), _DummyModel, [named])
+
+
 # ---------------------------------------------------------------------------
 # apply_sorting
 # ---------------------------------------------------------------------------
@@ -750,6 +818,9 @@ def _many(count: int) -> str:
     return json.dumps([{"field": "f", "value": i} for i in range(count)])
 
 
+_LINKED = {"linked": {"kind": "task", "type": "depends_on"}}
+
+
 def test_parse_conditions():
     assert parse_conditions(None) == [] == parse_conditions("")
     single, defaulted, negated = parse_conditions(
@@ -777,6 +848,15 @@ def test_parse_conditions():
     assert [c.field for c in group.conditions] == ["start_date", "due_date"]
     assert defaulted_group.logic == "and"
     assert isinstance(nested.conditions[0], FilterGroup)
+
+    linked, grouped = parse_conditions(
+        '[{"linked": {"kind": "task", "type": "depends_on", "conditions": ['
+        '  {"field": "title", "op": "ilike", "value": "x"}]}, "negate": true},'
+        ' {"conditions": [{"named_in": {"kind": "task", "property_id": 3}}]}]'
+    )
+    assert isinstance(linked, FilterLinked) and linked.negate
+    assert [c.field for c in linked.other.conditions] == ["title"]
+    assert isinstance(grouped.conditions[0], FilterNamedIn)
 
     # Each refusal names what the payload was instead.
     offenders = []
@@ -853,6 +933,68 @@ def test_parse_conditions():
             '[{"conditions": [{"bad_key": "value"}]}]',
             {},
             "invalid condition structure",
+        ),
+        (
+            "a link type nobody has",
+            '[{"linked": {"kind": "task", "type": "likes"}}]',
+            {},
+            "invalid condition structure",
+        ),
+        (
+            "a join inside a join",
+            json.dumps(
+                [
+                    {
+                        "named_in": {
+                            "kind": "task",
+                            "property_id": 1,
+                            "conditions": [_LINKED],
+                        }
+                    }
+                ]
+            ),
+            {},
+            "invalid condition structure",
+        ),
+        (
+            "a join inside a join's group",
+            json.dumps(
+                [
+                    {
+                        "linked": {
+                            "kind": "task",
+                            "type": "part_of",
+                            "conditions": [{"conditions": [_LINKED]}],
+                        }
+                    }
+                ]
+            ),
+            {},
+            "holds another",
+        ),
+        # A join is a level, as a group is.
+        (
+            "a join too deep",
+            json.dumps([{"conditions": [{"conditions": [_LINKED]}]}]),
+            {},
+            "nested too deeply",
+        ),
+        # A join counts, and so do its own conditions.
+        (
+            "too many inside a join",
+            json.dumps(
+                [
+                    {
+                        "linked": {
+                            "kind": "task",
+                            "type": "part_of",
+                            "conditions": json.loads(_many(50)),
+                        }
+                    }
+                ]
+            ),
+            {},
+            "too many conditions",
         ),
     ]:
         try:
@@ -979,3 +1121,14 @@ def test_extract_condition_value_and_iter_leaf_conditions():
     ]
     assert [c.field for c in iter_leaf_conditions(conditions)] == ["a", "b", "c"]
     assert list(iter_leaf_conditions([])) == []
+
+    # A join's conditions name another kind's fields: read only when asked.
+    joined = [
+        C(field="a", value=1),
+        FilterLinked(
+            linked={"kind": "task", "type": "part_of", "conditions": [C(field="b")]}
+        ),
+    ]
+    assert extract_condition_value(joined[::-1], "a") == 1
+    assert [c.field for c in iter_leaf_conditions(joined)] == ["a"]
+    assert [c.field for c in iter_leaf_conditions(joined, joined=True)] == ["a", "b"]

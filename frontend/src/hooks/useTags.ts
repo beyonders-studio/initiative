@@ -17,16 +17,23 @@ import {
   useGetTagEntities,
   useListTags,
 } from "@/api/generated/tags/tags";
-import { invalidate, q } from "@/api/query-keys";
+import { invalidate, q, type Spec } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
 import { toast } from "@/lib/mascotToast";
 import type { MutationOpts } from "@/types/mutation";
 
-/** Refresh every list that embeds TagSummary chips — a rename/recolor or
- * delete must reach all of them, not just the tags list. */
+/** Every list that embeds TagSummary chips — a rename/recolor or delete must
+ * reach all of them, not just the tags list. */
+export const tagBearers = (): Spec[] => [
+  q.allTasks(),
+  q.allProjects(),
+  q.allFiles(),
+  q.allCalendars(),
+];
+
 const invalidateTagBearers = () => {
-  void invalidate(q.allTasks(), q.allProjects(), q.allFiles(), q.allCalendars());
+  void invalidate(...tagBearers());
 };
 
 export const useTags = (options?: { enabled?: boolean }) => {
@@ -90,30 +97,21 @@ export const useUpdateTag = (
   );
 };
 
-export const useDeleteTag = (
-  options?: MutationOpts<void, number> & {
-    /** Skip the per-delete toasts, success and error — for batch callers that
-     * show one summary toast instead. */
-    silent?: boolean;
-  }
-) => {
+export const useDeleteTag = (options?: MutationOpts<void, number>) => {
   const { t } = useTranslation("tags");
-  const { silent, ...rest } = options ?? {};
   return useCommunityMutation<void, number>(
     {
       mutationFn: async (communityId, tagId) => {
         await deleteTag(communityId, tagId);
       },
       invalidate: () => {
-        if (!silent) {
-          toast.success(t("deleted"));
-        }
+        toast.success(t("deleted"));
         void invalidate(q.allTags());
         invalidateTagBearers();
       },
-      errorKey: silent ? undefined : "tags:deleteError",
+      errorKey: "tags:deleteError",
     },
-    rest
+    options
   );
 };
 

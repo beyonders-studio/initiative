@@ -17,7 +17,7 @@ Whoever runs the server decides which half of the tab a community gets. A platfo
 | **Its own sign-in** | **Sign-in providers**, **Group rules**, and the **Members** and **Guests** sign-in requirements. |
 | **Its own security standard** | **Second factor**, **Sign in again every 12 hours**, **Longest guest stay**, the **Privacy** switches, and the **API access** column in **Users**. |
 
-With neither option, the tab doesn't appear. The **Guests** and **Longest guest stay** rows appear only while the community can have guests, and **Second factor** only while the server offers one.
+On Initiative Cloud, either option may not be available on some plans. With neither option, the tab doesn't appear. The **Guests** and **Longest guest stay** rows appear only while the community can have guests, and **Second factor** only while the server offers one.
 
 ## Connect your sign-in provider
 
@@ -127,7 +127,7 @@ To turn it on:
 
 ## API access
 
-[Personal API keys](../account/api-keys-and-integrations.md) are how members reach Initiative from scripts, integrations and MCP clients. Every member's keys work in your community until you turn them off for that person.
+[Personal API keys](../account/api-keys-and-integrations.md) are how members reach Initiative from scripts, integrations and MCP clients, and an AI assistant a member signs in counts as one. Every member's keys work in your community until you turn them off for that person.
 
 To stop one person's keys reaching your community:
 
@@ -142,17 +142,29 @@ None of that person's keys reach your community after that, including keys they 
 
 ## What notifications carry
 
-The **Privacy** section has three switches for what leaves the app about this community:
+The **Privacy** section has three settings for what leaves the app about this community:
 
-| Switch | When it's off, or on for hiding |
+| Setting | What it does |
 |---|---|
-| **Phone and desktop notifications** | Nothing about this community is sent to a phone or the desktop app. |
-| **Email notifications** | Nothing about this community is sent to a mailbox. |
-| **Hide notification details** | A notification that leaves the app says only what kind of thing happened. |
+| **Phone and desktop notifications** | Off, nothing about this community is sent to a phone or the desktop app. |
+| **Email notifications** | Off, nothing about this community is sent to a mailbox. |
+| **Hide notification details** | **Everything** makes every notification that leaves the app say only what kind of thing happened. **Only what I choose** does that for what you tick. |
 
-Whoever runs the server answers the same three questions for every community, and **the stricter answer applies**. A community can be quieter than its server, never louder. Where the server has already decided, the switch says so.
+Whoever runs the server answers the same three questions for every community, and **the stricter answer applies**. A community can be quieter than its server, never louder. Where the server has already decided, the setting says so.
 
 With details hidden, a mention reaches a phone or mailbox as *"You were mentioned or answered"* with *"Open Initiative to see where."* The bell inside the app shows everything either way.
+
+**Only what I choose** lists the community's initiatives and two more boxes:
+
+| Tick | To hide the details of |
+|---|---|
+| An initiative | Notifications about anything in it. |
+| **Community notices** | Notices about the community itself, like who joined or asked to join. |
+| **Community-wide plug-ins** | Notifications about anything in the plug-ins the whole community uses, like its calendar or contacts. |
+
+Anything left unticked names what it's about. A practice that keeps client records in one initiative can hide that initiative and leave the rest of its notifications whole.
+
+Phone widgets follow the same setting. With **Everything**, they show nothing of this community. With **Only what I choose**, they leave out what's ticked and show the rest.
 
 Sign-in codes, address confirmations, password resets and notices about somebody's own account aren't notifications. They belong to the account, and they're sent whatever these switches say. Turning phone notifications off stops this community's sends but keeps each member's registered devices, because those belong to the account.
 
@@ -160,11 +172,19 @@ Members keep their own [notification settings](../guides/notifications.md). Thes
 
 ## AI features
 
-**AI features** decides whether members can use AI features in this community. Off, nothing in it is sent to an AI provider. The switch appears only while the server has AI features turned on. See [AI features](../account/ai-features.md).
+**AI features** decides where AI reaches in this community: the app's own AI features, members' [personal API keys](../account/api-keys-and-integrations.md), and the AI assistants they connect. Every personal API key counts, since a script holding one can hand what it reads to anything.
+
+| Choice | AI reaches |
+|---|---|
+| **Off** | Nothing. Nothing in this community is sent to an AI provider, and keys and assistants can't reach it at all. |
+| **Every initiative** | Every initiative, new ones included. |
+| **Only the initiatives I choose** | The initiatives you tick, and none of the community's own content, like its calendar or contacts. |
+
+A practice that keeps client records in one initiative can leave that one unticked, and members' assistants still help in the others. An initiative's managers can also keep AI out of their own initiative with **Allow AI** (see [Keep AI out of an initiative](../guides/initiatives.md#keep-ai-out-of-an-initiative)). Members working in the app reach everything as before. See [AI features](../account/ai-features.md).
 
 ## Ranking search by engagement
 
-**Rank search by engagement** puts what more members have recently opened or worked on a little higher in search, the command palette and pickers. It reorders results and never adds one.
+**Rank search by engagement** puts what more members have recently opened or worked on a little higher in search, the command palette and pickers, and lists the people who changed the most in an initiative this week first in **Send to…**. It reorders results and never adds one.
 
 What's kept is a rough level for each item, worked out every hour from the last 7 days of opens and changes in this community. An item gets a level only once three different people have engaged with it. The level names nobody and holds no count, and it's read only beside items the reader can already open. See [What Initiative keeps about use](data-and-compliance.md#what-initiative-keeps-about-use).
 
@@ -181,7 +201,7 @@ Turning something off destroys nothing.
 | Turn somebody's **API access** back on | The keys they already had reach your community again. |
 | Turn off **Sign in again every 12 hours** | Members stop being signed out for being idle the next time the app renews their session, and go back to the server's session length at their next sign-in. A session already held to 12 hours keeps that limit until it ends. |
 | Turn **Phone and desktop notifications** back on | This community's notifications reach phones again, from the next one sent. |
-| Turn off **Hide notification details** | The next notification to leave names what it's about. Ones already sent aren't changed. |
+| Set **Hide notification details** to **Off**, or untick something | The next notification to leave names what it's about. Ones already sent aren't changed. |
 | Turn **Rank search by engagement** back on | Levels are worked out again at the next hourly pass, from the past 7 days. |
 
 If whoever runs the server takes away **Its own sign-in** or **Its own security standard**, that half of the tab closes, and the settings it held stop applying. They stay saved, and apply again if the option comes back. A requirement to arrive through your providers is the exception: it stays in force when **Its own sign-in** is taken away, while its passkey part stops applying. Connections and group rules carry on as they were.
@@ -198,9 +218,11 @@ If whoever runs the server takes away **Its own sign-in** or **Its own security 
 
     **The sign-in requirement** is a rule per community for members (`auth_policy`) and one for guests (`guest_auth_policy`): open, or required, naming a provider and the methods a session must carry (`sso`, `totp`, `passkey`). `password` and `email_otp` are refused by a database constraint. It's enforced at the gate every community request passes, which answers with a step-up challenge, and again in the database's row-level security. The provider part applies whatever options the community holds, and the passkey part only while it holds `community_sign_in`.
 
-    **The security standard's settings** are rules that need `security_standards`: `require_second_factor`, `enforce_compliance_session`, `allow_push_notifications`, `allow_email_notifications`, `redact_notification_content`, `allow_ai`, `allow_engagement_ranking`, `guest_max_days`, and `api_keys`, which is set per member.
+    **The security standard's settings** are rules that need `security_standards`: `require_second_factor`, `enforce_compliance_session`, `allow_push_notifications`, `allow_email_notifications`, `redact_notification_content`, `redact_community_notices`, `redact_community_plugins`, `allow_ai`, `allow_engagement_ranking`, `guest_max_days`, and `api_keys`, which is set per member.
 
     **Notification delivery** reads the community's three rules beside the server's own when a notification is sent, so tightening the server's answer covers every community at once. Redaction is applied to the message as it's built for the channel it leaves on. The stored notification the bell reads is unchanged.
+
+    **Only what I choose** is stored as one `redact_notification_content` row per ticked initiative (`community_rules.initiative_id`), beside the on/off rules `redact_community_notices` and `redact_community_plugins`. Each notification is placed where its bell line is: its initiative, or with none, its tool (content in a community-wide plug-in), or neither (a notice about the community itself). A digest places each of its lines, and a digest's push is hidden when any line it gathers is. Where whoever runs the server sets `redact_notification_content` for the community, that row decides and the ticks are ignored.
 
     **Engagement ranking** is read with the server's own switch by the hourly pass. Each person counts once per item, at their weightiest engagement: an open counts 1, or half that when it came from search or the activity feed, and a change counts 2. Engagement halves in weight every two days over a seven-day window. An item needs three different people before it has a level, which is `floor(log2(1 + score))`, capped at 7. A search match's rank is multiplied by `1 + 0.1 × level`. Levels sit in each community's own schema and are read through the same per-item gate as the item. Plug-ins can't read them.
 

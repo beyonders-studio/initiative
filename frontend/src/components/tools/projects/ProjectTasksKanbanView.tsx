@@ -43,6 +43,7 @@ import { withDisplays } from "@/ui/layouts/fields";
 import { boardBands } from "@/ui/layouts/grouping";
 import { type LayoutContext, type LayoutNode, namesField } from "@/ui/layouts/tree";
 import { formatDateTime } from "@/ui/lib/formatDate";
+import { useMoveTransition } from "@/ui/lib/useMoveTransition";
 import { cn } from "@/ui/lib/utils";
 
 import { KanbanBands } from "./KanbanBands";
@@ -105,6 +106,14 @@ const NOT_GROUPED: GroupingState = [];
  *  where the card was let go, which the drag stops holding once it ends, and
  *  what it was last over where it ended over nothing, which the board stops
  *  holding once the drag is cancelled. */
+/** Where each card is on the board: its column, and its place in it. */
+const cardPlaces = (groups: Record<number, TaskListRead[]>) =>
+  new Map(
+    Object.entries(groups).flatMap(([status, tasks]) =>
+      tasks.map((task, index): [string, string] => [String(task.id), `${status}:${index}`])
+    )
+  );
+
 const heldDrop = (event: DragEndEvent, lastOver: DragOverEvent["over"] | null): DragEndEvent => ({
   ...event,
   over: event.over ?? lastOver,
@@ -118,7 +127,7 @@ export const ProjectTasksKanbanView = ({
   projectId,
   initiativeId,
   taskStatuses,
-  groupedTasks,
+  groupedTasks: givenGroups,
   listParams,
   collapsedStatusIds,
   canReorderTasks,
@@ -145,6 +154,9 @@ export const ProjectTasksKanbanView = ({
 }: ProjectTasksKanbanViewProps) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   useHorizontalDragScroll(scrollContainerRef);
+  // A card moved from the task's panel, or by somebody else, slides to its
+  // new place; one dragged is left to the drag.
+  const groupedTasks = useMoveTransition(givenGroups, cardPlaces, activeTask === null);
 
   // The project's metadata and its initiative's properties, which the cards
   // can show. What a card shows is its view's card.

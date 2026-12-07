@@ -12,7 +12,13 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildCommunity, buildUserCommunityMember, buildUserSummary } from "@/__tests__/factories";
+import {
+  buildCommunity,
+  buildInitiative,
+  buildInitiativeRole,
+  buildUserCommunityMember,
+  buildUserSummary,
+} from "@/__tests__/factories";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
@@ -90,6 +96,22 @@ vi.mock("@/hooks/useUsers", () => ({
 
 vi.mock("@/hooks/useCommunityAuthPolicy", () => ({
   useCommunityAuthSettings: () => ({ data: { auth_options: state.authOptions } }),
+}));
+
+vi.mock(import("@/hooks/useInitiatives"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCommunityInitiatives: (() => ({
+    data: [buildInitiative({ id: 3, name: "Front desk" })],
+  })) as never,
+}));
+vi.mock(import("@/hooks/useInitiativeRoles"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useInitiativeRoles: (() => ({
+    data: [
+      buildInitiativeRole({ id: 40, name: "member", display_name: "Member", is_builtin: true }),
+      buildInitiativeRole({ id: 41, display_name: "Shift lead" }),
+    ],
+  })) as never,
 }));
 
 vi.mock("./UnownedContentCard", () => ({
@@ -272,6 +294,43 @@ describe("UsersPage invites", () => {
 
     await waitFor(() => expect(screen.queryByText(/fresh-code/)).not.toBeInTheDocument());
     expect(deleteInvite).toHaveBeenCalledWith(community.id, 7);
+  });
+
+  it("names the initiatives an invite joins, with a role, and says where each leads", async () => {
+    const user = userEvent.setup();
+    state.invites = [
+      {
+        id: 7,
+        community_id: 1,
+        created_by: null,
+        expires_at: null,
+        max_uses: 1,
+        uses: 0,
+        invitee_email: null,
+        created_at: new Date().toISOString(),
+        guest_days: null,
+        grants: [{ initiative_id: 3, role_id: null }],
+      },
+    ];
+    const community = setup({});
+    createInvite.mockResolvedValue({ id: 9, code: "staff-code" });
+
+    expect(await screen.findByText("Joins Front desk as Member")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Initiatives they join"));
+    await user.click(await screen.findByRole("option", { name: "Front desk" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("combobox", { name: "Role in Front desk" }));
+    await user.click(await screen.findByRole("option", { name: "Shift lead" }));
+    await user.click(screen.getByRole("button", { name: "Generate invite" }));
+
+    await waitFor(() =>
+      expect(createInvite).toHaveBeenCalledWith(community.id, {
+        max_uses: 1,
+        expires_at: expect.any(String),
+        grants: [{ initiative_id: 3, role_id: 41 }],
+      })
+    );
   });
 
   it("leaves guest invites to the Guests tab", async () => {

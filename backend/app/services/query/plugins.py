@@ -156,7 +156,9 @@ def resolved_with(
     if refused is not None:
         raise refused
     rows = {entry.call: entry for entry in mine if isinstance(entry, PluginRows)}
-    return resolve(sql, rows, statement.tools) if rows else statement
+    return (
+        resolve(sql, rows, statement.tools, statement.controls) if rows else statement
+    )
 
 
 async def with_rows(

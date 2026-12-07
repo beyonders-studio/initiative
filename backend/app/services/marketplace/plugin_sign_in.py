@@ -1,43 +1,52 @@
-"""Sign in with Initiative: the page handoff, delivered by a redirect.
+"""Sign in with Initiative: one authorization server, for plug-ins and for AI
+assistants.
 
 A plug-in with pages may name a ``sign_in`` in its manifest: one of its pages,
 and the path Initiative sends somebody back to. People then open the plug-in at
-its own address, sign in with their Initiative account, choose where to open
-it, and land in that page full-window. It is OpenID Connect's authorization
-code flow, with Initiative as the provider:
+its own address and sign in with their Initiative account. An AI assistant
+signing in to the MCP server comes the same way
+(:mod:`app.services.auth.assistant_sign_in`). Either way it is the
+authorization code flow, with Initiative as the provider:
 
-1. The plug-in sends the person to Initiative's authorize page with its
-   ``client_id`` (its public id), the return address, ``state``, ``nonce`` and a
-   PKCE ``S256`` challenge. The client and the exact return address are checked
-   before anything else (:func:`resolve_client`); a request that fails either
-   is answered on Initiative's own page and never sent back.
-2. The person signs in to Initiative as they always do, and is offered the
-   places where they may open the page (:func:`places_for`): each community
-   holding the plug-in, at community level and in each initiative it is placed
-   in, kept to those where :func:`~app.services.tenant.plugin_handoff.authorize_surface`
-   would admit them.
-3. They are sent back with a code (:func:`authorize`): sealed, good for a
-   minute, bound to the client, the return address, the challenge and the
-   place, and spent once.
-4. The plug-in's server spends it at the token endpoint, authenticating with
-   its registered key as for every other grant, and gets an ID token carrying
-   the handoff's claims for that place, and a refresh token
-   (:func:`issue_token`).
+1. The client sends the person to Initiative's authorize page with its
+   ``client_id``, the return address, ``state`` and a PKCE ``S256``
+   challenge; a plug-in also sends a ``nonce``. The client and the exact
+   return address are checked before anything else (:func:`resolve_client`);
+   a request that fails either is answered on Initiative's own page and never
+   sent back.
+2. The person signs in to Initiative as they always do, and allows the
+   client. **Nothing asks where**: a sign-in reaches the whole account.
+3. They are sent back with a code (:func:`authorize`): good for a minute,
+   bound to the client, the return address, the challenge and the person's
+   Initiative sign-in, and spent once.
+4. A plug-in's server spends it at the token endpoint, authenticating with its
+   registered key as for every other grant, and gets an ID token and a
+   refresh token (:func:`issue_token`). An assistant spends its own with the
+   PKCE verifier alone and gets a sign-in of its own.
 
-**Every renewal asks again.** A refresh token names the client, the place and
-the person's Initiative sign-in, and is sealed, so it needs no table: the
-sign-in's session row says whether it still stands. Each answer re-reads that
-row's chain, routes into the community through the seam as that sign-in, and
-asks :func:`authorize_surface` again, so signing out of Initiative, leaving the
-community or the initiative, a changed role and an uninstall each end the
-plug-in's session at its next renewal.
+**A plug-in's ID token lists the account, as the plug-in may see it.** Its
+``communities`` hold each community holding the plug-in where the person may
+open its sign-in page (:func:`openings`): the reference the plug-in knows
+them by there, the community's own facts, and each place they may open it in
+(the community itself, and each initiative by name) with what a handoff for
+that place says. Its ``sub`` names the sign-in, not the person: made fresh for
+each sign-in and carried in its refresh token, so it is the same on every
+renewal and joins nothing else.
 
-**A plug-in learns what a handoff tells it, and nothing more.** The ID token
-carries the handoff's claims: the member by the reference this plug-in knows them
-by in that community, and nothing about their name, address or other
-communities. Its issuer is the deployment's own address, its audience the
-plug-in's ``client_id`` (its public id), and its ``typ`` is ``JWT``, so it is
-never taken for a handoff, nor a handoff for it.
+**Every renewal asks again.** A refresh token names the client, the person's
+Initiative sign-in and the sign-in's ``sub``, and is sealed, so it needs no
+table: the sign-in's session row says whether it still stands. Each answer
+re-reads that row's chain and enters every community through the seam as that
+sign-in, so signing out of Initiative ends the plug-in's session at its next
+renewal, and leaving a community or an initiative, a changed role or an
+uninstall drops that place from the answer.
+
+**A plug-in learns what a handoff tells it, and nothing more.** Each community
+names the member by the reference this plug-in knows them by there, and
+nothing about their name, address or other communities: the references of two
+communities are unrelated. The ID token's issuer is the deployment's own
+address, its audience the plug-in's ``client_id`` (its public id), and its
+``typ`` is ``JWT``, so it is never taken for a handoff, nor a handoff for it.
 """
 
 from __future__ import annotations
@@ -51,7 +60,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
@@ -75,13 +84,13 @@ from app.core.plugin_access_token import (
 from app.core.security import sign_eddsa
 from app.db import cohorts
 from app.db import session as db_session
-from app.db.guild_standing import GuildContext
 from app.db.session import require_guild_context
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import Guild
 from app.models.platform.user import User, UserStatus
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import Initiative
+from app.services.auth import assistant_sign_in
 from app.services.auth import sessions as auth_sessions
 from app.services.auth.assurance import policy_markers
 from app.services.cross_guild import gather_across_guilds, member_guild_ids
@@ -100,16 +109,18 @@ from app.services.tenant.guild_plugins import (
 from app.services.tenant.plugin_age import AgeViewer
 from app.services.tenant.plugin_channels import owns_install
 from app.services.tenant.plugin_handoff import (
-    authorize_surface,
+    member_claims,
+    place_claims,
     signing_material,
-    surface_claims,
 )
 
 __all__ = [
     "AUTHORIZE_PATH",
     "GRANTS",
+    "AssistantSignInClient",
     "AuthorizeRequest",
     "IssuedSignIn",
+    "Opening",
     "Place",
     "SignInClient",
     "SignInRequestError",
@@ -119,6 +130,7 @@ __all__ = [
     "discovery_document",
     "issue_token",
     "issuer",
+    "openings",
     "places_for",
     "resolve_client",
 ]
@@ -144,6 +156,11 @@ REFRESH_PREFIX = "irt_"
 #: back through sign-in as its own return path, so it has to stay short.
 MAX_STATE_LENGTH = 256
 MAX_NONCE_LENGTH = 256
+#: The longest name a plug-in may give the MCP client it signs somebody in for.
+MAX_MCP_CLIENT_NAME_LENGTH = 100
+#: A host name, or an IPv6 address without its brackets.
+_MAX_HOST_LENGTH = 253
+_HOST = frozenset("abcdefghijklmnopqrstuvwxyz0123456789.-:")
 #: A PKCE ``S256`` challenge: 32 bytes of SHA-256, base64url without padding.
 _CHALLENGE_LENGTH = 43
 _BASE64URL = frozenset(
@@ -162,11 +179,25 @@ def issuer() -> str:
 
 
 def discovery_document() -> dict[str, Any]:
-    """OpenID Connect Discovery 1.0 §3: where a plug-in's library finds the
-    endpoints and the keys. EdDSA alone: one key to keep and rotate."""
+    """OpenID Connect Discovery 1.0 §3, which is also the authorization
+    server's metadata (RFC 8414): where a plug-in's library or an assistant
+    finds the endpoints and the keys. EdDSA alone: one key to keep and rotate.
+
+    A plug-in authenticates with its key (``private_key_jwt``); an assistant
+    registers itself and authenticates with nothing (``none``), its PKCE
+    verifier standing for it. Registration is offered while the MCP server is.
+    """
     base = issuer()
+    registration = (
+        {"registration_endpoint": f"{base}{API_V1_STR}/oauth/register"}
+        if settings.ENABLE_MCP
+        else {}
+    )
     return {
         "issuer": base,
+        **registration,
+        "revocation_endpoint": f"{base}{API_V1_STR}/oauth/revoke",
+        "revocation_endpoint_auth_methods_supported": ["none"],
         "authorization_endpoint": f"{base}{AUTHORIZE_PATH}",
         "token_endpoint": plugin_oauth.token_endpoint_url(),
         "jwks_uri": f"{base}{API_V1_STR}/plugin-platform/jwks.json",
@@ -176,7 +207,7 @@ def discovery_document() -> dict[str, Any]:
         "subject_types_supported": ["pairwise"],
         "id_token_signing_alg_values_supported": ["EdDSA"],
         "scopes_supported": ["openid"],
-        "token_endpoint_auth_methods_supported": ["private_key_jwt"],
+        "token_endpoint_auth_methods_supported": ["private_key_jwt", "none"],
         "token_endpoint_auth_signing_alg_values_supported": ["EdDSA"],
         "code_challenge_methods_supported": ["S256"],
         "authorization_response_iss_parameter_supported": True,
@@ -187,14 +218,7 @@ def discovery_document() -> dict[str, Any]:
             "exp",
             "iat",
             "nonce",
-            "community_ref",
-            "community_status",
-            "plugin_install_id",
-            "surface_id",
-            "community_admin",
-            "initiative_id",
-            "initiative_moderator",
-            "permissions",
+            "communities",
         ],
     }
 
@@ -238,14 +262,17 @@ def _sign_in_of(definition: Mapping[str, Any] | None) -> Mapping[str, Any] | Non
 
 async def resolve_client(
     client_id: str | None, redirect_uri: str | None
-) -> SignInClient:
-    """The plug-in asking, if it offers Sign in with Initiative and
-    ``redirect_uri`` is exactly the address its manifest names.
+) -> SignInClient | AssistantSignInClient:
+    """The client asking: an assistant whose registration names
+    ``redirect_uri``, or a plug-in that offers Sign in with Initiative and
+    whose manifest names exactly ``redirect_uri``.
 
-    The address is checked against the listing's current version, which is
-    what the marketplace offers today; each community's own pinned version
-    then says which page opens there (:func:`places_for`).
+    A plug-in's address is checked against the listing's current version,
+    which is what the marketplace offers today; each community's own pinned
+    version then says which page opens there (:func:`openings`).
     """
+    if assistant_sign_in.is_client_id(client_id):
+        return await _resolve_assistant(client_id, redirect_uri)
     registration = (await load_registrations()).get(client_id or "")
     if (
         registration is None
@@ -281,61 +308,130 @@ async def resolve_client(
 
 
 @dataclass(frozen=True)
+class AssistantSignInClient:
+    """An AI assistant asking, and the registered return address it named."""
+
+    registration: assistant_sign_in.AssistantClient
+    name: str
+    redirect_uri: str
+
+    @property
+    def return_host(self) -> str:
+        """The host the person's browser goes back to: what a registration
+        names for itself is whatever it says, so the page names this too."""
+        return urlsplit(self.redirect_uri).hostname or ""
+
+
+async def _resolve_assistant(
+    client_id: str | None, redirect_uri: str | None
+) -> AssistantSignInClient:
+    registration = assistant_sign_in.read_client(client_id)
+    # An assistant signs in for the MCP server, so only while it is served.
+    if registration is None or not settings.ENABLE_MCP:
+        raise SignInRequestError(PluginSignInMessages.UNKNOWN_CLIENT)
+    matched = registration.redirect_for(redirect_uri)
+    if matched is None:
+        raise SignInRequestError(PluginSignInMessages.REDIRECT_MISMATCH)
+    return AssistantSignInClient(
+        registration=registration, name=registration.name, redirect_uri=matched
+    )
+
+
+@dataclass(frozen=True)
 class AuthorizeRequest:
     """An authorize request whose client and return address were checked."""
 
-    client: SignInClient
+    client: SignInClient | AssistantSignInClient
     state: str
-    nonce: str
+    nonce: str | None
     code_challenge: str
+    #: The MCP client a plug-in signs the person in for, and the host its
+    #: answer goes back to, which the page names: the plug-in passes on the
+    #: sign-in under its own client id.
+    mcp_client_name: str | None = None
+    mcp_client_host: str | None = None
 
 
 def _redirect(redirect_uri: str, params: dict[str, str]) -> str:
-    # RFC 9207: every response names who answered it.
-    return f"{redirect_uri}?{urlencode({**params, 'iss': issuer()})}"
+    """``redirect_uri`` with ``params`` added to the query it already has
+    (RFC 6749 §3.1.2). RFC 9207: every response names who answered it."""
+    parts = urlsplit(redirect_uri)
+    query = urlencode({**params, "iss": issuer()})
+    return urlunsplit(
+        parts._replace(query=f"{parts.query}&{query}" if parts.query else query)
+    )
 
 
-def _refusal(client: SignInClient, state: str | None, error: str) -> str:
+def _refusal(
+    client: SignInClient | AssistantSignInClient, state: str | None, error: str
+) -> str:
     params = {"error": error}
     if state:
         params["state"] = state
     return _redirect(client.redirect_uri, params)
 
 
-def denied(client: SignInClient, state: str | None) -> str:
+def denied(client: SignInClient | AssistantSignInClient, state: str | None) -> str:
     """Where somebody who declines is sent: back, with ``access_denied``."""
     return _refusal(client, state, "access_denied")
 
 
 def check_request(
-    client: SignInClient, params: Mapping[str, str | None]
+    client: SignInClient | AssistantSignInClient, params: Mapping[str, str | None]
 ) -> AuthorizeRequest | str:
     """The request, or the address to send its refusal to.
 
     With the client and its return address already checked, a malformed
-    request is the plug-in's to hear about (RFC 6749 §4.1.2.1). Every request
-    carries PKCE ``S256`` and a nonce: optional elsewhere, they cost a plug-in
-    nothing here, and the SDK always sends both.
+    request is the client's to hear about (RFC 6749 §4.1.2.1). Every request
+    carries PKCE ``S256``. A plug-in's also asks for ``openid`` and carries a
+    nonce: optional elsewhere, they cost a plug-in nothing here, and the SDK
+    always sends both. An assistant's sign-in is not OpenID Connect, so it needs
+    neither. A ``resource`` (RFC 8707) names the MCP server or nothing.
+
+    A plug-in signing somebody in for an MCP client names the client and the
+    host its answer goes back to (``mcp_client_name``, ``mcp_client_host``),
+    both or neither.
     """
+    plugin = isinstance(client, SignInClient)
     state = params.get("state")
     if not state or len(state) > MAX_STATE_LENGTH:
         return _refusal(client, None, "invalid_request")
     if params.get("response_type") != "code":
         return _refusal(client, state, "unsupported_response_type")
-    if "openid" not in (params.get("scope") or "").split():
+    if plugin and "openid" not in (params.get("scope") or "").split():
         return _refusal(client, state, "invalid_scope")
-    nonce = params.get("nonce")
+    if not assistant_sign_in.names_mcp(params.get("resource")):
+        return _refusal(client, state, "invalid_target")
+    nonce = params.get("nonce") or None
     challenge = params.get("code_challenge") or ""
     if (
-        not nonce
-        or len(nonce) > MAX_NONCE_LENGTH
+        (plugin and not nonce)
+        or (nonce is not None and len(nonce) > MAX_NONCE_LENGTH)
         or params.get("code_challenge_method") != "S256"
         or len(challenge) != _CHALLENGE_LENGTH
         or not set(challenge) <= _BASE64URL
     ):
         return _refusal(client, state, "invalid_request")
+    mcp_name = (params.get("mcp_client_name") or "").strip() or None
+    mcp_host = params.get("mcp_client_host") or None
+    if (mcp_name is None) != (mcp_host is None) or (
+        mcp_name is not None
+        and mcp_host is not None
+        and (
+            not plugin
+            or len(mcp_name) > MAX_MCP_CLIENT_NAME_LENGTH
+            or len(mcp_host) > _MAX_HOST_LENGTH
+            or not set(mcp_host) <= _HOST
+        )
+    ):
+        return _refusal(client, state, "invalid_request")
     return AuthorizeRequest(
-        client=client, state=state, nonce=nonce, code_challenge=challenge
+        client=client,
+        state=state,
+        nonce=nonce,
+        code_challenge=challenge,
+        mcp_client_name=mcp_name,
+        mcp_client_host=mcp_host,
     )
 
 
@@ -396,19 +492,43 @@ async def _initiative_names(
     return {int(row[0]): str(row[1]) for row in rows.all()}
 
 
-async def places_for(
-    session: AsyncSession, user: User, client: SignInClient, viewer: AgeViewer
-) -> tuple[list[Place], list[int]]:
-    """Where ``user`` may open the plug-in's sign-in page, and every community
-    of theirs holding the plug-in (whether or not it admits them there).
+@dataclass(frozen=True)
+class Opening:
+    """A community where the person may open the plug-in's sign-in page, and
+    the places in it: the community itself where they may open it there, and
+    each initiative by name."""
+
+    community_id: int
+    community_name: str
+    places: tuple[Place, ...]
+    #: What the ID token says of this community, when asked for
+    #: (:func:`openings`).
+    claims: dict[str, Any] | None = None
+
+
+async def openings(
+    session: AsyncSession,
+    user: User,
+    registration: RegistrationSnapshot,
+    viewer: AgeViewer,
+    *,
+    with_claims: bool = False,
+) -> tuple[list[Opening], list[int]]:
+    """Where ``user`` may open the plug-in's sign-in page, community by
+    community, and every community of theirs holding the plug-in (whether or
+    not it admits them there).
 
     Each community is entered through the seam as the person
-    (:func:`~app.services.cross_guild.gather_across_guilds`), and each place is
-    measured with the decision the handoff makes, so a place listed here is
-    one where opening the page inside Initiative would succeed.
+    (:func:`~app.services.cross_guild.gather_across_guilds`), as the sign-in
+    the ambient ``auth_context`` names, and each place is measured with the
+    decision the handoff makes, so a place listed here is one where opening
+    the page inside Initiative would succeed. ``with_claims`` adds what the
+    ID token says of each community: what a handoff to each of its places
+    would say, and the names. A community whose names for the plug-in are
+    being erased is left out.
     """
     holding = await plugin_installs.communities_holding(
-        client.listing_uid, await member_guild_ids(session, user.id)
+        registration.listing_uid, await member_guild_ids(session, user.id)
     )
     if not holding:
         return [], []
@@ -421,9 +541,9 @@ async def places_for(
         ).all()
     }
 
-    async def fetch(routed: AsyncSession, guild_id: int) -> list[Place]:
+    async def fetch(routed: AsyncSession, guild_id: int) -> list[Opening]:
         context = require_guild_context(routed)
-        plugin = await _install(routed, client.registration)
+        plugin = await _install(routed, registration)
         page_id = None if plugin is None else _page_of(plugin)
         if context.membership is None or plugin is None or page_id is None:
             return []
@@ -444,15 +564,15 @@ async def places_for(
         if openable is None:
             return []
         community = names.get(guild_id, "")
-        found = (
+        initiatives = await _initiative_names(
+            routed, user.id, openable.openable_initiatives
+        )
+        places = (
             [Place(community_id=guild_id, community_name=community)]
             if openable.openable_guild_wide
             else []
         )
-        initiatives = await _initiative_names(
-            routed, user.id, openable.openable_initiatives
-        )
-        found.extend(
+        places.extend(
             Place(
                 community_id=guild_id,
                 community_name=community,
@@ -462,49 +582,56 @@ async def places_for(
             for initiative_id in openable.openable_initiatives
             if initiative_id in initiatives
         )
-        return found
+        if not places:
+            return []
+        claims = None
+        if with_claims:
+            try:
+                member = await member_claims(
+                    plugin, registration, surface_id=page_id, context=context
+                )
+            except HTTPException:
+                return []
+            claims = {
+                **member,
+                "community_name": community,
+                "places": [
+                    {
+                        **place_claims(
+                            plugin, context=context, initiative_id=place.initiative_id
+                        ),
+                        **(
+                            {"initiative_name": place.initiative_name}
+                            if place.initiative_id is not None
+                            else {}
+                        ),
+                    }
+                    for place in places
+                ],
+            }
+        return [
+            Opening(
+                community_id=guild_id,
+                community_name=community,
+                places=tuple(places),
+                claims=claims,
+            )
+        ]
 
-    places = await gather_across_guilds(session, {user.id: holding}, fetch)
-    return places, holding
+    found = await gather_across_guilds(session, {user.id: holding}, fetch)
+    return found, holding
 
 
-async def _authorize_place(
-    routed: AsyncSession,
-    expected: RegistrationSnapshot,
-    context: GuildContext,
-    initiative_id: int | None,
+async def places_for(
+    session: AsyncSession,
+    user: User,
+    registration: RegistrationSnapshot,
     viewer: AgeViewer,
-) -> tuple[GuildPlugin, str, RegistrationSnapshot]:
-    """The install, its sign-in page and its registration, when the person
-    may open that page in this place now; ``HTTPException`` otherwise.
-
-    The one decision both doors make: :func:`authorize_surface`, as the
-    handoff's own route asks it, after the same reachability check.
-    """
-    refused = HTTPException(
-        status_code=403, detail=PluginSignInMessages.PLACE_UNAVAILABLE
-    )
-    if context.membership is None:
-        raise refused
-    plugin = await _install(routed, expected)
-    page_id = None if plugin is None else _page_of(plugin)
-    if plugin is None or page_id is None:
-        raise refused
-    if initiative_id is not None and not await _initiative_names(
-        routed, context.user_id, (initiative_id,)
-    ):
-        raise refused
-    _page, registration = await authorize_surface(
-        routed,
-        plugin,
-        surface_id=page_id,
-        context=context,
-        initiative_id=initiative_id,
-        viewer=viewer,
-    )
-    if registration.public_id != expected.public_id:
-        raise refused
-    return plugin, page_id, registration
+) -> tuple[list[Place], list[int]]:
+    """Every place ``user`` may open the plug-in's sign-in page in, and every
+    community of theirs holding the plug-in (:func:`openings`)."""
+    found, holding = await openings(session, user, registration, viewer)
+    return [place for opening in found for place in opening.places], holding
 
 
 # --- sealed codes and refresh tokens -----------------------------------------
@@ -531,95 +658,79 @@ def _unseal(
 
 @dataclass(frozen=True)
 class _Grant:
-    """What a code and a refresh token both name: the client, the place and
-    the person's Initiative sign-in."""
+    """What a code and a refresh token both name: the client, the person and
+    their Initiative sign-in. A refresh token also names the plug-in's sign-in
+    (``sign_in``), which a code has none of yet."""
 
     client_id: str
-    guild_id: int
-    initiative_id: int | None
     user_id: int
     session_id: uuid.UUID
+    sign_in: str | None = None
 
     def sealed_fields(self) -> dict[str, Any]:
         return {
             "client": self.client_id,
-            "guild": self.guild_id,
-            "initiative": self.initiative_id,
             "user": self.user_id,
             "sid": str(self.session_id),
+            "sign_in": self.sign_in,
         }
 
     @classmethod
     def from_sealed(cls, payload: Mapping[str, Any]) -> _Grant:
         try:
-            initiative = payload["initiative"]
+            sign_in = payload.get("sign_in")
             return cls(
                 client_id=str(payload["client"]),
-                guild_id=int(payload["guild"]),
-                initiative_id=None if initiative is None else int(initiative),
                 user_id=int(payload["user"]),
                 session_id=uuid.UUID(str(payload["sid"])),
+                sign_in=None if sign_in is None else str(sign_in),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise OAuthError("invalid_grant", "the grant is altered") from exc
 
 
-async def authorize(
-    user: User,
-    request: AuthorizeRequest,
-    *,
-    community_id: int,
-    initiative_id: int | None,
-    viewer: AgeViewer,
-) -> str:
-    """Send the person back with a code for the place they chose, when they
-    may open the page there; ``HTTPException`` otherwise.
+async def authorize(user: User, request: AuthorizeRequest) -> str:
+    """Send the person back with a code for their whole account.
 
     Runs on the request that carries their own session: the code names that
-    sign-in, whose chain every later renewal follows.
+    sign-in. A plug-in's renewals follow its chain; an assistant's sign-in
+    copies what it proved.
     """
-    from app.api.deps import GuildAccessError, establish_guild_access
-
     credential = auth_context.current().session_credential
     if credential is None:
         raise HTTPException(
             status_code=403, detail=PluginSignInMessages.SESSION_REQUIRED
         )
-    async with cohorts.request_sessionmaker(community_id)() as routed:
-        account = await routed.merge(user, load=False)
-        # The page offered this place a moment ago; whatever changed since,
-        # the answer to the person is the same one.
-        try:
-            context = await establish_guild_access(routed, account, community_id)
-            await _authorize_place(
-                routed, request.client.registration, context, initiative_id, viewer
+    client = request.client
+    if isinstance(client, AssistantSignInClient):
+        async with cohorts.system_session(None) as system:
+            code = await assistant_sign_in.issue_code(
+                system,
+                client=client.registration,
+                user_id=user.id,
+                session_id=credential.session_id,
+                redirect_uri=client.redirect_uri,
+                code_challenge=request.code_challenge,
             )
-        except (GuildAccessError, HTTPException) as exc:
-            raise HTTPException(
-                status_code=403, detail=PluginSignInMessages.PLACE_UNAVAILABLE
-            ) from exc
-
-    grant = _Grant(
-        client_id=request.client.registration.public_id,
-        guild_id=community_id,
-        initiative_id=initiative_id,
-        user_id=user.id,
-        session_id=credential.session_id,
-    )
-    code = _seal(
-        CODE_PREFIX,
-        SALT_PLUGIN_SIGN_IN_CODE,
-        {
-            **grant.sealed_fields(),
-            "jti": secrets.token_urlsafe(16),
-            "redirect_uri": request.client.redirect_uri,
-            "challenge": request.code_challenge,
-            "nonce": request.nonce,
-        },
-    )
-    return _redirect(
-        request.client.redirect_uri, {"code": code, "state": request.state}
-    )
+            await system.commit()
+    else:
+        grant = _Grant(
+            client_id=client.registration.public_id,
+            user_id=user.id,
+            session_id=credential.session_id,
+        )
+        code = _seal(
+            CODE_PREFIX,
+            SALT_PLUGIN_SIGN_IN_CODE,
+            {
+                **grant.sealed_fields(),
+                "jti": secrets.token_urlsafe(16),
+                "redirect_uri": client.redirect_uri,
+                "challenge": request.code_challenge,
+                "nonce": request.nonce,
+            },
+        )
+    return _redirect(client.redirect_uri, {"code": code, "state": request.state})
 
 
 # --- the token endpoint ------------------------------------------------------
@@ -641,12 +752,13 @@ def _s256(verifier: str) -> str:
 async def _issue(
     client: RegistrationSnapshot, grant: _Grant, nonce: str | None
 ) -> IssuedSignIn:
-    """An ID token for the grant's place as it stands now, and the refresh
-    token that asks again. Any refusal is ``invalid_grant``: the plug-in's
-    session ends, and the person signs in again."""
-    from app.api.deps import GuildAccessError, establish_guild_access
-
+    """An ID token for the account as it stands now, and the refresh token
+    that asks again. Any refusal is ``invalid_grant``: the plug-in's session
+    ends, and the person signs in again. So is an account with nowhere left
+    to open the plug-in."""
     ended = OAuthError("invalid_grant", "the sign-in no longer stands")
+    if grant.sign_in is None:
+        raise ended
     async with db_session.SystemSessionLocal() as system:
         tip = (
             await auth_sessions.live_chain_tips(
@@ -664,40 +776,27 @@ async def _issue(
         raise ended
 
     viewer = await plugin_age.current_viewer(grant.user_id)
-    async with cohorts.request_sessionmaker(grant.guild_id)() as routed:
-        # Present this sign-in and nothing else, as the socket re-check does:
-        # the community's own sign-in rule and the deployment's second-factor
-        # rule are answered by what that session proved.
-        auth_context.reset(
-            auth_context.AuthContext(
-                session_amr=policy_markers(row.amr),
-                satisfied_claims=auth_context.claims_from_provider_auth(
-                    row.provider_auth
-                ),
-            )
+    # Present this sign-in and nothing else, as the socket re-check does: each
+    # community's own sign-in rule and the deployment's second-factor rule are
+    # answered by what that session proved.
+    auth_context.reset(
+        auth_context.AuthContext(
+            session_amr=policy_markers(row.amr),
+            satisfied_claims=auth_context.claims_from_provider_auth(row.provider_auth),
+            satisfied_providers=frozenset(row.satisfied_providers),
         )
-        account = await routed.merge(user, load=False)
-        try:
-            context = await establish_guild_access(
-                routed,
-                account,
-                grant.guild_id,
-                satisfied_providers=frozenset(row.satisfied_providers),
+    )
+    try:
+        async with cohorts.request_sessionmaker(None)() as session:
+            cohorts.mark_request_session(session)
+            found, _holding = await openings(
+                session, user, client, viewer, with_claims=True
             )
-            plugin, page_id, registration = await _authorize_place(
-                routed, client, context, grant.initiative_id, viewer
-            )
-            claims = await surface_claims(
-                plugin,
-                registration,
-                surface_id=page_id,
-                context=context,
-                initiative_id=grant.initiative_id,
-            )
-        except (GuildAccessError, HTTPException) as exc:
-            raise ended from exc
-        finally:
-            auth_context.reset()
+    finally:
+        auth_context.reset()
+    communities = [opening.claims for opening in found if opening.claims]
+    if not communities:
+        raise ended
 
     try:
         key, kid = signing_material()
@@ -714,18 +813,20 @@ async def _issue(
         "aud": client.public_id,
         "iat": now,
         "exp": now + ID_TOKEN_LIFETIME_SECONDS,
-        **claims,
+        # The sign-in, not the person: the person is a different reference in
+        # each community, and nothing names them across communities.
+        "sub": grant.sign_in,
+        "communities": communities,
     }
     # Core §12.2: a renewed ID token carries no nonce.
     if nonce is not None:
         payload["nonce"] = nonce
     renewed = _Grant(
         client_id=grant.client_id,
-        guild_id=grant.guild_id,
-        initiative_id=grant.initiative_id,
         user_id=grant.user_id,
         # The chain's live row, so the next renewal walks from here.
         session_id=row.id,
+        sign_in=grant.sign_in,
     )
     access_token, _exp = seal_plugin_token(client_id=client.public_id)
     return IssuedSignIn(
@@ -795,4 +896,12 @@ async def issue_token(
     ):
         raise OAuthError("invalid_grant", "the code was already used")
     nonce = sealed.get("nonce")
-    return await _issue(client, grant, nonce=nonce if isinstance(nonce, str) else None)
+    signed_in = _Grant(
+        client_id=grant.client_id,
+        user_id=grant.user_id,
+        session_id=grant.session_id,
+        sign_in=secrets.token_urlsafe(16),
+    )
+    return await _issue(
+        client, signed_in, nonce=nonce if isinstance(nonce, str) else None
+    )

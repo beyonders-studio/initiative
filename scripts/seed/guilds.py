@@ -33,7 +33,7 @@ from seed.common import Community, photo
 COMMUNITIES: dict[str, dict] = {
     "primary": {
         "title": "Community 1: Primary Community (TTRPG Campaign)",
-        "photo": "fantasy-map",
+        "photo": "print-shop",
         # kael joins the community but no initiative in it: his view of it
         # must be empty (initiative RLS hides everything; content 404s). The
         # owner made this community on a fresh database, but one that already
@@ -58,7 +58,7 @@ COMMUNITIES: dict[str, dict] = {
         "name": "Starforge Collective",
         "description": "A science fiction tabletop campaign set in the far reaches of the galaxy",
         "creator": "Admin User",
-        "photo": "robot",
+        "photo": "print-shop",
         "members": [
             "Overseer Nova",
             "Finley Goldtongue",
@@ -78,7 +78,7 @@ COMMUNITIES: dict[str, dict] = {
         # admin3 creates (and therefore holds) this community; the platform
         # owner superuser is deliberately a plain member here.
         "creator": "Harbormaster Marisol",
-        "photo": "instruments",
+        "photo": "print-shop",
         "members": [
             "Archivist Okoro",
             "Admin User",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SceneNode } from "./sceneSpec";
-import { type SceneTableT, sceneToTables } from "./sceneTable";
+import { type SceneTableT, sceneAsTables, sceneToTables } from "./sceneTable";
 
 const t = ((key: string) => key) as unknown as SceneTableT;
 
@@ -85,25 +85,54 @@ describe("sceneToTables", () => {
     expect(table.rows[0]).toMatchObject({ x: "Aug", y: "Mon", value: 4 });
   });
 
-  it("gives a stack one table per child rather than merging them", () => {
+  it("gives a stack one table per picture and keeps its words as they are", () => {
     // The children are separate pictures; interleaving their rows would invent
     // a relationship the scene never claimed.
-    const tables = sceneToTables(
+    const heading: SceneNode = { kind: "text", variant: "heading", text: "Spring meeting" };
+    const words: SceneNode = { kind: "rich", markdown: "Minutes" };
+    const parts = sceneAsTables(
       {
         kind: "stack",
         direction: "column",
         children: [
+          heading,
           { kind: "metric", value: 1 },
           {
-            kind: "series",
-            mark: "line",
-            series: [{ points: [{ x: 1, y: 2 }] }],
+            kind: "stack",
+            direction: "row",
+            children: [
+              words,
+              { kind: "series", mark: "line", series: [{ points: [{ x: 1, y: 2 }] }] },
+            ],
           },
         ],
       },
       t
     );
-    expect(tables).toHaveLength(2);
+    expect(parts.map((part) => part.kind)).toEqual(["text", "table", "rich", "table"]);
+    expect(parts[0]).toBe(heading);
+    expect(parts[2]).toBe(words);
+  });
+
+  it("lists a summary's facts as one table, a row each", () => {
+    const due = { value: 0, format: "date" as const, tone: "negative" as const };
+    const [table] = sceneToTables(
+      {
+        kind: "facts",
+        lines: [{ label: "Due", value: due }],
+        badges: [{ label: "Priority", value: "High" }, { value: ["combat", "puzzle"] }],
+      },
+      t
+    );
+    expect(table.columns.map((column) => column.label)).toEqual([
+      "scene.table.field",
+      "scene.table.value",
+    ]);
+    expect(table.rows).toEqual([
+      { label: "Due", value: due },
+      { label: "Priority", value: "High" },
+      { label: "", value: "combat, puzzle" },
+    ]);
   });
 
   it("returns nothing for a scene with nothing to tabulate", () => {

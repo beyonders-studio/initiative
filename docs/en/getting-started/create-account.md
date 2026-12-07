@@ -18,7 +18,7 @@ This is the quickest way in. Somebody in the group sent you a link, and the link
 4. Fill in [About you](#fill-in-about-you) and select **Continue**.
 5. [Choose how you'll sign in](#choose-how-youll-sign-in).
 
-You land on the community's home page, already a member. Already have an account? Select **Sign in to accept** on the invite page, then **Accept invite**.
+You land on the community's home page, already a member and in whichever initiatives the invite named. Your own **Home** starts out on the tasks people give you, with a short **Getting started** list on top. Already have an account? Select **Sign in to accept** on the invite page, then **Accept invite**.
 
 If the page says "Invite is no longer valid", the link ran out of time or uses. Ask whoever sent it for a fresh one; it takes them about four seconds.
 

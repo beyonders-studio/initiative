@@ -23,7 +23,7 @@ from app.api.deps import AccountHolder, SystemSessionDep, require_first_party_se
 from app.api.v1.platform_endpoints.session_opening import current_session_row
 from app.core.audit_events import AuditEventType
 from app.core.messages import AuthMessages
-from app.core.user_agents import describe, kind_of
+from app.core.user_agents import ClientKind, describe, kind_of
 from app.models.platform.auth_session import AuthSession
 from app.schemas.platform.auth import SignedInSessionInfo
 from app.services import audit as audit_service
@@ -68,10 +68,15 @@ async def list_my_sessions(
                 message_device_id=by_session.get(row.id),
                 device=row.device,
                 widgets=row.widgets,
-                # A device signs in with a name; a browser does not, so its
-                # name is read from what it said about itself.
-                label=row.device_name or describe(row.user_agent),
-                kind=kind_of(row.user_agent),
+                # A device signs in with a name, and an assistant with the
+                # one it registered; a browser does not, so its name is read
+                # from what it said about itself.
+                label=row.client_name or row.device_name or describe(row.user_agent),
+                kind=(
+                    ClientKind.assistant
+                    if row.client_name is not None
+                    else kind_of(row.user_agent)
+                ),
                 ip=row.ip,
                 started_at=row.started_at,
                 last_used_at=row.last_used_at,

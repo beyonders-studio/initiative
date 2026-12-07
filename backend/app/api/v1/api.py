@@ -7,6 +7,7 @@ from app.api.v1.platform_endpoints import (
     access_grants,
     account_change,
     announcements,
+    assistant_oauth,
     auth,
     auth_providers,
     billing,
@@ -32,6 +33,7 @@ from app.api.v1.platform_endpoints import (
     passkeys,
     passwordless,
     people,
+    plan_requests,
     plugin_connection_callbacks,
     plugin_consent_requests,
     plugin_hooks,
@@ -71,6 +73,7 @@ from app.api.v1.tenant_endpoints import (
     archive,
     attachments,
     brand,
+    bulk,
     calendar_entries,
     calendar_events,
     calendars,
@@ -82,6 +85,7 @@ from app.api.v1.tenant_endpoints import (
     custom_roles,
     dashboards,
     data_jobs,
+    email,
     entry_form,
     events,
     evidence,
@@ -153,6 +157,8 @@ api_router.include_router(config.router, tags=["config"])
 # This deployment's terms and privacy policy, if it has any.
 # Unauthenticated: the signup form links to them.
 api_router.include_router(legal.router, tags=["legal"])
+# The front page's requests for a paid plan, while sales are paused.
+api_router.include_router(plan_requests.router, tags=["plan-requests"])
 api_router.include_router(ideas.router, prefix="/ideas", tags=["ideas"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 # The demo deployment's routes; 404 unless the deployment runs as the demo.
@@ -221,11 +227,13 @@ api_router.include_router(
 api_router.include_router(
     plugin_oauth.router, prefix="/plugin-platform", tags=["plugin-platform"]
 )
-# Sign in with Initiative's own page: the plug-in asking, where the person may
-# open it, and the code that sends them back.
+# Sign in with Initiative's own page: the client asking, where a plug-in may
+# open, and the code that sends the person back.
 api_router.include_router(
     plugin_sign_in.router, prefix="/plugin-platform", tags=["plugin-platform"]
 )
+# An AI assistant's registration and sign-out (RFC 7591, RFC 7009).
+api_router.include_router(assistant_oauth.router, prefix="/oauth", tags=["oauth"])
 # An installed plug-in asking a member to let it act as them, on its installation
 # token. The member answers on their own consent screen.
 api_router.include_router(
@@ -382,6 +390,7 @@ guild_router.include_router(contacts.router, **_tool_mount(Tool.contact))
 guild_router.include_router(forms.router, **_tool_mount(Tool.form))
 guild_router.include_router(entry_form.router, prefix="/entry-form", tags=["forms"])
 guild_router.include_router(brand.router, prefix="/brand", tags=["communities"])
+guild_router.include_router(email.router, prefix="/email", tags=["communities"])
 guild_router.include_router(forms.responses_router, tags=_tool_mount(Tool.form)["tags"])
 # Every tool plug-in's tool and items, by kind (tenant_endpoints/plugin_tools.py).
 guild_router.include_router(
@@ -448,6 +457,9 @@ guild_router.include_router(trash.router, prefix="/trash", tags=["trash"])
 # No prefix: the two routes are /archive/{kind}/{id} and /unarchive/{kind}/{id},
 # one pair for every archivable kind (see tenant_endpoints/archive.py).
 guild_router.include_router(archive.router, tags=["archive"])
+# No prefix either: /edit/{kind}/bulk and /delete/{kind}/bulk, one pair for
+# every kind (see tenant_endpoints/bulk.py).
+guild_router.include_router(bulk.router, tags=["bulk"])
 # An item's history: /history/{kind}/{id}, one pair for every kind.
 guild_router.include_router(history.router, prefix="/history", tags=["history"])
 # Guild member management (guild-admin). The signed-in account's own routes are

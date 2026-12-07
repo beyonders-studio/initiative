@@ -62,7 +62,6 @@ from app.schemas.tenant.post import (
     PostReadMarks,
     PostReadReceipt,
     PostUpdate,
-    post_body_too_long,
     post_reader,
 )
 from app.schemas.tenant.post_poll import (
@@ -77,7 +76,6 @@ from app.schemas.tenant.timeline import TimelineResponse
 from app.schemas.tenant.tool import serialize_tool
 from app.services import notifications as notifications_service
 from app.services import rls as rls_service
-from app.services.notifications import PluginAuthor
 from app.services.tenant import archive as archive_service
 from app.services.tenant import attachments as attachments_service
 from app.services.tenant import comments as comments_service
@@ -115,21 +113,6 @@ PostsWrite = Annotated[ActorContext, Depends(plugin_scope("posts:write"))]
 # ---------------------------------------------------------------------------
 
 
-def _validated_body(body: dict | None) -> dict:
-    """A notice's body, or a 422 saying it is too long.
-
-    The rule itself lives with the schema (``post_body_too_long``) because an
-    import applies the same one; this only maps it to a status code.
-    """
-    clean = body or {}
-    if post_body_too_long(clean):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=PostMessages.BODY_TOO_LONG,
-        )
-    return clean
-
-
 def _validated_poll(poll_in: PollWrite) -> PollWrite:
     """A poll, or a 422 saying why it is not one.
 
@@ -163,27 +146,6 @@ def _poll_of(post: Post) -> PostPoll:
             detail=PostMessages.POLL_NOT_FOUND,
         )
     return poll
-
-
-async def _announce(
-    session: RLSSessionDep,
-    post: Post,
-    author: User | PluginAuthor,
-    guild_context: ActorContext,
-) -> None:
-    """Tell the notice's audience it is up.
-
-    Needs the sharing and the initiative roster loaded, which the row written a
-    moment ago does not have — so it is re-read through the post loader before
-    the fan-out reads its grants. The session does not autoflush, so the write
-    that made it publishable has to reach the database first: without that the
-    re-read would replace the pending row with the one still on disk.
-    """
-    await session.flush()
-    hydrated = await posts_service.get_post(session, post.id, populate_existing=True)
-    if hydrated is None:  # pragma: no cover — written in this transaction
-        return
-    await post_publication.announce_post(session, hydrated, author=author)
 
 
 async def annotate_post_rows(
@@ -383,7 +345,7 @@ async def create_post(
     post = Post(
         initiative_id=initiative.id,
         name=post_in.name.strip(),
-        body=_validated_body(post_in.body),
+        body=post_publication.validated_body(post_in.body),
         scheduled_for=scheduled,
         published_at=None if scheduled else now,
     )
@@ -428,7 +390,7 @@ async def create_post(
         author = await notifications_service.author_of(
             session, guild_context, current_user
         )
-        await _announce(session, post, author, guild_context)
+        await post_publication.announce_written(session, post, author)
 
     await session.commit()
     return await read_after_write(session, post.id, current_user, guild_context)
@@ -461,59 +423,10 @@ async def update_post(
         guild_context,
         access="write",
     )
-    updated = False
-    publish_now = False
-    now = datetime.now(UTC)
-    update_data = post_in.model_dump(exclude_unset=True)
-
-    if "name" in update_data and update_data["name"] is not None:
-        post.name = update_data["name"].strip()
-        updated = True
-    body_changed = False
-    if "body" in update_data and update_data["body"] is not None:
-        post.body = _validated_body(update_data["body"])
-        body_changed = True
-        updated = True
-    if "scheduled_for" in update_data:
-        when = update_data["scheduled_for"]
-        if post.published_at is not None:
-            # Already up. "Post it now" (a null) is simply nothing left to do;
-            # holding it back again is refused, because the people it was
-            # announced to have already been told.
-            if when is not None:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=PostMessages.ALREADY_PUBLISHED,
-                )
-        elif when is not None and when > now:
-            post.scheduled_for = when
-            updated = True
-        else:
-            # Cleared, or moved to a moment that has passed: it goes up now.
-            post.scheduled_for = None
-            post.published_at = now
-            publish_now = True
-            updated = True
-
-    if updated:
-        post.updated_at = now
-        session.add(post)
-        if body_changed:
-            await content_references.sync_for_entity(
-                session,
-                Endpoint(SearchEntityType.post, post.id),
-                body=post.body,
-                author_id=guild_context.user_id,
-            )
-            await attachments_service.claim_uploads(session, post)
-        if publish_now:
-            await post_polls_service.open_lapsed_polls(session, [post.id], now=now)
-            author = await notifications_service.author_of(
-                session, guild_context, current_user
-            )
-            await _announce(session, post, author, guild_context)
-        await session.commit()
-
+    await post_publication.update_post(
+        session, post, post_in, user=current_user, context=guild_context
+    )
+    await session.commit()
     return await read_after_write(session, post.id, current_user, guild_context)
 
 

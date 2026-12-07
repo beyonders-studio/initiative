@@ -339,7 +339,9 @@
     }
   },
   "scene": {
+    "fact": "{{label}}: {{value}}",
     "table": {
+      "field": "Feld",
       "empty": "Nichts zu tabellieren",
       "series": "Reihe",
       "category": "Kategorie",
@@ -476,5 +478,16 @@
     "redo": "Wiederholen",
     "compare": "Zum Vergleichen halten",
     "reset": "Zurücksetzen"
+  },
+  "menuBar": {
+    "label": "Menüs",
+    "file": "Datei",
+    "edit": "Bearbeiten",
+    "view": "Ansicht",
+    "insert": "Einfügen",
+    "format": "Format",
+    "tools": "Extras",
+    "import": "Importieren…",
+    "text": "Text"
   }
 }

@@ -9,21 +9,20 @@ matches the list on screen.
 """
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
 from operator import attrgetter
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, exists, func, or_
-from sqlalchemy.orm import defer, joinedload, selectinload
+from sqlalchemy import Float, Select, and_, cast, exists, func, or_
+from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import recurrence
-from app.core.identity_boundary import filter_people
 from app.core.messages import CalendarEventMessages, QueryMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
@@ -37,26 +36,31 @@ from app.db.query import (
     apply_sorting,
     check_ops,
     clamp_page,
+    effective_page_size,
     extract_condition_value,
-    iter_leaf_conditions,
     paginate_sequence,
     parse_conditions,
     parse_sort_fields,
 )
 from app.db.session import require_guild_context, routed_guild_id, routed_tools
-from app.models.platform.guild import Guild
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.comment import Comment, in_thread, said_on
-from app.models.tenant.metadata import PERSON_TYPES, MetadataDefinition
+from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import RecurrenceStrategy, Task, TaskAssignee, TaskPriority
-from app.schemas.query import FilterCondition, FilterGroup, FilterOp, SortDir
+from app.schemas.query import ConditionItem, FilterCondition, FilterOp, SortDir
 from app.schemas.tenant.task import TaskListRead
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
-from app.services.cross_guild import gather_across_guilds, member_guild_ids
+from app.services.cross_guild import (
+    gather_across_guilds,
+    member_guild_ids,
+    member_guild_names,
+    plan_visits,
+    visit_guilds,
+)
 from app.services.export.markdown import blocks_from_markdown, runs_of
 from app.services.fields.spec import FieldContext, SortContext
 from app.services.permissions import with_tool
@@ -190,28 +194,22 @@ def _sort_global_task_keys(
     return rows
 
 
-def _build_task_filter_fields(
-    *,
-    guild_id: int,
-    current_user_id: int | None,
-    property_definitions: dict[int, MetadataDefinition] | None = None,
-    plugin_fields: dict | None = None,
-) -> dict:
-    """The ``allowed_fields`` mapping for a task filter, from the field registry.
+def _apply_task_conditions(stmt: Select, q: TaskListQuery, ctx: FieldContext) -> Select:
+    """``q``'s conditions on a task statement, for the request ``ctx`` names,
+    from the field registry.
 
     Every column and every virtual field is declared once in
     ``app.services.fields.tasks`` — the same declaration the filter UI and the
     query surface read — so this is the binding of that declaration to one
     request rather than a catalog of its own.
     """
-    return fields_registry.allowed_fields(
-        "tasks",
-        FieldContext(
-            guild_id=guild_id,
-            user_id=current_user_id,
-            property_definitions=property_definitions or {},
-            plugin_fields=plugin_fields or {},
-        ),
+    return apply_filters(
+        stmt,
+        Task,
+        q.user_conditions,
+        allowed_fields=fields_registry.allowed_fields("tasks", ctx),
+        allowed_ops=_condition_ops(),
+        joins=fields_registry.joins("tasks", ctx),
     )
 
 
@@ -578,7 +576,7 @@ async def load_task(session: AsyncSession, task_id: int) -> Task | None:
 
 
 def _confining_project_id(
-    conditions: list[FilterCondition | FilterGroup],
+    conditions: list[ConditionItem],
 ) -> int | None:
     """The single project this request is narrowed to, or ``None``.
 
@@ -594,7 +592,7 @@ def _confining_project_id(
     that decides it is the one that actually holds for every row returned.
     """
     for cond in conditions:
-        if isinstance(cond, FilterGroup) or cond.field != "project_id":
+        if not isinstance(cond, FilterCondition) or cond.field != "project_id":
             continue
         if cond.negate or cond.op is not FilterOp.eq:
             return None
@@ -657,23 +655,32 @@ def _global_task_options():
     project → initiative → guild is a chain of many-to-one links, so it is
     joined onto the row rather than fetched with a query per level: a
     ``selectinload`` there cost three extra round trips per guild the page draws
-    from, and this endpoint is bounded by round trips. The collections stay on
-    ``selectinload``, which is what it is for.
+    from, and this endpoint is bounded by round trips. The status and the type
+    are many-to-one too, and joined for the same reason. The collections stay
+    on ``selectinload``, which is what it is for.
     """
     return (
         defer(Task.description),
         joinedload(Task.project).joinedload(Project.initiative),
         selectinload(Task.assignees),
-        selectinload(Task.task_status),
+        joinedload(Task.task_status),
         joinedload(Task.task_type),
     )
+
+
+class TaskSet(Protocol):
+    """A statement selecting ``selectables`` from a cross-guild task set in the
+    guild ``guild_id``, which the guild-local filter fields compile against
+    (:func:`_global_task_builder`)."""
+
+    def __call__(self, guild_id: int, *selectables: Any) -> Select: ...
 
 
 async def _gather_global_task_reads(
     session: AsyncSession,
     current_user: User,
     *,
-    build_query,
+    build_query: TaskSet,
     guild_ids: list[int] | None,
     page: int,
     page_size: int,
@@ -699,28 +706,26 @@ async def _gather_global_task_reads(
     rather than to everything the filter matches: a reader with hundreds of
     assigned tasks across half a dozen guilds used to pay the relationship
     loads, comment counts, tag and property annotation for every one of them to
-    show twenty.
+    show twenty. It costs a second visit to each guild the page draws from, and
+    no other: which rows make the page is known only once every guild has
+    answered, and hydrating a guild's candidates on the first visit would
+    hydrate them in every guild the filter matches, the page's or not — a
+    count asked for with a page of one among them. Both visits are made with
+    one reading of the accounts (:func:`plan_visits`). A read that wants every
+    row rather than a page has no second visit to make
+    (:class:`WindowTasks`).
 
     ``build_query(guild_id, *selectables)`` receives the guild id so it can
     compile the guild-local filter fields (tag/property subqueries resolve
     against that guild's schema), and what to select.
     """
-    target_guilds = await member_guild_ids(
+    # Names for the guild column of each row, read with the memberships that
+    # admit the guilds, before the session starts routing into schemas.
+    guild_names = await member_guild_names(
         session, current_user.id, restrict_to=guild_ids
     )
-    # Names for the guild column of each row, read once on the user context
-    # before the session starts routing into schemas.
-    guild_names: dict[int, str] = (
-        dict(
-            (
-                await session.exec(
-                    select(Guild.id, Guild.name).where(Guild.id.in_(target_guilds))
-                )
-            ).all()
-        )
-        if target_guilds
-        else {}
-    )
+    # The accounts are read once, for both passes.
+    visits = await plan_visits(session, {current_user.id: list(guild_names)})
 
     ordering = _global_ordering_selectables(tz, sort_fields)
 
@@ -730,9 +735,7 @@ async def _gather_global_task_reads(
         rows = (await guild_session.exec(build_query(_guild_id, *ordering))).all()
         return [(_guild_id, row) for row in rows]
 
-    keys = await gather_across_guilds(
-        session, {current_user.id: target_guilds}, _order_keys
-    )
+    keys = await visit_guilds(session, visits, _order_keys)
     # Sort across ALL guilds before slicing — the per-guild queries return rows
     # unordered, so this is where global ordering is established.
     keys = _sort_global_task_keys(keys, sort_fields)
@@ -804,9 +807,7 @@ async def _gather_global_task_reads(
             for task, _comments, _blockers, head, has_description in rows
         ]
 
-    hydrated = await gather_across_guilds(
-        session, {current_user.id: sorted(wanted)}, _hydrate
-    )
+    hydrated = await visit_guilds(session, visits.only(wanted), _hydrate)
     hydrated.sort(key=lambda pair: pair[0])
     return [read for _, read in hydrated], total_count, actual_page
 
@@ -834,6 +835,39 @@ async def list_global_tasks(
     window travels as explicit params so a caller never has to encode it in
     ``conditions``).
     """
+    return await _gather_global_task_reads(
+        session,
+        current_user,
+        build_query=_global_task_builder(
+            current_user,
+            q,
+            created=created,
+            include_archived=include_archived,
+            start_after=start_after,
+            start_before=start_before,
+        ),
+        guild_ids=q.guild_ids,
+        page=page,
+        page_size=page_size,
+        sort_fields=q.sort_fields,
+        tz=q.tz,
+    )
+
+
+def _global_task_builder(
+    current_user: User,
+    q: TaskListQuery,
+    *,
+    created: bool = False,
+    include_archived: bool = False,
+    start_after: datetime | None = None,
+    start_before: datetime | None = None,
+) -> TaskSet:
+    """The cross-guild task set — assigned to the user or, ``created``, made by
+    them, windowed and filtered by ``q`` — as ``build(guild_id,
+    *selectables)``, a statement selecting ``selectables`` from it in one
+    guild. ``guild_id`` is the guild the statement runs in, so the guild-local
+    filter fields (tag and property subqueries) compile against its schema."""
     base_conditions = [
         and_(
             Task.created_by_kind == ActorKind.member, Task.created_by == current_user.id
@@ -849,36 +883,113 @@ async def list_global_tasks(
     if window is not None:
         base_conditions.append(window)
 
-    def _build(guild_id: int, *selectables):
-        # Defines the filtered set for the ordering pass, which selects the
-        # sort keys from it. ORDER BY is omitted — _sort_global_task_keys orders
-        # the merged set, which no single schema's query can do.
+    def _build(guild_id: int, *selectables: Any) -> Select:
+        # ORDER BY is omitted — _sort_global_task_keys orders the merged set,
+        # which no single schema's query can do.
         stmt = select(*selectables)
         if not created:
             stmt = stmt.join(TaskAssignee, TaskAssignee.task_id == Task.id)
         stmt = stmt.join(Task.project).join(Project.initiative).where(*base_conditions)
-        return apply_filters(
+        # Across communities a linked or named_in condition names the built-in
+        # kinds alone, as the list draws no plug-in's values.
+        return _apply_task_conditions(
             stmt,
-            Task,
-            q.user_conditions,
-            allowed_ops=_condition_ops(),
-            allowed_fields=_build_task_filter_fields(
+            q,
+            FieldContext(
                 guild_id=guild_id,
-                current_user_id=current_user.id,
+                user_id=current_user.id,
                 property_definitions=q.property_definitions,
             ),
         )
 
-    return await _gather_global_task_reads(
-        session,
-        current_user,
-        build_query=_build,
-        guild_ids=q.guild_ids,
-        page=page,
-        page_size=page_size,
-        sort_fields=q.sort_fields,
-        tz=q.tz,
-    )
+    return _build
+
+
+class WindowTasks:
+    """Every task assigned to the reader whose dates fall in a calendar window,
+    across their guilds, read on visits the caller makes: the ``/me`` calendar
+    reads its events on the same ones (``calendar_entries``).
+
+    The window is the list, not a page of it, so there is nothing to order
+    before loading: each guild answers in one statement with its rows loaded,
+    their counts beside them and the sort keys the merge orders by, and the
+    merge is cut to the fetch-all window as ``/me/tasks`` would cut it. Where
+    the order is the default one, each guild reads no further than that window
+    in it, which is all of its rows the cut can keep.
+    """
+
+    def __init__(
+        self,
+        current_user: User,
+        q: TaskListQuery,
+        *,
+        start_after: datetime,
+        start_before: datetime,
+        guild_names: Mapping[int, str],
+    ) -> None:
+        self._build = _global_task_builder(
+            current_user, q, start_after=start_after, start_before=start_before
+        )
+        self._sort_fields = q.sort_fields
+        self._ordering = _global_ordering_selectables(q.tz, q.sort_fields)
+        self._guild_names = guild_names
+        self._keys: list[tuple[int, Any]] = []
+        self._reads: dict[tuple[int, int], TaskListRead] = {}
+
+    async def read(self, guild_session: AsyncSession, guild_id: int) -> None:
+        """This guild's tasks in the window, on ``guild_session``, routed into
+        it as the reader."""
+        statement = self._build(
+            guild_id,
+            Task,
+            _comment_count_expression(),
+            _open_blocker_count_expression(routed_tools(guild_session)),
+            *_DESCRIPTION_COLUMNS,
+            *self._ordering,
+        ).options(
+            defer(Task.description),
+            # The project and its initiative are already joined by the filter.
+            contains_eager(Task.project).contains_eager(Project.initiative),
+            selectinload(Task.assignees),
+            joinedload(Task.task_status),
+            joinedload(Task.task_type),
+        )
+        if not self._sort_fields:
+            # The merge's own order, (position, id), compared as the merge
+            # compares it: no row past this guild's first window of it can
+            # survive the cut.
+            statement = statement.order_by(cast(Task.position, Float), Task.id).limit(
+                effective_page_size(0)
+            )
+        rows = list((await guild_session.exec(statement)).all())
+        tasks = [row[0] for row in rows]
+        await _annotate_tasks(
+            guild_session,
+            tasks,
+            comment_counts={row[0].id: row[1] for row in rows},
+            blocker_counts={row[0].id: row[2] for row in rows},
+        )
+        await tags_service.annotate_tags(guild_session, tasks)
+        await metadata_service.annotate_properties(guild_session, tasks)
+        for row in rows:
+            task = row[0]
+            self._keys.append((guild_id, row))
+            self._reads[(guild_id, task.id)] = _task_to_list_read(
+                task,
+                row[3],
+                row[4],
+                guild_id=guild_id,
+                guild_name=self._guild_names.get(guild_id),
+            )
+
+    def merged(self) -> list[TaskListRead]:
+        """The tasks read so far, in ``/me/tasks``' order, cut to its fetch-all
+        window."""
+        ordered = _sort_global_task_keys(self._keys, self._sort_fields)
+        return [
+            self._reads[(guild_id, row.id)]
+            for guild_id, row in paginate_sequence(ordered, 1, 0)
+        ]
 
 
 @dataclass
@@ -899,13 +1010,6 @@ class TaskListQuery:
     plugin_fields: dict
 
 
-def _property_value_leaves(
-    conditions: list[FilterCondition | FilterGroup], field: str = "property_values"
-) -> list[FilterCondition]:
-    """Every ``property_values`` leaf, or ``plugin_values``, wherever it sits."""
-    return [cond for cond in iter_leaf_conditions(conditions) if cond.field == field]
-
-
 @cache
 def _condition_ops() -> dict[str, frozenset[FilterOp]]:
     """What the task list's ``conditions`` take: the task dataset's fields, and
@@ -919,7 +1023,7 @@ def _condition_ops() -> dict[str, frozenset[FilterOp]]:
 
 def check_task_conditions(
     conditions: str | None,
-) -> list[FilterCondition | FilterGroup]:
+) -> list[ConditionItem]:
     """The task list's ``conditions``, parsed and checked without a database:
     the operators each field takes, and how many property filters one list
     compiles. Raises ``ValueError`` on anything the list refuses."""
@@ -927,12 +1031,7 @@ def check_task_conditions(
     # Operators are checked here rather than at query-build time so an
     # unsupported one is refused like any other malformed filter.
     check_ops(user_conditions, _condition_ops())
-    if (
-        len(_property_value_leaves(user_conditions))
-        + len(_property_value_leaves(user_conditions, "plugin_values"))
-        > metadata_service.MAX_PROPERTY_FILTERS
-    ):
-        raise ValueError("too many property filters")
+    metadata_service.condition_values(user_conditions)
     return user_conditions
 
 
@@ -969,16 +1068,9 @@ async def parse_task_list_query(
 
     tz = resolve_zone(tz).key if tz else None
 
-    # Every property_values leaf, wherever it sits, so its definition is loaded
-    # and the limit counts what the query actually compiles.
-    property_value_leaves = _property_value_leaves(user_conditions)
-    property_ids_needed: list[int] = []
-    for cond in property_value_leaves:
-        if isinstance(cond.value, dict):
-            try:
-                property_ids_needed.append(int(cond.value.get("property_id")))
-            except TypeError, ValueError:
-                continue
+    property_ids_needed, plugin_field_ids = metadata_service.condition_values(
+        user_conditions
+    )
     guild_ids = extract_condition_value(user_conditions, "community_ids")
     if across_guilds_for is not None:
         property_definitions = await _load_property_definitions_across_guilds(
@@ -993,14 +1085,7 @@ async def parse_task_list_query(
     plugin_fields = (
         {}
         if across_guilds_for is not None
-        else await metadata_service.filter_fields(
-            session,
-            [
-                str(cond.value.get("field"))
-                for cond in _property_value_leaves(user_conditions, "plugin_values")
-                if isinstance(cond.value, dict)
-            ],
-        )
+        else await metadata_service.filter_fields(session, plugin_field_ids)
     )
 
     return TaskListQuery(
@@ -1012,35 +1097,6 @@ async def parse_task_list_query(
         property_definitions=property_definitions,
         plugin_fields=plugin_fields,
     )
-
-
-#: Task filter fields whose values name people by row id.
-_PERSON_FILTER_FIELDS = frozenset({"assignee_ids", "created_by"})
-
-
-def read_person_filters(q: TaskListQuery) -> None:
-    """Read, for an installed plug-in, the people a filter names by reference
-    as their row ids: ``assignee_ids`` and ``created_by`` (bar asking whether
-    there is one), and a person-valued custom property's value."""
-    for cond in iter_leaf_conditions(q.user_conditions):
-        if cond.op is FilterOp.is_null:
-            continue
-        if cond.field in _PERSON_FILTER_FIELDS:
-            cond.value = filter_people(cond.value)
-        elif cond.field == "property_values" and isinstance(cond.value, dict):
-            try:
-                defn = q.property_definitions.get(int(cond.value.get("property_id")))
-            except TypeError, ValueError:
-                defn = None
-            if (
-                defn is not None
-                and defn.type in PERSON_TYPES
-                and cond.value.get("value") is not None
-            ):
-                cond.value = {
-                    **cond.value,
-                    "value": filter_people(cond.value["value"]),
-                }
 
 
 async def _load_property_definitions_across_guilds(
@@ -1124,23 +1180,18 @@ async def guild_task_query_builder(
             return None
         access_conditions.append(Task.project_id.in_(tuple(allowed_ids)))
 
-    filter_fields = _build_task_filter_fields(
+    ctx = FieldContext(
         guild_id=context.guild_id,
-        current_user_id=current_user.id if current_user is not None else None,
+        user_id=current_user.id if current_user is not None else None,
         property_definitions=q.property_definitions,
         plugin_fields=q.plugin_fields,
+        tools=context.tools,
     )
 
     def build(stmt):
         stmt = stmt.join(Task.project).join(Project.initiative)
         stmt = stmt.where(*access_conditions)
-        return apply_filters(
-            stmt,
-            Task,
-            q.user_conditions,
-            allowed_fields=filter_fields,
-            allowed_ops=_condition_ops(),
-        )
+        return _apply_task_conditions(stmt, q, ctx)
 
     return build
 
@@ -1432,38 +1483,3 @@ async def query_guild_tasks(
         statement = statement.where(Project.initiative_id == initiative_id)
     rows = list((await session.exec(statement)).all())
     return await list_reads(session, rows, routed_guild_id(session))
-
-
-async def query_my_tasks_list(
-    session: AsyncSession,
-    current_user: User,
-    *,
-    conditions: str | None = None,
-    sorting: str | None = None,
-    tz: str | None = None,
-    include_archived: bool = False,
-    start_after: datetime | None = None,
-    start_before: datetime | None = None,
-) -> list[TaskListRead]:
-    """Fetch every cross-guild assigned task matching the filter (no paging).
-
-    Shared by the ``/me/calendar-entries`` aggregate; mirrors ``list_my_tasks``
-    with ``page_size=0`` (the global path's fetch-all).
-    ``start_after``/``start_before`` bound the result to the calendar window —
-    the global path applies only extracted scalar filters, so the window can
-    only be expressed through these params, never through ``conditions``.
-    """
-    q = await parse_task_list_query(
-        session, conditions, sorting, tz, across_guilds_for=current_user
-    )
-    items, _total, _page = await list_global_tasks(
-        session,
-        current_user,
-        q,
-        include_archived=include_archived,
-        page=1,
-        page_size=0,
-        start_after=start_after,
-        start_before=start_before,
-    )
-    return items

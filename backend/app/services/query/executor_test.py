@@ -239,6 +239,33 @@ async def test_a_moment_comes_back_as_a_moment(guild):
     assert result.rows == ((1767323045000, 1767312000000, 12.5),)
 
 
+async def test_a_grouped_date_comes_back_as_its_day_where_it_ran(guild):
+    """A date rounded with ``date_trunc`` starts at midnight in the reader's
+    zone, which in Auckland is the day before in UTC: it comes back as its
+    own day, as a SQL DATE does."""
+    statement = resolve("SELECT title FROM tasks")
+    values = type(statement)(
+        sql="SELECT date_trunc('day', timestamptz '2026-12-01T05:00:00+13:00') AS d",
+        parameters=(),
+        relations=("tasks",),
+        column_grains=("day",),
+    )
+    result = await execute(values, context=_context(guild), zone="Pacific/Auckland")
+    assert result.columns[0].date_only
+    assert result.rows == ((1796083200000,),)
+
+    # A statement that names the zone it rounds in is read in that one.
+    named = type(statement)(
+        sql="SELECT date_trunc('day', timestamptz '2026-12-01T05:00:00Z', 'UTC') AS d",
+        parameters=(),
+        relations=("tasks",),
+        column_grains=("day",),
+        column_zones=("UTC",),
+    )
+    result = await execute(named, context=_context(guild), zone="America/Chicago")
+    assert result.rows == ((1796083200000,),)
+
+
 async def test_a_length_of_time_is_not_a_moment(guild):
     """An interval is a length, not a point, so nothing offers to place it on a
     timeline."""

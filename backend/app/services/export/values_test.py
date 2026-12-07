@@ -12,6 +12,7 @@ def test_a_plug_in_value_is_written_as_the_page_draws_its_kind():
         "Ready"
     )
     assert plugin_value(75, "scale", "en", None) == 75
+    assert plugin_value(3, "counter", "en", None) == 3
     assert plugin_value(
         {"url": "https://x.test", "text": "PR"}, "link", "en", None
     ) == ("PR")

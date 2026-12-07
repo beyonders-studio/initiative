@@ -78,7 +78,7 @@ async def test_where_billing_sets_plans_the_operators_one_change_is_a_suspension
         config = await client.get("/api/v1/config")
         assert resp.status_code == 200, resp.text
         assert resp.json()["billing_manages_plans"] is managed
-        assert config.json()["billing"] == {"url": "https://billing.example.com"}
+        assert config.json()["billing"]["url"] == "https://billing.example.com"
 
     async with billing_manages_plans(session):
         for body in (

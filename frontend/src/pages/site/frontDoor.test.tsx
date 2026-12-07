@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildIdea, buildIdeaStatus } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import type { BillingConfig } from "@/api/generated/initiativeAPI.schemas";
 import { catalogUrl, portalPricingUrl } from "@/hooks/useBillingCatalog";
 import { CLOUD_ORIGIN } from "@/lib/cloud";
 import { androidApkUrl, DOCS_URL, desktopInstallerUrl, docsUrl, REPO_URL } from "@/lib/links";
@@ -79,7 +81,7 @@ const CATALOG = {
   footnotes: {},
 };
 
-const stubConfig = (billing: { url: string } | null, extra: Record<string, unknown> = {}) =>
+const stubConfig = (billing: BillingConfig | null, extra: Record<string, unknown> = {}) =>
   http.get("/api/v1/config", () =>
     HttpResponse.json({
       captcha: null,
@@ -96,7 +98,11 @@ const stubConfig = (billing: { url: string } | null, extra: Record<string, unkno
 
 const stubBootstrap = (publicRegistrationEnabled: boolean) =>
   http.get("/api/v1/auth/bootstrap", () =>
-    HttpResponse.json({ has_users: true, public_registration_enabled: publicRegistrationEnabled })
+    HttpResponse.json({
+      has_users: true,
+      public_registration_enabled: publicRegistrationEnabled,
+      demo: false,
+    })
   );
 
 const stubCatalog = (body: JsonBodyType = CATALOG, status = 200) =>
@@ -121,17 +127,17 @@ beforeEach(() => {
 });
 
 describe("WelcomePage", () => {
+  const HEADING = `${landing.taglineLead} ${landing.tagline}`;
   const renderHome = () => renderPage(WelcomePage, signedOut);
 
   it("leads with signing up, keeps signing in a link away, and draws the rest of the front page", async () => {
     renderHome();
 
-    expect(
-      await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria })
-    ).toBeInTheDocument();
-    const signUp = screen.getAllByRole("link", { name: landing.hero.signUp });
+    // It opens on the walkthrough, under the tagline it folds in.
+    expect(await screen.findByRole("heading", { level: 1, name: HEADING })).toBeInTheDocument();
+    const signUp = screen.getAllByRole("link", { name: landing.nav.signUp });
     expect(signUp[0]).toHaveAttribute("href", "/start");
-    expect(screen.getAllByRole("link", { name: landing.hero.signIn })[0]).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: landing.nav.signIn })[0]).toHaveAttribute(
       "href",
       "/login"
     );
@@ -151,22 +157,9 @@ describe("WelcomePage", () => {
       expect(document.querySelector(`[data-tool="${tool}"]`)).toHaveTextContent(blurbs[key]);
     }
 
-    // People working on the same page at once: Maya typing, Dev selecting,
-    // Priya commenting.
-    expect(
-      await screen.findByRole("heading", {
-        level: 2,
-        name: `${landing.together.titleStart} ${landing.together.titleHighlight}`,
-      })
-    ).toBeInTheDocument();
-    const drawing = screen.getByRole("img", { name: landing.together.drawingAria });
-    expect(within(drawing).getByText(landing.together.people.maya)).toBeInTheDocument();
-    expect(within(drawing).getByText(landing.together.people.dev)).toBeInTheDocument();
-    expect(within(drawing).getByText(landing.together.comments.text)).toBeInTheDocument();
-
     // Accounts are free only where this deployment sells plans, and the
     // community directory shows only where the server runs one.
-    expect(screen.queryByText(landing.hero.freeTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(landing.closer.freeTitle)).not.toBeInTheDocument();
     expect(screen.queryByText(landing.directory.title)).not.toBeInTheDocument();
 
     // It names itself to the browser and search engines, and lets a keyboard
@@ -177,13 +170,6 @@ describe("WelcomePage", () => {
     expect(screen.getByRole("link", { name: landing.nav.skip })).toHaveAttribute(
       "href",
       "#landing-main"
-    );
-
-    // The scrolling communities can be paused.
-    fireEvent.click(screen.getByRole("button", { name: landing.communities.pause }));
-    expect(screen.getByRole("button", { name: landing.communities.play })).toHaveAttribute(
-      "aria-pressed",
-      "true"
     );
 
     // What's new stays in the app, GitHub under socials, and the docs are linked.
@@ -207,13 +193,13 @@ describe("WelcomePage", () => {
     server.use(stubBootstrap(false));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: HEADING });
     // The bootstrap answer arrives asynchronously; the sign-up buttons leave with it.
     await waitFor(() => {
-      expect(screen.queryAllByRole("link", { name: landing.hero.signUp })).toHaveLength(0);
+      expect(screen.queryAllByRole("link", { name: landing.nav.signUp })).toHaveLength(0);
       expect(screen.queryByRole("link", { name: landing.closer.start })).not.toBeInTheDocument();
     });
-    expect(screen.getAllByRole("link", { name: landing.hero.signIn }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: landing.nav.signIn }).length).toBeGreaterThan(0);
   });
 
   it("sends somebody already signed in into the app", async () => {
@@ -229,22 +215,48 @@ describe("WelcomePage", () => {
     server.use(stubConfig({ url: PORTAL }), stubCatalog());
     renderHome();
 
-    expect(await screen.findByText(landing.hero.freeTitle)).toBeInTheDocument();
+    expect(await screen.findByText(landing.closer.freeTitle)).toBeInTheDocument();
     const pricing = await screen.findAllByRole("link", { name: landing.nav.pricing });
     expect(pricing[0]).toHaveAttribute("href", "/pricing");
+  });
+
+  it("says it's in beta, sells nothing, and takes requests for paid features while sales are paused", async () => {
+    const user = userEvent.setup();
+    let sent: unknown = null;
+    server.use(
+      stubConfig({ url: PORTAL, sales_paused: true, takes_plan_requests: true }),
+      stubCatalog(),
+      http.post("/api/v1/plan-requests", async ({ request }) => {
+        sent = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    renderHome();
+
+    expect(await screen.findByText(landing.closer.betaTitle)).toBeInTheDocument();
+    expect(screen.queryByText(landing.closer.freeTitle)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: landing.nav.pricing })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: landing.planRequest.open }));
+    await user.type(screen.getByLabelText(landing.planRequest.email), "pat@example.com");
+    await user.type(screen.getByLabelText(landing.planRequest.message), "Gold for our club");
+    await user.click(screen.getByRole("button", { name: landing.planRequest.send }));
+
+    expect(await screen.findByText(landing.planRequest.sentTitle)).toBeInTheDocument();
+    expect(sent).toEqual({ email: "pat@example.com", message: "Gold for our club" });
   });
 
   it("offers no Pricing link when the portal cannot be reached", async () => {
     server.use(stubConfig({ url: PORTAL }), stubCatalog({ detail: "down" }, 503));
     renderHome();
 
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: HEADING });
     await waitFor(() => {
       expect(screen.queryByRole("link", { name: landing.nav.pricing })).not.toBeInTheDocument();
     });
   });
 
-  it("offers Suggestions in the header on Initiative Cloud and nowhere else", async () => {
+  it("offers Suggestions on Initiative Cloud, and not on a server of somebody's own", async () => {
     const cloud = renderPage(WelcomePage, {
       ...signedOut,
       server: { getServerOrigin: () => CLOUD_ORIGIN },
@@ -262,7 +274,7 @@ describe("WelcomePage", () => {
     cloud.unmount();
 
     renderHome();
-    await screen.findByRole("heading", { level: 1, name: landing.hero.titleAria });
+    await screen.findByRole("heading", { level: 1, name: HEADING });
     expect(screen.queryByRole("link", { name: landing.nav.suggestions })).not.toBeInTheDocument();
   });
 

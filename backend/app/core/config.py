@@ -905,6 +905,16 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     SMTP_FROM_ADDRESS: str | None = None
     SMTP_TEST_RECIPIENT: str | None = None
+    # Received mail (app/services/inbound_email.py), off while
+    # INBOUND_EMAIL_DOMAIN is empty. A community's addresses are
+    # <address>@<its mail name>.<INBOUND_EMAIL_DOMAIN>, which one wildcard MX
+    # record points at this server. The listener takes SMTP on
+    # INBOUND_SMTP_PORT, which the deployment maps port 25 to, and offers
+    # STARTTLS with the certificate and key at the two paths when both are set.
+    INBOUND_EMAIL_DOMAIN: str = ""
+    INBOUND_SMTP_PORT: int = 2525
+    INBOUND_SMTP_TLS_CERT: str = ""
+    INBOUND_SMTP_TLS_KEY: str = ""
 
     # FCM Push Notifications
     FCM_ENABLED: bool = False
@@ -1156,6 +1166,11 @@ class Settings(BaseSettings):
     # external service. Every handoff into it, the support and operator
     # consoles' included, is signed with HANDOFF_SIGNING_PRIVATE_KEY_PEM.
     BILLING_URL: str | None = None
+    # Temporary: billing still manages plans, but nothing is sold. The SPA
+    # hides every upgrade, buy and pricing surface, as on a phone whose store
+    # forbids a web purchase. The front page takes requests for paid plans
+    # instead, mailed to the operations contact address.
+    BILLING_SALES_PAUSED: bool = False
 
     # --- Marketplace registry --------------------------------------------
     # The registry is a TUF repository of listings on a static host, verified

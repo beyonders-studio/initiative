@@ -254,11 +254,17 @@ Private messages can't be reported, because nobody outside the conversation can 
 
 ### Where is my data stored?
 
-If you host Initiative yourself, it's wherever your server runs, and uploads go to a folder or to S3-compatible storage, whichever you set up. On Initiative Cloud, it's with us. Either way it stays yours. See [Data & compliance](security/data-and-compliance.md).
+If you host Initiative yourself, it's wherever your server runs, and uploads go to a folder or to S3-compatible storage, whichever you set up. On Initiative Cloud, it's with us, on Google Cloud. Either way it stays yours. See [Data & compliance](security/data-and-compliance.md) and [Initiative Cloud](security/initiative-cloud.md).
+
+### Can we keep health information in Initiative?
+
+On Initiative Cloud, yes. We sign a business associate agreement (BAA) for protected health information, and Cloud runs under Google Cloud's own HIPAA agreement. [Health information and HIPAA](security/initiative-cloud.md#health-information-and-hipaa) says how to set your community up for it.
+
+On a server you run yourself, HIPAA depends on how that server is hosted and looked after, which is yours to arrange. See [Compliance](security/data-and-compliance.md#compliance).
 
 ### Can I get my data out?
 
-Yes. Each project, file and other tool exports from its own **Settings** › **Advanced** › **Export**, for whoever can delete it. Projects come out as an importable file, PDF, CSV or Excel, spreadsheets as CSV, Excel or JSON, calendars as iCalendar (`.ics`), and text documents as PDF, Markdown or Word.
+Yes. Each project, file and other tool exports from **Send to…** › **Export as…** on its own page, or from its **Settings** › **Advanced** › **Export**, for whoever can delete it. Projects come out as an importable file, PDF, CSV or Excel, spreadsheets as CSV, Excel or JSON, calendars as iCalendar (`.ics`), and text documents as PDF, Markdown or Word.
 
 A community's superadmin can also export the whole community at once, from **Community Settings** › **Data**. See [Data & compliance](security/data-and-compliance.md).
 

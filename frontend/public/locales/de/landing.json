@@ -11,110 +11,86 @@
     "mainAria": "Hauptmenü",
     "skip": "Zum Inhalt springen"
   },
-  "hero": {
-    "titleLine1": "Deine Gruppe hat viel zu tun.",
-    "titleLine2": "Zeit, die Initiative zu ergreifen.",
-    "titleAria": "Deine Gruppe hat viel zu tun. Zeit, die Initiative zu ergreifen.",
-    "subtitle": "Die Projekte, Aufgaben, Dateien und Pläne deiner Gruppe an einem Ort. Statt verteilt auf einen Gruppenchat, zwei Tabellen, einen E-Mail-Verlauf vom März und den Kopf der Person, die das hier am längsten macht.",
-    "freeTitle": "Kostenlos registrieren",
-    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos, und jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
-    "signUp": "Registrieren",
-    "signIn": "Anmelden",
-    "download": "Download",
-    "haveAccount": "Schon ein Konto?",
-    "loading": "Lädt…"
-  },
-  "communities": {
-    "members_one": "{{count}} Mitglied",
-    "members_other": "{{count}} Mitglieder",
-    "toolsAria": "Werkzeuge",
-    "dnd": {
-      "name": "D&D am Dienstagabend",
-      "activity": "Du bist mit Snacks dran",
-      "pill": "Du bist dran"
-    },
-    "band": {
-      "name": "Die Band",
-      "activity": "Probe auf Donnerstag verschoben"
-    },
-    "pta": {
-      "name": "Elternbeirat Hillside",
-      "activity": "Zugesagte Kuchen: 41 von 60"
-    },
-    "alsoGoodFor": "Passt auch für",
-    "marquee": {
-      "soccer": "Sonntagsliga Nord",
-      "pta": "Elternbeirat Ahornschule",
-      "business": "Bäckerei Rosie",
-      "books": "Buchclub Zweites Kapitel",
-      "breakfast": "154 Breakfast Club Restaurant",
-      "neighborhood": "Nachbarn am Eichenhügel",
-      "theater": "Theatergruppe am Fluss",
-      "faith": "Ehrenamt Gnadenkapelle",
-      "robotics": "Robotik-AG Lincoln-Gymnasium",
-      "family": "Familie Parker"
-    },
-    "pause": "Anhalten",
-    "play": "Abspielen"
-  },
+  "taglineLead": "Dein Team hat viel zu tun.",
+  "tagline": "Zeit, die Initiative zu ergreifen.",
+  "loading": "Lädt…",
   "tools": {
-    "title": "Ein Werkzeug lernen, alle kennen",
-    "description": "Alles in einer Community ist ein Werkzeug. Sie werden gleich geteilt, getaggt und kommentiert, also kommt dir das zweite schon bekannt vor, bevor du es öffnest.",
-    "note": "Schalte die ein, die deine Gruppe braucht. Ausschalten löscht später nichts.",
-    "projects": "Boards, Tabellen und Kalender derselben Aufgaben, mit Konfetti, wenn du willst.",
+    "title": "Initiative ist so vielseitig wie du",
+    "description": "Projekte, Dateien, Kalender, Formulare und mehr funktionieren alle gleich. Lerne eins, und dein Team kennt alle.",
+    "note": "Schalte ein, was dein Unternehmen braucht. Ausschalten löscht später nichts.",
+    "projects": "Boards, Tabellen, Gantt-Diagramme und Kalender derselben Aufgaben.",
     "files": "Seiten, Tabellen und Whiteboards, die ihr gemeinsam live bearbeitet.",
-    "calendars": "Termine mit Zusagen und Erinnerungen, damit nicht du alle erinnern musst.",
-    "dashboards": "Deine Zahlen auf einem Bildschirm, und alle sehen nur, worauf sie Zugriff haben.",
-    "wikis": "Schreib auf, was die Gruppe weiß, mit Links, die auch nach dem Umbenennen funktionieren.",
+    "calendars": "Termine mit Zusagen und Erinnerungen, die für dich nachhaken.",
+    "dashboards": "Deine Zahlen auf einem Bildschirm. Alle sehen nur, worauf sie Zugriff haben.",
+    "wikis": "Wie dein Unternehmen läuft, aufgeschrieben, wo alle es finden.",
     "posts": "Ankündigungen, die nicht untergehen, mit Umfragen und Lesebestätigungen.",
-    "contacts": "Alle, für die oder mit denen ihr arbeitet, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
-    "forms": "Fragen, die Leute beantworten, von der Anfrage bis zur Anmeldung, jede Antwort mit ihrer Version aufbewahrt."
+    "contacts": "Deine Kunden und Lieferanten, einen Tipp vom Anruf entfernt, mit allem, was für sie offen ist.",
+    "forms": "Kundenaufnahme, Anfragen und Anmeldungen, jede Antwort aufbewahrt."
   },
-  "together": {
-    "titleStart": "Gemacht, um es",
-    "titleHighlight": "gemeinsam zu tun",
-    "description": "Drei Leute gleichzeitig am selben Plan, ohne dass eine Kopie gewinnt und ohne „welche Version ist das?“. Teile eine Seite mit der ganzen Gruppe oder nur dem Ausschuss, gib eine Aufgabe zwei Personen und @erwähne, wer als Nächstes dran ist.",
-    "drawingAria": "Eine Zeichnung von drei Leuten, die gleichzeitig denselben Plan bearbeiten, mit Kommentaren, die am Rand eintreffen",
-    "people": {
-      "maya": "Maya",
-      "dev": "Dev",
-      "priya": "Priya",
-      "hana": "Hana"
+  "tour": {
+    "notes": {
+      "consults": "Beratungen am Freitag bestätigen",
+      "restock": "Filler und Betäubungscreme nachbestellen",
+      "laser": "Laser-Wartung am Dienstag",
+      "reviews": "Bewertungen der Woche beantworten",
+      "promo": "Frühlingsaktion Gesichtsbehandlung startet",
+      "meeting": "Vorstandssitzung: Abstimmung zum Budget",
+      "sort": "Spenden erfassen und sortieren",
+      "grant": "Förderbericht durchgehen",
+      "truck": "Lieferwagen im Lager abholen",
+      "distribution": "Ausgabe am Samstag",
+      "dishes": "Abwasch nach dem Abendessen",
+      "lawn": "Rasen mähen",
+      "laundry": "Wäsche zusammenlegen",
+      "trash": "Donnerstagabend Müll rausstellen",
+      "dog": "Mit dem Hund gehen"
     },
-    "doc": {
-      "title": "Grillplan",
-      "sharedWith": "Geteilt mit dem Ausschuss",
-      "live": "Live",
-      "heading": "Grillfest zum Saisonstart",
-      "line1": "Samstag direkt nach dem Spiel, Riverside Park. Jeder bringt einen Stuhl mit.",
-      "line2Start": "Essen gibt es ab",
-      "line2Selected": "11:30",
-      "line2End": ", Aufbau beginnt also um 9.",
-      "task1": "Den Park wegen des Grillplatzes fragen",
-      "task2": "Klapptische aus dem Gemeindesaal leihen",
-      "typed": "Dev bringt den Grill, Luis das Eis, und"
-    },
-    "comments": {
-      "title": "Kommentare",
-      "justNow": "gerade eben",
-      "mention": "@Luis",
-      "text": "kannst du um 9 da sein und beim Aufbau helfen?",
-      "reply": "Ich komme auch früher, ich habe einen Rollwagen für die Tische"
-    },
-    "points": {
-      "sameTitle": "Buchstäblich auf derselben Seite",
-      "sameBody": "Seiten, Tabellen und Whiteboards aktualisieren sich, während die Leute tippen, mit dem Cursor von allen dort, wo sie gerade sind. Niemand schickt eine Kopie zurück.",
-      "shareTitle": "Teile so viel, wie du willst",
-      "shareBody": "Ein Board für die ganze Gruppe, ein Budget für die drei Leute, die es brauchen. Jeder sieht nur, was er bekommen hat.",
-      "handTitle": "Dinge laut übergeben",
-      "handBody": "Gib eine Aufgabe zwei Personen, @erwähne, wer als Nächstes dran ist, und das Gespräch bleibt an der Sache, um die es geht."
+    "app": {
+      "status": {
+        "todo": "Zu erledigen",
+        "doing": "In Arbeit",
+        "done": "Erledigt"
+      },
+      "hipaa": "HIPAA",
+      "spa": {
+        "name": "Juniper Med Spa",
+        "initiative": "Praxis",
+        "project": "Diese Woche",
+        "dashboard": "Praxisübersicht",
+        "description": "Gesichtsbehandlungen, Laser und Injektionen, gebucht und dokumentiert an einem Ort.",
+        "tiles": {
+          "appointments": "Termine diese Woche",
+          "revenue": "Umsatz diesen Monat",
+          "noShows": "Nicht erschienen",
+          "weekly": "Buchungen pro Woche",
+          "services": "Buchungen nach Leistung",
+          "facials": "Gesicht",
+          "laser": "Laser",
+          "injectables": "Injektionen",
+          "peels": "Peelings"
+        }
+      },
+      "volunteers": {
+        "name": "Ehrenamt Gnadenkapelle",
+        "initiative": "Ehrenamtliche",
+        "description": "Wir führen die Tafel: Schichten, Spenden und die Ausgabe am Samstag.",
+        "pickup": "Spendenabholung bei Hartley's Market",
+        "plugin": "Automations",
+        "added": "{{plugin}} hat „{{event}}“ in den Kalender eingetragen."
+      },
+      "family": {
+        "name": "Familie Parker",
+        "initiative": "Zuhause",
+        "project": "Hausarbeit",
+        "description": "Hier teilen die Parkers die Hausarbeit auf."
+      }
     }
   },
   "hangout": {
     "titleStart": "Hier trifft sich deine Community",
     "titleHighlight": "auch einfach so",
     "titleEnd": "",
-    "description": "Neuigkeiten posten, eine Umfrage starten, das Spiel am Samstag planen und sehen, wer kommt, alles da, wo auch die Sachen liegen, die erledigt werden müssen. Das klappt genauso für eine Freizeitliga, eine Gruppe Ehrenamtlicher oder die Runde, die sich seit 2009 zum Kaffee trifft.",
+    "description": "Neuigkeiten posten, Umfragen starten und Termine planen, da, wo auch die Arbeit passiert. Das klappt genauso für ein kleines Unternehmen, eine Gruppe Ehrenamtlicher oder eine Freizeitliga.",
     "drawingAria": "Eine Zeichnung einer Community auf Initiative",
     "community": {
       "name": "Eastside Freizeitfußball",
@@ -159,7 +135,7 @@
     },
     "points": {
       "planTitle": "Gemeinsam planen",
-      "planBody": "Termin anlegen, sehen, wer kommt, und das Erinnern den Erinnerungen überlassen. Ein wöchentliches Spiel und ein jährliches Benefizfest funktionieren gleich.",
+      "planBody": "Termin anlegen, sehen, wer kommt, und die Erinnerungen nachhaken lassen.",
       "loopTitle": "Alle auf dem Laufenden halten",
       "loopBody": "Beiträge, die angeheftet bleiben, Umfragen, die wirklich beantwortet werden, und eine Liste, wer die Ankündigung immer noch nicht gelesen hat.",
       "aroundTitle": "Sehen, wer da ist",
@@ -200,11 +176,11 @@
     }
   },
   "between": {
-    "title": "Und alles dazwischen",
+    "title": "Alles greift ineinander",
     "description": "Das funktioniert in jedem Werkzeug gleich.",
     "comments": {
-      "title": "Das Gespräch hängt an der Sache",
-      "body": "Kommentare, Antworten und Reaktionen hängen an der Aufgabe oder dem Dokument, um das es geht, damit die nächste Person sie auch wirklich findet.",
+      "title": "Gespräche bleiben bei der Arbeit",
+      "body": "Kommentare, Antworten und Reaktionen hängen an der Aufgabe oder dem Dokument, um das es geht, damit die nächste Person sie findet.",
       "author": "Sam",
       "on": "zu Checkliste Festwagen",
       "mention": "@Priya",
@@ -225,7 +201,7 @@
     },
     "search": {
       "title": "Finde das, woran du dich halb erinnerst",
-      "body": "Strg K durchsucht Dokumente, Tabellen, Whiteboards und Kommentare, und Tippfehler sind kein Problem.",
+      "body": "Strg K durchsucht Dokumente, Tabellen, Whiteboards und Kommentare, Tippfehler inklusive.",
       "query": "festwgen",
       "result1": "Checkliste Festwagen",
       "result2": "Rad am Festwagen reparieren",
@@ -246,8 +222,8 @@
       "item3": "Protokoll, Mai"
     },
     "notify": {
-      "title": "Benachrichtigungen, die wissen, wann Ruhe ist",
-      "body": "Glocke, E-Mail oder Push, für jede Gruppe einzeln, mit Ruhezeiten, denn um 2 Uhr nachts braucht niemand den Elternbeirat.",
+      "title": "Benachrichtigungen nach deinen Regeln",
+      "body": "Glocke, E-Mail oder Push, für jede Community einzeln, mit Ruhezeiten.",
       "toastTitle": "Probe auf Donnerstag verschoben",
       "toastWhere": "Die Band, Kalender",
       "quiet": "Ruhezeiten",
@@ -261,22 +237,27 @@
       "m2": "welche Sache",
       "m3": "du weißt welche Sache"
     },
-    "imports": "Ziehst du von woanders um?",
+    "imports": "Importiere deine Projekte und Dokumente aus",
     "cardsAria": "Was jedes Werkzeug gemeinsam hat"
   },
   "safe": {
     "title": "Du kannst hier nichts kaputt machen",
-    "body": "Etwas gelöscht? Es landet im Papierkorb und du holst es zurück. Eine Aufgabe an einen komischen Ort verschoben? Schieb sie zurück, niemand hat's gesehen.",
+    "body": "Gelöschtes wartet im Papierkorb, bis du es wiederherstellst. Frühere Versionen bleiben im Verlauf jedes Elements.",
     "item": "Saal buchen",
     "deleted": "Vor 2 Minuten von dir gelöscht",
     "restore": "Wiederherstellen"
   },
   "closer": {
-    "title": "Deine Gruppe ist noch nicht hier?",
-    "body": "Eine Community zu gründen dauert etwa eine Minute. Ein Board anlegen, ein paar Aufgaben eintragen und den Leuten den Link schicken.",
+    "title": "Dein Team ist noch nicht hier?",
+    "body": "Die Einrichtung dauert etwa eine Minute. Leg ein Projekt und ein paar Aufgaben an und schick deinem Team den Link.",
     "start": "Community gründen",
     "selfHost": "Auf deinem eigenen Server betreiben",
-    "docs": "Zur Doku"
+    "docs": "Zur Doku",
+    "download": "Download",
+    "freeTitle": "Kostenlos registrieren",
+    "freeBody": "Dein Konto und Communities, die du für dich allein führst, sind kostenlos. Jeder bezahlte Tarif startet mit 14 Tagen kostenlos zum Testen.",
+    "betaTitle": "Wir sind in der Beta",
+    "betaBody": "Persönliche Konten sind kostenlos, solange wir in der Beta sind. Du möchtest bezahlte Funktionen für deine Gruppe? Frag uns."
   },
   "download": {
     "title": "Hol dir",
@@ -324,6 +305,19 @@
     "unavailableTitle": "Die Tarife sind gerade nicht verfügbar",
     "unavailableBody": "Die Preisliste hat nicht geladen. Warte kurz und versuch es noch mal.",
     "back": "Zurück zur Startseite"
+  },
+  "planRequest": {
+    "open": "Bezahlte Funktionen anfragen",
+    "title": "Bezahlte Funktionen anfragen",
+    "description": "Sag uns, was deine Gruppe braucht. Wir antworten an die Adresse, die du angibst.",
+    "email": "Deine E-Mail-Adresse",
+    "message": "Was du brauchst",
+    "messagePlaceholder": "Für wen, wie viele Personen und welche Funktionen…",
+    "send": "Anfrage senden",
+    "sending": "Wird gesendet…",
+    "sentTitle": "Anfrage gesendet",
+    "sent": "Danke. Wir antworten an {{email}}.",
+    "error": "Deine Anfrage konnte nicht gesendet werden. Versuch es in ein paar Minuten noch einmal."
   },
   "footer": {
     "tagline": "Open Source, und das bleibt so.",
@@ -380,8 +374,8 @@
     "notFound": "Diese Version wurde nicht gefunden. Vielleicht ist sie noch nicht erschienen."
   },
   "meta": {
-    "homeTitle": "Initiative: deine Gruppe hat viel zu tun, und es ist Zeit, die Initiative zu ergreifen",
-    "homeDescription": "Projekte, Aufgaben, Dateien, Termine und Gespräche deiner Gruppe an einem Ort, im Web, auf Android, iPhone und deinem Computer.",
+    "homeTitle": "Initiative: All-in-one-Projektmanagement für kleine Unternehmen",
+    "homeDescription": "Projekte planen, Aufgaben verfolgen, gemeinsam an Dokumenten arbeiten und Kundenarbeit organisieren, in einem Firmengedächtnis, im Web, auf Android, iPhone und deinem Computer.",
     "downloadTitle": "Initiative herunterladen",
     "downloadDescription": "Hol dir Initiative auf Android, iPhone, iPad oder deinen Computer, oder nutze es einfach weiter im Browser.",
     "pricingTitle": "Preise · Initiative",

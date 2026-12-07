@@ -116,9 +116,11 @@ export const InvitePage = () => {
                 <p className="text-primary text-sm">{t("invite.accepted")}</p>
               ) : null}
               <div className="flex flex-col gap-2">
-                {accept.isSuccess ? (
+                {accept.data ? (
                   <Button asChild className="w-full">
-                    <Link to="/">{t("invite.continueToApp")}</Link>
+                    <Link to="/c/$communityId" params={{ communityId: String(accept.data.id) }}>
+                      {t("invite.continueToApp")}
+                    </Link>
                   </Button>
                 ) : (
                   <Button

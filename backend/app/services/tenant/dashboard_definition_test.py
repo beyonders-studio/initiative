@@ -9,6 +9,7 @@ rejected, and what is deliberately passed through untouched.
 import pytest
 
 from app.core.messages import DashboardMessages, QueryMessages
+from app.core.tool_set import BUILTIN_TOOLS
 from app.core.tools import KINDS, Tool
 from app.services.tenant.dashboard_definition import (
     MAX_WIDGETS,
@@ -19,6 +20,8 @@ from app.services.tenant.dashboard_definition import (
     DashboardDefinitionError,
     normalize_dashboard_config,
     normalize_dashboard_definition,
+    normalize_placed_widget,
+    saved_controls,
 )
 from app.services.tenant.summaries import SUMMARY_KINDS
 
@@ -533,3 +536,84 @@ def test_config_fills_only_what_the_definition_left_open():
         normalize_dashboard_config(
             {"widgets": {"w1": {"params": {"range": {"nested": True}}}}}, definition
         )
+
+
+def test_a_dashboard_holds_one_of_each_control():
+    """Controls are stored beside the widgets with their starting values, one
+    of each and one Filter of each kind, and only on a dashboard."""
+    stored = normalize_dashboard_definition(
+        {
+            "widgets": [_widget("table", id="w1")],
+            "controls": [
+                {"type": "date_range", "options": {"range": "quarter-to-date"}},
+                {"type": "filter", "options": {"field": "tasks.project_id"}},
+                {"type": "filter", "options": {"field": "tasks.created_by"}},
+                {"type": "date_grouping", "id": "grouping"},
+            ],
+        }
+    )
+    assert stored["controls"] == [
+        {
+            "id": "c1",
+            "type": "date_range",
+            "options": {"range": "quarter-to-date", "compare": "none"},
+        },
+        {"id": "c2", "type": "filter", "options": {"field": "tasks.project_id"}},
+        {"id": "c3", "type": "filter", "options": {"field": "tasks.created_by"}},
+        {"id": "grouping", "type": "date_grouping", "options": {"grain": "week"}},
+    ]
+    assert saved_controls(stored, BUILTIN_TOOLS) == (
+        {
+            "date_range": {"range": "quarter-to-date", "compare": "none"},
+            "date_grouping": {"grain": "week"},
+        },
+        {
+            "c1": "dates",
+            "c2": "filter:project",
+            "c3": "filter:member",
+            "grouping": "grain",
+        },
+    )
+    assert "controls" not in normalize_dashboard_definition(_definition())
+
+    def controls(*entries: dict) -> dict:
+        return {"widgets": [], "controls": list(entries)}
+
+    project = {"type": "filter", "options": {"field": "tasks.project_id"}}
+    cases = [
+        (
+            controls({"type": "date_grouping"}, {"type": "date_grouping"}),
+            DashboardMessages.CONTROL_DUPLICATE,
+        ),
+        (
+            # Another field of the same kind is the same Filter.
+            controls(
+                project,
+                {"type": "filter", "options": {"field": "task_statuses.project_id"}},
+            ),
+            DashboardMessages.CONTROL_DUPLICATE,
+        ),
+        (
+            controls({"type": "filter", "options": {"field": "tasks.title"}}),
+            DashboardMessages.CONTROL_INVALID,
+        ),
+        (
+            controls({"type": "date_range", "options": {"range": "next-week"}}),
+            DashboardMessages.CONTROL_INVALID,
+        ),
+        (
+            controls({"type": "date_grouping", "options": {"grain": "decade"}}),
+            DashboardMessages.CONTROL_INVALID,
+        ),
+        (controls({"type": "slider"}), DashboardMessages.WIDGET_TYPE_UNKNOWN),
+        (
+            {"widgets": [_widget("table", id="c1")], "controls": [project]},
+            DashboardMessages.WIDGET_ID_DUPLICATE,
+        ),
+    ]
+    wrong = [(case, got) for case, code in cases if (got := _refusal(case)) != code]
+    assert not wrong, wrong
+
+    with pytest.raises(DashboardDefinitionError) as refused:
+        normalize_placed_widget({"id": "x", "type": "date_range"}, BUILTIN_TOOLS)
+    assert refused.value.code == DashboardMessages.WIDGET_TYPE_UNKNOWN

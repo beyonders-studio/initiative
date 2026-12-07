@@ -8,6 +8,10 @@
  * measurement the grid lays itself out by, and nothing is drawn until it is
  * known, so a widget never mounts in one only to move to the other.
  *
+ * A widget folded on the grid is one row high, and the widgets under it move up
+ * into the space while it stays folded; its own place is kept, so unfolding it
+ * puts everything back.
+ *
  * A tile marks the part of itself that drags with `data-canvas-handle`, and the
  * buttons inside that part with `data-canvas-cancel`, so pressing one is a click.
  */
@@ -40,6 +44,9 @@ export interface WidgetCanvasProps<W extends { id: string; grid: WidgetGrid }> {
   /** Stacked, each widget keeps the height it was placed at, for widgets that
    *  fill their box (a chart) rather than grow to what they hold. */
   keepHeight?: boolean;
+  /** Folded to its title row. Not while arranging, where it shows at the size
+   *  it is being given. */
+  folded?: (widget: W) => boolean;
   /** Drawn in place of the widgets: while they load, or when there are none. */
   placeholder?: ReactNode;
   /** The arrangement moved: every widget's place, by id. Not called when the
@@ -55,6 +62,7 @@ export function WidgetCanvas<W extends { id: string; grid: WidgetGrid }>({
   arranging,
   minimum,
   keepHeight = false,
+  folded,
   placeholder,
   onArrange,
   renderWidget,
@@ -102,9 +110,12 @@ export function WidgetCanvas<W extends { id: string; grid: WidgetGrid }>({
         (!mounted ? null : wide ? (
           <GridLayout
             width={width}
+            // Nothing is static: with dragging and resizing off, the grid still
+            // compacts, which is what closes the space under a folded widget.
             layout={widgets.map((widget) => {
               const { minW, minH } = minimum(widget);
-              return { i: widget.id, ...widget.grid, minW, minH, static: !arranging };
+              const h = !arranging && folded?.(widget) ? 1 : widget.grid.h;
+              return { i: widget.id, ...widget.grid, h, minW, minH };
             })}
             className={cn(dragging && "select-none")}
             gridConfig={{

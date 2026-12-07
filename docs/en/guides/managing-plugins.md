@@ -52,15 +52,25 @@ Some plug-ins have a few more choices to make once a community credential is con
 
 A line marked **This server doesn't allow it** stays off whatever you tick. The two standing lines, **Act as a moderator in the initiatives it's placed in** and **Act as an admin across your whole community**, start unticked; see [what they mean](plugins-and-marketplace.md#letting-a-plug-in-act-as-a-moderator-or-an-admin).
 
+## Give a plug-in an email address
+
+Some plug-ins take email, so a member can forward an invoice or a shipping notice and the plug-in files it where it belongs. A plug-in that does has an **Email address** in its settings. Your community needs a [mail name](running-a-community.md#pick-your-communitys-mail-name) first.
+
+1. Open the plug-in's settings from **Integrations**.
+2. Under **Email address**, type a name, such as `invoices`.
+3. Select **Save address**.
+
+Members of the community can then send or forward mail to it, from an email address on their account. What happens next is up to the plug-in, and its own help says what it does with each message.
+
 ## Change where a plug-in works
 
 A plug-in reads and changes things only in the initiatives it works in.
 
 1. Open the plug-in's settings.
-2. Under **Where this plug-in works**, pick **Every current initiative** or **Only the initiatives I choose**.
+2. Under **Where this plug-in works**, pick **Every initiative** or **Only the initiatives I choose**.
 3. If you're choosing, tick the initiatives.
 
-Each change saves straight away. With no initiatives chosen, the plug-in reaches nothing inside initiatives at all.
+Each change saves straight away. **Every initiative** takes in each new initiative as it is made; with **Only the initiatives I choose**, a new one stays out until you tick it, even when every box is ticked. With no initiatives chosen, the plug-in reaches nothing inside initiatives at all.
 
 For a plug-in that adds a [tool](plugins-and-marketplace.md#use-a-tool-a-plug-in-added), this is where the tool appears. Take an initiative off the list and the tool vanishes from it, with everything in it kept; put the initiative back and it all reappears.
 

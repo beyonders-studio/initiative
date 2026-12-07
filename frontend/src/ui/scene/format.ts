@@ -8,9 +8,40 @@
  * correctly happen.
  */
 
-import { dateTimeFormat, numberFormat } from "@/ui/lib/intl";
+import { dateTimeFormat, listFormat, numberFormat } from "@/ui/lib/intl";
 
-import type { NumberFormat, SeriesTimeUnit } from "./sceneSpec";
+import type { Fact, NumberFormat, SeriesTimeUnit, TableCell, Tone } from "./sceneSpec";
+
+/** A cell is a scalar, or a scalar carrying a tone (the validator drops
+ *  anything else), so this only has to decide how each scalar reads and which
+ *  ink it wears. */
+export const readCell = (
+  cell: TableCell
+): { value: Exclude<TableCell, object>; tone?: Tone; format?: NumberFormat } =>
+  cell !== null && typeof cell === "object"
+    ? { value: cell.value, tone: cell.tone, format: cell.format }
+    : { value: cell };
+
+export const renderCell = (
+  value: Exclude<TableCell, object>,
+  format: NumberFormat | undefined
+): string => {
+  if (value === null) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return formatValue(value, format);
+  return value;
+};
+
+/** Several values in one line, as a list reads in the viewer's language. */
+export const factNames = (values: string[]): string =>
+  listFormat(undefined, { type: "unit", style: "short" }).format(values);
+
+/** A fact's value as words, and the tone it carries. */
+export const factValue = (fact: Fact): { text: string; tone?: Tone } => {
+  if (Array.isArray(fact.value)) return { text: factNames(fact.value) };
+  const cell = readCell(fact.value);
+  return { text: renderCell(cell.value, cell.format), tone: cell.tone };
+};
 
 const DURATION_UNITS: [number, string][] = [
   [86_400_000, "d"],

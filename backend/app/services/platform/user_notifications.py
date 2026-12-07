@@ -23,7 +23,7 @@ def _int_or_none(value: object) -> int | None:
         return None
 
 
-def _place(data: Mapping[str, object]) -> dict[str, object]:
+def place(data: Mapping[str, object]) -> dict[str, object]:
     """Where this happened, read off the payload that already carries it.
 
     Independently-optional levels: a direct message has none of them, a
@@ -73,14 +73,14 @@ async def create_notification(
     audience pass it from a batch load; a single-recipient caller leaves it
     None and this reads it.
     """
-    place = _place(data)
+    where = place(data)
     if prefs is None:
         prefs = await notification_prefs.load_prefs_for_delivery(user_id)
     if not notification_prefs.wants(
         prefs,
         category=category_of(notification_type),
         channel=Channel.in_app,
-        guild_id=place["guild_id"],
+        guild_id=where["guild_id"],
     ):
         return None
 
@@ -89,7 +89,7 @@ async def create_notification(
         type=notification_type,
         data=dict(data),
         read_at=read_at,
-        **place,
+        **where,
     )
     session.add(notification)
     await session.flush()

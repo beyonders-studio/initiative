@@ -1,10 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { FileType, Tool } from "@/api/generated/initiativeAPI.schemas";
-import { loadWhiteboardSceneFromContent } from "@/components/tools/files/whiteboardSceneCache";
-import { useFile } from "@/hooks/useFiles";
-import { useRouteId } from "@/hooks/useRouteId";
-import { useFileExportOptions } from "@/pages/community/tools/files/useFileExportOptions";
+import { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsLayout } from "@/pages/community/tools/settings/SettingsLayout";
 
 export const Route = createFileRoute(
@@ -13,19 +9,8 @@ export const Route = createFileRoute(
   component: FileSettings,
 });
 
+// A file's name is edited in the editor rather than here, and it carries no
+// description.
 function FileSettings() {
-  const file = useFile(useRouteId("fileId")).data;
-  // A whiteboard's pictures are drawn from the scene the server holds; the
-  // editor has saved it by the time anybody is here.
-  const exportOptions = useFileExportOptions(
-    file?.file_type ?? FileType.lexical,
-    file?.name ?? "",
-    file?.file_type === FileType.excalidraw
-      ? loadWhiteboardSceneFromContent(file.content)
-      : undefined
-  );
-
-  // A file's name is edited in the editor rather than here, and it carries no
-  // description.
-  return <SettingsLayout tool={Tool.file} detailsForm={false} exportOptions={exportOptions} />;
+  return <SettingsLayout tool={Tool.file} detailsForm={false} />;
 }

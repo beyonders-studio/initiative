@@ -24,6 +24,7 @@ from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.initiative import (
     BUILTIN_MEMBER_ROLE,
     BUILTIN_ROLES,
+    CLOSED_TO_AI,
     INITIATIVE_CUSTOM_ROLES,
     INITIATIVE_MEMBER_PREFIX,
     INITIATIVE_TOOL_PREFIX,
@@ -718,10 +719,12 @@ async def self_join(
     *,
     initiative: Initiative,
     user_id: int,
+    role: InitiativeRoleModel | None = None,
     actor_user_id: int | None = None,
     via: str = "self_join",
 ) -> InitiativeMember:
-    """Add ``user_id`` to ``initiative`` with the role their standing earns.
+    """Add ``user_id`` to ``initiative`` with ``role``, an invite's, or the
+    role their standing earns.
 
     The floor, not the ceiling: ``member`` is view-only on the core tools and
     creates nothing, and per-resource sharing still decides what is reachable
@@ -749,7 +752,7 @@ async def self_join(
         return existing
 
     role = await resolve_membership_role(
-        session, initiative=initiative, user_id=user_id
+        session, initiative=initiative, user_id=user_id, requested=role
     )
     if role is None:
         raise ValueError(InitiativeMessages.MEMBER_ROLE_NOT_FOUND)
@@ -1253,6 +1256,20 @@ async def _community_rows(session: AsyncSession) -> dict[str, InitiativeRule]:
         )
     )
     return {row.key: row for row in rows.all()}
+
+
+async def close_to_ai(session: AsyncSession, initiative_id: int, closed: bool) -> None:
+    """Close the initiative to AI, or open it again: its ``CLOSED_TO_AI``
+    row."""
+    statement = pg_insert(InitiativeRule).values(
+        initiative_id=initiative_id, key=CLOSED_TO_AI, enabled=closed
+    )
+    await session.exec(
+        statement.on_conflict_do_update(  # type: ignore[call-overload]
+            constraint="uq_initiative_rules_subject",
+            set_={"enabled": statement.excluded.enabled},
+        )
+    )
 
 
 async def community_defaults(

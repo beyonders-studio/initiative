@@ -37,8 +37,7 @@ export interface HomeWidget {
   id: string;
   type: HomeWidgetType;
   grid: HomeGrid;
-  /** The widget's own options, and `collapsed` once the reader folds it in the
-   *  narrow stack. */
+  /** The widget's own options, and `collapsed` once the reader folds it. */
   options?: HomeWidgetOptions;
 }
 

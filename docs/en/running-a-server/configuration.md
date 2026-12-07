@@ -73,7 +73,7 @@ Leave all of these alone unless you have the particular reason each one is for.
 | `DATABASE_URL_APP` | A database URL | Unset | The request login, when you [name the logins yourself](installation.md#naming-the-logins-yourself). Set with `DATABASE_URL_ADMIN` or not at all. |
 | `DATABASE_URL_ADMIN` | A database URL | Unset | The background-work login, set with `DATABASE_URL_APP`. |
 | `DATABASE_URL_BOOTSTRAP` | A database URL | Unset | The owner, used at start to create all three logins with the passwords in their URLs. Allowed only beside the two above. |
-| `DATABASE_URL_LISTEN` | A database URL | `DATABASE_URL` | The one connection each process holds open to pass live-update signals to the others, with PostgreSQL's `LISTEN` and `NOTIFY`. Point it straight at PostgreSQL when the other URLs go through a pooler that hands out a new connection per transaction, since that can't hold one open. |
+| `DATABASE_URL_LISTEN` | A database URL | `DATABASE_URL` | The one connection each process holds open to pass live-update signals to the others, with PostgreSQL's `LISTEN` and `NOTIFY`. Point it straight at PostgreSQL when the other URLs go through a pooler that hands out a new connection per transaction, since that can't hold one open. The same signals wake the workers that send notices and email and that tell open tabs what changed: while the connection is down they look for work every 15 seconds, and while it is up every five minutes, so one that connects but hears nothing, as through such a pooler, leaves them up to five minutes late. |
 | `DATABASE_URL_QUERY` | A database URL | `DATABASE_URL_APP` | Where dashboard widgets' SQL and export renders read, which may trail the primary by a moment. Point it at a read replica. It connects as the request login: with one owner URL, give only the host and database and Initiative fills the login in; with named logins, its user must match `DATABASE_URL_APP`'s or the start stops. |
 | `DB_POOL_SIZE` | A whole number, 1 or more | `5` | Connections each request pool and each background pool keeps open, per process. |
 | `DB_MAX_OVERFLOW` | A whole number, 0 or more | `10` | How many more each of those may open under load. |
@@ -183,6 +183,8 @@ Several copies of Initiative can serve one address from one database. They share
 
 Each copy keeps live editing sessions, cursors and who's here for the people connected to it. People editing a document through the same copy see each other type. Through different copies, each copy saves what changed every 30 seconds and takes in what the others saved on the same pass, so an edit reaches people on another copy within about a minute, and nobody's edits are lost.
 
+Taking someone out of a community or an initiative, changing what they may do or see, or ending one of their sign-ins reaches their open connections on every copy at once: the copy that made the change tells the others over its `DATABASE_URL_LISTEN` connection, and each checks the connections it holds against the database. A copy whose listening connection was down checks all of its connections when it's back, and every copy checks all of its connections every 30 seconds whatever happens.
+
 Each process runs the document editor in a helper process that starts the first time somebody there edits a document and stops after 5 idle minutes. Its JavaScript heap is capped at 512 MB. A process where nobody edits never starts one.
 
 Storage settings saved in the app reach the other copies within 30 seconds.
@@ -240,7 +242,7 @@ Nothing to set. Your server follows the Initiative registry from its first start
 
 | Variable | Accepted values | Default | What it does |
 |---|---|---|---|
-| `ENABLE_MCP` | `true` or `false` | `false` | Serve an MCP server at `<APP_URL>/api/v1/mcp/`, so AI assistants can work on somebody's behalf with their personal API key, reaching nothing that person can't. |
+| `ENABLE_MCP` | `true` or `false` | `false` | Serve an MCP server at `<APP_URL>/api/v1/mcp/`, so AI assistants can work on somebody's behalf, signed in as them or with their personal API key, reaching nothing that person can't. |
 
 Leave it off unless you want that. [API keys & integrations](../account/api-keys-and-integrations.md) has how people connect.
 
@@ -567,6 +569,10 @@ No label ever names a community or a person.
 | `initiative_sweep_timer_lag_seconds` | Histogram | How late a scheduled sweep was picked up, by `sweep` |
 | `initiative_sweep_timer_repairs_total` | Counter | Sweep timers the daily check had to set because nothing else had, by `sweep` |
 | `initiative_plugin_hook_deliveries_total` | Counter | Webhooks arriving for plug-ins, by `outcome`: `refused`, `unroutable`, `delivered` or `failed` |
+| `initiative_runner_seconds_since_pass` | Gauge | Seconds since each background worker last started a pass, or a step of a long one, by `runner` (`email_outbox`, `timers`, `notify_bus`, …). A worker that died or is stuck keeps growing. |
+| `initiative_runner_stale_after_seconds` | Gauge | How long each worker may go without one before it counts as stuck, by `runner`: its longest wait plus its longest step |
+| `initiative_queue_oldest_due_seconds` | Gauge | How long the oldest item due now has waited since it came due, by `queue`: `email_outbox`, `notice_outbox` or `community_timers` (the communities' scheduled work). 0 when nothing is due; mail waiting to be tried again isn't due yet. |
+| `initiative_email_outbox_sends_total` | Counter | Notification emails sent, by `outcome`: `sent`, `failed` (tried again later) or `dead_lettered` (given up after the last try). A digest of five counts five. |
 | `initiative_users`, `initiative_guilds` | Gauge | Accounts and communities, by `status` |
 | `initiative_sessions_active` | Gauge | Sign-ins that haven't expired or been signed out |
 | `initiative_active_users` | Gauge | Accounts that did something in the last day, week and month, by `window`: `1d`, `7d` or `30d` |
@@ -577,7 +583,18 @@ No label ever names a community or a person.
 
 `engine` is `request` (people's requests), `system` (background work and start-up), `provisioning` (setting up a community's tables, never counted as slow) or `query` (SQL people write in dashboard widgets). With `DB_COHORTS` above 1, each group's pools report as `request/0`, `system/0`, `query/0` and so on.
 
-Every series is per process. With several copies running, Prometheus scrapes each one: add request and statement series with `sum`, and take `initiative_users`, `initiative_guilds` and `initiative_sessions_active` with `max`, since every copy counts the same accounts.
+Every series is per process. With several copies running, Prometheus scrapes each one: add request and statement series with `sum`, and take `initiative_users`, `initiative_guilds`, `initiative_sessions_active` and `initiative_queue_oldest_due_seconds` with `max`, since every copy counts the same accounts and reads the same queues. Each copy runs its own background workers, so read the runner series per copy.
+
+**Knowing a worker is stuck.** Background work (sending email, delivering notices, each community's scheduled sweeps) runs inside the server, so a worker that stops doesn't take the site down with it: the pages still load and the work quietly piles up. Two rules catch it, the first for a worker that has stopped and the second for work that is waiting anyway:
+
+```yaml
+- alert: InitiativeWorkerStuck
+  expr: initiative_runner_seconds_since_pass > initiative_runner_stale_after_seconds
+  for: 2m
+- alert: InitiativeQueueBehind
+  expr: max by (queue) (initiative_queue_oldest_due_seconds) > 900
+  for: 5m
+```
 
 **A dashboard to start from.** Download the [starter Grafana dashboard](assets/initiative-grafana-dashboard.json) and import it under **Dashboards → New → Import**, choosing your Prometheus data source. It opens with the headline counts, then traffic, errors, response times, the database and the process.
 

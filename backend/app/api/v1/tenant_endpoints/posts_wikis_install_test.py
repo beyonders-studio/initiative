@@ -10,13 +10,16 @@ collection's files under the files scopes.
 from __future__ import annotations
 
 import io
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlmodel import select
 
-from app.core.messages import PluginMessages
+from app.core.messages import CollectionMessages, PluginMessages
+from app.core.relationships import RelationshipType
 from app.core.tools import Tool
 from app.main import plugin_openapi
 from app.models.tenant.post import Post
@@ -24,6 +27,7 @@ from app.models.tenant.resource_grant import ResourceAccessLevel, ResourceGrant
 from app.testing import (
     create_post,
     create_post_poll,
+    create_relationship,
     create_resource_grant,
     create_wiki,
     create_wiki_page,
@@ -91,10 +95,14 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
     initiative it is placed in, named by its own references, and nothing in
     another initiative; changing anything needs the write scope. A post it
     reads carries nobody's own state, and a wiki's pages and a page's body are
-    read with the wiki scope alone."""
+    read with the wiki scope alone. A filter names whoever pinned a post by
+    reference, on the posts list and across a link from another list."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
-        session, acting_user, role_session, granted=["posts:read", "wikis:read"]
+        session,
+        acting_user,
+        role_session,
+        granted=["posts:read", "wikis:read", "relationships:read"],
     )
     seat = installed.seat
     guild_id = installed.guild.id
@@ -227,6 +235,42 @@ async def test_the_read_scopes_read_what_is_open_to_its_initiative(
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
 
+    pinned = await create_post(
+        session,
+        installed.placed,
+        seat.user,
+        name="Pinned",
+        pinned_at=datetime.now(UTC),
+        pinned_by=seat.user.id,
+    )
+    beside = await create_wiki(session, installed.placed, seat.user, name="Beside")
+    await create_relationship(
+        session,
+        installed.guild,
+        source=("wiki", beside.id),
+        target=("post", pinned.id),
+        relationship_type=RelationshipType.related_to,
+    )
+    reading = install_headers(
+        installed, ["posts:read", "wikis:read", "relationships:read"]
+    )
+    posts = await client.get(guild_url(guild_id, "/posts/"), headers=reading)
+    [seat_ref] = {row["pinned_by"] for row in posts.json()["items"] if row["pinned_by"]}
+
+    async def names(path: str, conditions: list) -> list[str]:
+        response = await client.get(
+            guild_url(guild_id, path),
+            headers=reading,
+            params={"conditions": json.dumps(conditions)},
+        )
+        assert response.status_code == 200, response.text
+        return [row["name"] for row in response.json()["items"]]
+
+    by_pinner = [{"field": "pinned_by", "op": "in_", "value": [seat_ref]}]
+    assert await names("/posts/", by_pinner) == ["Pinned"]
+    to_pinned = {"kind": "post", "type": "related_to", "conditions": by_pinner}
+    assert await names("/wikis/", [{"linked": to_pinned}]) == ["Beside"]
+
 
 async def test_the_write_scopes_make_rows_the_install_owns(
     client, session, acting_user, role_session
@@ -235,7 +279,8 @@ async def test_the_write_scopes_make_rows_the_install_owns(
     an owner grant naming the install, and edits it. It writes the pages of a
     wiki it may write, pins the posts it may write (its own, or one shared with
     it at write), and uploads pictures into a collection with the files
-    scopes."""
+    scopes. It may neither delete the collection nor take its last file out:
+    it archives it."""
     await lift_person_and_guild_ids(session)
     installed = await install_plugin(
         session,
@@ -413,13 +458,19 @@ async def test_the_write_scopes_make_rows_the_install_owns(
     )
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
-    # Binning it dates it by the community's retention, the one setting an
-    # install reads.
-    binned = await client.delete(
+    deleted = await client.delete(
         guild_url(guild_id, f"/collections/{collection_id}"), headers=headers
     )
-    assert binned.status_code == 204, binned.text
-    gone = await client.get(
-        guild_url(guild_id, f"/collections/{collection_id}"), headers=headers
+    assert deleted.status_code == 401, deleted.text
+    emptied = await client.delete(
+        guild_url(guild_id, f"/collections/{collection_id}/files"),
+        headers=headers,
+        params={"file_ids": [file_id]},
     )
-    assert gone.status_code == 404, gone.text
+    assert emptied.status_code == 409, emptied.text
+    assert emptied.json()["detail"] == CollectionMessages.LAST_FILE_STAYS
+    archived = await client.post(
+        guild_url(guild_id, f"/archive/collection/{collection_id}"), headers=headers
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived_at"] is not None
