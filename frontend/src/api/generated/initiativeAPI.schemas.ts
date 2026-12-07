@@ -5570,6 +5570,37 @@ export const ControlKind = {
 } as const;
 
 /**
+ * What a date is grouped by: the calendar's day, week, month, quarter or
+ * year it falls in. A week starts on Monday, as Postgres counts one.
+ */
+export type DateBucket = (typeof DateBucket)[keyof typeof DateBucket];
+
+export const DateBucket = {
+  day: "day",
+  week: "week",
+  month: "month",
+  quarter: "quarter",
+  year: "year",
+} as const;
+
+/**
+ * What a reader picked in a dashboard's controls, spelled as the address
+ * bar spells it (:mod:`app.services.query.controls`): ``range=last-7-days``,
+ * ``compare=previous-year``, ``grain=month``, ``filter=project:12,14``. Left
+ * out, the dashboard's starting values answer and every Filter is at All.
+ */
+export interface ControlPicks {
+  range?: string | null;
+  compare?: string | null;
+  grain?: DateBucket | null;
+  /**
+   * @maxItems 20
+   * @items.maxLength 4000
+   */
+  filter?: string[];
+}
+
+/**
  * Whether the people handling a case and the person who filed it talk.
  */
 export type Conversation = (typeof Conversation)[keyof typeof Conversation];
@@ -5730,6 +5761,24 @@ export interface CustomStatusInput {
   emoji?: string | null;
   text?: string | null;
   clear_at?: string | null;
+}
+
+export type DashboardControlsReadFilters = { [key: string]: (number | string)[] };
+
+/**
+ * What a dashboard's controls were set to for one answer: each pick as
+ * spelled, and the days the range and its comparison came to in the zone it
+ * answered in, so a picker shows them without working them out again.
+ */
+export interface DashboardControlsRead {
+  range?: string | null;
+  first?: string | null;
+  last?: string | null;
+  compare?: string | null;
+  compare_first?: string | null;
+  compare_last?: string | null;
+  grain?: DateBucket | null;
+  filters?: DashboardControlsReadFilters;
 }
 
 export type DashboardCreateDefinition = { [key: string]: unknown };
@@ -5949,7 +5998,7 @@ export interface SummaryRead {
  * One widget's answer when its canvas is loaded: a statement's rows, a
  * plug-in widget's rows and values, a summary of one thing, the thing it
  * names that its reader cannot open, or the code it was refused with.
- * Exactly one is set.
+ * Exactly one of those is set.
  */
 export interface DashboardWidgetData {
   result?: QueryResponse | null;
@@ -5957,6 +6006,8 @@ export interface DashboardWidgetData {
   summary?: SummaryRead | null;
   refused?: string | null;
   error?: string | null;
+  ignores?: string[];
+  compare?: QueryResponse | null;
 }
 
 export type DashboardDataResponseWidgets = { [key: string]: DashboardWidgetData };
@@ -5968,6 +6019,7 @@ export type DashboardDataResponseWidgets = { [key: string]: DashboardWidgetData 
 export interface DashboardDataResponse {
   initiative_id: number | null;
   widgets: DashboardDataResponseWidgets;
+  controls?: DashboardControlsRead | null;
 }
 
 export type DashboardInstalledListingsCounts = { [key: string]: number };
@@ -6076,6 +6128,7 @@ export interface DashboardRead {
   definition: DashboardReadDefinition;
   config: DashboardReadConfig;
   can_run_as_initiative: boolean;
+  time_zone: string | null;
 }
 
 export type DashboardUpdateDefinition = { [key: string]: unknown } | null;
@@ -6092,20 +6145,6 @@ export interface DashboardUpdate {
 export interface DashboardViewModeRequest {
   mode: DashboardViewMode;
 }
-
-/**
- * What a date is grouped by: the calendar's day, week, month, quarter or
- * year it falls in. A week starts on Monday, as Postgres counts one.
- */
-export type DateBucket = (typeof DateBucket)[keyof typeof DateBucket];
-
-export const DateBucket = {
-  day: "day",
-  week: "week",
-  month: "month",
-  quarter: "quarter",
-  year: "year",
-} as const;
 
 /**
  * One decoration an account may wear, and where it came from.
@@ -7225,6 +7264,7 @@ export interface FieldDescription {
   multiple: boolean;
   sortable: boolean;
   options?: string[];
+  filter_key?: string | null;
 }
 
 /**
@@ -12164,6 +12204,68 @@ export interface QueryBuildResponse {
   plugins?: QueryPluginDescription[];
 }
 
+export type QueryFollowAnswerSpec = { [key: string]: unknown } | null;
+
+/**
+ * A column a statement could follow a control by.
+ */
+export interface QueryFollowCandidate {
+  column: string;
+  dataset: string;
+  field: string;
+}
+
+/**
+ * What one statement could follow the control by, what it follows it by
+ * now, and, when asked, the statement following it as chosen.
+ */
+export interface QueryFollowAnswer {
+  candidates?: QueryFollowCandidate[];
+  column?: string | null;
+  suggested?: string | null;
+  sql?: string | null;
+  spec?: QueryFollowAnswerSpec;
+  error?: string | null;
+}
+
+/**
+ * One widget's statement, as written or as the builder saved it.
+ */
+export interface QueryFollowWidget {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  id: string;
+  sql?: string | null;
+  spec?: QueryBuildRequest | null;
+  rewrite?: boolean;
+  column?: string | null;
+}
+
+/**
+ * One of a dashboard's controls, and its widgets' statements.
+ */
+export interface QueryFollowRequest {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  control: string;
+  unit?: DateBucket;
+  /** @maxItems 50 */
+  widgets: QueryFollowWidget[];
+}
+
+export type QueryFollowResponseWidgets = { [key: string]: QueryFollowAnswer };
+
+/**
+ * Each widget's answer, by its id.
+ */
+export interface QueryFollowResponse {
+  widgets: QueryFollowResponseWidgets;
+}
+
 /**
  * One statement to read.
  */
@@ -12175,6 +12277,7 @@ export interface QueryRequest {
   sql: string;
   initiative_id?: number | null;
   subject?: string | null;
+  controls?: ControlPicks | null;
 }
 
 /**
@@ -15364,6 +15467,17 @@ export type ResetLayoutParams = {
   task_type_id?: number | null;
 };
 
+export type LoadWidgetDataParams = {
+  range?: string | null;
+  compare?: string | null;
+  grain?: DateBucket | null;
+  /**
+   * @maxItems 20
+   * @items.maxLength 4000
+   */
+  filter?: string[];
+};
+
 export type LoadWidgetSummaryParams = {
   heading?: string | null;
   occurrence?: number;
@@ -15744,6 +15858,17 @@ export type ReadCalendarParams = {
 export type ReadDashboardParams = {
   /** Also return the resource if it is in the trash. For reading a resource back after a deleted event — the row still exists until retention purges it, and access is checked exactly as for a live one. */
   include_deleted?: boolean;
+};
+
+export type LoadDashboardDataParams = {
+  range?: string | null;
+  compare?: string | null;
+  grain?: DateBucket | null;
+  /**
+   * @maxItems 20
+   * @items.maxLength 4000
+   */
+  filter?: string[];
 };
 
 export type GetPostTimelineParams = {

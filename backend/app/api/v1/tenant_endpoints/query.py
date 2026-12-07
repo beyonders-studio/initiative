@@ -26,18 +26,23 @@ What the statement may say, and what running it may cost, are answered in
 from collections.abc import Iterable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, GuildContext, RLSSessionDep, get_guild_membership
 from app.core.messages import PluginDataMessages
 from app.db.session import routed_context, routed_tools
 from app.schemas.field_catalog import FieldDescription
 from app.schemas.sql_query import (
+    ControlPicks,
     QueryBuildRequest,
     QueryBuildResponse,
     QueryColumnDescription,
     QueryFilterGroupSpec,
     QueryFilterNode,
+    QueryFollowAnswer,
+    QueryFollowCandidate,
+    QueryFollowRequest,
+    QueryFollowResponse,
     QueryPluginDescription,
     QueryRequest,
     QueryResponse,
@@ -48,6 +53,8 @@ from app.schemas.tenant.dashboard import DashboardDataResponse, DashboardWidgetD
 from app.services import fields as fields_registry
 from app.services import query as query_service
 from app.services.query import build as query_builder
+from app.services.query import controls as query_controls
+from app.services.query import follow as query_follow
 from app.services.query import plugins as query_plugins
 from app.services.query.resolve import PluginCall, SheetCall
 from app.services.tenant import summaries, widget_canvas
@@ -132,7 +139,11 @@ async def run_query(
     One that calls a plug-in takes write access to ``subject`` and reads in
     its initiative, before any plug-in is called.
     """
-    statement = query_service.resolve(payload.sql, tools=routed_tools(session))
+    statement = query_service.resolve(
+        payload.sql,
+        tools=routed_tools(session),
+        controls=query_controls.preview(payload.controls, current_user.timezone),
+    )
     initiative_id = payload.initiative_id
     if any(isinstance(call, PluginCall) for call in statement.unread):
         if payload.subject is None:
@@ -148,6 +159,7 @@ async def run_query(
         await query_plugins.with_rows(session, statement, initiative_id=initiative_id),
         context=routed_context(session),
         initiative_id=initiative_id,
+        zone=current_user.timezone,
     )
     return QueryResponse(
         columns=_described(result.columns),
@@ -163,6 +175,7 @@ async def load_widget_data(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
+    picks: Annotated[ControlPicks, Query()],
 ) -> DashboardDataResponse:
     """Answer every widget saved on one thing at once: a dashboard, or the
     document, wiki page, post or spreadsheet ``reference`` names
@@ -170,15 +183,13 @@ async def load_widget_data(
 
     Answered as a dashboard's canvas is, from what the thing saves: never
     from anything the request says. An item's widgets read as the reader, in
-    its initiative.
+    its initiative. A dashboard's controls read as *picks* set them, or as
+    it starts.
     """
     canvas = await widget_canvas.load_canvas(
         session, reference, current_user, guild_context
     )
-    return DashboardDataResponse(
-        initiative_id=canvas.initiative_id,
-        widgets=await widget_canvas.canvas_widget_data(session, canvas),
-    )
+    return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
 @router.get("/widget-summary/{reference}", response_model=DashboardWidgetData)
@@ -233,6 +244,66 @@ async def build_query(
         sheets=_sheets(statement),
         plugins=_plugins(statement),
     )
+
+
+@router.post("/query/follow", response_model=QueryFollowResponse)
+async def follow_control(
+    payload: QueryFollowRequest,
+    guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
+) -> QueryFollowResponse:
+    """What each widget's statement could follow one of its dashboard's
+    controls by and follows it by now, and each the author chose rewritten to
+    follow it as chosen.
+
+    Statements are read and written here, never run or saved: the dashboard
+    is saved with what comes back as with any other edit, through the same
+    checks.
+    """
+    tools = guild_context.tools
+    unit = payload.unit.value
+    answers: dict[str, QueryFollowAnswer] = {}
+    for widget in payload.widgets:
+        try:
+            spec = sql = None
+            if widget.spec is not None:
+                following, spec = query_follow.follow_spec(
+                    widget.spec,
+                    payload.control,
+                    tools,
+                    rewrite=widget.rewrite,
+                    column=widget.column,
+                    unit=unit,
+                )
+                sql = query_builder.build(_spec(spec), tools) if spec else None
+            elif widget.sql is not None:
+                following, sql = query_follow.follow_sql(
+                    widget.sql,
+                    payload.control,
+                    tools,
+                    rewrite=widget.rewrite,
+                    column=widget.column,
+                    unit=unit,
+                )
+            else:
+                following = query_follow.Following()
+        except query_service.QueryError as refused:
+            answers[widget.id] = QueryFollowAnswer(error=refused.code)
+            continue
+        answers[widget.id] = QueryFollowAnswer(
+            candidates=[
+                QueryFollowCandidate(
+                    column=candidate.column,
+                    dataset=candidate.dataset,
+                    field=candidate.field,
+                )
+                for candidate in following.candidates
+            ],
+            column=following.column,
+            suggested=following.suggested,
+            sql=sql,
+            spec=spec.model_dump(mode="json", exclude_none=True) if spec else None,
+        )
+    return QueryFollowResponse(widgets=answers)
 
 
 def _node(node: QueryFilterNode) -> query_builder.Node:

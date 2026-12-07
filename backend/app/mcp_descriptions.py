@@ -272,7 +272,13 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "load_dashboard_data": (
         "What every widget on a dashboard currently shows, in one call. A "
-        "widget whose query is refused says so in its own entry."
+        "widget whose query is refused says so in its own entry. A dashboard "
+        "with controls takes picks as its address bar spells them: `range` "
+        "(`last-30-days`, `quarter-to-date`, `2026-q3`, "
+        "`2026-10-01..2026-12-06`), `compare` (`previous-period`, "
+        "`previous-year`, `previous-year-weekday`, `none` or a range), "
+        "`grain` and `filter` (`project:12,14`); a widget's `ignores` names "
+        "the controls it does not follow."
     ),
     # --- Notices ------------------------------------------------------------
     "create_post": (

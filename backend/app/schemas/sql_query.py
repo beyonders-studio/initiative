@@ -5,14 +5,31 @@ query may name two columns the same thing — ``SELECT t.id, p.id`` is legal and
 gives both the name ``id``. A mapping would keep one of the two.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from app.schemas.base import SanitizedBaseModel
 from app.schemas.field_catalog import FieldDescription
-from app.schemas.query import FilterOp
+from app.schemas.query import DateBucket, FilterOp
 from app.services.fields.spec import FieldType
+
+#: The longest one Filter's pick is spelled: a key and its values.
+_MAX_FILTER_PICK_LENGTH = 4_000
+
+
+class ControlPicks(SanitizedBaseModel):
+    """What a reader picked in a dashboard's controls, spelled as the address
+    bar spells it (:mod:`app.services.query.controls`): ``range=last-7-days``,
+    ``compare=previous-year``, ``grain=month``, ``filter=project:12,14``. Left
+    out, the dashboard's starting values answer and every Filter is at All."""
+
+    range: str | None = Field(default=None, max_length=40)
+    compare: str | None = Field(default=None, max_length=40)
+    grain: DateBucket | None = None
+    filter: list[Annotated[str, Field(max_length=_MAX_FILTER_PICK_LENGTH)]] = Field(
+        default_factory=list, max_length=20
+    )
 
 
 class QueryRequest(SanitizedBaseModel):
@@ -32,6 +49,9 @@ class QueryRequest(SanitizedBaseModel):
     #: plug-in is run only for somebody who may change it, and in its
     #: initiative, as the widget's preview is.
     subject: str | None = Field(default=None, min_length=1, max_length=200)
+    #: What the dashboard's controls show, so a preview reads what its tile
+    #: does. A word with no control to follow reads as it would without one.
+    controls: ControlPicks | None = None
 
 
 class QueryColumnDescription(SanitizedBaseModel):
@@ -231,3 +251,60 @@ class QueryBuildResponse(SanitizedBaseModel):
     sheets: list[QuerySheetDescription] = []
     #: The plug-in endpoint it reads, when it reads one.
     plugins: list[QueryPluginDescription] = []
+
+
+class QueryFollowWidget(SanitizedBaseModel):
+    """One widget's statement, as written or as the builder saved it."""
+
+    id: str = Field(min_length=1, max_length=100)
+    sql: str | None = Field(default=None, min_length=1, max_length=20_000)
+    #: What the builder saved, for a statement made in it.
+    spec: QueryBuildRequest | None = None
+    #: Rewrite it to follow the control by ``column``, or by nothing when
+    #: that is null. Left false, only what it could follow is answered.
+    rewrite: bool = False
+    column: str | None = Field(default=None, max_length=200)
+
+
+class QueryFollowRequest(SanitizedBaseModel):
+    """One of a dashboard's controls, and its widgets' statements."""
+
+    #: ``dates`` (the Date range), ``grain`` (the Date grouping) or
+    #: ``filter:<key>`` (the Filter of that kind).
+    control: str = Field(min_length=1, max_length=120)
+    #: What a statement that stops following the Date grouping is grouped by.
+    unit: DateBucket = DateBucket.week
+    widgets: list[QueryFollowWidget] = Field(max_length=50)
+
+
+class QueryFollowCandidate(SanitizedBaseModel):
+    """A column a statement could follow a control by."""
+
+    #: As the statement names it: ``t.completed_at``, or the field alone in a
+    #: statement made in the builder.
+    column: str
+    dataset: str
+    field: str
+
+
+class QueryFollowAnswer(SanitizedBaseModel):
+    """What one statement could follow the control by, what it follows it by
+    now, and, when asked, the statement following it as chosen."""
+
+    candidates: list[QueryFollowCandidate] = []
+    column: str | None = None
+    #: The date it rounds with ``date_trunc``: what it would start on.
+    suggested: str | None = None
+    sql: str | None = None
+    #: What the builder saves for it, as a binding stores it: a
+    #: :class:`QueryBuildRequest`, left untyped so the request's schema stays
+    #: one shape for both directions.
+    spec: dict[str, Any] | None = None
+    #: The code a statement that cannot be read was refused with.
+    error: str | None = None
+
+
+class QueryFollowResponse(SanitizedBaseModel):
+    """Each widget's answer, by its id."""
+
+    widgets: dict[str, QueryFollowAnswer]

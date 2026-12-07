@@ -39,14 +39,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from copy import deepcopy
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 from itertools import islice
 from typing import Any
 
 from fastapi import status
 from pglast import ast, parse_sql
-from pglast.enums import A_Expr_Kind, SetOperation
+from pglast.enums import A_Expr_Kind, BoolExprType, SetOperation
 from pglast.parser import ParseError, scan
 from pglast.stream import RawStream
 from pglast.visitors import Visitor
@@ -68,6 +69,16 @@ from app.services.fields.spec import (
     FieldSpec,
     FieldType,
     column,
+)
+from app.services.query import controls as dashboard_controls
+from app.services.query.controls import (
+    DATES,
+    DEFAULT_GRAIN,
+    GRAIN,
+    IN_DATE_RANGE,
+    IN_FILTER,
+    NO_CONTROLS,
+    Controls,
 )
 
 #: ``EXPLAIN``'s options, as the grammar spells them.
@@ -342,6 +353,28 @@ class ResolvedQuery:
     #: The community's tools whose datasets it named, which it is resolved
     #: again against.
     tools: ToolSet = BUILTIN_TOOLS
+    #: What the dashboard's controls were set to when it was resolved, which it
+    #: is resolved again with.
+    controls: Controls = NO_CONTROLS
+    #: The controls it follows: ``dates``, ``grain``, and ``filter:<key>`` for
+    #: each Filter, by the words it says (:mod:`app.services.query.controls`).
+    follows: tuple[str, ...] = ()
+    #: Where the Date range's days are among :attr:`parameters`: each
+    #: ``in_date_range``'s first day and the day after its last.
+    bounds: tuple[tuple[int, int], ...] = ()
+
+    def compared(self, dates: tuple[date, date]) -> ResolvedQuery:
+        """This statement over other days: the same text, its Date range's
+        bounds bound to *dates*, so it is planned as the statement it is
+        compared with is."""
+        parameters = list(self.parameters)
+        for first, after in self.bounds:
+            parameters[first], parameters[after] = dates
+        return replace(
+            self,
+            parameters=tuple(parameters),
+            controls=replace(self.controls, dates=dates),
+        )
 
     @property
     def unread(self) -> tuple[SheetCall | PluginCall, ...]:
@@ -951,6 +984,8 @@ def _check_nodes(select: ast.SelectStmt) -> None:
             names = _name_parts(node.funcname)
             if not names:
                 raise QueryError(QueryMessages.UNSUPPORTED_FUNCTION)
+            if names in ([IN_DATE_RANGE], [IN_FILTER]):
+                return
             if len(names) > 2 or (len(names) == 2 and names[0] != _FUNCTION_SCHEMA):
                 raise QueryError(QueryMessages.UNSUPPORTED_FUNCTION, ".".join(names))
             if names[-1] not in ALLOWED_FUNCTIONS:
@@ -1054,7 +1089,7 @@ def _output_types(
 
 
 #: The units of ``date_trunc`` a column may be labelled by.
-GRAINS = frozenset({"day", "week", "month", "quarter", "year"})
+GRAINS = frozenset(dashboard_controls.GRAINS)
 
 
 def _output_grains(select: ast.SelectStmt) -> tuple[str | None, ...]:
@@ -1249,6 +1284,147 @@ def _resolve_viewer(select: ast.SelectStmt) -> bool:
     return named
 
 
+def _is_word(node: Any, word: str) -> bool:
+    return isinstance(node, ast.ColumnRef) and _name_parts(node.fields) == [word]
+
+
+def _check_controls(
+    select: ast.SelectStmt, scope: dict[str, Dataset], controls: Controls
+) -> tuple[tuple[str, ...], dict[int, str]]:
+    """That each word a dashboard's controls are followed by is somewhere it
+    means something, and write the Date grouping's unit in for ``grain``.
+
+    Asked by the names the reader wrote, before they are rewritten, as ``me``
+    is. Answers the controls the statement follows and the Filter each
+    ``in_filter`` follows, by the call.
+    """
+    follows: set[str] = set()
+    keys: dict[int, str] = {}
+    unit = controls.grain or DEFAULT_GRAIN
+
+    class Check(Visitor):
+        def visit_FuncCall(self, ancestors: Any, call: ast.FuncCall) -> None:
+            names = _name_parts(call.funcname)
+            args = tuple(call.args or ())
+            if names[-1:] == ["date_trunc"] and args and _is_word(args[0], GRAIN):
+                follows.add("grain")
+                # A constant from a closed set, not a parameter: ``GROUP BY``
+                # finds the select list's expression by how it is written.
+                call.args = (ast.A_Const(val=ast.String(sval=unit)), *args[1:])
+                return
+            if names not in ([IN_DATE_RANGE], [IN_FILTER]):
+                return
+            spec = _field_named(scope, args[0]) if len(args) == 1 else None
+            plain = not (
+                call.agg_star
+                or call.agg_distinct
+                or call.func_variadic
+                or call.agg_order
+                or call.agg_filter is not None
+                or call.over is not None
+            )
+            if names == [IN_DATE_RANGE]:
+                if (
+                    not plain
+                    or spec is None
+                    or not (spec.kind is ControlKind.date or _unread(scope, args[0]))
+                ):
+                    raise QueryError(
+                        QueryMessages.DATE_RANGE_NEEDS_A_DATE, IN_DATE_RANGE
+                    )
+                follows.add(DATES)
+                return
+            key = spec.filter_key if plain and spec is not None else None
+            if key is None:
+                raise QueryError(QueryMessages.FILTER_NEEDS_A_KIND, IN_FILTER)
+            picked = controls.picked(key)
+            if (
+                picked is not None
+                and spec.kind is ControlKind.select
+                and not set(picked) <= set(spec.options)
+            ):
+                raise QueryError(QueryMessages.CONTROL_PICK_INVALID, key)
+            keys[id(call)] = key
+            follows.add(f"filter:{key}")
+
+    Check()(select)
+    if any(_is_word(node, GRAIN) for node in _column_refs(select)):
+        raise QueryError(QueryMessages.GRAIN_NEEDS_DATE_TRUNC, GRAIN)
+    return tuple(sorted(follows)), keys
+
+
+def _unread(scope: dict[str, Dataset], node: Any) -> bool:
+    """Whether *node* is a column of rows not read yet, whose type is not
+    known until they are."""
+    names = _name_parts(getattr(node, "fields", None))
+    handle = (
+        names[0] if len(names) == 2 else _holder(scope, names[0]) if names else None
+    )
+    source = scope.get(handle) if handle is not None else None
+    return isinstance(source, Recordset) and not source.read
+
+
+def _expand_controls(
+    select: ast.SelectStmt,
+    controls: Controls,
+    keys: Mapping[int, str],
+    parameters: list[Any],
+) -> tuple[tuple[int, int], ...]:
+    """Write out each ``in_date_range`` and ``in_filter``, their values bound
+    after the literals, and answer where the Date range's days are.
+
+    ``in_date_range(col)`` is ``col >= $n::date AND col < $m::date``: two
+    comparisons on the column itself, so an index on it still serves, and a
+    timestamp compared with a day is compared with the start of that day in
+    the transaction's zone. ``in_filter(col)`` is ``col = ANY($n)``. Each is
+    ``true`` with nothing to follow.
+    """
+    bounds: list[tuple[int, int]] = []
+
+    def bound(value: Any) -> ast.Node:
+        parameters.append(value)
+        return ast.ParamRef(number=len(parameters))
+
+    def day(value: date) -> ast.Node:
+        return ast.TypeCast(
+            arg=bound(value), typeName=ast.TypeName(names=(ast.String(sval="date"),))
+        )
+
+    def compare(operator: str, left: Any, right: ast.Node, kind: Any) -> ast.Node:
+        return ast.A_Expr(
+            kind=kind, name=(ast.String(sval=operator),), lexpr=left, rexpr=right
+        )
+
+    class Expand(Visitor):
+        def visit_FuncCall(self, ancestors: Any, call: ast.FuncCall) -> Any:
+            names = _name_parts(call.funcname)
+            if names not in ([IN_DATE_RANGE], [IN_FILTER]):
+                return None
+            column = (call.args or (None,))[0]
+            if names == [IN_FILTER]:
+                picked = controls.picked(keys[id(call)])
+                if picked is None:
+                    return ast.A_Const(val=ast.Boolean(boolval=True))
+                return compare(
+                    "=", column, bound(list(picked)), A_Expr_Kind.AEXPR_OP_ANY
+                )
+            if controls.dates is None:
+                return ast.A_Const(val=ast.Boolean(boolval=True))
+            first, after = controls.dates
+            expression = ast.BoolExpr(
+                boolop=BoolExprType.AND_EXPR,
+                args=(
+                    compare(">=", column, day(first), A_Expr_Kind.AEXPR_OP),
+                    compare("<", deepcopy(column), day(after), A_Expr_Kind.AEXPR_OP),
+                ),
+            )
+            bounds.append((len(parameters) - 2, len(parameters) - 1))
+            return expression
+
+    Expand()(select)
+    return tuple(bounds)
+
+
 def _constants_in(node: Any) -> set[int]:
     """Every constant anywhere under *node*."""
     found: set[int] = set()
@@ -1436,6 +1612,7 @@ def resolve(
     sql: str,
     read: Mapping[SheetCall | PluginCall, Recordset] | None = None,
     tools: ToolSet = BUILTIN_TOOLS,
+    controls: Controls = NO_CONTROLS,
 ) -> ResolvedQuery:
     """Read *sql*, and return the statement this surface will run instead.
 
@@ -1443,6 +1620,7 @@ def resolve(
     does not hold is left unread: its columns are taken on trust and the
     statement is checked but not runnable (:attr:`ResolvedQuery.unread`).
     *tools* are the community's, whose datasets the statement may name.
+    *controls* are what its dashboard's controls are set to.
 
     Raises :class:`QueryError` naming what has to change.
     """
@@ -1453,10 +1631,12 @@ def resolve(
     _expand_relations(select, tools)
     scope = _relations(select, recordsets, tools)
     column_types = _output_types(select, scope)
+    follows, keys = _check_controls(select, scope, controls)
     column_grains = _output_grains(select)
     _check_viewer(select, scope)
     written = _resolve_columns(select, scope)
     parameters = list(_bind_literals(select, written))
+    bounds = _expand_controls(select, controls, keys, parameters)
     names_the_reader = _resolve_viewer(select)
     # A read recordset is its rows, bound as one parameter and read as a
     # recordset of ``c1``, ``c2``, … typed as its columns. An empty one is one
@@ -1499,6 +1679,9 @@ def resolve(
         plugins=tuple(entry for entry in named if isinstance(entry[1], PluginRows)),
         source=sql if any(not entry.read for entry in recordsets.values()) else "",
         tools=tools,
+        controls=controls,
+        follows=follows,
+        bounds=bounds,
     )
 
 

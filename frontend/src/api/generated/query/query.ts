@@ -24,9 +24,12 @@ import type {
   DashboardDataResponse,
   DashboardWidgetData,
   HTTPValidationError,
+  LoadWidgetDataParams,
   LoadWidgetSummaryParams,
   QueryBuildRequest,
   QueryBuildResponse,
+  QueryFollowRequest,
+  QueryFollowResponse,
   QueryRequest,
   QueryResponse,
   QueryShapeResponse,
@@ -239,23 +242,32 @@ export const useRunQuery = <TError = ErrorType<HTTPValidationError>, TContext = 
  *
  * Answered as a dashboard's canvas is, from what the thing saves: never
  * from anything the request says. An item's widgets read as the reader, in
- * its initiative.
+ * its initiative. A dashboard's controls read as *picks* set them, or as
+ * it starts.
  * @summary Load Widget Data
  */
 export const loadWidgetData = (
   communityId: number,
   reference: string,
+  params?: LoadWidgetDataParams,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<DashboardDataResponse>(
-    { url: `/api/v1/c/${communityId}/widget-data/${reference}`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/widget-data/${reference}`, method: "GET", params, signal },
     options
   );
 };
 
-export const getLoadWidgetDataQueryKey = (communityId: number, reference: string) => {
-  return [`/api/v1/c/${communityId}/widget-data/${reference}`] as const;
+export const getLoadWidgetDataQueryKey = (
+  communityId: number,
+  reference: string,
+  params?: LoadWidgetDataParams
+) => {
+  return [
+    `/api/v1/c/${communityId}/widget-data/${reference}`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getLoadWidgetDataQueryOptions = <
@@ -264,6 +276,7 @@ export const getLoadWidgetDataQueryOptions = <
 >(
   communityId: number,
   reference: string,
+  params?: LoadWidgetDataParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -271,10 +284,11 @@ export const getLoadWidgetDataQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getLoadWidgetDataQueryKey(communityId, reference);
+  const queryKey =
+    queryOptions?.queryKey ?? getLoadWidgetDataQueryKey(communityId, reference, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof loadWidgetData>>> = ({ signal }) =>
-    loadWidgetData(communityId, reference, requestOptions, signal);
+    loadWidgetData(communityId, reference, params, requestOptions, signal);
 
   return {
     queryKey,
@@ -299,6 +313,7 @@ export function useLoadWidgetData<
 >(
   communityId: number,
   reference: string,
+  params: undefined | LoadWidgetDataParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>> &
       Pick<
@@ -319,6 +334,7 @@ export function useLoadWidgetData<
 >(
   communityId: number,
   reference: string,
+  params?: LoadWidgetDataParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>> &
       Pick<
@@ -339,6 +355,7 @@ export function useLoadWidgetData<
 >(
   communityId: number,
   reference: string,
+  params?: LoadWidgetDataParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
@@ -355,13 +372,14 @@ export function useLoadWidgetData<
 >(
   communityId: number,
   reference: string,
+  params?: LoadWidgetDataParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof loadWidgetData>>, TError, TData>>;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getLoadWidgetDataQueryOptions(communityId, reference, options);
+  const queryOptions = getLoadWidgetDataQueryOptions(communityId, reference, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -613,4 +631,100 @@ export const useBuildQuery = <TError = ErrorType<HTTPValidationError>, TContext 
   TContext
 > => {
   return useMutation(getBuildQueryMutationOptions(options), queryClient);
+};
+/**
+ * What each widget's statement could follow one of its dashboard's
+ * controls by and follows it by now, and each the author chose rewritten to
+ * follow it as chosen.
+ *
+ * Statements are read and written here, never run or saved: the dashboard
+ * is saved with what comes back as with any other edit, through the same
+ * checks.
+ * @summary Follow Control
+ */
+export const followControl = (
+  communityId: number,
+  queryFollowRequest: BodyType<QueryFollowRequest>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<QueryFollowResponse>(
+    {
+      url: `/api/v1/c/${communityId}/query/follow`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: queryFollowRequest,
+      signal,
+    },
+    options
+  );
+};
+
+export const getFollowControlMutationKey = () => ["followControl"] as const;
+
+export const getFollowControlMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof followControl>>,
+    TError,
+    FollowControlMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof followControl>>,
+  TError,
+  FollowControlMutationVariables,
+  TContext
+> => {
+  const mutationKey = getFollowControlMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof followControl>>,
+    FollowControlMutationVariables
+  > = (props) => {
+    const { communityId, data } = props ?? {};
+
+    return followControl(communityId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type FollowControlMutationResult = NonNullable<Awaited<ReturnType<typeof followControl>>>;
+export type FollowControlMutationBody = BodyType<QueryFollowRequest>;
+export type FollowControlMutationError = ErrorType<HTTPValidationError>;
+export type FollowControlMutationVariables = {
+  communityId: number;
+  data: BodyType<QueryFollowRequest>;
+};
+
+/**
+ * @summary Follow Control
+ */
+export const useFollowControl = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof followControl>>,
+      TError,
+      FollowControlMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof followControl>>,
+  TError,
+  FollowControlMutationVariables,
+  TContext
+> => {
+  return useMutation(getFollowControlMutationOptions(options), queryClient);
 };

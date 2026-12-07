@@ -17,7 +17,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlmodel import select
 
@@ -43,6 +43,7 @@ from app.models.platform.marketplace import (
 from app.models.platform.user import User
 from app.models.tenant.dashboard import Dashboard, DashboardViewMode
 from app.models.tenant.guild_plugin import GuildPlugin
+from app.schemas.sql_query import ControlPicks
 from app.schemas.tenant.dashboard import (
     DashboardCreate,
     DashboardDataResponse,
@@ -340,22 +341,22 @@ async def load_dashboard_data(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
+    picks: Annotated[ControlPicks, Query()],
 ) -> DashboardDataResponse:
-    """Answer every query widget on this dashboard at once.
+    """Answer every query widget on this dashboard at once, its controls set
+    as *picks* say or as it starts.
 
     The canvas is one unit of work: its gates are asked once, its widgets'
     statements run as one statement in one transaction, and every tile reads
     the same moment. A widget whose statement is refused says so in its own
     entry; the rest still answer. What runs is each widget's own stored
-    statement, never one the request supplies.
+    statement, never one the request supplies: a pick only sets the values
+    of the controls it follows.
     """
     canvas = await widget_canvas.load_canvas(
         session, format_ref(Tool.dashboard, dashboard_id), current_user, guild_context
     )
-    return DashboardDataResponse(
-        initiative_id=canvas.initiative_id,
-        widgets=await widget_canvas.canvas_widget_data(session, canvas),
-    )
+    return await widget_canvas.canvas_widget_data(session, canvas, picks)
 
 
 @router.put("/{dashboard_id}/view-mode", response_model=DashboardRead)
@@ -372,7 +373,8 @@ async def set_view_mode(
     the dashboard's initiative, the same for everyone who can open it — the
     dashboard's access, not the caller's. Either takes write access to the
     dashboard; turning ``initiative`` on also takes the initiative role
-    permission for it, which managers always hold.
+    permission for it, which managers always hold. Choosing ``initiative``
+    saves the caller's zone, which its statements then read in for everyone.
     """
     dashboard = await resource_access.load_authorized(
         session,
@@ -390,11 +392,15 @@ async def set_view_mode(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=DashboardMessages.VIEW_MODE_NOT_ALLOWED,
         )
+    zone = (
+        current_user.timezone if wanted == DashboardViewMode.initiative.value else None
+    )
+    changed = dashboard.view_mode != wanted or dashboard.time_zone != zone
+    dashboard.time_zone = zone
     if dashboard.view_mode != wanted:
         previous = dashboard.view_mode
         dashboard.view_mode = wanted
         dashboard.updated_at = datetime.now(UTC)
-        session.add(dashboard)
         await audit_service.record(
             session,
             event_type=AuditEventType.SHARING_GRANT_CHANGED,
@@ -407,6 +413,8 @@ async def set_view_mode(
                 "view_mode": {"from": previous, "to": wanted},
             },
         )
+    if changed:
+        session.add(dashboard)
         await session.commit()
 
     return await read_after_write(session, dashboard_id, current_user, guild_context)
