@@ -196,6 +196,8 @@ async def test_the_canvas_answers_what_each_widget_answers(
         "summary": None,
         "refused": None,
         "error": QueryMessages.EXECUTION_FAILED,
+        "ignores": [],
+        "compare": None,
     }
     assert failed["w3"] == {
         "result": None,
@@ -203,6 +205,8 @@ async def test_the_canvas_answers_what_each_widget_answers(
         "summary": None,
         "refused": None,
         "error": QueryMessages.SHEET_NOT_FOUND,
+        "ignores": [],
+        "compare": None,
     }
 
     # A property is the initiative's, so its values add up whatever carries
