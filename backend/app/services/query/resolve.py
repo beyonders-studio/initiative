@@ -337,6 +337,10 @@ class ResolvedQuery:
     #: ``date_trunc`` the column is, or ``None``. A chart labels a point by it
     #: ("Mar 2026", "Q1 2026") instead of guessing from the dates it got back.
     column_grains: tuple[str | None, ...] = ()
+    #: The zone each rounded column's periods start in, by position, where the
+    #: statement names one (``date_trunc('day', col, 'UTC')``); ``None`` for
+    #: the zone the statement runs in.
+    column_zones: tuple[str | None, ...] = ()
     #: Whether the statement asked about whoever is reading it. A caller that
     #: needs one answer for everybody has to know, because this is the one
     #: thing in the language that makes a statement answer differently per
@@ -1092,26 +1096,40 @@ def _output_types(
 GRAINS = frozenset(dashboard_controls.GRAINS)
 
 
-def _output_grains(select: ast.SelectStmt) -> tuple[str | None, ...]:
-    """The period each output column is rounded to, read before the literals
-    are bound: a target that is ``date_trunc('<unit>', …)`` is that unit."""
-    return tuple(_target_grain(target) for target in select.targetList or ())
+def _output_grains(
+    select: ast.SelectStmt,
+) -> tuple[tuple[str | None, ...], tuple[str | None, ...]]:
+    """The period each output column is rounded to, and the zone it is
+    rounded in where the statement names one, read before the literals are
+    bound: a target that is ``date_trunc('<unit>', …)`` is that unit in the
+    zone the statement runs in, and ``date_trunc('<unit>', …, '<zone>')``
+    that unit in that zone."""
+    rounded = [_target_grain(target) for target in select.targetList or ()]
+    return tuple(unit for unit, _ in rounded), tuple(zone for _, zone in rounded)
 
 
-def _target_grain(target: ast.ResTarget) -> str | None:
+def _target_grain(target: ast.ResTarget) -> tuple[str | None, str | None]:
     call = target.val
     # A rounded date cast to another date type is still rounded to that unit.
     while isinstance(call, ast.TypeCast):
         call = call.arg
     if not isinstance(call, ast.FuncCall):
-        return None
+        return None, None
     if _name_parts(call.funcname)[-1:] != ["date_trunc"]:
-        return None
+        return None, None
     args = call.args or ()
     if not args or not isinstance(args[0], ast.A_Const):
-        return None
+        return None, None
     unit = getattr(args[0].val, "sval", None)
-    return unit.lower() if isinstance(unit, str) and unit.lower() in GRAINS else None
+    if not isinstance(unit, str) or unit.lower() not in GRAINS:
+        return None, None
+    if len(args) < 3:
+        return unit.lower(), None
+    zone = (
+        getattr(args[2].val, "sval", None) if isinstance(args[2], ast.A_Const) else None
+    )
+    # A zone read from each row names no one day its periods start on.
+    return (unit.lower(), zone) if isinstance(zone, str) else (None, None)
 
 
 def _target_type(target: ast.ResTarget, scope: dict[str, Dataset]) -> FieldType | None:
@@ -1632,7 +1650,7 @@ def resolve(
     scope = _relations(select, recordsets, tools)
     column_types = _output_types(select, scope)
     follows, keys = _check_controls(select, scope, controls)
-    column_grains = _output_grains(select)
+    column_grains, column_zones = _output_grains(select)
     _check_viewer(select, scope)
     written = _resolve_columns(select, scope)
     parameters = list(_bind_literals(select, written))
@@ -1674,6 +1692,7 @@ def resolve(
         relations=tuple(sorted({source.name for source in scope.values()})),
         column_types=column_types,
         column_grains=column_grains,
+        column_zones=column_zones,
         names_the_reader=names_the_reader,
         sheets=tuple(entry for entry in named if isinstance(entry[1], Sheet)),
         plugins=tuple(entry for entry in named if isinstance(entry[1], PluginRows)),

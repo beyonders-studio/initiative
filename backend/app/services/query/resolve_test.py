@@ -557,6 +557,18 @@ def test_a_rounded_date_says_what_it_is_rounded_to():
         assert got == grains, (sql, got)
 
 
+def test_a_rounded_column_keeps_the_zone_it_is_rounded_in():
+    named = resolve(
+        "SELECT date_trunc('day', created_at, 'UTC'), date_trunc('week', created_at) "
+        "FROM tasks"
+    )
+    assert named.column_grains == ("day", "week")
+    assert named.column_zones == ("UTC", None)
+    # A zone read from each row names no one day a period starts on.
+    per_row = resolve("SELECT date_trunc('day', created_at, title) FROM tasks")
+    assert per_row.column_grains == (None,)
+
+
 _BUDGET = SheetCall("Budget", "Q3!A1:C")
 _READ = {
     _BUDGET: Sheet.from_range(

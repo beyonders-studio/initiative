@@ -199,11 +199,19 @@ async def _described(
     )
 
 
-def _days_in(columns: tuple[QueryColumn, ...], zone: str) -> list[ZoneInfo | None]:
+def _days_in(
+    columns: tuple[QueryColumn, ...], statement: ResolvedQuery, zone: str
+) -> list[ZoneInfo | None]:
     """The zone each column's moments are read as days in, by position: the
-    run's, for a column rounded with ``date_trunc``; none for any other."""
-    day = resolve_zone(zone)
-    return [day if column.grain else None for column in columns]
+    one its ``date_trunc`` names, or the run's, for a rounded column; none for
+    any other."""
+    zones = statement.column_zones
+    return [
+        resolve_zone((zones[position] if position < len(zones) else None) or zone)
+        if column.grain
+        else None
+        for position, column in enumerate(columns)
+    ]
 
 
 #: How many queries one guild may have running at once, across the deployment.
@@ -395,7 +403,7 @@ async def execute(
         prepared = await connection.prepare(statement.sql)
         columns = await _described(connection, prepared, statement)
 
-        days = _days_in(columns, zone)
+        days = _days_in(columns, statement, zone)
         limit = QUERY_MAX_ROWS
         rows: list[tuple[Any, ...]] = []
         truncated = False
@@ -569,7 +577,7 @@ async def _run_compiled[K: Hashable](
 
     for index, key in enumerate(keys):
         columns, type_names = shapes[index]
-        days = _days_in(columns, zone)
+        days = _days_in(columns, statements[key], zone)
         answered = record[index] if record is not None else None
         rows = json.loads(answered) if isinstance(answered, str) else (answered or [])
         truncated = len(rows) > QUERY_MAX_ROWS
