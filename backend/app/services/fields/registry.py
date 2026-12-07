@@ -330,6 +330,7 @@ def describe(source: Dataset) -> list[dict[str, Any]]:
             "multiple": spec.multiple,
             "sortable": spec.sortable,
             "options": list(spec.options),
+            "filter_key": spec.filter_key,
         }
         for spec in source.offered
     ]

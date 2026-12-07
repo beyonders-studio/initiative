@@ -43,6 +43,8 @@ def test_the_vocabulary_is_the_whole_of_what_the_validator_accepts():
         "date_trunc": "date_trunc('day', created_at)",
         "extract": "extract(YEAR FROM created_at)",
         "round": "round(position)",
+        "in_date_range": "in_date_range(created_at)",
+        "in_filter": "in_filter(project_id)",
     }
     refused_offers = []
     for function in read_query_vocabulary().functions:

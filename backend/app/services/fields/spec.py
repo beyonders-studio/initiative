@@ -209,6 +209,20 @@ class GroupReader(Protocol):
     def __call__(self, session: Any, ids: list[int]) -> Any: ...
 
 
+#: The kinds a dashboard Filter picks rows of, by id.
+FILTER_ID_KINDS = frozenset(
+    {
+        ControlKind.member,
+        ControlKind.project,
+        ControlKind.initiative,
+        ControlKind.tag,
+        ControlKind.task_status,
+        ControlKind.task_type,
+        ControlKind.calendar,
+    }
+)
+
+
 @dataclass(frozen=True)
 class FieldSpec:
     """One field, described once."""
@@ -275,6 +289,20 @@ class FieldSpec:
         """Whether the control picks several values at once — which is exactly
         whether it offers ``in_``, rather than a second list saying so."""
         return FilterOp.in_ in self.offered_ops
+
+    @property
+    def filter_key(self) -> str | None:
+        """Which dashboard Filter this field follows: its kind for a thing
+        picked by id, its own name for a closed list (``priority``). ``None``
+        for a field no Filter picks, and for one worked out per row rather
+        than read from a column, which ``in_filter`` cannot name."""
+        if self.column is None:
+            return None
+        if self.kind in FILTER_ID_KINDS:
+            return self.kind.value
+        if self.kind is ControlKind.select and self.options:
+            return self.name
+        return None
 
     def __post_init__(self) -> None:
         if (

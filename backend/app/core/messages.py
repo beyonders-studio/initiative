@@ -1214,6 +1214,19 @@ class QueryMessages:
     #: thing to compare them with is a field that holds one.
     VIEWER_NEEDS_A_PERSON = "QUERY_VIEWER_NEEDS_A_PERSON"
 
+    # A dashboard's controls.
+
+    #: ``in_date_range()`` takes one column that holds a date.
+    DATE_RANGE_NEEDS_A_DATE = "QUERY_DATE_RANGE_NEEDS_A_DATE"
+    #: ``in_filter()`` takes one column of a kind a Filter picks: a person, a
+    #: project, a status, a closed list.
+    FILTER_NEEDS_A_KIND = "QUERY_FILTER_NEEDS_A_KIND"
+    #: ``grain`` stands only as ``date_trunc``'s unit.
+    GRAIN_NEEDS_DATE_TRUNC = "QUERY_GRAIN_NEEDS_DATE_TRUNC"
+    #: A range, comparison, grouping or filter pick that is none of the
+    #: spellings a control takes.
+    CONTROL_PICK_INVALID = "QUERY_CONTROL_PICK_INVALID"
+
     # Spreadsheets.
 
     #: ``sheet()`` takes a spreadsheet's id or name, then a range as text.
@@ -1386,6 +1399,12 @@ class DashboardMessages:
     VIEW_MODE_EDIT_NOT_ALLOWED = "DASHBOARD_VIEW_MODE_EDIT_NOT_ALLOWED"
     BINDING_SQL_TOO_LONG = "BINDING_SQL_TOO_LONG"
     WIDGET_MAPPING_INVALID = "WIDGET_MAPPING_INVALID"
+    #: A control a dashboard already has: one Date range, one Date grouping,
+    #: and one Filter of each kind.
+    CONTROL_DUPLICATE = "DASHBOARD_CONTROL_DUPLICATE"
+    #: A control of no type this build has, or one set up with a field or a
+    #: starting value it does not take.
+    CONTROL_INVALID = "DASHBOARD_CONTROL_INVALID"
 
 
 class PostMessages:

@@ -41,6 +41,7 @@ from app.core.messages import DashboardMessages
 from app.core.references import format_ref, parse_ref
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
 from app.models.platform.marketplace import UID_ALPHABET, UID_LENGTH
+from app.services.fields import dataset, dataset_names
 from app.services.fields.spec import FieldType
 from app.services.marketplace.manifest_values import (
     IDENTIFIER_CHARS,
@@ -50,6 +51,20 @@ from app.services.marketplace.service_plugins import (
     ENDPOINT_ID_CHARS,
     MAX_ENDPOINT_ID_LENGTH,
     PLUGIN_WIDGET_TYPE_PREFIX,
+)
+from app.services.query.controls import (
+    CONTROL_TYPES,
+    DATE_GROUPING_CONTROL,
+    DATE_RANGE_CONTROL,
+    DATES,
+    DEFAULT_GRAIN,
+    DEFAULT_RANGE,
+    FILTER_CONTROL,
+    GRAIN,
+    GRAINS,
+    PickError,
+    parse_compare,
+    parse_range,
 )
 from app.services.query.resolve import QueryError, resolve
 
@@ -186,6 +201,9 @@ class WidgetSpec:
     options: Mapping[str, WidgetOptionSpec] = field(default_factory=dict)
     #: What its binding may name.
     sources: frozenset[str] = TABULAR_SOURCES
+    #: Whether it draws a Date range's comparison beside what it reads, which
+    #: is run for it as a second statement.
+    draws_comparison: bool = False
 
 
 WIDGET_SPECS: dict[str, WidgetSpec] = {
@@ -213,7 +231,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             Slot("done", BOOLEAN_TYPES, required=False),
         ),
         options={
-            "scale": _option("day", "week", "month", "quarter", "year", default="week"),
+            "scale": _option(*GRAINS, default=DEFAULT_GRAIN),
             # Whether rows fold into summaries at all. What they fold *by*
             # is the column the author mapped to the group slot, not an option
             # this build could name in advance.
@@ -247,6 +265,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             "direction": _option("up_good", "down_good"),
             **_TARGET_OPTIONS,
         },
+        draws_comparison=True,
     ),
     # A series drawn as bars/lines/area/slices.
     "chart": WidgetSpec(
@@ -279,6 +298,7 @@ WIDGET_SPECS: dict[str, WidgetSpec] = {
             "emphasis": _option("none", "largest", "last"),
             **_TARGET_OPTIONS,
         },
+        draws_comparison=True,
     ),
     # Staged counts, widest bucket first.
     "funnel": WidgetSpec(
@@ -972,6 +992,101 @@ def placed_widgets(body: Any) -> Iterator[dict[str, Any]]:
             stack.extend(reversed(children))
 
 
+# --- controls --------------------------------------------------------------
+#
+# A dashboard's controls set what the widgets that follow them read
+# (:mod:`app.services.query.controls`). Each is a widget with no place on the
+# grid: the app draws it above the grid, and only a dashboard holds one.
+
+
+def _spelled(options: Mapping[str, Any], key: str, default: str) -> str:
+    value = options.get(key)
+    return value if isinstance(value, str) and value else default
+
+
+#: What a statement names to follow a Date range or a Date grouping; a
+#: Filter is followed as ``filter:<key>``, what it holds.
+_FOLLOWED_AS = {DATE_RANGE_CONTROL: DATES, DATE_GROUPING_CONTROL: GRAIN}
+
+
+def _control_options(
+    control_type: str, options: Mapping[str, Any], tools: ToolSet
+) -> tuple[dict[str, str], str]:
+    """A control's options, and what only one control on a dashboard may
+    hold: its type, or for a Filter the key it picks by."""
+    if control_type == FILTER_CONTROL:
+        name, _, field_name = _spelled(options, "field", "").partition(".")
+        spec = (
+            dataset(name, tools).by_name.get(field_name)
+            if name in dataset_names(tools)
+            else None
+        )
+        key = spec.filter_key if spec is not None else None
+        if key is None:
+            _fail(DashboardMessages.CONTROL_INVALID)
+        return {"field": f"{name}.{field_name}"}, f"{FILTER_CONTROL}:{key}"
+    if control_type == DATE_GROUPING_CONTROL:
+        grain = _spelled(options, "grain", DEFAULT_GRAIN)
+        if grain not in GRAINS:
+            _fail(DashboardMessages.CONTROL_INVALID)
+        return {"grain": grain}, control_type
+    spelled = _spelled(options, "range", DEFAULT_RANGE)
+    compare = _spelled(options, "compare", "none")
+    try:
+        # Read for its spelling only: a preset is saved as the preset.
+        parse_compare(compare, parse_range(spelled, date.today()))
+    except PickError as refused:
+        raise DashboardDefinitionError(DashboardMessages.CONTROL_INVALID) from refused
+    return {"range": spelled, "compare": compare}, control_type
+
+
+def _normalize_controls(
+    raw: list[Any], seen_ids: set[str], tools: ToolSet
+) -> list[dict[str, Any]]:
+    held: set[str] = set()
+    controls = []
+    for index, entry in enumerate(raw):
+        control = _require_mapping(entry, DashboardMessages.WIDGET_INVALID)
+        control_type = control.get("type")
+        if control_type not in CONTROL_TYPES:
+            _fail(DashboardMessages.WIDGET_TYPE_UNKNOWN)
+        options = control.get("options")
+        cleaned, holds = _control_options(
+            control_type, options if isinstance(options, dict) else {}, tools
+        )
+        if holds in held:
+            _fail(DashboardMessages.CONTROL_DUPLICATE)
+        held.add(holds)
+        control_id = _clean_text(control.get("id")) or f"c{index + 1}"
+        if control_id in seen_ids:
+            _fail(DashboardMessages.WIDGET_ID_DUPLICATE)
+        seen_ids.add(control_id)
+        controls.append({"id": control_id, "type": control_type, "options": cleaned})
+    return controls
+
+
+def saved_controls(
+    definition: Mapping[str, Any], tools: ToolSet
+) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    """A stored definition's controls: the starting values of its Date range
+    and Date grouping, by type, and what a statement names to follow each, by
+    the control's id (``dates``, ``grain``, ``filter:<key>``). A Filter whose
+    dataset its community no longer has is left out."""
+    saved: dict[str, dict[str, str]] = {}
+    followed: dict[str, str] = {}
+    for control in definition.get("controls") or ():
+        try:
+            options, holds = _control_options(
+                control["type"], control["options"], tools
+            )
+        except DashboardDefinitionError:
+            continue
+        followed[control["id"]] = _FOLLOWED_AS.get(control["type"], holds)
+        if control["type"] != FILTER_CONTROL:
+            saved[control["type"]] = options
+    return saved, followed
+
+
 def normalize_dashboard_definition(
     payload: Any, tools: ToolSet = BUILTIN_TOOLS
 ) -> dict[str, Any]:
@@ -988,9 +1103,10 @@ def normalize_dashboard_definition(
         _fail(DashboardMessages.DEFINITION_VERSION_UNSUPPORTED)
 
     raw_widgets = definition.get("widgets", [])
-    if not isinstance(raw_widgets, list):
+    raw_controls = definition.get("controls", [])
+    if not isinstance(raw_widgets, list) or not isinstance(raw_controls, list):
         _fail(DashboardMessages.DEFINITION_INVALID)
-    if len(raw_widgets) > MAX_WIDGETS:
+    if len(raw_widgets) + len(raw_controls) > MAX_WIDGETS:
         _fail(DashboardMessages.TOO_MANY_WIDGETS)
 
     seen_ids: set[str] = set()
@@ -998,6 +1114,7 @@ def normalize_dashboard_definition(
         _normalize_widget(raw, index, seen_ids, tools)
         for index, raw in enumerate(raw_widgets)
     ]
+    controls = _normalize_controls(raw_controls, seen_ids, tools)
 
     raw_layout = definition.get("layout")
     layout = raw_layout if isinstance(raw_layout, dict) else {}
@@ -1005,12 +1122,15 @@ def normalize_dashboard_definition(
         layout.get("columns"), low=1, high=MAX_GRID_COLUMNS, default=MAX_GRID_COLUMNS
     )
 
-    return {
+    normalized = {
         "schema_version": SCHEMA_VERSION,
         "kind": "dashboard",
         "layout": {"columns": columns},
         "widgets": widgets,
     }
+    if controls:
+        normalized["controls"] = controls
+    return normalized
 
 
 def normalize_dashboard_config(

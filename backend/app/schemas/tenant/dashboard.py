@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -7,7 +8,7 @@ from pydantic import ConfigDict, Field
 
 from app.models.tenant.dashboard import DashboardViewMode
 from app.schemas.base import SanitizedBaseModel, TitleStr
-from app.schemas.query import PageMeta
+from app.schemas.query import DateBucket, PageMeta
 from app.schemas.tenant.archive import ToolCan
 from app.schemas.tenant.property import PropertiesOnCreate
 from app.schemas.tenant.resource_grant import ResourceGrantSchema, initiative_readable
@@ -125,6 +126,9 @@ class DashboardRead(DashboardSummary):
     #: change its widgets while it does: an initiative manager, a community
     #: admin, or a role holding ``dashboards_run_as_initiative``.
     can_run_as_initiative: bool = False
+    #: The zone it answers in while it runs as its initiative: that of
+    #: whoever chose it. None until then.
+    time_zone: str | None = None
 
     @classmethod
     def derived_fields(
@@ -149,7 +153,7 @@ class DashboardWidgetData(SanitizedBaseModel):
     """One widget's answer when its canvas is loaded: a statement's rows, a
     plug-in widget's rows and values, a summary of one thing, the thing it
     names that its reader cannot open, or the code it was refused with.
-    Exactly one is set."""
+    Exactly one of those is set."""
 
     result: QueryResponse | None = None
     plugin: PluginDataResponse | None = None
@@ -158,6 +162,28 @@ class DashboardWidgetData(SanitizedBaseModel):
     #: reader cannot open it: what they may ask for.
     refused: str | None = None
     error: str | None = None
+    #: The ids of the dashboard's controls it does not follow, for a widget
+    #: that answered.
+    ignores: list[str] = Field(default_factory=list)
+    #: Its statement's rows over the Date range's comparison, with the same
+    #: columns, for a widget that draws one.
+    compare: QueryResponse | None = None
+
+
+class DashboardControlsRead(SanitizedBaseModel):
+    """What a dashboard's controls were set to for one answer: each pick as
+    spelled, and the days the range and its comparison came to in the zone it
+    answered in, so a picker shows them without working them out again."""
+
+    range: str | None = None
+    first: date | None = None
+    last: date | None = None
+    compare: str | None = None
+    compare_first: date | None = None
+    compare_last: date | None = None
+    grain: DateBucket | None = None
+    #: What each Filter picked, by its key. A Filter at All is absent.
+    filters: dict[str, list[int | str]] = Field(default_factory=dict)
 
 
 class DashboardDataResponse(SanitizedBaseModel):
@@ -169,6 +195,8 @@ class DashboardDataResponse(SanitizedBaseModel):
     #: reads every initiative its viewer reaches.
     initiative_id: int | None
     widgets: dict[str, DashboardWidgetData]
+    #: What its controls were set to; None for a canvas without any.
+    controls: DashboardControlsRead | None = None
 
 
 from app.schemas.sql_query import QueryResponse

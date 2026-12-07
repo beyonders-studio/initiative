@@ -9,13 +9,16 @@ what a client shows the person who has to change the query.
 from __future__ import annotations
 
 import json
+from datetime import date
 
+import pytest
 from pglast import ast, parse_sql
 
 from app.core.messages import QueryMessages
 from app.core.search import SearchEntityType
 from app.services.fields.spec import FieldType
 from app.services.query import QueryError, resolve
+from app.services.query.controls import Controls
 from app.services.query.resolve import (
     PluginCall,
     PluginRows,
@@ -740,3 +743,52 @@ def test_a_statement_names_rows_by_id_where_a_column_holds_one():
         ("SELECT a FROM nowhere WHERE id = 12", "SELECT a FROM nowhere WHERE id = 12"),
     ):
         assert remap_ids(sql, remap) == expected, sql
+
+
+def test_a_statement_follows_the_controls_by_naming_them():
+    """``in_date_range``, ``in_filter`` and ``grain`` read the controls'
+    values as parameters (the unit as a constant), read as if there were no
+    control when there is none, and are refused where they mean nothing."""
+    sql = (
+        "SELECT date_trunc(grain, t.completed_at) AS week, count(*) AS n "
+        "FROM tasks t WHERE in_date_range(t.completed_at) "
+        "AND in_filter(t.project_id) AND priority = 'high' GROUP BY 1"
+    )
+    bare = resolve(sql)
+    assert bare.follows == ("dates", "filter:project", "grain")
+    assert "'week'" in bare.sql and "TRUE AND TRUE" in bare.sql
+    assert bare.parameters == ("high",)
+
+    days = (date(2026, 10, 1), date(2026, 12, 7))
+    controls = Controls(dates=days, filters=(("project", (3, 5)),), grain="month")
+    picked = resolve(sql, controls=controls)
+    assert "'month'" in picked.sql
+    assert "= ANY(" in picked.sql
+    assert picked.parameters == ("high", *days, [3, 5])
+    assert picked.bounds == ((1, 2),)
+
+    earlier = (date(2025, 10, 1), date(2025, 12, 7))
+    compared = picked.compared(earlier)
+    assert compared.sql == picked.sql
+    assert compared.parameters == ("high", *earlier, [3, 5])
+
+    cases = [
+        (
+            "SELECT count(*) AS n FROM tasks WHERE in_date_range(title)",
+            QueryMessages.DATE_RANGE_NEEDS_A_DATE,
+        ),
+        (
+            "SELECT count(*) AS n FROM tasks WHERE in_filter(title)",
+            QueryMessages.FILTER_NEEDS_A_KIND,
+        ),
+        ("SELECT grain FROM tasks", QueryMessages.GRAIN_NEEDS_DATE_TRUNC),
+    ]
+    offenders = [(sql, got) for sql, code in cases if (got := refusal(sql)) != code]
+    assert not offenders, offenders
+
+    with pytest.raises(QueryError) as refused:
+        resolve(
+            "SELECT count(*) AS n FROM tasks WHERE in_filter(priority)",
+            controls=Controls(filters=(("priority", ("nonsense",)),)),
+        )
+    assert refused.value.code == QueryMessages.CONTROL_PICK_INVALID
