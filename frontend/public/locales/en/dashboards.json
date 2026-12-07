@@ -168,6 +168,10 @@
     "absolute": "On a date",
     "relativeDays": "Days from today",
     "relativeHint": "Counts from whenever the dashboard is opened, so it never goes stale.",
+    "valueFrom": "Value from",
+    "chosenHere": "Chosen here",
+    "dashboardDates": "Within the dashboard's dates",
+    "dashboardFilter": "Matches the dashboard's filter",
     "noFields": "Nothing to filter on here yet.",
     "matchPrefix": "Match",
     "match": "Match all or any",
@@ -227,6 +231,7 @@
     "everyRow": "Rows",
     "asItIs": "Value",
     "exactTime": "Exact time",
+    "bucket": "Group dates",
     "groupBy": "Group by",
     "groupedBy": "One row for each {{columns}}",
     "notGrouped": "Every row, as it is",
@@ -274,7 +279,8 @@
     "week": "By week",
     "month": "By month",
     "quarter": "By quarter",
-    "year": "By year"
+    "year": "By year",
+    "grain": "Dashboard's grouping"
   },
   "dataset": {
     "tasks": "Tasks",

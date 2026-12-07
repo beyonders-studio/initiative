@@ -23,10 +23,21 @@ const TITLE_B = { field: "title", op: "ilike", value: "b" } as FilterNode;
 
 const TITLE: FilterFieldSpec = { field: "title", kind: "text", ops: ["ilike"], multiple: false };
 
+const DUE: FilterFieldSpec = { field: "due_date", kind: "date", ops: ["lt", "gte"] };
+const PRIORITY: FilterFieldSpec = {
+  field: "priority",
+  kind: "select",
+  ops: ["in_"],
+  multiple: true,
+  options: ["low", "high"],
+  filterKey: "priority",
+};
+
 const mount = (
   value: FilterNode[],
   fields: FilterFieldSpec[] = [TITLE],
-  defaults: FilterLeaf[] = [ARCHIVED as FilterLeaf]
+  defaults: FilterLeaf[] = [ARCHIVED as FilterLeaf],
+  dashboardControls = false
 ) => {
   const onChange = vi.fn();
   renderWithProviders(
@@ -37,6 +48,7 @@ const mount = (
       fields={fields}
       defaults={defaults}
       loading={false}
+      dashboardControls={dashboardControls}
     />
   );
   return onChange;
@@ -128,5 +140,39 @@ describe("FilterBuilder", () => {
       []
     );
     expect(await screen.findByText("Bug (Garden)")).toBeInTheDocument();
+  });
+
+  it("follows the dashboard's dates on a dashboard, with no operator to choose", async () => {
+    const onChange = mount(
+      [{ field: "due_date", op: "lt", value: { relative: 7 } }],
+      [DUE],
+      [],
+      true
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "Value from" }));
+    await user.click(await screen.findByRole("option", { name: "Within the dashboard's dates" }));
+    expect(onChange).toHaveBeenLastCalledWith([
+      { field: "due_date", op: "eq", value: { control: "dates" } },
+    ]);
+  });
+
+  it("off a dashboard, reads a saved control back but offers no new one", async () => {
+    mount(
+      [
+        { field: "priority", op: "eq", value: { control: "filter" } },
+        { field: "due_date", op: "lt", value: { relative: 7 } },
+      ],
+      [PRIORITY, DUE],
+      []
+    );
+    const [priority, due] = screen.getAllByRole("combobox", { name: "Value from" });
+    expect(priority).toHaveTextContent("Matches the dashboard's filter");
+    const user = userEvent.setup();
+    await user.click(due);
+    expect(await screen.findByRole("option", { name: "Relative" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Within the dashboard's dates" })
+    ).not.toBeInTheDocument();
   });
 });

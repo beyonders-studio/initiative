@@ -60,7 +60,15 @@ const answered = (spec: QueryBuildRequest) =>
       column.alias || (column.aggregate ? `${column.field}_${column.aggregate}` : column.field)
   );
 
-function Harness({ initial, pending }: { initial: QueryBuildRequest; pending: boolean }) {
+function Harness({
+  initial,
+  pending,
+  dashboardControls,
+}: {
+  initial: QueryBuildRequest;
+  pending: boolean;
+  dashboardControls: boolean;
+}) {
   const [spec, setSpec] = useState(initial);
   held = spec;
   return (
@@ -71,14 +79,17 @@ function Harness({ initial, pending }: { initial: QueryBuildRequest; pending: bo
       spreadsheets={[]}
       plugins={[]}
       names={pending ? undefined : answered(spec)}
+      dashboardControls={dashboardControls}
     />
   );
 }
 
 /** The builder over *initial*; *pending* is a server that has not answered for
- *  it yet. */
-const mount = (initial: QueryBuildRequest, pending = false) => {
-  renderWithProviders(<Harness initial={initial} pending={pending} />);
+ *  it yet, and *dashboardControls* a widget on a dashboard. */
+const mount = (initial: QueryBuildRequest, pending = false, dashboardControls = false) => {
+  renderWithProviders(
+    <Harness initial={initial} pending={pending} dashboardControls={dashboardControls} />
+  );
   return userEvent.setup();
 };
 
@@ -177,5 +188,26 @@ describe("a condition on each group", () => {
   ])("is not offered while %s", (_while, columns) => {
     mount({ ...BY_PRIORITY, columns, group_by: [] } as QueryBuildRequest);
     expect(screen.queryByText("Only groups where")).not.toBeInTheDocument();
+  });
+});
+
+describe("the dashboard's grouping", () => {
+  const BY_DUE = {
+    ...BY_PRIORITY,
+    columns: [{ field: "due_date" }, COUNT_ALL],
+  } as QueryBuildRequest;
+
+  it("groups a date by whatever the dashboard's Date grouping says", async () => {
+    const user = mount(BY_DUE, false, true);
+    await user.click(await screen.findByRole("combobox", { name: "Group dates" }));
+    await user.click(await screen.findByRole("option", { name: "Dashboard's grouping" }));
+    await waitFor(() => expect(held.columns[0]?.bucket).toBe("grain"));
+  });
+
+  it("is not offered off a dashboard", async () => {
+    const user = mount(BY_DUE);
+    await user.click(await screen.findByRole("combobox", { name: "Group dates" }));
+    expect(await screen.findByRole("option", { name: "By week" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Dashboard's grouping" })).not.toBeInTheDocument();
   });
 });

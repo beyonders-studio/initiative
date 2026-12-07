@@ -19,7 +19,10 @@
  * **Dates are relative unless you ask otherwise.** A dashboard is a standing
  * question, not a snapshot; "due in the next 30 days" stays true and
  * "due before 30 September" is wrong by October. Absolute is still there for
- * the cases that mean a real date — a launch, a quarter end.
+ * the cases that mean a real date — a launch, a quarter end. On a dashboard a
+ * date may instead be whatever its Date range says, and a field one of its
+ * Filters picks whatever that Filter says, so one choice above the tiles
+ * changes every tile that follows it.
  *
  * Every value control is the app's own: the same status, priority, member and
  * tag primitives the task filters use, over lists the viewer can already see.
@@ -38,11 +41,13 @@ import { useSearchMembers } from "@/hooks/useUsers";
 import { toolViewParams } from "@/lib/tools";
 import {
   type ConditionValue,
+  type ControlValue,
   type FilterFieldSpec,
   type FilterLeaf,
   type FilterNode,
   type FilterOp,
   fieldSpec,
+  isControlValue,
   isGroup,
   isRelativeDate,
   optionLabelKey,
@@ -69,12 +74,22 @@ export interface FilterBuilderProps {
   loading: boolean;
   /** What it says with nothing in it, when that is not "every row". */
   emptyText?: string;
+  /** Whether it filters a widget on a dashboard, whose Date range and Filters
+   *  a condition may follow instead of naming its own value. */
+  dashboardControls?: boolean;
 }
 
 /** The value control a field starts empty at: a list for a picker that takes
  *  several, today for a date, nothing for the rest. */
 const blankValue = (spec?: FilterFieldSpec): ConditionValue =>
   spec?.multiple ? [] : spec?.kind === "date" ? { relative: 0 } : "";
+
+/** Which of a dashboard's controls a field may follow: the Date range for a
+ *  date, a Filter for a field the server says one picks. */
+const controlFor = (spec?: FilterFieldSpec): ControlValue["control"] | null => {
+  if (spec?.kind === "date") return "dates";
+  return spec?.filterKey ? "filter" : null;
+};
 
 /** A condition to start from, over whatever this dataset holds. There is no
  *  field every dataset has, so the first one it offers is the one to draw. */
@@ -112,6 +127,40 @@ export const fieldLabel = (
   return (t as TFunction)(`dashboards:filterField.${name}` as never, {
     defaultValue: spaced.charAt(0).toUpperCase() + spaced.slice(1),
   }) as string;
+};
+
+/** What a condition's value is picked from: the projects, tags and
+ *  properties this viewer can see, and whose people. Shared by every place
+ *  that picks a field's values, the dashboard's Filters among them. */
+export const useFilterOptions = (initiativeId: number | null): Options => {
+  // The option lists. Each is a query the canvas or dialog already makes, and
+  // each returns only what this viewer can see — so an author cannot filter by
+  // something they could not have found in the app anyway.
+  const projects = useProjects({ slim: true, ...toolViewParams(Tool.project, "active") });
+  const tags = useTags();
+  const properties = useProperties({ initiativeId: initiativeId ?? undefined });
+
+  const options = useMemo<Options>(
+    () => ({
+      // A community dashboard reads every initiative its viewer reaches, so it
+      // filters by any of their projects.
+      project: (projects.data?.items ?? [])
+        .filter((project) => initiativeId === null || project.initiative_id === initiativeId)
+        .map((project) => ({ value: String(project.id), label: project.name })),
+      tag: (tags.data ?? []).map((tag) => ({ value: String(tag.id), label: tag.name })),
+      property: (properties.data ?? []).map((property) => ({
+        value: String(property.id),
+        label: property.name,
+      })),
+      // People are searched on the server, among the initiative's members, or
+      // the community's for a community dashboard.
+      members: (initiativeId === null
+        ? { type: "community" }
+        : { type: "initiative", initiativeId }) satisfies MemberScope,
+    }),
+    [projects.data, tags.data, properties.data, initiativeId]
+  );
+  return options;
 };
 
 /** Whether a top-level condition is one of the dataset's lifecycle defaults —
@@ -190,38 +239,12 @@ export function FilterBuilder({
   defaults,
   loading,
   emptyText,
+  dashboardControls = false,
 }: FilterBuilderProps) {
   const { t } = useTranslation(["dashboards", "tasks", "common"]);
 
-  // The option lists. Each is a query the canvas or dialog already makes, and
-  // each returns only what this viewer can see — so an author cannot filter by
-  // something they could not have found in the app anyway.
-  const projects = useProjects({ slim: true, ...toolViewParams(Tool.project, "active") });
-  const tags = useTags();
-  const properties = useProperties({ initiativeId: initiativeId ?? undefined });
-
+  const options = useFilterOptions(initiativeId);
   const switchId = useId();
-
-  const options = useMemo(
-    () => ({
-      // A community dashboard reads every initiative its viewer reaches, so it
-      // filters by any of their projects.
-      project: (projects.data?.items ?? [])
-        .filter((project) => initiativeId === null || project.initiative_id === initiativeId)
-        .map((project) => ({ value: String(project.id), label: project.name })),
-      tag: (tags.data ?? []).map((tag) => ({ value: String(tag.id), label: tag.name })),
-      property: (properties.data ?? []).map((property) => ({
-        value: String(property.id),
-        label: property.name,
-      })),
-      // People are searched on the server, among the initiative's members, or
-      // the community's for a community dashboard.
-      members: (initiativeId === null
-        ? { type: "community" }
-        : { type: "initiative", initiativeId }) satisfies MemberScope,
-    }),
-    [projects.data, tags.data, properties.data, initiativeId]
-  );
 
   const { lifecycle, match, rows } = splitFilters(value, defaults);
   const emit = (next: { lifecycle?: Lifecycle[]; match?: "all" | "any"; rows?: FilterNode[] }) =>
@@ -359,6 +382,7 @@ export function FilterBuilder({
                     key={childIndex}
                     leaf={child as FilterLeaf}
                     options={options}
+                    dashboardControls={dashboardControls}
                     onChange={(next) => {
                       const conditions = node.conditions.slice();
                       if (next === null) conditions.splice(childIndex, 1);
@@ -386,6 +410,7 @@ export function FilterBuilder({
                 leaf={node}
                 fields={fields}
                 options={options}
+                dashboardControls={dashboardControls}
                 onChange={(next) => replaceAt(index, next)}
               />
             )}
@@ -454,7 +479,7 @@ function TaskTypeValues({
   );
 }
 
-type Options = {
+export type Options = {
   project: { value: string; label: string }[];
   tag: { value: string; label: string }[];
   property: { value: string; label: string }[];
@@ -465,15 +490,26 @@ function LeafRow({
   leaf,
   fields,
   options,
+  dashboardControls,
   onChange,
 }: {
   leaf: FilterLeaf;
   fields: readonly FilterFieldSpec[];
   options: Options;
+  dashboardControls: boolean;
   onChange: (next: FilterLeaf | null) => void;
 }) {
   const { t } = useTranslation(["dashboards", "common"]);
   const spec = fieldSpec(fields, leaf.field);
+  // A control's word compares nothing, so it has no operator to choose.
+  const following = isControlValue(leaf.value);
+
+  const setValue = (value: ConditionValue) =>
+    onChange(
+      isControlValue(value)
+        ? { field: leaf.field, op: "eq", value }
+        : { ...leaf, op: following ? (spec?.ops[0] ?? "eq") : leaf.op, value }
+    );
 
   const setField = (field: string) => {
     const next = fieldSpec(fields, field);
@@ -498,7 +534,7 @@ function LeafRow({
           </SelectContent>
         </Select>
 
-        {(spec?.ops.length ?? 0) > 1 && (
+        {!following && (spec?.ops.length ?? 0) > 1 && (
           <Select value={leaf.op} onValueChange={(op) => onChange({ ...leaf, op: op as FilterOp })}>
             <SelectTrigger className="h-8 w-36" aria-label={t("dashboards:filterBuilder.operator")}>
               <SelectValue />
@@ -528,30 +564,71 @@ function LeafRow({
         fields={fields}
         leaf={leaf}
         options={options}
-        onChange={(value) => onChange({ ...leaf, value })}
+        dashboardControls={dashboardControls}
+        onChange={setValue}
       />
     </div>
   );
 }
 
-function ValueControl({
+/** The input a condition's value is picked with, by the field's kind. */
+export function ValueControl({
   leaf,
   fields,
   options,
+  dashboardControls = false,
+  me = true,
+  placeholder,
   onChange,
 }: {
   leaf: FilterLeaf;
   fields: readonly FilterFieldSpec[];
   options: Options;
+  dashboardControls?: boolean;
+  /** Whether a person may be picked as whoever reads it. */
+  me?: boolean;
+  /** What it says with nothing picked. */
+  placeholder?: string;
   onChange: (value: ConditionValue) => void;
 }) {
   const { t } = useTranslation(["dashboards", "tasks", "common", "projects"]);
   const spec = fieldSpec(fields, leaf.field);
   const memberFieldId = useId();
   const searchMembers = useSearchMembers();
+  // The control this row follows, and whether it is offered one: off a
+  // dashboard only a saved one is shown, so it can still be read and undone.
+  const control = isControlValue(leaf.value) ? leaf.value.control : null;
+  const follows = controlFor(spec);
+  const offered = follows !== null && (dashboardControls || control === follows);
 
   // "Is empty" compares against nothing, so there is nothing to choose.
-  if (leaf.op === "is_null") return null;
+  if (leaf.op === "is_null" && !control) return null;
+
+  // A field a Filter picks either names its own values or follows the
+  // dashboard's Filter. Its own are chosen below, as anywhere else.
+  if (follows === "filter" && offered) {
+    return (
+      <div className="space-y-2">
+        <Select
+          value={control ?? "chosen"}
+          onValueChange={(mode) =>
+            onChange(mode === "filter" ? { control: "filter" } : blankValue(spec))
+          }
+        >
+          <SelectTrigger className="h-8" aria-label={t("dashboards:filterBuilder.valueFrom")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="chosen">{t("dashboards:filterBuilder.chosenHere")}</SelectItem>
+            <SelectItem value="filter">{t("dashboards:filterBuilder.dashboardFilter")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {!control && (
+          <ValueControl leaf={leaf} fields={fields} options={options} onChange={onChange} />
+        )}
+      </div>
+    );
+  }
 
   if (spec?.kind === "member") {
     // "me" is the language's own word for the reader and stays a string, so
@@ -566,7 +643,7 @@ function ValueControl({
         ? [leaf.value as string | number]
         : [];
     const ids = values.filter((value): value is number => typeof value === "number");
-    const me = values.includes("me");
+    const picksMe = values.includes("me");
     const emit = (nextMe: boolean, nextIds: number[]) =>
       onChange(
         multiple
@@ -587,18 +664,22 @@ function ValueControl({
           scope={options.members}
           variant="filter"
           value={ids}
-          extras={[
-            {
-              value: "me",
-              label: t("dashboards:provenance.me"),
-              selected: me,
-              onToggle: (selected) => emit(selected, multiple ? ids : []),
-            },
-          ]}
-          onChange={(next) =>
-            emit(multiple && me, multiple ? next : next.filter((id) => !ids.includes(id)))
+          extras={
+            me
+              ? [
+                  {
+                    value: "me",
+                    label: t("dashboards:provenance.me"),
+                    selected: picksMe,
+                    onToggle: (selected) => emit(selected, multiple ? ids : []),
+                  },
+                ]
+              : []
           }
-          placeholder={t("dashboards:filterBuilder.chooseValue")}
+          onChange={(next) =>
+            emit(multiple && picksMe, multiple ? next : next.filter((id) => !ids.includes(id)))
+          }
+          placeholder={placeholder ?? t("dashboards:filterBuilder.chooseValue")}
           emptyMessage={t("projects:assignee.emptyMessage")}
         />
       </>
@@ -619,7 +700,9 @@ function ValueControl({
           ? options.tag
           : spec.kind === "property"
             ? options.property
-            : [];
+            : spec.kind === "project"
+              ? options.project
+              : [];
     if (spec.kind === "task_type") {
       return (
         <TaskTypeValues
@@ -634,7 +717,7 @@ function ValueControl({
         multiple
         value={list}
         items={optionList}
-        placeholder={t("dashboards:filterBuilder.chooseValue")}
+        placeholder={placeholder ?? t("dashboards:filterBuilder.chooseValue")}
         // Ids travel as numbers; "me" is the DSL's own token and stays a string.
         onValueChange={(values) =>
           onChange(values.map((value) => (value === "me" ? value : Number(value))))
@@ -674,25 +757,40 @@ function ValueControl({
 
   if (spec?.kind === "date") {
     const relative = isRelativeDate(leaf.value);
+    const mode = control === "dates" ? "dates" : relative ? "relative" : "absolute";
     return (
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Select
-            value={relative ? "relative" : "absolute"}
-            onValueChange={(mode) =>
-              onChange(mode === "relative" ? { relative: 0 } : new Date().toISOString())
+            value={mode}
+            onValueChange={(next) =>
+              onChange(
+                next === "dates"
+                  ? { control: "dates" }
+                  : next === "relative"
+                    ? { relative: 0 }
+                    : new Date().toISOString()
+              )
             }
           >
-            <SelectTrigger className="h-8 w-32">
+            <SelectTrigger
+              className={mode === "dates" ? "h-8" : "h-8 w-32"}
+              aria-label={t("dashboards:filterBuilder.valueFrom")}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="relative">{t("dashboards:filterBuilder.relative")}</SelectItem>
               <SelectItem value="absolute">{t("dashboards:filterBuilder.absolute")}</SelectItem>
+              {offered && (
+                <SelectItem value="dates">
+                  {t("dashboards:filterBuilder.dashboardDates")}
+                </SelectItem>
+              )}
             </SelectContent>
           </Select>
 
-          {relative ? (
+          {mode === "dates" ? null : relative ? (
             <Input
               type="number"
               className="h-8"
