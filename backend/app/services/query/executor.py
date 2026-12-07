@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from asyncpg.exceptions import (
     DatabaseDroppedError,
@@ -80,7 +81,8 @@ class QueryColumn:
     type: FieldType
     #: The period the column is rounded to (``date_trunc``'s unit), or ``None``.
     grain: str | None = None
-    #: SQL DATE values retain their calendar day when rendered in any zone.
+    #: Each value is a calendar day, at midnight UTC, which keeps its day when
+    #: rendered in any zone: a SQL DATE, or a date rounded with ``date_trunc``.
     date_only: bool = False
 
 
@@ -133,7 +135,7 @@ def _column_type(attribute: Any, enum_oids: set[int]) -> FieldType:
     return FieldType.text
 
 
-def _wire(value: Any) -> Any:
+def _wire(value: Any, *, day_in: ZoneInfo | None = None) -> Any:
     """One value, in a spelling a client can hold.
 
     Two conversions, both so that a query's rows read like every other part of
@@ -143,7 +145,13 @@ def _wire(value: Any) -> Any:
     as a string and stop counting as one. A JSON document is its text, as a
     compiled canvas spells it. Anything else with no JSON spelling is written
     out rather than dropped.
+
+    With *day_in*, a moment is the day it falls on there: a date rounded with
+    ``date_trunc`` starts at midnight in the zone the statement ran in, and is
+    sent as that day, as a SQL DATE is.
     """
+    if isinstance(value, datetime) and day_in is not None:
+        value = (value.astimezone(day_in) if value.tzinfo else value).date()
     if value is None or isinstance(value, (str, bool, int, float)):
         return value
     if isinstance(value, Decimal):
@@ -184,10 +192,18 @@ async def _described(
                 else _column_type(attribute, enum_oids)
             ),
             grain=grains[position] if position < len(grains) else None,
-            date_only=attribute.type.name == "date",
+            date_only=attribute.type.name == "date"
+            or (position < len(grains) and grains[position] is not None),
         )
         for position, attribute in enumerate(attributes)
     )
+
+
+def _days_in(columns: tuple[QueryColumn, ...], zone: str) -> list[ZoneInfo | None]:
+    """The zone each column's moments are read as days in, by position: the
+    run's, for a column rounded with ``date_trunc``; none for any other."""
+    day = resolve_zone(zone)
+    return [day if column.grain else None for column in columns]
 
 
 #: How many queries one guild may have running at once, across the deployment.
@@ -379,6 +395,7 @@ async def execute(
         prepared = await connection.prepare(statement.sql)
         columns = await _described(connection, prepared, statement)
 
+        days = _days_in(columns, zone)
         limit = QUERY_MAX_ROWS
         rows: list[tuple[Any, ...]] = []
         truncated = False
@@ -386,7 +403,12 @@ async def execute(
             if len(rows) >= limit:
                 truncated = True
                 break
-            rows.append(tuple(_wire(value) for value in record))
+            rows.append(
+                tuple(
+                    _wire(value, day_in=day)
+                    for value, day in zip(record, days, strict=False)
+                )
+            )
 
         await session.rollback()
         return QueryResult(
@@ -450,7 +472,7 @@ async def describe(
         return columns, statement
 
 
-def _from_json(value: Any, type_name: str) -> Any:
+def _from_json(value: Any, type_name: str, day_in: ZoneInfo | None = None) -> Any:
     """One value of a compiled canvas's rows, in the spelling :func:`_wire`
     gives the same value read on its own.
 
@@ -470,7 +492,7 @@ def _from_json(value: Any, type_name: str) -> Any:
         except ValueError:
             # ``infinity`` and its like have no instant to convert to.
             return value
-        return _wire(moment)
+        return _wire(moment, day_in=day_in)
     if type_name == "numeric" and isinstance(value, (int, float)):
         return float(value)
     if type_name in {"json", "jsonb"}:
@@ -547,6 +569,7 @@ async def _run_compiled[K: Hashable](
 
     for index, key in enumerate(keys):
         columns, type_names = shapes[index]
+        days = _days_in(columns, zone)
         answered = record[index] if record is not None else None
         rows = json.loads(answered) if isinstance(answered, str) else (answered or [])
         truncated = len(rows) > QUERY_MAX_ROWS
@@ -554,7 +577,7 @@ async def _run_compiled[K: Hashable](
             columns=columns,
             rows=tuple(
                 tuple(
-                    _from_json(row.get(f"f{position + 1}"), type_name)
+                    _from_json(row.get(f"f{position + 1}"), type_name, days[position])
                     for position, type_name in enumerate(type_names)
                 )
                 for row in rows[:QUERY_MAX_ROWS]
