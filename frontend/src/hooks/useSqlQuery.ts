@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type {
+  ControlPicks,
+  DashboardControlsRead,
   DashboardDataResponse,
   DashboardWidgetData,
   LoadWidgetSummaryParams,
@@ -8,8 +10,11 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { loadWidgetData, loadWidgetSummary, runQuery } from "@/api/generated/query/query";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { useDashboardControls, useFilterKeys } from "@/hooks/useDashboardControls";
 import { busyRetryDelay, inQueryLane, retryWhileBusy } from "@/lib/queryLane";
 import { singularOf } from "@/lib/tools";
+import { previewPicks } from "@/lib/widgets/controls";
+import type { DashboardControl } from "@/lib/widgets/definition";
 import type { QueryOpts } from "@/types/query";
 
 /**
@@ -29,15 +34,53 @@ export const sqlQueryKey = (
   communityId: number,
   sql: string,
   initiativeId?: number,
-  subject?: string
-) => ["query", communityId, sql, initiativeId ?? null, subject ?? null] as const;
+  subject?: string,
+  picks?: ControlPicks
+) => ["query", communityId, sql, initiativeId ?? null, subject ?? null, picks ?? null] as const;
 
 /** The widgets saved on one thing (a dashboard, a document, a spreadsheet),
  *  answered together. Keyed by that thing's reference rather than by what its
  *  widgets ask, because the statements and a plug-in widget's parameters are
- *  the server's to look up — the whole point of the endpoint behind it. */
-export const canvasDataKey = (communityId: number, subject: string) =>
-  ["query", "canvas", communityId, subject] as const;
+ *  the server's to look up — the whole point of the endpoint behind it. A
+ *  dashboard's control picks end the key, so a change answers anew and picks
+ *  seen before answer from the cache, while a change the realtime channel
+ *  reports still matches every one by the start of the key. */
+export const canvasDataKey = (communityId: number, subject: string, picks?: ControlPicks) =>
+  ["query", "canvas", communityId, subject, picked(picks)] as const;
+
+/** Picks that pick something, or null: a dashboard opened with none shares
+ *  its answer with a card or a document that has none to give. */
+const picked = (picks?: ControlPicks): ControlPicks | null =>
+  picks && Object.keys(picks).length ? picks : null;
+
+/** The canvas a dashboard's widgets are answered from, with its controls'
+ *  picks: shared by every tile on it and by the controls bar. */
+export const useCanvasData = <T>(
+  subject: string | null,
+  select: (data: DashboardDataResponse) => T,
+  options?: { enabled?: boolean }
+) => {
+  const communityId = useActiveCommunityId();
+  const picks = useDashboardControls()?.picks;
+  return useQuery<DashboardDataResponse, Error, T>({
+    queryKey: canvasDataKey(communityId, subject ?? "", picks),
+    queryFn: () => loadWidgetData(communityId, subject as string, picked(picks) ?? undefined),
+    select,
+    // Not retried, for the same reason: a statement either resolves against the
+    // registry or it does not — except for a community with no free slot, which a
+    // canvas can still meet while somebody else's is loading.
+    retry: retryWhileBusy,
+    retryDelay: busyRetryDelay,
+    // A canvas re-renders with what it sits on momentarily unknown — while its
+    // own read is in flight, or on the way back from one — and a reader's new
+    // pick is a new key. Without this the key changes under the tile and it
+    // blanks to a fresh entry with nothing in it, so a dashboard that was
+    // showing figures shows none for a beat and then shows them again. The
+    // last answer stays on screen until the next one is ready.
+    placeholderData: keepPreviousData,
+    enabled: Boolean(subject) && (options?.enabled ?? true),
+  });
+};
 
 /** A summary read for a widget not placed yet, by the thing it names and the
  *  part of it shown. */
@@ -77,6 +120,8 @@ export const useWidgetSummary = (
  * (`dashboard:7`, `file:12`). A statement that calls a plug-in is read only for
  * somebody who may change it.
  */
+const NO_CONTROLS: readonly DashboardControl[] = [];
+
 export const useSqlQuery = (
   sql: string | null,
   initiativeId: number | undefined,
@@ -84,14 +129,27 @@ export const useSqlQuery = (
   options?: QueryOpts<QueryResponse>
 ) => {
   const communityId = useActiveCommunityId();
+  // On a dashboard, what its controls show, so a preview shows what its tile does.
+  const dashboard = useDashboardControls();
+  const filterKeys = useFilterKeys(dashboard?.controls ?? NO_CONTROLS);
+  const picks = dashboard
+    ? previewPicks(dashboard.controls, dashboard.picks, new Set(filterKeys.values()))
+    : undefined;
   return useQuery<QueryResponse>({
-    queryKey: sqlQueryKey(communityId, sql ?? "", initiativeId, subject),
+    queryKey: sqlQueryKey(
+      communityId,
+      sql ?? "",
+      initiativeId,
+      subject,
+      picked(picks) ?? undefined
+    ),
     queryFn: () =>
       inQueryLane(communityId, () =>
         runQuery(communityId, {
           sql: sql ?? "",
           initiative_id: initiativeId,
           subject,
+          ...(picked(picks) ? { controls: picks } : {}),
         })
       ),
     // Not retried: a statement either resolves against the registry or it does
@@ -124,29 +182,22 @@ export const useWidgetQuery = (
   widgetId: string | null,
   options?: { enabled?: boolean }
 ) => {
-  const communityId = useActiveCommunityId();
   const addressed = Boolean(subject && widgetId);
-  const canvas = useQuery<DashboardDataResponse, Error, DashboardWidgetData | null>({
-    queryKey: canvasDataKey(communityId, subject ?? ""),
-    queryFn: () => loadWidgetData(communityId, subject as string),
-    select: (data) => data.widgets[widgetId ?? ""] ?? null,
-    // Not retried, for the same reason: a statement either resolves against the
-    // registry or it does not — except for a community with no free slot, which a
-    // canvas can still meet while somebody else's is loading.
-    retry: retryWhileBusy,
-    retryDelay: busyRetryDelay,
-    // A canvas re-renders with what it sits on momentarily unknown — while its
-    // own read is in flight, or on the way back from one. Without this the key
-    // changes under the tile and it blanks to a fresh entry with nothing in it,
-    // so a dashboard that was showing figures shows none for a beat and then
-    // shows them again. The last answer stays on screen until the next one is
-    // ready.
-    placeholderData: keepPreviousData,
-    enabled: addressed && (options?.enabled ?? true),
-  });
-  const entry = canvas.data;
+  const canvas = useCanvasData<{
+    entry: DashboardWidgetData | null;
+    controls: DashboardControlsRead | null;
+  }>(
+    addressed ? subject : null,
+    (data) => ({ entry: data.widgets[widgetId ?? ""] ?? null, controls: data.controls ?? null }),
+    { enabled: addressed && (options?.enabled ?? true) }
+  );
+  const entry = canvas.data?.entry;
   return {
     data: entry?.result ?? undefined,
+    /** The same statement over the Date range's comparison, and the days
+     *  that comparison came to. */
+    compare: entry?.compare ?? undefined,
+    controls: canvas.data?.controls ?? undefined,
     plugin: entry?.plugin ?? undefined,
     summary: entry?.summary ?? undefined,
     /** The thing the widget names that its reader may not open. */

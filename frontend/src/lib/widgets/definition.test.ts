@@ -18,12 +18,16 @@ import {
   EMPTY_DEFINITION,
   effectiveBinding,
   GRID_COLUMNS,
+  nextId,
+  placesUsed,
   pruneConfig,
   readConfig,
   readDefinition,
   removeWidget,
   unboundSlots,
   updateWidget,
+  withControl,
+  withoutControl,
 } from "./definition";
 
 const catalog = {
@@ -76,6 +80,33 @@ describe("readDefinition", () => {
     const stored = readDefinition({ layout: { columns: 6 }, widgets: [{ id: "w1" }] });
     expect(stored.layout.columns).toBe(6);
     expect(stored.widgets).toHaveLength(1);
+  });
+});
+
+describe("controls", () => {
+  const range = {
+    id: "c1",
+    type: "date_range",
+    options: { range: "last-30-days", compare: "none" },
+  } as const;
+
+  it("are kept beside the widgets, counted toward the cap, and given ids of their own", () => {
+    const held = readDefinition({ ...EMPTY_DEFINITION, controls: [range] });
+    expect(held.controls).toEqual([range]);
+    expect(placesUsed(held)).toBe(1);
+    expect(nextId(held, "c")).toBe("c2");
+    expect(nextId(held, "w")).toBe("w1");
+  });
+
+  it("are replaced by id, and leave nothing behind when the last goes", () => {
+    const held = withControl(EMPTY_DEFINITION, range);
+    const changed = withControl(held, {
+      ...range,
+      options: { ...range.options, compare: "previous-year" },
+    });
+    expect(changed.controls).toHaveLength(1);
+    expect(changed.controls?.[0]?.options).toMatchObject({ compare: "previous-year" });
+    expect(withoutControl(changed, "c1")).not.toHaveProperty("controls");
   });
 });
 

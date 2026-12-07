@@ -178,6 +178,10 @@
     "absolute": "À une date",
     "relativeDays": "Jours à partir d'aujourd'hui",
     "relativeHint": "Compté au moment où le tableau de bord est ouvert : la question ne se périme jamais.",
+    "valueFrom": "Valeur de",
+    "chosenHere": "Choisie ici",
+    "dashboardDates": "Dans la période du tableau de bord",
+    "dashboardFilter": "Correspond au filtre du tableau de bord",
     "noFields": "Rien à filtrer ici pour l'instant.",
     "matchPrefix": "Correspondre à",
     "match": "Tous ou au moins un",
@@ -227,6 +231,7 @@
     "everyRow": "Lignes",
     "asItIs": "Valeur",
     "exactTime": "Heure exacte",
+    "bucket": "Regrouper les dates",
     "groupBy": "Regrouper par",
     "groupedBy": "Une ligne par {{columns}}",
     "notGrouped": "Chaque ligne, telle quelle",
@@ -274,7 +279,8 @@
     "week": "Par semaine",
     "month": "Par mois",
     "quarter": "Par trimestre",
-    "year": "Par an"
+    "year": "Par an",
+    "grain": "Regroupement du tableau de bord"
   },
   "dataset": {
     "tasks": "Tâches",
@@ -309,5 +315,71 @@
   "community": {
     "title": "Tableaux de bord de la communauté",
     "description": "Les tableaux de bord propres à la communauté. Chaque tuile compte sur toutes les initiatives que vous voyez."
+  },
+  "controls": {
+    "heading": "Contrôles du tableau de bord",
+    "bar": "Contrôles du tableau de bord",
+    "updating": "Mise à jour des widgets",
+    "timesIn": "Heures en {{zone}}",
+    "settingsFor": "Réglages de {{control}}",
+    "all": "Tous",
+    "range": "Dates",
+    "compare": "Comparer avec",
+    "startsOn": "Commence à",
+    "filterBy": "Filtrer par",
+    "widgets": "Widgets qui le suivent",
+    "noQueryWidgets": "Aucun widget de ce tableau de bord ne lit encore de requête.",
+    "doesNotFollow": "Ne le suit pas",
+    "nothingToFollow": "Rien de ce qu'il lit ne peut le suivre",
+    "unreadable": "Sa requête est illisible",
+    "untitled": "Widget sans titre",
+    "followsBy": "Ce par quoi {{widget}} le suit",
+    "candidate": "{{dataset}} · {{field}}",
+    "add": "Ajouter un contrôle",
+    "remove": "Retirer le contrôle",
+    "saveFailed": "Le contrôle n'a pas pu être enregistré.",
+    "ignores": "Ne suit pas {{list}}",
+    "kinds": {
+      "date_range": "Période",
+      "filter": "Filtre",
+      "date_grouping": "Regroupement des dates"
+    },
+    "name": {
+      "date_range": "Période",
+      "filter": "Filtre {{field}}",
+      "date_grouping": "Regroupement des dates"
+    },
+    "the": {
+      "date_range": "les dates",
+      "filter": "le filtre {{field}}",
+      "date_grouping": "le regroupement des dates"
+    },
+    "about": {
+      "date_range": "Définit les dates que couvre chaque widget qui le suit, et ce à quoi elles sont comparées.",
+      "filter": "Restreint chaque widget qui le suit aux valeurs choisies par la personne qui lit, comme un projet ou une personne.",
+      "date_grouping": "Définit si les widgets qui le suivent regroupent leurs dates par jour, semaine, mois, trimestre ou année."
+    },
+    "ranges": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "last-7-days": "7 derniers jours",
+      "last-30-days": "30 derniers jours",
+      "last-90-days": "90 derniers jours",
+      "last-365-days": "365 derniers jours",
+      "previous-week": "La semaine dernière",
+      "previous-month": "Le mois dernier",
+      "previous-quarter": "Le trimestre dernier",
+      "previous-year": "L'année dernière",
+      "week-to-date": "Semaine en cours",
+      "month-to-date": "Mois en cours",
+      "quarter-to-date": "Trimestre en cours",
+      "year-to-date": "Année en cours"
+    },
+    "comparisons": {
+      "none": "Aucune comparaison",
+      "previous-period": "Période précédente",
+      "previous-year": "Année précédente",
+      "previous-year-weekday": "Année précédente, mêmes jours de la semaine"
+    }
   }
 }
