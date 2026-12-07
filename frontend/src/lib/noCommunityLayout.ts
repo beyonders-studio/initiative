@@ -16,8 +16,9 @@
  *                 community directory. Render the chromeless
  *                 ``NoCommunitySettingsShell`` so the user can still reach
  *                 Danger Zone / platform configuration — or join a community
- *                 without waiting for an invite, or reach the billing
- *                 portal for a community that is on hold.
+ *                 without waiting for an invite, reach the billing
+ *                 portal for a community that is on hold, or start one
+ *                 from a plug-in's link.
  * - ``"empty"`` — no communities and no exempt path; show
  *                 ``NoCommunityState`` (the create / join / logout
  *                 landing page).
@@ -52,6 +53,10 @@ const isUserSettingsPath = (path: string): boolean =>
 const isCommunityPath = (path: string): boolean =>
   path === "/communities" || path.startsWith("/communities/");
 
+// A plug-in's link from its own service: its page starts a community for
+// somebody who has none, and goes on with the link.
+const isPluginLinkPath = (path: string): boolean => path.startsWith("/plugins/connect/");
+
 // Both platform areas: the Operator dashboard (/settings/operator) and Platform
 // settings (/settings/platform). A community-less platform user must still reach
 // either via the chromeless shell.
@@ -70,6 +75,7 @@ export function chooseNoCommunityLayout({
   if (hasCommunities) return "main";
   if (isUserSettingsPath(pathname)) return "shell";
   if (isCommunityPath(pathname)) return "shell";
+  if (isPluginLinkPath(pathname)) return "shell";
   if (isBillingForwardPath(pathname)) return "shell";
   if (isPlatformSettingsPath(pathname) && canAccessPlatformAreas) return "shell";
   return listFailed ? "unavailable" : "empty";

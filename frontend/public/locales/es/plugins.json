@@ -444,5 +444,22 @@
   "filters": {
     "searchLabel": "Nombre o texto",
     "search": "Buscar por nombre o texto"
+  },
+  "link": {
+    "title": "Conectar un complemento",
+    "choose": "Elige la comunidad a la que conectarlo. Puedes conectarlo donde seas superadministrador.",
+    "connectIn": "Conectarlo a {{community}}",
+    "startCommunity": "Crear una comunidad para él",
+    "askAnAdmin": "Todavía no eres superadministrador de ninguna comunidad aquí. Pide a uno que lo conecte.",
+    "notTheSeat": "Solo un superadministrador de {{community}} puede conectar esto.",
+    "unavailable": "Este enlace no se puede abrir ahora. Vuelve a intentarlo en un momento.",
+    "connectTitle": "Conectar {{name}}",
+    "addFirst": "{{name}} todavía no está en {{community}}. Añádelo primero y vuelve aquí para conectarlo.",
+    "add": "Añadir {{name}}",
+    "notThisPlugin": "Este enlace pide a {{name}} algo que no tiene, así que no puede conectarse desde aquí.",
+    "connectBody": "Esto conecta {{name}} en {{community}} con:",
+    "replaces": "Sustituye a {{value}}",
+    "connectedNow": "Ahora conectado como {{account}}. Si vuelves a conectar, lo sustituye.",
+    "connect": "Conectar"
   }
 }

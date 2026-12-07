@@ -20,6 +20,8 @@ describe("chooseNoCommunityLayout", () => {
     ["not a partial-prefix collision with /profile", false, "/profilex", false, "empty"],
     ["the community directory, to join one", false, "/communities", false, "shell"],
     ["not a partial-prefix collision with /communities", false, "/communitiesx", false, "empty"],
+    ["a plug-in's link from its own service", false, "/plugins/connect/x/store", false, "shell"],
+    ["not the plug-ins' other pages", false, "/plugins/connectx", false, "empty"],
     ["a community's billing link", false, "/c/7/billing", false, "shell"],
     ["nothing under the billing link", false, "/c/7/billing/x", false, "empty"],
     ["no billing link for a non-numeric community", false, "/c/x/billing", false, "empty"],

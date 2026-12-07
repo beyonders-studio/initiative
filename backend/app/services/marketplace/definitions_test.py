@@ -356,6 +356,65 @@ def test_a_flow_is_kept_as_declared_unless_it_cannot_run():
     )
 
 
+def test_a_flow_fills_a_store_host_from_a_setting():
+    """A vendor that gives each customer an address of their own: the flow
+    names the store's setting, filled into one of the plug-in's ``*.``
+    hosts."""
+
+    def connect(flow: dict, scope: str = "static") -> dict:
+        [connection] = normalize_listing_definition(
+            "plugin",
+            {
+                "plugin_kind": "service",
+                "features": [],
+                "hosts": ["*.shop.test", "api.vendor.test"],
+                "vendor": VENDOR,
+                "settings": [{"key": "shop", "type": "string", "label": _label()}],
+                "connections": [
+                    {
+                        "id": "store",
+                        "scope": scope,
+                        "label": _label(),
+                        "flow": {**FLOW, **flow},
+                        "fields": [_managed()],
+                    }
+                ],
+            },
+            public_id="tests.widget-co",
+        )["connections"]
+        return connection["flow"]
+
+    store = {
+        "after_connect": {
+            "request": {"method": "GET", "url": '"https://api.vendor.test/shop"'},
+            "map": '{"values": {"owner": response.body.name}}',
+        },
+        "authorize_url": "https://{settings.shop}.shop.test/a?grant_options[]=per-user",
+        "token_url": "https://{settings.shop}.shop.test/oauth/token?expiring=1",
+        "authorize_params": {"as": "{settings.shop}"},
+        "install_url": "https://apps.vendor.test/{settings.shop}",
+    }
+    flow = connect(store)
+    assert {key: flow[key] for key in store} == store
+    assert not _not_refused(
+        lambda change: connect({**store, **change}),
+        [
+            ({"token_url": "https://{settings.shop}.vendor.test/t"}, "into its host"),
+            ({"token_url": "https://a{settings.shop}.shop.test/t"}, "into its host"),
+            ({"token_url": "https://{settings.shop}.{owner}.shop.test/t"}, "host"),
+            ({"authorize_url": "https://{settings.nope}.shop.test/a"}, "not one of"),
+            ({"client_id": "{settings.shop}"}, "only a flow.s authorization"),
+            (
+                {
+                    "revoke": "rfc7009",
+                    "revoke_url": "https://{settings.shop}.shop.test",
+                },
+                "only a flow.s authorization",
+            ),
+        ],
+    )
+
+
 def test_a_minted_token_belongs_to_a_guild_connection():
     def mint(scope: str = "static", **change) -> dict:
         token = {

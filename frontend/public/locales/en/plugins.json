@@ -444,5 +444,22 @@
   "filters": {
     "searchLabel": "Name or text",
     "search": "Search by name or text"
+  },
+  "link": {
+    "title": "Connect a plug-in",
+    "choose": "Choose the community to connect it to. You can connect it where you're a superadmin.",
+    "connectIn": "Connect it to {{community}}",
+    "startCommunity": "Start a community for it",
+    "askAnAdmin": "You aren't a superadmin of a community here yet. Ask one to connect it.",
+    "notTheSeat": "Only a superadmin of {{community}} can connect this.",
+    "unavailable": "This link can't be opened right now. Try again in a moment.",
+    "connectTitle": "Connect {{name}}",
+    "addFirst": "{{name}} isn't in {{community}} yet. Add it first, then come back here to connect.",
+    "add": "Add {{name}}",
+    "notThisPlugin": "This link asks {{name}} for something it doesn't have, so it can't connect from here.",
+    "connectBody": "This connects {{name}} in {{community}} with:",
+    "replaces": "Replaces {{value}}",
+    "connectedNow": "Connected now as {{account}}. Connecting again replaces it.",
+    "connect": "Connect"
   }
 }

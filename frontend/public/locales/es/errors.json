@@ -826,6 +826,7 @@
   "CONNECTION_NEEDS_NARROWING": "Indica qué cuentas de este proveedor son tuyas antes de activar la conexión.",
   "SUPPORT_INTAKE_NOT_CONFIGURED": "Configure la recepción de soporte antes de ofrecer solicitudes de ayuda: vincule el flujo de soporte a un proyecto en Configuración de la plataforma › Entradas.",
   "COMMUNITY_PLUGIN_CONNECTION_VENDOR_NOT_CONFIGURED": "La conexión de este complemento aún no está configurada en este servidor. Avisa a quien lo administra.",
+  "COMMUNITY_PLUGIN_CONNECTION_SETTING_EMPTY": "La configuración de este complemento aún no está completa, así que no puede conectarse. Pide ayuda a un administrador de la comunidad.",
   "PLUGIN_SERVICE_UNKNOWN_VENDOR_FIELD": "Ese valor no es uno que pida la ficha de este complemento.",
   "PLUGIN_SERVICE_SUSPENSION_IS_OWNERS": "Un plug-in se suspende en Servicios de plug-ins, no en el archivo de configuración. Quita enabled de su entrada.",
   "PLUGIN_SERVICE_STATUS_IS_BILLINGS": "El estado de los plug-ins de esta comunidad se establece en la facturación.",

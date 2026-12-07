@@ -21,7 +21,7 @@ same member uncorrelated across plug-ins and guilds.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import delete as sa_delete
@@ -350,9 +350,14 @@ async def unblock_member_connection(
 
 
 async def revoke_all(
-    session: AsyncSession, *, plugin: GuildPlugin, reason: str = "revoke_all"
+    session: AsyncSession,
+    *,
+    plugin: GuildPlugin,
+    reason: str = "revoke_all",
+    connection_ids: Collection[str] | None = None,
 ) -> int:
-    """Every member's connection for one install, at once.
+    """Every member's connection for one install, at once, or every member's
+    of ``connection_ids``.
 
     For a suspected plug-in or vendor compromise: it ends access without tearing
     down the install, so an admin does not have to choose between reacting fast
@@ -362,6 +367,7 @@ async def revoke_all(
         row
         for row in await list_plugin_connections(session, plugin_id=plugin.id)
         if row.blocked_at is None
+        and (connection_ids is None or row.connection_id in connection_ids)
     ]
     return await _delete_rows(
         session,

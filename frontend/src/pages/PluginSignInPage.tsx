@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -14,12 +14,11 @@ import {
 import { owedAccountStep } from "@/components/account/owedAccountStep";
 import { ServerChip } from "@/components/auth/ServerChoice";
 import { SignInFrame } from "@/components/auth/SignInFrame";
+import { ChooseCommunity } from "@/components/plugins/ChooseCommunity";
 import { useAuth } from "@/hooks/useAuth";
-import { useCommunities } from "@/hooks/useCommunities";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
-import { Input } from "@/ui/input";
 import { listFormat } from "@/ui/lib/intl";
 import { SkeletonRegion } from "@/ui/page-skeletons";
 import { Skeleton } from "@/ui/skeleton";
@@ -347,36 +346,9 @@ const AddToCommunity = ({
   listing: string;
   installed: number[];
 }) => {
-  const { t } = useTranslation(["auth", "communities"]);
+  const { t } = useTranslation("auth");
   const navigate = useNavigate();
-  const { communities, canCreateCommunities, createCommunity } = useCommunities();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const next = useHere();
-
-  const addTo = (communityId: number) =>
-    navigate({
-      to: "/c/$communityId/marketplace/$publicId",
-      params: { communityId: String(communityId), publicId: listing },
-      search: { next },
-    });
-
-  const runs = communities.filter(
-    (community) => community.can.seat && !installed.includes(community.id)
-  );
-
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const made = await createCommunity({ name: name.trim() });
-      await addTo(made.id);
-    } catch (err) {
-      setError(getErrorMessage(err, "communities:unableToCreateCommunity"));
-      setBusy(false);
-    }
-  };
 
   return (
     <>
@@ -385,40 +357,19 @@ const AddToCommunity = ({
           ? t("pluginSignIn.notAllowed", { name: client.name })
           : t("pluginSignIn.notAdded", { name: client.name })}
       </p>
-      {runs.map((community) => (
-        <Button
-          key={community.id}
-          variant="outline"
-          className="w-full justify-start"
-          onClick={() => void addTo(community.id)}
-        >
-          {t("pluginSignIn.addTo", { name: client.name, community: community.name })}
-        </Button>
-      ))}
-      {canCreateCommunities ? (
-        <form
-          className="space-y-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim()) void start();
-          }}
-        >
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t("pluginSignIn.communityName")}
-            aria-label={t("pluginSignIn.communityName")}
-          />
-          <Button type="submit" className="w-full" disabled={busy || !name.trim()}>
-            {t("pluginSignIn.startCommunity", { name: client.name })}
-          </Button>
-          {error ? <p className="text-destructive text-sm">{error}</p> : null}
-        </form>
-      ) : runs.length === 0 ? (
-        <p className="text-center text-muted-foreground text-sm">
-          {t("pluginSignIn.askAnAdmin", { name: client.name })}
-        </p>
-      ) : null}
+      <ChooseCommunity
+        exclude={installed}
+        label={(community) => t("pluginSignIn.addTo", { name: client.name, community })}
+        startLabel={t("pluginSignIn.startCommunity", { name: client.name })}
+        askAnAdmin={t("pluginSignIn.askAnAdmin", { name: client.name })}
+        onChoose={(communityId) =>
+          navigate({
+            to: "/c/$communityId/marketplace/$publicId",
+            params: { communityId: String(communityId), publicId: listing },
+            search: { next },
+          })
+        }
+      />
     </>
   );
 };
