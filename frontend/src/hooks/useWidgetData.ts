@@ -176,11 +176,23 @@ export function useWidgetData(
   // The comparison's days, as the reader reads them: the sandbox has no clock
   // or zone of its own to say them in.
   const formatRange = useFormatDateRange();
-  const { compare_first: compareFirst, compare_last: compareLast } = widgetQuery.controls ?? {};
-  const compareCaption =
-    compareFirst && compareLast
-      ? formatRange({ from: parseISO(compareFirst), until: parseISO(compareLast) })
-      : undefined;
+  const {
+    first,
+    compare_first: compareFirst,
+    compare_last: compareLast,
+  } = widgetQuery.controls ?? {};
+  // Each period's first day at midnight UTC, as a grouped date comes back.
+  const comparing = useMemo(
+    () =>
+      first && compareFirst && compareLast
+        ? {
+            caption: formatRange({ from: parseISO(compareFirst), until: parseISO(compareLast) }),
+            first: Date.parse(first),
+            compareFirst: Date.parse(compareFirst),
+          }
+        : undefined,
+    [first, compareFirst, compareLast, formatRange]
+  );
   const compared = placed ? widgetQuery.compare : undefined;
   const summaryQuery = useWidgetSummary(binding.ref ?? null, binding.section, {
     enabled: scoped && source === "item" && !placed,
@@ -290,8 +302,8 @@ export function useWidgetData(
         const { columns, rows } = normalizeQueryRows(answered?.columns ?? [], answered?.rows ?? []);
         const meta: DataMeta = { total: rows.length, truncated: Boolean(answered?.truncated) };
         const compare =
-          compared && compareCaption
-            ? { ...normalizeQueryRows(compared.columns, compared.rows), caption: compareCaption }
+          compared && comparing
+            ? { ...normalizeQueryRows(compared.columns, compared.rows), ...comparing }
             : undefined;
         return {
           data: { source: "rows", columns, rows, meta, ...(compare ? { compare } : {}) },
@@ -418,7 +430,7 @@ export function useWidgetData(
     answering.isLoading,
     answering.isError,
     compared,
-    compareCaption,
+    comparing,
     scoped,
     placed,
     subject,
