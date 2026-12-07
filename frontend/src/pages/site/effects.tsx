@@ -291,7 +291,7 @@ export const LANDING_KEYFRAMES = `
     0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); }
     50% { transform: translateY(-10px) rotate(var(--tilt, 0deg)); }
   }
-  /* The walkthrough's task cards, rising onto the board as their notes land. */
+  /* The walkthrough's app pages, rising in as the notes land on them. */
   @keyframes liveIn {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
