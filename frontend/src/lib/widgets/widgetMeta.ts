@@ -75,7 +75,7 @@ const localizedText = (raw: unknown, maxLength: number): LocalizedText | null =>
   for (const [tag, value] of Object.entries(raw as Record<string, unknown>)) {
     if (++count > META_LIMITS.maxLocales) break;
     if (!isLocaleTag(tag) || typeof value !== "string") continue;
-    const text = value.trim().slice(0, maxLength);
+    const text = value.trim().slice(0, maxLength).trimEnd();
     if (text) out[tag] = text;
   }
   return Object.keys(out).length ? out : null;
