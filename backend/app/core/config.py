@@ -439,10 +439,15 @@ class Settings(BaseSettings):
     # A backend permanently caches catalog entries for every table it touches
     # and Postgres never shrinks CacheMemoryContext, so under schema-per-guild
     # a long-lived connection's private memory grows with the number of guild
-    # schemas it has served. Only closing it gives that back. Postgres-side
-    # idle timeouts do not reach these: a pooled connection is handed out
-    # again long before it has been idle long enough to trip one, so age is
-    # the only bound that actually applies. 0 disables recycling.
+    # schemas it has served. Only closing it gives that back, and age is the
+    # bound that applies: a connection grows only while it serves, and the
+    # pool hands out the one returned most recently
+    # (``app.db.session.pool_options``), so the others sit idle with what
+    # they have. Age is checked whenever a connection is handed out, so one
+    # idle past this is replaced before it serves again. A Postgres
+    # idle_session_timeout shorter than this could close a pooled connection
+    # the pool still hands out: leave it unset, or above this. 0 disables
+    # recycling.
     DB_POOL_RECYCLE_SECONDS: int = 1800
     # Connections each request and system pool keeps open, and how many more it
     # may open under load. With DB_COHORTS above 1 these size every cohort's

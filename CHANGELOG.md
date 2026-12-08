@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The notification list asks the database less.** A task or event that notifications name both as their subject and as what a comment or change is on has its title read once in each community, not twice. For someone with notifications from five communities, a page of the bell takes 50 database statements instead of 58.
+- **Pages answer faster on a quiet server.** Each request now uses the database connection that served most recently, instead of the one that had been idle longest. A connection that has just served a community has already read that community's tables and access rules, so it plans the next request's reads several times faster than one that hasn't. On a busy server every connection is in use, and nothing changes. **Server operators:** if your Postgres sets `idle_session_timeout`, keep it above `DB_POOL_RECYCLE_SECONDS` or leave it unset, because connections the app rarely uses now sit idle longer.
 
 ## [0.83.0] - 2026-12-07
 
