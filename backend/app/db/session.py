@@ -59,6 +59,31 @@ from app.models.tenant._mixins import tool_models
 
 logger = logging.getLogger(__name__)
 
+
+def pool_options() -> dict[str, Any]:
+    """How every pooled engine keeps and hands out its connections.
+
+    A checkout takes the connection returned most recently, not the one idle
+    longest. Under schema-per-guild a connection plans a community's first
+    statements against a catalog it has not read yet, several times slower
+    than one that has just served that community, row-level security
+    included. At light load, handing work to the connection that just served
+    is what keeps requests on a warm one, while the others sit idle with what
+    they have. Idle connections gain nothing, so the catalog memory a pool
+    holds (ADR 0008: about 15 MB for each community a connection has served)
+    can only fall. Under full load every connection is in use and the order
+    changes nothing. PgBouncer reuses its server connections the same way by
+    default, so this holds behind a pooler too.
+
+    Age still retires a connection (``DB_POOL_RECYCLE_SECONDS``), checked
+    whenever one is handed out.
+    """
+    return {
+        "pool_recycle": settings.DB_POOL_RECYCLE_SECONDS,
+        "pool_use_lifo": True,
+    }
+
+
 # Primary engine: non-superuser (DATABASE_URL_APP) for RLS-enforced queries.
 # With DB_COHORTS above 1 this is the platform pool: requests that address no
 # community. Each cohort's requests draw from a pool of their own
@@ -69,7 +94,7 @@ engine = create_async_engine(
     hide_parameters=True,
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,
-    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    **pool_options(),
 )
 
 # System engine: background jobs, startup seeding, platform lifecycle.
@@ -84,7 +109,7 @@ system_engine = create_async_engine(
     hide_parameters=True,
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,
-    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    **pool_options(),
 )
 _SYSTEM_LOGIN_ROLE, _ = settings.database_login("DATABASE_URL_ADMIN")
 
@@ -94,7 +119,7 @@ provisioning_engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
     hide_parameters=True,
-    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    **pool_options(),
 )
 
 #: Connections kept for reader-written SQL. Small on purpose: it is the bound
@@ -116,7 +141,7 @@ query_engine = create_async_engine(
     pool_size=QUERY_POOL_SIZE,
     max_overflow=0,
     pool_timeout=QUERY_POOL_TIMEOUT_SECONDS,
-    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    **pool_options(),
 )
 
 
