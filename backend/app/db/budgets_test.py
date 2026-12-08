@@ -8,11 +8,16 @@ its budget with it.
 """
 
 import json
+from collections.abc import Generator
+from contextlib import contextmanager
+from typing import Any
 
 import asyncpg
 import pytest
-from sqlalchemy import func, select, text
+from httpx2 import AsyncClient
+from sqlalchemy import event, func, select, text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import establish_guild_access
@@ -20,20 +25,26 @@ from app.core.tool_set import BUILTIN_TOOLS
 from app.db.authorization import GUILD_FUNCTION_SIGNATURES, READ_FUNCTIONS
 from app.db.schema_provisioning import guild_role_name, guild_schema_name
 from app.models.platform.guild import CommunityRole
+from app.models.platform.notification import NotificationType
 from app.models.tenant.comment import Comment, in_thread, said_on
 from app.models.tenant.task import Task
 from app.schemas.query import FilterOp
+from app.services.platform import user_notifications
 from app.services.tenant import activity_feed, task_queries
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import tags as tags_service
 from app.testing import (
+    create_calendar,
+    create_calendar_event,
     create_guild,
+    create_guild_membership,
     create_initiative,
     create_project,
     create_property_definition,
     create_tag,
     create_task,
     create_user,
+    get_auth_headers,
     install_tool_plugin,
     route_session_to_guild,
 )
@@ -599,3 +610,119 @@ async def test_the_feed_asks_sharing_only_of_what_it_can_open(
     assert condition.index("dac_id = ANY") < condition.index("resource_access("), (
         "the scan asks sharing before it compares ids"
     )
+
+
+#: The request path's logins, whose statements a request's count holds.
+_REQUEST_LOGINS = ("app_user", "app_admin")
+
+
+@contextmanager
+def _statements() -> Generator[list[str]]:
+    """Every statement the request path sends while the block runs."""
+    seen: list[str] = []
+
+    def record(
+        conn: Connection,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if conn.engine.url.username in _REQUEST_LOGINS:
+            seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+
+#: The communities the notifications list below reads titles in.
+NOTIFIED_COMMUNITIES = 3
+
+#: Statements the notifications list sends for a page whose lines name a task
+#: and an event in each of three communities, each by its id and again as what
+#: a comment or a change is on. 39 on 2026-12-07, when a title named both ways
+#: was read twice in each community; 33 once it was read once.
+NOTIFICATION_LIST_STATEMENTS = 33
+
+
+async def test_the_notification_list_reads_a_table_once_a_community(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """A line names a task by its ``task_id`` and another names the same task
+    as what a comment is on, by ``entity_type``; an event is named both ways
+    too. A community's titles from one table are one statement however its
+    lines name them, and every line still says what it is about. Counted from
+    the second of two identical requests, so the process's first-use reads are
+    left out."""
+    user = await create_user(session)
+    expected: dict[tuple[int | None, str], dict[str, str]] = {}
+    for _ in range(NOTIFIED_COMMUNITIES):
+        guild = await create_guild(session)
+        await create_guild_membership(
+            session, user=user, guild=guild, role=CommunityRole.member
+        )
+        initiative = await create_initiative(session, guild, user)
+        project = await create_project(session, initiative, user)
+        task = await create_task(session, project)
+        calendar = await create_calendar(session, initiative, user)
+        meeting = await create_calendar_event(session, calendar, user)
+        place = {"community_id": guild.id, "initiative_id": initiative.id}
+        lines = (
+            (
+                NotificationType.task_assignment,
+                {"task_id": task.id, "project_id": project.id},
+                {"task_title": task.title, "project_name": project.name},
+            ),
+            (
+                NotificationType.mention,
+                {
+                    "mentioned_task_id": task.id,
+                    "entity_type": "task",
+                    "entity_id": task.id,
+                },
+                {"mentioned_task_title": task.title, "entity_name": task.title},
+            ),
+            (
+                NotificationType.subscription_activity,
+                {
+                    "event_id": meeting.id,
+                    "entity_type": "calendar_event",
+                    "entity_id": meeting.id,
+                },
+                {"event_title": meeting.title, "entity_name": meeting.title},
+            ),
+        )
+        for kind, data, titles in lines:
+            written = await user_notifications.create_notification(
+                session, user_id=user.id, notification_type=kind, data={**place, **data}
+            )
+            assert written is not None
+            expected[(guild.id, kind.value)] = {
+                **titles,
+                "initiative_name": initiative.name,
+            }
+    await session.commit()
+    headers = get_auth_headers(user)
+
+    first = await client.get("/api/v1/notifications/", headers=headers)
+    assert first.status_code == 200, first.text
+    with _statements() as sent:
+        again = await client.get("/api/v1/notifications/", headers=headers)
+    assert again.status_code == 200, again.text
+
+    said = {
+        (line["data"]["community_id"], line["type"]): {
+            key: line["data"].get(key)
+            for key in expected[(line["data"]["community_id"], line["type"])]
+        }
+        for line in again.json()["notifications"]
+    }
+    assert said == expected
+    for table in ("tasks", "calendar_events"):
+        reads = sum(s.startswith(f"SELECT {table}.id, {table}.title") for s in sent)
+        assert reads == NOTIFIED_COMMUNITIES, f"{table} read {reads} times"
+    assert len(sent) <= NOTIFICATION_LIST_STATEMENTS, "\n".join(sent)

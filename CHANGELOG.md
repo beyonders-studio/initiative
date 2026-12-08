@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The notification list asks the database less.** A task or event that notifications name both as their subject and as what a comment or change is on has its title read once in each community, not twice. For someone with notifications from five communities, a page of the bell takes 50 database statements instead of 58.
+
 ## [0.83.0] - 2026-12-07
 
 ### Added
