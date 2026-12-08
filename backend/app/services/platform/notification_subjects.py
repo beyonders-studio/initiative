@@ -14,6 +14,7 @@ as its plain form.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -81,48 +82,64 @@ def _as_int(value: object) -> int | None:
 
 
 #: One line's needs, flattened: the key to fill, where its title lives (a
-#: model and its column, or a kind the community's tool set names, with no
-#: column) and the row that fills it. Read off the notification BEFORE any
-#: routing happens, because routing detaches the rows this was read from.
+#: model and its column, or a kind no model maps, for the community's tool set
+#: to place, with no column) and the row that fills it. Read off the
+#: notification BEFORE any routing happens, because routing detaches the rows
+#: this was read from.
 _Need = tuple[str, type[Any] | str, str | None, int]
 
 
+@functools.cache
+def _built_in_sources() -> dict[str, tuple[type[Any], str]]:
+    """Each built-in kind's model and the column it is labelled by."""
+    models = tool_models()
+    sources: dict[str, tuple[type[Any], str]] = {}
+    for kind in CONTENT_KINDS:
+        model: type[Any] = models[plural_of(kind)]
+        sources[kind] = (model, model.display_field())
+    return sources
+
+
 def _needs(line: Notification) -> list[_Need]:
+    """What ``line`` names, each where its title is read.
+
+    A built-in kind named in ``entity_type`` keeps its rows in the same table
+    in every community, so it is placed here, at its model and display column:
+    the pair a fixed subject names. A task a line names both ways is then read
+    with the community's other tasks, in one statement. Any other kind is left
+    for the community's tool set to place when it is read."""
     data: Mapping[str, Any] = line.data or {}
     out: list[_Need] = []
     for subject in SUBJECTS:
         row_id = _as_int(data.get(subject.id_key))
         if row_id is not None:
             out.append((subject.key, subject.model, subject.column, row_id))
+    built_in = _built_in_sources()
     for key, id_key, type_key in _ENTITY_KEYS:
         entity_type = data.get(type_key)
         row_id = _as_int(data.get(id_key))
         if isinstance(entity_type, str) and row_id is not None:
-            out.append((key, entity_type, None, row_id))
+            model, column = built_in.get(entity_type, (entity_type, None))
+            out.append((key, model, column, row_id))
     return out
 
 
 def _titles(
     tools: ToolSet, source: type[Any] | str, column: str | None, ids: set[int]
 ) -> Any | None:
-    """The ids and titles of these rows: a fixed subject's, by its model and
-    column; or a polymorphic one's — a comment names whatever it is on, and a
-    subscription notice whatever changed, any tool or anything inside one, a
-    tool plug-in's among them, in ``entity_type`` — by the table the
-    community's tool set keeps that kind in, labelled by a model's own display
-    column or a tool plug-in's ``name``. None for a kind the community does
-    not have."""
+    """The ids and titles of these rows: a model's, by its column; or a tool
+    plug-in's kind's — a comment names whatever it is on, and a subscription
+    notice whatever changed, in ``entity_type`` — by the table the community's
+    tool set keeps that kind in, labelled by its ``name``. None for a kind the
+    community does not have."""
     if isinstance(source, str):
         located = locate(tools, source)
-        if located is not None:
-            table = located.table
-            return select(table.c.id, table.c.name).where(
-                table.c.id.in_(ids), table.c.deleted_at.is_(None)
-            )
-        if source not in CONTENT_KINDS:
+        if located is None:
             return None
-        source = tool_models()[plural_of(source)]
-        column = source.display_field()
+        table = located.table
+        return select(table.c.id, table.c.name).where(
+            table.c.id.in_(ids), table.c.deleted_at.is_(None)
+        )
     return select(source.id, getattr(source, cast(str, column))).where(
         source.id.in_(ids)
     )
