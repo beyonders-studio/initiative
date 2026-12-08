@@ -39,6 +39,7 @@ import math
 import re
 import string
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date
 from typing import Any
 
 from app.core.currencies import CURRENCY_CODES
@@ -438,6 +439,9 @@ MAX_DASHBOARD_WIDGETS = contract.cap("dashboardWidgets")
 MAX_DASHBOARD_GRID_COLUMNS = contract.cap("dashboardGridColumns")
 MAX_DASHBOARD_BINDING_PARAMS = contract.cap("dashboardBindingParams")
 MAX_DASHBOARD_WIDGET_OPTIONS = contract.cap("dashboardWidgetOptions")
+#: A bundled dashboard's controls: for now its one Date range.
+MAX_DASHBOARD_CONTROLS = contract.cap("dashboardControls")
+MAX_CONTROL_PICK_LENGTH = contract.cap("controlPickLength")
 MAX_DASHBOARD_QUERY_LENGTH = contract.cap("dashboardQueryLength")
 #: A tool plug-in's tile reads its data with a query.
 QUERY_SOURCE = "query"
@@ -2737,12 +2741,18 @@ def _bundled_dashboard(
             fail(f"{what}: two widgets share the id {widget['id']!r}")
         seen.add(widget["id"])
 
+    controls = _bundled_controls(entry.get("controls"), seen, what=what)
+    if not controls and any("dates" in widget["binding"] for widget in widgets):
+        fail(f"{what}: a tile follows the dashboard's dates only beside a Date range")
+
     cleaned: dict[str, Any] = {
         "uid": uid,
         "public_id": public_id,
         "name": name,
         "widgets": widgets,
     }
+    if controls:
+        cleaned["controls"] = controls
     if description is not None:
         cleaned["description"] = description
 
@@ -2759,10 +2769,71 @@ def _bundled_dashboard(
     return cleaned
 
 
+def _bundled_controls(raw: Any, seen: set[str], *, what: str) -> list[dict[str, Any]]:
+    """A bundled dashboard's controls, as a dashboard stores them: its Date
+    range, with the range it starts on and what that is compared with. The
+    spellings are the dashboard tool's (``app.services.query.controls``), and
+    it checks the derived definition again on its own terms."""
+    # Here rather than at the top: the query package reaches back to this
+    # module through the field registry.
+    from app.services.query.controls import (
+        COMPARISONS,
+        DATE_RANGE_CONTROL,
+        PickError,
+        parse_compare,
+        parse_range,
+    )
+
+    controls = []
+    for index, entry in enumerate(
+        require_list(raw, f"{what} controls", MAX_DASHBOARD_CONTROLS)
+    ):
+        control = require_mapping(entry, f"{what} control")
+        if control.get("type") != DATE_RANGE_CONTROL:
+            fail(f"{what}: a control is a {DATE_RANGE_CONTROL!r}")
+        options = require_mapping(control.get("options"), f"{what} control options")
+        spelled, compare = options.get("range"), options.get("compare", "none")
+        if (
+            not isinstance(spelled, str)
+            or not isinstance(compare, str)
+            or not 0 < len(spelled) <= MAX_CONTROL_PICK_LENGTH
+            or not 0 < len(compare) <= MAX_CONTROL_PICK_LENGTH
+        ):
+            fail(f"{what}: a Date range names its range, and a comparison if any")
+        try:
+            parse_compare(compare, parse_range(spelled, date.today()))
+        except PickError:
+            fail(
+                f"{what}: {spelled!r} compared with {compare!r} is no Date range; "
+                f"a comparison is one of {list(COMPARISONS)} or days"
+            )
+        control_id = check_identifier(
+            control.get("id") or f"c{index + 1}", what=f"{what} control id"
+        )
+        if control_id in seen:
+            fail(f"{what}: a control and a widget share the id {control_id!r}")
+        seen.add(control_id)
+        controls.append(
+            {
+                "id": control_id,
+                "type": DATE_RANGE_CONTROL,
+                "options": {"range": spelled, "compare": compare},
+            }
+        )
+    return controls
+
+
 def _bundled_dashboard_widget(
-    raw: Any, *, widget_ids: set[str], readable_ids: set[str], what: str
+    raw: Any,
+    *,
+    widget_ids: set[str],
+    readable_ids: set[str],
+    endpoints: Mapping[str, Mapping[str, Any]],
+    what: str,
 ) -> dict[str, Any]:
-    """One tile, naming one of this plug-in's widgets and one of its sources."""
+    """One tile, naming one of this plug-in's widgets and one of its sources,
+    and which two of that source's ``date`` parameters take the dashboard's
+    dates, if it follows them."""
     widget = require_mapping(raw, f"{what} widget")
     widget_type = check_identifier(widget.get("type"), what=f"{what} widget type")
     if widget_type not in widget_ids:
@@ -2777,6 +2848,25 @@ def _bundled_dashboard_widget(
     params = binding.get("params")
     if params is not None:
         bound["params"] = _bundled_binding_params(params, what=what)
+    dates = binding.get("dates")
+    if dates is not None:
+        dates = require_mapping(dates, f"{what} widget binding dates")
+        declared = {
+            param["key"]
+            for param in endpoints[endpoint_id].get("params") or ()
+            if param.get("type") == "date"
+        }
+        first, last = dates.get("first"), dates.get("last")
+        if (
+            set(dates) != {"first", "last"}
+            or first == last
+            or not {first, last} <= declared
+        ):
+            fail(
+                f"{what}: a tile's dates name two of {endpoint_id!r}'s 'date' "
+                "parameters, its first day's and its last's"
+            )
+        bound["dates"] = {"first": first, "last": last}
 
     cleaned: dict[str, Any] = {
         # Defaulted from the widget it draws, so a publisher who ships one tile
@@ -4084,7 +4174,11 @@ def normalize_service_plugin_definition(
     dashboards = bundled_dashboards(
         body.get("dashboards"),
         lambda widget, what: _bundled_dashboard_widget(
-            widget, widget_ids=widget_ids, readable_ids=readable_ids, what=what
+            widget,
+            widget_ids=widget_ids,
+            readable_ids=readable_ids,
+            endpoints=by_id,
+            what=what,
         ),
         plugin_public_id=plugin_public_id,
         what="service plug-in",

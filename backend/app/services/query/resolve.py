@@ -131,6 +131,7 @@ _SHEET_TYPES: dict[str, tuple[ControlKind, str]] = {
 #: The same for each type a plug-in endpoint's return may declare.
 _PLUGIN_TYPES: dict[str, tuple[ControlKind, str]] = {
     "bool": _SHEET_TYPES["boolean"],
+    "date": _SHEET_TYPES["date"],
     "datetime": (ControlKind.date, "timestamptz"),
     "int": _SHEET_TYPES["number"],
     "string": _SHEET_TYPES["text"],

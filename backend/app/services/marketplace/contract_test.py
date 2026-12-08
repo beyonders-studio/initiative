@@ -175,6 +175,46 @@ def test_vocabularies_caps_and_terms_come_from_the_validator():
 
 # --- the two agree ----------------------------------------------------------
 
+
+def _dated(dates: dict | None, controls: list | None, params: list) -> dict:
+    """A plug-in whose one dashboard's tile may follow its Date range."""
+    binding: dict = {"endpoint_id": "plugin.acme.tracker.s"}
+    if dates is not None:
+        binding["dates"] = dates
+    tile = {"type": "w", "binding": binding}
+    dashboard: dict = {
+        "uid": "J9H7S9T7GP7FAG",
+        "public_id": "acme.tracker-coming",
+        "name": "Coming up",
+        "widgets": [tile],
+    }
+    if controls is not None:
+        dashboard["controls"] = controls
+    return _manifest(
+        features=["endpoints", "widgets", "dashboards"],
+        endpoints=[
+            {"id": "plugin.acme.tracker.s", "direction": "read", "params": params}
+        ],
+        widgets=[
+            {
+                "id": "w",
+                "meta": {"name": {"en": "W"}},
+                "module_source": "export default () => ({});",
+                "endpoints": ["plugin.acme.tracker.s"],
+            }
+        ],
+        dashboards=[dashboard],
+    )
+
+
+_DAYS = [
+    {"key": "from", "type": "date", "label": {"en": "From"}},
+    {"key": "to", "type": "date", "label": {"en": "To"}},
+    {"key": "q", "type": "string", "label": {"en": "Search"}},
+]
+_AHEAD = [{"type": "date_range", "options": {"range": "next-8-weeks"}}]
+
+
 ACCEPTED = [
     ("minimal", _manifest()),
     (
@@ -392,6 +432,10 @@ ACCEPTED = [
                 }
             ],
         ),
+    ),
+    (
+        "a-bundled-dashboard-whose-tile-follows-its-date-range",
+        _dated({"first": "from", "last": "to"}, _AHEAD, _DAYS),
     ),
     (
         "a-bundled-dashboard-with-only-what-is-required",
@@ -758,6 +802,35 @@ SCHEMA_CANNOT = [
             ],
         ),
         "a return counted against a list, which has no one figure",
+    ),
+    (
+        _dated({"first": "from", "last": "q"}, _AHEAD, _DAYS),
+        "a tile's dates naming a parameter that is not a date",
+    ),
+    (
+        _dated({"first": "from", "last": "to"}, None, _DAYS),
+        "a tile following the dates on a dashboard with no Date range",
+    ),
+    (
+        _dated(
+            None,
+            [{"type": "date_range", "options": {"range": "next-fortnight"}}],
+            _DAYS,
+        ),
+        "a Date range no spelling says",
+    ),
+    (
+        _dated(
+            None,
+            [
+                {
+                    "type": "date_range",
+                    "options": {"range": "next-8-weeks", "compare": "soon"},
+                }
+            ],
+            _DAYS,
+        ),
+        "a Date range compared with something no spelling says",
     ),
 ]
 

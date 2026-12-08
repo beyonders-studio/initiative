@@ -264,6 +264,14 @@ def test_parameters_are_held_to_the_schema_and_rendered_for_the_wire():
     values, _ = service.validate_params(source, '{"shop": "acme"}')
     assert values == {"shop": "acme"}
 
+    # A date is a calendar day, written one way only.
+    source = {**SOURCE, "params": [{"key": "day", "type": "date", "label": {}}]}
+    values, _ = service.validate_params(source, '{"day": "2026-12-07"}')
+    assert values == {"day": "2026-12-07"}
+    for day in ("2026-12-7", "20261207", "2026-12-07T00:00", "2026-02-30"):
+        with pytest.raises(service.PluginDataError):
+            service.validate_params(source, json.dumps({"day": day}))
+
 
 # --- reading the pinned definition -------------------------------------------
 

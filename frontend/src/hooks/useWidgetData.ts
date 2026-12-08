@@ -54,6 +54,9 @@ export interface WidgetBinding {
   plugin_uid?: string | null;
   endpoint_id?: string | null;
   params?: Record<string, unknown> | null;
+  /** `plugin`: the two `date` parameters the dashboard's Date range fills on
+   *  each call, with its first and its last day. Neither is among `params`. */
+  dates?: { first: string; last: string } | null;
   /** `item`: the thing a summary shows, as a reference (`task:12`), and the
    *  part of it: a page's section, by its heading's words and which heading
    *  of those words it is, or a spreadsheet's sheet. */
