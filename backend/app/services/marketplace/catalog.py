@@ -890,6 +890,7 @@ async def _publish_bundled_dashboards(
                 "kind": "dashboard",
                 **({"layout": entry["layout"]} if "layout" in entry else {}),
                 "widgets": widgets,
+                **({"controls": entry["controls"]} if "controls" in entry else {}),
             },
         }
         # Ownership goes in as part of the publish rather than being stamped on

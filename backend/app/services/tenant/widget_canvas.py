@@ -52,7 +52,13 @@ from app.schemas.tenant.plugin_data import PluginDataResponse
 from app.services import query as query_service
 from app.services.marketplace import plugin_data
 from app.services.query import plugins as query_plugins
-from app.services.query.controls import FILTER_CONTROL, Settled, settle, today_in
+from app.services.query.controls import (
+    DATES,
+    FILTER_CONTROL,
+    Settled,
+    settle,
+    today_in,
+)
 from app.services.tenant import summaries, view_as
 from app.services.tenant.content_references import BODY_COLUMNS
 from app.services.tenant.dashboard_definition import (
@@ -269,6 +275,9 @@ async def canvas_widget_data(
     widgets: dict[str, DashboardWidgetData] = {}
     sources: dict[str, tuple[str, query_service.ResolvedQuery]] = {}
     calls: dict[str, Callable[[], Awaitable[plugin_data.PluginDataResult]]] = {}
+    # The plug-in widgets that follow the Date range, by the two parameters
+    # their binding names for its first and last day.
+    dated: set[str] = set()
     installs: dict[str, GuildPlugin] | None = None
     for widget_id, binding in canvas.bindings.items():
         if isinstance(binding, str):
@@ -303,11 +312,17 @@ async def canvas_widget_data(
                     raise plugin_data.PluginDataError(
                         PluginDataMessages.ENDPOINT_NOT_FOUND, 404
                     )
+                params = dict(binding.get("params") or {})
+                dates = binding.get("dates")
+                if isinstance(dates, dict) and settled.days is not None:
+                    params[dates["first"]] = settled.days.first.isoformat()
+                    params[dates["last"]] = settled.days.last.isoformat()
+                    dated.add(widget_id)
                 calls[widget_id] = await plugin_data.prepare_for_session(
                     session,
                     plugin=install,
                     endpoint_id=str(binding.get("endpoint_id")),
-                    params=binding.get("params") or {},
+                    params=params,
                     initiative_id=canvas.initiative_id,
                     as_installation=canvas.as_installation,
                 )
@@ -385,11 +400,18 @@ async def canvas_widget_data(
             if isinstance(compared, query_service.QueryResult)
             else None,
         )
-    # A widget that answered names the controls it pays no heed to; a plug-in
-    # or summary widget has no statement to follow one by.
+    # A widget that answered names the controls it pays no heed to: a
+    # statement follows what it names, a plug-in widget the Date range when
+    # its binding names its dates, and a summary widget none.
     for key, entry in widgets.items():
         if entry.error is None:
-            follows = statements[key].follows if key in statements else ()
+            follows = (
+                statements[key].follows
+                if key in statements
+                else (DATES,)
+                if key in dated
+                else ()
+            )
             entry.ignores = [
                 control_id
                 for control_id, word in canvas.followed.items()

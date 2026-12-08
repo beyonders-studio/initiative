@@ -261,11 +261,11 @@ Each widget starts on its best guess. For a Date range or a Date grouping, a wid
 
 **Remove control** in the same place takes it off the dashboard. The widgets keep their queries, and they show everything again until the control comes back.
 
-A widget that doesn't follow every control above it shows a small warning triangle in its corner. Point at it to see which ones it skips ("Doesn't follow the dates or the Project filter"). A plug-in widget or a summary can't follow a control, so it always has one.
+A widget that doesn't follow every control above it shows a small warning triangle in its corner. Point at it to see which ones it skips ("Doesn't follow the dates or the Project filter"). A summary can't follow a control, so it always has one. A plug-in's own widget can follow only the dates, as below.
 
 ### Follow a control from the builder or SQL
 
-In **Configure**, a date filter can be **Within the dashboard's dates**, a filter on a field a Filter picks can be **Matches the dashboard's filter**, and a date under **Show** can be grouped by **Dashboard's grouping**. In SQL, the same three are words you write into the query:
+In **Configure**, a date filter can be **Within the dashboard's dates**, a filter on a field a Filter picks can be **Matches the dashboard's filter**, and a date under **Show** can be grouped by **Dashboard's grouping**. A plug-in's own widget can **Follow the dashboard's dates** when what it reads takes a first and a last day: choose which of its settings gets the **First day** and which the **Last day**, and the Date range fills them each time it's drawn. A plug-in's ready-made dashboard can arrive with its Date range already set up this way. In SQL, the same three are words you write into the query:
 
 ```sql
 SELECT date_trunc(grain, t.completed_at) AS week, count(*) AS done

@@ -191,6 +191,10 @@ def _definition() -> dict:
                     # Several of a type that is not a string, so the per-entry
                     # check is about the declared type rather than about text.
                     _field("floors", "int", list=True),
+                    # The days a dashboard's Date range fills, for a tile that
+                    # names them as its dates.
+                    _field("since", "date"),
+                    _field("until", "date"),
                 ],
                 "returns": [
                     {"key": "days", "type": "string", "list": True},
@@ -1096,6 +1100,67 @@ async def test_a_dashboards_widgets_read_the_plugin_together_with_what_they_stor
     assert response.status_code == 200, response.text
     assert response.json()["rows"] == [["mon", 7]]
     assert upstream.count == calls + 1
+
+
+async def test_a_plugin_widget_follows_the_date_range_by_the_dates_it_names(
+    client, session, acting_user, upstream
+):
+    """A tile naming two of its source's date parameters as its dates is
+    called with the first and last day of the range the reader picked, ahead
+    of today as well as behind it, and follows the Date range; one naming
+    none is called with what it stores and pays the range no heed."""
+    a, _plugin, dashboard = await _workspace(session, acting_user)
+    dashboard.definition = normalize_dashboard_definition(
+        {
+            "widgets": [
+                {
+                    "id": widget_id,
+                    "type": f"plugin:{PLUGIN_UID}:summary",
+                    "binding": {
+                        "source": "plugin",
+                        "plugin_uid": PLUGIN_UID,
+                        "endpoint_id": ORDERS_SUMMARY,
+                        "params": {"limit": 5},
+                        **extra,
+                    },
+                }
+                for widget_id, extra in (
+                    ("dated", {"dates": {"first": "since", "last": "until"}}),
+                    ("undated", {}),
+                )
+            ],
+            "controls": [
+                {"id": "c1", "type": "date_range", "options": {"range": "next-30-days"}}
+            ],
+        }
+    )
+    session.add(dashboard)
+    await session.commit()
+
+    response = await client.get(
+        a.g(f"/dashboards/{dashboard.id}/data"), headers=a.headers
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    first, last = body["controls"]["first"], body["controls"]["last"]
+    assert first < last
+    assert sorted(
+        (json.loads(call.content)["params"] for call in upstream.calls),
+        key=len,
+    ) == [{"limit": "5"}, {"limit": "5", "since": first, "until": last}]
+    assert body["widgets"]["dated"]["ignores"] == []
+    assert body["widgets"]["undated"]["ignores"] == ["c1"]
+
+    upstream.calls.clear()
+    picked = await client.get(
+        a.g(f"/dashboards/{dashboard.id}/data?range=2026-01-01..2026-01-31"),
+        headers=a.headers,
+    )
+    assert picked.status_code == 200, picked.text
+    assert {
+        (params.get("since"), params.get("until"))
+        for params in (json.loads(call.content)["params"] for call in upstream.calls)
+    } == {("2026-01-01", "2026-01-31")}
 
 
 ISSUES = "plugin.acme.issues.issues"

@@ -526,6 +526,21 @@ def _normalize_plugin_binding(
     }
     if params:
         cleaned["params"] = params
+    # Which two of the source's parameters take the first and the last day of
+    # the dashboard's Date range (``widget_canvas``). That they are ``date``
+    # parameters is the plug-in's declaration, held at fetch time like the
+    # rest of its parameters.
+    dates = binding.get("dates")
+    if dates is not None:
+        if not isinstance(dates, dict) or set(dates) != {"first", "last"}:
+            _fail(DashboardMessages.BINDING_INVALID)
+        first, last = (
+            _check_identifier(dates["first"]),
+            _check_identifier(dates["last"]),
+        )
+        if first == last or first in params or last in params:
+            _fail(DashboardMessages.BINDING_INVALID)
+        cleaned["dates"] = {"first": first, "last": last}
     return cleaned
 
 

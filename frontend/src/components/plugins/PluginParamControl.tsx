@@ -11,6 +11,7 @@ import type { PluginDataParam } from "@/api/pluginData";
 import { usePluginParamOptions } from "@/hooks/usePluginData";
 import { asControlValue, asDeclaredList, asDeclaredType } from "@/lib/widgets/pluginParams";
 import { Combobox } from "@/ui/combobox";
+import { DateTimePicker } from "@/ui/date-time-picker";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { localized } from "@/ui/lib/localized";
@@ -244,6 +245,22 @@ export function PluginParamControl({
             ))}
           </SelectContent>
         </Select>
+      </div>
+    );
+  }
+
+  // A calendar day is picked on the calendar, and kept as `YYYY-MM-DD`.
+  if (param.type === "date") {
+    return (
+      <div className="space-y-2">
+        {heading}
+        <DateTimePicker
+          id={controlId}
+          value={shown}
+          includeTime={false}
+          onChange={(next) => onChange(param.key, next || undefined)}
+          clearLabel={t("common:clear")}
+        />
       </div>
     );
   }
