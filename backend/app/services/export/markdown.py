@@ -77,6 +77,21 @@ def runs_of(blocks: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
             yield block["runs"]
 
 
+def plain_text(text: str | None) -> str:
+    """Markdown as the words it shows, for a reader that shows text as it is
+    (a calendar app): a blank line between blocks, and a line of its own for
+    each list item and table cell."""
+
+    def words(block: dict[str, Any]) -> str:
+        if block["type"] == "code":
+            return block.get("text") or ""
+        return "\n".join(
+            "".join(run.get("text") or "" for run in runs) for runs in runs_of([block])
+        )
+
+    return "\n\n".join(words(block) for block in blocks_from_markdown(text)).strip()
+
+
 def _blocks(parent: SyntaxTreeNode) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for node in parent.children:

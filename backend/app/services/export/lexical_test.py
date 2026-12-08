@@ -342,7 +342,7 @@ def test_image_resize_carried_and_honored_in_docx():
     import zlib
 
     import docx
-    from docx.shared import Inches
+    from docx.shared import Inches, Pt
 
     def make_png():
         def chunk(tag, data):
@@ -385,8 +385,9 @@ def test_image_resize_carried_and_honored_in_docx():
     document = docx.Document(io.BytesIO(content))
     shapes = document.inline_shapes
     assert len(shapes) == 2
-    assert shapes[0].width == Inches(2)  # resized: 192px / 96dpi
-    assert shapes[1].width == Inches(6)  # untouched: the default cap
+    # Resized: the editor's pixels at the scale of Word's 11pt text (16px).
+    assert shapes[0].width == Pt(192 * 11 / 16)
+    assert shapes[1].width == Inches(6 * 0.8)  # untouched: 80% of the text width
 
 
 def test_docx_degrades_unreadable_image_to_alt_text():
@@ -569,10 +570,11 @@ def test_a_formatted_table_reaches_word():
     assert table.rows[0].cells[0].paragraphs[0].runs[0].bold
     cell = table.cell(1, 0)
     run = cell.paragraphs[0].runs[0]
+    # 18px at Word's 16px-to-11pt, in its whole half-points.
     assert (run.bold, str(run.font.color.rgb), run.font.size.pt) == (
         True,
         "123456",
-        13.5,
+        12.0,
     )
     assert cell.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
     assert cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER
@@ -580,7 +582,7 @@ def test_a_formatted_table_reaches_word():
     assert tc_pr.find(qn("w:shd")).get(qn("w:fill")) == "fff7cc"
     top = tc_pr.find(qn("w:tcBorders")).find(qn("w:top"))
     assert (top.get(qn("w:val")), top.get(qn("w:color"))) == ("dashed", "ff0000")
-    assert [round(column.width.pt) for column in table.columns] == [90, 60]
+    assert [round(column.width.pt) for column in table.columns] == [82, 55]
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 
 
@@ -597,8 +599,8 @@ def test_text_set_in_a_colour_or_size_wins_over_its_cell_in_word():
     )
     runs = docx.Document(io.BytesIO(out)).tables[0].cell(0, 0).paragraphs[0].runs
     assert [(str(r.font.color.rgb), r.font.size.pt) for r in runs] == [
-        ("FF0000", 12.0),
-        ("0000FF", 13.5),
+        ("FF0000", 11.0),
+        ("0000FF", 12.0),
     ]
 
 
@@ -755,6 +757,82 @@ def test_markdown_writes_a_title_as_a_heading_and_a_subtitle_as_a_line():
     assert editor_markdown(state) == "# Big\n\nSmall"
 
 
+def _numbered(*words):
+    return {
+        "type": "list",
+        "listType": "number",
+        "children": [{"type": "listitem", "children": [_text(w)]} for w in words],
+    }
+
+
+def test_downloaded_markdown_reads_back_as_the_document():
+    """The file's name heads it unless the document opens with a title; a
+    list in a numbered item starts where the item's words do; words that look
+    like Markdown stay words; and a fence outlasts the backticks it holds."""
+    inner = {
+        "type": "list",
+        "listType": "bullet",
+        "children": [{"type": "listitem", "children": [_text("inner")]}],
+    }
+    state = _state(
+        [
+            {"type": "title", "children": [_text("Minutes")]},
+            {
+                "type": "list",
+                "listType": "number",
+                "children": [
+                    {"type": "listitem", "children": [_text("outer")]},
+                    {"type": "listitem", "children": [inner]},
+                ],
+            },
+            {"type": "paragraph", "children": [_text("1. not a list, *not* bold")]},
+            {"type": "code", "children": [_text("```")]},
+        ]
+    )
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    content, _, _ = render_markdown(
+        {"title": "minutes", "blocks": blocks}, lambda key: b""
+    )
+    assert content.decode().splitlines() == [
+        "# Minutes",
+        "",
+        "1. outer",
+        "   - inner",
+        "",
+        r"1\. not a list, \*not\* bold",
+        "",
+        "````",
+        "```",
+        "````",
+    ]
+
+
+def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
+    import docx
+    from docx.oxml.ns import qn
+
+    link = {"type": "link", "url": "https://example.com", "children": [_text("site")]}
+    check = {"type": "listitem", "checked": True, "children": [_text("done")]}
+    state = _state(
+        [
+            _numbered("a", "b"),
+            {"type": "paragraph", "children": [link]},
+            _numbered("c"),
+            {"type": "list", "listType": "check", "children": [check]},
+        ]
+    )
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    document = docx.Document(io.BytesIO(out))
+    a, b, linked, c, done = document.paragraphs
+    # Each list its own count, so the second starts at one again.
+    counts = [p._p.pPr.numPr.numId.val for p in (a, b, c)]
+    assert counts[0] == counts[1] != counts[2]
+    target = linked._p.find(qn("w:hyperlink")).get(qn("r:id"))
+    assert document.part.rels[target].target_ref == "https://example.com"
+    assert (done.style.name, done.text) == ("List Paragraph", "☑ done")
+
+
 def test_a_table_cells_cell_style_reaches_word_in_the_theme():
     """Heading 1 as picked, then recolored: its look in the theme, without
     its name."""
@@ -853,13 +931,17 @@ def test_an_embed_exports_as_a_callout_holding_its_name():
     assert content.decode().strip().splitlines() == ["> [!note]", "> Roll call"]
 
 
-def test_a_callout_in_word_is_its_label_then_its_blocks():
+def test_a_callout_in_word_is_a_panel_of_its_blocks_in_its_color():
     import docx
+    from docx.oxml.ns import qn
 
     blocks, _assets = blocks_from_editor_state(CALLOUT, guild_id=GUILD)
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
-    texts = [p.text for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
-    assert texts[:3] == ["Warning", "Careful", "one"]
+    shown = [p for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
+    assert [p.text for p in shown[:2]] == ["Careful", "one"]
+    # The warning's amber, as a pale wash.
+    shading = shown[0]._p.pPr.find(qn("w:shd"))
+    assert shading.get(qn("w:fill")) == "FBF1E6"
 
 
 COLUMNS = _state(

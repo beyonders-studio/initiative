@@ -17,6 +17,8 @@ import io
 from typing import Any
 
 from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 
 from app.services.export.contract import RenderItem
 from app.services.export.stamp import markdown_stamp, stamp_workbook
@@ -27,6 +29,9 @@ from app.services.platform.csv_export import build_csv, neutralize_cell
 # text (a guild or project name), so sanitize rather than trust it.
 _SHEET_TITLE_MAX = 31
 _SHEET_TITLE_FORBIDDEN = str.maketrans("", "", "[]:*?/\\")
+
+# How wide a column is drawn, in characters: its longest line, within these.
+_COLUMN_WIDTHS = (8, 60)
 
 
 def _sheet_title(item: RenderItem) -> str:
@@ -145,6 +150,26 @@ def render_xlsx(item: RenderItem) -> bytes:
     sheet.append([_xlsx_cell(value) for value in headers])
     for row in rows:
         sheet.append([_xlsx_cell(value) for value in row])
+    # The header row bold, with a filter on each column, and each column as
+    # wide as what it holds.
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    if headers:
+        sheet.auto_filter.ref = sheet.dimensions
+    least, most = _COLUMN_WIDTHS
+    for index, column in enumerate(sheet.iter_cols(values_only=True), start=1):
+        longest = max(
+            (
+                len(line)
+                for v in column
+                if v is not None
+                for line in str(v).splitlines()
+            ),
+            default=0,
+        )
+        sheet.column_dimensions[get_column_letter(index)].width = min(
+            max(longest, least) + 2, most
+        )
     sheet.freeze_panes = "A2"
     stamp_workbook(workbook, item.data)
     buffer = io.BytesIO()

@@ -675,8 +675,10 @@ async def test_a_task_export_carries_what_its_view_shows(
     )
     assert resp.status_code == 200, resp.text
     page = " ".join(_pdf_pages(resp)[0].split())
-    assert page.index("Effort: Large") < page.index("Description")
-    assert page.index("Description") < page.index("Status:")
+    # Each field is its label, then its value; the description is a section
+    # of its own between them, in the order asked for.
+    assert page.index("Effort Large") < page.index("Description")
+    assert page.index("Description") < page.index("Status")
     assert "Pair with @Ada" in page and "](" not in page
 
     boss = await create_task(

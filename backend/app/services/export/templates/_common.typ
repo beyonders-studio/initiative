@@ -88,7 +88,12 @@
       if r.at("italic", default: false) { body = emph(body) }
       if r.at("strike", default: false) { body = strike(body) }
       if r.at("underline", default: false) { body = underline(body) }
+      if "highlight" in r { body = highlight(fill: rgb(r.highlight), body) }
+      if "fontSize" in r { body = text(size: r.fontSize * px, body) }
       let url = r.at("link", default: none)
+      // A link is drawn in the editor's link color unless its words have one.
+      let color = r.at("color", default: if url != none { "#2563eb" } else { none })
+      if color != none { body = text(fill: rgb(color), body) }
       if url != none { body = link(url, body) }
       body
     })
@@ -165,17 +170,6 @@
     text(..font, body),
   )
 }
-
-// Callout colours, by kind: the panel's edge and its wash, as the editor
-// draws them.
-#let callout_colors = (
-  info: rgb("#2563eb"),
-  note: rgb("#64748b"),
-  tip: rgb("#0d9488"),
-  success: rgb("#16a34a"),
-  warning: rgb("#d97706"),
-  error: rgb("#dc2626"),
-)
 
 // One block of a document. `colors` is the document's theme (its title,
 // subtitle and first two heading levels are drawn in it); `offset` moves its
@@ -308,7 +302,7 @@
     }
   } else if btype == "callout" {
     // The editor's panel: its kind's colour around it and washed through it.
-    let color = callout_colors.at(b.at("variant", default: "note"), default: luma(120))
+    let color = rgb(b.at("color", default: "#64748b"))
     block(
       width: 100%,
       fill: color.lighten(90%),
