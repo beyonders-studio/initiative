@@ -37,16 +37,14 @@ async def _render(format: str, template_id: str, data: dict) -> bytes:
 
 
 def test_json_items_are_not_stamped():
-    request = _stamped("json", "task-table", {"version": 1})
+    request = _stamped("json", "data-table", {"version": 1})
     assert "exported" not in request.batch[0].data
 
 
 @pytest.mark.parametrize(
     ("template_id", "data"),
     [
-        ("task-table", _TABLE),
         ("data-table", _TABLE),
-        ("project-report", _TABLE),
         ("task-detail", {"title": "Tasks", "tasks": []}),
         ("document", _DOCUMENT),
     ],
@@ -63,7 +61,7 @@ async def test_pdf_carries_author_and_date_in_its_metadata(template_id, data):
 
 @pytest.mark.parametrize("data", [_TABLE, _DOCUMENT])
 async def test_markdown_carries_the_stamp_as_a_comment(data):
-    first = (await _render("md", "task-table", data)).decode().splitlines()[0]
+    first = (await _render("md", "data-table", data)).decode().splitlines()[0]
     assert first.startswith("<!-- exported: ") and first.endswith(
         "; by: Ada Lovelace -->"
     )
@@ -75,7 +73,7 @@ def test_markdown_comment_survives_a_name_that_would_close_it():
     request = stamp_export(
         RenderRequest(
             guild_id=1,
-            template_id="task-table",
+            template_id="data-table",
             format="md",
             batch=(RenderItem(key="item", data={}),),
         ),
@@ -90,7 +88,7 @@ def test_markdown_comment_survives_a_name_that_would_close_it():
     [(_TABLE, "xlsx"), ({"title": "Sheet", "grid": {}}, "xlsx"), (_DOCUMENT, "docx")],
 )
 async def test_office_files_carry_the_stamp_in_core_properties(data, format):
-    content = await _render(format, "task-table", data)
+    content = await _render(format, "data-table", data)
     core = zipfile.ZipFile(io.BytesIO(content)).read("docProps/core.xml").decode()
     assert re.search(r"<dc:creator[^>]*>Ada Lovelace</dc:creator>", core)
     assert "dcterms:created" in core

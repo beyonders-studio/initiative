@@ -3,7 +3,7 @@
 Queries through ``query_task_reads_for_export`` — the same visibility/filter/sort
 pipeline as the ``list_tasks`` endpoint, executed under the caller's RLS
 session (that query IS the authorization) — then shapes rows into the
-backend-agnostic data payload the ``task-table`` template reads.
+backend-agnostic data payload the ``data-table`` template reads.
 
 ``params`` is the user's own filter selector, exactly what the list endpoint
 accepts: ``{"conditions", "sorting", "tz", "include_archived"}``, the field
@@ -122,7 +122,7 @@ _MAX_ROW_ID = 2**31 - 1
 
 class TasksTableAdapter:
     source = "tasks"
-    template_id = "task-table"
+    template_id = "data-table"
     # The one-task-per-page detailed report (layout=detailed, PDF only).
     detail_template_id = "task-detail"
     formats = ("pdf", "csv", "xlsx", "md")

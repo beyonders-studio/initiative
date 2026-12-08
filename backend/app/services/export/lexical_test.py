@@ -122,6 +122,50 @@ def test_parser_blocks_and_assets():
     assert items[1]["children"][0]["items"][0]["runs"] == [{"text": "nested"}]
 
 
+def test_nested_list_belongs_to_the_item_above_it():
+    """Lexical keeps a nested list in a marker-less item of its own; it
+    exports under the item before it, not as an empty item."""
+    nested = {
+        "type": "list",
+        "listType": "bullet",
+        "children": [{"type": "listitem", "children": [_text("inner")]}],
+    }
+    state = _state(
+        [
+            {
+                "type": "list",
+                "listType": "bullet",
+                "children": [
+                    {"type": "listitem", "children": [_text("outer")]},
+                    {"type": "listitem", "children": [nested]},
+                    {"type": "listitem", "children": [_text("next")]},
+                ],
+            }
+        ]
+    )
+    [block], _ = blocks_from_editor_state(state, guild_id=GUILD)
+    outer, following = block["items"]
+    assert outer["runs"] == [{"text": "outer"}]
+    assert outer["children"][0]["items"][0]["runs"] == [{"text": "inner"}]
+    assert following["runs"] == [{"text": "next"}]
+
+
+def test_widget_picture_fills_the_text_width():
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Summary"}}
+    [block], assets = blocks_from_editor_state(
+        _state([widget]),
+        guild_id=GUILD,
+        pictures={"w1": f"/uploads/{GUILD}/widget.png"},
+    )
+    assert block == {
+        "type": "image",
+        "asset": "widget.png",
+        "alt": "Summary",
+        "fill": True,
+    }
+    assert assets == [{"key": "widget.png", "name": "widget.png"}]
+
+
 def test_markdown_zips_when_assets_present():
     blocks, assets = blocks_from_editor_state(FIXTURE, guild_id=GUILD)
     data = {"title": "Notes", "stem": "notes", "blocks": blocks, "assets": assets}

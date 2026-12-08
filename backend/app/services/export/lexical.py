@@ -12,7 +12,7 @@ covers mentions, references, hashtags, emojis, keywords — all TextNode
 subclasses); unknown containers recurse into their children; embeds
 (YouTube/Tweet) degrade to a link; a reference embed (``![[ ]]``) to a note
 callout holding its name; a widget to the picture of it the exporting person
-took, or its title; anything else is dropped silently. A new editor node can
+took, the width of the text, or its title; anything else is dropped silently. A new editor node can
 never break an export, it just exports as its text.
 
 Images: only same-guild uploads (``/uploads/{community_id}/…``) are collected as
@@ -282,7 +282,8 @@ class _Parser:
             title = str(widget.get("title") or node.get("text") or "")
             picture = self.pictures.get(str(widget.get("id") or ""))
             if picture:
-                self.image_block({"src": picture, "altText": title})
+                # Taken at the width a page's text runs, so it fills it.
+                self.image_block({"src": picture, "altText": title}, fill=True)
             elif title:
                 self.blocks.append(
                     {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
@@ -319,6 +320,14 @@ class _Parser:
             inline = [
                 gc for gc in (child.get("children") or []) if gc.get("type") != "list"
             ]
+            if nested and not inline and items:
+                # Lexical keeps a nested list in an item of its own, drawn
+                # without a marker under the item before it: it is that
+                # item's.
+                items[-1].setdefault("children", []).extend(
+                    self.list_block(n) for n in nested
+                )
+                continue
             item: dict[str, Any] = {"runs": self.collect_runs(inline)}
             if list_type == "check":
                 item["checked"] = bool(child.get("checked"))
@@ -447,7 +456,7 @@ class _Parser:
         theme; ``None`` for none."""
         return theme_hex(color or "", self.colors) or hex_on_white(color)
 
-    def image_block(self, node: dict) -> None:
+    def image_block(self, node: dict, *, fill: bool = False) -> None:
         src = str(node.get("src") or "")
         alt = str(node.get("altText") or "")
         prefix = f"/uploads/{self.guild_id}/"
@@ -470,7 +479,7 @@ class _Parser:
                 existing = {"key": key, "name": name}
                 self.assets[key] = existing
             block = {"type": "image", "asset": existing["name"], "alt": alt}
-            block.update(_image_size(node))
+            block.update({"fill": True} if fill else _image_size(node))
             self.blocks.append(block)
         elif src:
             # External (or cross-guild) image: never fetched — link only.
@@ -1127,7 +1136,9 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                     # Cap at the ~6.5" content width of the default page.
                     width_px = block.get("width")
                     height_px = block.get("height")
-                    if width_px:
+                    if block.get("fill"):
+                        size = {"width": Inches(6.5)}
+                    elif width_px:
                         size = {"width": Inches(min(width_px / 96, 6.5))}
                     elif height_px:
                         size = {"height": Inches(min(height_px / 96, 9))}
