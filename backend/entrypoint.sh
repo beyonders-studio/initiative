@@ -60,6 +60,11 @@ fi
 
 # Ensure uploads directory is writable
 chown -R "$APP_UID:$APP_GID" /app/uploads
+# And the backups folder, where one is mounted. The image makes none, so a
+# dump never lands inside the container to vanish with it.
+if [ -d /app/backups ]; then
+    chown -R "$APP_UID:$APP_GID" /app/backups
+fi
 
 # Run the command as the requested UID (numeric avoids name-resolution issues)
 echo "container user: root at start, then $APP_UID:$APP_GID (PUID/PGID)" >&2

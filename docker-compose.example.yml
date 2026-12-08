@@ -51,12 +51,15 @@ services:
         max-file: "5"
     volumes:
       - ./uploads:/app/uploads
+      # A gzipped dump of the database every day, the newest 14 kept. Copy
+      # this folder and ./uploads off the machine to back up the server.
+      - ./backups:/app/backups
     environment:
       # Optional: Run as a specific UID/GID (default: 1000/1000).
-      # The image starts as root, creates that user, chowns ./uploads to it
-      # and drops privileges. To never start as root, use a compose `user:`
-      # instead: PUID/PGID are then ignored and nothing is chowned, so
-      # ./uploads must already belong to that user. See "The user it runs as"
+      # The image starts as root, creates that user, chowns ./uploads and
+      # ./backups to it and drops privileges. To never start as root, use a
+      # compose `user:` instead: PUID/PGID are then ignored and nothing is
+      # chowned, so ./uploads and ./backups must already belong to that user. See "The user it runs as"
       # in docs/en/running-a-server/installation.md.
       # Unraid users: set PUID=99 PGID=100 for nobody:users
       # PUID: 1000

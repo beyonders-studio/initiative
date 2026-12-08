@@ -255,7 +255,7 @@ def deb_package(stage: Path, output: Path, version: str, revision: int) -> None:
         "Maintainer: Beyonders Studio <jordan@morels.me>\n"
         "Section: web\nPriority: optional\n"
         "Depends: libc6, adduser, init-system-helpers, "
-        "libmagic1t64, libstdc++6, libgcc-s1, ca-certificates\n"
+        "libmagic1t64, libstdc++6, libgcc-s1, ca-certificates, postgresql-client\n"
         "Homepage: https://github.com/beyonders-studio/initiative\n"
         "Description: Initiative server with bundled web application\n"
         " Native API, browser, document editor and signed OTA server assets.\n"
@@ -312,7 +312,7 @@ def apk_package(
         'pkgdesc="Initiative native server and web application"\n'
         'url="https://github.com/beyonders-studio/initiative"\narch="x86_64 aarch64"\n'
         'license="AGPL-3.0-only"\n'
-        'depends="python3>=3.14 python3<3.15 openrc libmagic gcompat libgcc libstdc++ ca-certificates"\n'
+        'depends="python3>=3.14 python3<3.15 openrc libmagic gcompat libgcc libstdc++ ca-certificates postgresql18-client"\n'
         'options="!check !strip !tracedeps !py3compile"\n'
         f'install="{hooks}"\nsource="payload.tar.gz"\n'
         f'sha512sums="{checksum}  payload.tar.gz"\n'

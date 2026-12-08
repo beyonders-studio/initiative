@@ -16,17 +16,18 @@ Accounts and server-wide settings live in the shared `public` schema: users, com
 
 A request about a community is routed into that community's schema, and from there it can't name a table in any other community's schema. The separation comes from where the data is stored, so it doesn't rely on every query filtering correctly.
 
-## Three database logins
+## Four database logins
 
-Initiative connects to PostgreSQL through three logins, each holding only what its job needs.
+Initiative connects to PostgreSQL through four logins, each holding only what its job needs.
 
 | Login | What it does | Row-level security |
 |---|---|---|
 | `app_user` | Serves every request a person makes. | Always applies. The login has no access to any community's schema of its own. Each request switches into the role of one community, or of the person's platform rung (`platform_<tier>`), and is reset before the connection goes back to the pool. |
 | `app_admin` | Runs background jobs and startup tasks, and the actions that have to happen before there's a membership to route through, such as creating a community or accepting an invitation. | Bypassed, but only on the shared tables it has been granted, one table at a time. To work in a community's schema it switches into that community's role, which gives up the bypass. |
 | `app_provisioner` | Runs migrations, and creates or removes each community's schema and roles. | Applies. It owns the tables but isn't a superuser, and `FORCE ROW LEVEL SECURITY` holds the owner to the same policies as everyone else. |
+| `app_backup` | Takes the daily database dump, where the server has one. It reads every table, through PostgreSQL's own `pg_read_all_data`, and writes, creates and manages nothing. | Bypassed, because `pg_dump` reads every row. |
 
-Initiative never serves a request on a superuser connection. At startup it opens one connection as the database owner to create or check the three logins, and closes it before migrations run and before it serves anything. It refuses to start if the provisioning login is a superuser or can bypass row-level security. [Installation](../running-a-server/installation.md) covers how the logins are set up.
+Initiative never serves a request on a superuser connection. At startup it opens one connection as the database owner to create or check the logins, and closes it before migrations run and before it serves anything. It refuses to start if the provisioning login is a superuser or can bypass row-level security. [Installation](../running-a-server/installation.md) covers how the logins are set up.
 
 ## Four gates and two overrides
 

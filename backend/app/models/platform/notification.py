@@ -77,6 +77,9 @@ class NotificationType(str, Enum):
     #: A community made for this account, by them or by staff on their behalf.
     #: Written once, where billing sets plans, inviting them to set up its plan.
     community_welcome = "community_welcome"
+    #: To the platform's owners: the daily database dump failed, or its folder
+    #: is not there. Once per run of failures (``database_backups``).
+    database_backup_failed = "database_backup_failed"
     #: An announcement the recipient was shown and dismissed. Written read, once
     #: per announcement, naming its key and title; opening it shows the notice
     #: again.

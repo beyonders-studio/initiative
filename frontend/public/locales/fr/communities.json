@@ -377,6 +377,8 @@
     "communityPauseReminderInApp": "Le forfait de {{community}} est en pause, elle est donc en lecture seule. Elle sera mise en attente le {{date}}.",
     "communityWelcome": "{{community}} est prête. Configurez son forfait pour commencer.",
     "communityWelcomeInApp": "{{community}} est prête.",
+    "databaseBackupFailed": "La sauvegarde quotidienne de la base de données a échoué : {{error}}",
+    "databaseBackupNoFolder": "La sauvegarde quotidienne de la base de données ne se fait pas : {{folder}} n'existe pas. Avec Docker Compose, ajoutez « - ./backups:/app/backups » aux volumes du service initiative.",
     "ticketReplied": "L'équipe a répondu à votre ticket « {{subject}} »",
     "ticketWaiting": "Votre ticket « {{subject}} » attend votre réponse",
     "ticketClosed": "Votre ticket « {{subject}} » a été clôturé",

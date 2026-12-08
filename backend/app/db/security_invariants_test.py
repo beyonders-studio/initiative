@@ -66,7 +66,8 @@ def _app_role_family() -> list[str]:
 
 
 async def test_no_app_role_holds_standing_power(engine):
-    """No app role is SUPERUSER and only ``app_admin`` bypasses RLS. No app
+    """No app role is SUPERUSER and only ``app_admin`` bypasses RLS (the
+    backup login, which only reads, is held to that in ``bootstrap_test``). No app
     role may CREATE in ``public``; only the provisioning role defines objects
     there. The login roles hold their memberships in scoped (guild/platform)
     roles INHERIT FALSE, so they reach them only through ``SET ROLE``. And

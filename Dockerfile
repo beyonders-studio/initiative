@@ -88,10 +88,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # This layer sits above the application so a code change reuses it. A build
 # that must apply today's updates passes a new APT_REFRESH, which is all it
 # takes to run this layer again, and every layer above it.
+#
+# The daily database dump's pg_dumpall comes from the PostgreSQL apt
+# repository, whose key is pinned here: it must be the server's major version
+# or newer, and 18 covers 16 to 18.
+ADD --chmod=644 --checksum=sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 \
+    https://www.postgresql.org/media/keys/ACCC4CF8.asc /etc/apt/keyrings/postgresql.asc
 ARG APT_REFRESH=
-RUN apt-get update \
+RUN . /etc/os-release \
+    && echo "deb [signed-by=/etc/apt/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get dist-upgrade -y \
-    && apt-get install -y --no-install-recommends gosu libmagic1t64 \
+    && apt-get install -y --no-install-recommends gosu libmagic1t64 postgresql-client-18 \
     && remaining="$(apt-get --simulate dist-upgrade | grep '^Inst ' || true)" \
     && if [ -n "$remaining" ]; then \
          echo "packages still upgradable after dist-upgrade:" >&2; \

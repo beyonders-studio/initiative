@@ -377,6 +377,8 @@
     "communityPauseReminderInApp": "Der Tarif von {{community}} ruht, die Community ist schreibgeschützt. Am {{date}} wird sie pausiert.",
     "communityWelcome": "{{community}} ist bereit. Richte den Tarif ein, um loszulegen.",
     "communityWelcomeInApp": "{{community}} ist bereit.",
+    "databaseBackupFailed": "Die tägliche Datenbanksicherung ist fehlgeschlagen: {{error}}",
+    "databaseBackupNoFolder": "Die tägliche Datenbanksicherung läuft nicht: {{folder}} gibt es nicht. Mit Docker Compose füge „- ./backups:/app/backups“ zu den volumes des Dienstes initiative hinzu.",
     "ticketReplied": "Das Team hat auf dein Ticket „{{subject}}“ geantwortet",
     "ticketWaiting": "Dein Ticket „{{subject}}“ wartet auf dich",
     "ticketClosed": "Dein Ticket „{{subject}}“ wurde geschlossen",

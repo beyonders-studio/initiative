@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Daily database backups.** Initiative dumps its database once a day into `./backups` beside the compose file and keeps the newest 14, so backing up the server is copying `./backups` and `./uploads` somewhere else. If a dump fails, the platform's owners get one notice in the bell with the error. **Server operators:** add `- ./backups:/app/backups` under the `initiative` service's `volumes` in your compose file; until you do, Initiative takes no dumps and says so once. `DATABASE_BACKUPS_KEPT` sets how many are kept, and `0` turns them off. With named database logins, the dump runs only once you set `DATABASE_URL_BACKUP`.
+
 ### Changed
 
 - **The notification list asks the database less.** A task or event that notifications name both as their subject and as what a comment or change is on has its title read once in each community, not twice. For someone with notifications from five communities, a page of the bell takes 50 database statements instead of 58.

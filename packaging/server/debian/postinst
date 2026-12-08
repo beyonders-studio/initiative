@@ -16,13 +16,13 @@ case "${1:-}" in
         mkdir -p /var/lib/initiative
         chown root:initiative /var/lib/initiative
         chmod 0750 /var/lib/initiative
-        for directory in /var/lib/initiative/uploads /var/log/initiative; do
+        for directory in /var/lib/initiative/uploads /var/lib/initiative/backups /var/log/initiative; do
             if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
                 echo "Refusing non-directory or symlink at $directory" >&2
                 exit 1
             fi
         done
-        install -d -o initiative -g initiative -m 0750 /var/lib/initiative/uploads /var/log/initiative
+        install -d -o initiative -g initiative -m 0750 /var/lib/initiative/uploads /var/lib/initiative/backups /var/log/initiative
         chown root:initiative /etc/initiative /etc/initiative/server.env
         chmod 0750 /etc/initiative
         chmod 0640 /etc/initiative/server.env

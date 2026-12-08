@@ -167,11 +167,12 @@ class StateDirectoryOwnershipTest(unittest.TestCase):
     def assert_layout(self, state: Path) -> None:
         self.assertEqual((state.stat().st_uid, state.stat().st_gid), (0, self.gid))
         self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o750)
+        for folder in (state / "uploads", state / "backups"):
+            self.assertEqual(
+                (folder.stat().st_uid, folder.stat().st_gid), (self.uid, self.gid)
+            )
+            self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o750)
         uploads = state / "uploads"
-        self.assertEqual(
-            (uploads.stat().st_uid, uploads.stat().st_gid), (self.uid, self.gid)
-        )
-        self.assertEqual(stat.S_IMODE(uploads.stat().st_mode), 0o750)
         writable = self.as_service(
             "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('kept upload')",
             uploads / "saved.txt",
