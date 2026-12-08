@@ -416,7 +416,7 @@ export function WidgetConfigDialog({
                       />
                     </div>
                     {binding.dates && (
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-pair gap-3">
                         {(["first", "last"] as const).map((end) => (
                           <Field
                             key={end}

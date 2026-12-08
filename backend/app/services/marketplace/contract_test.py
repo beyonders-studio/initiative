@@ -808,6 +808,17 @@ SCHEMA_CANNOT = [
         "a tile's dates naming a parameter that is not a date",
     ),
     (
+        _dated(
+            {"first": "from", "last": "days"},
+            _AHEAD,
+            [
+                *_DAYS,
+                {"key": "days", "type": "date", "list": True, "label": {"en": "Days"}},
+            ],
+        ),
+        "a tile's dates naming a parameter that holds a list of days",
+    ),
+    (
         _dated({"first": "from", "last": "to"}, None, _DAYS),
         "a tile following the dates on a dashboard with no Date range",
     ),
@@ -849,6 +860,10 @@ def test_the_platform_enforces_what_the_schema_cannot(validator):
             continue
         missed[why] = "platform accepted it"
     assert not missed, missed
+
+    # An end that is not a name is refused as one, not tripped over.
+    with pytest.raises(ValueError, match="first day"):
+        platform_accepts(_dated({"first": [], "last": "to"}, _AHEAD, _DAYS))
 
     # The schema cannot say which pages exist; the platform does.
     with pytest.raises(ValueError, match="sign_in"):

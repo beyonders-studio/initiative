@@ -2851,21 +2851,22 @@ def _bundled_dashboard_widget(
     dates = binding.get("dates")
     if dates is not None:
         dates = require_mapping(dates, f"{what} widget binding dates")
+        # Each takes one day, so a parameter holding a list of them is not one.
         declared = {
             param["key"]
             for param in endpoints[endpoint_id].get("params") or ()
-            if param.get("type") == "date"
+            if param.get("type") == "date" and not param.get("list")
         }
-        first, last = dates.get("first"), dates.get("last")
-        if (
-            set(dates) != {"first", "last"}
-            or first == last
-            or not {first, last} <= declared
-        ):
-            fail(
-                f"{what}: a tile's dates name two of {endpoint_id!r}'s 'date' "
-                "parameters, its first day's and its last's"
-            )
+        wrong = (
+            f"{what}: a tile's dates name two of {endpoint_id!r}'s 'date' "
+            "parameters, its first day's and its last's"
+        )
+        if set(dates) != {"first", "last"}:
+            fail(wrong)
+        first = check_identifier(dates["first"], what=f"{what} first day")
+        last = check_identifier(dates["last"], what=f"{what} last day")
+        if first == last or not {first, last} <= declared:
+            fail(wrong)
         bound["dates"] = {"first": first, "last": last}
 
     cleaned: dict[str, Any] = {
