@@ -36,7 +36,6 @@ import { catalogEntry, type PlacedWidget } from "@/lib/widgets/definition";
 import {
   PICTURE_SETTLE_MS,
   PICTURE_WAIT_MS,
-  PICTURE_WIDTH,
   usePictureRequest,
   WIDGET_ID_ATTR,
 } from "@/lib/widgets/pictures";
@@ -126,7 +125,12 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
         />
       )}
       {picture && (
-        <WidgetPicture onDrawn={picture} className={height} style={heightStyle}>
+        <WidgetPicture
+          width={picture.width}
+          onDrawn={picture.drawn}
+          className={height}
+          style={heightStyle}
+        >
           <DashboardWidget
             widget={widget}
             binding={widget.binding}
@@ -145,17 +149,20 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
 }
 
 /**
- * The widget drawn for its picture, off the page: as wide as a printed page's
- * text, in the reader's colors as light mode draws them, in the document's
- * theme. Handed to `onDrawn` once it holds still (its data in, its sandbox
- * run, its charts grown in), or when the longest wait is up.
+ * The widget drawn for its picture, off the page: `width` wide, so its words
+ * print the size of the page's, in the reader's colors as light mode draws
+ * them, in the document's theme. Handed to `onDrawn` once it holds still (its
+ * data in, its sandbox run, its charts grown in), or when the longest wait is
+ * up.
  */
 function WidgetPicture({
+  width,
   onDrawn,
   className,
   style,
   children,
 }: {
+  width: number;
   onDrawn: (element: HTMLElement) => void;
   className: string;
   style: CSSProperties;
@@ -212,13 +219,13 @@ function WidgetPicture({
       ref={ref}
       aria-hidden
       inert
-      className={cn("fixed top-0 text-foreground", className)}
+      className={cn("light fixed top-0 text-foreground", className)}
       style={{
         ...style,
         ...palette,
         ...(fileTheme ? themeVariables(fileTheme) : {}),
-        left: -2 * PICTURE_WIDTH,
-        width: PICTURE_WIDTH,
+        left: -2 * width,
+        width,
       }}
     >
       {children}

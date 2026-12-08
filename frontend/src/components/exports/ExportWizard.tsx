@@ -31,7 +31,7 @@ import { Switch } from "@/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group";
 import { WizardDialog, WizardOption } from "@/ui/wizard-dialog";
 
-import type { ExportExtraAction, ExportFormatOption } from "./ExportButton";
+import type { ExportExtraAction, ExportFormatOption, WidgetPictures } from "./ExportButton";
 import { AGGREGATE_EXPORT_TOOLS, REPORT_FILE_FORMATS, REPORT_TOOL_FORMATS } from "./formats";
 
 /** What the wizard exports: a whole initiative or community, or named
@@ -54,7 +54,7 @@ export type ExportWizardScope =
       content?: ExportContentSeed;
       /** A document's widgets as the exporting person sees them, by widget
        *  id, taken as a report starts (`pictureWidgets`). */
-      pictures?: () => Promise<Record<string, string>>;
+      pictures?: WidgetPictures;
     };
 
 /** One person's view of a project's tasks, for an export of that project to
@@ -972,7 +972,9 @@ function EntitiesExportWizard({
     }
     commit("progress");
     const sent =
-      pictures && !backup ? { ...filters, widgets: { pictures: await pictures() } } : filters;
+      pictures && !backup
+        ? { ...filters, widgets: { pictures: await pictures(option.format) } }
+        : filters;
     void exportJob.start({
       endpoint: toolExportEndpoint(tool),
       params: {

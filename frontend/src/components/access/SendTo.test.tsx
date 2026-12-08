@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { buildUser, buildUserPublic } from "@/__tests__/factories/user.factory";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
+import { WidgetOnPage } from "@/__tests__/helpers/widgetOnPage";
 import type { ContentKind } from "@/api/generated/initiativeAPI.schemas";
 
 const alice = buildUserPublic({ id: 101, display_name: "Alice" });
@@ -141,9 +142,7 @@ describe("SendToDialog", () => {
       })
     );
     // The document's page behind the dialog, drawing its widget.
-    const shown = document.createElement("div");
-    shown.setAttribute("data-widget-id", "w1");
-    document.body.append(shown);
+    render(<WidgetOnPage id="w1" />);
     const user = userEvent.setup();
     await renderDialog({ kind: "file", entityId: 12 });
 
@@ -157,7 +156,6 @@ describe("SendToDialog", () => {
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mutate).not.toHaveBeenCalled();
-    shown.remove();
   });
 
   it("offers no export to a reader who may not", async () => {

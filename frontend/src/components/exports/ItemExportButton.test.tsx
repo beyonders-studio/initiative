@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { communityHttp } from "@/__tests__/helpers/communityHttp";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
+import { WidgetOnPage } from "@/__tests__/helpers/widgetOnPage";
 import type { FileType } from "@/api/generated/initiativeAPI.schemas";
 import { Tool } from "@/api/generated/initiativeAPI.schemas";
 
@@ -31,6 +32,7 @@ vi.mock("@/lib/attachmentUtils", () => ({
 }));
 
 import { exportToBlob } from "@excalidraw/excalidraw";
+import { domToBlob } from "modern-screenshot";
 
 import { ownerCan } from "@/__tests__/factories";
 import { downloadBlob } from "@/lib/csv";
@@ -123,17 +125,17 @@ describe("a file's export", () => {
         });
       })
     );
-    const shown = document.createElement("div");
-    shown.setAttribute("data-widget-id", "w1");
-    document.body.append(shown);
     const widget = (id: string) => ({ type: "widget", widget: { id, type: "summary" } });
     renderWithProviders(
-      <FileExportCard
-        fileId={5}
-        fileType="lexical"
-        title="Notes"
-        content={{ root: { type: "root", children: [widget("w1"), widget("w2")] } }}
-      />
+      <>
+        <WidgetOnPage id="w1" />
+        <FileExportCard
+          fileId={5}
+          fileType="lexical"
+          title="Notes"
+          content={{ root: { type: "root", children: [widget("w1"), widget("w2")] } }}
+        />
+      </>
     );
 
     await userEvent.click(screen.getByRole("button", { name: /export/i }));
@@ -145,7 +147,8 @@ describe("a file's export", () => {
     expect(JSON.parse(filters ?? "")).toEqual({
       widgets: { pictures: { w1: "/uploads/1/widget.png" } },
     });
-    shown.remove();
+    // Its copy, drawn as wide as a PDF's text prints its words the page's size.
+    expect(vi.mocked(domToBlob).mock.calls[0][0]).toHaveAttribute("data-picture-width", "690");
   });
 
   it("renders whiteboard PNG client-side without touching the engine", async () => {

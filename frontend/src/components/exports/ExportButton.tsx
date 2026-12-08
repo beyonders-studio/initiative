@@ -57,8 +57,9 @@ export interface ExportButtonProps {
   extraActions?: ExportExtraAction[];
 }
 
-/** A document's widgets as the page shows them, pictured by widget id. */
-export type WidgetPictures = () => Promise<Record<string, string>>;
+/** A document's widgets as the page shows them, pictured for an export in a
+ *  format, by widget id. */
+export type WidgetPictures = (format: string) => Promise<Record<string, string>>;
 
 /**
  * Exporting in one of the formats straight away, with nothing to choose on
@@ -86,7 +87,7 @@ export function useExportFormat({
     if (pictures && option.format !== "json") {
       setDrawing(true);
       try {
-        drawn = await pictures();
+        drawn = await pictures(option.format);
       } finally {
         setDrawing(false);
       }

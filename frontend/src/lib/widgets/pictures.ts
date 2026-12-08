@@ -16,18 +16,27 @@ import { uploadPastedImage } from "@/lib/attachmentUtils";
 /** What marks a widget block on the page with its widget's id. */
 export const WIDGET_ID_ATTR = "data-widget-id";
 
-/** How wide a widget is drawn for its picture, in CSS pixels: so narrow that
- *  the PDF, which draws the picture as wide as its text runs (17.4cm), prints
- *  a widget's 14px text at its own 10pt. */
-export const PICTURE_WIDTH = 690;
+/** How wide a widget is drawn for its picture, in CSS pixels, by the format
+ *  it is exported in: so narrow that a widget's 14px text prints at the size
+ *  of the format's own once the picture fills the width its text runs. A PDF
+ *  sets 10pt across 17.4cm; a Word file 11pt across the 6 inches of
+ *  python-docx's page. Markdown has no size of its own, so takes the PDF's. */
+const pictureWidth = (format: string) => (format === "docx" ? 550 : 690);
 
 /** How long a copy holds still before it is pictured, and the longest it is
  *  waited for, in milliseconds: long enough for a chart to grow in. */
 export const PICTURE_SETTLE_MS = 250;
 export const PICTURE_WAIT_MS = 4000;
 
-/** The widgets being pictured, by id: what each one's copy is handed. */
-let requests: ReadonlyMap<string, (element: HTMLElement) => void> = new Map();
+/** What a widget's copy is handed while it is pictured: how wide to draw
+ *  itself, and what to call once it is drawn. */
+export interface PictureRequest {
+  width: number;
+  drawn: (element: HTMLElement) => void;
+}
+
+/** The widgets being pictured, by id. */
+let requests: ReadonlyMap<string, PictureRequest> = new Map();
 const listeners = new Set<() => void>();
 const publish = (next: typeof requests) => {
   requests = next;
@@ -40,7 +49,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** While widget `id` is being pictured, what its copy calls once it is drawn. */
+/** While widget `id` is being pictured, what its copy is handed. */
 export const usePictureRequest = (id: string) =>
   useSyncExternalStore(subscribe, () => requests.get(id));
 
@@ -57,21 +66,24 @@ const widgetIds = (content: unknown): string[] => {
   return ids;
 };
 
-/** Each widget of `content` the page shows, pictured and stored, by its id. */
+/** Each widget of `content` the page shows, pictured for an export in
+ *  `format` and stored, by its id. */
 export const pictureWidgets = async (
   communityId: number,
-  content: unknown
+  content: unknown,
+  format: string
 ): Promise<Record<string, string>> => {
   const shown = widgetIds(content).filter((id) =>
     document.querySelector(`[${WIDGET_ID_ATTR}="${CSS.escape(id)}"]`)
   );
   if (shown.length === 0) return {};
   const { domToBlob } = await import("modern-screenshot");
-  const next = new Map<string, (element: HTMLElement) => void>();
+  const width = pictureWidth(format);
+  const next = new Map<string, PictureRequest>();
   const drawn = shown.map(
     (id) =>
       new Promise<HTMLElement | null>((resolve) => {
-        next.set(id, resolve);
+        next.set(id, { width, drawn: resolve });
         // A block gone from the page before its copy was drawn.
         setTimeout(() => resolve(null), PICTURE_WAIT_MS + 1000);
       })
