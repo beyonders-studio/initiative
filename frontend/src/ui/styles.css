@@ -7,7 +7,9 @@
 
 @plugin "tailwindcss-animate";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark mode, except inside a `.light` part of the page, which draws as light
+   mode does whatever the page around it is (a widget pictured for a print). */
+@custom-variant dark (&:is(.dark *):not(:where(.light, .light *)));
 
 /* The type scale is Tailwind's ramp in Outfit, plus two steps below text-xs
    for dense surfaces: calendar cells, count badges, initials in small avatars.

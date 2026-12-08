@@ -1,0 +1,346 @@
+// What every export template shares: the page, with the community's brand
+// band along its top and the footer's page count, a report's heading, and the
+// blocks a document, a wiki page and a task's description print. Templates
+// import it; it is never compiled as a template of its own (a template id
+// cannot start with "_").
+
+// The editor's CSS pixel on the printed page: its 16px text prints at the
+// 10pt the page's text is set in, and whatever it sizes in pixels (a picture,
+// a column, a cell's font) keeps its size beside that text.
+#let px = 0.625pt
+
+// The page: A4, the brand band and the footer on every page, the export's
+// metadata (who exported it, when, and its title) in the file.
+#let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, body) = {
+  let exported = payload.at("exported", default: (:))
+  set document(
+    title: payload.at("title", default: none),
+    author: exported.at("by", default: ()),
+    date: if "date" in exported { datetime(..exported.date) } else { auto },
+  )
+  set page(
+    paper: "a4",
+    margin: margin,
+    header: context {
+      // Name on the left, icon top-right. Absent when no brand is supplied.
+      let brand = payload.at("brand", default: none)
+      if brand != none {
+        let icon = brand.at("icon", default: none)
+        grid(
+          columns: (1fr, auto),
+          align: (left + horizon, right + top),
+          text(size: 9pt, fill: luma(90), weight: "medium", brand.at("name", default: "")),
+          if icon != none { image("assets/" + icon, height: 22pt) } else { [] },
+        )
+        v(2pt)
+        line(length: 100%, stroke: 0.4pt + luma(220))
+      }
+    },
+    footer: context {
+      set text(size: 8pt, fill: luma(120))
+      grid(
+        columns: (1fr, auto),
+        payload.at("footer", default: ""),
+        // Localized page count: the separator word arrives in the payload
+        // ("1 of 3" / "1 von 3" / …); explicit current/total rather than a
+        // numbering pattern, since pattern words could collide with numbering
+        // symbols (e.g. Italian "di" contains roman-numeral "i").
+        [#counter(page).display() #payload.at("page_of", default: "of") #counter(page).final().first()],
+      )
+    },
+  )
+  set text(font: "Outfit", size: size)
+  body
+}
+
+// A report's heading: its title, and the line under it saying what it holds.
+#let report_heading(payload) = {
+  text(size: 16pt, weight: "bold", payload.at("title", default: ""))
+  let subtitle = payload.at("subtitle", default: "")
+  if subtitle != "" {
+    v(2pt)
+    text(size: 9pt, fill: luma(100), subtitle)
+  }
+  v(6pt)
+}
+
+// A ticked or open box, drawn rather than set as a glyph, so it is the size
+// of the words beside it, as the editor's is.
+#let checkbox(checked, color: luma(60)) = box(
+  width: 0.85em,
+  height: 0.85em,
+  radius: 0.18em,
+  baseline: 0.12em,
+  stroke: 0.07em + (if checked { color } else { luma(130) }),
+  fill: if checked { color } else { none },
+  if checked { align(center + horizon, text(size: 0.7em, weight: "bold", fill: white, "✓")) },
+)
+
+#let render_runs(runs) = {
+  runs
+    .map(r => {
+      let t = r.at("text", default: "")
+      // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
+      // text would collapse to a space.
+      if t == "\n" { return linebreak() }
+      let body = if r.at("code", default: false) { raw(t) } else { [#t] }
+      if r.at("bold", default: false) { body = strong(body) }
+      if r.at("italic", default: false) { body = emph(body) }
+      if r.at("strike", default: false) { body = strike(body) }
+      if r.at("underline", default: false) { body = underline(body) }
+      if "highlight" in r { body = highlight(fill: rgb(r.highlight), body) }
+      if "fontSize" in r { body = text(size: r.fontSize * px, body) }
+      let url = r.at("link", default: none)
+      // A link is drawn in the editor's link color unless its words have one.
+      let color = r.at("color", default: if url != none { "#2563eb" } else { none })
+      if color != none { body = text(fill: rgb(color), body) }
+      if url != none { body = link(url, body) }
+      body
+    })
+    .join()
+}
+
+// How far apart a list's items sit: a little further than a paragraph's
+// lines, as in the editor.
+#let item_spacing = 0.85em
+
+// A list, its nested lists inside the item they belong under. An ordered
+// list numbers each depth the way the editor does; a checklist draws its
+// boxes in a column of their own, so a line that wraps keeps under its words.
+#let render_list(lst, depth: 0, color: luma(60)) = {
+  let item_body(item) = {
+    render_runs(item.at("runs", default: ()))
+    for nested in item.at("children", default: ()) {
+      render_list(nested, depth: depth + 1, color: color)
+    }
+  }
+  let items = lst.at("items", default: ())
+  // Close under the line that leads into it, a paragraph's space after it.
+  block(above: item_spacing, if lst.at("checklist", default: false) {
+    grid(
+      columns: (auto, 1fr),
+      column-gutter: 0.45em,
+      row-gutter: item_spacing,
+      ..items.map(item => (checkbox(item.at("checked", default: false), color: color), item_body(item))).flatten(),
+    )
+  } else if lst.at("ordered", default: false) {
+    enum(
+      numbering: ("1.", "I.", "i.", "A.", "a.").at(calc.rem(depth, 5)),
+      spacing: item_spacing,
+      ..items.map(item_body),
+    )
+  } else {
+    list(marker: [•], spacing: item_spacing, ..items.map(item_body))
+  })
+}
+
+// A table cell's border edge, by its line style (CSS px -> pt). Typst draws
+// no double line, so a double one is drawn as heavy as the editor's.
+#let border_stroke(edge) = {
+  let style = edge.at("style", default: "thin")
+  (
+    paint: rgb(edge.at("color", default: "#000000")),
+    thickness: if style == "medium" { 1.5pt } else if style in ("thick", "double") { 2.25pt } else { 0.75pt },
+    dash: if style in ("dashed", "dotted") { style } else { none },
+  )
+}
+
+// A table cell: its words in the cell's text defaults (a run's own format
+// wins), on its fill, inside its borders, where its alignment puts them.
+#let table_cell(runs, st, span) = {
+  let body = [#render_runs(runs)]
+  if st.at("underline", default: false) { body = underline(body) }
+  if st.at("strike", default: false) { body = strike(body) }
+  let font = (:)
+  if st.at("bold", default: false) { font.insert("weight", "bold") }
+  if st.at("italic", default: false) { font.insert("style", "italic") }
+  if "color" in st { font.insert("fill", rgb(st.at("color"))) }
+  if "fontSize" in st { font.insert("size", st.at("fontSize") * px) }
+  let stroke = (:)
+  for (side, edge) in st.at("border", default: (:)) { stroke.insert(side, border_stroke(edge)) }
+  let h = st.at("align", default: "left")
+  let v = st.at("valign", default: "top")
+  table.cell(
+    colspan: span.at(0),
+    rowspan: span.at(1),
+    fill: if "fill" in st { rgb(st.at("fill")) } else { auto },
+    stroke: stroke,
+    align: (if h == "center" { center } else if h == "right" { right } else { left })
+      + (if v == "middle" { horizon } else if v == "bottom" { bottom } else { top }),
+    text(..font, body),
+  )
+}
+
+// One block of a document. `colors` is the document's theme (its title,
+// subtitle and first two heading levels are drawn in it); `offset` moves its
+// headings below the page's own, as a task's description sits under its task.
+#let render_block(b, colors: (:), offset: 0) = {
+  let theme_color(role) = rgb(colors.at(role, default: "#000000"))
+  let btype = b.at("type", default: "paragraph")
+  if btype == "heading" {
+    let level = calc.min(b.at("level", default: 1) + offset, 6)
+    // Real headings, so the PDF has bookmarks and a reader can move by them.
+    // The editor's scale, set for paper; a second-level heading keeps the
+    // rule the editor draws under it.
+    show heading: it => {
+      set text(
+        size: (18pt, 15pt, 13pt, 11.5pt, 10.5pt, 10pt).at(level - 1),
+        weight: "bold",
+        fill: if level <= 2 { theme_color("primary") } else { black },
+      )
+      block(
+        above: 1.6em,
+        below: 0.8em,
+        width: 100%,
+        stroke: if level == 2 { (bottom: 0.5pt + luma(215)) } else { none },
+        inset: if level == 2 { (bottom: 4pt) } else { 0pt },
+        it.body,
+      )
+    }
+    heading(level: level, render_runs(b.at("runs", default: ())))
+  } else if btype == "title" {
+    block(above: 12pt, below: 8pt, text(size: 24pt, fill: theme_color("primary"), render_runs(b.at("runs", default: ()))))
+  } else if btype == "subtitle" {
+    block(below: 16pt, text(size: 13pt, fill: theme_color("secondary"), render_runs(b.at("runs", default: ()))))
+  } else if btype == "quote" {
+    pad(
+      left: 8pt,
+      block(
+        stroke: (left: 2pt + luma(180)),
+        inset: (left: 8pt, y: 4pt),
+        text(fill: luma(90), style: "italic", render_runs(b.at("runs", default: ()))),
+      ),
+    )
+  } else if btype == "code" {
+    block(
+      fill: luma(246),
+      inset: 8pt,
+      radius: 3pt,
+      width: 100%,
+      raw(b.at("text", default: ""), lang: b.at("language", default: "")),
+    )
+  } else if btype == "pagebreak" {
+    pagebreak(weak: true)
+  } else if btype == "hr" {
+    block(above: 1em, below: 1em, line(length: 100%, stroke: 0.5pt + luma(200)))
+  } else if btype == "list" {
+    render_list(b, color: theme_color("primary"))
+  } else if btype == "image" {
+    let asset = b.at("asset", default: none)
+    let alt = b.at("alt", default: none)
+    if asset != none {
+      // A widget's picture was taken at the width that prints its words the
+      // size the page's are when it fills the text's width.
+      // Other images honor the editor's resize, clamped to the text width;
+      // untouched images keep the 80% default.
+      let wpx = b.at("width", default: none)
+      let hpx = b.at("height", default: none)
+      if b.at("fill", default: false) {
+        image("assets/" + asset, width: 100%, alt: alt)
+      } else if wpx != none {
+        image("assets/" + asset, width: calc.min(wpx * px, 470pt), alt: alt)
+      } else if hpx != none {
+        image("assets/" + asset, height: calc.min(hpx * px, 680pt), alt: alt)
+      } else {
+        image("assets/" + asset, width: 80%, alt: alt)
+      }
+    } else {
+      let url = b.at("url", default: "")
+      link(url)[#b.at("alt", default: url)]
+    }
+  } else if btype == "table" {
+    let rows = b.at("rows", default: ())
+    if rows.len() > 0 {
+      let spans = b.at("spans", default: none)
+      let styles = b.at("styles", default: none)
+      let width = b.at("width", default: calc.max(..rows.map(r => r.len())))
+      let cells = rows
+        .enumerate()
+        .map(((ri, r)) => {
+          let line = r
+            .enumerate()
+            .map(((ci, c)) => table_cell(
+              c,
+              if styles == none { (:) } else { styles.at(ri).at(ci) },
+              if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
+            ))
+          // Merged cells are placed by the grid; a short plain row is filled out.
+          if spans == none { line + ([],) * (width - r.len()) } else { line }
+        })
+      let head = b.at("header_rows", default: 0)
+      // Resized columns keep their widths, shared out over the
+      // page instead where they add up to more than it holds (~470pt).
+      let widths = b.at("col_widths", default: none)
+      table(
+        columns: if widths == none { width } else if widths.sum() * px <= 470pt {
+          widths.map(w => w * px)
+        } else { widths.map(w => w * 1fr) },
+        inset: (x: 6pt, y: 5pt),
+        stroke: 0.5pt + luma(210),
+        ..(if head > 0 { (table.header(..cells.slice(0, head).flatten()),) } else { () }),
+        ..cells.slice(head).flatten(),
+      )
+    }
+  } else if btype == "drawing" {
+    // A drawing's scene needs a browser to draw; a PDF leaves it out.
+  } else if btype == "columns" {
+    let columns = b.at("columns", default: ())
+    if columns.len() > 0 {
+      let widths = b.at("widths", default: ())
+      grid(
+        columns: columns.enumerate().map(((i, _)) => {
+          let w = if i < widths.len() { widths.at(i) } else { 0 }
+          if w > 0 { w * 1fr } else { 1fr }
+        }),
+        gutter: 12pt,
+        ..columns.map(column => {
+          for inner in column {
+            render_block(inner, colors: colors, offset: offset)
+          }
+        }),
+      )
+    }
+  } else if btype == "callout" {
+    // The editor's panel: its kind's colour around it and washed through it.
+    let color = rgb(b.at("color", default: "#64748b"))
+    block(
+      width: 100%,
+      fill: color.lighten(90%),
+      stroke: 0.6pt + color.lighten(50%),
+      inset: (x: 10pt, y: 8pt),
+      radius: 4pt,
+      {
+        for inner in b.at("blocks", default: ()) {
+          render_block(inner, colors: colors, offset: offset)
+        }
+      },
+    )
+  } else {
+    par(render_runs(b.at("runs", default: ())))
+  }
+}
+
+#let render_blocks(blocks, colors: (:), offset: 0) = {
+  for b in blocks {
+    render_block(b, colors: colors, offset: offset)
+  }
+}
+
+// A table of rows under a header row that repeats on every page.
+#let data_table(cols, rows) = {
+  // Width hints are a closed vocabulary (payload-controlled, so no arbitrary
+  // track expressions); unknown values fall back to auto.
+  let track(w) = if w == "2fr" { 2fr } else if w == "1fr" { 1fr } else { auto }
+  // Cells can be numbers (counter values, rotation order) — render as text.
+  let cell(v) = if v == none { "" } else { str(v) }
+  table(
+    columns: cols.map(c => track(c.at("width", default: "auto"))),
+    inset: (x: 6pt, y: 5pt),
+    stroke: none,
+    fill: (_, y) => if y == 0 { luma(230) } else if calc.odd(y) { luma(247) } else { white },
+    table.header(..cols.map(c => strong(cell(c.at("label", default: ""))))),
+    ..rows
+      .map(r => cols.map(c => cell(r.at(c.at("key", default: ""), default: ""))))
+      .flatten()
+  )
+}

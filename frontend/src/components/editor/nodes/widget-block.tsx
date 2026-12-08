@@ -9,12 +9,16 @@
  * Its editors read what they are writing, as the settings dialog's preview
  * does, since the room saves the document only every so often; everybody else
  * reads what the document saved, by the widget's id.
+ *
+ * While an export takes its picture, it draws a copy of itself off the page
+ * for it (`lib/widgets/pictures`).
  */
 
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { $getNodeByKey, type NodeKey } from "lexical";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -22,13 +26,22 @@ import {
   useEditorSubject,
 } from "@/components/editor/context/editor-initiative-context";
 import { $isWidgetNode, type WidgetNode } from "@/components/editor/nodes/widget-node";
-import { DashboardWidget } from "@/components/tools/dashboards/DashboardWidget";
+import { DashboardWidget, type WidgetView } from "@/components/tools/dashboards/DashboardWidget";
 import { WidgetConfigDialog } from "@/components/tools/dashboards/WidgetConfigDialog";
+import { useAuth } from "@/hooks/useAuth";
+import { effectiveThemeColors } from "@/hooks/useColorTheme";
 import { useWidgetCatalog } from "@/hooks/useDashboards";
+import { DEFAULT_THEME } from "@/lib/themes";
 import { catalogEntry, type PlacedWidget } from "@/lib/widgets/definition";
-import { WIDGET_ID_ATTR } from "@/lib/widgets/pictures";
+import {
+  PICTURE_SETTLE_MS,
+  PICTURE_WAIT_MS,
+  usePictureRequest,
+  WIDGET_ID_ATTR,
+} from "@/lib/widgets/pictures";
 import { WIDGET_GAP, WIDGET_ROW_HEIGHT, widgetHeight } from "@/lib/widgets/size";
 import { cn } from "@/ui/lib/utils";
+import { themeVariables, useFileTheme } from "@/ui/theme";
 
 export interface WidgetBlockProps {
   widget: PlacedWidget;
@@ -48,6 +61,15 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
   // While its edge is dragged, the rows it is being dragged to.
   const [dragged, setDragged] = useState<number | null>(null);
   const shown = dragged ?? rows;
+  // Its chart or its table, which its picture draws too.
+  const [view, setView] = useState<WidgetView>("scene");
+  const picture = usePictureRequest(widget.id);
+  // As tall as an editor made it or a dashboard has it; a long read left
+  // alone as tall as what it holds.
+  const height = cn("h-(--widget-height)", shown == null && "has-[[data-long-read]]:h-auto");
+  const heightStyle = {
+    "--widget-height": `${widgetHeight(shown ?? entry?.default_h)}px`,
+  } as CSSProperties;
 
   const update = (apply: (node: WidgetNode) => void) =>
     editor.update(() => {
@@ -60,15 +82,8 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
   return (
     <div
       {...{ [WIDGET_ID_ATTR]: widget.id }}
-      className={cn(
-        "group/widget relative my-2 h-(--widget-height) w-full",
-        shown == null && "has-[[data-long-read]]:h-auto"
-      )}
-      style={
-        {
-          "--widget-height": `${widgetHeight(shown ?? entry?.default_h)}px`,
-        } as CSSProperties
-      }
+      className={cn("group/widget relative my-2 w-full", height)}
+      style={heightStyle}
     >
       <DashboardWidget
         widget={widget}
@@ -78,6 +93,8 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
         saved={!editable}
         canEdit={editable}
         movable={false}
+        view={view}
+        onViewChange={setView}
         onConfigure={() => setConfiguring(true)}
         onRemove={() =>
           editor.update(() => {
@@ -107,7 +124,113 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
           onSave={change}
         />
       )}
+      {picture && (
+        <WidgetPicture
+          width={picture.width}
+          onDrawn={picture.drawn}
+          className={height}
+          style={heightStyle}
+        >
+          <DashboardWidget
+            widget={widget}
+            binding={widget.binding}
+            initiativeId={initiativeId}
+            subject={subject}
+            saved={!editable}
+            canEdit={false}
+            movable={false}
+            view={view}
+            bare
+          />
+        </WidgetPicture>
+      )}
     </div>
+  );
+}
+
+/**
+ * The widget drawn for its picture, off the page: `width` wide, so its words
+ * print the size of the page's, in the reader's colors as light mode draws
+ * them, in the document's theme. Handed to `onDrawn` once it holds still (its
+ * data in, its sandbox run, its charts grown in), or when the longest wait is
+ * up.
+ */
+function WidgetPicture({
+  width,
+  onDrawn,
+  className,
+  style,
+  children,
+}: {
+  width: number;
+  onDrawn: (element: HTMLElement) => void;
+  className: string;
+  style: CSSProperties;
+  children: ReactNode;
+}) {
+  const { user } = useAuth();
+  const fileTheme = useFileTheme();
+  const ref = useRef<HTMLDivElement>(null);
+  const palette: Record<string, string> = effectiveThemeColors(
+    user?.color_theme ?? DEFAULT_THEME,
+    "light"
+  );
+  // A preset's pale version is mixed where the page sets it, so it is mixed
+  // again here, from the light presets.
+  for (const name of Object.keys(palette)) {
+    if (name.startsWith("--preset-") && !name.endsWith("-ink")) {
+      palette[`${name}-soft`] = `color-mix(in oklab, var(${name}) 25%, var(--background))`;
+    }
+  }
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    let still: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(still);
+      clearTimeout(longest);
+    };
+    const drawn = () => {
+      stop();
+      onDrawn(element);
+    };
+    const wait = () => {
+      clearTimeout(still);
+      still = setTimeout(() => {
+        if (!element.querySelector('[data-slot="skeleton"]')) drawn();
+      }, PICTURE_SETTLE_MS);
+    };
+    const observer = new MutationObserver(wait);
+    observer.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    const longest = setTimeout(drawn, PICTURE_WAIT_MS);
+    wait();
+    return stop;
+  }, [onDrawn]);
+
+  return createPortal(
+    <div
+      ref={ref}
+      aria-hidden
+      inert
+      className={cn("light fixed top-0 text-foreground", className)}
+      style={{
+        ...style,
+        ...palette,
+        ...(fileTheme ? themeVariables(fileTheme) : {}),
+        left: -2 * width,
+        width,
+      }}
+    >
+      {children}
+    </div>,
+    document.body
   );
 }
 

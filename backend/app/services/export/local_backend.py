@@ -37,7 +37,8 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 FONTS_DIR = Path(__file__).parent / "fonts"
 
 # Template ids are internal identifiers, never user text — but the id does
-# reach the filesystem, so whitelist the alphabet anyway (no traversal).
+# reach the filesystem, so whitelist the alphabet anyway (no traversal). A
+# module the templates share starts with "_", so it is never one.
 _TEMPLATE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 _CONTENT_TYPES = {
@@ -148,7 +149,9 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     elif format == "ics":
         from app.services.tenant.ical_service import ical_from_export_dicts
 
-        content = ical_from_export_dicts(item.data.get("events") or [])
+        content = ical_from_export_dicts(
+            item.data.get("events") or [], name=item.data.get("name")
+        )
     elif format == "json":
         # The payload IS the artifact (e.g. a backup envelope); indent for a
         # human-inspectable file.
@@ -214,6 +217,9 @@ def _compile_with_assets(
         root = Path(tmp)
         main = root / template.name
         shutil.copyfile(template, main)
+        # The modules a template imports (``_common.typ``) sit beside it.
+        for module in template.parent.glob("_*.typ"):
+            shutil.copyfile(module, root / module.name)
         assets_dir = root / "assets"
         assets_dir.mkdir()
         staged: set[str] = set()

@@ -69,7 +69,7 @@ async def test_a_settings_grant_reads_a_members_row_and_writes_only_beside_read_
             created_by=other.id,
             created_by_kind=ActorKind.member,
             source="tasks",
-            template_id="task-table",
+            template_id="data-table",
         )
     )
     with pytest.raises(DBAPIError, match="row-level security"):

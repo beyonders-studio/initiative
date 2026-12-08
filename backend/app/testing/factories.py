@@ -2335,7 +2335,7 @@ async def create_export_job(
         "created_by": creator.id,
         "created_by_kind": ActorKind.member,
         "source": "tasks",
-        "template_id": "task-table",
+        "template_id": "data-table",
         "format": "pdf",
     }
     job = DataJob(**{**defaults, **overrides})

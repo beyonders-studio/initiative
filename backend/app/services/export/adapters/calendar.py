@@ -216,7 +216,12 @@ class CalendarAdapter(ToolExportAdapter):
         stem = export_stem(calendar.name, ctx.date)
         return RenderItem(
             key=stem,
-            data={"layout": "ical", "events": _event_dicts(calendar, ctx)},
+            data={
+                "layout": "ical",
+                # What a calendar app names the calendar it is imported into.
+                "name": calendar.name,
+                "events": _event_dicts(calendar, ctx),
+            },
             filename=f"{stem}.ics",
         )
 

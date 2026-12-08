@@ -45,6 +45,8 @@ import { IgnoredControls } from "./DashboardControls";
 import { WidgetProvenance } from "./WidgetProvenance";
 import { WidgetTile } from "./WidgetTile";
 
+export type WidgetView = "scene" | "table";
+
 export interface DashboardWidgetProps {
   widget: PlacedWidget;
   binding: WidgetBinding;
@@ -66,6 +68,13 @@ export interface DashboardWidgetProps {
    *  isn't installed shows what it *looks like*, never anyone's data, so it
    *  renders the same for every viewer. */
   sampleData?: boolean;
+  /** Only what the widget draws, without its frame or header: what a picture
+   *  of it for a printed page shows. */
+  bare?: boolean;
+  /** Whether it draws its chart or its table, for a holder that keeps the
+   *  choice; without one, it keeps its own. */
+  view?: WidgetView;
+  onViewChange?: (view: WidgetView) => void;
   onConfigure?: (widgetId: string) => void;
   onRemove?: (widgetId: string) => void;
 }
@@ -79,6 +88,9 @@ export function DashboardWidget({
   canEdit,
   movable = canEdit,
   sampleData,
+  bare,
+  view: heldView,
+  onViewChange,
   onConfigure,
   onRemove,
 }: DashboardWidgetProps) {
@@ -114,7 +126,9 @@ export function DashboardWidget({
     saved ? widget.id : undefined
   );
 
-  const [view, setView] = useState<"scene" | "table">("scene");
+  const [ownView, setOwnView] = useState<WidgetView>("scene");
+  const view = heldView ?? ownView;
+  const setView = onViewChange ?? setOwnView;
 
   const pluginSample = pluginWidgetSample(
     pluginCatalogQuery.data,
@@ -150,6 +164,30 @@ export function DashboardWidget({
   // never wrong.
   const unconfigured = !sampleData && live.isUnbound && unboundSlots(binding).length > 0;
   const restricted = !sampleData && live.isRestricted;
+
+  const body = (
+    <div className={cn("min-h-0 flex-1 p-2", bare && "h-full")}>
+      {unconfigured ? (
+        <UnconfiguredNotice canEdit={canEdit} onConfigure={() => onConfigure?.(widget.id)} />
+      ) : restricted ? (
+        <RestrictedNotice refused={live.refused} />
+      ) : (
+        <WidgetTile
+          type={widget.type}
+          data={data}
+          config={widget.options}
+          slots={slots}
+          source={moduleSource}
+          errorCode={errorCode}
+          isLoading={isLoading || (isPluginWidget && pluginCatalogQuery.isLoading)}
+          now={sampleData ? SAMPLE_NOW : undefined}
+          view={drawable ? view : "table"}
+          chromeless
+        />
+      )}
+    </div>
+  );
+  if (bare) return body;
 
   return (
     <section
@@ -226,26 +264,7 @@ export function DashboardWidget({
         )}
       </header>
 
-      <div className="min-h-0 flex-1 p-2">
-        {unconfigured ? (
-          <UnconfiguredNotice canEdit={canEdit} onConfigure={() => onConfigure?.(widget.id)} />
-        ) : restricted ? (
-          <RestrictedNotice refused={live.refused} />
-        ) : (
-          <WidgetTile
-            type={widget.type}
-            data={data}
-            config={widget.options}
-            slots={slots}
-            source={moduleSource}
-            errorCode={errorCode}
-            isLoading={isLoading || (isPluginWidget && pluginCatalogQuery.isLoading)}
-            now={sampleData ? SAMPLE_NOW : undefined}
-            view={drawable ? view : "table"}
-            chromeless
-          />
-        )}
-      </div>
+      {body}
     </section>
   );
 }

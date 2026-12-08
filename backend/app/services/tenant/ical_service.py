@@ -26,6 +26,7 @@ from app.schemas.tenant.ical import (
     ICalImportProblem,
     ICalParseResult,
 )
+from app.services.export.markdown import plain_text
 from app.services.export.property_values import exported_properties
 from app.services.tenant import calendar_occurrences
 
@@ -186,7 +187,8 @@ def ical_from_export_dicts(
             vevent.add("dtend", end_at.astimezone(zone))
 
         if event.get("description"):
-            vevent.add("description", event["description"])
+            # A description is Markdown, which a calendar app shows as typed.
+            vevent.add("description", plain_text(event["description"]))
         if event.get("location"):
             vevent.add("location", event["location"])
 
@@ -194,6 +196,8 @@ def ical_from_export_dicts(
             vevent.add("created", _dt(event["created_at"]).astimezone(UTC))
         if event.get("updated_at"):
             vevent.add("last-modified", _dt(event["updated_at"]).astimezone(UTC))
+        if stamp := event.get("updated_at") or event.get("created_at"):
+            vevent.add("dtstamp", _dt(stamp).astimezone(UTC))
 
         if event.get("recurrence"):
             repeat = recurrence.parse(event["recurrence"])

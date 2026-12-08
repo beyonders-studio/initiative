@@ -33,7 +33,7 @@ def _request(format: str = "pdf", **data) -> RenderRequest:
     payload.update(data)
     return RenderRequest(
         guild_id=1,
-        template_id="task-table",
+        template_id="data-table",
         format=format,
         batch=(RenderItem(key="tasks", data=payload),),
     )
@@ -76,8 +76,15 @@ async def test_empty_rows_renders():
 
 
 def test_template_id_is_whitelisted():
-    assert resolve_template("task-table").name == "task-table.typ"
-    for bad in ("../secrets", "task table", "no-such-template", "TASK-TABLE", ""):
+    assert resolve_template("data-table").name == "data-table.typ"
+    for bad in (
+        "../secrets",
+        "data table",
+        "no-such-template",
+        "DATA-TABLE",
+        "_common",
+        "",
+    ):
         with pytest.raises(UnknownTemplateError):
             resolve_template(bad)
 
@@ -501,7 +508,6 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
     artifacts = await LocalRenderBackend().render(request)
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     for word in (
-        "Warning",
         "CALLOUTBODY",
         "INNERTIP",
         "WIDEHEAD",
