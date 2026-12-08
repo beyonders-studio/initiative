@@ -252,6 +252,10 @@ def maximal_manifest() -> dict:
                         "type": "string",
                         "label": {"en": "Scope"},
                     },
+                    # The days a dashboard's Date range fills, by a tile's
+                    # dates.
+                    {"key": "from", "type": "date", "label": {"en": "From"}},
+                    {"key": "to", "type": "date", "label": {"en": "To"}},
                 ],
                 "actors": ["member", "installation"],
                 "requires": {"all_of": ["vendor"]},
@@ -405,6 +409,13 @@ def maximal_manifest() -> dict:
                 "name": "Board",
                 "description": "A ready-made arrangement",
                 "layout": {"columns": 6},
+                "controls": [
+                    {
+                        "id": "c1",
+                        "type": "date_range",
+                        "options": {"range": "next-30-days", "compare": "none"},
+                    }
+                ],
                 "widgets": [
                     {
                         "id": "w1",
@@ -414,6 +425,7 @@ def maximal_manifest() -> dict:
                         "binding": {
                             "endpoint_id": READ_ENDPOINT,
                             "params": {"choice": "a"},
+                            "dates": {"first": "from", "last": "to"},
                         },
                     }
                 ],
@@ -1088,6 +1100,7 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
         ("widget", widget),
         ("page", published["pages"][0]),
         ("bundledDashboard", dashboard),
+        ("bundledDashboardControl", dashboard["controls"][0]),
         # A service plug-in's tile names an endpoint, a tool plug-in's is a
         # built-in widget with options, drawing a query.
         (

@@ -131,6 +131,7 @@ _SHEET_TYPES: dict[str, tuple[ControlKind, str]] = {
 #: The same for each type a plug-in endpoint's return may declare.
 _PLUGIN_TYPES: dict[str, tuple[ControlKind, str]] = {
     "bool": _SHEET_TYPES["boolean"],
+    "date": _SHEET_TYPES["date"],
     "datetime": (ControlKind.date, "timestamptz"),
     "int": _SHEET_TYPES["number"],
     "string": _SHEET_TYPES["text"],
@@ -279,6 +280,13 @@ def _plugin_value(value: Any, postgres: str) -> Any:
         except TypeError, ValueError:
             return None
         return value
+    if postgres == "date":
+        # A calendar day as YYYY-MM-DD, as a `date` parameter is sent.
+        try:
+            day = date.fromisoformat(value)
+        except TypeError, ValueError:
+            return None
+        return value if day.isoformat() == value else None
     return value if isinstance(value, str) else json.dumps(value)
 
 

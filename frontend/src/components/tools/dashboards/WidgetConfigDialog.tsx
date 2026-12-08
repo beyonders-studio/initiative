@@ -71,9 +71,11 @@ import {
 } from "@/ui/dialog";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { Label } from "@/ui/label";
 import { localized } from "@/ui/lib/localized";
 import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { Switch } from "@/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 
 import { QueryBuilder } from "./QueryBuilder";
@@ -231,7 +233,47 @@ export function WidgetConfigDialog({
   /** Pointing a widget at a different read drops the old one's answers: they
    *  were that endpoint's parameters, and they are not this one's. */
   const setPluginEndpoint = (endpointId: string) =>
-    setBinding((current) => ({ ...current, endpoint_id: endpointId, params: undefined }));
+    setBinding((current) => ({
+      ...current,
+      endpoint_id: endpointId,
+      params: undefined,
+      dates: undefined,
+    }));
+
+  /**
+   * Whether the tile takes its days from the dashboard's Date range, and which
+   * two of the read's `date` parameters the first and last day fill. Offered
+   * on a dashboard, and kept where it was saved so it can be undone. The two
+   * it fills are asked nothing here.
+   */
+  const onDashboard = Boolean(subject?.startsWith(`${Tool.dashboard}:`));
+  const dateParams = (pluginEndpoint?.params ?? []).filter(
+    (param) => param.type === "date" && !param.list
+  );
+  const offersDates = dateParams.length >= 2 && (onDashboard || Boolean(binding.dates));
+  const setDates = (dates: { first: string; last: string } | null) =>
+    setBinding((current) => {
+      const kept = { ...((current.params ?? {}) as Record<string, unknown>) };
+      if (dates) {
+        delete kept[dates.first];
+        delete kept[dates.last];
+      }
+      return {
+        ...current,
+        dates: dates ?? undefined,
+        params: Object.keys(kept).length ? kept : undefined,
+      };
+    });
+  // The two ends fill two parameters: giving one the other's swaps them.
+  const setDatesEnd = (end: "first" | "last", key: string) => {
+    if (!binding.dates) return;
+    const { first, last } = binding.dates;
+    setDates(
+      end === "first"
+        ? { first: key, last: last === key ? first : last }
+        : { first: first === key ? last : first, last: key }
+    );
+  };
 
   /**
    * A plug-in binding without a read is one the server refuses.
@@ -320,7 +362,7 @@ export function WidgetConfigDialog({
                   onStatus={setQueryStatus}
                   paramKey={param.key}
                   // A document or a spreadsheet has no controls to follow.
-                  dashboardControls={Boolean(subject?.startsWith(`${Tool.dashboard}:`))}
+                  dashboardControls={onDashboard}
                 />
               )
             )}
@@ -352,18 +394,77 @@ export function WidgetConfigDialog({
                     facts about one install — so a control that offers a menu
                     gets it from the plug-in rather than from anything written down
                     here. */}
-                {(pluginEndpoint?.params ?? []).map((param) => (
-                  <PluginParamControl
-                    key={param.key}
-                    param={param}
-                    pluginId={plugin?.entry.plugin_id}
-                    endpointId={pluginEndpoint?.id}
-                    initiativeId={initiativeId}
-                    values={pluginParams}
-                    open={open}
-                    onChange={setPluginParam}
-                  />
-                ))}
+                {offersDates && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="widget-follow-dates">
+                          {t("dashboards:config.followDates")}
+                        </Label>
+                        <p className="text-muted-foreground text-xs">
+                          {t("dashboards:config.followDatesHint")}
+                        </p>
+                      </div>
+                      <Switch
+                        id="widget-follow-dates"
+                        checked={Boolean(binding.dates)}
+                        onCheckedChange={(checked) =>
+                          setDates(
+                            checked ? { first: dateParams[0].key, last: dateParams[1].key } : null
+                          )
+                        }
+                      />
+                    </div>
+                    {binding.dates && (
+                      <div className="grid grid-cols-pair gap-3">
+                        {(["first", "last"] as const).map((end) => (
+                          <Field
+                            key={end}
+                            label={
+                              end === "first"
+                                ? t("dashboards:config.datesFirst")
+                                : t("dashboards:config.datesLast")
+                            }
+                          >
+                            <Select
+                              value={binding.dates?.[end] ?? ""}
+                              onValueChange={(key) => setDatesEnd(end, key)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {dateParams.map((param) => (
+                                  <SelectItem key={param.key} value={param.key}>
+                                    {localized(param.label, i18n.language) ?? param.key}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(pluginEndpoint?.params ?? [])
+                  .filter(
+                    (param) =>
+                      param.key !== binding.dates?.first && param.key !== binding.dates?.last
+                  )
+                  .map((param) => (
+                    <PluginParamControl
+                      key={param.key}
+                      param={param}
+                      pluginId={plugin?.entry.plugin_id}
+                      endpointId={pluginEndpoint?.id}
+                      initiativeId={initiativeId}
+                      values={pluginParams}
+                      open={open}
+                      onChange={setPluginParam}
+                    />
+                  ))}
               </section>
             )}
 
