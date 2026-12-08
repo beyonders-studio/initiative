@@ -149,12 +149,14 @@ COHORTS = 3
 STORE_KEY = "GK0123456789abcdef01234567"
 STORE_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-# The login roles every release since the bootstrap module creates for itself,
-# with the passwords CI gives them.
+# The login roles the bootstrap module creates for itself, with the passwords
+# CI gives them. A release from before the backup login reads nothing from
+# DATABASE_URL_BACKUP.
 LOGINS = {
     "DATABASE_URL": "app_provisioner",
     "DATABASE_URL_APP": "app_user",
     "DATABASE_URL_ADMIN": "app_admin",
+    "DATABASE_URL_BACKUP": "app_backup",
 }
 
 
@@ -208,7 +210,7 @@ def _floor() -> str:
 
 def _environment(server: str, *, one_url: bool) -> dict[str, str]:
     """The app's database settings for ``server``: the owner's URL alone, or
-    the three logins and the owner explicitly. Billing's settings come only
+    the logins and the owner explicitly. Billing's settings come only
     from ``--billing`` (:func:`_billing`), never from the caller's environment."""
     base = {
         k: v

@@ -652,6 +652,14 @@ export const notificationText = (
         !sellsHere() ? "notifications.communityWelcomeInApp" : "notifications.communityWelcome",
         { community: typeof data.community === "string" ? data.community : "" }
       );
+    case "database_backup_failed":
+      return data.reason === "no_folder"
+        ? t("notifications.databaseBackupNoFolder", {
+            folder: typeof data.folder === "string" ? data.folder : "",
+          })
+        : t("notifications.databaseBackupFailed", {
+            error: typeof data.error === "string" ? data.error : "",
+          });
     default:
       return t("notifications.defaultNotification");
   }

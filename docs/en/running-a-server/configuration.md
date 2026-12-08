@@ -72,7 +72,8 @@ Leave all of these alone unless you have the particular reason each one is for.
 |---|---|---|---|
 | `DATABASE_URL_APP` | A database URL | Unset | The request login, when you [name the logins yourself](installation.md#naming-the-logins-yourself). Set with `DATABASE_URL_ADMIN` or not at all. |
 | `DATABASE_URL_ADMIN` | A database URL | Unset | The background-work login, set with `DATABASE_URL_APP`. |
-| `DATABASE_URL_BOOTSTRAP` | A database URL | Unset | The owner, used at start to create all three logins with the passwords in their URLs. Allowed only beside the two above. |
+| `DATABASE_URL_BACKUP` | A database URL | Unset | The login the [daily dump](backups-and-updates.md#the-database) runs as, when you name the logins yourself. Without it there's no daily dump. Allowed only beside the two above. |
+| `DATABASE_URL_BOOTSTRAP` | A database URL | Unset | The owner, used at start to create the logins with the passwords in their URLs. Allowed only beside `DATABASE_URL_APP` and `DATABASE_URL_ADMIN`. |
 | `DATABASE_URL_LISTEN` | A database URL | `DATABASE_URL` | The one connection each process holds open to pass live-update signals to the others, with PostgreSQL's `LISTEN` and `NOTIFY`. Point it straight at PostgreSQL when the other URLs go through a pooler that hands out a new connection per transaction, since that can't hold one open. The same signals wake the workers that send notices and email and that tell open tabs what changed: while the connection is down they look for work every 15 seconds, and while it is up every five minutes, so one that connects but hears nothing, as through such a pooler, leaves them up to five minutes late. |
 | `DATABASE_URL_QUERY` | A database URL | `DATABASE_URL_APP` | Where dashboard widgets' SQL and export renders read, which may trail the primary by a moment. Point it at a read replica. It connects as the request login: with one owner URL, give only the host and database and Initiative fills the login in; with named logins, its user must match `DATABASE_URL_APP`'s or the start stops. |
 | `DB_POOL_SIZE` | A whole number, 1 or more | `5` | Connections each request pool and each background pool keeps open, per process. |
@@ -178,6 +179,7 @@ Several copies of Initiative can serve one address from one database. They share
 |---|---|
 | The database | The same `DATABASE_URL` everywhere. Migrations take a lock, so copies starting together upgrade it once. |
 | Uploads | [S3-compatible storage](object-storage.md), or the same `UPLOADS_DIR` mounted into every copy |
+| The daily dump | Taken by one copy at a time, so a `BACKUPS_DIR` mounted into every copy gets one a day |
 | Rate-limit counts | `RATE_LIMIT_STORAGE_URI` set to the same Redis URL. Unset, each copy counts on its own. |
 | `SECRET_KEY` and every other variable | Identical everywhere |
 
@@ -211,6 +213,8 @@ Two allowances count per email address typed in, whoever types it:
 | Variable | Accepted values | Default | What it does |
 |---|---|---|---|
 | `UPLOADS_DIR` | A directory | `uploads`, under the working directory, which is `/app/uploads` in the image | Where files live with local storage, and what [moving to S3](object-storage.md#moving-existing-files-to-s3) copies from. The native packages set `/var/lib/initiative/uploads`. |
+| `BACKUPS_DIR` | A directory | `backups`, under the working directory, which is `/app/backups` in the image | Where the [daily database dump](backups-and-updates.md#the-database) goes. Initiative never makes it, and takes no dump while it's missing. The native packages set `/var/lib/initiative/backups`. |
+| `DATABASE_BACKUPS_KEPT` | A whole number, 0 or more | `14` | How many daily dumps to keep. `0` turns the daily dump off. |
 | `STORAGE_ENCRYPTION` | Unset, `local` or `gcp_kms` | Unset | Encrypt every stored file in Initiative before it reaches storage. See [Encrypting stored files](object-storage.md#encrypting-stored-files). |
 | `STORAGE_ENCRYPTION_KMS_KEY` | `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>` | Unset | The Cloud KMS key for `gcp_kms`, which stops the start without it. |
 | `UPLOAD_SCANNER_URL` | The scanner's base URL | Unset | Scan every incoming file before storing it. See [Scanning uploads](object-storage.md#scanning-uploads). |

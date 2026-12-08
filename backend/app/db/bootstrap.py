@@ -3,9 +3,10 @@
 Two things have to exist in the cluster before the app can run as its own
 least-privilege logins, and neither can be created *by* those logins:
 
-* **The three login roles** — the provisioning role that owns the app's objects
-  and runs migrations, the RLS-enforced request login, and the system-engine
-  login — plus the database grants and ``public`` ownership they need.
+* **The login roles** — the provisioning role that owns the app's objects
+  and runs migrations, the RLS-enforced request login, the system-engine
+  login, and the backup login where there is one — plus the database grants
+  and ``public`` ownership they need.
 * **The guild-search match operator** — a ``LEAKPROOF`` function, an operator
   over it, and a GIN operator class. Postgres accepts ``LEAKPROOF`` only from a
   superuser (``only superuser can define a leakproof function``), so this stays
@@ -13,7 +14,7 @@ least-privilege logins, and neither can be created *by* those logins:
 
 Both are declared here and applied from a connection opened as the database
 owner, which is disposed before the app serves anything —
-the request path keeps running on the three logins above. Every statement is
+the request path keeps running on the logins above. Every statement is
 idempotent and re-applied on each boot, so rotating a role password, upgrading
 into a release that adds a privileged object, and restoring a dump that carried
 no role attributes all converge without hand-run SQL.
@@ -25,7 +26,7 @@ stops with the exact SQL when they do not. ``--print-sql`` emits that SQL.
 
 That owner connection is ``DATABASE_URL`` when the deployment gives only that
 one URL (the app then names its logins and derives their passwords, see
-``app.core.config``), and ``DATABASE_URL_BOOTSTRAP`` when it names the three
+``app.core.config``), and ``DATABASE_URL_BOOTSTRAP`` when it names its
 logins itself.
 
 Run standalone with ``python -m app.db.bootstrap``.
@@ -48,7 +49,7 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.config import DATABASE_LOGINS, settings
+from app.core.config import settings
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.guild_migrations import GUILD_OR_TEMPLATE_SCHEMA_REGEX
 from app.db.public_rls import (
@@ -120,21 +121,41 @@ _LOGIN_ATTRIBUTES = {
     "DATABASE_URL": "LOGIN CREATEROLE NOSUPERUSER NOBYPASSRLS",
     "DATABASE_URL_APP": "LOGIN NOINHERIT",
     "DATABASE_URL_ADMIN": "LOGIN BYPASSRLS",
+    # pg_dump turns row security off and stops where it cannot; INHERIT is how
+    # it reads through pg_read_all_data.
+    "DATABASE_URL_BACKUP": "LOGIN INHERIT BYPASSRLS",
 }
 
 
+def _login(setting: str) -> LoginRole:
+    return LoginRole(*settings.database_login(setting), _LOGIN_ATTRIBUTES[setting])
+
+
 def login_roles() -> tuple[LoginRole, LoginRole, LoginRole]:
-    """The three logins to maintain: provisioner, request login, system engine.
+    """The three logins the app runs as: provisioner, request login, system
+    engine.
 
     Deployments are free to name their logins something other than the
     canonical names; the bootstrap maintains whatever the URLs actually
     connect as, the same way the system-engine check reads ``current_user``.
     """
-    provisioner, app_login, system = (
-        LoginRole(*settings.database_login(setting), _LOGIN_ATTRIBUTES[setting])
-        for setting, _name in DATABASE_LOGINS
+    return (
+        _login("DATABASE_URL"),
+        _login("DATABASE_URL_APP"),
+        _login("DATABASE_URL_ADMIN"),
     )
-    return provisioner, app_login, system
+
+
+def backup_login() -> LoginRole | None:
+    """The login the daily dump runs as, or None where the deployment names its
+    logins and gave none for backups."""
+    return _login("DATABASE_URL_BACKUP") if settings.DATABASE_URL_BACKUP else None
+
+
+def every_login() -> tuple[LoginRole, ...]:
+    """The three, and the backup login where there is one."""
+    backup = backup_login()
+    return (*login_roles(), *([backup] if backup else []))
 
 
 # --- Role and database statements ------------------------------------------
@@ -331,6 +352,21 @@ BEGIN
     END LOOP;
 END
 $$;
+"""
+
+
+# Postgres's own reader of every table, the documented shape for a backup
+# login. An owner that may not grant it (a non-superuser one, on some managed
+# Postgres) leaves the start to carry on; the daily dump then fails, and its
+# notice carries Postgres's error.
+_GRANT_READ_ALL_DATA = """
+DO $$ BEGIN
+    EXECUTE format('GRANT pg_read_all_data TO %I',
+                   current_setting('app._bootstrap_role'));
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE WARNING 'could not grant pg_read_all_data to %: %',
+        current_setting('app._bootstrap_role'), SQLERRM;
+END $$;
 """
 
 
@@ -609,15 +645,20 @@ def _ensure_role_steps(role: LoginRole) -> list[_Step]:
     ]
 
 
-def _role_steps(roles: tuple[LoginRole, ...]) -> list[_Step]:
+def _role_steps(
+    roles: tuple[LoginRole, ...], backup: LoginRole | None = None
+) -> list[_Step]:
     """The logins, the database and the handover, in the order they apply.
 
     The app runs these over its owner connection (:func:`_run_steps`) and
     ``--print-sql`` prints them (:func:`bootstrap_sql`), so both do the same
-    work in the same order.
+    work in the same order. The backup login only reads, so the provisioner
+    is given no hold on it.
     """
     provisioner = roles[0]
     steps: list[_Step] = [step for role in roles for step in _ensure_role_steps(role)]
+    if backup is not None:
+        steps += [*_ensure_role_steps(backup), _GRANT_READ_ALL_DATA]
     # Everything below acts for the provisioning role.
     steps += [
         ("app._bootstrap_pw", ""),
@@ -865,7 +906,7 @@ def bootstrap_sql() -> str:
         "BEGIN;",
         "",
     ]
-    for step in _role_steps(login_roles()):
+    for step in _role_steps(login_roles(), backup_login()):
         if isinstance(step, tuple):
             key, value = step
             out.append(f"SELECT set_config('{key}', {_sql_literal(value)}, true);")
@@ -900,7 +941,8 @@ async def _verify_only() -> BootstrapResult:
     has, for deployments that provision their database out of band."""
     from app.db import session as db_session
 
-    provisioner, app_login, system = login_roles()
+    logins = every_login()
+    provisioner = logins[0]
     missing: list[str] = []
     async with db_session.provisioning_engine.connect() as conn:
         present = {
@@ -908,11 +950,11 @@ async def _verify_only() -> BootstrapResult:
             for row in (
                 await conn.execute(
                     text("SELECT rolname FROM pg_roles WHERE rolname = ANY(:names)"),
-                    {"names": [provisioner.name, app_login.name, system.name]},
+                    {"names": [role.name for role in logins]},
                 )
             ).all()
         }
-        for role in (provisioner, app_login, system):
+        for role in logins:
             if role.name not in present:
                 missing.append(f"role {role.name}")
         if provisioner.name in present:
@@ -933,7 +975,7 @@ async def _verify_only() -> BootstrapResult:
         raise RuntimeError(_repair_instructions(missing))
     return BootstrapResult(
         applied=False,
-        roles=(provisioner.name, app_login.name, system.name),
+        roles=tuple(role.name for role in logins),
         search_operator_installed=search_ready,
         notes=("DATABASE_URL_BOOTSTRAP is not set; verified only",),
     )
@@ -953,7 +995,7 @@ async def ensure_database_bootstrap(
     if not url:
         return await _verify_only()
 
-    roles = login_roles()
+    backup = backup_login()
     engine = create_async_engine(
         url, poolclass=NullPool, echo=False, hide_parameters=True
     )
@@ -961,7 +1003,7 @@ async def ensure_database_bootstrap(
         async with _bootstrap_lock(url), engine.begin() as conn:
             await advisory_lock(conn, LockNamespace.DATABASE_BOOTSTRAP)
             try:
-                await _run_steps(conn, _role_steps(roles))
+                await _run_steps(conn, _role_steps(login_roles(), backup))
             except Exception as exc:
                 raise RuntimeError(
                     f"{owner_setting()} could not apply the database "
@@ -976,7 +1018,7 @@ async def ensure_database_bootstrap(
 
     result = BootstrapResult(
         applied=True,
-        roles=tuple(role.name for role in roles),
+        roles=tuple(role.name for role in every_login()),
         search_operator_installed=search_ready,
     )
     logger.info(
@@ -1003,10 +1045,10 @@ _ROLES_PRESENT = text("SELECT count(*) FROM pg_roles WHERE rolname = ANY(:names)
 
 
 def set_config_holders() -> tuple[str, ...]:
-    """Who holds ``set_config``: the three logins, the shared floors, and the
-    billing role, which inherits none."""
+    """Who holds ``set_config``: the logins (``pg_dump`` calls it as it
+    connects), the shared floors, and the billing role, which inherits none."""
     return (
-        *(role.name for role in login_roles()),
+        *(role.name for role in every_login()),
         *sorted(role_name(role) for role in SHARED_ROLES),
         role_name("initiative_billing"),
     )

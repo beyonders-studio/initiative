@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Daily database backups.** Initiative dumps its database once a day into `./backups` beside the compose file and keeps the newest 14, so backing up the server is copying `./backups` and `./uploads` somewhere else. If a dump fails, the platform's owners get one notice in the bell with the error. **Server operators:** add `- ./backups:/app/backups` under the `initiative` service's `volumes` in your compose file; until you do, Initiative takes no dumps and says so once. `DATABASE_BACKUPS_KEPT` sets how many are kept, and `0` turns them off. With named database logins, the dump runs only once you set `DATABASE_URL_BACKUP`.
 - **Date ranges that look ahead.** A dashboard's **Date range** offers **Next 7 days**, **Next 30 days**, **Next 90 days**, **Next week** and **Next month**, and **This week**, **This month** and **This quarter** cover the whole period, its coming days included. They narrow what's already dated in those days, such as tasks due and events coming up. Dates that reach past today aren't compared with anything, since nothing has happened in them yet. In the address and the API they're spelled `next-30-days`, `next-2-weeks`, `next-month` and `this-month`.
 
 ### Changed

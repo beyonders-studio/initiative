@@ -64,6 +64,7 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
     _provisioner, app_login, _system = login_roles()
     assert app_login.name == "app_user"
     assert app_login.password is None
+    assert bootstrap.backup_login() is None
 
     class _Hermetic(Settings):
         model_config = SettingsConfigDict(env_file=None)
@@ -81,12 +82,17 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
     assert resolved.DATABASE_URL_BOOTSTRAP == owner
     assert bootstrap.owner_setting() == "DATABASE_URL"
     provisioner, app_login, system = login_roles()
+    backup = bootstrap.backup_login()
+    assert backup is not None
     for role, name in (
         (provisioner, "app_provisioner"),
         (app_login, "app_user"),
         (system, "app_admin"),
+        (backup, "app_backup"),
     ):
         assert (role.name, role.password) == (name, derive_database_password(key, name))
+    # pg_dump calls set_config as it connects.
+    assert "app_backup" in bootstrap.set_config_holders()
 
 
 def test_the_printed_sql_runs_unattended():
@@ -252,6 +258,47 @@ async def test_a_login_signs_in_with_the_password_its_verifier_was_made_from():
                     await conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
     finally:
         await owner.dispose()
+
+
+async def test_the_backup_login_reads_everything_and_writes_nothing():
+    """The backup login is the shape ``pg_dump`` needs: with row security off
+    it reads a table that forces it, through ``pg_read_all_data``, and it
+    writes nothing. Its role is made and dropped in one rolled-back
+    transaction."""
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.db.bootstrap import (
+        _GRANT_READ_ALL_DATA,
+        _LOGIN_ATTRIBUTES,
+        _ensure_role_steps,
+        _role_steps,
+        _run_steps,
+    )
+    from conftest import RUN_ID, TEST_DATABASE_URL
+
+    backup = LoginRole(
+        f"test_{RUN_ID}_probe_backup", None, _LOGIN_ATTRIBUTES["DATABASE_URL_BACKUP"]
+    )
+    steps = _role_steps(login_roles(), backup)
+    assert _GRANT_READ_ALL_DATA in steps
+    assert ("app._bootstrap_grantee", backup.name) not in steps
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn, conn.begin() as outer:
+            await _run_steps(conn, [*_ensure_role_steps(backup), _GRANT_READ_ALL_DATA])
+            await conn.execute(text(f'SET LOCAL ROLE "{backup.name}"'))
+            await conn.execute(text("SET LOCAL row_security = off"))
+            assert await conn.scalar(text("SELECT count(*) FROM public.users")) >= 0
+            with pytest.raises(DBAPIError, match="permission denied"):
+                async with conn.begin_nested():
+                    await conn.execute(text("DELETE FROM public.users"))
+            await outer.rollback()
+    finally:
+        await engine.dispose()
 
 
 def _guc_keys(sql: str, call: str) -> set[str]:

@@ -47,6 +47,16 @@ def command(config: dict[str, str | None]) -> list[str]:
     return args
 
 
+def defaults(config: dict[str, str | None]) -> dict[str, str]:
+    """Settings the package supplies where server.env leaves them out, as an
+    upgraded install keeps its own server.env from before them."""
+    return (
+        {}
+        if config.get("BACKUPS_DIR")
+        else {"BACKUPS_DIR": "/var/lib/initiative/backups"}
+    )
+
+
 def main() -> None:
     if os.geteuid() == 0:
         raise SystemExit("Run Initiative as the initiative service user")
@@ -60,6 +70,7 @@ def main() -> None:
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     os.environ["PYTHONUNBUFFERED"] = "1"
     os.environ.setdefault("HOME", "/var/lib/initiative")
+    os.environ.update(defaults(config))
     # mini-racer's musllinux wheel requires Alpine's glibc compatibility shim;
     # editor subprocesses must inherit this too.
     if (ROOT / "ALPINE_RUNTIME").exists():

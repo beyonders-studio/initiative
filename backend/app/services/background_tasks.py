@@ -395,6 +395,20 @@ def start_background_tasks() -> list[asyncio.Task]:
     if hook_relay.address() is not None:
         tasks.append(asyncio.create_task(hook_relay.loop.run(hook_relay.sync)))
 
+    # The daily database dump, where there is a backup login and it is on.
+    if settings.DATABASE_URL_BACKUP and settings.DATABASE_BACKUPS_KEPT:
+        from app.services.platform import database_backups
+
+        tasks.append(
+            asyncio.create_task(
+                Loop(
+                    "database-backup",
+                    interval=HOURLY_PASS_SECONDS,
+                    busy=database_backups.BUSY_SECONDS,
+                ).run(database_backups.run_database_backup)
+            )
+        )
+
     # Encrypting what was stored before STORAGE_ENCRYPTION was set. A
     # deployment that leaves it unset runs no worker. The first pass is at
     # boot; once every community is caught up a pass is one query. Until then

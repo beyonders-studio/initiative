@@ -343,13 +343,14 @@ RUNTIME_SEEDED_SETTINGS = frozenset(
 #: tool has to carry it as a secret. Prefer the seeded set above.
 ENV_ONLY_FEATURE_CREDENTIALS: frozenset[str] = frozenset()
 
-#: The app's three logins: the setting whose URL connects as each, and the
-#: login's canonical name — what the app calls it when it makes the login
-#: itself, and what a URL naming no user is read as.
+#: The app's logins: the setting whose URL connects as each, and the login's
+#: canonical name — what the app calls it when it makes the login itself, and
+#: what a URL naming no user is read as.
 DATABASE_LOGINS: tuple[tuple[str, str], ...] = (
     ("DATABASE_URL", "app_provisioner"),
     ("DATABASE_URL_APP", "app_user"),
     ("DATABASE_URL_ADMIN", "app_admin"),
+    ("DATABASE_URL_BACKUP", "app_backup"),
 )
 
 
@@ -400,10 +401,10 @@ class Settings(BaseSettings):
     # The database, in one of two shapes.
     #
     # Usually the database owner, with DATABASE_URL_APP and DATABASE_URL_ADMIN
-    # left unset. The app then makes its three logins itself (see
-    # DATABASE_LOGINS), with passwords derived from SECRET_KEY, and
-    # `_resolve_database_logins` rewrites these four settings into the second
-    # shape, so nothing that reads them needs to know which one was given.
+    # left unset. The app then makes its logins itself (see DATABASE_LOGINS),
+    # with passwords derived from SECRET_KEY, and `_resolve_database_logins`
+    # rewrites these settings into the second shape, so nothing that reads them
+    # needs to know which one was given.
     #
     # Or the app_provisioner login, with DATABASE_URL_APP (app_user, the request
     # path) and DATABASE_URL_ADMIN (app_admin, the system engine) set beside it,
@@ -413,8 +414,12 @@ class Settings(BaseSettings):
     )
     DATABASE_URL_APP: str = ""
     DATABASE_URL_ADMIN: str = ""
+    # The login the daily dump runs as (app_backup): it reads every table and
+    # writes none. With named logins it is optional, and without it there is no
+    # daily dump.
+    DATABASE_URL_BACKUP: str = ""
     # The database owner, used once at startup to apply the prerequisites the
-    # three logins above cannot create for themselves: the logins themselves,
+    # logins above cannot create for themselves: the logins themselves,
     # and the guild-search match operator (see app.db.bootstrap). The
     # connection is opened, used and disposed before the app serves anything.
     # Unset it and the app verifies those prerequisites instead of applying
@@ -611,15 +616,16 @@ class Settings(BaseSettings):
         if has_plugin:
             self._check_query_login()
             return self
-        if self.DATABASE_URL_BOOTSTRAP:
-            raise ValueError(
-                "DATABASE_URL_BOOTSTRAP is set without DATABASE_URL_APP and "
-                "DATABASE_URL_ADMIN. Without those two, DATABASE_URL is the "
-                "database owner and the app makes its own logins, so remove "
-                "DATABASE_URL_BOOTSTRAP. To name the logins yourself instead, set "
-                "DATABASE_URL (as app_provisioner), DATABASE_URL_APP and "
-                "DATABASE_URL_ADMIN."
-            )
+        for stray in ("DATABASE_URL_BOOTSTRAP", "DATABASE_URL_BACKUP"):
+            if getattr(self, stray):
+                raise ValueError(
+                    f"{stray} is set without DATABASE_URL_APP and "
+                    "DATABASE_URL_ADMIN. Without those two, DATABASE_URL is the "
+                    "database owner and the app makes its own logins, so remove "
+                    f"{stray}. To name the logins yourself instead, set "
+                    "DATABASE_URL (as app_provisioner), DATABASE_URL_APP and "
+                    "DATABASE_URL_ADMIN."
+                )
         owner = make_url(self.DATABASE_URL)
         self.DATABASE_URL_BOOTSTRAP = self.DATABASE_URL
         for setting, role in DATABASE_LOGINS:
@@ -934,6 +940,12 @@ class Settings(BaseSettings):
     )
 
     UPLOADS_DIR: str = "uploads"
+    # Where the daily database dump goes. The app never makes this folder: it
+    # is a mount (./backups under Compose), and a dump written where nothing is
+    # mounted would vanish with the container.
+    BACKUPS_DIR: str = "backups"
+    # How many daily dumps to keep. 0 turns the daily dump off.
+    DATABASE_BACKUPS_KEPT: int = Field(default=14, ge=0)
     # Blob storage backend. "local" = filesystem under UPLOADS_DIR (FOSS/self-host/
     # dev default). "s3" = any S3-compatible object store (a self-hosted Garage
     # or MinIO instance, R2, etc.) — see the S3_* settings below.

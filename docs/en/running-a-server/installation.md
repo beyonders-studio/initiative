@@ -62,14 +62,15 @@ DATABASE_URL=postgresql+asyncpg://initiative:<password>@db:5432/initiative
 
 The compose file builds it from `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`, so you don't type it. Percent-encode any special characters in a password you put in a URL by hand.
 
-At every start, Initiative uses that connection to create three logins of its own, closes it, and serves every request on those. Each login can do only its own job, which is how [How your data is kept separate](../security/how-your-data-is-kept-separate.md) is held by the database itself.
+At every start, Initiative uses that connection to create four logins of its own, closes it, and serves every request on those. Each login can do only its own job, which is how [How your data is kept separate](../security/how-your-data-is-kept-separate.md) is held by the database itself.
 
-??? techspec "The three logins"
+??? techspec "The four logins"
     | Login | Used for |
     |---|---|
     | `app_provisioner` | Migrations and creating each community's tables. It owns the app's objects and isn't a superuser. |
     | `app_user` | Every request. Row-level security applies to it. |
     | `app_admin` | Background jobs and start-up seeding. |
+    | `app_backup` | The [daily dump](backups-and-updates.md#the-database). It reads every table and writes none. |
 
     Each password is derived from `SECRET_KEY` and set again on every start, so [changing `SECRET_KEY`](configuration.md#changing-the-secret-key) changes them too with nothing else to do.
 
@@ -84,11 +85,12 @@ A connection pooler with its own user list, a managed PostgreSQL service, or a D
 | `DATABASE_URL` | `app_provisioner` | Yes |
 | `DATABASE_URL_APP` | `app_user` | Yes |
 | `DATABASE_URL_ADMIN` | `app_admin` | Yes |
+| `DATABASE_URL_BACKUP` | `app_backup` | No |
 | `DATABASE_URL_BOOTSTRAP` | The database owner | No |
 
-`DATABASE_URL_APP` and `DATABASE_URL_ADMIN` go together; setting one without the other stops the start with a message saying so. `DATABASE_URL_BOOTSTRAP` is allowed only beside them.
+`DATABASE_URL_APP` and `DATABASE_URL_ADMIN` go together; setting one without the other stops the start with a message saying so. `DATABASE_URL_BACKUP` and `DATABASE_URL_BOOTSTRAP` are allowed only beside them. Without `DATABASE_URL_BACKUP` there's no daily dump, and your backups are yours to run.
 
-With `DATABASE_URL_BOOTSTRAP`, Initiative creates or updates the three logins at every start, with the passwords in their URLs. Without it, Initiative checks that they exist and have what they need, and stops with the SQL to run if they don't. To print that SQL in advance and run it as the owner:
+With `DATABASE_URL_BOOTSTRAP`, Initiative creates or updates the logins at every start, with the passwords in their URLs. `app_backup` is made `LOGIN INHERIT BYPASSRLS`, a member of PostgreSQL's `pg_read_all_data`, and allowed to call `set_config`, which `pg_dump` calls as it connects. An owner that may not grant `pg_read_all_data` leaves the start to carry on, and the daily dump's notice then carries PostgreSQL's error. Without it, Initiative checks that they exist and have what they need, and stops with the SQL to run if they don't. To print that SQL in advance and run it as the owner:
 
 ```bash
 docker compose exec -T initiative python -m app.db.bootstrap --print-sql
@@ -96,11 +98,11 @@ docker compose exec -T initiative python -m app.db.bootstrap --print-sql
 
 Each password in it is the SCRAM hash PostgreSQL stores, never the password itself.
 
-To go back to one URL, point `DATABASE_URL` at the owner, remove the other three, and restart.
+To go back to one URL, point `DATABASE_URL` at the owner, remove the others, and restart.
 
 ## The user it runs as
 
-The container starts as root, creates its own user, makes `/app/uploads` that user's, and runs Initiative as that user. Nothing runs as root after that first moment, and you never have to fix the folder's ownership yourself.
+The container starts as root, creates its own user, makes `/app/uploads` and `/app/backups` that user's, and runs Initiative as that user. Nothing runs as root after that first moment, and you never have to fix the folders' ownership yourself.
 
 | Variable | Accepted values | Default |
 |---|---|---|
@@ -121,9 +123,9 @@ Some setups never start a container as root, such as a Kubernetes cluster enforc
 |---|---|
 | Docker Compose | `user: "1000:1000"` on the `initiative` service |
 | `docker run` | `--user 1000:1000` |
-| Kubernetes | `runAsUser` and `runAsGroup`, and `fsGroup` for the uploads volume |
+| Kubernetes | `runAsUser` and `runAsGroup`, and `fsGroup` for the uploads and backups volumes |
 
-Initiative then does nothing as root. `PUID` and `PGID` don't apply and nothing is chowned, so `/app/uploads` must already be writable by that user. The first log line reads `container user: 1000:1000 from the start (no PUID/PGID, no chown)`, followed by a second line if `PUID` or `PGID` is set and being ignored.
+Initiative then does nothing as root. `PUID` and `PGID` don't apply and nothing is chowned, so `/app/uploads` and `/app/backups` must already be writable by that user. The first log line reads `container user: 1000:1000 from the start (no PUID/PGID, no chown)`, followed by a second line if `PUID` or `PGID` is set and being ignored.
 
 To go back, remove `user:` (or `--user`) and restart.
 

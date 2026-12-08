@@ -9821,6 +9821,7 @@ export const NotificationType = {
   community_trial_ended: "community_trial_ended",
   community_pause_reminder: "community_pause_reminder",
   community_welcome: "community_welcome",
+  database_backup_failed: "database_backup_failed",
   announcement: "announcement",
   connection_requested: "connection_requested",
   connection_accepted: "connection_accepted",

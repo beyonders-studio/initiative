@@ -377,6 +377,8 @@
     "communityPauseReminderInApp": "El plan de {{community}} está congelado, así que es de solo lectura. Quedará en pausa el {{date}}.",
     "communityWelcome": "{{community}} está lista. Configura su plan para empezar.",
     "communityWelcomeInApp": "{{community}} está lista.",
+    "databaseBackupFailed": "La copia de seguridad diaria de la base de datos falló: {{error}}",
+    "databaseBackupNoFolder": "La copia de seguridad diaria de la base de datos no se está haciendo: {{folder}} no existe. Con Docker Compose, añade «- ./backups:/app/backups» a los volumes del servicio initiative.",
     "ticketReplied": "El equipo respondió a tu ticket «{{subject}}»",
     "ticketWaiting": "Tu ticket «{{subject}}» espera tu respuesta",
     "ticketClosed": "Tu ticket «{{subject}}» se cerró",
