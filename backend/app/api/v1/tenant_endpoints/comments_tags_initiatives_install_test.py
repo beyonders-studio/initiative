@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlmodel import select
 
-from app.core.messages import PluginMessages
+from app.core.messages import PluginMessages, RelationshipMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.models.platform.guild import CommunityRole
@@ -299,7 +299,7 @@ async def test_links_two_items_under_the_scopes_it_holds(
 ):
     """Making a link needs ``relationships:write`` and the write scope of each
     end's tool, and records the plug-in as its author. An install names no
-    person on a link."""
+    person on a link, and nothing outside the initiatives it is placed in."""
     await lift_person_and_guild_ids(session)
     full = ["relationships:write", "files:write", "projects:write"]
     installed = await install_plugin(session, acting_user, role_session, granted=full)
@@ -325,13 +325,13 @@ async def test_links_two_items_under_the_scopes_it_holds(
     assert task.status_code == 201, task.text
     doc_id, task_id = doc.json()["id"], task.json()["id"]
 
-    def link(scopes, target):
+    def link(scopes, target, relationship_type="attached"):
         return client.post(
             guild_url(guild_id, "/relationships/"),
             headers=install_headers(installed, scopes),
             json={
                 "source": {"type": "file", "id": doc_id},
-                "relationship_type": "attached",
+                "relationship_type": relationship_type,
                 "target": target,
             },
         )
@@ -348,6 +348,14 @@ async def test_links_two_items_under_the_scopes_it_holds(
 
     person = await link(full, {"type": "user", "id": installed.seat.user.id})
     assert person.status_code == 400, person.text
+
+    _, in_b = await _open_files(session, installed)
+    unplaced = await link(full, {"type": "file", "id": in_b.id})
+    assert unplaced.status_code == 404, unplaced.text
+    assert unplaced.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+
+    depends = await link(full, on_task, "depends_on")
+    assert depends.status_code == 201, depends.text
 
     made = await link(full, on_task)
     assert made.status_code == 201, made.text
