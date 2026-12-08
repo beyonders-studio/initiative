@@ -373,13 +373,22 @@
       "week-to-date": "Diese Woche bis heute",
       "month-to-date": "Dieser Monat bis heute",
       "quarter-to-date": "Dieses Quartal bis heute",
-      "year-to-date": "Dieses Jahr bis heute"
+      "year-to-date": "Dieses Jahr bis heute",
+      "this-week": "Diese Woche",
+      "this-month": "Dieser Monat",
+      "this-quarter": "Dieses Quartal",
+      "next-7-days": "Nächste 7 Tage",
+      "next-30-days": "Nächste 30 Tage",
+      "next-90-days": "Nächste 90 Tage",
+      "next-week": "Nächste Woche",
+      "next-month": "Nächster Monat"
     },
     "comparisons": {
       "none": "Kein Vergleich",
       "previous-period": "Vorheriger Zeitraum",
       "previous-year": "Vorjahr",
       "previous-year-weekday": "Vorjahr, gleiche Wochentage"
-    }
+    },
+    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus"
   }
 }
