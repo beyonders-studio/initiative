@@ -5,7 +5,8 @@ where the newest DATABASE_BACKUPS_KEPT are kept. What is left to the operator
 is copying that folder off the machine.
 
 A dump that fails, or a folder that is not there, is told to the platform's
-owners once, and not again until a dump has succeeded since.
+owners once. A dump that works takes that notice back, so the next failure is
+told again.
 """
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
-from sqlalchemy import make_url
-from sqlmodel import select
+from sqlalchemy import and_, make_url
+from sqlmodel import delete, select
 
 from app.core.capabilities import Capability, roles_with_capability
 from app.core.clock import utcnow
@@ -31,7 +32,7 @@ from app.db import session as db_session
 from app.db.advisory_locks import LockNamespace, advisory_lock, advisory_unlock
 from app.models.platform.notification import Notification, NotificationType
 from app.models.platform.user import User, UserStatus
-from app.services.platform import notice_outbox
+from app.services.platform import notice_outbox, notification_stream
 
 logger = logging.getLogger(__name__)
 
@@ -124,26 +125,31 @@ def _prune(folder: Path, kept: int) -> None:
         old.unlink(missing_ok=True)
 
 
-async def _tell_owners(data: dict[str, str], since: datetime | None) -> None:
-    """One bell line to each platform owner, unless one already went out
-    after the newest dump: a run of failures is told once."""
+def _owners():
+    """The platform's owners, who are told."""
+    return select(User.id).where(
+        User.role.in_(roles_with_capability(Capability.CONFIG_MANAGE)),
+        User.status == UserStatus.active,
+    )
+
+
+def _told():
+    """The notices this job sent, in the owners' bells."""
+    return and_(
+        Notification.user_id.in_(_owners()),
+        Notification.type == NotificationType.database_backup_failed,
+    )
+
+
+async def _tell_owners(data: dict[str, str]) -> None:
+    """One bell line to each platform owner, unless one is already there: a
+    run of failures is told once."""
     async with db_session.SystemSessionLocal() as session:
-        owners = (
-            await session.exec(
-                select(User.id).where(
-                    User.role.in_(roles_with_capability(Capability.CONFIG_MANAGE)),
-                    User.status == UserStatus.active,
-                )
-            )
-        ).all()
-        told = select(Notification.id).where(
-            Notification.user_id.in_(owners),
-            Notification.type == NotificationType.database_backup_failed,
-        )
-        if since is not None:
-            told = told.where(Notification.created_at > since)
-        if not owners or (await session.exec(told.limit(1))).first() is not None:
+        if (
+            await session.exec(select(Notification.id).where(_told()).limit(1))
+        ).first():
             return
+        owners = (await session.exec(_owners())).all()
         await notice_outbox.enqueue(
             session,
             [
@@ -156,6 +162,17 @@ async def _tell_owners(data: dict[str, str], since: datetime | None) -> None:
                 for owner in owners
             ],
         )
+        await session.commit()
+
+
+async def _take_back_notices() -> None:
+    """A dump worked, so what the owners were told no longer holds."""
+    async with db_session.SystemSessionLocal() as session:
+        taken = await session.exec(
+            delete(Notification).where(_told()).returning(Notification.user_id)
+        )
+        for user_id in set(taken.scalars().all()):
+            notification_stream.queue_signal(session, user_id, "withdrawn")
         await session.commit()
 
 
@@ -172,7 +189,7 @@ async def run_database_backup() -> None:
         try:
             await conn.rollback()
             if not folder.is_dir():
-                await _tell_owners({"reason": "no_folder", "folder": str(folder)}, None)
+                await _tell_owners({"reason": "no_folder", "folder": str(folder)})
                 return
             marker = folder / MARKER
             now = utcnow()
@@ -186,13 +203,10 @@ async def run_database_backup() -> None:
                 written = await asyncio.to_thread(_dump, folder, url, now)
             except (DumpFailed, OSError) as exc:
                 logger.warning("database backup failed: %s", exc)
-                dumps = _dumps(folder)
-                await _tell_owners(
-                    {"reason": "failed", "error": str(exc)},
-                    _mtime(dumps[-1]) if dumps else None,
-                )
+                await _tell_owners({"reason": "failed", "error": str(exc)})
                 return
             _prune(folder, settings.DATABASE_BACKUPS_KEPT)
             logger.info("database backup written: %s", written.name)
+            await _take_back_notices()
         finally:
             await advisory_unlock(conn, LockNamespace.DATABASE_BACKUP)

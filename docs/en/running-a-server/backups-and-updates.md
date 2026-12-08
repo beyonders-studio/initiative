@@ -38,7 +38,7 @@ The compose file mounts `./backups` at `/app/backups`. Without that line, there'
 
 The image has no `/app/backups` of its own, so a dump never lands inside the container to vanish the next time it's recreated.
 
-When a dump fails, the platform's owners get one bell notice carrying PostgreSQL's error. Initiative tries again a day later, and says nothing more until a dump has worked; a failure after that is told once again. The details:
+When a dump fails, the platform's owners get one bell notice carrying PostgreSQL's error. Initiative tries again a day later and says nothing more while the trouble lasts. The next dump that works takes the notice out of the bell, so a later failure is told again. The details:
 
 | What | How it goes |
 |---|---|

@@ -112,6 +112,25 @@ describe("notificationText — account notices", () => {
     );
   });
 
+  it("says why the daily database backup didn't happen", () => {
+    expect(
+      notificationText(
+        notice("database_backup_failed", { reason: "no_folder", folder: "/app/backups" }),
+        t
+      )
+    ).toBe('notifications.databaseBackupNoFolder({"folder":"/app/backups"})');
+    expect(
+      notificationText(
+        notice("database_backup_failed", { reason: "failed", error: "connection refused" }),
+        t
+      )
+    ).toBe('notifications.databaseBackupFailed({"error":"connection refused"})');
+    // A value that isn't text is left out rather than shown raw.
+    expect(notificationText(notice("database_backup_failed", { error: 42 }), t)).toBe(
+      'notifications.databaseBackupFailed({"error":""})'
+    );
+  });
+
   it("asks for no plan in the phone app, which may not sell", () => {
     const native = asPhoneThatMayNotSell();
     try {

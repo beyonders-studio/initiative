@@ -91,6 +91,8 @@ def test_the_logins_come_from_the_connection_urls(monkeypatch):
         (backup, "app_backup"),
     ):
         assert (role.name, role.password) == (name, derive_database_password(key, name))
+    # pg_dump calls set_config as it connects.
+    assert "app_backup" in bootstrap.set_config_holders()
 
 
 def test_the_printed_sql_runs_unattended():

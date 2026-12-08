@@ -2,6 +2,7 @@
 failures told to the platform's owners once."""
 
 import gzip
+import shutil
 import stat
 from datetime import timedelta
 
@@ -67,27 +68,25 @@ async def test_a_run_of_failures_is_told_once(session, tmp_path, monkeypatch):
         )
         return list(told.all())
 
-    # No folder: told once, however many passes find it missing.
-    await a_day_passes()
-    [missing] = await a_day_passes()
-    assert missing == {"reason": "no_folder", "folder": str(folder)}
-
-    # Failing with no dump since: still the same run.
+    # A run of failures is told once, whatever fails.
     folder.mkdir()
     answers("echo 'connection refused' >&2; exit 1")
-    assert len(await a_day_passes()) == 1
+    await a_day_passes()
+    assert await a_day_passes() == [{"reason": "failed", "error": "connection refused"}]
     assert list(folder.iterdir()) == [folder / database_backups.MARKER]
+    shutil.rmtree(folder)
+    assert len(await a_day_passes()) == 1
 
+    # A dump that works takes the notice back.
+    folder.mkdir()
     answers('echo "-- dumped as $PGUSER"')
     for _ in range(3):
-        await a_day_passes()
+        assert await a_day_passes() == []
     dumps = database_backups._dumps(folder)
     assert len(dumps) == 2
     assert stat.S_IMODE(dumps[-1].stat().st_mode) == 0o600
     assert gzip.decompress(dumps[-1].read_bytes()) == b"-- dumped as app_backup\n"
 
-    # A failure after a success starts a new run.
-    answers("echo 'connection refused' >&2; exit 1")
-    told = await a_day_passes()
-    assert told[1:] == [{"reason": "failed", "error": "connection refused"}]
-    assert len(await a_day_passes()) == 2
+    # So a mount lost after that is told again.
+    shutil.rmtree(folder)
+    assert await a_day_passes() == [{"reason": "no_folder", "folder": str(folder)}]
