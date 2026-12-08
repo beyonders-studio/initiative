@@ -37,6 +37,17 @@ def test_a_range_means_what_sqls_defaults_mean():
         "quarter-to-date": ("2026-10-01", "2026-12-06"),
         "2026-q1": ("2026-01-01", "2026-03-31"),
         "2026-10-01..2026-12-06": ("2026-10-01", "2026-12-06"),
+        # Ahead, over what is already dated there: today is in it as it is
+        # in last-30-days, and a whole period has its days to come.
+        "next-30-days": ("2026-12-06", "2027-01-05"),
+        "next-2-weeks": ("2026-12-06", "2026-12-20"),
+        "this-week": ("2026-11-30", "2026-12-06"),
+        "this-month": ("2026-12-01", "2026-12-31"),
+        "this-quarter": ("2026-10-01", "2026-12-31"),
+        "next-week": ("2026-12-07", "2026-12-13"),
+        "next-month": ("2027-01-01", "2027-01-31"),
+        "next-quarter": ("2027-01-01", "2027-03-31"),
+        "next-year": ("2027-01-01", "2027-12-31"),
     }
     wrong = {
         spelled: (days.first, days.last)
@@ -72,7 +83,10 @@ def test_a_spelling_no_control_takes_is_refused():
     for spelled in (
         "last-0-days",
         "last-9999-days",
-        "next-week",
+        "next-0-days",
+        "next-9999-days",
+        "this-day",
+        "coming-week",
         "2026-q5",
         "2026-1-1..2026-02-01",
         "2026-03-01..2026-02-01",
@@ -104,3 +118,21 @@ def test_settling_starts_on_the_saved_values_and_ignores_strangers():
     # No Date grouping on this dashboard, so its pick is ignored.
     assert settled.controls.grain is None
     assert settle({"date_grouping": {}}, (), picks, TODAY).controls.grain == "month"
+
+
+def test_a_range_reaching_past_today_is_compared_with_nothing():
+    """Its days to come hold nothing yet to set beside another's."""
+    saved = {"date_range": {"range": "next-30-days", "compare": "previous-year"}}
+    settled = settle(saved, (), ControlPicks(), TODAY)
+    assert (settled.compare, settled.compare_days, settled.comparable) == (
+        "none",
+        None,
+        False,
+    )
+
+    this_month = settle(saved, (), ControlPicks(range="this-month"), TODAY)
+    assert not this_month.comparable and this_month.compare_days is None
+
+    # A week to date is this week once its last day is today.
+    this_week = settle(saved, (), ControlPicks(range="this-week"), TODAY)
+    assert this_week.comparable and this_week.compare == "previous-year"

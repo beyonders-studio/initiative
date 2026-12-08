@@ -5779,6 +5779,7 @@ export interface DashboardControlsRead {
   compare?: string | null;
   compare_first?: string | null;
   compare_last?: string | null;
+  comparable?: boolean;
   grain?: DateBucket | null;
   filters?: DashboardControlsReadFilters;
 }

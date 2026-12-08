@@ -598,7 +598,7 @@ def test_a_dashboard_holds_one_of_each_control():
             DashboardMessages.CONTROL_INVALID,
         ),
         (
-            controls({"type": "date_range", "options": {"range": "next-week"}}),
+            controls({"type": "date_range", "options": {"range": "next-fortnight"}}),
             DashboardMessages.CONTROL_INVALID,
         ),
         (

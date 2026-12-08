@@ -181,6 +181,8 @@ class DashboardControlsRead(SanitizedBaseModel):
     compare: str | None = None
     compare_first: date | None = None
     compare_last: date | None = None
+    #: Whether the range may be compared: one reaching past today is not.
+    comparable: bool = True
     grain: DateBucket | None = None
     #: What each Filter picked, by its key. A Filter at All is absent.
     filters: dict[str, list[int | str]] = Field(default_factory=dict)

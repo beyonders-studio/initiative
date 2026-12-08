@@ -235,6 +235,7 @@ def _controls_read(settled: Settled) -> DashboardControlsRead:
         compare=settled.compare,
         compare_first=compared.first if compared else None,
         compare_last=compared.last if compared else None,
+        comparable=settled.comparable,
         grain=settled.controls.grain,
         filters={key: list(values) for key, values in settled.filters.items()},
     )
