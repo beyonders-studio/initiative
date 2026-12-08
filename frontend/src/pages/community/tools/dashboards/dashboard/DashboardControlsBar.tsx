@@ -227,32 +227,43 @@ function DateRangeControl({
           if (spelled) pick({ range: spelled });
         }}
       />
-      <Label htmlFor={compareId} className="sr-only">
-        {t("controls.compare")}
-      </Label>
-      <DateRangeField
-        id={compareId}
-        required
-        value={daysOf(answered?.compare_first, answered?.compare_last)}
-        presets={COMPARE_PRESETS.map((key) => ({ key, label: t(`controls.comparisons.${key}`) }))}
-        preset={comparePreset}
-        // A comparison reads as the days it came to, which is what tells
-        // "the previous period" of one range from another's.
-        label={
-          compare === "none"
-            ? t("controls.comparisons.none")
-            : answered?.compare_first
-              ? undefined
-              : comparePreset
-                ? t(`controls.comparisons.${comparePreset}`)
-                : compare
-        }
-        onPreset={(key) => pick({ compare: key })}
-        onChange={(next) => {
-          const spelled = spelledDays(next);
-          if (spelled) pick({ compare: spelled });
-        }}
-      />
+      {answered?.comparable === false ? (
+        // Nothing has happened in the days ahead yet, so the server sets
+        // them beside nothing.
+        <span className="text-muted-foreground text-sm">{t("controls.notCompared")}</span>
+      ) : (
+        <>
+          <Label htmlFor={compareId} className="sr-only">
+            {t("controls.compare")}
+          </Label>
+          <DateRangeField
+            id={compareId}
+            required
+            value={daysOf(answered?.compare_first, answered?.compare_last)}
+            presets={COMPARE_PRESETS.map((key) => ({
+              key,
+              label: t(`controls.comparisons.${key}`),
+            }))}
+            preset={comparePreset}
+            // A comparison reads as the days it came to, which is what tells
+            // "the previous period" of one range from another's.
+            label={
+              compare === "none"
+                ? t("controls.comparisons.none")
+                : answered?.compare_first
+                  ? undefined
+                  : comparePreset
+                    ? t(`controls.comparisons.${comparePreset}`)
+                    : compare
+            }
+            onPreset={(key) => pick({ compare: key })}
+            onChange={(next) => {
+              const spelled = spelledDays(next);
+              if (spelled) pick({ compare: spelled });
+            }}
+          />
+        </>
+      )}
     </>
   );
 }

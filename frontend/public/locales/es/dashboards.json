@@ -373,13 +373,22 @@
       "week-to-date": "Semana hasta hoy",
       "month-to-date": "Mes hasta hoy",
       "quarter-to-date": "Trimestre hasta hoy",
-      "year-to-date": "Año hasta hoy"
+      "year-to-date": "Año hasta hoy",
+      "this-week": "Esta semana",
+      "this-month": "Este mes",
+      "this-quarter": "Este trimestre",
+      "next-7-days": "Próximos 7 días",
+      "next-30-days": "Próximos 30 días",
+      "next-90-days": "Próximos 90 días",
+      "next-week": "La próxima semana",
+      "next-month": "El próximo mes"
     },
     "comparisons": {
       "none": "Sin comparación",
       "previous-period": "Periodo anterior",
       "previous-year": "Año anterior",
       "previous-year-weekday": "Año anterior, mismos días de la semana"
-    }
+    },
+    "notCompared": "Sin comparación: estas fechas van más allá de hoy"
   }
 }

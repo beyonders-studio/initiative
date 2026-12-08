@@ -13,6 +13,13 @@ One spelling serves the saved starting value, the address bar and the API:
 A range means what SQL's defaults mean: ``last-30-days`` is
 ``col >= current_date - 30`` through today, and a week starts on Monday as
 ``date_trunc('week', …)`` counts one.
+
+A range may reach ahead of today, over what is already dated there: tasks
+due, events coming. ``next-30-days`` is today through 30 days on, as
+``last-30-days`` mirrors it back; ``this-month`` is the whole month, the days
+to come with the days gone; ``next-month`` the whole month after this one.
+Nothing has happened in those days yet, so a range reaching past today is
+compared with nothing.
 """
 
 from __future__ import annotations
@@ -64,9 +71,11 @@ _MAX_FILTER_VALUE_LENGTH = 100
 _PERIODS = ("week", "month", "quarter", "year")
 #: How many months each period after a week is.
 _PERIOD_MONTHS = {"month": 1, "quarter": 3, "year": 12}
-#: The units ``last-<n>-<unit>`` counts in, by their plural.
+#: The units ``last-<n>-<unit>`` and ``next-<n>-<unit>`` count in, by their
+#: plural.
 _UNITS = {"days": "day", **{f"{period}s": period for period in _PERIODS}}
-#: The most of a unit ``last-<n>-<unit>`` reaches back.
+#: The most of a unit ``last-<n>-<unit>`` reaches back, or ``next-<n>-<unit>``
+#: ahead.
 _MAX_UNITS = 1000
 
 #: What a comparison may be, beside a custom range.
@@ -198,17 +207,25 @@ def _parse_range(text: str, today: date) -> DayRange:
     words = text.split("-")
     if (
         len(words) == 3
-        and words[0] == "last"
+        and words[0] in ("last", "next")
         and words[1].isdigit()
         and words[2] in _UNITS
         and 0 < int(words[1]) <= _MAX_UNITS
     ):
-        return DayRange(_step_back(today, _UNITS[words[2]], int(words[1])), today)
-    if len(words) == 2 and words[0] == "previous" and words[1] in _PERIODS:
-        start = _period_start(today, words[1])
-        return DayRange(
-            _step_back(start, words[1]), start - timedelta(days=1), words[1]
-        )
+        count = int(words[1])
+        if words[0] == "next":
+            return DayRange(today, _step_back(today, _UNITS[words[2]], -count))
+        return DayRange(_step_back(today, _UNITS[words[2]], count), today)
+    if len(words) == 2 and words[1] in _PERIODS:
+        period = words[1]
+        start = _period_start(today, period)
+        # The period the word names: the one before this, this one, or the
+        # one after it, each whole.
+        steps = {"previous": 1, "this": 0, "next": -1}.get(words[0])
+        if steps is not None:
+            first = _step_back(start, period, steps)
+            following = _step_back(first, period, -1)
+            return DayRange(first, following - timedelta(days=1), period)
     if len(words) == 3 and words[1:] == ["to", "date"] and words[0] in _PERIODS:
         return DayRange(_period_start(today, words[0]), today, words[0])
     raise PickError(text)
@@ -285,6 +302,8 @@ class Settled:
     #: The comparison as spelled, and its days where there is one.
     compare: str | None = None
     compare_days: DayRange | None = None
+    #: Whether the range may be compared: it ends today or before.
+    comparable: bool = True
     filters: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)
 
 
@@ -319,7 +338,12 @@ def settle(
     starting = saved[DATE_RANGE_CONTROL]
     spelled = picks.range or starting.get("range") or DEFAULT_RANGE
     days = parse_range(spelled, today)
-    compare = picks.compare or starting.get("compare") or "none"
+    # A range reaching past today holds days nothing has happened in yet, so
+    # beside any other it would set what is to come against what was.
+    comparable = days.last <= today
+    compare = (
+        (picks.compare or starting.get("compare") or "none") if comparable else "none"
+    )
     return Settled(
         controls=Controls(
             dates=days.bounds, filters=tuple(filters.items()), grain=grain
@@ -328,6 +352,7 @@ def settle(
         days=days,
         compare=compare,
         compare_days=parse_compare(compare, days),
+        comparable=comparable,
         filters=filters,
     )
 

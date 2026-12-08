@@ -12,7 +12,9 @@ import { type ControlPicks, DateBucket } from "@/api/generated/initiativeAPI.sch
 import type { DashboardControl, DashboardControlType } from "@/lib/widgets/definition";
 
 /** The ranges a Date range offers by name, in the order its picker lists
- *  them. Each is one of the server's spellings. */
+ *  them. Each is one of the server's spellings. Those ahead of today narrow
+ *  what is already dated there, such as tasks due; the server compares them
+ *  with nothing. */
 export const RANGE_PRESETS = [
   "today",
   "yesterday",
@@ -28,6 +30,14 @@ export const RANGE_PRESETS = [
   "month-to-date",
   "quarter-to-date",
   "year-to-date",
+  "this-week",
+  "this-month",
+  "this-quarter",
+  "next-7-days",
+  "next-30-days",
+  "next-90-days",
+  "next-week",
+  "next-month",
 ] as const;
 
 /** What a Date range may be compared with, beside a custom range. */
