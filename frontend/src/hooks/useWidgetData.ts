@@ -25,7 +25,7 @@ import { useCallback, useMemo, useRef } from "react";
 
 import { resolvePluginBinding } from "@/api/pluginData";
 import { usePluginData, usePluginWidgetCatalog } from "@/hooks/usePluginData";
-import { useSqlQuery, useWidgetQuery, useWidgetSummary } from "@/hooks/useSqlQuery";
+import { useCanvasData, useSqlQuery, useWidgetQuery, useWidgetSummary } from "@/hooks/useSqlQuery";
 import type { DataMeta, WidgetData, WidgetSource } from "@/lib/widgets/dataShapes";
 import { WidgetErrorCode } from "@/lib/widgets/errors";
 import { emptyDataFor, normalizeQueryRows } from "@/lib/widgets/normalize";
@@ -219,15 +219,31 @@ export function useWidgetData(
     binding.plugin_uid,
     binding.endpoint_id
   );
+  // One following the dashboard's dates is read for the days the dashboard
+  // shows now, from the canvas answer its controls bar reads, as the placed
+  // tile will be. With no Date range there are none, and the tile gets none.
+  const following = isPlugin && !placed ? (binding.dates ?? null) : null;
+  const days = useCanvasData(following ? (subject ?? null) : null, (data) => data.controls, {
+    enabled: scoped && Boolean(following),
+  });
+  const firstDay = days.data?.first;
+  const lastDay = days.data?.last;
+  const pluginParams = useMemo(
+    () =>
+      following && firstDay && lastDay
+        ? { ...binding.params, [following.first]: firstDay, [following.last]: lastDay }
+        : (binding.params ?? undefined),
+    [binding.params, following, firstDay, lastDay]
+  );
   // Only a plug-in widget that is not placed yet, the config dialog's preview,
   // reads its endpoint itself, with the parameters on the form.
   const pluginQuery = usePluginData({
     pluginId: pluginBinding?.entry.plugin_id,
     endpointId: binding.endpoint_id ?? undefined,
     subject,
-    params: binding.params ?? undefined,
+    params: pluginParams,
     cacheTtlSeconds: pluginBinding?.source.cache_ttl_seconds,
-    enabled: scoped && isPlugin && !placed,
+    enabled: scoped && isPlugin && !placed && !(following && days.isLoading),
   });
 
   // A placed widget is answered by its canvas entry, a refusal included, as a

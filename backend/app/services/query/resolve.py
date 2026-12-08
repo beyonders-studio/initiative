@@ -280,6 +280,13 @@ def _plugin_value(value: Any, postgres: str) -> Any:
         except TypeError, ValueError:
             return None
         return value
+    if postgres == "date":
+        # A calendar day as YYYY-MM-DD, as a `date` parameter is sent.
+        try:
+            day = date.fromisoformat(value)
+        except TypeError, ValueError:
+            return None
+        return value if day.isoformat() == value else None
     return value if isinstance(value, str) else json.dumps(value)
 
 

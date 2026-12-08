@@ -398,6 +398,43 @@ describe("following the dashboard's dates", () => {
     expect(saved.params).toEqual({ region: "west" });
   });
 
+  it("previews with the days the dashboard shows now, as the placed tile reads", async () => {
+    serve();
+    const read: URL[] = [];
+    server.use(
+      communityHttp.get("/widget-data/:reference", () =>
+        HttpResponse.json({
+          widgets: {},
+          controls: { range: "next-30-days", first: "2026-12-08", last: "2027-01-07" },
+        })
+      ),
+      communityHttp.get("/plugins/:pluginId/endpoints/:endpointId", ({ request }) => {
+        read.push(new URL(request.url));
+        return HttpResponse.json({ rows: [], values: {}, fetched_at: "", cached: false });
+      })
+    );
+    mount(
+      {
+        ...dated,
+        binding: {
+          ...dated.binding,
+          params: { region: "west" },
+          dates: { first: "from", last: "to" },
+        },
+      },
+      "dashboard:5"
+    );
+
+    await waitFor(() => expect(read.length).toBeGreaterThan(0));
+    // Asked once, with the days, rather than first without them.
+    expect(read).toHaveLength(1);
+    expect(JSON.parse(read[0].searchParams.get("params") ?? "{}")).toEqual({
+      region: "west",
+      from: "2026-12-08",
+      to: "2027-01-07",
+    });
+  });
+
   it("is not offered off a dashboard, which has no dates to follow", async () => {
     serve();
     mount(dated);
