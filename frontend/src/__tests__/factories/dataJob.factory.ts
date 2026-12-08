@@ -24,7 +24,7 @@ export function buildDataJob(overrides: Partial<DataJobRead> = {}): DataJobRead 
     updated_at: "2026-07-12T00:00:00Z",
     plan: null,
     result: null,
-    template_id: "task-table",
+    template_id: "data-table",
     format: "pdf",
     delivered: false,
     plugin_parts: [],
