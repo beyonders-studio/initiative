@@ -69,22 +69,15 @@ updates:
       playwright:
         patterns:
           - "@playwright/*"
+    # Dev-only build tools — vulnerabilities in these don't affect production.
+    # Security alerts for these are dismissed via auto-triage rules in
+    # Settings > Advanced Security > Dependabot rules.
     ignore:
-      # Dev-only build tools — vulnerabilities in these don't affect production.
-      # Security alerts for these are dismissed via auto-triage rules in
-      # Settings > Advanced Security > Dependabot rules.
       - dependency-name: "minimatch"
         update-types: ["version-update:semver-major"]
       - dependency-name: "tar"
         update-types: ["version-update:semver-major"]
       - dependency-name: "esbuild"
-        update-types: ["version-update:semver-major"]
-      # A Capacitor major moves the native projects too (Gradle, the Android
-      # plugin, the iOS app), which only the Dev App build catches, after the
-      # merge. Each one is migrated by hand.
-      - dependency-name: "@capacitor/*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@capacitor-community/*"
         update-types: ["version-update:semver-major"]
 
   # Container base-image digests. Language-version changes stay deliberate;
