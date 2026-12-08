@@ -62,6 +62,12 @@ describe("validateWidgetMeta", () => {
     expect(meta?.name.en).toHaveLength(META_LIMITS.maxTextLength);
   });
 
+  it("drops a space the cut ends on", () => {
+    const text = `${"x".repeat(META_LIMITS.maxTextLength - 1)} more`;
+    const meta = validateWidgetMeta({ name: { en: text } });
+    expect(meta?.name.en).toBe("x".repeat(META_LIMITS.maxTextLength - 1));
+  });
+
   it("caps how many locales one string may carry", () => {
     const name: Record<string, string> = {};
     for (let i = 0; i < META_LIMITS.maxLocales + 20; i++) name[`l${i}`] = `n${i}`;

@@ -72,6 +72,9 @@ def test_text_keeps_only_what_is_usable():
         # which is what the browser does with the same input.
         ({"en": "  Chart  "}, 120, {"en": "Chart"}),
         ({"en": "abcdef"}, 3, {"en": "abc"}),
+        # A cut that lands after a space drops it, so cleaning twice is
+        # cleaning once.
+        ({"en": "ab cd"}, 3, {"en": "ab"}),
         # A key that is not a language tag is dropped.
         *(
             ({tag: "Chart", "en": "Chart"}, 120, {"en": "Chart"})
