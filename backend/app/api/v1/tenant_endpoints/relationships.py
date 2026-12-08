@@ -30,12 +30,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import union
 from sqlmodel import select
 
+from app.api.actor_route import ActorRoute
 from app.api.deps import (
+    ActorContext,
+    ActorSessionDep,
+    ActorUserDep,
     GuildContextDep,
     RLSSessionDep,
     get_current_active_user,
+    plugin_scope,
 )
-from app.core.messages import RelationshipMessages
+from app.core.messages import PluginMessages, RelationshipMessages
+from app.core.plugin_scopes import tool_resource
 from app.core.relationships import (
     ENDPOINT_CODES,
     PERSON,
@@ -45,8 +51,11 @@ from app.core.relationships import (
 )
 from app.core.search import SearchEntityType
 from app.core.tool_set import ToolSet
+from app.core.tools import KINDS
 from app.db import reference_targets
+from app.db.guild_standing import InstallContext
 from app.db.session import routed_tools
+from app.db.tool_rows import locate
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.project import Project
@@ -68,7 +77,12 @@ from app.schemas.tenant.relationship import (
 from app.services.tenant import relationships as relationships_service
 from app.services.tenant.relationships import Endpoint
 
-router = APIRouter()
+router = APIRouter(route_class=ActorRoute)
+
+#: The one route here an installed plug-in may call.
+RelationshipsWrite = Annotated[
+    ActorContext, Depends(plugin_scope("relationships:write"))
+]
 
 
 def _end_kind(tools: ToolSet, kind: str) -> str:
@@ -81,6 +95,37 @@ def _end_kind(tools: ToolSet, kind: str) -> str:
 def _end(tools: ToolSet, ref: EndpointRef) -> Endpoint:
     """The end ``ref`` names, of a kind the community has."""
     return Endpoint.of(tools, _end_kind(tools, ref.type), ref.id)
+
+
+def _require_install_end_scopes(
+    actor: ActorContext, tools: ToolSet, *ends: Endpoint
+) -> None:
+    """Raise unless an installed plug-in also holds the write scope of each
+    end's tool (of tags, for a tag), as tagging asks it. A person passes.
+
+    An install names no person here: it knows people only by its own
+    references, and an end is a plain id.
+    """
+    if not isinstance(actor, InstallContext):
+        return
+    for end in ends:
+        if end.kind == PERSON.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=RelationshipMessages.BAD_ENDPOINT,
+            )
+        located = locate(tools, end.kind)
+        if located is not None:
+            resource = located.tool.scope
+        elif end.kind == SearchEntityType.tag.value:
+            resource = "tags"
+        else:
+            resource = tool_resource(KINDS[end.kind].tool).value
+        if not actor.holds(f"{resource}:write"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=PluginMessages.SCOPE_REQUIRED,
+            )
 
 
 def _parse_ref(tools: ToolSet, value: str) -> Endpoint:
@@ -166,7 +211,7 @@ async def _titles_for(
     session: RLSSessionDep,
     rows: list[EntityRelationship],
     anchor: Endpoint,
-    user_id: int,
+    user_id: int | None,
 ) -> dict[tuple[str, int], reference_targets.Resolved]:
     """Resolve every far end named by a page of edges — one query per kind.
 
@@ -374,21 +419,24 @@ async def get_relations_neighbourhood(
 @router.post("/", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
 async def create_relationship(
     body: RelationshipCreate,
-    session: RLSSessionDep,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    guild_context: GuildContextDep,
+    session: ActorSessionDep,
+    current_user: ActorUserDep,
+    guild_context: RelationshipsWrite,
 ) -> RelationshipRead:
     """Record one edge. 409 if it is already there."""
     tools = routed_tools(session)
     anchor = _end(tools, body.source)
+    other = _end(tools, body.target)
+    _require_install_end_scopes(guild_context, tools, anchor, other)
+    user_id = current_user.id if current_user is not None else None
     row = await relationships_service.link(
         session,
         relationships_service.Link(
             source=anchor,
             relationship_type=body.relationship_type,
-            target=_end(tools, body.target),
+            target=other,
         ),
-        user_id=current_user.id,
+        user_id=user_id,
     )
     if row is None:
         raise HTTPException(
@@ -397,7 +445,7 @@ async def create_relationship(
         )
     await session.commit()
 
-    titles = await _titles_for(session, [row], anchor, current_user.id)
+    titles = await _titles_for(session, [row], anchor, user_id)
     made = _render(row, anchor=anchor, titles=titles)
     if made is None:
         # Both ends resolved a moment ago, so this is the far end having gone
