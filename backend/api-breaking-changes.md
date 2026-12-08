@@ -7,6 +7,19 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.83.0
+
+### The daily database backup's notice
+
+The bell has a new kind of line, `database_backup_failed`, which goes to the
+platform's owners when the daily database dump fails or has no folder. A
+client draws a kind it does not know as a generic notification line.
+
+- GET /api/v1/notifications/ added the new `database_backup_failed` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `database_backup_failed` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
+
 ## After 0.82.0
 
 ### AI assistants sign in, and plug-ins sign in to the whole account
