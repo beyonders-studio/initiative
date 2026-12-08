@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Date ranges that look ahead.** A dashboard's **Date range** offers **Next 7 days**, **Next 30 days**, **Next 90 days**, **Next week** and **Next month**, and **This week**, **This month** and **This quarter** cover the whole period, its coming days included. They narrow what's already dated in those days, such as tasks due and events coming up. Dates that reach past today aren't compared with anything, since nothing has happened in them yet. In the address and the API they're spelled `next-30-days`, `next-2-weeks`, `next-month` and `this-month`.
+
 ### Changed
 
 - **The notification list asks the database less.** A task or event that notifications name both as their subject and as what a comment or change is on has its title read once in each community, not twice. For someone with notifications from five communities, a page of the bell takes 50 database statements instead of 58.

@@ -233,7 +233,7 @@ Somebody always wants last quarter instead of last month, or just the U10 team i
 
 | Control | What it changes |
 |---|---|
-| **Date range** | Which days the widgets cover (**Last 30 days**, **Quarter to date**, any days on the calendar), and what they're compared with: **Previous period**, **Previous year**, or **Previous year, same weekdays**. |
+| **Date range** | Which days the widgets cover (**Last 30 days**, **Quarter to date**, **Next 30 days**, **This month**, any days on the calendar), and what they're compared with: **Previous period**, **Previous year**, or **Previous year, same weekdays**. Days ahead of today cover what's already dated there, such as tasks due or events coming up. Nothing has happened on them yet, so dates that reach past today aren't compared. |
 | **Filter** | Narrows the widgets to the values somebody picks: a project, a person, a task type, a priority. A dashboard can have one Filter for each of those. |
 | **Date grouping** | Whether dates are grouped **By day**, **By week**, **By month**, **By quarter** or **By year**. |
 
