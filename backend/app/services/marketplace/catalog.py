@@ -620,32 +620,39 @@ async def upsert_listing(
             )
         )
     ).first()
-    release_notes = manifest.get("release_notes")
-    min_app_version = manifest.get("min_app_version")
-    if version is None:
+    # What the version is, in the order _stored_body reads it back.
+    body = {
+        "definition": definition,
+        "example": example,
+        "release_notes": manifest.get("release_notes"),
+        "min_app_version": manifest.get("min_app_version"),
+        "min_plugin_api": min_plugin_api,
+    }
+    if version is None or not (version.read_whole or hold_for_review):
+        # A build that could not run a version kept only what it knew of its
+        # definition, so such a version is read again rather than compared:
+        # the difference is that build's, not a change. What goes to review
+        # is always a new version, so reading again never skips one.
         if kind == "plugin":
             await _require_tool_compatible(
                 session, listing.id, version_str, definition, public_id=public_id
             )
-        version = MarketplaceListingVersion(
-            listing_id=listing.id,
-            version=version_str,
-            published_at=now,
-            definition=definition,
-            example=example,
-            release_notes=release_notes,
-            min_app_version=min_app_version,
-            min_plugin_api=min_plugin_api,
-            awaiting_review=hold_for_review,
-        )
+        if version is None:
+            version = MarketplaceListingVersion(
+                listing_id=listing.id,
+                version=version_str,
+                published_at=now,
+                awaiting_review=hold_for_review,
+                **body,
+            )
+        else:
+            for field, value in body.items():
+                setattr(version, field, value)
+        version.read_whole = version_runs_here(version)
         session.add(version)
         await session.flush()
-    elif _stored_body(kind, version, public_id=public_id, tools=tools) != (
-        definition,
-        example,
-        release_notes,
-        min_app_version,
-        min_plugin_api,
+    elif _stored_body(kind, version, public_id=public_id, tools=tools) != tuple(
+        body.values()
     ):
         # A published version is immutable, for two reasons:
         #
@@ -716,7 +723,12 @@ async def _require_tool_compatible(
             select(
                 MarketplaceListingVersion.version,
                 MarketplaceListingVersion.definition,
-            ).where(MarketplaceListingVersion.listing_id == listing_id)
+            ).where(
+                MarketplaceListingVersion.listing_id == listing_id,
+                # A version read again is held to the others, not to its own
+                # earlier reading.
+                MarketplaceListingVersion.version != version,
+            )
         )
     ).all()
     for other, other_definition in published:

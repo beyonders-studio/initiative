@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Access changes reach every server copy at once.** On a server running more than one copy, removing someone, changing their role or what's shared with them, ending a staff grant or signing out closes or narrows their open pages on every copy as soon as it's saved.
+- **Registry updates stop skipping plug-ins that didn't change.** A registry update no longer skips a plug-in, such as Hoard, Shopify or GitHub, with "This version is already on this server with different content" when its publisher changed nothing. A version this server stored before it could run it is read again in full, so a community upgrading to it gets all of it.
 - **The add button on a dashboard adds a widget.** On a dashboard you can edit, the round add button in the corner reads **Add widget** and opens the widget list, instead of offering a task or a file.
 - **Plug-in pages keep their corners.** On a plug-in's own page, such as Hoard or Automations, the round add and messages buttons stay out of the way, so they no longer cover the plug-in's controls. On a phone the menu bar stays, to get back out.
 - **Unresponsive mail servers don't stall email.** A send that gets no reply in 30 seconds is tried again later, so notification and sign-in emails keep going out.

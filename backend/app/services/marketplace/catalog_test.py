@@ -281,7 +281,9 @@ def _declarative(definition=None):
     )
 
 
-async def test_a_published_version_is_frozen_and_its_listing_is_not(session):
+async def test_a_published_version_is_frozen_and_its_listing_is_not(
+    session, monkeypatch
+):
     """The definition under a version is frozen once published.
 
     An instance pins its version, and the upgrade path has nothing to offer
@@ -341,6 +343,29 @@ async def test_a_published_version_is_frozen_and_its_listing_is_not(session):
     latest = await service.get_listing_version(session, listing.latest_version_id)
     assert latest is not None and latest.version == "1.1.0"
     assert await _version_count(session, listing.id) == 2
+
+    # A build that cannot run a version keeps only what it knows of its
+    # definition, so that version is read again once a build can, and frozen
+    # from then on. Something sent for review is still compared.
+    needs_newer = _manifest(version="2.0.0", min_app_version="999.0.0")
+    table = _manifest(
+        version="2.0.0",
+        min_app_version="999.0.0",
+        definition={"widgets": [_widget("table")]},
+    )
+    listing = await service.upsert_listing(session, table, source="builtin")
+    stored = await service.get_listing_version(session, listing.latest_version_id)
+    assert stored is not None and not stored.read_whole
+    with pytest.raises(CatalogError, match="already published with different"):
+        await service.upsert_listing(
+            session, needs_newer, source="builtin", hold_for_review=True
+        )
+    monkeypatch.setattr(service, "get_version", lambda: "999.0.0")
+    await service.upsert_listing(session, needs_newer, source="builtin")
+    assert stored.read_whole
+    assert stored.definition == latest.definition
+    with pytest.raises(CatalogError, match="already published with different"):
+        await service.upsert_listing(session, table, source="builtin")
 
 
 async def test_a_versions_floors_decide_where_it_runs(session):

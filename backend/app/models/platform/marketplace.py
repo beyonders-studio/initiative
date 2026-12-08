@@ -277,6 +277,13 @@ class MarketplaceListingVersion(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
+    # Whether the build that stored the version could run it. A build keeps
+    # only what it knows of a definition made for a newer one, so a version it
+    # could not run is read again from its source once a build can.
+    read_whole: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default="true"),
+    )
 
     listing: MarketplaceListing | None = Relationship(
         back_populates="versions",
