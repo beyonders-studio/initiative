@@ -285,6 +285,8 @@ async def queue_usage_notice(
             access = await system.get(BillingAccess, user_id)
             if whole or access is None or not access.opens_billing:
                 return False
+        # One alert at a time per person, so a key is told once.
+        await advisory_lock(system, LockNamespace.POOL_NOTICE, user_id)
         told = await system.exec(text(_TOLD), params={"user": user_id, "key": key})
         if told.first() is not None:
             return False

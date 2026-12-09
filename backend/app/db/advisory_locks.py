@@ -152,6 +152,8 @@ class LockNamespace(IntEnum):
     #: both, for the short transaction that takes it (``community_hooks``).
     #: Never held across a send.
     PLUGIN_HOOK_SEND = _tag(b"PHSN")
+    #: Queueing one account's alert about a pool, so a key is told once.
+    POOL_NOTICE = _tag(b"PNOT")
 
     # -- keyed by a pool ----------------------------------------------------
     #: Admitting an upload under the pool's ``max_storage_bytes``.
