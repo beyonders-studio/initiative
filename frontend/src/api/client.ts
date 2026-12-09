@@ -125,6 +125,10 @@ export interface FactorChallengeDetail {
 /** An app's provider sign-in, begun at the prompt, came back. */
 export const AUTH_PROVIDER_PROOF_EVENT = "initiative:auth:provider-proof";
 
+/** Where a browser's provider sign-in, made at the prompt in a window of its
+ *  own, reports back to the page that asked. */
+export const PROVIDER_PROOF_CHANNEL = "initiative:provider-proof";
+
 export interface ProviderProofDetail {
   proved: boolean;
 }

@@ -693,6 +693,8 @@
   "RELATIONSHIP_DERIVED": "Los vínculos de este tipo se crean al mencionar algo y se quitan al borrar la mención",
   "SESSION_STORE_UNAVAILABLE": "No hemos podido iniciar tu sesión en este momento. Inténtalo de nuevo en unos instantes.",
   "OIDC_SESSION_STORE_UNAVAILABLE": "Tu proveedor de identidad te ha autenticado, pero no hemos podido iniciar tu sesión. Inténtalo de nuevo en unos instantes.",
+  "OIDC_PROOF_ACCOUNT_MISMATCH": "Ese inicio de sesión era de otra cuenta. Inicia sesión en tu proveedor de identidad con la cuenta que usas aquí.",
+  "reauth_not_fresh": "Tu proveedor de identidad no te pidió que volvieras a iniciar sesión, así que no pudo confirmar que eres tú. Elige otra forma.",
   "OIDC_REGISTRATION_DISABLED": "Este servidor no crea cuentas mediante inicio de sesión único. Pide primero a alguien que te invite a una comunidad.",
   "OIDC_ACCOUNT_INACTIVE": "Esa cuenta está desactivada. Quien gestiona este servidor puede volver a activarla.",
   "ADDRESS_NOT_FOUND": "Esa dirección no está en tu cuenta.",

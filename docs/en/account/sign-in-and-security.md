@@ -125,7 +125,7 @@ Changes to your account and your community ask you to prove it's you first. No f
 - **Enter your password** asks for the password on your account.
 - **Enter a code from your authenticator app** asks for the six digits your app shows, or a recovery code.
 - **Email me a code** sends a code. Type it and select **Continue**.
-- **Continue with** your work or school account opens its sign-in page, which asks you to sign in there again.
+- **Continue with** your work or school account opens its sign-in page in a small window, which asks you to sign in there again, as the same account you're using here.
 
 Answer it and the change goes through; you don't have to start it again. The phone and desktop apps ask the same way.
 

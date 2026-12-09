@@ -9,7 +9,9 @@ import {
   AUTH_FACTOR_REQUIRED_EVENT,
   AUTH_PROVIDER_PROOF_EVENT,
   type FactorChallengeDetail,
+  PROVIDER_PROOF_CHANNEL,
   type ProviderProofDetail,
+  setAuthToken,
   settleProof,
 } from "@/api/client";
 import { sendStepUpCode, useListPasskeys, useReadSecondFactor } from "@/api/generated/auth/auth";
@@ -25,7 +27,12 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { beginNativeSignIn } from "@/lib/nativeSignIn";
 import { describePasskeyPromptError } from "@/lib/passkeys";
 import { queryClient } from "@/lib/queryClient";
-import { currentSpaPath, providerSignInHref, returnPath } from "@/lib/returnPath";
+import {
+  currentSpaPath,
+  PROVIDER_PROOF_RETURN,
+  providerSignInHref,
+  returnPath,
+} from "@/lib/returnPath";
 import { compactCode } from "@/lib/secondFactorAnswer";
 import { Button } from "@/ui/button";
 import {
@@ -183,6 +190,22 @@ export const SecondFactorStepUpDialog = () => {
     return () => window.removeEventListener(AUTH_PROVIDER_PROOF_EVENT, onProviderProof);
   });
 
+  // The browser's runs in a window of its own, whose callback page reports on
+  // a channel. The proof is on the session that window's sign-in left in the
+  // cookie jar, so a token this page holds in memory gives way to it.
+  useEffect(() => {
+    if (!awaitingProvider || isNativePlatform || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(PROVIDER_PROOF_CHANNEL);
+    channel.onmessage = (event: MessageEvent<ProviderProofDetail>) => {
+      const proved = event.data?.proved === true;
+      if (proved) setAuthToken(null);
+      window.dispatchEvent(
+        new CustomEvent<ProviderProofDetail>(AUTH_PROVIDER_PROOF_EVENT, { detail: { proved } })
+      );
+    };
+    return () => channel.close();
+  }, [awaitingProvider, isNativePlatform]);
+
   /** Run one answer: on success the dialog is settled, on failure it says why. */
   const answer = async (attempt: () => Promise<void>, fallback: string) => {
     setSubmitting(true);
@@ -259,8 +282,10 @@ export const SecondFactorStepUpDialog = () => {
   };
 
   /** A sign-in at the provider, made afresh. In the app it runs in the
-   *  system browser and comes back as a link; on the web the page goes there
-   *  and comes back, the proof waiting on the session for the next press. */
+   *  system browser and comes back as a link; on the web it runs in a window
+   *  of its own and comes back on a channel. Where the browser will not open
+   *  one, the page goes there and comes back, the proof waiting on the session
+   *  for the next press. */
   const proveWithProvider = async (provider: LoginProviderEntry) => {
     const origin = getServerOrigin();
     if (isNativePlatform && origin) {
@@ -272,6 +297,18 @@ export const SecondFactorStepUpDialog = () => {
         code_challenge: await beginNativeSignIn(origin, null, { proof: true }),
       });
       await Browser.open({ url: `${origin}${provider.login_url}?${params}` });
+      return;
+    }
+    // Opened blank and let go of before it leaves: it answers on the channel,
+    // so neither window needs a hold on the other.
+    const popup = window.open("", "_blank", "popup,width=520,height=720");
+    if (popup) {
+      popup.opener = null;
+      popup.location.href = providerSignInHref(provider.login_url, PROVIDER_PROOF_RETURN, {
+        reauth: true,
+      });
+      setError(null);
+      setAwaitingProvider(provider.display_name);
       return;
     }
     window.location.href = providerSignInHref(provider.login_url, currentSpaPath(), {

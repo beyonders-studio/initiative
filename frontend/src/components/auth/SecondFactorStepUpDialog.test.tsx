@@ -10,8 +10,14 @@ import { Browser } from "@capacitor/browser";
 import { buildUser } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { AUTH_FACTOR_REQUIRED_EVENT, AUTH_PROVIDER_PROOF_EVENT, apiClient } from "@/api/client";
+import {
+  AUTH_FACTOR_REQUIRED_EVENT,
+  AUTH_PROVIDER_PROOF_EVENT,
+  apiClient,
+  PROVIDER_PROOF_CHANNEL,
+} from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
+import { PROVIDER_PROOF_RETURN } from "@/lib/returnPath";
 
 import { SecondFactorStepUpDialog } from "./SecondFactorStepUpDialog";
 
@@ -461,6 +467,38 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
+  });
+
+  it("signs in at the provider afresh in a window of its own, and carries the action on when it reports", async () => {
+    let added = 0;
+    server.use(
+      http.post("/api/v1/me/emails", () => {
+        added += 1;
+        return added === 1
+          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          : HttpResponse.json({ id: 3 }, { status: 201 });
+      })
+    );
+    const popup = { opener: window as Window | null, location: { href: "" } };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    await mount({ auth: { user: everyWay() } });
+
+    const action = apiClient.post("/me/emails", { email: "new@example.com" });
+    await userEvent.click(await screen.findByRole("button", { name: /continue with idp 7/i }));
+
+    expect(popup.opener).toBeNull();
+    const opened = new URL(popup.location.href, window.location.origin);
+    expect(opened.pathname).toBe("/api/v1/auth/idp-7/login");
+    expect(opened.searchParams.get("next")).toBe(PROVIDER_PROOF_RETURN);
+    expect(opened.searchParams.get("reauth")).toBe("true");
+    await screen.findByText(/finish signing in with idp 7/i);
+
+    const channel = new BroadcastChannel(PROVIDER_PROOF_CHANNEL);
+    channel.postMessage({ proved: true });
+    channel.close();
+
+    await expect(action).resolves.toMatchObject({ status: 201 });
+    open.mockRestore();
   });
 });
 

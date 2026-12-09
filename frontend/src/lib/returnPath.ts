@@ -35,5 +35,9 @@ export const providerSignInHref = (
   return query ? `${loginUrl}?${query}` : loginUrl;
 };
 
+/** Where a provider's sign-in made as a proof in a window of its own returns:
+ *  the callback page reports it to the page that asked, rather than going on. */
+export const PROVIDER_PROOF_RETURN = "/provider-proof";
+
 /** The path a provider's sign-in should return to: the page it began on. */
 export const currentSpaPath = (): string => `${window.location.pathname}${window.location.search}`;

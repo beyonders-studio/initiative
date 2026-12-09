@@ -1003,7 +1003,12 @@ async def upgrade_session(
         prior = await live_session_of(
             system_session, session_id=require_session_row(request), user_id=user_id
         )
-    if prior is None:
+    if prior is not None:
+        # Read again and held until the replacement commits, as
+        # ``proof.require_proof`` holds it to spend a proof: the proof carried
+        # over is the one the session holds as it ends.
+        await system_session.refresh(prior, with_for_update=True)
+    if prior is None or prior.revoked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=AuthMessages.SESSION_REQUIRED,

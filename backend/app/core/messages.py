@@ -525,6 +525,8 @@ class OidcMessages:
     EMAIL_UNVERIFIED = "OIDC_EMAIL_UNVERIFIED"
     ACCOUNT_INACTIVE = "OIDC_ACCOUNT_INACTIVE"
     SESSION_STORE_UNAVAILABLE = "OIDC_SESSION_STORE_UNAVAILABLE"
+    #: A proof made at the provider by another account, or for no session.
+    PROOF_ACCOUNT_MISMATCH = "OIDC_PROOF_ACCOUNT_MISMATCH"
 
 
 class AddressMessages:

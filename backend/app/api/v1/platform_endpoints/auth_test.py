@@ -1953,23 +1953,35 @@ async def test_oidc_callback_mobile_flow_hands_back_a_code(
     assert auth_session.proved_at is None
     first_id, install_id = auth_session.id, auth_session.install_id
 
-    # Begun as a proof, the code redeemed on the signed-in session upgrades it
-    # with the proof rather than opening a second one.
-    response = await _run_oidc_flow(
-        client,
-        idp,
-        id_token_claims={**claims, "auth_time": int(time.time())},
-        login_params={
-            "mobile": "true",
-            "device_name": "Pixel",
-            "code_challenge": s256(verifier),
-            "reauth": "true",
-        },
+    async def proof_code() -> str:
+        response = await _run_oidc_flow(
+            client,
+            idp,
+            id_token_claims={**claims, "auth_time": int(time.time())},
+            login_params={
+                "mobile": "true",
+                "device_name": "Pixel",
+                "code_challenge": s256(verifier),
+                "reauth": "true",
+            },
+        )
+        return parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+
+    # Begun as a proof, the code is the signed-in session's: redeemed on none,
+    # it opens nothing.
+    client.cookies.clear()
+    unasked = await client.post(
+        "/api/v1/auth/native/token",
+        json={"code": await proof_code(), "code_verifier": verifier},
     )
-    code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+    assert unasked.status_code == 403
+    assert unasked.json()["detail"] == "OIDC_PROOF_ACCOUNT_MISMATCH"
+
+    # Redeemed on the signed-in session, it upgrades that session with the
+    # proof rather than opening a second one.
     proved = await client.post(
         "/api/v1/auth/native/token",
-        json={"code": code, "code_verifier": verifier},
+        json={"code": await proof_code(), "code_verifier": verifier},
         headers={"Authorization": f"Bearer {redeemed.json()['access_token']}"},
     )
     assert proved.status_code == 200, proved.text

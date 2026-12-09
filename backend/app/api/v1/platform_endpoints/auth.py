@@ -1136,6 +1136,13 @@ async def redeem_native_sign_in(
         if handoff.proves and current_user is not None and current_user.id == user.id
         else None
     )
+    if handoff.proves and prior is None:
+        # A proof is made for the session that asked for it, by its own person.
+        await system_session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=OidcMessages.PROOF_ACCOUNT_MISMATCH,
+        )
     if prior is not None:
         # This provider's entry is replaced by what it just asserted; every
         # other provider's stays.
@@ -1815,6 +1822,8 @@ async def _complete_provider_login(
         )
         if prior is not None and prior.user_id != user_id:
             prior = None
+    if completion.reauth and prior is None:
+        return _error_redirect(False, OidcMessages.PROOF_ACCOUNT_MISMATCH)
     provider_auth = record_for_provider(
         prior.provider_auth if prior is not None else None,
         provider_id=provider_id,
