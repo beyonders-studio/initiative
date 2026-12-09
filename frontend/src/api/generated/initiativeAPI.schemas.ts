@@ -872,6 +872,7 @@ export interface AppConfig {
   dark_accent_color: string;
   cookie_categories: string[];
   login_methods: string[];
+  mail: boolean;
   min_native_version: string;
   min_desktop_version: string;
 }
@@ -1050,6 +1051,9 @@ export interface AuthProviderCreate {
   scopes?: string | null;
   role_claim_path?: string | null;
   allow_jit?: boolean;
+  listed?: boolean;
+  /** @maxItems 100 */
+  email_domains?: string[];
   asserts_second_factor?: boolean;
   icon?: string | null;
   button_style?: string | null;
@@ -1076,6 +1080,8 @@ export interface AuthProviderOwnerRead {
   scopes: string | null;
   role_claim_path: string | null;
   allow_jit: boolean;
+  listed: boolean;
+  email_domains: string[];
   asserts_second_factor: boolean;
   icon: string | null;
   button_style: string | null;
@@ -1119,6 +1125,8 @@ export interface AuthProviderUpdate {
   scopes?: string | null;
   role_claim_path?: string | null;
   allow_jit?: boolean | null;
+  listed?: boolean | null;
+  email_domains?: string[] | null;
   asserts_second_factor?: boolean | null;
   icon?: string | null;
   button_style?: string | null;
@@ -9089,6 +9097,28 @@ export interface LegalIndexRead {
 }
 
 /**
+ * One sign-in provider offered on the login page (non-secret metadata).
+ */
+export interface LoginProviderEntry {
+  id: number | null;
+  slug: string;
+  display_name: string;
+  kind: string;
+  login_url: string;
+  icon: string | null;
+  button_style: string | null;
+}
+
+/**
+ * A provider linked to the account, as My Settings → Security lists it.
+ */
+export interface LinkedProvider {
+  id: number;
+  provider: LoginProviderEntry;
+  last_used_at: string | null;
+}
+
+/**
  * A task of another project at the far end of one of those edges, as a
  * Gantt draws it beside the project's own.
  */
@@ -9266,19 +9296,6 @@ export interface LoginMethodStatus {
   primary: boolean;
   answers_factor: boolean;
   would_strand: number;
-}
-
-/**
- * One sign-in provider offered on the login page (non-secret metadata).
- */
-export interface LoginProviderEntry {
-  id: number | null;
-  slug: string;
-  display_name: string;
-  kind: string;
-  login_url: string;
-  icon: string | null;
-  button_style: string | null;
 }
 
 export interface LoginProvidersResponse {
@@ -9827,6 +9844,7 @@ export const NotificationType = {
   profile_field_cleared: "profile_field_cleared",
   account_suspended: "account_suspended",
   account_unsuspended: "account_unsuspended",
+  account_changed: "account_changed",
   community_on_hold: "community_on_hold",
   community_trial_ending: "community_trial_ending",
   community_trial_ended: "community_trial_ended",
@@ -11975,6 +11993,14 @@ export interface PropertyValuesSetRequest {
 }
 
 /**
+ * Opens one provider's sign-in for Connect, once: sent as ``link`` with the
+ * client's ``code_challenge`` to the provider's ``login_url``.
+ */
+export interface ProviderLinkTicket {
+  ticket: string;
+}
+
+/**
  * Everything the placement page shows.
  */
 export interface ProviderPlacementResponse {
@@ -12877,6 +12903,14 @@ export interface ShareStanding {
   initiative_id: number;
   level?: ResourceAccessLevel | null;
   pending?: ResourceAccessLevel | null;
+}
+
+/**
+ * The account's provider links, and the providers Connect offers.
+ */
+export interface SignInProvidersRead {
+  linked: LinkedProvider[];
+  available: LoginProviderEntry[];
 }
 
 /**
@@ -14749,6 +14783,10 @@ export type ProviderLoginParams = {
   next?: string;
   code_challenge?: string;
   reauth?: boolean;
+  /** @maxLength 64 */
+  invite?: string;
+  /** @maxLength 128 */
+  link?: string;
 };
 
 export type ProviderCallbackParams = {

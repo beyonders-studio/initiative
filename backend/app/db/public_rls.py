@@ -2536,6 +2536,19 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             app_admin=DML,
         ),
     ),
+    # The email domains a provider speaks for, the system engine's companion to
+    # ``auth_providers``.
+    "auth_provider_domains": SharedTable(
+        rls=FORCED_NO_POLICY,
+        grants=Grants(
+            # read at the provider callback and written by provider CRUD, both on the
+            # system engine; no request-path grant
+            app_admin=DML,
+            app_user=None,
+            # 0657 took the schema default back from both floors.
+            app_guild_base=None,
+        ),
+    ),
     # A provider's client secret, the system engine's companion to ``auth_providers``.
     "auth_provider_secrets": SharedTable(
         rls=FORCED_NO_POLICY,

@@ -522,11 +522,18 @@ class OidcMessages:
     OIDC_NOT_ENABLED = "OIDC_NOT_ENABLED"
     OIDC_METADATA_INCOMPLETE = "OIDC_METADATA_INCOMPLETE"
     REGISTRATION_DISABLED = "OIDC_REGISTRATION_DISABLED"
-    EMAIL_UNVERIFIED = "OIDC_EMAIL_UNVERIFIED"
+    #: An existing account holds the address, and this provider may not link
+    #: it: the provider does not speak for the address's domain, or the
+    #: account holds an authenticator app.
+    EMAIL_LINK_NOT_TRUSTED = "OIDC_EMAIL_LINK_NOT_TRUSTED"
     ACCOUNT_INACTIVE = "OIDC_ACCOUNT_INACTIVE"
     SESSION_STORE_UNAVAILABLE = "OIDC_SESSION_STORE_UNAVAILABLE"
     #: A proof made at the provider by another account, or for no session.
     PROOF_ACCOUNT_MISMATCH = "OIDC_PROOF_ACCOUNT_MISMATCH"
+    #: Connect reached an identity another account already holds.
+    IDENTITY_LINKED_ELSEWHERE = "OIDC_IDENTITY_LINKED_ELSEWHERE"
+    #: Disconnecting this provider would leave the account no way in.
+    IDENTITY_IS_LAST_METHOD = "OIDC_IDENTITY_IS_LAST_METHOD"
 
 
 class AddressMessages:
@@ -548,6 +555,8 @@ class AddressMessages:
 class AuthProviderMessages:
     NOT_FOUND = "AUTH_PROVIDER_NOT_FOUND"
     SLUG_TAKEN = "AUTH_PROVIDER_SLUG_TAKEN"
+    #: Another provider already speaks for one of the email domains listed.
+    DOMAIN_TAKEN = "AUTH_PROVIDER_DOMAIN_TAKEN"
     IN_USE = "AUTH_PROVIDER_IN_USE"
     #: Nothing answered at the address, or what answered was not reachable.
     DISCOVERY_UNREACHABLE = "AUTH_PROVIDER_DISCOVERY_UNREACHABLE"
@@ -756,8 +765,6 @@ class SettingsMessages:
     #: Withdrawing the last method that could answer the deployment's own
     #: second-factor requirement, while that requirement stands.
     LOGIN_METHODS_FACTOR_REQUIRED = "SETTINGS_LOGIN_METHODS_FACTOR_REQUIRED"
-    #: Permitting the emailed code while the deployment cannot send mail.
-    LOGIN_METHODS_NO_EMAIL = "SETTINGS_LOGIN_METHODS_NO_EMAIL"
 
     # Object storage
     STORAGE_BACKFILL_RUNNING = "SETTINGS_STORAGE_BACKFILL_RUNNING"

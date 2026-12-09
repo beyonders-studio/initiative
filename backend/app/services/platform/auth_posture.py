@@ -66,7 +66,6 @@ from app.models.platform.user_passkey import UserPasskey
 from app.models.platform.user_totp import UserTotp
 from app.schemas.platform.guild import CommunityPeopleFigures, CommunityProviderReach
 from app.services import audit as audit_service
-from app.services import email as email_service
 from app.services.auth import guild_provider_connections as guild_connections
 from app.services.auth import identity as identity_service
 from app.services.auth.platform_provider import is_login_ready
@@ -80,8 +79,9 @@ logger = logging.getLogger(__name__)
 
 
 async def resolve_login_methods(session: AsyncSession) -> frozenset[LoginMethod]:
-    """The sign-in methods this deployment permits (the rule ``login_methods``)."""
-    return (await rules_service.platform_values(session))["login_methods"]
+    """The sign-in methods this deployment permits as it stands (the rule
+    ``login_methods``, less the emailed code while no mail can be sent)."""
+    return await identity_service.permitted_methods(session)
 
 
 async def login_method_allowed(session: AsyncSession, method: LoginMethod) -> bool:
@@ -584,15 +584,6 @@ class _LoginMethods(Rule):
                 detail=SettingsMessages.LOGIN_METHODS_NO_PRIMARY,
             )
         withdrawn = before - after
-        # Checked on the way up only: an operator who later clears the SMTP
-        # settings is told by the send route, at the moment it cannot send.
-        if LoginMethod.email_otp in after - before and not (
-            await email_service.email_configured(session)
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=SettingsMessages.LOGIN_METHODS_NO_EMAIL,
-            )
         # ``sso`` counts every rule that is not open, since a rule naming a
         # provider rests on it too; the factor methods count the rules that
         # name them.

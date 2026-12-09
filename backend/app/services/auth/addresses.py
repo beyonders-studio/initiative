@@ -15,8 +15,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from enum import StrEnum
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, or_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql.elements import ColumnElement
@@ -43,6 +44,22 @@ SOURCE_SIGNUP = "signup"
 SOURCE_ADDED = "added"
 SOURCE_OIDC = "oidc"
 SOURCE_SYNTHETIC = "synthetic"
+
+
+class ProvedBy(StrEnum):
+    """Who proved an address, which decides what the proof does (:func:`prove`)."""
+
+    #: The person signed in to the account, or answering the letter their own
+    #: sign-up asked for. The address is proved and nothing else changes.
+    HOLDER = "holder"
+    #: Somebody arriving at the address: an emailed code, a reset link, or a
+    #: provider on a domain it speaks for. Its first proof starts the account
+    #: over from that proof.
+    ARRIVING = "arriving"
+    #: Nobody: taken at a sign-up with no mail to prove it. The account holds
+    #: it and signs in with it, and its first proof is still to come.
+    NOBODY = "nobody"
+
 
 #: How many addresses one account keeps. A person collects a handful; a
 #: listing that grows without end is nobody's account page.
@@ -76,6 +93,9 @@ async def account_awaiting_confirmation(
     reads proven rows alone; this reads the nominated address whether or not it
     has been proved, so the sign-in that follows can refuse in the words that
     say what to do about it.
+
+    An address a provider brought and nobody proved is not one: that account is
+    the provider's subject, and the address opens nothing.
     """
     digest = hash_email(email)
     return (
@@ -86,7 +106,7 @@ async def account_awaiting_confirmation(
                 UserEmail.email_hash == digest,
                 UserEmail.is_primary,
                 UserEmail.verified_at.is_(None),
-                UserEmail.source != SOURCE_SYNTHETIC,
+                UserEmail.source.not_in((SOURCE_SYNTHETIC, SOURCE_OIDC)),
             )
             .order_by(User.id)
         )
@@ -107,14 +127,23 @@ async def account_holding(session: AsyncSession, email: str) -> User | None:
     ) or await account_awaiting_confirmation(session, email)
 
 
-async def row_for(session: AsyncSession, email: str) -> UserEmail | None:
+async def is_settled(session: AsyncSession, email: str) -> bool:
+    """Whether somebody proved ``email``: neither still to prove, nor taken
+    with no mail to prove it (``unproved``)."""
+    holder = await _proven_holder(session, hash_email(email))
+    return holder is not None and not holder.unproved
+
+
+async def row_for(
+    session: AsyncSession, email: str, *, user_id: int
+) -> UserEmail | None:
     """The address row itself, proved or not.
 
     :func:`account_holding` answers who holds an address; this hands back the
     row, for a caller that has to say something about that particular address
     rather than about the account behind it.
     """
-    return await _by_hash(session, hash_email(email))
+    return await _by_hash(session, hash_email(email), user_id=user_id)
 
 
 async def note_sign_in(
@@ -140,8 +169,7 @@ async def proven_addresses(session: AsyncSession, *, user_id: int) -> list[str]:
 
     An account that has proved none — it signed up before addresses had to be
     confirmed and never confirmed one — is written to at its primary, which is
-    where its mail has always gone. Reset mail is how somebody in that position
-    gets back in, so it has somewhere to arrive.
+    where its mail has always gone.
     """
     proved = await proved_only(session, user_id=user_id)
     if proved:
@@ -196,6 +224,20 @@ async def primary_address(session: AsyncSession, *, user_id: int) -> str | None:
     person nominated.
     """
     return (await primary_addresses(session, user_ids=[user_id])).get(user_id)
+
+
+async def confirmed_primary(session: AsyncSession, *, user_id: int) -> str | None:
+    """The primary address where its holder has proved it, else ``None``.
+
+    Where a password reset goes: a recovery address is one the account has
+    proved, never one it holds unproved or took with no mail to prove it.
+    """
+    row = (
+        await session.exec(
+            select(UserEmail).where(*_primary_clause([user_id]), ~_unsettled())
+        )
+    ).first()
+    return decrypt_field(row.email_encrypted, SALT_EMAIL) if row is not None else None
 
 
 async def primary_addresses(
@@ -269,20 +311,21 @@ def record_address(
     user_id: int,
     email: str,
     source: str,
-    verified: bool,
+    proved_by: ProvedBy | None,
     is_primary: bool = True,
     now: datetime | None = None,
 ) -> UserEmail:
     """Stage an address for ``user_id`` in ``session``'s own transaction.
 
     Staged rather than committed so the address lands with whatever created the
-    account.
+    account. ``proved_by`` says who proved it as it is made, ``None`` for
+    nobody yet.
     """
     row = _build_address(
         user_id=user_id,
         email=email,
         source=source,
-        verified=verified,
+        proved_by=proved_by,
         is_primary=is_primary,
         now=now,
     )
@@ -295,7 +338,7 @@ def _build_address(
     user_id: int,
     email: str,
     source: str,
-    verified: bool,
+    proved_by: ProvedBy | None,
     is_primary: bool,
     now: datetime | None = None,
 ) -> UserEmail:
@@ -306,11 +349,20 @@ def _build_address(
         user_id=user_id,
         email_hash=hash_email(normalized),
         email_encrypted=encrypt_field(normalized, SALT_EMAIL),
-        verified_at=moment if verified else None,
+        **_proof_columns(proved_by, moment),
         is_primary=is_primary,
         source=source,
         created_at=moment,
     )
+
+
+def _proof_columns(proved_by: ProvedBy | None, at: datetime) -> dict:
+    """What a proof writes on the row. Every proof of an address is written
+    from here, whether the row is being made or proved later."""
+    return {
+        "verified_at": at if proved_by is not None else None,
+        "unproved": proved_by is ProvedBy.NOBODY,
+    }
 
 
 async def note_assertion(
@@ -368,14 +420,14 @@ async def ensure_address(
     """
     moment = now or datetime.now(UTC)
     digest = hash_email(email)
-    existing = await _by_hash(session, digest)
+    existing = await _by_hash(session, digest, user_id=user_id)
 
     if existing is None:
         row = _build_address(
             user_id=user_id,
             email=email,
             source=source,
-            verified=verified,
+            proved_by=ProvedBy.HOLDER if verified else None,
             is_primary=False,
             now=moment,
         )
@@ -387,10 +439,11 @@ async def ensure_address(
                 session.add(row)
                 await session.flush()
         except IntegrityError:
-            existing = await _by_hash(session, digest)
+            existing = await _by_hash(session, digest, user_id=user_id)
             if existing is None:  # pragma: no cover - the conflict implies a row
                 raise
         else:
+            await settle_claims(session, row)
             if provider_id is not None and row.id is not None:
                 await note_assertion(
                     session,
@@ -409,9 +462,16 @@ async def ensure_address(
         )
         return None
 
-    if verified and existing.verified_at is None:
-        existing.verified_at = moment
-        session.add(existing)
+    if verified and existing.id is not None:
+        # The provider signs its own holder in, so it proves the address for
+        # the account it already holds.
+        await prove(
+            session,
+            user_id=user_id,
+            address_id=existing.id,
+            by=ProvedBy.HOLDER,
+            now=moment,
+        )
     if provider_id is not None and existing.id is not None:
         await note_assertion(
             session,
@@ -422,10 +482,21 @@ async def ensure_address(
     return existing
 
 
-async def _by_hash(session: AsyncSession, digest: str) -> UserEmail | None:
+async def _by_hash(
+    session: AsyncSession, digest: str, *, user_id: int
+) -> UserEmail | None:
+    """The row somebody proved for the address, else this account's own claim
+    on it. Several accounts may claim an address nobody has proved."""
     return (
-        await session.exec(select(UserEmail).where(UserEmail.email_hash == digest))
-    ).one_or_none()
+        await session.exec(
+            select(UserEmail)
+            .where(
+                UserEmail.email_hash == digest,
+                or_(UserEmail.verified_at.is_not(None), UserEmail.user_id == user_id),
+            )
+            .order_by(UserEmail.verified_at.is_(None))
+        )
+    ).first()
 
 
 async def replace_all(
@@ -442,7 +513,7 @@ async def replace_all(
         user_id=user_id,
         email=email,
         source=source,
-        verified=False,
+        proved_by=None,
     )
 
 
@@ -506,7 +577,7 @@ async def add_for_user(
         user_id=user_id,
         email=email,
         source=SOURCE_ADDED,
-        verified=False,
+        proved_by=None,
         is_primary=False,
         now=now,
     )
@@ -522,34 +593,67 @@ async def add_for_user(
     return row
 
 
-async def verify_for_user(
+async def prove(
     session: AsyncSession,
     *,
     user_id: int,
     address_id: int,
+    by: ProvedBy,
     now: datetime | None = None,
-) -> UserEmail:
-    """Mark one address proven. Idempotent — proving it twice is proving it."""
-    row = await _owned(session, user_id=user_id, address_id=address_id)
-    if row.verified_at is not None:
-        return row
+) -> UserEmail | None:
+    """Record a proof of one of the account's addresses: the one way an
+    address becomes proved after it is made.
 
-    holder = await _proven_holder(session, row.email_hash)
-    if holder is not None and holder.user_id != user_id:
-        raise AddressError(AddressMessages.ADDRESS_TAKEN)
+    Its holder (:attr:`ProvedBy.HOLDER`) proves it and nothing else changes;
+    the address is refused as taken where another account proved it first.
+    Somebody arriving at it (:attr:`ProvedBy.ARRIVING`) proving an address
+    nobody had proved, or one taken with no mail to prove it (``unproved``),
+    drops every way into the account held before the proof: the password,
+    passkeys, authenticator, sessions and identity provider links. The account
+    keeps its handle, its memberships and its content; whoever proved the
+    address signs in, and sets up what they want afterwards. The account's open
+    connections are rechecked once the transaction commits.
 
-    row.verified_at = now or datetime.now(UTC)
-    session.add(row)
-    try:
-        # Two claims on one address can be proven at the same moment; the
-        # proven-uniqueness index settles which, inside a savepoint so the
-        # loser leaves the outer transaction usable.
-        async with session.begin_nested():
-            await session.flush()
-    except IntegrityError:
-        raise AddressError(AddressMessages.ADDRESS_TAKEN) from None
+    The row where this proved it, ``None`` where it was already proved and
+    nothing changed. Staged in the caller's transaction, so a sign-in's
+    session lands beside the retirement and the account never sits with
+    nothing.
+    """
+    moment = now or datetime.now(UTC)
+    if by is ProvedBy.ARRIVING:
+        row = await _proved_by_arrival(
+            session, user_id=user_id, address_id=address_id, at=moment
+        )
+        if row is None:
+            return None
+    else:
+        row = await _owned(session, user_id=user_id, address_id=address_id)
+        if row.verified_at is not None and not row.unproved:
+            return None
+        holder = await _proven_holder(session, row.email_hash)
+        if holder is not None and holder.user_id != user_id:
+            raise AddressError(AddressMessages.ADDRESS_TAKEN)
+        for column, value in _proof_columns(by, moment).items():
+            setattr(row, column, value)
+        session.add(row)
+        try:
+            # Two claims on one address can be proven at the same moment; the
+            # proven-uniqueness index settles which, inside a savepoint so the
+            # loser leaves the outer transaction usable.
+            async with session.begin_nested():
+                await session.flush()
+        except IntegrityError:
+            raise AddressError(AddressMessages.ADDRESS_TAKEN) from None
 
-    # Proving it settles every other claim on the same address.
+    await settle_claims(session, row)
+    return row
+
+
+async def settle_claims(session: AsyncSession, row: UserEmail) -> None:
+    """Proving an address settles every other claim on it: the claims of other
+    accounts, a provider's included, go. Nothing where ``row`` is not proved."""
+    if row.verified_at is None:
+        return
     await session.exec(
         delete(UserEmail).where(
             UserEmail.email_hash == row.email_hash,
@@ -557,7 +661,11 @@ async def verify_for_user(
             UserEmail.verified_at.is_(None),
         )
     )
-    return row
+
+
+def _unsettled():
+    """An address nobody has proved yet: never proved, or taken with no mail."""
+    return or_(UserEmail.verified_at.is_(None), UserEmail.unproved)
 
 
 async def proved_a_new_way_in(
@@ -678,13 +786,14 @@ async def _lock_addresses(session: AsyncSession, user_id: int) -> None:
 async def _pending_for_user(
     session: AsyncSession, *, user_id: int, digest: str
 ) -> UserEmail | None:
-    """This account's own unproven claim on an address, if it has one."""
+    """This account's own unsettled hold on an address, if it has one: a claim,
+    or an address it took with no mail to prove it (``unproved``)."""
     return (
         await session.exec(
             select(UserEmail).where(
                 UserEmail.user_id == user_id,
                 UserEmail.email_hash == digest,
-                UserEmail.verified_at.is_(None),
+                _unsettled(),
             )
         )
     ).one_or_none()
@@ -728,48 +837,40 @@ async def _verified_count(session: AsyncSession, user_id: int) -> int:
     ).one()
 
 
-async def prove_at_sign_in(
-    session: AsyncSession,
-    *,
-    user: User,
-    address_id: int,
-    now: datetime | None = None,
-) -> bool:
-    """Record that a sign-in proved this address, and say whether that is new.
-
-    Reached where arriving at an address proves it: an emailed code, or an
-    identity provider vouching for it. The first proof of an address nobody
-    had proved drops every credential the account held before it — the
-    password, its passkeys, its second factor and its sessions — and the
-    account's open connections are rechecked once the transaction commits.
-    The account keeps its handle, its memberships and its content; whoever
-    proved the address signs in, and sets up what they want afterwards.
-
-    ``False`` where it was already proved, and nothing else changes. Staged in
-    the caller's transaction, so the session the sign-in opens lands beside the
-    retirement and the account never sits with nothing.
-    """
+async def _proved_by_arrival(
+    session: AsyncSession, *, user_id: int, address_id: int, at: datetime
+) -> UserEmail | None:
+    """:func:`prove` for somebody arriving at the address."""
     from app.core.audit_events import AuditEventType
     from app.db import post_commit
     from app.models.platform.user_passkey import UserPasskey
     from app.services import audit as audit_service
     from app.services import content_sockets
     from app.services.auth import totp as totp_service
+    from app.services.auth.identity import delete_user_identities
     from app.services.platform import user_tokens
 
+    # One statement, so two arrivals at once retire the account once.
     result = await session.exec(
         update(UserEmail)
-        .where(UserEmail.id == address_id, UserEmail.verified_at.is_(None))
-        .values(verified_at=now or datetime.now(UTC))
+        .where(
+            UserEmail.id == address_id,
+            UserEmail.user_id == user_id,
+            _unsettled(),
+        )
+        .values(**_proof_columns(ProvedBy.ARRIVING, at))
     )
     if not result.rowcount:
-        return False
+        return None
 
+    user = await session.get(User, user_id)
+    assert user is not None
     user.hashed_password = None
     user.password_set_at = None
     session.add(user)
     await session.exec(delete(UserPasskey).where(UserPasskey.user_id == user.id))
     await totp_service.disable(session, user_id=user.id)
+    await delete_user_identities(session, user_id=user.id)
     await user_tokens.revoke_user_sessions(session, user=user)
     await audit_service.record(
         session,
@@ -780,10 +881,9 @@ async def prove_at_sign_in(
         target_id=user.id,
         detail={"reason": "address_first_proved"},
     )
-    user_id = user.id
     post_commit.after_commit(
         session,
         lambda: content_sockets.sockets.revoke_user_everywhere(user_id),
         key=("content_sockets", "recheck_user", user_id),
     )
-    return True
+    return await session.get(UserEmail, address_id, populate_existing=True)

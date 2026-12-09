@@ -125,6 +125,10 @@ class OidcCompletion:
     #: Begun to prove it is the person again, and the provider authenticated
     #: them within the flow's lifetime (``auth_time``).
     reauth: bool = False
+    #: The invite the sign-in began from, ``""`` for none.
+    invite_code: str = ""
+    #: The account Connect is linking the provider to, ``0`` for a sign-in.
+    link_user_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -176,6 +180,8 @@ class OidcProvider:
         device_name: str = "",
         app_challenge: str = "",
         reauth: bool = False,
+        invite_code: str = "",
+        link_user_id: int = 0,
     ) -> OidcBegin:
         """Mint the flow state and build the authorization redirect URL.
 
@@ -191,6 +197,8 @@ class OidcProvider:
             provider_slug=self._config.provider_slug,
             app_challenge=app_challenge,
             reauth=reauth,
+            invite_code=invite_code,
+            link_user_id=link_user_id,
         )
         params = {
             "response_type": "code",
@@ -271,6 +279,8 @@ class OidcProvider:
             device_name=flow.device_name,
             app_challenge=flow.app_challenge,
             reauth=flow.reauth,
+            invite_code=flow.invite_code,
+            link_user_id=flow.link_user_id,
         )
 
     async def refresh(self, refresh_token: str) -> OidcRefresh:

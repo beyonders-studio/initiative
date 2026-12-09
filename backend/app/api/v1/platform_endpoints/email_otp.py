@@ -183,7 +183,7 @@ async def send_sign_in_code(
     # from here exactly like an address nobody holds.
     recipient = user if user is not None and may_sign_in(user) else None
     row = (
-        await addresses.row_for(system_session, address)
+        await addresses.row_for(system_session, address, user_id=recipient.id)
         if recipient is not None
         else None
     )
@@ -295,8 +295,11 @@ async def verify_sign_in_code(
     # Arriving at the address is what proves it, so an address the account had
     # never proved is proved now — and what the account held before that goes.
     if challenge.user_email_id is not None:
-        await addresses.prove_at_sign_in(
-            system_session, user=user, address_id=challenge.user_email_id
+        await addresses.prove(
+            system_session,
+            user_id=user.id,
+            address_id=challenge.user_email_id,
+            by=addresses.ProvedBy.ARRIVING,
         )
         row = await system_session.get(UserEmail, challenge.user_email_id)
         if row is not None:

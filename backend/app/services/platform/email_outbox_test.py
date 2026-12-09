@@ -272,7 +272,7 @@ async def test_an_account_letter_goes_to_each_address_with_its_own_link(
         user_id=user.id,
         email="second@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()

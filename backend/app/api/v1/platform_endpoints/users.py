@@ -1312,7 +1312,9 @@ def _address_read(row) -> UserEmailRead:
     return UserEmailRead(
         id=row.id,
         email=decrypt_field(row.email_encrypted, SALT_EMAIL),
-        verified=row.verified_at is not None,
+        # An address taken with no mail to prove it reads as unconfirmed, so
+        # its holder confirms it once mail is set up.
+        verified=row.verified_at is not None and not row.unproved,
         is_primary=row.is_primary,
         source=row.source,
         created_at=row.created_at,

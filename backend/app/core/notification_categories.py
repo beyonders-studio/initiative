@@ -312,6 +312,7 @@ CATEGORY_SPECS: Mapping[NotificationCategory, CategorySpec] = {
                 NotificationType.profile_field_cleared,
                 NotificationType.account_suspended,
                 NotificationType.account_unsuspended,
+                NotificationType.account_changed,
                 NotificationType.community_on_hold,
                 NotificationType.community_trial_ending,
                 NotificationType.community_trial_ended,

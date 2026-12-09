@@ -26,8 +26,9 @@ from app.core.config import (
 from app.core.cookie_categories import active_cookie_categories
 from app.core.version import get_min_desktop_version, get_min_native_version
 from app.services import captcha as captcha_service
+from app.services import email as email_service
 from app.services.platform import app_settings as app_settings_service
-from app.services.platform import rules
+from app.services.platform import auth_posture, rules
 from app.services.tenant.attachments import MAX_FILE_SIZE
 
 router = APIRouter()
@@ -127,6 +128,9 @@ class AppConfig(BaseModel):
     # way, so this only decides what is offered. Unauthenticated by necessity —
     # it is needed before anybody can sign in.
     login_methods: list[str]
+    # Whether this deployment sends mail. The sign-in page offers a password
+    # reset only where it does.
+    mail: bool
     # The newest native app (APK) release this server's web bundle runs on —
     # the release CI attached an APK to, so the landing page can offer that
     # download by version without asking anybody's release listing.
@@ -183,7 +187,10 @@ async def get_app_config(session: SessionDep) -> AppConfig:
         light_accent_color=app_settings.light_accent_color,
         dark_accent_color=app_settings.dark_accent_color,
         cookie_categories=[c.value for c in active_cookie_categories(settings)],
-        login_methods=sorted(m.value for m in stored["login_methods"]),
+        login_methods=sorted(
+            m.value for m in await auth_posture.resolve_login_methods(session)
+        ),
+        mail=await email_service.email_configured(session),
         min_native_version=get_min_native_version(),
         min_desktop_version=get_min_desktop_version(),
     )

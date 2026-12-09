@@ -289,7 +289,7 @@ async def _put_back_address(
         user_id=user_id,
         email=email,
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
         now=proved,
     )

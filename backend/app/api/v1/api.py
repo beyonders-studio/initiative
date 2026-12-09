@@ -50,6 +50,7 @@ from app.api.v1.platform_endpoints import (
     second_factor,
     sessions,
     settings,
+    sign_in_providers,
     tickets,
     user_view_preferences,
     users,
@@ -518,4 +519,5 @@ api_router.include_router(me_router)
 # router included without one cannot carry an empty path.
 api_router.include_router(users.me_router, prefix="/me", tags=["users"])
 api_router.include_router(held_changes.me_router, prefix="/me", tags=["users"])
+api_router.include_router(sign_in_providers.me_router, prefix="/me", tags=["users"])
 api_router.include_router(home_layouts.me_router, prefix="/me", tags=["home-layouts"])

@@ -13,7 +13,7 @@ import json
 import secrets
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
@@ -32,6 +32,7 @@ from app.core.encryption import (
     decrypt_token,
     hash_email,
 )
+from app.core.login_methods import LoginMethod
 from app.core.messages import OidcMessages
 from app.core.security import (
     REFRESH_COOKIE_NAME,
@@ -47,11 +48,15 @@ from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.user import User, UserStatus
 from app.models.platform.user_email import UserEmail
+from app.models.platform.user_totp import UserTotp
 from app.services import email as email_service
 from app.services.auth import addresses
 from app.services.auth.oidc.flow_state import s256
 from app.services.auth.oidc.provider import OidcClientConfig, OidcProvider
-from app.services.auth.platform_provider import PLATFORM_OIDC_SLUG
+from app.services.auth.platform_provider import (
+    PLATFORM_OIDC_SLUG,
+    get_platform_provider,
+)
 from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules
 from app.testing.audit import emitted
@@ -61,6 +66,7 @@ from app.testing.factories import (
     create_user,
     get_auth_headers,
     get_auth_token,
+    signed_in_headers,
 )
 from app.testing.oidc import (
     CLIENT_ID as OIDC_CLIENT_ID,
@@ -80,9 +86,9 @@ APP_ORIGIN = {"Origin": "https://studio.beyonders.initiative"}
 async def test_bootstrap_status(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
-    """Says whether anybody has an account yet. Registration reads as open only
-    where somebody may register without an invite, which turning community
-    creation off closes too. The demo deployment says so."""
+    """Says whether anybody has an account yet. Registration reads as open
+    where somebody may register without an invite, which community creation
+    has no say in. The demo deployment says so."""
     response = await client.get("/api/v1/auth/bootstrap")
     assert response.status_code == 200
     assert response.json()["has_users"] is False
@@ -101,8 +107,13 @@ async def test_bootstrap_status(
     await session.commit()
     monkeypatch.setattr(settings, "DEMO_MODE", True)
     response = await client.get("/api/v1/auth/bootstrap")
-    assert response.json()["public_registration_enabled"] is False
+    assert response.json()["public_registration_enabled"] is True
     assert response.json()["demo"] is True
+
+    await rules.put(session, "public_registration_enabled", False)
+    await session.commit()
+    response = await client.get("/api/v1/auth/bootstrap")
+    assert response.json()["public_registration_enabled"] is False
 
 
 async def test_register_first_user(client: AsyncClient, session: AsyncSession, capfd):
@@ -1152,10 +1163,22 @@ def _wire_fake_idp(monkeypatch, idp: FakeIdp) -> None:
     monkeypatch.setattr(provider_registry, "build_oidc_provider", _builder)
 
 
-async def _enable_platform_oidc(session: AsyncSession, **overrides) -> None:
+async def _enable_platform_oidc(
+    session: AsyncSession,
+    *,
+    allow_jit: bool = True,
+    email_domains: tuple[str, ...] = (),
+    **overrides,
+) -> None:
     """Configure a live platform OIDC provider — a registry row with the
-    platform slug plus its client secret (the row is the source of truth)."""
-    from app.services.auth.platform_provider import upsert_platform_provider
+    platform slug plus its client secret (the row is the source of truth).
+    It makes accounts and speaks for ``email_domains``, as its operator would
+    set it, unless a test says otherwise."""
+    from app.models.platform.auth_provider_domain import AuthProviderDomain
+    from app.services.auth.platform_provider import (
+        get_platform_provider,
+        upsert_platform_provider,
+    )
 
     values = {
         "enabled": True,
@@ -1167,6 +1190,15 @@ async def _enable_platform_oidc(session: AsyncSession, **overrides) -> None:
     }
     values.update(overrides)
     await upsert_platform_provider(session, **values)
+    row = await get_platform_provider(session)
+    assert row is not None
+    row.allow_jit = allow_jit
+    session.add(row)
+    session.add_all(
+        AuthProviderDomain(domain=domain, provider_id=row.id)
+        for domain in email_domains
+    )
+    await session.commit()
 
 
 async def _begin_login(
@@ -1310,7 +1342,7 @@ async def test_oidc_callback_provisions_new_user_and_sets_cookie(
     app with a code rather than a credential that cannot renew."""
     import jwt as pyjwt
 
-    await _enable_platform_oidc(session)
+    await _enable_platform_oidc(session, email_domains=("example.com",))
     idp = FakeIdp()
     _wire_fake_idp(monkeypatch, idp)
     claims = {"email": "new@example.com", "username": "new", "email_verified": True}
@@ -1648,11 +1680,12 @@ async def test_oidc_callback_refuses_accounts_it_may_not_open(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """An OIDC login does not link to or sign into a pre-existing local account
-    unless the IdP asserts ``email_verified is True`` for the matching email: a
-    false claim (an IdP allowing unverified emails) and an absent one (e.g.
-    Azure AD) are both refused, and the account is not promoted to verified. A
-    deactivated account is refused. A new account is not made where /register
-    would need an invite, which turning community creation off also means."""
+    unless the provider proves the matching address: ``email_verified is True``
+    on a domain listed for it. A false claim, an absent one (e.g. Azure AD) and
+    a true one on a domain nobody listed are all refused, and the account is
+    not promoted to verified. A deactivated account is refused. A new account
+    is made only where the provider's own switch says so: the deployment's
+    sign-up switches have no say."""
     existing = await create_user(
         session,
         email="victim@example.com",
@@ -1663,17 +1696,18 @@ async def test_oidc_callback_refuses_accounts_it_may_not_open(
     gone.status = UserStatus.deactivated
     session.add(gone)
     await session.commit()
-    await _enable_platform_oidc(session)
+    await _enable_platform_oidc(session, allow_jit=False)
     idp = FakeIdp()
     _wire_fake_idp(monkeypatch, idp)
 
-    for verified_claim in (False, None):
+    for verified_claim in (False, None, True):
         claims = {"email": "victim@example.com", "name": "Attacker"}
         if verified_claim is not None:
             claims["email_verified"] = verified_claim
         response = await _run_oidc_flow(client, idp, id_token_claims=claims)
         assert response.status_code in (302, 307)
-        assert "OIDC_EMAIL_UNVERIFIED" in response.headers["location"], claims
+        location = response.headers["location"]
+        assert OidcMessages.EMAIL_LINK_NOT_TRUSTED in location, claims
         # No session was issued and no link was written.
         assert "session_token" not in response.cookies
         assert await _federated_identities(session) == []
@@ -1689,17 +1723,26 @@ async def test_oidc_callback_refuses_accounts_it_may_not_open(
     assert "session_token" not in response.cookies
     assert await _federated_identities(session) == []
 
-    for public_registration, community_creation in ((False, True), (True, False)):
-        await rules.put(session, "public_registration_enabled", public_registration)
-        await rules.put(session, "community_creation_enabled", community_creation)
-        await session.commit()
-        response = await _run_oidc_flow(
-            client, idp, id_token_claims={"email": "brandnew@example.com"}
-        )
-        assert response.status_code in (302, 307)
-        assert "OIDC_REGISTRATION_DISABLED" in response.headers["location"]
-        assert "session_token" not in response.cookies
-        assert await _account_by_email(session, "brandnew@example.com") is None
+    response = await _run_oidc_flow(
+        client, idp, id_token_claims={"email": "brandnew@example.com"}
+    )
+    assert response.status_code in (302, 307)
+    assert OidcMessages.REGISTRATION_DISABLED in response.headers["location"]
+    assert "session_token" not in response.cookies
+    assert await _account_by_email(session, "brandnew@example.com") is None
+
+    await rules.put(session, "public_registration_enabled", False)
+    await rules.put(session, "community_creation_enabled", False)
+    row = await get_platform_provider(session)
+    assert row is not None
+    row.allow_jit = True
+    session.add(row)
+    await session.commit()
+    response = await _run_oidc_flow(
+        client, idp, id_token_claims={"email": "brandnew@example.com"}
+    )
+    assert SESSION_COOKIE_NAME in response.cookies
+    assert await _account_by_email(session, "brandnew@example.com") is not None
 
 
 async def test_oidc_callback_links_existing_account_when_email_verified(
@@ -1724,7 +1767,7 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
 
     monkeypatch.setattr(content_sockets.sockets, "revoke_user_everywhere", _recheck)
     monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
-    await _enable_platform_oidc(session)
+    await _enable_platform_oidc(session, email_domains=("example.com",))
     idp = FakeIdp()
     _wire_fake_idp(monkeypatch, idp)
 
@@ -1767,7 +1810,7 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
 
         response = await _run_oidc_flow(client, idp, id_token_claims=claims)
         assert response.status_code in (302, 307)
-        assert "OIDC_EMAIL_UNVERIFIED" not in response.headers["location"]
+        assert OidcMessages.EMAIL_LINK_NOT_TRUSTED not in response.headers["location"]
         assert SESSION_COOKIE_NAME in response.cookies
         await post_commit.settle_all()
 
@@ -1811,6 +1854,26 @@ async def test_oidc_callback_links_existing_account_when_email_verified(
         assert SESSION_COOKIE_NAME in again.cookies
         assert len(await _links(existing_id)) == 1
 
+    # A proved address on an account holding an authenticator app links
+    # nothing: the provider would sign in past the app.
+    guarded = await create_user(session, email="guarded@example.com")
+    guarded_id = guarded.id
+    session.add(UserTotp(user_id=guarded_id, confirmed_at=datetime.now(UTC)))
+    await session.commit()
+    client.cookies.clear()
+    response = await _run_oidc_flow(
+        client,
+        idp,
+        id_token_claims={
+            "sub": "subject-guarded",
+            "email": "guarded@example.com",
+            "email_verified": True,
+        },
+    )
+    assert OidcMessages.EMAIL_LINK_NOT_TRUSTED in response.headers["location"]
+    assert SESSION_COOKIE_NAME not in response.cookies
+    assert await _links(guarded_id) == []
+
 
 async def test_a_provider_proving_an_address_tells_the_account(
     client: AsyncClient, session: AsyncSession, monkeypatch
@@ -1825,7 +1888,7 @@ async def test_a_provider_proving_an_address_tells_the_account(
     added and had not proved."""
     from app.models.platform.user_email_assertion import UserEmailAssertion
 
-    await _enable_platform_oidc(session)
+    await _enable_platform_oidc(session, email_domains=("example.com",))
     provider_id = (
         await session.exec(
             select(AuthProvider.id).where(AuthProvider.slug == PLATFORM_OIDC_SLUG)
@@ -1881,7 +1944,7 @@ async def test_a_provider_proving_an_address_tells_the_account(
         user_id=user_id,
         email="work@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     await session.commit()
@@ -2236,3 +2299,133 @@ async def test_a_new_password_ends_every_session(
     client.cookies.set("refresh_token", captured, path="/api/v1/auth")
     replay = await client.post("/api/v1/auth/refresh")
     assert replay.status_code == 401
+
+
+async def _connect(
+    client: AsyncClient,
+    idp: FakeIdp,
+    headers: dict[str, str],
+    provider_id: int,
+    *,
+    subject: str = "connected-subject",
+) -> tuple[str, str]:
+    """Connect from My Settings up to the callback: the ticket, the provider's
+    sign-in, and the link code it hands back. Returns ``(code, verifier)``."""
+    response = await client.post(
+        f"/api/v1/me/sign-in-providers/{provider_id}/connect", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    verifier = secrets.token_urlsafe(48)
+    callback = await _run_oidc_flow(
+        client,
+        idp,
+        # No address at all: Connect links on the sign-in alone.
+        id_token_claims={"sub": subject, "email": None},
+        login_params={
+            "link": response.json()["ticket"],
+            "code_challenge": s256(verifier),
+        },
+    )
+    query = parse_qs(urlsplit(callback.headers["location"]).query)
+    return query["link_code"][0], verifier
+
+
+async def test_connect_links_a_provider_only_for_the_account_that_asked(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """The ticket asks for a proof and opens the provider's sign-in once. The
+    callback writes no link and makes no session: it hands back a code that
+    only the account that asked, with the client's verifier, redeems."""
+    idp = FakeIdp()
+    _wire_fake_idp(monkeypatch, idp)
+    await _enable_platform_oidc(session)
+    provider = await get_platform_provider(session)
+    assert provider is not None
+    user = await create_user(session, email="connect@example.com")
+    other = await create_user(session, email="bystander@example.com")
+
+    unproved = await client.post(
+        f"/api/v1/me/sign-in-providers/{provider.id}/connect",
+        headers=await signed_in_headers(session, user),
+    )
+    assert unproved.json()["detail"] == "RECENT_PROOF_REQUIRED"
+
+    headers = await signed_in_headers(session, user, proved_with=["pwd"])
+    code, verifier = await _connect(client, idp, headers, provider.id)
+    assert await _federated_identities(session) == []
+
+    redeem = {"code": code, "code_verifier": verifier}
+    link_url = "/api/v1/me/sign-in-providers/link"
+    response = await client.post(
+        link_url, json=redeem, headers=await signed_in_headers(session, other)
+    )
+    assert response.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    response = await client.post(
+        link_url,
+        json={**redeem, "code_verifier": secrets.token_urlsafe(48)},
+        headers=headers,
+    )
+    assert response.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+
+    response = await client.post(link_url, json=redeem, headers=headers)
+    assert response.status_code == 200, response.text
+    [linked] = response.json()["linked"]
+    assert linked["provider"]["id"] == provider.id
+    [identity] = await _federated_identities(session)
+    assert (identity.user_id, identity.subject) == (user.id, "connected-subject")
+    again = await client.post(link_url, json=redeem, headers=headers)
+    assert again.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+
+
+async def test_connect_refuses_an_identity_held_elsewhere_and_disconnect_keeps_a_way_in(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """An identity another account holds is not moved. Disconnect asks for a
+    proof and refuses to remove an account's only way in."""
+    idp = FakeIdp()
+    _wire_fake_idp(monkeypatch, idp)
+    await _enable_platform_oidc(session)
+    await rules.put(
+        session, "login_methods", frozenset({LoginMethod.sso, LoginMethod.password})
+    )
+    await session.commit()
+    provider = await get_platform_provider(session)
+    assert provider is not None
+    holder = await create_user(session, email="holder@example.com", hashed_password="!")
+    session.add(
+        FederatedIdentity(
+            user_id=holder.id,
+            provider_id=provider.id,
+            subject="taken",
+            email_verified=False,
+        )
+    )
+    await session.commit()
+
+    user = await create_user(session, email="newcomer@example.com")
+    headers = await signed_in_headers(session, user, proved_with=["pwd"])
+    code, verifier = await _connect(client, idp, headers, provider.id, subject="taken")
+    response = await client.post(
+        "/api/v1/me/sign-in-providers/link",
+        json={"code": code, "code_verifier": verifier},
+        headers=headers,
+    )
+    assert response.json()["detail"] == OidcMessages.IDENTITY_LINKED_ELSEWHERE
+
+    holder_headers = await signed_in_headers(session, holder, proved_with=["pwd"])
+    listed = await client.get("/api/v1/me/sign-in-providers", headers=holder_headers)
+    [linked] = listed.json()["linked"]
+    disconnect = f"/api/v1/me/sign-in-providers/{linked['id']}/disconnect"
+    response = await client.post(disconnect, headers=holder_headers)
+    assert response.json()["detail"] == OidcMessages.IDENTITY_IS_LAST_METHOD
+
+    holder.hashed_password = (await create_user(session)).hashed_password
+    session.add(holder)
+    await session.commit()
+    response = await client.post(
+        disconnect, headers=await signed_in_headers(session, holder)
+    )
+    assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    response = await client.post(disconnect, headers=holder_headers)
+    assert response.status_code == 204, response.text
+    assert await _federated_identities(session) == []

@@ -439,31 +439,32 @@ async def _enrol(session: AsyncSession, user) -> None:
 async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
     client: AsyncClient, session: AsyncSession
 ):
-    """It is the one way in the deployment delivers itself, so it asks that
-    the deployment can send. The check is on the way up only: an operator who
-    has since stopped sending mail can still take the method back off. With the
-    code on, an account holding nothing but its address still has a way in,
-    so withdrawing the others strands nobody — and taking the code back off is
+    """It is the one way in the deployment delivers itself, so it is offered
+    only while the deployment can send: saved without mail, it stays on in
+    the settings and opens nothing until mail is set up. With the code on, an
+    account holding nothing but its address still has a way in, so
+    withdrawing the others strands nobody — and taking the code back off is
     the write that costs something. An identity provider that sends no
     address leaves the account a ``{subject}@oidc.local`` placeholder, which
     no code reaches: leaving the emailed code as its only method strands
     it."""
     from sqlmodel import select
 
+    from app.core.login_methods import LoginMethod
     from app.models.platform.user_email import UserEmail
     from app.services.auth import addresses
+    from app.services.platform import auth_posture
 
     _, headers = await _owner(session)
     everything = ["password", "sso", "totp", "passkey", "email_otp"]
 
-    refused = await client.patch(URL, headers=headers, json={"methods": everything})
-    assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_NO_EMAIL"
-
-    await _can_send_mail(session)
     put = await client.patch(URL, headers=headers, json={"methods": everything})
     assert put.status_code == 200, put.text
     assert "email_otp" in {m["method"] for m in put.json()["methods"] if m["enabled"]}
+    assert not await auth_posture.login_method_allowed(session, LoginMethod.email_otp)
+
+    await _can_send_mail(session)
+    assert await auth_posture.login_method_allowed(session, LoginMethod.email_otp)
 
     await _cannot_send_mail(session)
     put = await client.patch(

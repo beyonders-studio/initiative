@@ -384,7 +384,8 @@
     }
   },
   "accountNotice": {
-    "notMe": "No he sido yo"
+    "notMe": "No he sido yo",
+    "contact": "Para contactar con quien gestiona este sitio, escribe a {{contact}}."
   },
   "digest": {
     "hourly": {

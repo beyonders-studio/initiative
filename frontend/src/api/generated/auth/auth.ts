@@ -1344,6 +1344,9 @@ export const useRedeemNativeSignIn = <TError = ErrorType<HTTPValidationError>, T
  * other, is its registry row (the source of truth) — no write path is
  * reachable from here. Registry rows are read on the system engine
  * (``auth_providers`` carries no request-path grant).
+ *
+ * A provider the operator keeps off this page (``listed``) still signs
+ * people in: its community's sign-in page leads to it.
  * @summary List Login Providers
  */
 export const listLoginProviders = (
@@ -1607,7 +1610,10 @@ export function useListCommunityLoginProviders<
  *
  * The app sends ``code_challenge`` (S256) and gets back a one-time code bound
  * to it; see :mod:`app.services.auth.native_handoff`. ``reauth`` begins it
- * to prove it is the person again rather than to sign in.
+ * to prove it is the person again rather than to sign in. ``invite`` rides
+ * the round trip, so the sign-in can make the account the invite is for.
+ * ``link`` is a ticket from Connect in My Settings: the sign-in ends in a
+ * link code bound to ``code_challenge`` rather than a session.
  * @summary Provider Login
  */
 export const providerLogin = (

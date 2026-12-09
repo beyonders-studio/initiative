@@ -59,7 +59,7 @@ async def test_any_of_an_accounts_addresses_resolves_to_it(session: AsyncSession
         user_id=user.id,
         email="second@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -91,7 +91,7 @@ async def test_two_accounts_cannot_hold_one_address(session: AsyncSession):
         user_id=other.id,
         email="shared@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     with pytest.raises(IntegrityError):
@@ -107,7 +107,7 @@ async def test_an_account_has_one_primary_address(session: AsyncSession):
         user_id=user.id,
         email="second-primary@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=True,
     )
     with pytest.raises(IntegrityError):
@@ -127,7 +127,7 @@ async def test_erasure_takes_every_address(session: AsyncSession):
         user_id=user_id,
         email="erase-me-too@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -152,7 +152,7 @@ async def test_an_address_is_taken_whichever_account_holds_it(
         user_id=user.id,
         email="also-theirs@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -186,7 +186,7 @@ async def test_a_password_reset_finds_any_of_an_accounts_addresses(
         user_id=user_id,
         email="reset-second@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -204,12 +204,48 @@ async def test_a_password_reset_finds_any_of_an_accounts_addresses(
         ).status_code
 
     # Every address gets the same answer; only the ones that reach an account
-    # are sent a letter, and the secondary address reaches it as the primary does.
+    # are sent a letter, and the secondary address reaches it as the primary
+    # does.
     assert await _forgot("nobody@example.com") == 200
     assert letters == []
     assert await _forgot("reset-second@example.com") == 200
     assert await _forgot("reset-primary@example.com") == 200
     assert letters == [user_id, user_id]
+
+
+async def test_a_reset_needs_a_confirmed_primary_address(
+    client: AsyncClient, session: AsyncSession, monkeypatch
+):
+    """A reset goes only to a primary address its holder has proved. An
+    account that never confirmed the address it signed up with, or took it
+    with no mail to prove it, is sent nothing, and the answer is the same."""
+    from app.services import email as email_service
+    from app.services.platform import app_settings as app_settings_service
+
+    row = await app_settings_service.get_app_settings(session)
+    row.smtp_host = "smtp.example.com"
+    row.smtp_from_address = "noreply@example.com"
+    session.add(row)
+    await create_user(session, email="unclaimed@example.com", email_verified=False)
+    mailless = await create_user(session, email="mailless@example.com")
+    taken = (
+        await session.exec(select(UserEmail).where(UserEmail.user_id == mailless.id))
+    ).one()
+    taken.unproved = True
+    session.add(taken)
+    await session.commit()
+    sent: list[int] = []
+
+    async def _capture(session_, user_, token):
+        sent.append(user_.id)
+
+    monkeypatch.setattr(email_service, "send_password_reset_email", _capture)
+    for email in ("unclaimed@example.com", "mailless@example.com"):
+        response = await client.post(
+            "/api/v1/auth/password/forgot", json={"email": email}
+        )
+        assert response.status_code == 200
+    assert sent == []
 
 
 async def test_a_password_reset_without_mail_is_refused_for_every_address(
@@ -383,7 +419,7 @@ async def test_losing_a_race_to_insert_an_address_resolves_to_the_winner(
     real_by_hash = addresses._by_hash
     calls = {"n": 0}
 
-    async def _first_lookup_sees_nothing(sess, digest):
+    async def _first_lookup_sees_nothing(sess, digest, **kw):
         calls["n"] += 1
         if calls["n"] == 1:
             addresses.record_address(
@@ -391,12 +427,12 @@ async def test_losing_a_race_to_insert_an_address_resolves_to_the_winner(
                 user_id=user_id,
                 email="raced@example.com",
                 source=addresses.SOURCE_ADDED,
-                verified=True,
+                proved_by=addresses.ProvedBy.HOLDER,
                 is_primary=False,
             )
             await sess.flush()
             return None
-        return await real_by_hash(sess, digest)
+        return await real_by_hash(sess, digest, **kw)
 
     with monkeypatch.context() as racing:
         racing.setattr(addresses, "_by_hash", _first_lookup_sees_nothing)
