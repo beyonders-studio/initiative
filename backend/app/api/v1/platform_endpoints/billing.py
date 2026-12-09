@@ -18,6 +18,9 @@ initiative-billing).
 * ``pools/sync``: each pool's caps at a version, taken only when newer than
   the one held, or its removal (``app.services.platform.pools``). Under the
   ``initiative_billing`` role, scoped to no community, one savepoint per item.
+* ``people/sync``: whether billing lets each person open its app, at a
+  version, taken only when newer than the one held. Under the
+  ``initiative_billing`` role, scoped to no community, one savepoint per item.
 * ``statements``: signed entitlement statements, verified against billing's
   statement key, kept when newer, and handed to the installed plug-in. A
   statement's ``sub`` must be the listing's plug-in's name for the community
@@ -31,8 +34,8 @@ initiative-billing).
 * ``notices``: a notice for a community's seat, once per key.
 * ``changes``: the change log after a cursor (``app.services.platform.billing_changes``).
 
-Every verb names a community by the **reference** billing holds for it, never
-by a row id of ours.
+Every verb names a community, and ``people/sync`` a person, by the
+**reference** billing holds for it, never by a row id of ours.
 """
 
 from __future__ import annotations
@@ -59,6 +62,8 @@ from app.schemas.platform.billing import (
     CommunitySyncRequest,
     NoticeItem,
     NoticesRequest,
+    PeopleSyncRequest,
+    PersonSyncItem,
     PluginRefItem,
     PluginRefsReadRequest,
     PoolsSyncRequest,
@@ -202,6 +207,55 @@ async def sync_pools(request: Request, session: SessionDep) -> dict:
             )
             continue
         results.append({"pool_ref": item.pool_ref, "version": version})
+    await session.commit()
+    return {"results": results}
+
+
+@router.post("/people/sync")
+async def sync_people(request: Request, session: SessionDep) -> dict:
+    payload = await _verified(request, PeopleSyncRequest)
+    items: list[PersonSyncItem | dict[str, Any]] = []
+    for raw in payload.people:
+        try:
+            items.append(PersonSyncItem.model_validate(raw))
+        except ValidationError:
+            items.append(
+                {
+                    "user_ref": _text(raw, "user_ref"),
+                    "error": BillingMessages.INVALID_PAYLOAD,
+                }
+            )
+    users = await identity_refs.resolve_billing_refs(
+        [i.user_ref for i in items if isinstance(i, PersonSyncItem)],
+        IdentityEntity.user,
+    )
+    await set_rls_context(session, Billing(None))
+    results: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, PersonSyncItem):
+            results.append(item)
+            continue
+        user_id = users.get(item.user_ref)
+        if user_id is None:
+            results.append(
+                {"user_ref": item.user_ref, "error": BillingMessages.USER_NOT_FOUND}
+            )
+            continue
+        try:
+            async with session.begin_nested():
+                version = await billing_service.apply_person_sync(
+                    session,
+                    user_id=user_id,
+                    version=item.version,
+                    opens_billing=item.opens_billing,
+                )
+        except Exception:
+            logger.exception("billing: sync of a person failed")
+            results.append(
+                {"user_ref": item.user_ref, "error": BillingMessages.ITEM_FAILED}
+            )
+            continue
+        results.append({"user_ref": item.user_ref, "version": version})
     await session.commit()
     return {"results": results}
 

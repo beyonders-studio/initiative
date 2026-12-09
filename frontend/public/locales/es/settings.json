@@ -7,6 +7,7 @@
       "interface": "Preferencias",
       "notifications": "Notificaciones",
       "security": "Seguridad",
+      "billing": "Facturación",
       "trash": "Papelera",
       "privacy": "Privacidad"
     },
@@ -2289,44 +2290,22 @@
       "platformHelp": "tu servidor ha desactivado el orden por participación en todas las comunidades"
     }
   },
-  "billingInsights": {
-    "title": "Métricas de facturación",
-    "description": "Cómo va el negocio en todas las comunidades: ingresos, suscriptores y cancelaciones.",
-    "fromPaddle": "Los ingresos, ingresos recurrentes, reembolsos, contracargos y suscriptores vienen directamente del procesador de pagos, tal como los calculó.",
-    "fromBilling": "Las comunidades por plan, pruebas, pagos atrasados y cancelaciones vienen de los registros propios del servicio de facturación.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un permiso de acceso: nada en la página identifica a una comunidad, un cliente o una persona.",
-    "open": "Abrir métricas de facturación",
+  "billingPages": {
+    "title": "Facturación",
+    "description": "Las páginas propias del servicio de facturación. Abre las que tu rol permite:",
+    "insights": "Métricas: cómo va el negocio en todas las comunidades, desde el procesador de pagos y los registros propios de facturación.",
+    "contracts": "Contratos: los clientes empresa facturados a mano, sus facturas y el archivo de clave de registro de un despliegue dedicado.",
+    "directory": "Directorio: cada cuenta que paga, sus comunidades y lo que viene después. Solo para propietarios.",
+    "control": "Control: donde se definen los planes de este servidor, lo que permite cada uno y los precios a los que se vende. Solo para propietarios.",
+    "open": "Abrir facturación",
     "opening": "Abriendo…",
-    "openError": "No se pudieron abrir las métricas de facturación.",
+    "openError": "No se pudo abrir la facturación.",
     "notConfigured": "Esta instalación no tiene servicio de facturación o clave de firma para la transferencia.",
-    "platformOnly": "Las métricas de facturación son para operadores y propietarios de la plataforma."
+    "platformOnly": "La facturación es para operadores y propietarios de la plataforma."
   },
-  "billingContracts": {
-    "title": "Contratos",
-    "description": "Los clientes empresa que se facturan a mano, fuera del procesador de pagos.",
-    "invoices": "Las condiciones de cada contrato, las facturas emitidas en QuickBooks y cuándo se pagaron.",
-    "keys": "El archivo de clave de registro de un despliegue dedicado, para subirlo al repositorio de paquetes y firmarlo.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un acceso. Una comunidad se pone en un contrato desde su propia consola de operaciones de facturación.",
-    "open": "Abrir contratos",
-    "openError": "No se pudo abrir la consola de contratos."
-  },
-  "billingDirectory": {
-    "title": "Directorio",
-    "description": "Cada cuenta que paga, en una sola lista: los clientes de Paddle y los contratos.",
-    "lists": "Las comunidades de cada cuenta, sus planes y estado, el próximo cargo o factura pendiente, la clave de un despliegue dedicado y lo que encontró la conciliación.",
-    "readOnly": "Solo lectura. Actúa sobre una cuenta desde las consolas de facturación de su comunidad, con sus propios permisos de acceso.",
-    "ownersOnly": "Solo para propietarios: nombra a todos los clientes que pagan a la vez.",
-    "open": "Abrir el directorio",
-    "openError": "No se pudo abrir el directorio."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Donde se definen los planes de este servidor: lo que permite cada plan, sus textos en cada idioma y los precios a los que se vende.",
-    "revisions": "Cada cambio se guarda como una nueva revisión del catálogo, con quién lo hizo.",
-    "ownersOnly": "Solo para propietarios: cambia lo que se vende y se permite a cada comunidad.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un acceso.",
-    "open": "Abrir Control",
-    "openError": "No se pudo abrir Control."
+  "myBilling": {
+    "title": "Facturación",
+    "description": "Las comunidades que tienes a cargo: sus planes, lo que usan y los cambios que puedes pedir."
   },
   "customRoles": {
     "title": "Roles",

@@ -660,6 +660,29 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             app_admin=frozenset({SELECT}),
         ),
     ),
+    # Whether billing lets a person open its app, written by billing alone
+    # (20261209_0658).
+    "billing_access": SharedTable(
+        rls=TableRls(
+            policies=(
+                Policy(
+                    "billing_access_write", ALL, ("initiative_billing",), using=OPEN
+                ),
+                Policy(
+                    "billing_access_self",
+                    SELECT,
+                    ("platform_base",),
+                    using=own_row("user_id"),
+                ),
+            ),
+        ),
+        grants=Grants(
+            # A person reads their own row for their record and the billing
+            # handoff; registration reads it on the system engine.
+            app_admin=frozenset({SELECT}),
+            platform_base=frozenset({SELECT}),
+        ),
+    ),
     # Who is asking to join a ``request`` community, until somebody answers.
     "community_join_requests": SharedTable(
         rls=TableRls(

@@ -10180,6 +10180,7 @@ export interface OperatorUserRead {
   demo_community_id: number | null;
   can_create_communities: boolean;
   can_open_billing: boolean;
+  opens_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   purge_at: string | null;
   sign_in_locked_until: string | null;
@@ -13825,6 +13826,7 @@ export interface UserRead {
   demo_community_id: number | null;
   can_create_communities: boolean;
   can_open_billing: boolean;
+  opens_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   /**
    * Platform capabilities granted by this user's standing role — none

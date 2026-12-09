@@ -50,14 +50,16 @@ from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import set_password
 from app.core import usernames
 from app.core.audit_events import AuditEventType
-from app.core.capabilities import Capability
+from app.core.capabilities import Capability, standing_capabilities
 from app.core.config import install_id
+from app.core.config import settings as app_config
 from app.core.encryption import SALT_EMAIL, decrypt_field
 from app.core.identity_boundary import PersonId
 from app.core.image_headers import image_response
 from app.core.intake import IntakeStream
 from app.core.messages import (
     AuthMessages,
+    BillingMessages,
     GuildMessages,
     ImageMessages,
     InitiativeMessages,
@@ -66,7 +68,11 @@ from app.core.messages import (
 )
 from app.core.password_policy import validate_new_password
 from app.core.rate_limit import limiter
-from app.core.security import read_handle_offer
+from app.core.security import (
+    HandoffSigningNotConfiguredError,
+    create_billing_handoff_token,
+    read_handle_offer,
+)
 from app.core.tools import Tool
 from app.core.user_display import handle_of
 from app.core.user_input_validators import (
@@ -92,6 +98,7 @@ from app.models.platform.guild import (
     GuildMembership,
 )
 from app.models.platform.guild_image import GuildImageVariant
+from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.user import Presence, User, UserStatus
 from app.models.platform.user_avatar import AVATAR_SPEC
 from app.models.platform.user_cookie_consent import UserCookieConsent
@@ -108,6 +115,7 @@ from app.schemas.platform.api_key import (
     ApiKeyListResponse,
 )
 from app.schemas.platform.auth import VerificationSendResponse
+from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityBannerRead,
     CommunityCategory,
@@ -177,6 +185,7 @@ from app.services.platform import user_avatars as user_avatars_service
 from app.services.platform import user_tokens as user_tokens_service
 from app.services.platform import usernames as username_service
 from app.services.platform import users as users_service
+from app.services.platform.identity_refs import billing_ref
 from app.services.tenant import initiatives as initiatives_service
 from app.services.tenant import named_people, stats_service
 from app.services.tenant import ownership as ownership_service
@@ -271,6 +280,53 @@ async def read_me(
         await cookie_consent_service.get_consent(session, user_id=current_user.id)
     )
     return payload
+
+
+@me_router.post("/billing-handoff", response_model=BillingPortalHandoffResponse)
+async def create_billing_handoff(
+    session: UserSessionDep,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    _first_party: Annotated[str, Depends(require_first_party_session)],
+) -> BillingPortalHandoffResponse:
+    """Mint the handoff into the billing service's own pages.
+
+    Backs the operator dashboard's Billing tab, for a ``billing.*`` capability
+    holder, and My Settings › Billing, for a person billing has said may open
+    it (``billing_access``). It names no community and needs no access grant:
+    billing opens the pages the capabilities it carries allow, and the ones
+    its own records give the person.
+    """
+    if not app_config.BILLING_URL:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=BillingMessages.PORTAL_NOT_CONFIGURED,
+        )
+    capabilities = sorted(
+        capability.value
+        for capability in standing_capabilities(current_user.role, current_user.status)
+        if capability.value.startswith("billing.")
+    )
+    if not capabilities and not await users_service.opens_billing(
+        session, current_user
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=AuthMessages.INSUFFICIENT_PRIVILEGES,
+        )
+    try:
+        token, expires_in_seconds = create_billing_handoff_token(
+            user_ref=await billing_ref(IdentityEntity.user, current_user.id),
+            capabilities=capabilities,
+        )
+    except HandoffSigningNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=BillingMessages.PORTAL_SIGNING_NOT_CONFIGURED,
+        ) from exc
+    logger.info("billing: user %s opened billing", current_user.id)
+    return BillingPortalHandoffResponse(
+        handoff_token=token, expires_in_seconds=expires_in_seconds
+    )
 
 
 @me_router.get("/stats", response_model=UserStatsResponse)

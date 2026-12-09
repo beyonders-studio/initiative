@@ -36,6 +36,7 @@ from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.billing import (
     BILLING_SOURCE,
+    BillingAccess,
     BillingEventLog,
     BillingJti,
     BillingOp,
@@ -268,6 +269,28 @@ class Synced:
 
     version: int
     went_on_hold: bool = False
+
+
+async def apply_person_sync(
+    session: AsyncSession, *, user_id: int, version: int, opens_billing: bool
+) -> int:
+    """Record whether billing lets one person open its app, at ``version``, if
+    that is newer than the one held, and answer with the version held. Under
+    billing's role, which writes these rows and reads no other account data.
+    A no is kept rather than deleted, so an older yes arriving late is still
+    refused."""
+    row = await session.get(BillingAccess, user_id, with_for_update=True)
+    if row is not None and version <= row.billing_version:
+        return row.billing_version
+    if row is None:
+        row = BillingAccess(
+            user_id=user_id, opens_billing=opens_billing, billing_version=version
+        )
+    row.billing_version = version
+    row.opens_billing = opens_billing
+    session.add(row)
+    await session.flush()
+    return version
 
 
 async def apply_community_sync(

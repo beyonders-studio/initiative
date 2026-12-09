@@ -28,6 +28,7 @@ import type {
   ApiKeyCreateRequest,
   ApiKeyCreateResponse,
   ApiKeyListResponse,
+  BillingPortalHandoffResponse,
   BodyUploadMyAvatar,
   CommunityBanRead,
   CommunityRosterResponse,
@@ -2292,6 +2293,88 @@ export const useUpdateMe = <TError = ErrorType<HTTPValidationError>, TContext = 
   TContext
 > => {
   return useMutation(getUpdateMeMutationOptions(options), queryClient);
+};
+/**
+ * Mint the handoff into the billing service's own pages.
+ *
+ * Backs the operator dashboard's Billing tab, for a ``billing.*`` capability
+ * holder, and My Settings › Billing, for a person billing has said may open
+ * it (``billing_access``). It names no community and needs no access grant:
+ * billing opens the pages the capabilities it carries allow, and the ones
+ * its own records give the person.
+ * @summary Create Billing Handoff
+ */
+export const createBillingHandoff = (
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<BillingPortalHandoffResponse>(
+    { url: `/api/v1/me/billing-handoff`, method: "POST", signal },
+    options
+  );
+};
+
+export const getCreateBillingHandoffMutationKey = () => ["createBillingHandoff"] as const;
+
+export const getCreateBillingHandoffMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBillingHandoff>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createBillingHandoff>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = getCreateBillingHandoffMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createBillingHandoff>>,
+    void
+  > = () => {
+    return createBillingHandoff(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateBillingHandoffMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createBillingHandoff>>
+>;
+
+export type CreateBillingHandoffMutationError = ErrorType<HTTPValidationError>;
+
+/**
+ * @summary Create Billing Handoff
+ */
+export const useCreateBillingHandoff = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createBillingHandoff>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<Awaited<ReturnType<typeof createBillingHandoff>>, TError, void, TContext> => {
+  return useMutation(getCreateBillingHandoffMutationOptions(options), queryClient);
 };
 /**
  * Get comprehensive statistics for the current user.

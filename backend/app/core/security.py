@@ -592,93 +592,32 @@ def create_billing_portal_handoff_token(
     return token, int(expires_in.total_seconds())
 
 
-BILLING_INSIGHTS_AUDIENCE = "initiative:billing-insights"
-BILLING_INSIGHTS_HANDOFF_LIFETIME = timedelta(seconds=60)
+BILLING_AUDIENCE = "initiative:billing"
+BILLING_HANDOFF_LIFETIME = timedelta(seconds=60)
 
 
-def billing_insights_handoff_enabled() -> bool:
-    """True when this deployment can mint the insights handoff."""
-    return bool(settings.BILLING_URL and settings.HANDOFF_SIGNING_PRIVATE_KEY_PEM)
-
-
-def create_billing_insights_handoff_token(
+def create_billing_handoff_token(
     *,
     user_ref: str,
-    expires_in: timedelta = BILLING_INSIGHTS_HANDOFF_LIFETIME,
+    capabilities: list[str],
+    expires_in: timedelta = BILLING_HANDOFF_LIFETIME,
 ) -> tuple[str, int]:
-    """Mint the handoff into the billing service's insights page.
+    """Mint the handoff into the billing service's own pages.
 
-    The same Ed25519 key as the portal handoff, under its own audience, so
-    neither token opens the other's door. It names the person by billing's
-    pairwise reference and nothing else: no community and no grant, because
-    the page shows nothing about any one community.
+    The same Ed25519 key as the portal handoff, under its own audience. It
+    names the person by billing's pairwise reference, with the ``billing.*``
+    capabilities they hold here, and no community: billing opens the pages
+    those capabilities allow, and the ones its own records give the person.
     """
-    return _billing_staff_handoff(BILLING_INSIGHTS_AUDIENCE, user_ref, expires_in)
-
-
-BILLING_CONTRACTS_AUDIENCE = "initiative:billing-contracts"
-
-
-def create_billing_contracts_handoff_token(
-    *,
-    user_ref: str,
-    expires_in: timedelta = BILLING_INSIGHTS_HANDOFF_LIFETIME,
-) -> tuple[str, int]:
-    """Mint the handoff into the billing service's contracts console.
-
-    The insights handoff's shape under the contracts audience: a person and no
-    community, because a contract is a payer's and some cover no community
-    here. The audience is what keeps an insights handoff, minted for a
-    read-only page, from opening a console that writes.
-    """
-    return _billing_staff_handoff(BILLING_CONTRACTS_AUDIENCE, user_ref, expires_in)
-
-
-BILLING_DIRECTORY_AUDIENCE = "initiative:billing-directory"
-
-
-def create_billing_directory_handoff_token(
-    *,
-    user_ref: str,
-    expires_in: timedelta = BILLING_INSIGHTS_HANDOFF_LIFETIME,
-) -> tuple[str, int]:
-    """Mint the handoff into the billing service's owner directory.
-
-    The same shape again under the directory's audience: a person and no
-    community, because the page lists every account. The audience is what
-    keeps an operator's insights or contracts handoff from opening it.
-    """
-    return _billing_staff_handoff(BILLING_DIRECTORY_AUDIENCE, user_ref, expires_in)
-
-
-BILLING_CONTROL_AUDIENCE = "initiative:billing-control"
-
-
-def create_billing_control_handoff_token(
-    *,
-    user_ref: str,
-    expires_in: timedelta = BILLING_INSIGHTS_HANDOFF_LIFETIME,
-) -> tuple[str, int]:
-    """Mint the handoff into the billing service's Control, where owners
-    define the deployment's plans.
-
-    A person and no community, under Control's own audience: what it changes
-    is every community's, and no other door's handoff may open it.
-    """
-    return _billing_staff_handoff(BILLING_CONTROL_AUDIENCE, user_ref, expires_in)
-
-
-def _billing_staff_handoff(
-    audience: str, user_ref: str, expires_in: timedelta
-) -> tuple[str, int]:
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "jti": str(uuid.uuid4()),
         "sub": user_ref,
-        "aud": audience,
+        "aud": BILLING_AUDIENCE,
         "iss": TOKEN_ISSUER,
         "iat": int(now.timestamp()),
         "exp": now + expires_in,
+        "capabilities": capabilities,
     }
     token = sign_eddsa(payload, *_resolve_handoff_signing_material())
     return token, int(expires_in.total_seconds())

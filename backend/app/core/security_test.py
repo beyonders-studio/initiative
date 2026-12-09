@@ -125,7 +125,7 @@ def test_billing_portal_handoff_carries_admin_claims_and_distinct_audience(
     )
     monkeypatch.setattr(security.settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", rsa_pem)
     with pytest.raises(HandoffSigningNotConfiguredError, match="Ed25519"):
-        security.create_billing_insights_handoff_token(user_ref="ubil_test1")
+        security.create_billing_handoff_token(user_ref="ubil_test1", capabilities=[])
 
     monkeypatch.setattr(security.settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
     with pytest.raises(HandoffSigningNotConfiguredError):

@@ -12,6 +12,8 @@ Pinned:
   reference is the one it had;
 * the cursor never skips a row that commits late, and an aborted
   transaction holds nothing up;
+* a person's platform role or account status moving is served by their
+  reference, and not at all for a person billing never knew;
 * no request role can write a row.
 """
 
@@ -372,6 +374,47 @@ async def test_a_plugins_names_dropped_are_told_with_its_listing(
         told = await change_rows(session, guild_id, kinds=("plugin.forgotten",))
 
     assert told == [("plugin.forgotten", {"listing_uid": listing_uid})]
+
+
+async def test_a_persons_standing_moving_is_served_by_their_reference(
+    session: AsyncSession,
+):
+    known = await create_user(session)
+    unknown = await create_user(session)
+    known_id, unknown_id = known.id, unknown.id
+    ref = await billing_ref(IdentityEntity.user, known_id)
+    async with billing_manages_plans(session):
+        for change in (
+            "role = 'operator'",
+            "status = 'suspended'",
+            "updated_at = now()",
+        ):
+            await session.exec(
+                text(f"UPDATE public.users SET {change} WHERE id = ANY(:ids)"),
+                params={"ids": [known_id, unknown_id]},
+            )
+            await session.commit()
+        written = (
+            await session.exec(
+                text(
+                    "SELECT id, (data->>'user_id')::int FROM public.billing_changes"
+                    " WHERE guild_id IS NULL AND kind = 'user.billing_access'"
+                    " AND (data->>'user_id')::int = ANY(:ids) ORDER BY xid, id"
+                ),
+                params={"ids": [known_id, unknown_id]},
+            )
+        ).all()
+        served, _ = await served_changes()
+
+    assert sorted(user for _id, user in written) == sorted(
+        [known_id, known_id, unknown_id, unknown_id]
+    )
+    ids = {row_id for row_id, _user in written}
+    assert [c for c in served if c["id"] in ids] == [
+        {"id": row_id, "kind": "user.billing_access", "user_ref": ref}
+        for row_id, user in written
+        if user == known_id
+    ]
 
 
 async def test_stored_bytes_are_reported_as_a_total(session: AsyncSession, monkeypatch):

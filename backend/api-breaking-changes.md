@@ -67,6 +67,17 @@ record says what the prompt can offer in `password_confirms` and
 - PATCH /api/v1/operator/users/{user_id}/username removed the required property `password_required` from the response with the `200` status
 - POST /api/v1/settings/communities/{community_id}/billing/service-handoff removed the request body
 
+### One way into billing
+
+The operator dashboard's four billing handoffs are one, `POST /api/v1/me/billing-handoff`,
+which carries the person's billing capabilities; the billing service opens the
+pages they allow. The Billing tab and My Settings › Billing call it.
+
+- POST /api/v1/settings/billing/contracts-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/control-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/directory-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/insights-handoff api path removed without deprecation
+
 ### The daily database backup's notice
 
 The bell has a new kind of line, `database_backup_failed`, which goes to the
