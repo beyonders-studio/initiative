@@ -43,6 +43,7 @@ from app.api.v1.platform_endpoints.session_opening import (
     SECOND_FACTOR_PURPOSES,
     current_session_row,
     first_leg_of,
+    live_session_of,
     open_session,
     prove_password,
     prove_second_factor,
@@ -1103,6 +1104,7 @@ async def redeem_native_sign_in(
     response: Response,
     system_session: SystemSessionDep,
     payload: NativeSignInRedeem,
+    current_user: Annotated[User | None, Depends(get_current_user_optional)] = None,
 ) -> Token:
     """Open the session a sign-in in the phone's browser earned.
 
@@ -1110,6 +1112,10 @@ async def redeem_native_sign_in(
     began the sign-in with, and is given an access token and a refresh token to
     keep. The session carries what the sign-in proved, satisfied providers
     included.
+
+    A sign-in begun to prove it is the person again (``reauth``) is redeemed
+    on the session the app is on, when that session is the same person's: it
+    is upgraded with the proof, as a step-up on the web is.
     """
     handoff = await native_handoff.redeem(
         system_session, code=payload.code, code_verifier=payload.code_verifier
@@ -1122,6 +1128,41 @@ async def redeem_native_sign_in(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=AuthMessages.NOT_AUTHENTICATED,
+        )
+    prior = (
+        await live_session_of(
+            system_session, session_id=current_session_row(request), user_id=user.id
+        )
+        if handoff.proves and current_user is not None and current_user.id == user.id
+        else None
+    )
+    if handoff.proves and prior is None:
+        # A proof is made for the session that asked for it, by its own person.
+        await system_session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=OidcMessages.PROOF_ACCOUNT_MISMATCH,
+        )
+    if prior is not None:
+        # This provider's entry is replaced by what it just asserted; every
+        # other provider's stays.
+        fresh = handoff.provider_auth or {}
+        replaced = {str(pid) for pid in handoff.satisfied_providers}
+        kept = {
+            key: value
+            for key, value in (prior.provider_auth or {}).items()
+            if key not in replaced
+        }
+        return await upgrade_session(
+            request,
+            response,
+            system_session,
+            user=user,
+            add_amr=handoff.amr,
+            prior=prior,
+            add_providers=handoff.satisfied_providers,
+            provider_auth=kept | fresh,
+            audit_detail={"method": handoff.method, "native": True, "step_up": True},
         )
     return await open_session(
         request,
@@ -1324,19 +1365,24 @@ async def _begin_provider_login(
     device_name: str,
     next_path: str,
     app_challenge: str = "",
+    reauth: bool = False,
 ) -> RedirectResponse:
     """Begin the relying-party flow for a resolved provider row.
 
     ``next_path`` is an optional SPA path to return to after the web callback
     (e.g. the guild page a step-up started from). Only a validated relative
     path is accepted; it rides a short-lived cookie to the callback, which
-    passes it to the SPA's ``/oidc/callback`` page as a query param."""
+    passes it to the SPA's ``/oidc/callback`` page as a query param.
+
+    ``reauth`` begins it as a proof (``proof.require_proof``): the provider
+    authenticates the person afresh."""
     provider = await _build_row_oidc_provider(system_session, provider_row)
     try:
         begun = await provider.begin(
             mobile=mobile,
             device_name=device_name if mobile else "",
             app_challenge=app_challenge if mobile else "",
+            reauth=reauth,
         )
     except OidcFlowError as exc:
         logger.error("OIDC login could not start: %s (%s)", exc.code, exc)
@@ -1407,13 +1453,15 @@ async def provider_login(
     device_name: str = Query(default="Mobile Device"),
     next_path: str = Query(default="", alias="next"),
     code_challenge: str = Query(default=""),
+    reauth: bool = Query(default=False),
 ) -> RedirectResponse:
     """Begin the relying-party flow for one operator-global provider. The
     platform provider's slug is ``oidc``, so the pre-generalization
     ``/auth/oidc/login`` URL is this same route.
 
     The app sends ``code_challenge`` (S256) and gets back a one-time code bound
-    to it; see :mod:`app.services.auth.native_handoff`."""
+    to it; see :mod:`app.services.auth.native_handoff`. ``reauth`` begins it
+    to prove it is the person again rather than to sign in."""
     if code_challenge and not native_handoff.is_challenge(code_challenge):
         return _error_redirect(mobile, "invalid_state")
     provider_row = await _resolve_login_provider(system_session, provider_slug)
@@ -1424,6 +1472,7 @@ async def provider_login(
         device_name=device_name,
         next_path=next_path,
         app_challenge=code_challenge,
+        reauth=reauth,
     )
 
 
@@ -1749,6 +1798,7 @@ async def _complete_provider_login(
                     provider_auth=record_for_provider(
                         None, provider_id=provider_id, assurance=assurance
                     ),
+                    proves=completion.reauth,
                 ),
             )
             await system_session.commit()
@@ -1772,6 +1822,8 @@ async def _complete_provider_login(
         )
         if prior is not None and prior.user_id != user_id:
             prior = None
+    if completion.reauth and prior is None:
+        return _error_redirect(False, OidcMessages.PROOF_ACCOUNT_MISMATCH)
     provider_auth = record_for_provider(
         prior.provider_auth if prior is not None else None,
         provider_id=provider_id,
@@ -1814,6 +1866,7 @@ async def _complete_provider_login(
                 add_providers=satisfied,
                 provider_auth=provider_auth,
                 audit_detail=audit_detail,
+                proves=completion.reauth,
             )
     except HTTPException:
         # The provider authenticated them; we could not record it. Back to the

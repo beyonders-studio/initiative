@@ -56,8 +56,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Current password",
-    "currentPasswordRequired": "Enter your current password to set a new one.",
     "newPasswordLabel": "New password",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Upload",
@@ -102,14 +100,7 @@
     "primaryFailed": "The primary address could not be changed.",
     "removeDialogTitle": "Remove this address?",
     "removeDialogDescription": "<strong>{{email}}</strong> will stop signing you in and stop receiving your account mail.",
-    "removeConfirm": "Remove",
-    "passwordLabel": "Current password",
-    "addDialogTitle": "Add this address?",
-    "addDialogDescription": "We'll send a link to <strong>{{email}}</strong> to confirm it.",
-    "addConfirm": "Add",
-    "primaryDialogTitle": "Make this address primary?",
-    "primaryDialogDescription": "Password resets and sign-in codes will go to <strong>{{email}}</strong> first.",
-    "primaryConfirm": "Make primary"
+    "removeConfirm": "Remove"
   },
   "heldChange": {
     "title": "A change is waiting",
@@ -561,8 +552,6 @@
     "actionSerious": "This action is serious:",
     "deactivateConfirmDescription": "Your account will be deactivated. You will not be able to log in until whoever runs this server reactivates it. You will be removed from every community you belong to, and rejoining will require a fresh invite. Your name, email, and content remain intact.",
     "softDeleteConfirmDescription": "Your name, email, and avatar will be removed. You will not be able to log in. Comments, tasks, and other content you authored will remain visible as \"Deleted user\". This cannot be undone.",
-    "confirmPasswordLabel": "Confirm your password",
-    "enterPassword": "Enter your password",
     "deactivateAccount": "Deactivate Account",
     "deleteAccountButton": "Delete Account",
     "checking": "Checking…",
@@ -1034,12 +1023,8 @@
       "submit": "Break glass",
       "activated": "Break-glass access activated",
       "error": "Unable to break glass",
-      "codeLabel": "Your authenticator code",
-      "codePlaceholder": "123456, or a recovery code",
-      "codeHelp": "Two-factor authentication is turned on for this server, so breaking glass asks you to prove it is you. An authenticator code, a recovery code or one of your passkeys will do.",
-      "codeNotEnrolled": "This account has no authenticator and no passkey. Set one up under Security, then break glass.",
-      "passkeySubmit": "Break glass with a passkey",
-      "passkeyPresenting": "Waiting for your passkey…"
+      "codeHelp": "Two-factor authentication is turned on for this server, so breaking glass asks you to prove it's you with an authenticator code, a recovery code or one of your passkeys.",
+      "codeNotEnrolled": "This account has no authenticator and no passkey. Set one up under Security, then break glass."
     },
     "queueTitle": "Approvals",
     "queueDescription": "Grant, deny, or revoke time-bound access requests.",
@@ -1332,12 +1317,7 @@
     "billing": {
       "noPlan": "No plan",
       "openLabel": "Open billing for {{name}}",
-      "openError": "Could not open the billing portal.",
-      "factor": {
-        "title": "Confirm it's you",
-        "description": "Opening billing for {{name}} issues you a billing grant. Enter a code from your authenticator app or a recovery code.",
-        "submit": "Open billing"
-      }
+      "openError": "Could not open the billing portal."
     },
     "sheet": {
       "open": "Manage",
@@ -2148,8 +2128,6 @@
     "notSetUp": "Signing in doesn't ask for a code from an app.",
     "setUp": "Set up two-factor authentication",
     "setUpTitle": "Set up two-factor authentication",
-    "passwordPrompt": "Confirm your password to begin.",
-    "passwordLabel": "Current password",
     "continue": "Continue",
     "scanPrompt": "Scan this with your authenticator app, then enter the code it shows.",
     "cannotScan": "Can't scan it? Enter this key instead:",
@@ -2168,7 +2146,6 @@
     "codesLeft_other": "{{count}} recovery codes left",
     "regenerate": "New recovery codes",
     "regenerateTitle": "New recovery codes",
-    "regeneratePrompt": "Confirm your password. The codes you have now will stop working.",
     "turnOff": "Turn off",
     "turnOffTitle": "Turn off two-factor authentication",
     "turnOffPrompt": "Signing in will stop asking for a code from your app, and your recovery codes will be discarded. You'll be signed out on your other devices.",
@@ -2193,7 +2170,6 @@
     "addPrompt": "Give it a name you'll recognize later. Your browser asks for the rest.",
     "nameLabel": "Name",
     "namePlaceholder": "Laptop, phone, security key",
-    "passwordLabel": "Current password",
     "continue": "Continue",
     "prompting": "Follow your browser's prompt to finish.",
     "promptingHint": "Your browser or password manager is asking you to confirm. Nothing more to do here.",

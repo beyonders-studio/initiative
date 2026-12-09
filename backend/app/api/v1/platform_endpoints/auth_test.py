@@ -11,6 +11,7 @@ Tests the auth API endpoints including:
 
 import json
 import secrets
+import time
 import uuid
 from datetime import date, timedelta
 from unittest.mock import AsyncMock
@@ -1949,6 +1950,49 @@ async def test_oidc_callback_mobile_flow_hands_back_a_code(
     assert auth_session.satisfied_providers == [provider.id]
     assert auth_session.device_name == "Pixel"
     assert auth_session.install_id is not None
+    assert auth_session.proved_at is None
+    first_id, install_id = auth_session.id, auth_session.install_id
+
+    async def proof_code() -> str:
+        response = await _run_oidc_flow(
+            client,
+            idp,
+            id_token_claims={**claims, "auth_time": int(time.time())},
+            login_params={
+                "mobile": "true",
+                "device_name": "Pixel",
+                "code_challenge": s256(verifier),
+                "reauth": "true",
+            },
+        )
+        return parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+
+    # Begun as a proof, the code is the signed-in session's: redeemed on none,
+    # it opens nothing.
+    client.cookies.clear()
+    unasked = await client.post(
+        "/api/v1/auth/native/token",
+        json={"code": await proof_code(), "code_verifier": verifier},
+    )
+    assert unasked.status_code == 403
+    assert unasked.json()["detail"] == "OIDC_PROOF_ACCOUNT_MISMATCH"
+
+    # Redeemed on the signed-in session, it upgrades that session with the
+    # proof rather than opening a second one.
+    proved = await client.post(
+        "/api/v1/auth/native/token",
+        json={"code": await proof_code(), "code_verifier": verifier},
+        headers={"Authorization": f"Bearer {redeemed.json()['access_token']}"},
+    )
+    assert proved.status_code == 200, proved.text
+    session.expire_all()
+    live = (
+        await session.exec(select(AuthSession).where(AuthSession.revoked_at.is_(None)))
+    ).one()
+    assert live.id != first_id
+    assert live.install_id == install_id
+    assert live.proved_at is not None
+    assert f"oidc:{PLATFORM_OIDC_SLUG}" in live.proved_with
 
     legacy = await _run_oidc_flow(
         client,
@@ -2175,13 +2219,14 @@ async def test_a_new_password_ends_every_session(
 
     changer, password = await _make_login_user(session, "pwchange@example.com")
     changer_id = changer.id
-    login = await _login(client, "pwchange@example.com", password)
-    captured = login.cookies.get("refresh_token")
-    capfd.readouterr()
-    change = await client.patch(
-        "/api/v1/me",
-        json={"password": "newpassword456", "current_password": password},
+    await _login(client, "pwchange@example.com", password)
+    proved = await client.post(
+        "/api/v1/auth/step-up/password", json={"password": password}
     )
+    assert proved.status_code == 200, proved.text
+    captured = proved.cookies.get("refresh_token")
+    capfd.readouterr()
+    change = await client.patch("/api/v1/me", json={"password": "newpassword456"})
     assert change.status_code == 200
     rows = emitted(capfd, AuditEventType.AUTH_PASSWORD_CHANGED)
     assert [(r["actor_user_id"], r["detail"]) for r in rows] == [

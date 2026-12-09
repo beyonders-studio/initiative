@@ -12,8 +12,12 @@ from httpx2 import AsyncClient
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.v1.platform_endpoints.break_glass_test import _enrol_factor, _next_code
-from app.testing import create_guild, create_user
+from app.api.v1.platform_endpoints.break_glass_test import (
+    _enrol_factor,
+    _next_code,
+    _stepped_up,
+)
+from app.testing import create_guild, create_user, signed_in_headers
 from app.testing.billing_managed import billing_manages_plans
 
 GUILDS = "/api/v1/settings/communities"
@@ -140,13 +144,14 @@ async def test_the_billing_grant_takes_the_second_factor(
     guild_id = (await create_guild(session)).id
     handoff = f"{GUILDS}/{guild_id}/billing/service-handoff"
 
-    bare = await client.post(handoff, headers=operator.headers)
-    assert bare.status_code == 401, bare.text
-    assert bare.json()["detail"] == "ACCESS_GRANT_SECOND_FACTOR_REQUIRED"
-
-    answered = await client.post(
-        handoff, json={"code": _next_code(secret)}, headers=operator.headers
+    bare = await client.post(
+        handoff, headers=await signed_in_headers(session, operator.user)
     )
+    assert bare.status_code == 403, bare.text
+    assert bare.json()["detail"] == "PROOF_FACTOR_REQUIRED"
+
+    proved = await _stepped_up(client, session, operator, code=_next_code(secret))
+    answered = await client.post(handoff, headers=proved)
     assert answered.status_code == 200, answered.text
 
     reused = await client.post(handoff, headers=operator.headers)

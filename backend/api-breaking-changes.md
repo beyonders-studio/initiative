@@ -9,6 +9,64 @@ matter and can be deleted.
 
 ## After 0.83.0
 
+### A proof made at the prompt, in place of a password in the form
+
+The actions that asked for the current password, or for a second factor in
+their body, take neither. They refuse a session that has not proved it is the
+person with `403 RECENT_PROOF_REQUIRED` (`PROOF_FACTOR_REQUIRED` where only
+the account's own second factor answers), and the client proves it at the
+prompt: `POST /auth/step-up/password`, the passkey, authenticator and emailed
+code step-ups, or a provider sign-in begun with `reauth=true`. The account's
+record says what the prompt can offer in `password_confirms` and
+`sign_in_provider_ids` in place of `password_required` and
+`has_federated_identity`.
+
+- POST /api/v1/access-grants/break-glass/passkey api path removed without deprecation
+- POST /api/v1/auth/passkeys/{passkey_id}/remove removed the request body
+- POST /api/v1/auth/password/remove removed the request body
+- POST /api/v1/auth/recovery-codes/regenerate removed the request body
+- POST /api/v1/auth/register removed the required property `has_federated_identity` from the response with the `201` status
+- POST /api/v1/auth/register removed the required property `password_required` from the response with the `201` status
+- POST /api/v1/auth/totp/enroll removed the request body
+- GET /api/v1/me removed the required property `has_federated_identity` from the response with the `200` status
+- GET /api/v1/me removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/me removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/me removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/me/age-confirmation removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/me/age-confirmation removed the required property `password_required` from the response with the `200` status
+- PUT /api/v1/me/avatar removed the required property `has_federated_identity` from the response with the `200` status
+- PUT /api/v1/me/avatar removed the required property `password_required` from the response with the `200` status
+- GET /api/v1/me/emails removed the required property `password_required` from the response with the `200` status
+- PUT /api/v1/me/emails/{address_id}/primary removed the request body
+- POST /api/v1/me/emails/{address_id}/remove removed the request body
+- POST /api/v1/me/legal-acceptance removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/me/legal-acceptance removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/me/username removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/me/username removed the required property `password_required` from the response with the `200` status
+- GET /api/v1/operator/users removed the required property `items/items/has_federated_identity` from the response with the `200` status
+- GET /api/v1/operator/users removed the required property `items/items/password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/age-block removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/age-block removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/api-keys removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/api-keys removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/platform-role removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/platform-role removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/profile/{field} removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/profile/{field} removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/reactivate removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/reactivate removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/restore removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/restore removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sessions removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sessions removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sign-in-lock removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sign-in-lock removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/suspension removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/suspension removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/username removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/username removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/billing/service-handoff removed the request body
+
 ### The daily database backup's notice
 
 The bell has a new kind of line, `database_backup_failed`, which goes to the

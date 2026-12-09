@@ -167,3 +167,16 @@ class AuthSession(SQLModel, table=True):
     continues_since: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
+    #: When the person last proved it was them at the prompt: a step-up, never
+    #: a sign-in. ``proved_with`` is the ``amr`` that proof added, and
+    #: ``proof_spent_at`` when an action that takes a proof once spent it
+    #: (``app.api.v1.platform_endpoints.proof``). Carried across every renewal.
+    proved_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    proved_with: list[str] | None = Field(
+        default=None, sa_column=Column(ARRAY(Text), nullable=True)
+    )
+    proof_spent_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )

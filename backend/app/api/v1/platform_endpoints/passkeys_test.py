@@ -1,13 +1,14 @@
 """Registering, naming and removing a passkey — and signing in with one.
 
 The ceremony arithmetic belongs to the library and is stood in for here: what
-these cover is the surface around it — the password re-check, the challenge
+these cover is the surface around it — the proof asked for first, the challenge
 that stands for exactly one ceremony, whose account a credential lands on, what
 the account is told afterwards, and what a session opened by an assertion
 records about how it was opened.
 """
 
 import secrets
+import uuid
 from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
@@ -65,12 +66,19 @@ async def _account(session: AsyncSession, email: str) -> User:
     )
 
 
-async def _begin(client: AsyncClient, user: User, *, name: str = "Laptop") -> str:
+async def _proved(
+    session: AsyncSession, user: User, *, amr: list[str] | None = None
+) -> dict[str, str]:
+    """Headers naming a session that proved it is the account at the prompt."""
+    return await signed_in_headers(session, user, amr=amr, proved_with=["pwd"])
+
+
+async def _begin(
+    client: AsyncClient, session: AsyncSession, user: User, *, name: str = "Laptop"
+) -> str:
     """Begin a registration and hand back the challenge the options carry."""
     response = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": name},
-        headers=get_auth_headers(user),
+        BEGIN, json={"name": name}, headers=await _proved(session, user)
     )
     assert response.status_code == 200, response.text
     return response.json()["options"]["challenge"]
@@ -78,12 +86,13 @@ async def _begin(client: AsyncClient, user: User, *, name: str = "Laptop") -> st
 
 async def _register(
     client: AsyncClient,
+    session: AsyncSession,
     user: User,
     *,
     name: str = "Laptop",
     credential_id: str = "credential-one",
 ) -> dict:
-    challenge = await _begin(client, user, name=name)
+    challenge = await _begin(client, session, user, name=name)
     response = await client.post(
         FINISH,
         json={
@@ -123,36 +132,24 @@ async def _seed(session: AsyncSession, user: User, count: int) -> None:
 async def test_the_list_says_what_it_would_take_and_reads_oldest_first(
     client: AsyncClient, session: AsyncSession, ceremony
 ):
-    """An account provisioned through an identity provider has no password to
-    re-check, so the form does not ask it for one."""
+    """The list says what the deployment allows and reads oldest first."""
     user = await _account(session, "pk-empty@example.com")
     response = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["passkeys"] == []
-    assert body["password_required"] is True
     assert body["limit"] == passkey_service.MAX_PASSKEYS_PER_USER
     assert body["site_supported"] is True
     assert body["offered"] is True
 
-    await _register(client, user, name="First", credential_id="credential-one")
-    await _register(client, user, name="Second", credential_id="credential-two")
+    await _register(client, session, user, name="First", credential_id="credential-one")
+    await _register(
+        client, session, user, name="Second", credential_id="credential-two"
+    )
 
     response = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
     assert response.status_code == 200, response.text
     assert [row["name"] for row in response.json()["passkeys"]] == ["First", "Second"]
-
-    provisioned = await create_user(
-        session,
-        email="pk-nopassword@example.com",
-        hashed_password=None,
-        status=UserStatus.active,
-    )
-    response = await client.get(
-        "/api/v1/auth/passkeys", headers=get_auth_headers(provisioned)
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["password_required"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -160,7 +157,7 @@ async def test_the_list_says_what_it_would_take_and_reads_oldest_first(
 # ---------------------------------------------------------------------------
 
 
-async def test_beginning_asks_for_the_password_a_plain_name_and_room_for_one(
+async def test_beginning_asks_for_a_proof_a_plain_name_and_room_for_one(
     client: AsyncClient, session: AsyncSession
 ):
     """The same name rule the finish route holds is applied before a ceremony
@@ -173,24 +170,19 @@ async def test_beginning_asks_for_the_password_a_plain_name_and_room_for_one(
 
     user = await _account(session, "pk-sigil@example.com")
     user_id = user.id
-    headers = get_auth_headers(user)
 
-    for password, detail in (
-        (None, "USER_CURRENT_PASSWORD_REQUIRED"),
-        ("not-it", "USER_CURRENT_PASSWORD_INCORRECT"),
-    ):
-        body = {"name": "Laptop"}
-        if password is not None:
-            body["current_password"] = password
-        response = await client.post(BEGIN, json=body, headers=headers)
-        assert response.status_code == 400, password
-        assert response.json()["detail"] == detail, password
+    response = await client.post(
+        BEGIN, json={"name": "Laptop"}, headers=await signed_in_headers(session, user)
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    headers = await _proved(session, user)
 
     await create_passkey(session, user)
 
     response = await client.post(
         BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop #1"},
+        json={"name": "Laptop #1"},
         headers=headers,
     )
     assert response.status_code == 422, response.text
@@ -208,11 +200,7 @@ async def test_beginning_asks_for_the_password_a_plain_name_and_room_for_one(
 
     assert await challenges() == []
 
-    response = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-        headers=headers,
-    )
+    response = await client.post(BEGIN, json={"name": "Laptop"}, headers=headers)
     assert response.status_code == 200, response.text
     assert len(await challenges()) == 1
     options = response.json()["options"]
@@ -227,9 +215,7 @@ async def test_beginning_asks_for_the_password_a_plain_name_and_room_for_one(
     await _seed(session, full, passkey_service.MAX_PASSKEYS_PER_USER)
 
     response = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-        headers=get_auth_headers(full),
+        BEGIN, json={"name": "Laptop"}, headers=await _proved(session, full)
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSKEY_LIMIT_REACHED"
@@ -253,9 +239,7 @@ async def test_a_deployment_on_plain_http_cannot_begin_one_or_sign_in(
     assert listed.json()["site_supported"] is False
 
     response = await client.post(
-        BEGIN,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-        headers=get_auth_headers(user),
+        BEGIN, json={"name": "Laptop"}, headers=await _proved(session, user)
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "PASSKEY_SITE_UNSUPPORTED"
@@ -292,7 +276,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
     assert unknown.status_code == 400
     assert unknown.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
 
-    challenge = await _begin(client, user)
+    challenge = await _begin(client, session, user)
     theirs = await client.post(
         FINISH,
         json={"credential": registration_for(challenge), "name": "Laptop"},
@@ -306,7 +290,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
     assert user is not None
 
     capfd.readouterr()
-    challenge = await _begin(client, user, name="Work laptop")
+    challenge = await _begin(client, session, user, name="Work laptop")
     credential = registration_for(challenge)
     first = await client.post(
         FINISH,
@@ -347,7 +331,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
     assert "credential_id" not in detail
     assert "public_key" not in detail
 
-    challenge = await _begin(client, user)
+    challenge = await _begin(client, session, user)
     credential = registration_for(challenge, credential_id="credential-two")
     credential["response"]["transports"] = ["usb", "nonsense", 123, "<b>x</b>"]
     response = await client.post(
@@ -364,7 +348,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
     monkeypatch.setattr(
         passkey_service.webauthn, "verify_registration_response", refuse
     )
-    challenge = await _begin(client, user)
+    challenge = await _begin(client, session, user)
     response = await client.post(
         FINISH,
         json={
@@ -392,7 +376,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
 
     owner = await _account(session, "pk-owner@example.com")
     other = await _account(session, "pk-other@example.com")
-    body = await _register(client, owner, name="Laptop")
+    body = await _register(client, session, owner, name="Laptop")
 
     renamed = await client.patch(
         f"/api/v1/auth/passkeys/{body['id']}",
@@ -401,8 +385,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     )
     removed = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
-        json={"current_password": PASSWORD},
-        headers=get_auth_headers(other),
+        headers=await _proved(session, other),
     )
     for response in (renamed, removed):
         assert response.status_code == 404
@@ -414,9 +397,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     await session.commit()
     key = {"Authorization": f"Bearer {secret}"}
 
-    began = await client.post(
-        BEGIN, json={"current_password": PASSWORD, "name": "Laptop"}, headers=key
-    )
+    began = await client.post(BEGIN, json={"name": "Laptop"}, headers=key)
     renamed = await client.patch(
         f"/api/v1/auth/passkeys/{body['id']}", json={"name": "Renamed"}, headers=key
     )
@@ -434,7 +415,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     assert response.json()["id"] == body["id"]
 
 
-async def test_removing_asks_for_the_password_and_tells_the_account(
+async def test_removing_asks_for_a_proof_and_tells_the_account(
     client: AsyncClient, session: AsyncSession, ceremony, monkeypatch, capfd
 ):
     """The account is told about both changes. A letter that cannot go does
@@ -444,7 +425,7 @@ async def test_removing_asks_for_the_password_and_tells_the_account(
 
     user = await _account(session, "pk-letter@example.com")
     user_id = user.id
-    body = await _register(client, user, name="Phone")
+    body = await _register(client, session, user, name="Phone")
     letters = select(EmailOutboxItem).where(EmailOutboxItem.security.is_(True))
     [added] = (await session.exec(letters)).all()
     assert added.user_id == user_id
@@ -453,17 +434,15 @@ async def test_removing_asks_for_the_password_and_tells_the_account(
 
     unasked = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
-        json={},
-        headers=get_auth_headers(user),
+        headers=await signed_in_headers(session, user, amr=["hwk"]),
     )
-    assert unasked.status_code == 400
-    assert unasked.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
+    assert unasked.status_code == 403
+    assert unasked.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
     capfd.readouterr()
     response = await client.post(
         f"/api/v1/auth/passkeys/{body['id']}/remove",
-        json={"current_password": PASSWORD},
-        headers=await signed_in_headers(session, user, amr=["hwk"]),
+        headers=await _proved(session, user, amr=["hwk"]),
     )
     assert response.status_code == 200, response.text
 
@@ -490,7 +469,7 @@ async def test_removing_asks_for_the_password_and_tells_the_account(
     monkeypatch.setattr(email_outbox, "enqueue_account_letter", fail)
     user = await session.get(User, user_id)
     assert user is not None
-    body = await _register(client, user, credential_id="credential-two")
+    body = await _register(client, session, user, credential_id="credential-two")
 
     session.expire_all()
     rows = (
@@ -710,7 +689,7 @@ async def test_each_ceremony_answers_for_its_own_purpose(
     user = await _account(session, "pk-crossed@example.com")
     await create_passkey(session, user)
 
-    registration_challenge = await _begin(client, user)
+    registration_challenge = await _begin(client, session, user)
     refused = await client.post(
         SIGN_IN_FINISH, json={"credential": assertion_for(registration_challenge)}
     )
@@ -812,7 +791,7 @@ async def test_a_withdrawn_method_closes_every_passkey_ceremony(
         ),
         await client.post(
             BEGIN,
-            json={"current_password": PASSWORD, "name": "Laptop"},
+            json={"name": "Laptop"},
             headers=get_auth_headers(user),
         ),
         await client.post(STEP_UP_BEGIN, headers=headers),
@@ -924,6 +903,11 @@ async def test_an_assertion_adds_the_passkey_to_the_session_once(
     session.expire_all()
     retired = await session.get(AuthSession, prior_id)
     assert retired.revoked_at is not None
+    # The key is the proof the prompt asks for, recorded with what answered;
+    # what the session proved before is not.
+    stepped = await session.get(AuthSession, uuid.UUID(claims["sid"]))
+    assert stepped.proved_at is not None
+    assert set(stepped.proved_with) == {"hwk", "mfa"}
 
     again = await client.post(
         STEP_UP_FINISH, json={"credential": credential}, headers=headers
@@ -1027,7 +1011,7 @@ async def test_the_last_way_in_stays_until_another_is_held(
     alone_headers = await signed_in_headers(session, alone, amr=["webauthn"])
 
     response = await client.post(
-        f"/api/v1/auth/passkeys/{alone_key_id}/remove", json={}, headers=alone_headers
+        f"/api/v1/auth/passkeys/{alone_key_id}/remove", headers=alone_headers
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"
@@ -1038,8 +1022,7 @@ async def test_the_last_way_in_stays_until_another_is_held(
     )
     response = await client.post(
         f"/api/v1/auth/passkeys/{beside.id}/remove",
-        json={"current_password": PASSWORD},
-        headers=await signed_in_headers(session, with_password, amr=["hwk"]),
+        headers=await _proved(session, with_password, amr=["hwk"]),
     )
     assert response.status_code == 200, response.text
 
@@ -1048,8 +1031,7 @@ async def test_the_last_way_in_stays_until_another_is_held(
     await create_passkey(session, two_keys, credential_id="two-of-two")
     response = await client.post(
         f"/api/v1/auth/passkeys/{first.id}/remove",
-        json={},
-        headers=await signed_in_headers(session, two_keys, amr=["webauthn"]),
+        headers=await _proved(session, two_keys, amr=["webauthn"]),
     )
     assert response.status_code == 200, response.text
 
@@ -1059,19 +1041,16 @@ async def test_the_last_way_in_stays_until_another_is_held(
         session, held_user, credential_id="held-two", name="Phone"
     )
     first_id, last_id = held_first.id, held_last.id
-    headers = await signed_in_headers(session, held_user)
 
     gone = await client.post(
         f"/api/v1/auth/passkeys/{first_id}/remove",
-        json={"current_password": PASSWORD},
-        headers=headers,
+        headers=await _proved(session, held_user),
     )
     assert gone.status_code == 200, gone.text
 
     held = await client.post(
         f"/api/v1/auth/passkeys/{last_id}/remove",
-        json={"current_password": PASSWORD},
-        headers=headers,
+        headers=await _proved(session, held_user),
     )
     assert held.status_code == 202, held.text
     assert held.json()["held"]["kind"] == "last_passkey"
@@ -1081,7 +1060,7 @@ async def test_the_last_way_in_stays_until_another_is_held(
 
     await _withdraw_passkeys(session)
     response = await client.post(
-        f"/api/v1/auth/passkeys/{alone_key_id}/remove", json={}, headers=alone_headers
+        f"/api/v1/auth/passkeys/{alone_key_id}/remove", headers=alone_headers
     )
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"

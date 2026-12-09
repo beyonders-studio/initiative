@@ -3,10 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@capacitor/browser", () => ({ Browser: { open: vi.fn(), close: vi.fn() } }));
+
+import { Browser } from "@capacitor/browser";
+
+import { buildUser } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderPage } from "@/__tests__/helpers/render";
-import { AUTH_FACTOR_REQUIRED_EVENT } from "@/api/client";
+import {
+  AUTH_FACTOR_REQUIRED_EVENT,
+  AUTH_PROVIDER_PROOF_EVENT,
+  apiClient,
+  PROVIDER_PROOF_CHANNEL,
+} from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
+import { PROVIDER_PROOF_RETURN } from "@/lib/returnPath";
 
 import { SecondFactorStepUpDialog } from "./SecondFactorStepUpDialog";
 
@@ -20,7 +31,7 @@ const statusIs = (enrolled: boolean) =>
 const passkeysAre = (passkeys: { id: string; name: string }[]) =>
   server.use(
     http.get("/api/v1/auth/passkeys", () =>
-      HttpResponse.json({ passkeys, limit: 10, password_required: true, offered: true })
+      HttpResponse.json({ passkeys, limit: 10, offered: true })
     )
   );
 
@@ -272,27 +283,109 @@ describe("SecondFactorStepUpDialog, asked for a passkey", () => {
   });
 });
 
+const providersAre = () =>
+  server.use(
+    http.get("/api/v1/auth/providers", () =>
+      HttpResponse.json({
+        community_name: null,
+        providers: [7, 8].map((id) => ({
+          id,
+          slug: `idp-${id}`,
+          display_name: `Idp ${id}`,
+          kind: "oidc",
+          login_url: `/api/v1/auth/idp-${id}/login`,
+          icon: null,
+          button_style: null,
+        })),
+      })
+    )
+  );
+
+const emailCodesSent = () =>
+  server.use(
+    http.get("/api/v1/config", () => HttpResponse.json({ login_methods: ["sso", "email_otp"] }))
+  );
+
+/** An account holding every way in: a password, a passkey, an authenticator
+ *  and one of the two providers. */
+const everyWay = () => {
+  passkeysAre([{ id: "pk-1", name: "Laptop" }]);
+  statusIs(true);
+  providersAre();
+  emailCodesSent();
+  return buildUser({ password_confirms: true, sign_in_provider_ids: [7] });
+};
+
 /**
- * A change to how the account itself signs in wants a session opened a moment
- * ago. Presenting a passkey opens one; for an account that holds none, only
- * starting the sign-in over does.
+ * An action that asks for a proof made at the prompt. Every way in the account
+ * holds answers it, and the action carries on once it is proved.
  */
 describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
-  it("offers the passkey the account already holds", async () => {
-    passkeysAre([{ id: "pk-1", name: "Laptop" }]);
+  it("offers every way the account holds, and carries the action on", async () => {
+    const user = everyWay();
+    let added = 0;
+    server.use(
+      http.post("/api/v1/me/emails", () => {
+        added += 1;
+        return added === 1
+          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          : HttpResponse.json({ id: 3 }, { status: 201 });
+      })
+    );
     const stepUpWithPasskey = vi.fn().mockResolvedValue(undefined);
-    await mount({ auth: { stepUpWithPasskey } });
+    await mount({ auth: { user, stepUpWithPasskey } });
+
+    const action = apiClient.post("/me/emails", { email: "new@example.com" });
+    await screen.findByRole("dialog");
+    for (const way of [
+      /use a passkey/i,
+      /enter your password/i,
+      /authenticator app/i,
+      /email me a code/i,
+      /continue with idp 7/i,
+    ]) {
+      expect(await screen.findByRole("button", { name: way })).toBeInTheDocument();
+    }
+    // A provider the account does not sign in with is not one of its ways.
+    expect(screen.queryByRole("button", { name: /idp 8/i })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /use a passkey/i }));
+
+    await expect(action).resolves.toMatchObject({ status: 201 });
+    expect(stepUpWithPasskey).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("puts the action down with its refusal when dismissed", async () => {
+    server.use(
+      http.post("/api/v1/me/emails", () =>
+        HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+      )
+    );
+    await mount({ auth: { user: everyWay() } });
+
+    const refused = expect(
+      apiClient.post("/me/emails", { email: "new@example.com" })
+    ).rejects.toMatchObject({ response: { status: 403 } });
+    await screen.findByRole("dialog");
+    await userEvent.click(screen.getByRole("button", { name: /not now/i }));
+
+    await refused;
+  });
+
+  it("proves it with the password", async () => {
+    const stepUpWithPassword = vi.fn().mockResolvedValue(undefined);
+    await mount({ auth: { user: everyWay(), stepUpWithPassword } });
 
     fireChallenge({ communityId: null, kind: "proof" });
-    await screen.findByRole("dialog");
-
-    expect(screen.getByText(/prove it's you/i)).toBeInTheDocument();
-    expect(screen.getByText(/present your passkey/i)).toBeInTheDocument();
-
-    await userEvent.click(await screen.findByRole("button", { name: /use your passkey/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /enter your password/i }));
+    await userEvent.type(screen.getByLabelText(/^password$/i), "a-password");
+    await userEvent.click(screen.getByRole("button", { name: /continue/i }));
 
     await waitFor(() => {
-      expect(stepUpWithPasskey).toHaveBeenCalledTimes(1);
+      expect(stepUpWithPassword).toHaveBeenCalledWith("a-password");
     });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -301,17 +394,17 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
 
   it("confirms with a code sent to the account's address, where the deployment sends them", async () => {
     passkeysAre([]);
+    statusIs(false);
+    emailCodesSent();
     server.use(
-      http.get("/api/v1/config", () => HttpResponse.json({ login_methods: ["sso", "email_otp"] })),
       http.post("/api/v1/auth/step-up/email-otp/send", () =>
         HttpResponse.json({ status: "sent", challenge: "handle-1" })
       )
     );
     const stepUpWithEmailCode = vi.fn().mockResolvedValue(undefined);
-    await mount({ auth: { stepUpWithEmailCode, stepUpWithPasskey: vi.fn() } });
+    await mount({ auth: { stepUpWithEmailCode } });
 
     fireChallenge({ communityId: null, kind: "proof" });
-    await screen.findByRole("dialog");
     await userEvent.click(await screen.findByRole("button", { name: /email me a code/i }));
     await userEvent.type(await screen.findByLabelText(/code from your email/i), "123456");
     await userEvent.click(screen.getByRole("button", { name: /continue/i }));
@@ -319,55 +412,93 @@ describe("SecondFactorStepUpDialog, asked to prove it's you", () => {
     await waitFor(() => {
       expect(stepUpWithEmailCode).toHaveBeenCalledWith({ challenge: "handle-1", code: "123456" });
     });
+  });
+
+  it("offers only the account's own factor where only a factor answers", async () => {
+    const stepUpWithFactor = vi.fn().mockResolvedValue(undefined);
+    await mount({ auth: { user: everyWay(), stepUpWithFactor } });
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(AUTH_FACTOR_REQUIRED_EVENT, {
+          detail: { communityId: null, kind: "proof", factorOnly: true },
+        })
+      );
+    });
+    expect(await screen.findByRole("button", { name: /use a passkey/i })).toBeInTheDocument();
+    for (const way of [/enter your password/i, /email me a code/i, /idp 7/i]) {
+      expect(screen.queryByRole("button", { name: way })).not.toBeInTheDocument();
+    }
+
+    await userEvent.click(await screen.findByRole("button", { name: /authenticator app/i }));
+    await userEvent.type(screen.getByLabelText(/authentication code/i), "123456");
+    await userEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    await waitFor(() => {
+      expect(stepUpWithFactor).toHaveBeenCalledWith({ code: "123456" });
+    });
+  });
+
+  it("signs in at the provider afresh in the app's browser, and carries on when it is back", async () => {
+    await mount({
+      auth: { user: everyWay() },
+      server: { isNativePlatform: true, getServerOrigin: () => "https://initiative.example" },
+    });
+
+    fireChallenge({ communityId: null, kind: "proof" });
+    await userEvent.click(await screen.findByRole("button", { name: /continue with idp 7/i }));
+
+    await waitFor(() => {
+      expect(Browser.open).toHaveBeenCalledTimes(1);
+    });
+    const opened = new URL(vi.mocked(Browser.open).mock.calls[0][0].url);
+    expect(opened.origin + opened.pathname).toBe(
+      "https://initiative.example/api/v1/auth/idp-7/login"
+    );
+    expect(opened.searchParams.get("reauth")).toBe("true");
+    expect(opened.searchParams.get("mobile")).toBe("true");
+    expect(screen.getByText(/finish signing in with idp 7/i)).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(AUTH_PROVIDER_PROOF_EVENT, { detail: { proved: true } })
+      );
+    });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
 
-  it("asks an account holding none to sign in again", async () => {
-    passkeysAre([]);
-    await mount({ auth: { stepUpWithPasskey: vi.fn() } });
+  it("signs in at the provider afresh in a window of its own, and carries the action on when it reports", async () => {
+    let added = 0;
+    server.use(
+      http.post("/api/v1/me/emails", () => {
+        added += 1;
+        return added === 1
+          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          : HttpResponse.json({ id: 3 }, { status: 201 });
+      })
+    );
+    const popup = { opener: window as Window | null, location: { href: "" } };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    await mount({ auth: { user: everyWay() } });
 
-    fireChallenge({ communityId: null, kind: "proof" });
-    await screen.findByRole("dialog");
+    const action = apiClient.post("/me/emails", { email: "new@example.com" });
+    await userEvent.click(await screen.findByRole("button", { name: /continue with idp 7/i }));
 
-    expect(await screen.findByRole("button", { name: /sign in again/i })).toBeInTheDocument();
-    expect(screen.getByText(/sign out and back in/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /use your passkey/i })).not.toBeInTheDocument();
-  });
+    expect(popup.opener).toBeNull();
+    const opened = new URL(popup.location.href, window.location.origin);
+    expect(opened.pathname).toBe("/api/v1/auth/idp-7/login");
+    expect(opened.searchParams.get("next")).toBe(PROVIDER_PROOF_RETURN);
+    expect(opened.searchParams.get("reauth")).toBe("true");
+    await screen.findByText(/finish signing in with idp 7/i);
 
-  it("keeps both ways open when the account cannot be read", async () => {
-    server.use(http.get("/api/v1/auth/passkeys", () => HttpResponse.error()));
-    await mount({ auth: { stepUpWithPasskey: vi.fn() } });
+    const channel = new BroadcastChannel(PROVIDER_PROOF_CHANNEL);
+    channel.postMessage({ proved: true });
+    channel.close();
 
-    fireChallenge({ communityId: null, kind: "proof" });
-    await screen.findByRole("dialog");
-
-    expect(screen.getByRole("button", { name: /use your passkey/i })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /sign in again/i })).toBeInTheDocument();
-    });
-  });
-
-  it("signs out and returns them to the page they were on", async () => {
-    passkeysAre([]);
-    const logout = vi.fn().mockResolvedValue(undefined);
-    const { router } = await mount({
-      auth: { logout, stepUpWithPasskey: vi.fn() },
-      initialRoute: "/profile/security",
-    });
-
-    fireChallenge({ communityId: null, kind: "proof" });
-    await screen.findByRole("dialog");
-    await userEvent.click(await screen.findByRole("button", { name: /sign in again/i }));
-
-    await waitFor(() => {
-      expect(logout).toHaveBeenCalledTimes(1);
-    });
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/login");
-    });
-    expect((router.state.location.search as { next?: string }).next).toBe("/profile/security");
+    await expect(action).resolves.toMatchObject({ status: 201 });
+    open.mockRestore();
   });
 });
 

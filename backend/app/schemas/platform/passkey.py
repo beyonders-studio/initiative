@@ -58,9 +58,6 @@ class PasskeyList(SanitizedBaseModel):
     """What the account holds, for the settings surface."""
 
     passkeys: list[PasskeyRead] = Field(default_factory=list)
-    #: Whether this account holds a password the passkey routes will re-check.
-    #: The form asks for one only when there is one to give.
-    password_required: bool = True
     #: The most passkeys one account may hold.
     limit: int
     #: Whether this deployment's address can carry a passkey at all.
@@ -73,11 +70,10 @@ class PasskeyList(SanitizedBaseModel):
 
 class PasskeyRegisterStart(SanitizedBaseModel):
     """Beginning a registration. The name is settled here, before the browser
-    makes anything; the password is re-checked as it is for a password change,
-    and an account with no usable password sends nothing."""
+    makes anything; the person proves it is them first, at the prompt
+    (``proof.require_proof``)."""
 
     name: TitleStr = Field(min_length=1, max_length=NAME_MAX_LENGTH)
-    current_password: str | None = None
 
 
 class PasskeyRegistrationOptions(SanitizedBaseModel):
@@ -97,12 +93,6 @@ class PasskeyRegisterFinish(SanitizedBaseModel):
 
 class PasskeyRename(SanitizedBaseModel):
     name: TitleStr = Field(min_length=1, max_length=NAME_MAX_LENGTH)
-
-
-class PasskeyRemove(SanitizedBaseModel):
-    """Removing a way in asks for the password, where there is one."""
-
-    current_password: str | None = None
 
 
 class PasskeySignInStart(SanitizedBaseModel):

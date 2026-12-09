@@ -2,7 +2,6 @@ import { AlertCircle, ChevronLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { UserRead } from "@/api/generated/initiativeAPI.schemas";
 import { ConfirmPhraseField, EligibilityStep } from "@/components/account/DeletionSteps";
 import { useMyDeletionEligibility } from "@/hooks/useOperatorUsers";
 import { useDeleteOwnAccount } from "@/hooks/useUsers";
@@ -12,8 +11,6 @@ import type { DialogWithSuccessProps } from "@/types/dialog";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
 import { DialogFooter } from "@/ui/dialog";
-import { Field } from "@/ui/field";
-import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/ui/radio-group";
 import { WizardDialog } from "@/ui/wizard-dialog";
@@ -29,7 +26,6 @@ type SelfAction = "deactivate" | "soft_delete";
 type DeletionStep = "choose-type" | "check-blockers" | "confirm";
 
 interface DeleteAccountDialogProps extends DialogWithSuccessProps {
-  user: UserRead;
   /** When provided, the dialog skips the choose-type step and starts
    *  directly on the eligibility check for that action. This lets the
    *  Danger Zone page surface "Deactivate" and "Delete" as separate
@@ -46,14 +42,12 @@ export function DeleteAccountDialog({
   open,
   onOpenChange,
   onSuccess,
-  user,
   initialAction,
 }: DeleteAccountDialogProps) {
   const { t } = useTranslation(["settings", "errors"]);
   const initialStep: DeletionStep = initialAction ? "check-blockers" : "choose-type";
   const { step, go, back, canGoBack, reset } = useWizard<DeletionStep>(initialStep);
   const [action, setAction] = useState<SelfAction>(initialAction ?? "deactivate");
-  const [password, setPassword] = useState("");
   const [confirmationText, setConfirmationText] = useState("");
 
   // Sync internal state to ``open`` / ``initialAction``. The dialog
@@ -65,13 +59,12 @@ export function DeleteAccountDialog({
   //     ``initialAction``. Without this, clicking "Delete Account"
   //     would still show ``action === "deactivate"`` from the initial
   //     mount.
-  //   - On close: per-attempt fields (the eligibility answer, password,
+  //   - On close: per-attempt fields (the eligibility answer, the
   //     confirmation text) are cleared so the next open is a clean slate.
   useEffect(() => {
     reset();
     setAction(initialAction ?? "deactivate");
     if (!open) {
-      setPassword("");
       setConfirmationText("");
     }
   }, [open, initialAction, reset]);
@@ -130,25 +123,17 @@ export function DeleteAccountDialog({
     }
   };
 
+  // The server asks for a proof that it is the person, which the prompt makes.
   const handleSubmit = () => {
-    deleteAccount.mutate({
-      action,
-      password,
-      confirmation_text: confirmationText,
-    });
+    deleteAccount.mutate({ action, confirmation_text: confirmationText });
   };
 
   const expectedConfirmation = CONFIRMATION_PHRASES[action];
-  // Some accounts are not asked for a password — they hold none, or the
-  // deployment signs nobody in with one. The server asks for a recent sign-in
-  // instead, so the dialog offers no field to fill.
-  const passwordless = !user.password_required;
 
   // Validation
   const canProceedFromChooseType = action !== null;
   const canProceedFromBlockers = eligibility?.can_delete === true;
-  const canConfirm =
-    (passwordless || password.length > 0) && confirmationText === expectedConfirmation;
+  const canConfirm = confirmationText === expectedConfirmation;
 
   const description: Record<DeletionStep, string> = {
     "choose-type": t("deleteAccount.chooseTypeDescription"),
@@ -266,17 +251,6 @@ export function DeleteAccountDialog({
                 </p>
               </AlertDescription>
             </Alert>
-
-            {!passwordless && (
-              <Field label={t("deleteAccount.confirmPasswordLabel")} id="password">
-                <Input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("deleteAccount.enterPassword")}
-                />
-              </Field>
-            )}
 
             <ConfirmPhraseField
               phrase={expectedConfirmation}

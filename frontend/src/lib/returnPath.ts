@@ -21,8 +21,23 @@ export const returnPath = (next: string | null | undefined): string | null => {
   }
 };
 
-/** Where a provider's sign-in starts, carrying the path to land on after it. */
-export const providerSignInHref = (loginUrl: string, next: string | null | undefined): string => {
+/** Where a provider's sign-in starts, carrying the path to land on after it.
+ *  With `reauth`, it is a proof: the provider signs the person in afresh. */
+export const providerSignInHref = (
+  loginUrl: string,
+  next: string | null | undefined,
+  { reauth = false }: { reauth?: boolean } = {}
+): string => {
   const path = returnPath(next);
-  return path ? `${loginUrl}?next=${encodeURIComponent(path)}` : loginUrl;
+  const query = [path && `next=${encodeURIComponent(path)}`, reauth && "reauth=true"]
+    .filter(Boolean)
+    .join("&");
+  return query ? `${loginUrl}?${query}` : loginUrl;
 };
+
+/** Where a provider's sign-in made as a proof in a window of its own returns:
+ *  the callback page reports it to the page that asked, rather than going on. */
+export const PROVIDER_PROOF_RETURN = "/provider-proof";
+
+/** The path a provider's sign-in should return to: the page it began on. */
+export const currentSpaPath = (): string => `${window.location.pathname}${window.location.search}`;

@@ -108,8 +108,6 @@
     "deleteCommunity": "Community löschen",
     "deleteConfirmTitle": "Community löschen?",
     "deleteConfirmDescription": "Beim Löschen von <bold>{{name}}</bold> verschwindet die Community für alle: sämtliche Initiativen, Projekte, Aufgaben, Dateien, Mitglieder, Einladungen und Einstellungen gehen mit. Sie können das nicht selbst rückgängig machen — nur Ihr Plattformbetreiber kann sie zurückholen, und nur für begrenzte Zeit.",
-    "deleteConfirmPasswordLabel": "Bestätige dein Passwort",
-    "deleteConfirmPasswordPlaceholder": "Dein Passwort",
     "deleteConfirmLabel": "Gib <bold>{{phrase}}</bold> ein, um zu bestätigen:",
     "unableToDelete": "Community konnte nicht gelöscht werden.",
     "retentionDaysLabel": "Tage",

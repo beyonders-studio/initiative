@@ -15,7 +15,7 @@ from app.api.deps import (
     UserSessionDep,
     get_current_active_user,
 )
-from app.api.v1.platform_endpoints.access_grants import check_second_factor
+from app.api.v1.platform_endpoints.access_grants import require_grant_factor
 from app.api.v1.platform_endpoints.operator import (
     BillingContractsDep,
     BillingControlDep,
@@ -88,7 +88,7 @@ from app.models.platform.guild_administration import GuildAdministration
 from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.plugin_install import PluginInstallStatus
 from app.models.platform.user import User
-from app.schemas.platform.access_grant import BreakGlassCreate, SecondFactorAnswer
+from app.schemas.platform.access_grant import BreakGlassCreate
 from app.schemas.platform.billing import BillingPortalHandoffResponse
 from app.schemas.platform.guild import (
     CommunityAction,
@@ -1806,11 +1806,11 @@ async def restore_platform_community(
     response_model=BillingPortalHandoffResponse,
 )
 async def create_platform_community_billing_service_handoff(
+    request: Request,
     guild_id: CommunityIdPath,
     session: SystemSessionDep,
     operator: Annotated[User, Depends(get_current_active_user)],
     console: Literal["support", "operator"] = "support",
-    answer: SecondFactorAnswer | None = None,
 ) -> BillingPortalHandoffResponse:
     """Mint the operator handoff into the billing portal for one guild.
 
@@ -1856,12 +1856,7 @@ async def create_platform_community_billing_service_handoff(
         purpose=AccessGrantPurpose.billing,
     )
     if grant is None:
-        await check_second_factor(
-            session,
-            actor=operator,
-            answer=answer or SecondFactorAnswer(),
-            during="billing_handoff",
-        )
+        await require_grant_factor(request, session, actor=operator)
         try:
             grant = await access_grants_service.break_glass(
                 session,

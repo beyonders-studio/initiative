@@ -2,8 +2,10 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { PROVIDER_PROOF_CHANNEL, type ProviderProofDetail } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useResumeAfterSignIn } from "@/hooks/useResumeAfterSignIn";
+import { PROVIDER_PROOF_RETURN } from "@/lib/returnPath";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 
 export const OidcCallbackPage = () => {
@@ -33,6 +35,16 @@ export const OidcCallbackPage = () => {
       return;
     }
     startedRef.current = true;
+    if (searchParams.next === PROVIDER_PROOF_RETURN) {
+      // A proof made at the prompt in a window of its own: the page that asked
+      // carries on, and this window has nothing left to do.
+      const channel = new BroadcastChannel(PROVIDER_PROOF_CHANNEL);
+      channel.postMessage({ proved: true } satisfies ProviderProofDetail);
+      channel.close();
+      setStatus(t("oidcCallback.proofDone"));
+      window.close();
+      return;
+    }
     const run = async () => {
       try {
         // The server's redirect set this browser's session cookie. The app's

@@ -35,8 +35,7 @@ async def _held_primary(
     spare_id = spare.id
     response = await client.put(
         f"/api/v1/me/emails/{spare_id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert response.status_code == 202, response.text
     return user, response.json()

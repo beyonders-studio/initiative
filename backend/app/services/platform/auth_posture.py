@@ -90,12 +90,11 @@ async def login_method_allowed(session: AsyncSession, method: LoginMethod) -> bo
 
 
 async def password_confirms(session: AsyncSession, user: User) -> bool:
-    """Whether a confirmation asks this account for its password.
+    """Whether the password is one way for this account to confirm a change.
 
     It holds one, and this deployment signs people in with passwords. Where it
-    does not, the password is not a way in, and a recent sign-in answers
-    instead. What the settings surfaces read to decide whether to show the
-    field.
+    does not, the password is not a way in. A recent sign-in answers either
+    way. What the settings surfaces read to decide whether to show the field.
     """
     return has_usable_password(user.hashed_password) and await login_method_allowed(
         session, LoginMethod.password

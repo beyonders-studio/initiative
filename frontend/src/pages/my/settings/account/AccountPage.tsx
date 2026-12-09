@@ -99,7 +99,6 @@ export const AccountPage = ({ user, logout }: UserSettingsAccountPageProps) => {
           logout();
           router.navigate({ to: "/login" });
         }}
-        user={user}
         initialAction={leaving ?? undefined}
       />
     </div>

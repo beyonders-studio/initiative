@@ -21,10 +21,12 @@ endpoint to map to a user-facing error; details stay server-side.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
+from app.services.auth.assurance import read_assurance
 from app.services.auth.oidc._http import (
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     ClientFactory,
@@ -115,6 +117,9 @@ class OidcCompletion:
     mobile: bool
     device_name: str
     app_challenge: str
+    #: Begun to prove it is the person again, and the provider authenticated
+    #: them within the flow's lifetime (``auth_time``).
+    reauth: bool = False
 
 
 class OidcProvider:
@@ -142,15 +147,27 @@ class OidcProvider:
         )
 
     async def begin(
-        self, *, mobile: bool = False, device_name: str = "", app_challenge: str = ""
+        self,
+        *,
+        mobile: bool = False,
+        device_name: str = "",
+        app_challenge: str = "",
+        reauth: bool = False,
     ) -> OidcBegin:
-        """Mint the flow state and build the authorization redirect URL."""
+        """Mint the flow state and build the authorization redirect URL.
+
+        ``reauth`` asks the provider to authenticate the person afresh rather
+        than answer from a session it already holds (OIDC Core §3.1.2.1:
+        ``max_age=0``, with ``prompt=login`` for a provider that reads only
+        that), which obliges it to say when in ``auth_time``.
+        """
         metadata = await self._fetch_metadata()
         state, payload = create_flow_state(
             mobile=mobile,
             device_name=device_name,
             provider_slug=self._config.provider_slug,
             app_challenge=app_challenge,
+            reauth=reauth,
         )
         params = {
             "response_type": "code",
@@ -162,6 +179,8 @@ class OidcProvider:
             "code_challenge": payload.code_challenge,
             "code_challenge_method": "S256",
         }
+        if reauth:
+            params |= {"max_age": "0", "prompt": "login"}
         endpoint = metadata.authorization_endpoint
         separator = "&" if urlsplit(endpoint).query else "?"
         return OidcBegin(
@@ -213,6 +232,16 @@ class OidcProvider:
         except IdTokenVerificationError as exc:
             raise OidcFlowError("id_token_rejected", str(exc)) from exc
 
+        if flow.reauth:
+            # The authentication has to have happened within the flow's own
+            # lifetime: one the provider answered from an older session of its
+            # own is not the person proving it again.
+            auth_time = read_assurance(claims).auth_time
+            if auth_time is None or time.time() - auth_time > self._max_state_age:
+                raise OidcFlowError(
+                    "reauth_not_fresh", "id_token carried no recent auth_time"
+                )
+
         access_token = token_data.get("access_token")
         refresh_token = token_data.get("refresh_token")
         return OidcCompletion(
@@ -224,6 +253,7 @@ class OidcProvider:
             mobile=flow.mobile,
             device_name=flow.device_name,
             app_challenge=flow.app_challenge,
+            reauth=flow.reauth,
         )
 
     async def fetch_userinfo(self, access_token: str) -> dict[str, Any] | None:

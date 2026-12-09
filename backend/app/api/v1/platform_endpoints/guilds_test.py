@@ -28,8 +28,7 @@ from app.models.platform.guild import (
     GuildMembership,
 )
 from app.models.platform.notification import Notification, NotificationType
-from app.models.platform.user import User, UserRole, UserStatus
-from app.models.platform.user_passkey import UserPasskey
+from app.models.platform.user import UserRole, UserStatus
 from app.models.tenant.initiative import (
     Initiative,
     InitiativeMember,
@@ -37,16 +36,14 @@ from app.models.tenant.initiative import (
 )
 from app.models.tenant.invite_grant import InviteGrant
 from app.services.platform import rules
-from app.testing import drain_notices, emitted
+from app.testing import drain_notices, emitted, signed_in_headers
 from app.testing.factories import (
     create_access_grant,
-    create_federated_identity,
     create_guild,
     create_guild_membership,
     create_initiative,
     create_user,
     get_auth_headers,
-    get_auth_token,
     guild_administration,
 )
 from app.testing.schema_harness import route_session_to_guild
@@ -64,21 +61,6 @@ def _where(row) -> tuple:
 
 def _of_type(written: list[dict], event_type: AuditEventType) -> list[dict]:
     return [row for row in written if row["event_type"] == event_type.value]
-
-
-async def _just_signed_in(session: AsyncSession, user: User) -> dict[str, str]:
-    """Headers naming a session row opened a moment ago — what an account with
-    no password to re-check answers a confirmation with."""
-    from app.services.auth import sessions as session_service
-
-    issued = await session_service.create_session(
-        session, user_id=user.id, amr=["webauthn"], satisfied_providers=[]
-    )
-    await session.commit()
-    return {
-        "Authorization": "Bearer "
-        + get_auth_token(user, session_id=issued.session.id, amr=["webauthn"])
-    }
 
 
 #: The administration half of ``CommunityRead`` — caps, plan label, retention
@@ -482,12 +464,10 @@ async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_communit
     both holding free text, copies neither; a restatement records nothing.
     Deleting the community is the seat's, not an admin's.
 
-    The seat confirms with its password and the phrase, both right — a linked
-    identity does not change that for an account holding a password. A refusal
-    is 400 rather than 401, which is the status the SPA reads as a session
-    ending, and records nothing. An account that signs in another way holds no
-    password to ask for, so the phrase and a sign-in from a moment ago are the
-    whole confirmation."""
+    The seat confirms with the phrase and a proof that it is them, whatever
+    way it signs in. A wrong phrase is 400 rather than 401, which is the status
+    the SPA reads as a session ending; a missing proof is 403. Neither records
+    anything."""
     guild = await create_guild(session, name="Old Name", description="Old description")
     admin = await acting_user(guild_role=CommunityRole.admin, guild=guild)
     capfd.readouterr()
@@ -526,37 +506,42 @@ async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_communit
         "DELETE",
         f"/api/v1/communities/{guild.id}",
         headers=admin.headers,
-        json={"password": "testpassword123", "confirmation_text": "DELETE NEW NAME"},
+        json={"confirmation_text": "DELETE NEW NAME"},
     )
     assert not_the_seat.status_code == 403, not_the_seat.text
 
     doomed = await create_guild(session, name="To Delete")
-    seat = await acting_user(guild_role=CommunityRole.superadmin, guild=doomed)
-    await create_federated_identity(session, seat.user, subject="linked-admin-1")
+    seat = await acting_user(
+        guild_role=CommunityRole.superadmin, guild=doomed, hashed_password=None
+    )
     url = f"/api/v1/communities/{doomed.id}"
     capfd.readouterr()
-    for password, confirmation, detail in (
-        ("wrongpassword", "DELETE COMMUNITY TO DELETE", "COMMUNITY_INVALID_PASSWORD"),
-        ("testpassword123", "To Delete", "COMMUNITY_CONFIRMATION_MISMATCH"),
+    for headers, confirmation, status, detail in (
+        (
+            await signed_in_headers(session, seat.user),
+            "DELETE COMMUNITY TO DELETE",
+            403,
+            "RECENT_PROOF_REQUIRED",
+        ),
+        (
+            await signed_in_headers(session, seat.user, proved_with=["hwk", "mfa"]),
+            "To Delete",
+            400,
+            "COMMUNITY_CONFIRMATION_MISMATCH",
+        ),
     ):
         refused = await client.request(
-            "DELETE",
-            url,
-            headers=seat.headers,
-            json={"password": password, "confirmation_text": confirmation},
+            "DELETE", url, headers=headers, json={"confirmation_text": confirmation}
         )
-        assert refused.status_code == 400, refused.text
+        assert refused.status_code == status, refused.text
         assert refused.json()["detail"] == detail
     assert emitted(capfd, AuditEventType.GUILD_DELETED) == []
 
     deleted = await client.request(
         "DELETE",
         url,
-        headers=seat.headers,
-        json={
-            "password": "testpassword123",
-            "confirmation_text": "DELETE COMMUNITY TO DELETE",
-        },
+        headers=await signed_in_headers(session, seat.user, proved_with=["hwk", "mfa"]),
+        json={"confirmation_text": "DELETE COMMUNITY TO DELETE"},
     )
     assert deleted.status_code == 204, deleted.text
     (row,) = emitted(capfd, AuditEventType.GUILD_DELETED)
@@ -568,36 +553,6 @@ async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_communit
     )
     # One member, so the roster is the person deleting it and goes with it.
     assert row["detail"] == {"via": "admin", "roster_cleared": True}
-
-    for credential in ("federated identity", "passkey"):
-        guild = await create_guild(session, name="To Delete")
-        holder = await acting_user(
-            guild_role=CommunityRole.superadmin, guild=guild, hashed_password=None
-        )
-        if credential == "federated identity":
-            await create_federated_identity(session, holder.user, subject="sso-123")
-        else:
-            session.add(
-                UserPasskey(
-                    user_id=holder.user.id,
-                    credential_id=b"delete-guild-key",
-                    public_key=b"public-key-bytes",
-                    rp_id="localhost",
-                    sign_count=0,
-                    transports=["internal"],
-                    name="Laptop",
-                )
-            )
-            await session.commit()
-
-        response = await client.request(
-            "DELETE",
-            f"/api/v1/communities/{guild.id}",
-            headers=await _just_signed_in(session, holder.user),
-            json={"confirmation_text": "DELETE COMMUNITY TO DELETE"},
-        )
-
-        assert response.status_code == 204, (credential, response.text)
 
 
 async def test_every_platform_tier_reorders_its_own_guilds(
@@ -1070,7 +1025,7 @@ ADMIN_ONLY_ROUTES = (
     (
         "DELETE",
         "/api/v1/communities/{guild}",
-        {"password": "testpassword123", "confirmation_text": "DELETE COMMUNITY X"},
+        {"confirmation_text": "DELETE COMMUNITY X"},
     ),
     ("POST", "/api/v1/communities/{guild}/invites", {"max_uses": 1}),
     ("GET", "/api/v1/communities/{guild}/invites", None),

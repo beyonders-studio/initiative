@@ -46,9 +46,7 @@ from app.api.v1.platform_endpoints.held_changes import (
     held_response,
     hold_change,
 )
-from app.api.v1.platform_endpoints.password_recheck import (
-    require_password_or_recent_proof,
-)
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import set_password
 from app.core import usernames
 from app.core.audit_events import AuditEventType
@@ -135,7 +133,6 @@ from app.schemas.platform.user import (
     ProfileDecorations,
     UserCommunityMember,
     UserCommunityMemberListResponse,
-    UserEmailChange,
     UserEmailCreate,
     UserEmailListResponse,
     UserEmailRead,
@@ -162,7 +159,6 @@ from app.services.content_sockets import sockets as content_sockets
 from app.services.cross_guild import member_guild_ids
 from app.services.platform import (
     account_stream,
-    auth_posture,
     csv_export,
     notification_policy,
     presence,
@@ -1337,9 +1333,6 @@ async def list_my_addresses(
     rows = await addresses.list_for_user(system_session, user_id=current_user.id)
     return UserEmailListResponse(
         items=[_address_read(row) for row in rows],
-        password_required=await auth_posture.password_confirms(
-            system_session, current_user
-        ),
     )
 
 
@@ -1359,16 +1352,16 @@ async def add_my_address(
 ) -> VerificationSendResponse:
     """Start holding another address, and write to it to prove it.
 
-    The password is asked for first, where there is one, and a recent sign-in
-    otherwise, as for every change to how the account is signed into.
+    The person proves it is them first, as for every change to how the account
+    is signed into; one proof covers the adding for a while
+    (:attr:`ProofMode.STAMP`), since a letter that did not arrive is sent again
+    by adding the address again.
 
     The answer is the same whoever holds the address already. What differs is
     where the mail goes: a free address gets a link to confirm it, and one that
     is taken gets nothing.
     """
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    await require_proof(request, system_session, current_user, mode=ProofMode.STAMP)
     # Whether this deployment can send at all is settled before the address is
     # looked at, so the refusal is about the server rather than about who holds
     # what. Everything after this point answers identically.
@@ -1419,20 +1412,17 @@ async def add_my_address(
 async def remove_my_address(
     request: Request,
     address_id: int,
-    payload: UserEmailChange,
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     _first_party: Annotated[str, Depends(require_first_party_session)],
 ) -> HeldChangeOutcome | JSONResponse:
-    """Stop holding one address. The password is asked for again, as it is for
-    a password change. A proved address removed from somewhere the account
-    does not yet know waits two days (``202``)."""
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    """Stop holding one address, once the person proves it is them. A proved
+    address removed from somewhere the account does not yet know waits two
+    days (``202``)."""
     target = await addresses.removable(
         system_session, user_id=current_user.id, address_id=address_id
     )
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
     if target.verified_at is not None and await is_risky(
         request, system_session, current_user
     ):
@@ -1457,21 +1447,18 @@ async def remove_my_address(
 async def make_my_address_primary(
     request: Request,
     address_id: int,
-    payload: UserEmailChange,
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     _first_party: Annotated[str, Depends(require_first_party_session)],
 ) -> UserEmailRead | JSONResponse:
-    """Move where account mail goes. The password is asked for again, and every
+    """Move where account mail goes, once the person proves it is them. Every
     address the account has proved is told, the one that was primary among
     them. Asked for from somewhere the account does not yet know, the move
     waits two days (``202``)."""
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
     target = await addresses.primary_candidate(
         system_session, user_id=current_user.id, address_id=address_id
     )
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
     if not target.is_primary and await is_risky(request, system_session, current_user):
         return held_response(
             await hold_change(
@@ -1500,15 +1487,8 @@ async def update_me(
     update_data = user_in.model_dump(exclude_unset=True)
     password = update_data.get("password")
     if password:
-        # Re-authenticate with the current password before changing it. An
-        # account that holds none answers with a recent sign-in instead.
-        password_proved = await require_password_or_recent_proof(
-            request,
-            system_session,
-            current_user,
-            update_data.get("current_password"),
-        )
         await validate_new_password(session, password)
+        await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
         # A request of its own (``UserSelfUpdate`` holds it to that), committed
         # with the session that keeps this device signed in. Its commit is the
         # request's only write; the account is read back for the answer.
@@ -1519,7 +1499,6 @@ async def update_me(
             password=password,
             via="self_service",
             response=response,
-            password_proved=password_proved,
         )
         await session.refresh(current_user)
 
@@ -1680,31 +1659,6 @@ async def delete_own_account(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> AccountDeletionResponse:
     """Delete or deactivate the current user's account."""
-    # Keep at least one owner, who is the only rung that can manage platform
-    # configuration (FOR UPDATE to prevent a race).
-    await users_service.ensure_config_manager_remains(
-        session, current_user.id, for_update=True
-    )
-
-    # Re-check the password, where the account holds one to re-check. An
-    # account that signs in another way — a passkey, an identity provider —
-    # has none to supply, and answers with a recent sign-in and the
-    # confirmation phrase.
-    #
-    # 400 (not 401): the user IS authenticated — they passed
-    # ``get_current_active_user`` to reach this endpoint. The global axios
-    # interceptor treats every 401 as a session expiry and force-logs-out the
-    # SPA, so a wrong-password response on this form would knock the user out
-    # of the session they were trying to confirm into. 400 keeps the error
-    # scoped to the form's onError handler.
-    await require_password_or_recent_proof(
-        http_request,
-        session,
-        current_user,
-        request.password,
-        detail=UserMessages.INVALID_PASSWORD,
-    )
-
     # The confirmation phrase is action-specific so the user can't accidentally
     # anonymize when they meant to deactivate, or vice versa.
     expected_phrase = (
@@ -1726,6 +1680,15 @@ async def delete_own_account(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GuildMessages.CANNOT_VACATE_LAST_SUPERADMIN,
         )
+
+    # Spending the proof commits, so it comes before the lock below.
+    await require_proof(http_request, session, current_user, mode=ProofMode.ONCE)
+
+    # Keep at least one owner, who is the only rung that can manage platform
+    # configuration (FOR UPDATE to prevent a race).
+    await users_service.ensure_config_manager_remains(
+        session, current_user.id, for_update=True
+    )
 
     if request.action == "deactivate":
         await users_service.deactivate_user(

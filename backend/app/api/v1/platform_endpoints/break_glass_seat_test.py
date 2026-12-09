@@ -18,9 +18,9 @@ from app.models.platform.guild import (
     Guild,
     GuildMembership,
 )
+from app.testing import signed_in_headers
 
 BREAK_GLASS = "/api/v1/access-grants/break-glass"
-PASSWORD = "testpassword123"
 
 
 async def test_a_break_glass_holder_acts_on_the_seat_from_the_guilds_own_routes(
@@ -40,13 +40,11 @@ async def test_a_break_glass_holder_acts_on_the_seat_from_the_guilds_own_routes(
     )
     successor_id = successor.user.id
     operator = await acting_user("operator")
+    proved = await signed_in_headers(session, operator.user, proved_with=["pwd"])
 
     role_route = f"/api/v1/communities/{guild_id}/members/{successor_id}"
     eligibility = f"/api/v1/operator/users/{keyholder_id}/deletion-eligibility"
-    body = {
-        "password": PASSWORD,
-        "confirmation_text": f"DELETE COMMUNITY {guild_name.upper()}",
-    }
+    body = {"confirmation_text": f"DELETE COMMUNITY {guild_name.upper()}"}
 
     platform_route = await client.delete(
         f"/api/v1/operator/communities/{guild_id}?blocked_user_id={keyholder_id}",
@@ -100,7 +98,10 @@ async def test_a_break_glass_holder_acts_on_the_seat_from_the_guilds_own_routes(
     assert cleared.json()["community_blockers"] == []
 
     deleted = await client.request(
-        "DELETE", f"/api/v1/communities/{guild_id}", headers=operator.headers, json=body
+        "DELETE",
+        f"/api/v1/communities/{guild_id}",
+        headers=proved,
+        json=body,
     )
     assert deleted.status_code == 204, deleted.text
 

@@ -336,8 +336,7 @@ async def test_undoing_a_primary_change_moves_it_back_unless_it_moved_again(
 
     held = await client.put(
         f"/api/v1/me/emails/{taker.id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     await email_outbox._run_pass(session, now=datetime.now(UTC))
@@ -428,8 +427,7 @@ async def test_undoing_a_removal_puts_the_address_back_over_the_later_ones(
 
     held = await client.post(
         f"/api/v1/me/emails/{older.id}/remove",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     await email_outbox._run_pass(session, now=datetime.now(UTC))
@@ -498,8 +496,7 @@ async def test_a_waiting_change_is_cancelled_from_an_older_address(
     newer = await _address(session, user, "moves-to@example.com")
     held = await client.put(
         f"/api/v1/me/emails/{newer.id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     mailed.clear()

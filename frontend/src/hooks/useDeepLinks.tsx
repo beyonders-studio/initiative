@@ -3,6 +3,7 @@ import { Browser } from "@capacitor/browser";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
+import { AUTH_PROVIDER_PROOF_EVENT, type ProviderProofDetail } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useConnectFlow } from "@/hooks/useConnectFlow";
 import { useResumeAfterSignIn } from "@/hooks/useResumeAfterSignIn";
@@ -22,8 +23,9 @@ const isSignInCallback = (url: URL) =>
 
 /**
  * Take the links the system browser hands back to the app: a passkey prompt's
- * answer, a sign-in the app began there, and a plug-in connection it began
- * (`useConnectFlow`); and the pages a home-screen widget opens.
+ * answer, a sign-in the app began there (as a sign-in, or as a proof at the
+ * prompt), and a plug-in connection it began (`useConnectFlow`); and the pages
+ * a home-screen widget opens.
  *
  * Handles the link whether it wakes the running app or starts it: the phone
  * often closes the app while the browser is in front. Only a callback for a
@@ -71,6 +73,17 @@ export function useDeepLinks() {
 
       const error = url.searchParams.get("error");
       const code = url.searchParams.get("code");
+      if (pending.proof) {
+        // Answers the prompt on the page the person is still on.
+        const session = code ? await redeemNativeSignIn(code, pending).catch(() => null) : null;
+        if (session) await completeOidcLogin(session, { proof: true });
+        window.dispatchEvent(
+          new CustomEvent<ProviderProofDetail>(AUTH_PROVIDER_PROOF_EVENT, {
+            detail: { proved: session !== null },
+          })
+        );
+        return;
+      }
       try {
         if (code) {
           const session = await redeemNativeSignIn(code, pending);

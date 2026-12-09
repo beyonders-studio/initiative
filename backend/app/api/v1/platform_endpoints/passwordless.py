@@ -18,9 +18,7 @@ from app.api.deps import (
     SystemSessionDep,
     require_first_party_session,
 )
-from app.api.v1.platform_endpoints.password_recheck import (
-    require_password_or_recent_proof,
-)
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import (
     prove_second_factor,
     refuse_if_locked,
@@ -37,7 +35,7 @@ from app.core.security import has_usable_password
 from app.db.session import get_session
 from app.models.platform.user import UserStatus
 from app.schemas.platform.auth import VerificationSendResponse
-from app.schemas.platform.passwordless import PasswordRecover, PasswordRemove
+from app.schemas.platform.passwordless import PasswordRecover
 from app.schemas.platform.second_factor import RecoveryCodes
 from app.services import audit as audit_service
 from app.services.auth import addresses
@@ -90,7 +88,6 @@ async def remove_password(
     response: Response,
     system_session: SystemSessionDep,
     current_user: CurrentUser,
-    payload: PasswordRemove,
     _first_party: str = FirstPartyOnly,
 ) -> RecoveryCodes:
     """Give up the password, keeping the passkey or the sign-in provider that
@@ -114,9 +111,6 @@ async def remove_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=AuthMessages.PASSWORD_NOT_HELD,
         )
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
 
     # What the account would be left with. The deployment's posture is half of
     # that answer: a credential it does not accept opens nothing, so an account
@@ -129,6 +123,7 @@ async def remove_password(
             status_code=status.HTTP_409_CONFLICT,
             detail=AuthMessages.PASSWORD_IS_LAST_METHOD,
         )
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
 
     # A recovery set exists from the moment the account becomes passwordless,
     # because a code is now how it gets a password back — on a deployment with

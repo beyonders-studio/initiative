@@ -108,8 +108,6 @@
     "deleteCommunity": "Supprimer la communauté",
     "deleteConfirmTitle": "Supprimer la communauté ?",
     "deleteConfirmDescription": "Supprimer <bold>{{name}}</bold> la fait disparaître pour tout le monde : initiatives, projets, tâches, fichiers, membres, invitations et paramètres partent avec elle. Vous ne pouvez pas revenir en arrière vous-même — seul l'opérateur de la plateforme peut la restaurer, et seulement pendant un temps limité.",
-    "deleteConfirmPasswordLabel": "Confirmez votre mot de passe",
-    "deleteConfirmPasswordPlaceholder": "Votre mot de passe",
     "deleteConfirmLabel": "Tapez <bold>{{phrase}}</bold> pour confirmer :",
     "unableToDelete": "Impossible de supprimer la communauté.",
     "retentionDaysLabel": "Jours",

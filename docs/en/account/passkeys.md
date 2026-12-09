@@ -13,11 +13,10 @@ Passkeys appear in **My Settings › Security** when your server offers them. If
 1. Open **My Settings › Security**.
 2. Under **Passkeys**, select **Add a passkey**.
 3. Give it a **Name** you'll recognize in a list, like "Laptop", "Phone" or "The blue key on the lanyard".
-4. Type your **Current password**, if asked.
-5. Select **Continue**.
-6. Follow the prompt that appears, and unlock it the way you unlock the device.
+4. Select **Continue**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you) if asked.
+5. Follow the prompt that appears, and unlock it the way you unlock the device.
 
-The new passkey joins the list with the date you added it. No password on your account? Initiative asks for a [fresh sign-in](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you) at step 4.
+The new passkey joins the list with the date you added it.
 
 Where the key is kept is up to your browser or phone, which asks where to save it. A passkey marked **Synced** lives in a password manager or your phone's keychain, so it's on your other devices too and losing one device doesn't lose it. One without that mark lives on the device that made it, so add another for each device you use. You can have up to 20.
 
@@ -40,8 +39,7 @@ The name is only for you, so you can tell your passkeys apart.
 When a device is gone, remove its passkey.
 
 1. In **My Settings › Security**, select **Remove** beside the passkey.
-2. Type your **Current password**, if asked.
-3. Select **Remove**.
+2. Select **Remove**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
 
 That passkey stops signing you in, and nothing on the lost device can add it back. Not sure which one was the lost phone? Each passkey says when it was last used, and the one that stopped is the one that went.
 
@@ -53,9 +51,8 @@ Once you have a passkey, the password is optional. Giving it up has to happen in
 
 1. Open **My Settings › Security** in a browser.
 2. Under **Password**, select **Remove your password**.
-3. Type your **Current password**.
-4. Select **Remove your password**.
-5. If Initiative shows recovery codes, save them somewhere that isn't the device with your passkey, then select **Done**.
+3. Select **Remove your password**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
+4. If Initiative shows recovery codes, save them somewhere that isn't the device with your passkey, then select **Done**.
 
 From then on your passkey is how you get in, and you're signed out everywhere else. You're shown ten fresh recovery codes if you held fewer than three, and any old ones stop working. They're shown once.
 

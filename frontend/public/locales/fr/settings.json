@@ -56,8 +56,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Mot de passe actuel",
-    "currentPasswordRequired": "Saisissez votre mot de passe actuel pour en définir un nouveau.",
     "newPasswordLabel": "Nouveau mot de passe",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Importer",
@@ -102,14 +100,7 @@
     "primaryFailed": "L'adresse principale n'a pas pu être changée.",
     "removeDialogTitle": "Retirer cette adresse ?",
     "removeDialogDescription": "<strong>{{email}}</strong> ne vous connectera plus et ne recevra plus le courrier de votre compte.",
-    "removeConfirm": "Retirer",
-    "passwordLabel": "Mot de passe actuel",
-    "addDialogTitle": "Ajouter cette adresse ?",
-    "addDialogDescription": "Nous enverrons un lien à <strong>{{email}}</strong> pour la confirmer.",
-    "addConfirm": "Ajouter",
-    "primaryDialogTitle": "Définir cette adresse comme principale ?",
-    "primaryDialogDescription": "Les réinitialisations de mot de passe et les codes de connexion iront d'abord à <strong>{{email}}</strong>.",
-    "primaryConfirm": "Définir comme principale"
+    "removeConfirm": "Retirer"
   },
   "heldChange": {
     "title": "Une modification est en attente",
@@ -557,8 +548,6 @@
     "eligible": "Votre compte peut être supprimé.",
     "eligibleDeactivate": "Votre compte est éligible à la désactivation.",
     "actionSerious": "Cette action est lourde de conséquences :",
-    "confirmPasswordLabel": "Confirmez votre mot de passe",
-    "enterPassword": "Saisissez votre mot de passe",
     "deactivateAccount": "Désactiver le compte",
     "deleteAccountButton": "Supprimer le compte",
     "checking": "Vérification…",
@@ -1034,12 +1023,8 @@
       "submit": "Accès d'urgence",
       "activated": "Accès d'urgence activé",
       "error": "Impossible d'activer l'accès d'urgence",
-      "codeLabel": "Votre code d'authentification",
-      "codePlaceholder": "123456, ou un code de récupération",
-      "codeHelp": "L'authentification à deux facteurs est activée sur ce serveur : l'accès d'urgence vous demande donc de prouver votre identité. Un code d'authentification, un code de récupération ou l'une de vos clés d'accès convient.",
-      "codeNotEnrolled": "Ce compte n'a ni application d'authentification ni clé d'accès. Configurez-en une dans Sécurité, puis utilisez l'accès d'urgence.",
-      "passkeySubmit": "Accès d'urgence avec une clé d'accès",
-      "passkeyPresenting": "En attente de votre clé d'accès…"
+      "codeHelp": "L'authentification à deux facteurs est activée sur ce serveur : l'accès d'urgence vous demande donc de prouver que c'est bien vous avec un code d'authentification, un code de récupération ou l'une de vos clés d'accès.",
+      "codeNotEnrolled": "Ce compte n'a ni application d'authentification ni clé d'accès. Configurez-en une dans Sécurité, puis utilisez l'accès d'urgence."
     },
     "queueTitle": "Approbations",
     "queueDescription": "Accordez, refusez ou révoquez les demandes d'accès temporaire.",
@@ -1409,12 +1394,7 @@
     "billing": {
       "noPlan": "Aucun forfait",
       "openLabel": "Ouvrir la facturation de {{name}}",
-      "openError": "Impossible d'ouvrir le portail de facturation.",
-      "factor": {
-        "title": "Confirmez votre identité",
-        "description": "Ouvrir la facturation de {{name}} vous accorde un accès à la facturation. Saisissez un code de votre application d'authentification ou un code de récupération.",
-        "submit": "Ouvrir la facturation"
-      }
+      "openError": "Impossible d'ouvrir le portail de facturation."
     },
     "sheet": {
       "open": "Gérer",
@@ -2148,8 +2128,6 @@
     "notSetUp": "La connexion ne demande pas de code d'une application.",
     "setUp": "Configurer la double authentification",
     "setUpTitle": "Configurer la double authentification",
-    "passwordPrompt": "Confirmez votre mot de passe pour commencer.",
-    "passwordLabel": "Mot de passe actuel",
     "continue": "Continuer",
     "scanPrompt": "Scannez ceci avec votre application d'authentification, puis saisissez le code affiché.",
     "cannotScan": "Impossible de scanner ? Saisissez plutôt cette clé :",
@@ -2168,7 +2146,6 @@
     "codesLeft_other": "{{count}} codes de secours restants",
     "regenerate": "Nouveaux codes de secours",
     "regenerateTitle": "Nouveaux codes de secours",
-    "regeneratePrompt": "Confirmez votre mot de passe. Vos codes actuels cesseront de fonctionner.",
     "turnOff": "Désactiver",
     "turnOffTitle": "Désactiver la double authentification",
     "turnOffPrompt": "La connexion ne demandera plus de code de votre application, et vos codes de secours seront supprimés. Vous serez déconnecté sur vos autres appareils.",
@@ -2193,7 +2170,6 @@
     "addPrompt": "Donnez-lui un nom que vous reconnaîtrez plus tard. Votre navigateur s'occupe du reste.",
     "nameLabel": "Nom",
     "namePlaceholder": "Ordinateur, téléphone, clé de sécurité",
-    "passwordLabel": "Mot de passe actuel",
     "continue": "Continuer",
     "prompting": "Suivez l'invite de votre navigateur pour terminer.",
     "promptingHint": "Votre navigateur ou votre gestionnaire de mots de passe vous demande de confirmer. Rien d'autre à faire ici.",

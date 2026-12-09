@@ -172,9 +172,7 @@ async def test_enrolling_answers_the_rule_for_what_the_account_already_holds(
         answered = await client.get(url, headers=headers)
         assert answered.status_code == 200, (url, answered.text)
 
-    begun = await client.post(
-        "/api/v1/auth/totp/enroll", headers=headers, json={"current_password": None}
-    )
+    begun = await client.post("/api/v1/auth/totp/enroll", headers=headers)
     assert begun.status_code != 401, begun.text
 
     await _enrol(session, user)

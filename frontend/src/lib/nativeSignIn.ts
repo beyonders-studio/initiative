@@ -21,6 +21,8 @@ interface PendingSignIn {
   startedAt: number;
   /** Where the sign-in was headed, as the web's `next` is. */
   next?: string;
+  /** Begun at the prompt, to prove it is the person on the session open. */
+  proof?: boolean;
 }
 
 const base64url = (bytes: Uint8Array): string =>
@@ -43,14 +45,22 @@ export const pkcePair = async (): Promise<{ verifier: string; challenge: string 
  * app while the browser is in front, and the callback then starts it afresh.
  * So is `next`, where the sign-in was headed: the app, not the server, keeps
  * it, because the app is where the sign-in comes back to.
+ *
+ * With `proof`, the sign-in answers the prompt: redeemed on the session open,
+ * which the API client presents with the code, it upgrades that session.
  */
-export const beginNativeSignIn = async (origin: string, next?: string | null): Promise<string> => {
+export const beginNativeSignIn = async (
+  origin: string,
+  next?: string | null,
+  { proof = false }: { proof?: boolean } = {}
+): Promise<string> => {
   const { verifier, challenge } = await pkcePair();
   const pending: PendingSignIn = {
     verifier,
     origin,
     startedAt: Date.now(),
     ...(next ? { next } : {}),
+    ...(proof ? { proof } : {}),
   };
   await setItem(CREDENTIAL_KEYS.pendingSignIn, JSON.stringify(pending));
   return challenge;
