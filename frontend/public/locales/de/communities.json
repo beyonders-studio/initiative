@@ -376,6 +376,14 @@
     "communityWelcome": "{{community}} ist bereit. Richte den Tarif ein, um loszulegen.",
     "communityWelcomeInApp": "{{community}} ist bereit.",
     "databaseBackupFailed": "Die tägliche Datenbanksicherung ist fehlgeschlagen: {{error}}",
+    "poolUsageShared": "Ihre Communities haben {{percent}} % ihres gemeinsamen Limits für {{limit}} genutzt",
+    "poolUsageServer": "Dieser Server hat {{percent}} % seines Limits für {{limit}} genutzt",
+    "poolLimits": {
+      "storage": "Speicher",
+      "members": "Mitgliederplätze",
+      "accounts": "Konten",
+      "credits": "monatliche KI-Guthaben"
+    },
     "databaseBackupNoFolder": "Die tägliche Datenbanksicherung läuft nicht: {{folder}} gibt es nicht. Mit Docker Compose füge „- ./backups:/app/backups“ zu den volumes des Dienstes initiative hinzu.",
     "ticketReplied": "Das Team hat auf dein Ticket „{{subject}}“ geantwortet",
     "ticketWaiting": "Dein Ticket „{{subject}}“ wartet auf dich",

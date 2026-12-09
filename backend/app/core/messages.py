@@ -2159,7 +2159,8 @@ class BillingMessages:
     POOL_NOT_FOUND = "BILLING_POOL_NOT_FOUND"
     #: A pool sync makes a second pool the whole deployment's.
     POOL_DEPLOYMENT_TAKEN = "BILLING_POOL_DEPLOYMENT_TAKEN"
-    #: A people sync names a person billing holds no reference for here.
+    #: A people sync or a pool notice names a person billing holds no
+    #: reference for here.
     USER_NOT_FOUND = "BILLING_USER_NOT_FOUND"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.

@@ -18,7 +18,7 @@ import binascii
 import json
 from datetime import date
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import jwt
 from pydantic import (
@@ -358,6 +358,33 @@ class NoticeItem(SanitizedBaseModel):
     #: community goes on hold.
     day: date
     recipient_user_ref: str | None = Field(default=None, max_length=REF_MAX_LENGTH)
+
+
+class PoolLimit(str, Enum):
+    """Which of a pool's limits a usage notice is about."""
+
+    storage = "storage"
+    members = "members"
+    accounts = "accounts"
+    credits = "credits"
+
+
+class PoolNoticeItem(SanitizedBaseModel):
+    """How much of one of a pool's limits its communities have used, for one
+    person billing names. No free text crosses: the words are ours, and the
+    person is told only while they may open billing.
+
+    ``key`` is billing's idempotency key for the notice, as for a community
+    notice."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(min_length=1, max_length=128)
+    kind: Literal["pool_usage"]
+    pool_ref: CommunityRef
+    recipient_user_ref: str = Field(min_length=1, max_length=REF_MAX_LENGTH)
+    limit: PoolLimit
+    percent: Literal[75, 90, 100]
 
 
 class ChangesRequest(BillingBatch):

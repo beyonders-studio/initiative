@@ -67,6 +67,18 @@ record says what the prompt can offer in `password_confirms` and
 - PATCH /api/v1/operator/users/{user_id}/username removed the required property `password_required` from the response with the `200` status
 - POST /api/v1/settings/communities/{community_id}/billing/service-handoff removed the request body
 
+### How full a shared limit is
+
+The bell has a new kind of line, `pool_usage`, which billing sends a person
+when communities they look after, or the whole server, have used most of a
+limit they share. A client draws a kind it does not know as a generic
+notification line.
+
+- GET /api/v1/notifications/ added the new `pool_usage` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `pool_usage` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `pool_usage` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `pool_usage` enum value to the `type` response property for the response status `200`
+
 ### One way into billing
 
 The operator dashboard's four billing handoffs are one, `POST /api/v1/me/billing-handoff`,

@@ -31,7 +31,8 @@ initiative-billing).
   ``community_ref`` its tokens there carry, which billing signs that listing's
   statements for the community with (``sub``). Named on first ask, before any
   install, and the same name an install is handed later.
-* ``notices``: a notice for a community's seat, once per key.
+* ``notices``: a notice for a community's seat, once per key, or for a person
+  billing names about a pool's use (``pool_usage``).
 * ``changes``: the change log after a cursor (``app.services.platform.billing_changes``).
 
 Every verb names a community, and ``people/sync`` a person, by the
@@ -66,6 +67,7 @@ from app.schemas.platform.billing import (
     PersonSyncItem,
     PluginRefItem,
     PluginRefsReadRequest,
+    PoolNoticeItem,
     PoolsSyncRequest,
     PoolSyncItem,
     StatementsRequest,
@@ -474,6 +476,9 @@ async def notices(request: Request, session: SessionDep) -> dict:
     A failure before step 3 leaves the key unclaimed, and billing's retry
     delivers it; a crash between 2 and 3 repeats the reminder rather than
     losing it. A community that is deleted or suspended is told nothing.
+
+    A ``pool_usage`` notice is for a person rather than a community, and its
+    key is kept by the notice itself (``pools.queue_usage_notice``).
     """
     payload = await _verified(request, NoticesRequest)
     guild_ids = await identity_refs.resolve_billing_refs(
@@ -482,6 +487,9 @@ async def notices(request: Request, session: SessionDep) -> dict:
     results: list[dict[str, Any]] = []
     for raw in payload.notices:
         key = raw.get("key") if isinstance(raw, dict) else None
+        if isinstance(raw, dict) and raw.get("kind") == "pool_usage":
+            results.append(await _deliver_pool_notice(raw, key))
+            continue
         try:
             notice = NoticeItem.model_validate(raw)
         except ValidationError:
@@ -530,6 +538,32 @@ async def _deliver_notice(session, notice: NoticeItem, guild_id: int) -> bool:
     await billing_service.claim_community_notice(session, notice.key, guild_id=guild_id)
     await session.commit()
     return delivered
+
+
+async def _deliver_pool_notice(raw: dict[str, Any], key: Any) -> dict[str, Any]:
+    try:
+        notice = PoolNoticeItem.model_validate(raw)
+    except ValidationError:
+        return {"key": key, "error": BillingMessages.INVALID_PAYLOAD}
+    user_id = await identity_refs.resolve_billing_ref(
+        notice.recipient_user_ref, IdentityEntity.user
+    )
+    if user_id is None:
+        return {"key": notice.key, "error": BillingMessages.USER_NOT_FOUND}
+    try:
+        delivered = await pools.queue_usage_notice(
+            key=notice.key,
+            ref=notice.pool_ref,
+            user_id=user_id,
+            limit=notice.limit.value,
+            percent=notice.percent,
+        )
+    except CodedError as exc:
+        return {"key": notice.key, "error": exc.code}
+    except Exception:
+        logger.exception("billing: pool notice %s not written", notice.key)
+        return {"key": notice.key, "error": BillingMessages.NOTICE_NOT_DELIVERED}
+    return {"key": notice.key, "delivered": delivered}
 
 
 @router.post("/changes")
