@@ -27,9 +27,9 @@ export const useOpenBilling = () => {
       const { handoff_token } = await createBillingHandoff();
       const lang = i18n.resolvedLanguage ?? i18n.language;
       // The token rides in the fragment, which never leaves the browser.
-      const url = `${billing.url.replace(/\/+$/, "")}/?lang=${encodeURIComponent(
+      const url = `${billing.url.replace(/\/+$/, "")}/control?lang=${encodeURIComponent(
         lang
-      )}#handoff=${encodeURIComponent(handoff_token)}`;
+      )}#billing_handoff=${encodeURIComponent(handoff_token)}`;
       openExternal(url, tab);
     } catch (err) {
       tab?.close();
