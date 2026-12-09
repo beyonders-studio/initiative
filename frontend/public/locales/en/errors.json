@@ -536,6 +536,7 @@
   "COMMUNITY_PLUGIN_CONNECTION_NOT_CHECKED": "The plug-in couldn't check these details just now, so nothing was saved. Try again in a moment.",
   "COMMUNITY_PLUGIN_CONNECTION_HELD_BY_PLATFORM": "This account is connected for every community on this server, so only the server's operator can change it.",
   "COMMUNITY_PLUGIN_CONNECTION_CHECKED_ALONE": "Save this connection on its own.",
+  "COMMUNITY_PLUGIN_CONNECTION_NOT_LENT": "The plug-in whose connection this uses can't share it right now. Check that it's added, connected and allowed, then try again.",
   "COMMUNITY_PLUGIN_SETUP_NOT_FOUND": "This connection has nothing to set up.",
   "COMMUNITY_PLUGIN_SETUP_NOT_CONNECTED": "Connect this first, then set it up.",
   "COMMUNITY_PLUGIN_SETUP_NOT_ANSWERED": "The plug-in couldn't be asked about its setup just now. Try again in a moment.",

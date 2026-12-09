@@ -314,13 +314,22 @@ async def connection_token(
     A member's connection must be connected and not blocked; its token is
     refreshed when it is close to expiring, once however many ask at once, and
     a refresh the vendor refuses leaves the connection ``expired``. A guild-wide
-    connection answers its ``jwt_bearer`` token, or its own stored token.
+    connection answers its ``jwt_bearer`` token, or its own stored token; a
+    borrowed one, the token of the connection it borrows.
     """
+    # Imported here: a borrowed connection reads its lender's install with
+    # this module's checks.
+    from app.services.tenant import borrowed_connections
+
     try:
         guild_connection = plugin_config_service.connection_id_for_ref(
             plugin, connection_ref
         )
-        if guild_connection is not None:
+        if guild_connection is not None and borrowed_connections.borrowed(
+            plugin_config_service.connection_by_id(plugin.definition, guild_connection)
+        ):
+            tokens = await borrowed_connections.token(session, plugin, guild_connection)
+        elif guild_connection is not None:
             tokens = await flows.community_token(
                 session,
                 plugin=plugin,

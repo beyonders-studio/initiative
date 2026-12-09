@@ -56,6 +56,7 @@ from app.services.marketplace.manifest_values import is_unique_setting_value
 __all__ = [
     "ACCOUNT_LABEL",
     "CONFIG_STATES",
+    "LENT",
     "MAX_CONFIG_VALUE_LENGTH",
     "MAX_SECRET_VALUE_LENGTH",
     "REMOVED_AT",
@@ -105,6 +106,11 @@ REMOVED_AT = "removed_at"
 #: belong to, kept in its plain map.
 ACCOUNT_LABEL = "account_label"
 
+#: What a borrowed connection was connected with: a digest of the lent
+#: connection's non-secret values then, kept in its plain map
+#: (:mod:`app.services.tenant.borrowed_connections`).
+LENT = "lent"
+
 #: Where a connection's flow keeps its tokens, beside its declared fields: the
 #: two tokens sealed in the secrets map, the two expiry times (epoch seconds)
 #: in the plain map. :data:`REMOVED_AT` and :data:`ACCOUNT_LABEL` are kept in
@@ -117,6 +123,7 @@ RESERVED_TOKEN_KEYS: frozenset[str] = frozenset(
         "refresh_expires_at",
         REMOVED_AT,
         ACCOUNT_LABEL,
+        LENT,
     }
 )
 
@@ -562,6 +569,9 @@ def is_satisfied(
     flow connection holding the token its flow stored is satisfied once its
     required managed values are there too.
     """
+    if isinstance(connection.get("borrow"), dict):
+        # Nothing of its own to fill in: made once it was connected.
+        return LENT in (config or {})
     present = has_value_map(connection, config, secrets)
     if runs_vendor_flow(connection) and "access_token" in (secrets or {}):
         return all(

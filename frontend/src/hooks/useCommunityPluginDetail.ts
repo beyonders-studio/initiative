@@ -21,6 +21,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import {
   blockMemberConnection,
+  borrowCommunityPluginConnection,
   connectCommunityPlugin,
   declineCommunityPluginUpgrade,
   disconnectCommunityPlugin,
@@ -128,6 +129,15 @@ export const useConnectPlugin = (pluginId: number) =>
       connectCommunityPlugin(communityId, pluginId, connectionId, await beginConnect()),
     invalidate: () => invalidate(q.plugins()),
     errorKey: "plugins:error",
+  });
+
+/** Connect a connection the plug-in uses another plug-in's for. The panel
+ *  shows a refusal itself, with what the plug-in said to fix. */
+export const useBorrowConnection = (pluginId: number) =>
+  useCommunityMutation<CommunityPluginDetail, string>({
+    mutationFn: (communityId, connectionId) =>
+      borrowCommunityPluginConnection(communityId, pluginId, connectionId),
+    invalidate: () => invalidate(q.plugins()),
   });
 
 export const useDisconnectPlugin = (pluginId: number) =>

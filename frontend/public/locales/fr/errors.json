@@ -533,6 +533,7 @@
   "COMMUNITY_PLUGIN_CONNECTION_NOT_CHECKED": "Le plug-in n'a pas pu vérifier ces informations pour le moment, donc rien n'a été enregistré. Réessayez dans un instant.",
   "COMMUNITY_PLUGIN_CONNECTION_HELD_BY_PLATFORM": "Ce compte est connecté pour toutes les communautés de ce serveur, seul l'opérateur du serveur peut donc le modifier.",
   "COMMUNITY_PLUGIN_CONNECTION_CHECKED_ALONE": "Enregistrez cette connexion séparément.",
+  "COMMUNITY_PLUGIN_CONNECTION_NOT_LENT": "Le plug-in dont la connexion est utilisée ici ne peut pas la partager pour le moment. Vérifiez qu'il est ajouté, connecté et autorisé, puis réessayez.",
   "COMMUNITY_PLUGIN_SETUP_NOT_FOUND": "Cette connexion n'a rien à configurer.",
   "COMMUNITY_PLUGIN_SETUP_NOT_CONNECTED": "Connectez-la d'abord, puis configurez-la.",
   "COMMUNITY_PLUGIN_SETUP_NOT_ANSWERED": "Le plug-in n'a pas pu être interrogé sur sa configuration pour le moment. Réessayez dans un instant.",

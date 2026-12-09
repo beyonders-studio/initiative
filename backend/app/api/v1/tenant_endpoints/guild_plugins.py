@@ -71,6 +71,7 @@ from app.core.messages import (
     InitiativeMessages,
     MarketplaceMessages,
 )
+from app.core.plugin_scopes import plugin_scope
 from app.core.rate_limit import limiter
 from app.core.rules import SURFACE_PLUGINS
 from app.db import post_commit
@@ -85,6 +86,7 @@ from app.models.tenant.initiative import Initiative
 from app.models.tenant.plugin_member_consent import PluginMemberConsent
 from app.schemas.tenant.email import InstallEmailAddressWrite
 from app.schemas.tenant.guild_plugin import (
+    CommunityPluginBorrowRead,
     CommunityPluginConfigUpdate,
     CommunityPluginConnectionSummary,
     CommunityPluginConnectStart,
@@ -126,9 +128,9 @@ from app.services.marketplace.installs import (
 from app.services.marketplace.tool_plugins import is_tool_plugin
 from app.services.membership import initiative_scope_clause
 from app.services.platform import billing_ping
+from app.services.tenant import borrowed_connections, plugin_age
 from app.services.tenant import email_addresses as email_addresses_service
 from app.services.tenant import guild_plugins as guild_plugins_service
-from app.services.tenant import plugin_age
 from app.services.tenant import plugin_config as plugin_config_service
 from app.services.tenant import plugin_connection_flows as flows_service
 from app.services.tenant import plugin_connection_setup as setup_service
@@ -419,7 +421,34 @@ async def _detail(
         ),
         listing=await catalog_service.get_listing_by_uid(session, plugin.listing_uid),
         entitlement=await _entitlement(context.guild_id, plugin.listing_uid),
+        borrows=await _borrows(session, plugin),
     )
+
+
+async def _borrows(
+    session: AsyncSession, plugin: GuildPlugin
+) -> dict[str, CommunityPluginBorrowRead]:
+    """Where the plug-in each borrowed connection of ``plugin`` uses stands."""
+    found: dict[str, CommunityPluginBorrowRead] = {}
+    for connection in plugin_config_service.definition_connections(plugin.definition):
+        if borrowed_connections.borrowed(connection) is None:
+            continue
+        lender = await borrowed_connections.lender(session, plugin, connection)
+        names = await guild_plugins_service.plugin_scope_names(
+            session, [plugin_scope(lender.public_id)]
+        )
+        registration = lender.registration or (
+            await registration_lookup.load_registrations()
+        ).get(lender.public_id)
+        found[str(connection["id"])] = CommunityPluginBorrowRead(
+            plugin=lender.public_id,
+            name=names.get(lender.public_id, lender.public_id),
+            connection=lender.connection_id,
+            install_id=lender.install.id if lender.install is not None else None,
+            listing_uid=registration.listing_uid if registration is not None else None,
+            state=lender.state.value,
+        )
+    return found
 
 
 def _require_old_enough(plugin: GuildPlugin, viewer: AgeViewer) -> None:
@@ -1210,6 +1239,48 @@ def _handoff_response(handoff: handoff_service.PageHandoff) -> CommunityPluginHa
 # ---------------------------------------------------------------------------
 # Starting a vendor's flow
 # ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{plugin_id}/connections/{connection_id}/borrow",
+    response_model=CommunityPluginDetail,
+    dependencies=[_SURFACE_OPEN],
+)
+async def borrow_community_plugin_connection(
+    plugin_id: int,
+    connection_id: str,
+    session: SeatWriteSessionDep,
+    current_user: CurrentUser,
+    guild_context: SeatWriteContextDep,
+    viewer: AgeViewerDep,
+) -> CommunityPluginDetail:
+    """Connect a connection the plug-in borrows from another plug-in.
+
+    The other plug-in lends its own connection: installed and on here, its
+    connection made, and this plug-in allowed to call it. The plug-in is sent
+    that connection's values and token to check the account
+    (``COMMUNITY_PLUGIN_CONNECTION_REFUSED`` or ``…_NOT_CHECKED``, and nothing
+    is stored); a lender that cannot lend answers
+    ``COMMUNITY_PLUGIN_CONNECTION_NOT_LENT``.
+    """
+    plugin = await _load(session, plugin_id)
+    _require_old_enough(plugin, viewer)
+    if not plugin.enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=GuildPluginMessages.DISABLED
+        )
+    connection = _connection_or_404(plugin, connection_id)
+    if borrowed_connections.borrowed(connection) is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=GuildPluginMessages.CONNECTION_NOT_LENT,
+        )
+    await borrowed_connections.connect(
+        session, plugin, connection_id, actor_user_id=current_user.id
+    )
+    plugin = await _load(session, plugin_id)
+    await session.refresh(plugin)
+    return await _detail(session, plugin, guild_context, current_user.id, viewer)
 
 
 @router.post(
