@@ -91,6 +91,7 @@ from app.services.tenant import (
     plugin_schedules,
 )
 from app.services.tenant.connection_flow_state import code_challenge
+from app.services.tenant.plugin_config import GRANT
 from app.services.tenant.plugin_connections import load_connection_secrets
 from app.testing import (
     create_access_grant,
@@ -2287,6 +2288,40 @@ class TestCheckedTypedConnection:
             ]
         ]
         assert (await _indexed(session, seat.guild.id, plugin.id)).hook_route is None
+
+    async def test_a_lent_shop_is_checked_without_its_grant_and_cleared_by_a_save(
+        self, client: AsyncClient, acting_user, session, vendor, shop
+    ):
+        """The plug-in checks what was typed, not the grant a lent shop is given
+        when it is stored. A save that takes every typed value back clears the
+        shop without asking the plug-in, and revokes it."""
+        from app.services import sweep_timers
+
+        lent = {**SHOP_DEFINITION, "connections": [{**SHOP, "lend": True}]}
+        seat = await acting_user(guild_role=CommunityRole.superadmin)
+        plugin = await _install(session, seat, lent)
+        vendor.after_connect_answer = _checked("s-42", "hook-secret-1")
+        typed = {"url": "https://shop.example", "key": "ck_1"}
+
+        saved = await self._save(client, seat, plugin, typed)
+
+        assert saved.status_code == 200, saved.text
+        assert vendor.hooks[-1][1]["values"] == typed
+        stored = await _reload(session, seat.guild.id, plugin.id)
+        assert stored.config["shop"][GRANT]
+
+        checks = len(vendor.hooks)
+        cleared = await self._save(client, seat, plugin, {"url": None, "key": None})
+
+        assert cleared.status_code == 200, cleared.text
+        assert vendor.hooks[checks:] == []
+        assert not (await _reload(session, seat.guild.id, plugin.id)).config
+        await post_commit.settle_all()
+        await sweep_timers.process_due_timers(outward=True)
+        revoked = [call["values"] for name, call, _ in vendor.hooks if name == "revoke"]
+        assert revoked == [
+            {**typed, "store_id": "s-42", "hook_secret": "hook-secret-1"}
+        ]
 
     async def test_an_install_is_checked_under_the_secret_its_version_names(
         self, client: AsyncClient, acting_user, session, vendor, shop, monkeypatch

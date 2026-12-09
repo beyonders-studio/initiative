@@ -119,6 +119,25 @@ def test_a_lent_connection_is_given_a_new_grant_at_each_save():
     assert first[GRANT] and again[GRANT] and first[GRANT] != again[GRANT]
     assert GRANT not in _apply(VALID)[0]
 
+    # A save that takes all of it back leaves nothing, the grant with it; a
+    # connect brings a grant however few values it holds.
+    _, sealed = apply_connection_values(lent, VALID, current={}, current_secrets={})
+    cleared = {"shop_domain": None, "admin_token": None}
+    assert apply_connection_values(
+        lent, cleared, current=again, current_secrets=sealed
+    ) == ({}, {})
+    connected, _ = apply_connection_values(
+        {**lent, "fields": []}, {}, current={}, current_secrets={}, allow_managed=True
+    )
+    assert connected[GRANT]
+
+    # A version that still lends keeps the grant; one that stops drops it.
+    stored = {"admin": {"shop_domain": "example.test", GRANT: "g", "expires_at": 1}}
+    kept, _, _ = prune_to_definition({"connections": [lent]}, stored, {})
+    assert kept == {"admin": {"shop_domain": "example.test", GRANT: "g"}}
+    dropped, _, _ = prune_to_definition({"connections": [ADMIN_CONNECTION]}, stored, {})
+    assert dropped == {"admin": {"shop_domain": "example.test"}}
+
 
 def test_a_secret_is_held_encrypted_and_its_presence_is_all_a_read_shows():
     """Fernet carries a random IV, so the same value stored twice is not the

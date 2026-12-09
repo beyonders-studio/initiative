@@ -2044,7 +2044,9 @@ async def typed_to_check(
         listing_uid=plugin.listing_uid,
         definition=dict(plugin.definition or {}),
         connection_id=connection_id,
-        config=config,
+        # What was typed alone: a lent connection's grant is given when the
+        # checked values are stored.
+        config=without_tokens(config),
         secrets=secrets,
         held=held,
         registration=None,

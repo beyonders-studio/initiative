@@ -443,7 +443,7 @@ def apply_connection_values(
 
     Every save and connect of a connection passes here, and no token renewal
     does: a connection that lends itself is given a new :data:`GRANT` each
-    time.
+    time, unless a save leaves it holding nothing.
     """
     fields = {field["key"]: field for field in _fields(connection) if "key" in field}
 
@@ -488,7 +488,12 @@ def apply_connection_values(
             raise PluginConfigError(GuildPluginMessages.CONFIG_REQUIRED_FIELD)
 
     if connection.get("lend") is True:
-        config[GRANT] = _mint_grant()
+        config.pop(GRANT, None)
+        # A save that takes back all the connection held ends it, so it lends
+        # nothing; a connect (``allow_managed``) holds a grant however few
+        # values it brings.
+        if config or secrets or allow_managed:
+            config[GRANT] = _mint_grant()
     return config, secrets
 
 
@@ -525,7 +530,8 @@ def prune_to_definition(
     those values bought it.
     """
     # A connection with a flow keeps its tokens and its removal mark too, under
-    # the reserved keys, and a checked typed one its account.
+    # the reserved keys, a checked typed one its account, and one that still
+    # lends its grant.
     declared: dict[str, set[str]] = {
         connection["id"]: {
             field["key"] for field in _fields(connection) if "key" in field
@@ -535,6 +541,7 @@ def prune_to_definition(
             if runs_vendor_flow(connection) or checks_typed_values(connection)
             else set()
         )
+        | ({GRANT} if connection.get("lend") is True else set())
         for connection in definition_connections(definition)
         if isinstance(connection.get("id"), str)
     }
