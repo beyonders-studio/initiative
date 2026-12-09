@@ -21,12 +21,11 @@ const config: CapacitorConfig = {
   plugins: {
     // Self-hosted OTA live updates. We drive download/set entirely from JS (manual mode):
     // the backend serves the web bundle matching its version, and useNativeUpdate downloads
-    // it then prompts the user to reload. autoUpdate/directUpdate stay off so the plugin
-    // never swaps the bundle on its own; appReadyTimeout arms the auto-rollback safety net
-    // if a swapped-in bundle fails to call notifyAppReady().
+    // it then prompts the user to reload. autoUpdate stays off so the plugin never swaps the
+    // bundle on its own; appReadyTimeout arms the auto-rollback safety net if a swapped-in
+    // bundle fails to call notifyAppReady().
     CapacitorUpdater: {
       autoUpdate: false,
-      directUpdate: false,
       resetWhenUpdate: true,
       appReadyTimeout: 10000,
       responseTimeout: 20,
@@ -46,6 +45,8 @@ const config: CapacitorConfig = {
     // paints when backgroundColor is set) and the theme-correct image cover the screen.
     SplashScreen: {
       launchAutoHide: false,
+      // Android's launch splash fades out over this long (Capacitor 9's default is no fade).
+      launchFadeOutDuration: 200,
       showSpinner: false,
     },
     // Disable built-in SystemBars insets handling - safe-area plugin handles it
