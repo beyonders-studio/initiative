@@ -3,7 +3,7 @@ and a plug-in use.
 
 The lender makes and keeps its connection; the borrower is sent its account
 and token to check, and is handed its token afterwards only while the lender
-still holds that account.
+still holds the grant it checked.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from app.core.plugin_access_token import seal_install_token
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.services.tenant import plugin_connection_flows, plugin_revocation
+from app.services.tenant.plugin_config import GRANT
 from app.testing import (
     create_guild_plugin,
     create_plugin_service_registration,
@@ -153,6 +154,7 @@ async def _lender(
                 "store": {
                     "domain": "shop-1.example",
                     "expires_at": int(time.time()) + 3600,
+                    GRANT: "grant-1",
                 }
             },
             "connection_refs": {"store": "gcr_store"},
@@ -195,14 +197,19 @@ async def _reload(session: AsyncSession, guild_id: int, plugin_id: int) -> Guild
     ).one()
 
 
-async def _lend_another_account(session: AsyncSession, guild_id: int, plugin_id: int):
-    """The lender's connection made again, with another store."""
+async def _hold(session: AsyncSession, guild_id: int, plugin_id: int, **values):
+    """The lender's connection holding ``values`` now, beside what it held."""
     lender = await _reload(session, guild_id, plugin_id)
-    lender.config = {
-        "store": {**(lender.config or {})["store"], "domain": "shop-2.example"}
-    }
+    lender.config = {"store": {**(lender.config or {})["store"], **values}}
     session.add(lender)
     await session.commit()
+
+
+async def _lend_another_account(session: AsyncSession, guild_id: int, plugin_id: int):
+    """The lender's connection made again, with another store."""
+    await _hold(
+        session, guild_id, plugin_id, domain="shop-2.example", **{GRANT: "grant-2"}
+    )
 
 
 def _install_headers(guild, plugin) -> dict[str, str]:
@@ -284,6 +291,52 @@ async def test_a_borrowed_connection_acts_with_the_lent_account_only(
 
 def call_values(vendor: FakeVendor) -> dict:
     return vendor.hooks[-1][1]["values"]
+
+
+async def test_a_lender_connected_again_is_checked_again(
+    client: AsyncClient, acting_user, session: AsyncSession, vendor, monkeypatch
+):
+    """A lender whose token is renewed still lends. One connected again, even
+    to the same account with the same values, or connected again while its
+    token was read, lends only once the seat connects the borrower again."""
+    seat = await acting_user(guild_role=CommunityRole.superadmin)
+    lender = await _lender(session, seat)
+    borrower = await _borrower(session, seat)
+    borrow = seat.g(f"/plugins/{borrower.id}/connections/store/borrow")
+    assert (await client.post(borrow, headers=seat.headers)).status_code == 200
+    stored = await _reload(session, seat.guild.id, borrower.id)
+    token_route = TOKEN_ROUTE.format(ref=(stored.connection_refs or {})["store"])
+    headers = _install_headers(seat.guild, borrower)
+
+    await _hold(session, seat.guild.id, lender.id, expires_at=int(time.time()) - 10)
+    renewed = await client.post(token_route, headers=headers)
+    assert renewed.status_code == 200, renewed.text
+    assert (vendor.refreshes, renewed.json()["access_token"]) == (1, "gho_access_1")
+    held = await _reload(session, seat.guild.id, lender.id)
+    assert (held.config or {})["store"][GRANT] == "grant-1"
+
+    await _hold(session, seat.guild.id, lender.id, **{GRANT: "grant-2"})
+    refused = await client.post(token_route, headers=headers)
+    assert refused.status_code == 409
+    assert (await _connection(client, seat, borrower))["borrow"]["state"] == "changed"
+
+    assert (await client.post(borrow, headers=seat.headers)).status_code == 200
+    assert (await client.post(token_route, headers=headers)).status_code == 200
+    read = plugin_connection_flows.community_token_held
+
+    async def connected_meanwhile(session: AsyncSession, **kwargs):
+        plugin = kwargs["plugin"]
+        plugin.config = {"store": {**plugin.config["store"], GRANT: "grant-3"}}
+        session.add(plugin)
+        await session.commit()
+        return await read(session, **kwargs)
+
+    monkeypatch.setattr(
+        plugin_connection_flows, "community_token_held", connected_meanwhile
+    )
+    raced = await client.post(token_route, headers=headers)
+    assert raced.status_code == 409
+    assert raced.json()["detail"] == PluginChannelMessages.CONNECTION_NOT_LENT
 
 
 async def test_a_borrowed_connection_waits_on_its_lender(

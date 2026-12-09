@@ -56,6 +56,7 @@ from app.services.marketplace.manifest_values import is_unique_setting_value
 __all__ = [
     "ACCOUNT_LABEL",
     "CONFIG_STATES",
+    "GRANT",
     "LENT",
     "MAX_CONFIG_VALUE_LENGTH",
     "MAX_SECRET_VALUE_LENGTH",
@@ -107,9 +108,15 @@ REMOVED_AT = "removed_at"
 ACCOUNT_LABEL = "account_label"
 
 #: What a borrowed connection was connected with: a digest of the lent
-#: connection's non-secret values then, kept in its plain map
-#: (:mod:`app.services.tenant.borrowed_connections`).
+#: connection's non-secret values and :data:`GRANT` then, kept in its plain
+#: map (:mod:`app.services.tenant.borrowed_connections`).
 LENT = "lent"
+
+#: A mark a lent connection's plain map is given anew each time its values
+#: are saved or connected (:func:`apply_connection_values`), and never when
+#: its token is renewed: a borrower connected before it changed acts on a
+#: grant it never checked, whatever the values say.
+GRANT = "grant"
 
 #: Where a connection's flow keeps its tokens, beside its declared fields: the
 #: two tokens sealed in the secrets map, the two expiry times (epoch seconds)
@@ -124,6 +131,7 @@ RESERVED_TOKEN_KEYS: frozenset[str] = frozenset(
         REMOVED_AT,
         ACCOUNT_LABEL,
         LENT,
+        GRANT,
     }
 )
 
@@ -132,9 +140,16 @@ RESERVED_TOKEN_KEYS: frozenset[str] = frozenset(
 #: column width.
 _REF_ENTROPY_BYTES = 24
 
+#: Enough that two grants never share a mark.
+_GRANT_ENTROPY_BYTES = 12
+
 
 def mint_connection_ref() -> str:
     return secrets.token_urlsafe(_REF_ENTROPY_BYTES)
+
+
+def _mint_grant() -> str:
+    return secrets.token_urlsafe(_GRANT_ENTROPY_BYTES)
 
 
 def without_tokens(values: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -425,6 +440,10 @@ def apply_connection_values(
 
     ``allow_managed`` is for the plug-in's own write-back path, which is the only
     caller entitled to set a field the manifest marked ``managed``.
+
+    Every save and connect of a connection passes here, and no token renewal
+    does: a connection that lends itself is given a new :data:`GRANT` each
+    time.
     """
     fields = {field["key"]: field for field in _fields(connection) if "key" in field}
 
@@ -468,6 +487,8 @@ def apply_connection_values(
         if key not in config and key not in secrets:
             raise PluginConfigError(GuildPluginMessages.CONFIG_REQUIRED_FIELD)
 
+    if connection.get("lend") is True:
+        config[GRANT] = _mint_grant()
     return config, secrets
 
 

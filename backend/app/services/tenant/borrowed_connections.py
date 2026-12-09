@@ -3,11 +3,14 @@
 A container plug-in's static connection may name another plug-in's
 (``borrow``), of the same publisher, whose connection lends itself (``lend``).
 It holds no credential of its own. Connecting it sends its ``after_connect``
-the lent connection's non-secret values and access token. What that answers is
-stored, together with a digest of the lent values as they were. The borrowed
-connection's token is the lent connection's, for as long as those values
-still hold, so the borrower never acts on an account other than the one it
-checked.
+the lent connection's non-secret values and access token, both read from the
+one stored state. What that answers is stored, together with that state's
+identity (:func:`_identity`): its values and its grant, which every save or
+connect of the lent connection renews and no token renewal does. The borrowed
+connection's token is the lent connection's, read with the state it came
+from, only while that state's identity is still the one checked: a lender
+connected again, to the same account or another, is checked again first. So
+the borrower never acts on a grant it did not check.
 
 The lender is usable when it is installed, switched on and live in the same
 community, its pinned connection still lends, it is the same publisher's, its
@@ -83,8 +86,6 @@ class Lender:
     #: Its install in the community, when it has one.
     install: GuildPlugin | None = None
     registration: RegistrationSnapshot | None = None
-    #: Its connection's non-secret values, when it is made.
-    values: Mapping[str, Any] | None = None
 
     @property
     def usable(self) -> bool:
@@ -102,9 +103,14 @@ def borrowed(connection: Mapping[str, Any] | None) -> dict[str, str] | None:
     return {"plugin": plugin, "connection": lent}
 
 
-def _digest(values: Mapping[str, Any]) -> str:
-    """What the lent values were, without keeping them twice."""
-    encoded = json.dumps(dict(values), sort_keys=True, separators=(",", ":"))
+def _identity(stored: Mapping[str, Any]) -> str:
+    """Which grant a lent connection's stored plain map holds, without keeping
+    its values twice: a digest of its values and its grant."""
+    encoded = json.dumps(
+        [without_tokens(stored), stored.get(plugin_config_service.GRANT)],
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -165,28 +171,30 @@ async def lender(
         return Lender(
             public_id, lent_id, LenderState.not_connected, install, registration
         )
-    values = without_tokens(config)
     held = ((plugin.config or {}).get(str(connection.get("id"))) or {}).get(
         plugin_config_service.LENT
     )
     state = (
         LenderState.changed
-        if held is not None and held != _digest(values)
+        if held is not None and held != _identity(config)
         else LenderState.ready
     )
-    return Lender(public_id, lent_id, state, install, registration, values)
+    return Lender(public_id, lent_id, state, install, registration)
 
 
-async def _lent_token(session: AsyncSession, found: Lender) -> str:
+async def _lent(
+    session: AsyncSession, found: Lender
+) -> tuple[flows.TokenSet, dict[str, Any]]:
+    """The lent connection's token, and its stored plain map as it stood when
+    the token was read. Ends the session's transaction."""
     assert found.install is not None and found.registration is not None
-    tokens = await flows.community_token(
+    return await flows.community_token_held(
         session,
         plugin=found.install,
         public_id=found.registration.public_id,
         connection_id=found.connection_id,
         guild_id=routed_guild_id(session),
     )
-    return tokens.access_token
 
 
 async def token(
@@ -207,14 +215,12 @@ async def token(
     found = await lender(session, plugin, connection)
     if held is None or found.state != LenderState.ready:
         raise flows.ConnectionFlowError(PluginChannelMessages.CONNECTION_NOT_LENT, 409)
-    assert found.install is not None and found.registration is not None
-    return await flows.community_token(
-        session,
-        plugin=found.install,
-        public_id=found.registration.public_id,
-        connection_id=found.connection_id,
-        guild_id=routed_guild_id(session),
-    )
+    tokens, stored = await _lent(session, found)
+    # The lender may have been connected again since it was read above, or
+    # while its token was renewed: the token answers only for what was checked.
+    if _identity(stored) != held:
+        raise flows.ConnectionFlowError(PluginChannelMessages.CONNECTION_NOT_LENT, 409)
+    return tokens
 
 
 async def connect(
@@ -245,13 +251,13 @@ async def connect(
             GuildPluginMessages.CONNECTION_NOT_CHECKED, status_code=502
         )
     found = await lender(session, plugin, connection)
-    if not found.usable or found.values is None:
+    if not found.usable:
         raise PluginConfigError(
             GuildPluginMessages.CONNECTION_NOT_LENT, status_code=409
         )
-    lent_values = dict(found.values)
     try:
-        access_token = await _lent_token(session, found)
+        # The values and the token the plug-in checks are one stored state's.
+        tokens, stored = await _lent(session, found)
     except flows.ConnectionFlowError as exc:
         raise PluginConfigError(
             GuildPluginMessages.CONNECTION_NOT_LENT, status_code=409
@@ -266,9 +272,9 @@ async def connect(
             install_id=install_id,
             connection_id=connection_id,
             actor="installation",
-            access_token=access_token,
+            access_token=tokens.access_token,
             params={},
-            values=lent_values,
+            values=without_tokens(stored),
         )
         if answer.choices is not None:
             raise flows.HookError(
@@ -306,7 +312,7 @@ async def connect(
         ) from exc
     if answer.account_label:
         config[plugin_config_service.ACCOUNT_LABEL] = answer.account_label
-    config[plugin_config_service.LENT] = _digest(lent_values)
+    config[plugin_config_service.LENT] = _identity(stored)
 
     locked = await guild_plugins_service.lock_install(session, install_id)
     if (

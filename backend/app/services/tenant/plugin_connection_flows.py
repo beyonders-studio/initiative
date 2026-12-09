@@ -724,8 +724,12 @@ def seal_tokens(
     config: Mapping[str, Any] | None,
     secrets: Mapping[str, Any] | None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A connection's stored maps with ``tokens`` in the reserved keys."""
+    """A connection's stored maps with ``tokens`` in the reserved keys. A lent
+    connection's grant outlives the tokens it is renewed with."""
     plain = without_tokens(config)
+    grant = (config or {}).get(plugin_config_service.GRANT)
+    if grant is not None:
+        plain[plugin_config_service.GRANT] = grant
     sealed = without_tokens(secrets)
     sealed["access_token"] = encrypt_field(tokens.access_token, SALT_PLUGIN_CONFIG)
     if tokens.refresh_token:
@@ -2405,6 +2409,28 @@ async def community_token(
     A connection changed while the vendor was asked answers as it stands now,
     and what the vendor said is dropped.
     """
+    tokens, _ = await community_token_held(
+        session,
+        plugin=plugin,
+        public_id=public_id,
+        connection_id=connection_id,
+        guild_id=guild_id,
+    )
+    return tokens
+
+
+async def community_token_held(
+    session: AsyncSession,
+    *,
+    plugin: GuildPlugin,
+    public_id: str,
+    connection_id: str,
+    guild_id: int,
+) -> tuple[TokenSet, dict[str, Any]]:
+    """The community connection's access token, as :func:`community_token`
+    answers it, with the connection's stored plain map as it stood when that
+    token was read: what a borrower checks the token against
+    (:mod:`app.services.tenant.borrowed_connections`)."""
     connection = plugin_config_service.connection_by_id(
         plugin.definition, connection_id
     )
@@ -2413,15 +2439,18 @@ async def community_token(
     spec = token_of(connection)
     held = (await plugin_config_service.platform_held(plugin)).get(connection_id)
     if held is not None:
-        return await platform_token(public_id, connection, without_tokens(held))
+        tokens = await platform_token(public_id, connection, without_tokens(held))
+        return tokens, dict(held)
     if spec is not None and spec.get("type") == "jwt_bearer":
+        stored = dict((plugin.config or {}).get(connection_id) or {})
         vendor = await load_vendor_values(public_id)
-        return await mint_jwt_bearer(
+        minted = await mint_jwt_bearer(
             spec,
             vendor=vendor,
-            fields=without_tokens((plugin.config or {}).get(connection_id)),
+            fields=without_tokens(stored),
             cache_key=(guild_id, plugin.id, connection_id),
         )
+        return minted, stored
 
     flow = flow_of(connection)
     if flow is None:
@@ -2445,7 +2474,7 @@ async def community_token(
     )
     if renewed is tokens:
         await session.commit()
-        return tokens
+        return tokens, dict(stored_config)
 
     locked = await guild_plugins_service.lock_install(session, plugin.id)
     if locked is None:
@@ -2459,7 +2488,7 @@ async def community_token(
         await session.commit()
         if current is None:
             raise ConnectionFlowError(PluginChannelMessages.CONNECTION_NO_TOKEN)
-        return current
+        return current, dict(stored_config)
     if renewed is None:
         # The grant is over: the tokens go, and the connection reads as not
         # set until the community connects it again.
@@ -2483,7 +2512,7 @@ async def community_token(
         session, plugin, _replace_entry(all_secrets, connection_id, secrets)
     )
     await session.commit()
-    return renewed
+    return renewed, dict(config)
 
 
 def token_response(tokens: TokenSet) -> dict[str, Any]:
