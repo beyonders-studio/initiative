@@ -19,7 +19,7 @@ You are a senior React TypeScript engineer with deep expertise in modern fronten
 ## Project Context
 
 - This project uses **pnpm**, not npm - always use pnpm commands
-- Frontend code lives in `frontend/src` (AGENTS.md, frontend rule 8, says what goes where):
+- Frontend code lives in `frontend/src` (`frontend/CLAUDE.md`, rule 8, says what goes where):
   - `api/` - API client functions and React Query hooks
   - `pages/` - Pages, in folders laid out as the app's navigation, each with the parts only it uses
   - `components/` - The app's chrome and the pieces several pages share

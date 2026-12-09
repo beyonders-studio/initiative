@@ -30,5 +30,5 @@ it. The single source of truth is:
 
 [`layout_test.py`](layout_test.py) fails CI if a model file's folder disagrees with
 `tenancy.py`, so the tree can never silently drift. When you add a table, classify
-it in `tenancy.py` / `initiative_rls.py` (see the root `CLAUDE.md`
-"Adding or changing tables"), then drop the model in the matching folder.
+it in `tenancy.py` / `initiative_rls.py` (see the
+`add-or-change-tables` skill), then drop the model in the matching folder.
