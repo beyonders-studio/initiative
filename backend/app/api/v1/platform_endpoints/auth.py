@@ -63,6 +63,7 @@ from app.core.encryption import (
     decrypt_field,
     normalize_email,
 )
+from app.core.errors import CodedError
 from app.core.identify import identify
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
@@ -1880,6 +1881,8 @@ async def _complete_provider_login(
         # The provider authenticated them; we could not record it. Back to the
         # app with a code rather than a credential that cannot renew.
         return _error_redirect(is_mobile, OidcMessages.SESSION_STORE_UNAVAILABLE)
+    except CodedError as refused:
+        return _error_redirect(is_mobile, refused.code)
     return oidc_response
 
 

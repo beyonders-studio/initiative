@@ -190,7 +190,7 @@ _WHOLE_ROW = "to_jsonb({row})"
 _TRIGGERS = (
     ("uploads", "INSERT OR UPDATE OF filename, size_bytes OR DELETE"),
     ("pending_uploads", "INSERT OR UPDATE OF purpose, length OR DELETE"),
-    ("credits", "INSERT OR UPDATE OF period, allowance_used"),
+    ("credits", "INSERT OR UPDATE"),
 )
 
 _RECOUNT = f"""
