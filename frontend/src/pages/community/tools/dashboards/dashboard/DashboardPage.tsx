@@ -117,6 +117,16 @@ export function DashboardPage() {
             }
             chest={
               <ToolChest tool={Tool.dashboard} entity={dashboard}>
+                <DashboardControlsBar
+                  dashboard={dashboard}
+                  controls={controlsValue.controls}
+                  picks={picks}
+                  canEdit={canEdit}
+                  onSettings={(controlId) => {
+                    const control = controlsValue.controls.find((held) => held.id === controlId);
+                    if (control) setSettingUp({ control, isNew: false });
+                  }}
+                />
                 <ToolChestSegment>
                   <div className="flex items-center gap-2">
                     <DashboardUpdateBadge dashboard={dashboard} canEdit={canEdit} />
@@ -155,18 +165,6 @@ export function DashboardPage() {
           <DetailHeaderSkeleton actions={0} description={false} />
         )}
 
-        {dashboard && (
-          <DashboardControlsBar
-            dashboard={dashboard}
-            controls={controlsValue.controls}
-            picks={picks}
-            canEdit={canEdit}
-            onSettings={(controlId) => {
-              const control = controlsValue.controls.find((held) => held.id === controlId);
-              if (control) setSettingUp({ control, isNew: false });
-            }}
-          />
-        )}
         <DashboardCanvas
           definition={editor.definition}
           config={editor.config}

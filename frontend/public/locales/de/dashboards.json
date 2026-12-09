@@ -322,7 +322,6 @@
   },
   "controls": {
     "heading": "Dashboard-Steuerelemente",
-    "bar": "Dashboard-Steuerelemente",
     "updating": "Widgets werden aktualisiert",
     "timesIn": "Zeiten in {{zone}}",
     "settingsFor": "Einstellungen für {{control}}",

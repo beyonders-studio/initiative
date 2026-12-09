@@ -322,7 +322,6 @@
   },
   "controls": {
     "heading": "Dashboard controls",
-    "bar": "Dashboard controls",
     "updating": "Updating the widgets",
     "timesIn": "Times in {{zone}}",
     "settingsFor": "Settings for {{control}}",
