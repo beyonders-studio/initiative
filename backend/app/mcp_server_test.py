@@ -553,4 +553,4 @@ async def test_a_write_with_a_body_replies_with_its_id_and_version():
     out = await trim.on_call_tool(_call("update_file", None), call_next)
     assert out.structured_content == {"id": 7, "content_version": "v2"}
     out = await trim.on_call_tool(_call("read_file", None), call_next)
-    assert out.structured_content["content"] == {"type": "doc"}
+    assert out.structured_content == file
