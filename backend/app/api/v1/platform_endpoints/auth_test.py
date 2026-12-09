@@ -1134,22 +1134,22 @@ def _wire_fake_idp(monkeypatch, idp: FakeIdp) -> None:
     is routed through the fake — skipping the module-level discovery/JWKS
     caches keeps tests isolated from each other.
     """
-    import app.api.v1.platform_endpoints.auth as auth_module
+    from app.services.auth import provider_registry
 
     async def _builder(system_session, row):
         return OidcProvider(
             OidcClientConfig(
                 issuer=row.issuer,
                 client_id=row.client_id,
-                redirect_uri=auth_module.provider_callback_url(row.slug),
+                redirect_uri=provider_registry.provider_callback_url(row.slug),
                 client_secret="s3cret",
                 scopes=row.scopes or "openid",
-                provider_slug=auth_module._provider_state_key(row),
+                provider_slug=row.slug,
             ),
             client_factory=idp.client_factory(),
         )
 
-    monkeypatch.setattr(auth_module, "_build_row_oidc_provider", _builder)
+    monkeypatch.setattr(provider_registry, "build_oidc_provider", _builder)
 
 
 async def _enable_platform_oidc(session: AsyncSession, **overrides) -> None:

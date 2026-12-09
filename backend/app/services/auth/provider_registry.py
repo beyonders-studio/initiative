@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.config import API_V1_STR
 from app.core.config import settings as app_config
-from app.core.encryption import SALT_OIDC_CLIENT_SECRET, encrypt_field
+from app.core.encryption import SALT_OIDC_CLIENT_SECRET, decrypt_field, encrypt_field
 from app.core.messages import AuthProviderMessages
 from app.core.secret_hint import sealed_hint
 from app.db.errors import (
@@ -42,6 +42,9 @@ from app.schemas.platform.settings import (
 )
 from app.services import audit as audit_service
 from app.services.auth import identity as identity_service
+from app.services.auth.oidc.discovery import OidcDiscovery
+from app.services.auth.oidc.jwks import JwksResolver
+from app.services.auth.oidc.provider import OidcClientConfig, OidcProvider
 from app.services.platform import auth_posture
 
 logger = logging.getLogger(__name__)
@@ -113,6 +116,38 @@ async def sealed_secret(session: AsyncSession, provider_id: int) -> str | None:
 
 async def secret_is_set(session: AsyncSession, provider_id: int) -> bool:
     return bool(await sealed_secret(session, provider_id))
+
+
+# Shared by every client built below, so discovery and JWKS caching work
+# across sign-ins and the refresh sweep; each OidcProvider is configuration
+# composed around them.
+_oidc_discovery = OidcDiscovery()
+_oidc_jwks = JwksResolver()
+
+
+async def build_oidc_provider(session: AsyncSession, row: AuthProvider) -> OidcProvider:
+    """The relying-party client for one provider row: the one builder, for
+    sign-in and the refresh sweep alike. The registry row is the client's
+    source of truth; ``None`` for the secret (a public, PKCE-only client) is
+    valid. Tests monkeypatch this builder to point flows at a fake IdP."""
+    sealed = await sealed_secret(session, row.id)
+    return OidcProvider(
+        OidcClientConfig(
+            issuer=row.issuer,
+            client_id=row.client_id,
+            redirect_uri=provider_callback_url(row.slug),
+            client_secret=(
+                decrypt_field(sealed, SALT_OIDC_CLIENT_SECRET) if sealed else None
+            ),
+            scopes=row.scopes or "openid",
+            # One sign-in, so a login-flow state binds to the provider's slug:
+            # a community is not a party to the flow, it applies what it said
+            # about the provider afterwards.
+            provider_slug=row.slug,
+        ),
+        discovery=_oidc_discovery,
+        jwks=_oidc_jwks,
+    )
 
 
 async def set_provider_secret(

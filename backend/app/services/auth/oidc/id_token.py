@@ -12,7 +12,7 @@ library defaults:
 * **required registered claims** ``iss``/``sub``/``aud``/``exp``/``iat``;
 * **audience + issuer** bound to the configured provider;
 * **``azp`` checked** for multi-audience tokens;
-* **constant-time ``nonce`` match**.
+* **constant-time ``nonce`` match** for a sign-in's token.
 
 Any failure raises :class:`IdTokenVerificationError` — fail-closed. Built on
 PyJWT; see the auth design doc for the rationale.
@@ -71,18 +71,48 @@ def verify_id_token(
     algorithms: Sequence[str] = DEFAULT_ALGORITHMS,
     leeway_seconds: int = DEFAULT_LEEWAY_SECONDS,
 ) -> dict[str, Any]:
+    """Verify a sign-in's ``raw_token`` as :func:`verify_refreshed_id_token`
+    does, and its ``nonce``: the exact value this login attempt sent to the
+    IdP — a missing or mismatched nonce is fatal.
+
+    Raises :class:`ValueError` for an empty ``nonce`` too.
+    """
+    if not nonce:
+        raise ValueError("a nonce is required to verify an id_token")
+    claims = verify_refreshed_id_token(
+        raw_token,
+        signing_key=signing_key,
+        issuer=issuer,
+        audience=audience,
+        algorithms=algorithms,
+        leeway_seconds=leeway_seconds,
+    )
+    _verify_nonce(claims, nonce)
+    return claims
+
+
+def verify_refreshed_id_token(
+    raw_token: str,
+    *,
+    signing_key: Any,
+    issuer: str,
+    audience: str,
+    algorithms: Sequence[str] = DEFAULT_ALGORITHMS,
+    leeway_seconds: int = DEFAULT_LEEWAY_SECONDS,
+) -> dict[str, Any]:
     """Verify ``raw_token`` against a trusted ``signing_key`` and return its
-    claims, or raise :class:`IdTokenVerificationError`.
+    claims, or raise :class:`IdTokenVerificationError`. Used as it stands for
+    the id_token a refresh grant returns (OIDC Core §12.2), which answers no
+    login attempt and so carries no nonce of one.
 
     ``signing_key`` is the provider's *public* key (a ``PyJWK.key``, a
     ``cryptography`` public-key object, or PEM) already resolved from the
     provider's JWKS by ``kid``. ``issuer`` / ``audience`` are the configured
-    provider's issuer and our ``client_id``. ``nonce`` is the exact value this
-    login attempt sent to the IdP — a missing or mismatched nonce is fatal.
+    provider's issuer and our ``client_id``.
 
     Raises :class:`ValueError` (not :class:`IdTokenVerificationError`) for a
     caller misconfiguration — an empty or non-asymmetric algorithm allowlist, or
-    an empty issuer, audience, or nonce — since those are programming errors.
+    an empty issuer or audience — since those are programming errors.
     """
     requested = tuple(algorithms)
     if not requested:
@@ -97,8 +127,6 @@ def verify_id_token(
         raise ValueError("an issuer is required to verify an id_token")
     if not audience:
         raise ValueError("an audience is required to verify an id_token")
-    if not nonce:
-        raise ValueError("a nonce is required to verify an id_token")
 
     try:
         claims: dict[str, Any] = jwt.decode(
@@ -120,7 +148,6 @@ def verify_id_token(
         # Fail-closed: any PyJWT failure rejects the token.
         raise IdTokenVerificationError(f"id_token rejected: {exc}") from exc
 
-    _verify_nonce(claims, nonce)
     _verify_azp(claims, audience)
     return claims
 

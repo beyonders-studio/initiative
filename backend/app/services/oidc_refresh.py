@@ -1,27 +1,19 @@
 from __future__ import annotations
 
-import base64
-import binascii
-import json
 import logging
 from datetime import UTC, datetime, timedelta
 
-import httpx2
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.encryption import (
-    SALT_OIDC_CLIENT_SECRET,
-    decrypt_field,
-    decrypt_token,
-    encrypt_token,
-)
+from app.core.encryption import decrypt_token, encrypt_token
 from app.db import session as db_session
 from app.models.platform.auth_provider import AuthProvider
-from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.user import User
+from app.services.auth import provider_registry
+from app.services.auth.oidc.provider import OidcFlowError, OidcProvider
 from app.services.background_tasks import Loop
 from app.services.oidc_sync import (
     extract_claim_values,
@@ -36,37 +28,30 @@ OIDC_SYNC_POLL_SECONDS = 300  # 5 minutes
 _SYNC_INTERVAL = timedelta(minutes=15)
 
 
-async def _fetch_oidc_metadata(issuer_url: str) -> dict:
-    normalized = issuer_url.rstrip("/")
-    well_known_suffix = "/.well-known/openid-configuration"
-    normalized = normalized.removesuffix(well_known_suffix)
-    discovery_url = f"{normalized}{well_known_suffix}"
-    async with httpx2.AsyncClient(timeout=10) as client:
-        resp = await client.get(discovery_url)
-        resp.raise_for_status()
-        return resp.json()
-
-
 async def _refresh_and_sync_identity(
     session: AsyncSession,
     *,
+    oidc: OidcProvider,
     identity: FederatedIdentity,
     secret: FederatedIdentitySecret,
     user: User,
-    token_endpoint: str,
-    userinfo_endpoint: str,
-    client_id: str,
-    client_secret: str,
     claim_path: str | None,
     placement_claim_names: set[str],
 ) -> bool:
     """Refresh one identity link's token and sync claims. True on success.
+
+    What comes back has to speak for the subject the link was made for: an
+    id_token that does not verify, or an id_token or userinfo naming another
+    ``sub``, leaves this pass unreconciled (OIDC Core §12.2, §5.3.2).
 
     ``placement_claim_names`` are the claims the provider's rules are decided
     by besides the groups (:func:`placement_claims`). A refresh that carries no
     id_token and whose userinfo lacks one of them is not reconciled this pass:
     those claims are read from the id_token at sign-in, and a reconciliation
     without them would read as an arrival none of the rules count.
+
+    A provider that cannot be discovered raises :class:`OidcFlowError`: that is
+    the provider's failure, not the link's.
     """
     try:
         refresh_token = decrypt_token(secret.refresh_token_encrypted)
@@ -77,89 +62,59 @@ async def _refresh_and_sync_identity(
         await session.commit()
         return False
 
-    token_payload = {
-        "grant_type": "refresh_token",
-        "refresh_token": refresh_token,
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }
+    try:
+        refreshed = await oidc.refresh(refresh_token)
+    except OidcFlowError as exc:
+        if exc.code == "discovery_failed":
+            raise
+        if exc.code == "refresh_token_refused":
+            logger.warning(
+                "Refresh token revoked/expired for user %s; clearing", user.id
+            )
+            secret.refresh_token_encrypted = None
+            session.add(secret)
+            await session.commit()
+        else:
+            logger.warning(
+                "OIDC refresh failed for user %s (%s)", user.id, exc.code, exc_info=True
+            )
+        return False
+
+    # Handle token rotation - commit immediately to prevent loss
+    if refreshed.refresh_token:
+        secret.refresh_token_encrypted = encrypt_token(refreshed.refresh_token)
+        session.add(secret)
+        await session.commit()
 
     try:
-        async with httpx2.AsyncClient(timeout=10) as client:
-            token_resp = await client.post(token_endpoint, data=token_payload)
-            if token_resp.status_code in (400, 401):
-                logger.warning(
-                    "Refresh token revoked/expired for user %s (HTTP %d); clearing",
-                    user.id,
-                    token_resp.status_code,
-                )
-                secret.refresh_token_encrypted = None
-                session.add(secret)
-                await session.commit()
-                return False
-            token_resp.raise_for_status()
-            token_data = token_resp.json()
-
-            access_token = token_data.get("access_token")
-            if not access_token:
-                logger.warning(
-                    "No access_token in refresh response for user %s", user.id
-                )
-                return False
-
-            # Handle token rotation - commit immediately to prevent loss
-            new_refresh = token_data.get("refresh_token")
-            if new_refresh:
-                secret.refresh_token_encrypted = encrypt_token(new_refresh)
-                session.add(secret)
-                await session.commit()
-
-            # Fetch userinfo
-            userinfo_resp = await client.get(
-                userinfo_endpoint,
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            userinfo_resp.raise_for_status()
-            profile = userinfo_resp.json()
-    except httpx2.HTTPStatusError:
+        userinfo = await oidc.fetch_userinfo(refreshed.access_token)
+    except OidcFlowError:
         logger.warning(
-            "HTTP error during OIDC refresh for user %s", user.id, exc_info=True
-        )
-        return False
-    except httpx2.RequestError:
-        logger.warning(
-            "Network error during OIDC refresh for user %s", user.id, exc_info=True
+            "OIDC userinfo failed during refresh for user %s", user.id, exc_info=True
         )
         return False
 
-    # Decode id_token claims if present
-    id_token_claims = None
-    raw_id_token = token_data.get("id_token")
-    if raw_id_token:
-        parts = raw_id_token.split(".")
-        if len(parts) >= 2:
-            payload_b64 = parts[1]
-            payload_b64 += "=" * (-len(payload_b64) % 4)
-            try:
-                id_token_claims = json.loads(base64.urlsafe_b64decode(payload_b64))
-            except (ValueError, binascii.Error) as exc:
-                # Claims are optional here — the provider's userinfo response is
-                # the primary source. A malformed id_token payload just means we
-                # proceed without its claims, but log it so a misbehaving
-                # provider is diagnosable rather than silently ignored.
-                logger.debug(
-                    "Could not decode OIDC id_token claims for user %s: %s",
-                    user.id,
-                    exc,
-                )
+    id_token_claims = refreshed.claims
+    if refreshed.rejected or any(
+        said is not None and said.get("sub") != identity.subject
+        for said in (id_token_claims, userinfo)
+    ):
+        logger.warning(
+            "OIDC refresh for user %s left unreconciled (identity %s): %s",
+            user.id,
+            identity.id,
+            refreshed.rejected or "subject_mismatch",
+        )
+        return False
 
+    profile = userinfo or {}
     claim_values = (
         extract_claim_values(profile, id_token_claims, claim_path)
         if claim_path
         else set()
     )
-    # The id_token came straight from the token endpoint; userinfo fills in
-    # what it does not carry, as it does at sign-in.
+    # The verified id_token first; userinfo fills in what it does not carry,
+    # as it does at sign-in.
     claims = dict(id_token_claims or {})
     for key, value in profile.items():
         claims.setdefault(key, value)
@@ -169,12 +124,13 @@ async def _refresh_and_sync_identity(
             for name in placement_claim_names
             if not extract_claim_values(claims, None, name)
         )
-        if missing:
+        # A provider with no userinfo endpoint asserts nothing without one.
+        if missing or userinfo is None:
             logger.info(
                 "OIDC refresh sync for %s: no id_token and userinfo lacks %s; "
                 "memberships left as they are until the next sign-in or refresh",
                 user.id,
-                ", ".join(missing),
+                ", ".join(missing) or "every claim",
             )
             identity.last_synced_at = datetime.now(UTC)
             session.add(identity)
@@ -252,29 +208,8 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
         session, provider_id=provider.id
     ):
         return
-    secret_row = await session.get(AuthProviderSecret, provider.id)
-    secret_ciphertext = secret_row.client_secret_encrypted if secret_row else None
-    if not secret_ciphertext:
-        return
-
-    try:
-        metadata = await _fetch_oidc_metadata(provider.issuer)
-    except Exception:
-        logger.warning(
-            "Failed to fetch OIDC metadata for background sync (provider %s)",
-            provider.slug,
-            exc_info=True,
-        )
-        return
-
-    token_endpoint = metadata.get("token_endpoint")
-    userinfo_endpoint = metadata.get("userinfo_endpoint")
-    if not token_endpoint or not userinfo_endpoint:
-        logger.warning(
-            "OIDC metadata missing token/userinfo endpoint for provider %s; "
-            "skipping sync",
-            provider.slug,
-        )
+    # Only a confidential client is swept.
+    if not await provider_registry.secret_is_set(session, provider.id):
         return
 
     cutoff = datetime.now(UTC) - _SYNC_INTERVAL
@@ -300,6 +235,7 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
         )
         return
 
+    oidc = await provider_registry.build_oidc_provider(session, provider)
     placement_claim_names = await placement_claims(session, provider_id=provider.id)
     succeeded = 0
     revoked = 0
@@ -307,18 +243,23 @@ async def _sweep_provider(session: AsyncSession, provider: AuthProvider) -> None
         # Each identity is two calls to the provider under their own timeouts,
         # so a provider with many people is a long pass.
         loop.beat()
-        ok = await _refresh_and_sync_identity(
-            session,
-            identity=identity,
-            secret=secret,
-            user=user,
-            token_endpoint=token_endpoint,
-            userinfo_endpoint=userinfo_endpoint,
-            client_id=provider.client_id,
-            client_secret=decrypt_field(secret_ciphertext, SALT_OIDC_CLIENT_SECRET),
-            claim_path=claim_path,
-            placement_claim_names=placement_claim_names,
-        )
+        try:
+            ok = await _refresh_and_sync_identity(
+                session,
+                oidc=oidc,
+                identity=identity,
+                secret=secret,
+                user=user,
+                claim_path=claim_path,
+                placement_claim_names=placement_claim_names,
+            )
+        except OidcFlowError:
+            logger.warning(
+                "Failed to fetch OIDC metadata for background sync (provider %s)",
+                provider.slug,
+                exc_info=True,
+            )
+            return
         if ok:
             succeeded += 1
         elif secret.refresh_token_encrypted is None:

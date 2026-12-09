@@ -59,7 +59,6 @@ from app.core.audit_events import AuditEventType
 from app.core.config import API_V1_STR, install_id, is_device, settings
 from app.core.encryption import (
     SALT_EMAIL,
-    SALT_OIDC_CLIENT_SECRET,
     decrypt_field,
     normalize_email,
 )
@@ -91,7 +90,6 @@ from app.db import session as db_session
 from app.db.request_context import Platform
 from app.db.session import set_rls_context
 from app.models.platform.auth_provider import AuthProvider
-from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.user import (
@@ -153,23 +151,14 @@ from app.services.auth.identity import (
     resolve_oidc_identity,
     set_identity_refresh_token,
 )
-from app.services.auth.oidc.discovery import OidcDiscovery
 from app.services.auth.oidc.flow_state import FlowStateError, decode_flow_state
-from app.services.auth.oidc.jwks import JwksResolver
-from app.services.auth.oidc.provider import (
-    OidcClientConfig,
-    OidcFlowError,
-    OidcProvider,
-)
+from app.services.auth.oidc.provider import OidcFlowError
 from app.services.auth.platform_provider import (
     PLATFORM_OIDC_SLUG,
     get_platform_provider,
     is_login_ready,
 )
-from app.services.auth.provider_registry import (
-    frontend_callback_url,
-    provider_callback_url,
-)
+from app.services.auth.provider_registry import frontend_callback_url
 from app.services.content_sockets import sockets as content_sockets
 from app.services.oidc_sync import extract_claim_values, sync_oidc_assignments
 from app.services.platform import app_settings as app_settings_service
@@ -185,11 +174,6 @@ router = APIRouter()
 
 
 logger = logging.getLogger(__name__)
-
-# Shared across requests so provider discovery + JWKS caching work; the
-# per-request OidcProvider is just configuration composed around them.
-_oidc_discovery = OidcDiscovery()
-_oidc_jwks = JwksResolver()
 
 
 def _refresh_rejected(detail: str) -> JSONResponse:
@@ -1179,15 +1163,6 @@ async def redeem_native_sign_in(
     )
 
 
-def _provider_state_key(row: AuthProvider) -> str:
-    """The identity a login-flow state binds to.
-
-    One sign-in, so one key: the provider's slug. A community is not a party
-    to the flow — it applies what it said about the provider afterwards.
-    """
-    return row.slug
-
-
 # Carries a validated SPA return path from /auth/{slug}/login to the web
 # callback (e.g. the guild page a step-up started from). Scoped to the auth
 # routes and short-lived — it only needs to survive one IdP round trip.
@@ -1259,35 +1234,6 @@ async def _resolve_login_provider(
             status_code=status.HTTP_404_NOT_FOUND, detail=OidcMessages.OIDC_NOT_ENABLED
         )
     return row
-
-
-async def _build_row_oidc_provider(
-    system_session: AsyncSession, row: AuthProvider
-) -> OidcProvider:
-    """The relying-party client for one provider row — the single builder for
-    every slug. The platform row is reconciled from ``app_settings`` (config
-    AND secret) by ``_resolve_login_provider`` before it gets here, so the
-    registry row is always the client's source of truth. The secret comes from
-    the app_admin-only companion table; ``None`` (public / PKCE-only client)
-    is valid. Tests monkeypatch this builder to point flows at a fake IdP."""
-    secret_row = await system_session.get(AuthProviderSecret, row.id)
-    client_secret = (
-        decrypt_field(secret_row.client_secret_encrypted, SALT_OIDC_CLIENT_SECRET)
-        if secret_row and secret_row.client_secret_encrypted
-        else None
-    )
-    return OidcProvider(
-        OidcClientConfig(
-            issuer=row.issuer,
-            client_id=row.client_id,
-            redirect_uri=provider_callback_url(row.slug),
-            client_secret=client_secret,
-            scopes=row.scopes or "openid",
-            provider_slug=_provider_state_key(row),
-        ),
-        discovery=_oidc_discovery,
-        jwks=_oidc_jwks,
-    )
 
 
 def _login_entry(row: AuthProvider) -> LoginProviderEntry:
@@ -1376,7 +1322,7 @@ async def _begin_provider_login(
 
     ``reauth`` begins it as a proof (``proof.require_proof``): the provider
     authenticates the person afresh."""
-    provider = await _build_row_oidc_provider(system_session, provider_row)
+    provider = await provider_registry.build_oidc_provider(system_session, provider_row)
     try:
         begun = await provider.begin(
             mobile=mobile,
@@ -1513,7 +1459,7 @@ async def _complete_provider_login(
         request.cookies.get(OIDC_FLOW_COOKIE, ""), _state_digest(state)
     ):
         return _error_redirect(is_mobile, "invalid_state")
-    provider = await _build_row_oidc_provider(system_session, provider_row)
+    provider = await provider_registry.build_oidc_provider(system_session, provider_row)
     try:
         completion = await provider.complete(code=code or "", state=state or "")
     except OidcFlowError as exc:

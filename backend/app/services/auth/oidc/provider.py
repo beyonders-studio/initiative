@@ -1,5 +1,6 @@
-"""The OIDC relying-party flow: ``begin`` (authorization redirect) and
-``complete`` (code exchange + verified identity).
+"""The OIDC relying-party flow: ``begin`` (authorization redirect),
+``complete`` (code exchange + verified identity) and ``refresh`` (a refresh
+grant, for the sweep that re-reads claims).
 
 Composes the package's building blocks — discovery, the encrypted flow state,
 the JWKS resolver, and the id_token verifier — into the two operations a login
@@ -22,7 +23,9 @@ endpoint to map to a user-facing error; details stay server-side.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -31,6 +34,7 @@ from app.services.auth.oidc._http import (
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     ClientFactory,
     OidcHttpError,
+    OidcHttpStatusError,
     fetch_json,
     post_form_json,
 )
@@ -50,6 +54,7 @@ from app.services.auth.oidc.id_token import (
     DEFAULT_ALGORITHMS,
     IdTokenVerificationError,
     verify_id_token,
+    verify_refreshed_id_token,
 )
 from app.services.auth.oidc.jwks import JwksResolutionError, JwksResolver
 
@@ -120,6 +125,24 @@ class OidcCompletion:
     #: Begun to prove it is the person again, and the provider authenticated
     #: them within the flow's lifetime (``auth_time``).
     reauth: bool = False
+
+
+@dataclass(frozen=True)
+class OidcRefresh:
+    """The answer to a refresh grant (OIDC Core §12).
+
+    ``refresh_token`` is the rotated token when the provider issued one, and is
+    returned whatever became of the id_token so the caller can keep it.
+    ``claims`` are the verified id_token claims, ``None`` when the provider sent
+    no id_token, which it may (OIDC Core §12.2). ``rejected`` is the
+    :class:`OidcFlowError` code of an id_token that came back and did not
+    verify.
+    """
+
+    access_token: str
+    refresh_token: str | None
+    claims: dict[str, Any] | None
+    rejected: str | None = None
 
 
 class OidcProvider:
@@ -205,32 +228,26 @@ class OidcProvider:
             )
 
         metadata = await self._fetch_metadata()
-        token_data = await self._exchange_code(
-            metadata, code=code, code_verifier=flow.code_verifier
-        )
+        try:
+            token_data = await self._request_tokens(
+                metadata,
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": self._config.redirect_uri,
+                    "code_verifier": flow.code_verifier,
+                },
+            )
+        except OidcHttpError as exc:
+            raise OidcFlowError("token_request_failed", str(exc)) from exc
         raw_id_token = token_data.get("id_token")
         if not raw_id_token or not isinstance(raw_id_token, str):
             raise OidcFlowError(
                 "token_missing_id_token", "token response carried no id_token"
             )
-
-        try:
-            signing_key = await self._jwks.resolve_signing_key(
-                raw_id_token, jwks_uri=metadata.jwks_uri
-            )
-        except JwksResolutionError as exc:
-            raise OidcFlowError("id_token_unverifiable", str(exc)) from exc
-        try:
-            claims = verify_id_token(
-                raw_id_token,
-                signing_key=signing_key,
-                issuer=metadata.issuer,
-                audience=self._config.client_id,
-                nonce=flow.nonce,
-                algorithms=self._allowed_algorithms(metadata),
-            )
-        except IdTokenVerificationError as exc:
-            raise OidcFlowError("id_token_rejected", str(exc)) from exc
+        claims = await self._verify_id_token(
+            metadata, raw_id_token, partial(verify_id_token, nonce=flow.nonce)
+        )
 
         if flow.reauth:
             # The authentication has to have happened within the flow's own
@@ -254,6 +271,49 @@ class OidcProvider:
             device_name=flow.device_name,
             app_challenge=flow.app_challenge,
             reauth=flow.reauth,
+        )
+
+    async def refresh(self, refresh_token: str) -> OidcRefresh:
+        """Redeem ``refresh_token`` and verify the id_token that comes back
+        with it, if one does, as :meth:`complete` does, less the nonce: that
+        belonged to the sign-in (:func:`verify_refreshed_id_token`).
+
+        Raises :class:`OidcFlowError`: ``refresh_token_refused`` when the
+        provider refuses the grant (400/401, RFC 6749 §5.2), so the caller can
+        drop the token; ``discovery_failed`` or ``token_request_failed``
+        otherwise. An id_token that does not verify is reported in
+        :attr:`OidcRefresh.rejected`, beside any rotated token.
+        """
+        metadata = await self._fetch_metadata()
+        try:
+            token_data = await self._request_tokens(
+                metadata,
+                {"grant_type": "refresh_token", "refresh_token": refresh_token},
+            )
+        except OidcHttpError as exc:
+            refused = isinstance(exc, OidcHttpStatusError) and exc.status in (400, 401)
+            code = "refresh_token_refused" if refused else "token_request_failed"
+            raise OidcFlowError(code, str(exc)) from exc
+        access_token = token_data.get("access_token")
+        if not access_token or not isinstance(access_token, str):
+            raise OidcFlowError(
+                "token_request_failed", "refresh response carried no access_token"
+            )
+        rotated = token_data.get("refresh_token")
+        raw_id_token = token_data.get("id_token")
+        claims = rejected = None
+        if raw_id_token is not None:
+            try:
+                claims = await self._verify_id_token(
+                    metadata, raw_id_token, verify_refreshed_id_token
+                )
+            except OidcFlowError as exc:
+                rejected = exc.code
+        return OidcRefresh(
+            access_token=access_token,
+            refresh_token=rotated if isinstance(rotated, str) else None,
+            claims=claims,
+            rejected=rejected,
         )
 
     async def fetch_userinfo(self, access_token: str) -> dict[str, Any] | None:
@@ -288,34 +348,51 @@ class OidcProvider:
         except DiscoveryError as exc:
             raise OidcFlowError("discovery_failed", str(exc)) from exc
 
-    async def _exchange_code(
-        self, metadata: OidcMetadata, *, code: str, code_verifier: str
+    async def _request_tokens(
+        self, metadata: OidcMetadata, grant: dict[str, str]
     ) -> dict[str, Any]:
-        payload = {
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": self._config.redirect_uri,
-            "client_id": self._config.client_id,
-            "code_verifier": code_verifier,
-        }
+        """POST ``grant`` to the token endpoint as this client. Raises
+        :class:`OidcHttpError` when the request fails or the answer is not a
+        JSON object."""
+        payload = {**grant, "client_id": self._config.client_id}
         # client_secret_post, matching the existing flow; a public (PKCE-only)
         # client simply sends no secret.
         if self._config.client_secret:
             payload["client_secret"] = self._config.client_secret
-        try:
-            token_data = await post_form_json(
-                metadata.token_endpoint,
-                payload,
-                client_factory=self._client_factory,
-                timeout_seconds=self._timeout,
-            )
-        except OidcHttpError as exc:
-            raise OidcFlowError("token_request_failed", str(exc)) from exc
+        token_data = await post_form_json(
+            metadata.token_endpoint,
+            payload,
+            client_factory=self._client_factory,
+            timeout_seconds=self._timeout,
+        )
         if not isinstance(token_data, dict):
-            raise OidcFlowError(
-                "token_request_failed", "token response is not a JSON object"
-            )
+            raise OidcHttpError("token response is not a JSON object")
         return token_data
+
+    async def _verify_id_token(
+        self,
+        metadata: OidcMetadata,
+        raw_id_token: str,
+        verify: Callable[..., dict[str, Any]],
+    ) -> dict[str, Any]:
+        """The id_token's claims, as ``verify`` checks them against the key the
+        provider's JWKS holds for it, its issuer and this client's id."""
+        try:
+            signing_key = await self._jwks.resolve_signing_key(
+                raw_id_token, jwks_uri=metadata.jwks_uri
+            )
+        except JwksResolutionError as exc:
+            raise OidcFlowError("id_token_unverifiable", str(exc)) from exc
+        try:
+            return verify(
+                raw_id_token,
+                signing_key=signing_key,
+                issuer=metadata.issuer,
+                audience=self._config.client_id,
+                algorithms=self._allowed_algorithms(metadata),
+            )
+        except IdTokenVerificationError as exc:
+            raise OidcFlowError("id_token_rejected", str(exc)) from exc
 
     def _allowed_algorithms(self, metadata: OidcMetadata) -> tuple[str, ...]:
         """The verifier allowlist: discovery's advertised algs filtered to the
