@@ -24,10 +24,12 @@ _SECTION = """\
 -- ==========================================================================="""
 
 #: The tables the trigger is on, each with the changes that move a count.
+#: The credits row changes only as a spend moves it, so it takes no column
+#: list, which would hold its columns to their types.
 USAGE_TRIGGERS = {
     "uploads": "INSERT OR UPDATE OF filename, size_bytes OR DELETE",
     "pending_uploads": "INSERT OR UPDATE OF purpose, length OR DELETE",
-    "credits": "INSERT OR UPDATE OF period, allowance_used",
+    "credits": "INSERT OR UPDATE",
 }
 
 
