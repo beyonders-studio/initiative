@@ -19,7 +19,13 @@ from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.services.tenant import credits
-from app.testing import billing_boundary, create_guild, create_user, route_as
+from app.testing import (
+    billing_boundary,
+    create_guild,
+    create_pool,
+    create_user,
+    route_as,
+)
 from app.testing.billing_boundary import change_rows
 from app.testing.billing_managed import billing_manages_plans
 
@@ -164,6 +170,28 @@ async def test_a_reservation_the_pool_cannot_cover_draws_nothing(session):
     assert (await credits.read_pool(guild_id)).remaining == 5
     await _reserve(guild_id, 5, "b")
     assert await _spends(session, guild_id) == [("b", 5, 4, 1, 0, False)]
+
+
+async def test_a_shared_pool_caps_what_its_communities_draw(session):
+    """A community draws its allowance only as far as the least its pools
+    leave this month: its own pool's, shared with the communities beside it,
+    and the deployment's, shared with every one."""
+    first = await _community(session, allowance=100)
+    second = await _community(session, allowance=None, extras=2)
+    outside = await _community(session, allowance=None)
+    await create_pool(session, monthly_credits=30, guild_ids=(first, second))
+
+    await _record(first, 20, "a")
+    with pytest.raises(credits.NoCredits):
+        await _reserve(second, 13, "b")
+    await _reserve(second, 12, "c")
+    assert await _spends(session, second) == [("c", 12, 10, 2, 0, False)]
+    await _record(outside, 50, "d")
+    assert (await _spends(session, outside))[0][2:5] == (50, 0, 0)
+
+    await create_pool(session, whole_deployment=True, monthly_credits=75)
+    await _record(outside, 10, "e")
+    assert (await _spends(session, outside))[1][2:5] == (0, 0, 10)
 
 
 async def test_a_community_that_is_not_active_reserves_nothing(session):

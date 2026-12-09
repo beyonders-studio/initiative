@@ -87,7 +87,8 @@ class FileTooLargeError(Exception):
 
 
 class StorageQuotaExceededError(CodedError):
-    """Raised when a write would push a guild over its ``max_storage_bytes``.
+    """Raised when a write would push a guild over its ``max_storage_bytes``,
+    or a pool it draws on over the pool's (``POOL_STORAGE_FULL``).
 
     Answered by the API wherever it is raised, because saving content can copy
     the files it shows (``claim_uploads``), and every save goes through that.
@@ -95,8 +96,8 @@ class StorageQuotaExceededError(CodedError):
 
     status_code = 507
 
-    def __init__(self) -> None:
-        super().__init__(AttachmentMessages.STORAGE_QUOTA_EXCEEDED)
+    def __init__(self, code: str = AttachmentMessages.STORAGE_QUOTA_EXCEEDED) -> None:
+        super().__init__(code)
 
 
 async def read_upload_bounded(file: UploadFile, max_size: int) -> bytes:
@@ -1078,30 +1079,24 @@ def record_upload(
 
 
 async def get_guild_storage_usage(guild_id: int) -> int:
-    """Total stored blob bytes for the guild — ``SUM(uploads.size_bytes)`` over
-    every upload it stores but the thumbnails the app made
-    (:data:`THUMBNAIL_PREFIX`), plus the declared length of every file still
-    arriving to be kept (``pending_uploads`` of a stored purpose), read on
-    :func:`guild_wide`."""
-    from sqlalchemy import func
-    from sqlmodel import col, select
+    """Total stored blob bytes for the guild: every upload it stores but the
+    thumbnails the app made (:data:`THUMBNAIL_PREFIX`), plus the declared
+    length of every file still arriving to be kept (``pending_uploads`` of a
+    stored purpose), as its own tables' trigger keeps the count
+    (``app.db.community_usage``). Read on :func:`guild_wide`."""
+    from sqlmodel import select
 
-    from app.models.tenant.pending_upload import PendingUpload
-    from app.models.tenant.upload import Upload
-    from app.services.resumable import STORED_PURPOSES
+    from app.models.platform.guild_administration import GuildAdministration
 
-    stored = (
-        select(func.coalesce(func.sum(Upload.size_bytes), 0))
-        .where(~col(Upload.filename).startswith(THUMBNAIL_PREFIX))
-        .scalar_subquery()
-    )
-    arriving = (
-        select(func.coalesce(func.sum(PendingUpload.length), 0))
-        .where(col(PendingUpload.purpose).in_(STORED_PURPOSES))
-        .scalar_subquery()
-    )
     async with guild_wide(guild_id) as session:
-        return int((await session.exec(select(stored + arriving))).one())
+        stored = (
+            await session.exec(
+                select(GuildAdministration.storage_bytes).where(
+                    GuildAdministration.guild_id == guild_id
+                )
+            )
+        ).one_or_none()
+    return int(stored or 0)
 
 
 async def _storage_limit(guild_id: int) -> int | None:
@@ -1115,13 +1110,19 @@ async def _storage_limit(guild_id: int) -> int | None:
 
 
 async def storage_left(guild_id: int) -> int | None:
-    """What the guild's ``max_storage_bytes`` still allows, or ``None`` when it
-    has no limit. A reading for planning, not a reservation: the write that
+    """What the guild's ``max_storage_bytes`` and the pools it draws on still
+    allow, or ``None`` when none has a limit. A reading for planning, not a reservation: the write that
     follows still goes through :func:`enforce_storage_quota`."""
+    from app.services.platform import pools
+
     limit = await _storage_limit(guild_id)
-    if limit is None:
-        return None
-    return max(0, limit - await get_guild_storage_usage(guild_id))
+    left = (
+        None
+        if limit is None
+        else max(0, limit - await get_guild_storage_usage(guild_id))
+    )
+    shared = await pools.storage_left(guild_id)
+    return left if shared is None else shared if left is None else min(left, shared)
 
 
 async def enforce_storage_quota(session, *, guild_id: int, incoming_bytes: int) -> None:
@@ -1139,17 +1140,24 @@ async def enforce_storage_quota(session, *, guild_id: int, incoming_bytes: int) 
     to a near-full guild could each read the pre-upload usage and collectively
     exceed the limit (a TOCTOU race). The lock releases on commit/rollback;
     uploads to other guilds are unaffected.
+
+    Then the pools the guild draws on, each under a lock of its own
+    (``app.services.platform.pools``).
     """
+    from app.services.platform import pools
+
     limit = await _storage_limit(guild_id)
-    if limit is None:
-        return
-    # Serialize concurrent uploads for this guild for the remainder of the
-    # transaction so the usage check + the row insert that follows are atomic
-    # w.r.t. other uploads to the same guild.
-    await advisory_lock(session, LockNamespace.STORAGE_QUOTA, guild_id)
-    usage = await get_guild_storage_usage(guild_id)
-    if usage + incoming_bytes > limit:
-        raise StorageQuotaExceededError()
+    if limit is not None:
+        # Serialize concurrent uploads for this guild for the remainder of the
+        # transaction so the usage check + the row insert that follows are
+        # atomic w.r.t. other uploads to the same guild.
+        await advisory_lock(session, LockNamespace.STORAGE_QUOTA, guild_id)
+        usage = await get_guild_storage_usage(guild_id)
+        if usage + incoming_bytes > limit:
+            raise StorageQuotaExceededError()
+    await pools.assert_pool_storage(
+        session, guild_id=guild_id, incoming_bytes=incoming_bytes
+    )
 
 
 #: How far into a file the SVG root element may sit — past a byte-order mark, an

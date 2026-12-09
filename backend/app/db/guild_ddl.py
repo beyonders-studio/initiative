@@ -2487,6 +2487,7 @@ def render_shared_trigger_fns() -> str:
 
 
 def render_guild_rls_ddl(tools: ToolSet) -> str:
+    from app.db.community_usage import render_usage_ddl
     from app.db.credits import render_credits_ddl
     from app.db.guest_access import render_guest_rls_ddl
     from app.db.holds import render_holds_ddl
@@ -2563,6 +2564,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
     out += "\n\n" + render_credits_ddl()
+    out += "\n\n" + render_usage_ddl()
     out += "\n\n" + render_pins_ddl(tools)
     # The sweep timers' marks: open to whatever write arms a timer, so the
     # plug-in policies below are what keep an install to its triggers.

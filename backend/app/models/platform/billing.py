@@ -15,6 +15,9 @@ prune old rows (``app.services.platform.jti_purge``).
 ``BillingChange`` is the change log billing reads by cursor
 (``app.services.platform.billing_changes``).
 
+``Pool`` is what several communities share, written by billing alone
+(``app.services.platform.pools``).
+
 No pricing data, tier matrix, or plan definitions may ever live in this
 repository — the billing service owns plan math and pushes only computed
 numbers.
@@ -28,6 +31,8 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Identity,
@@ -121,4 +126,48 @@ class BillingChange(SQLModel, table=True):
         sa_column=Column(
             DateTime(timezone=True), nullable=False, server_default=text("now()")
         )
+    )
+
+
+class Pool(SQLModel, table=True):
+    """Storage, people and monthly credits that communities share, as billing
+    last wrote them: each cap is a ceiling over every community drawing on the
+    pool, beside each community's own, and NULL is none.
+
+    A community draws on the pool its ``guild_administration.pool_id`` names,
+    and every community on the one that is ``whole_deployment``. What a pool
+    has used is its communities' use added up (``app.db.community_usage``).
+    """
+
+    __tablename__ = "pools"
+    __table_args__ = (
+        CheckConstraint(
+            "max_storage_bytes >= 0 AND max_users >= 1 AND monthly_credits >= 0",
+            name="ck_pools_caps",
+        ),
+        Index(
+            "uq_pools_whole_deployment",
+            "whole_deployment",
+            unique=True,
+            postgresql_where=text("whole_deployment"),
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    #: Billing's reference for the pool.
+    ref: str = Field(sa_column=Column(String(64), nullable=False, unique=True))
+    whole_deployment: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    #: The version of billing's state the pool holds.
+    billing_version: int = Field(sa_column=Column(BigInteger, nullable=False))
+    max_storage_bytes: int | None = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
+    )
+    max_users: int | None = Field(
+        default=None, sa_column=Column(Integer, nullable=True)
+    )
+    monthly_credits: int | None = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
     )

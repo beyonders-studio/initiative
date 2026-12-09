@@ -197,6 +197,9 @@ class CommunityFields(SanitizedBaseModel):
     #: The community's credits. A sender that predates the field leaves it
     #: out, and they stay as they are.
     credits: SyncedCredits | None = None
+    #: The pool the community draws on (``pools/sync``), or None for none. A
+    #: sender that predates the field draws on none.
+    pool_ref: CommunityRef | None = None
 
     @field_validator("plugins")
     @classmethod
@@ -239,6 +242,37 @@ class CommunitySyncItem(SanitizedBaseModel):
     community_ref: CommunityRef
     version: int = Field(ge=1, le=MAX_VERSION, strict=True)
     fields: CommunityFields
+
+
+class PoolsSyncRequest(BillingBatch):
+    """Body of ``pools/sync``."""
+
+    pools: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PoolFields(SanitizedBaseModel):
+    """A pool's caps, whole, over every community drawing on it. ``None`` is
+    no cap. The whole deployment's pool is the one every community draws on,
+    and its ``max_users`` counts accounts rather than members."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    whole_deployment: StrictBool = False
+    max_storage_bytes: int | None = Field(ge=0, le=MAX_VERSION, strict=True)
+    max_users: int | None = Field(ge=1, le=2**31 - 1, strict=True)
+    monthly_credits: int | None = Field(ge=0, le=MAX_VERSION, strict=True)
+
+
+class PoolSyncItem(SanitizedBaseModel):
+    """One pool's caps at ``version``, or its removal when ``fields`` is
+    ``None``. Taken only when ``version`` is newer than the one held; answered
+    with the version held either way."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pool_ref: CommunityRef
+    version: int = Field(ge=1, le=MAX_VERSION, strict=True)
+    fields: PoolFields | None
 
 
 class StatementsRequest(BillingBatch):

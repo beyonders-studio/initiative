@@ -122,3 +122,5 @@ Scanning fails closed. While the scanner can't answer, every upload is refused w
 ## Per-community storage limits
 
 Separately from where files are stored, operators and owners can cap how much each community stores, under **Operator dashboard › Communities**, in the community's **Limits**: **Storage limit**, in gigabytes, blank for no limit. Lowering a limit below what a community already holds blocks new uploads and never deletes a file.
+
+On a server whose plans come from a billing service, a community may also share a storage limit with other communities (see [Limits communities share](platform-roles.md#limits-communities-share)).

@@ -184,13 +184,14 @@ class Platform:
 
 @dataclass(frozen=True)
 class Billing:
-    """The billing service, verified, acting for one community's account.
+    """The billing service, verified, acting for one community's account, or
+    for none (``None``) in a verb that names no community.
 
     No person and no community schema: the ``initiative_billing`` role is the
     whole of what it reads, keyed on the community it names.
     """
 
-    billing_guild_id: int
+    billing_guild_id: int | None
     guild_id: None = field(default=None, init=False, repr=False)
     user_id: None = field(default=None, init=False, repr=False)
     attributed = False
