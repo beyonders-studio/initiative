@@ -155,8 +155,10 @@ On a server whose plans come from a billing service, billing can also give a gro
 |---|---|
 | Storage | Everything the group's communities store, counted as their own storage limits count it. |
 | Members | Each person who belongs to any of the group's communities, once. Guests take no seat. Somebody already in one of them joins the others freely. |
-| Accounts, for the whole server | Every active account. A new account past it is refused, at registration and at single sign-on alike. |
+| Accounts, for the whole server | Every active account. Past it, a new account is refused, at registration and at single sign-on alike, and so is anything that makes an account active again: reactivating it, lifting its suspension, or restoring it from deletion, by you or by its holder signing in. |
 | Monthly AI credits | What the group's communities draw from their monthly allowances this month. A community draws its allowance only as far as its group's credits reach, then its extra credits. |
+
+A community in the trash counts against none of them.
 
 Billing sets these and you can't change them here. A server without billing has none, and neither does a community billing has put in no group.
 

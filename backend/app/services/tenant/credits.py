@@ -78,13 +78,20 @@ class Pool:
     extras_left: Decimal
     #: This period's totals by spender: ``{spender: {"credits", "units"}}``.
     spent: Mapping[str, Any] = field(default_factory=dict)
+    #: What the pools the community draws on leave of their monthly credits:
+    #: ``None`` when none caps them.
+    pools_left: Decimal | None = None
 
     @property
     def remaining(self) -> Decimal | None:
-        """What is left to spend: ``None`` while the allowance is unlimited."""
-        if self.allowance is None:
+        """What is left to spend: ``None`` while neither the allowance nor a
+        pool limits it. A spend draws on the allowance only as far as the
+        pools leave, as the trigger on the spends does (``app.db.credits``)."""
+        own = None if self.allowance is None else max(self.allowance - self.used, _ZERO)
+        if own is None and self.pools_left is None:
             return None
-        return max(self.allowance - self.used, _ZERO) + self.extras_left
+        drawn = min(x for x in (own, self.pools_left) if x is not None)
+        return drawn + self.extras_left
 
 
 @dataclass(frozen=True)
@@ -145,7 +152,8 @@ def credits_for(
 
 
 async def _read(session: AsyncSession, guild_id: int) -> Pool:
-    """Where ``guild_id``'s credits stand, on a session routed there. Without
+    """Where ``guild_id``'s credits stand, on a system session routed there,
+    the pools it draws on included (``public.pool_credits_left``). Without
     billing the allowance is unlimited."""
     row = (
         await session.exec(
@@ -165,12 +173,18 @@ async def _read(session: AsyncSession, guild_id: int) -> Pool:
     ).one()
     status, allowance, extra, this_period, used, extras_used, spent = row
     billed = metered()
+    pools_left = (
+        (await session.exec(select(func.pool_credits_left(_PERIOD)))).one()
+        if billed
+        else None
+    )
     return Pool(
         status=str(status),
         allowance=allowance if billed else None,
         used=(used or _ZERO) if this_period else _ZERO,
         extras_left=max(extra - (extras_used or _ZERO), _ZERO) if billed else _ZERO,
         spent=(spent or {}) if this_period else {},
+        pools_left=pools_left,
     )
 
 

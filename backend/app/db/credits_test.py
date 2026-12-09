@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.db.request_context import SystemGuild
+from app.db.request_context import SystemGuild, Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.services.tenant import credits
@@ -175,13 +175,16 @@ async def test_a_reservation_the_pool_cannot_cover_draws_nothing(session):
 async def test_a_shared_pool_caps_what_its_communities_draw(session):
     """A community draws its allowance only as far as the least its pools
     leave this month: its own pool's, shared with the communities beside it,
-    and the deployment's, shared with every one."""
+    and the deployment's, shared with every one. What it reads as left says
+    so, and a community in the trash draws on no pool."""
     first = await _community(session, allowance=100)
     second = await _community(session, allowance=None, extras=2)
     outside = await _community(session, allowance=None)
     await create_pool(session, monthly_credits=30, guild_ids=(first, second))
 
     await _record(first, 20, "a")
+    assert (await credits.read_pool(first)).remaining == 10
+    assert (await credits.read_pool(second)).remaining == 12
     with pytest.raises(credits.NoCredits):
         await _reserve(second, 13, "b")
     await _reserve(second, 12, "c")
@@ -192,6 +195,14 @@ async def test_a_shared_pool_caps_what_its_communities_draw(session):
     await create_pool(session, whole_deployment=True, monthly_credits=75)
     await _record(outside, 10, "e")
     assert (await _spends(session, outside))[1][2:5] == (0, 0, 10)
+
+    await set_rls_context(session, Unattributed())
+    await session.exec(
+        text("UPDATE guilds SET status = 'deleted' WHERE id = :g"),
+        params={"g": first},
+    )
+    await session.commit()
+    assert (await credits.read_pool(second)).remaining == 15
 
 
 async def test_a_community_that_is_not_active_reserves_nothing(session):

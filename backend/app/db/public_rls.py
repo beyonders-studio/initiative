@@ -1548,6 +1548,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                     using=billing_scoped("id"),
                 ),
                 Policy("dm_reader_read", SELECT, ("app_dm_reader",), using=OPEN),
+                # The credits check leaves a community in the trash out of its
+                # pool's use (public.pool_credits_left, 20261209_0657).
+                Policy("usage_guilds_read", SELECT, ("app_usage_writer",), using=OPEN),
                 # The membership log's writer asks whether a community is still
                 # open (20261203_0646).
                 Policy(
