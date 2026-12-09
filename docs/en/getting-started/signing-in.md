@@ -60,16 +60,16 @@ Some communities give their members a sign-in link of their own, with a button f
 
 ## Reset a forgotten password
 
-It happens to everybody, roughly monthly. There is no shame here.
+It happens to everybody, roughly monthly. There is no shame here. The reset comes by email, so the sign-in card offers it only where your server sends mail; where it doesn't, whoever runs the server can help.
 
 1. On the sign-in card, select **Forgot password?**
 2. Type the **Email** your account uses and select **Send reset link**.
-3. Open the email and select its link.
+3. Open the email at your primary address and select its link.
 4. Type a **New password** of at least 12 characters, and again in **Confirm password**.
 5. Select **Reset password**.
 6. Select **Go to sign in** and sign in with the new password.
 
-The link works for an hour, so one that's been sitting in your inbox since Tuesday won't. Nothing arrived? Check spam, then ask for another. Resetting your password signs you out on every other device and turns off your [API keys](../account/api-keys-and-integrations.md).
+The link works for an hour, so one that's been sitting in your inbox since Tuesday won't. The link goes only to your primary address, whichever of your addresses you typed, and only once you've confirmed that address, so check that inbox. Nothing arrived? Check spam, then ask for another. Resetting your password signs you out on every other device and turns off your [API keys](../account/api-keys-and-integrations.md).
 
 ## Set a password with a recovery code
 

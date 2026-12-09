@@ -6,7 +6,7 @@ icon: lucide/key-square
 
 Single sign-on lets people into Initiative with an account they already have: the work one, a Google one, or the passkey service somebody runs on a box under the stairs. Initiative speaks OpenID Connect, which nearly every identity provider speaks too. Everything here lives in **Settings → Platform → Authentication**, and only an [owner](platform-roles.md) can open it.
 
-Add as many providers as you like. Each one gets its own button on the sign-in page, and somebody who uses two of them still has one account.
+Add as many providers as you like. Each one gets its own button on the sign-in page, unless you keep it for the communities that connect to it. Somebody who uses two of them keeps one account by connecting the second under **My Settings → Security** (see [Connect a sign-in provider](../account/sign-in-and-security.md#connect-a-sign-in-provider)).
 
 !!! info "Set `APP_URL` before you start"
     A sign-in sends the browser to your provider and catches it on the way back, so Initiative has to know its own public address. Every callback URL on this page is built from `APP_URL`, which defaults to `http://localhost:5173`. Set it and restart before you copy a callback anywhere, or your provider will dutifully send everybody to localhost. See [Configuration](configuration.md).
@@ -30,7 +30,6 @@ The server holds these rules whatever the page shows:
 - Unticking a way that some accounts use alone shows how many there are, and asks you to confirm that number. Those accounts can't sign in until they have another way. Nobody is signed out: open sessions run to their normal end, and personal API keys and the phone app keep working.
 - You can't untick the only way your own account signs in. Give your account another way first.
 - **Single sign-on** stays on while any community requires its members to arrive through a provider. The page says how many communities are in the way, and each lifts its requirement under its own **Settings → Security**.
-- **Email OTP** can't be ticked until [email](email.md) works.
 - **Passkey** can't be unticked while it's the only second factor on offer and the server requires one.
 
 ??? techspec "Seeding the ways in from the environment"
@@ -45,12 +44,12 @@ The server holds these rules whatever the page shows:
 | Code | 6 digits |
 | Valid for | 10 minutes |
 | Wrong tries | 5. The sixth ends the code and they ask for another. |
-| Needs | [Email](email.md) configured, or the box refuses to tick. |
+| Needs | [Email](email.md) configured. Ticked without it, the box shows as needing email, and nobody is offered a code until mail goes out. |
 
 The same box takes people without an account. An address nobody holds gets a code, then a prompt for a username, which they have 15 minutes to answer. That's a new account with its address already confirmed. Your sign-up rules still apply: a server that only takes invited people sends a stranger no code.
 
 !!! note "Accounts that never confirmed their address"
-    Some accounts sit on an address nobody ever proved, usually from before email was set up. The first time somebody proves that address, with an emailed code or through a provider that vouches for it, the account drops every credential it held before: its password, passkeys, second factor and open sessions. The account keeps its handle, memberships and everything in it, and the person sets up the rest again from their own settings.
+    Some accounts sit on an address nobody ever proved, usually from before email was set up. The first time somebody proves that address, with an emailed code or a provider listed for its domain (see [How a provider finds somebody's account](#how-a-provider-finds-somebodys-account)), the account drops every way in it held before: its password, passkeys, second factor, provider links and open sessions. The account keeps its handle, memberships and everything in it, and the person sets up the rest again from their own settings.
 
 ## Add a provider
 
@@ -75,7 +74,9 @@ The callback is `{APP_URL}/api/v1/auth/{slug}/callback`. Your provider refuses t
 | **Display name** | What the button says, up to 128 characters. "Work account" helps more than "OIDC". | The preset's name. Empty for **OpenID Connect**. |
 | **Scopes** | Space-separated, up to 512 characters. Add `offline_access` if you want group changes picked up between sign-ins. | Whichever of `openid`, `email`, `profile`, `offline_access` and `groups` your provider lists, with `openid` always included. `openid email profile` if it lists none. |
 | **Groups claim** | Where your provider puts a person's groups in the token: `groups` for most, `realm_access.roles` for Keycloak. Dots reach into nested claims. Only needed for [sorting people into communities](#sorting-people-into-communities). | Empty |
-| **Create accounts on first sign-in** | On, a stranger who signs in gets an account, as long as the server takes sign-ups without an invite (**Let anyone sign up** and community creation, both under **Settings → Platform → Community**). Off, the button only works for people who already have an account. | On |
+| **Create accounts on first sign-in** | On, somebody new who signs in through this provider gets an account. Off, its button works for people who already have an account, and for somebody arriving with an [invite](#invites-through-a-provider). **Let anyone sign up** has no say here: it covers Initiative's own sign-up. | Off |
+| **Email domains** | The domains whose addresses this provider controls, such as `example.com`, up to 100. A first sign-in links to an existing account by email only for an address on one of them (see [How a provider finds somebody's account](#how-a-provider-finds-somebodys-account)). A domain can be listed on one provider. Leave it empty for a provider where people choose their own address. | Empty |
+| **Show on the main sign-in page** | Off, its button shows only on the sign-in links and invite pages of the communities that connect to it. It still signs people in. | On |
 | **Enabled** | Off takes the button away and keeps everything you typed. | On |
 
 The issuer must be an `https://` address. Everything but the slug can be changed later.
@@ -97,11 +98,59 @@ Edit also has **Its word counts for a second factor**. On, a sign-in through thi
 Delete refuses, with nothing changed, while the provider is:
 
 - the provider a community connects to, or the one its sign-in requirement names. That community disconnects it or lifts the requirement first.
-- the only way some account signs in. Those people set a password or link another provider first.
+- the only way some account signs in. Those people set a password or connect another provider first.
 
 Everybody else keeps their account and every other way they had of reaching it.
 
 ![Platform settings › Authentication](../images/running-a-server/oidc-settings.png)
+
+## How a provider finds somebody's account
+
+A sign-in through a provider opens the account its identity is linked to. The first time an identity arrives, there's nothing linked yet, so Initiative goes by the address the provider sends:
+
+| What it finds | What happens |
+|---|---|
+| An account holding that address, on one of the provider's **Email domains** | The identity is linked to that account, unless the account has an authenticator app. |
+| An account holding that address on any other domain, or one with an authenticator app | Refused. The person signs in the way they usually do, then connects the provider under **My Settings → Security**. |
+| Nobody holding it | A new account, where **Create accounts on first sign-in** is on or the person arrived with an invite. Otherwise refused. |
+
+An address on a domain the provider isn't listed for goes on the new account unconfirmed, and it opens nothing: no emailed code reaches the account through it, and anybody else can still sign up with it. Whoever proves the address first holds it, and the provider's account keeps everything else.
+
+A provider that sends no address at all works fine. The account is that identity, and the person can add an address from their own settings.
+
+## Invites through a provider
+
+An invite link carries through a provider. Somebody who opens an invite and picks a provider gets an account even where that provider makes none, joins the community, and lands in it. Where the invite was made out to one address, the provider has to prove that address by having its domain listed.
+
+The invite page offers the buttons on the main sign-in page, plus those of the providers the inviting community connects to.
+
+## Two ways to set up a provider
+
+Most servers fit one of two setups. Google is the example in both, because it plays either part.
+
+### One organization's provider for the whole server
+
+The server belongs to one organization, and its provider covers everybody: its own Okta, Entra or Keycloak, or a Google app whose user type is **Internal**, so only the organization's Workspace accounts can sign in.
+
+| Setting | Value |
+|---|---|
+| **Show on the main sign-in page** | On |
+| **Create accounts on first sign-in** | On |
+| **Email domains** | The organization's domains |
+
+Communities are its teams, placed by [what a community inherits](#what-a-community-inherits) or by their own connections.
+
+### A business's provider for its one community
+
+The server is shared, and one business on it brings its own provider. Register it when you onboard them:
+
+| Setting | Value |
+|---|---|
+| **Show on the main sign-in page** | Off |
+| **Create accounts on first sign-in** | On |
+| **Email domains** | The business's domains, so its directory speaks for those addresses and no others |
+
+The business's community connects to it, and the connection joins its people. A business using the server's own provider instead, such as a public Google app, claims its Workspace domain in its connection.
 
 ## Provider quickstarts
 
@@ -283,14 +332,15 @@ The `OIDC_*` variables create one provider on a fresh install's first boot, whic
 | `OIDC_PROVIDER_NAME` | **Display name** | `SSO` |
 | `OIDC_SCOPES` | **Scopes**, comma- or space-separated. Blank means the default. | `openid profile email offline_access` |
 
-The provider it creates has the slug `oidc`, so its callback is `{APP_URL}/api/v1/auth/oidc/callback`, and **Create accounts on first sign-in** is on. Unlike any other provider, the `oidc` one needs a stored client secret before its button works.
+The provider it creates has the slug `oidc`, so its callback is `{APP_URL}/api/v1/auth/oidc/callback`, and **Create accounts on first sign-in** is off, as on any new provider. Unlike any other provider, the `oidc` one needs a stored client secret before its button works.
 
 ??? techspec "What a sign-in checks"
     - The issuer, and every address its discovery document names, must be `https`. Each request to the provider times out after 10 seconds and reads at most 512 KiB.
     - The discovery document is cached for 3,600 seconds and the signing keys for 300 seconds. A token signed with an unknown key ID refetches the keys once. **Test** and **Verify** never use or fill the cache.
     - Every sign-in uses PKCE and a nonce. The round trip through the provider must finish within 600 seconds.
     - The ID token must be signed with an asymmetric algorithm: RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512 or EdDSA, narrowed to what the provider advertises. A provider that advertises none is held to RS256 and ES256. `iss`, `sub`, `aud`, `exp` and `iat` are required, with 60 seconds of clock skew allowed.
-    - A first sign-in links to an existing account by email address only when the provider sends `email_verified` as `true`. A missing or false `email_verified` that matches an existing account is refused.
+    - A provider proves an address only when it sends `email_verified` as `true` and the address's domain is on its **Email domains**. A first sign-in links to an existing account by email only on a proved address. Where the account had proved that address already, it also has to hold no authenticator app. Where nobody had proved it, the sign-in proves it and the account drops every way in it held before.
+    - Connect in **My Settings → Security** asks the person to prove it's them, then sends them to the provider with a single-use ticket that lasts 120 seconds. The provider's answer comes back as a code that only the same account, holding the browser's PKCE verifier, can redeem, within 120 seconds. Nothing is linked until it's redeemed, and an identity another account holds is refused.
     - Client secrets and refresh tokens are encrypted at rest with keys derived from `SECRET_KEY`.
 
 ## Related

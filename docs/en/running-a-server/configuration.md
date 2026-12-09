@@ -323,11 +323,11 @@ Under **Community**, in **Who may join and create**:
 
 | Setting | Starts as | What it does |
 |---|---|---|
-| **Let anyone sign up** | On | People make an account without an invite. Off, only invited people can. |
-| **Let anyone create a community** | On | Off, only people who manage communities (operators and owners) can create one, and sign-up closes to invited people as well. |
+| **Let anyone sign up** | On | People make an account without an invite, with a password, a passkey or an emailed code. Off, only invited people can. A sign-in provider makes accounts by its own **Create accounts on first sign-in** (see [Single sign-on](single-sign-on.md)). |
+| **Let anyone create a community** | On | Off, only people who manage communities (operators and owners) can create one. It has no say in who signs up. |
 | **Communities one account may create per day** | 5 | `0` is no limit. People who manage communities aren't counted. |
 
-The first account on a new server can always register, whatever these say, and becomes the owner.
+An invite gets somebody an account whatever these say. So does being the first account on a new server, which becomes the owner.
 
 ### The community directory
 
