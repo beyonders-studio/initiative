@@ -129,7 +129,19 @@
       "blocked": "Bloqué",
       "expired": "Expirée"
     },
-    "expired": "Cette connexion a expiré. Connectez-vous à nouveau pour continuer à l'utiliser."
+    "expired": "Cette connexion a expiré. Connectez-vous à nouveau pour continuer à l'utiliser.",
+    "borrow": {
+      "explainer": "Ceci utilise la connexion de {{name}}, il n'y a donc rien à remplir ici.",
+      "notInstalled": "Ajoutez {{name}} à cette communauté et connectez-le d'abord.",
+      "install": "Ajouter {{name}}",
+      "notLent": "Cette version de {{name}} ne partage pas sa connexion. Mettez-la à jour, puis connectez ici.",
+      "notAllowed": "Autorisez ce plug-in à utiliser {{name}} pour le connecter.",
+      "allow": "Autoriser",
+      "notConnected": "Connectez d'abord {{name}}, puis connectez ici.",
+      "open": "Ouvrir {{name}}",
+      "changed": "{{name}} est maintenant connecté à un autre compte. Reconnectez pour continuer à l'utiliser.",
+      "connected": "Connecté via {{name}}."
+    }
   },
   "installSettings": {
     "title": "Paramètres",

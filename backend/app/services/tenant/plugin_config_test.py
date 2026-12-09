@@ -16,6 +16,7 @@ import pytest
 from app.core.encryption import SALT_PLUGIN_CONFIG, decrypt_field
 from app.core.messages import GuildPluginMessages
 from app.services.tenant.plugin_config import (
+    GRANT,
     MAX_SECRET_VALUE_LENGTH,
     PluginConfigError,
     apply_connection_values,
@@ -107,6 +108,35 @@ def _apply(submitted: dict, *, current=None, secrets=None, **kwargs):
 
 
 VALID = {"shop_domain": "example.test", "admin_token": "shpat_abc"}
+
+
+def test_a_lent_connection_is_given_a_new_grant_at_each_save():
+    """Its borrowers tell a connection saved again from the one they checked,
+    whatever values it holds; a connection that lends nothing has no grant."""
+    lent = {**ADMIN_CONNECTION, "lend": True}
+    first, _ = apply_connection_values(lent, VALID, current={}, current_secrets={})
+    again, _ = apply_connection_values(lent, VALID, current=first, current_secrets={})
+    assert first[GRANT] and again[GRANT] and first[GRANT] != again[GRANT]
+    assert GRANT not in _apply(VALID)[0]
+
+    # A save that takes all of it back leaves nothing, the grant with it; a
+    # connect brings a grant however few values it holds.
+    _, sealed = apply_connection_values(lent, VALID, current={}, current_secrets={})
+    cleared = {"shop_domain": None, "admin_token": None}
+    assert apply_connection_values(
+        lent, cleared, current=again, current_secrets=sealed
+    ) == ({}, {})
+    connected, _ = apply_connection_values(
+        {**lent, "fields": []}, {}, current={}, current_secrets={}, allow_managed=True
+    )
+    assert connected[GRANT]
+
+    # A version that still lends keeps the grant; one that stops drops it.
+    stored = {"admin": {"shop_domain": "example.test", GRANT: "g", "expires_at": 1}}
+    kept, _, _ = prune_to_definition({"connections": [lent]}, stored, {})
+    assert kept == {"admin": {"shop_domain": "example.test", GRANT: "g"}}
+    dropped, _, _ = prune_to_definition({"connections": [ADMIN_CONNECTION]}, stored, {})
+    assert dropped == {"admin": {"shop_domain": "example.test"}}
 
 
 def test_a_secret_is_held_encrypted_and_its_presence_is_all_a_read_shows():

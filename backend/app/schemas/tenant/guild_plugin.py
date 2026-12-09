@@ -187,6 +187,28 @@ class CommunityPluginSetupAnswers(SanitizedBaseModel):
     answers: dict[str, str] = {}
 
 
+class CommunityPluginBorrowRead(SanitizedBaseModel):
+    """The plug-in a borrowed connection uses the connection of, as it stands
+    in the community."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    #: Its public id, and the name it goes by in the catalog.
+    plugin: str
+    name: str
+    #: The connection of its that is lent.
+    connection: str
+    #: Its install here, to open its settings; absent when it has none.
+    install_id: int | None = None
+    #: Its listing, to install it from the catalog.
+    listing_uid: str | None = None
+    #: ``not_installed``, ``not_lent`` (a version that does not lend it),
+    #: ``not_allowed`` (this plug-in may not call it), ``not_connected``,
+    #: ``ready``, or ``changed`` (its connection holds another account than
+    #: this one was connected with).
+    state: str
+
+
 class CommunityPluginConnectionRead(SanitizedBaseModel):
     """One connection of an install, as the current viewer sees it.
 
@@ -235,6 +257,9 @@ class CommunityPluginConnectionRead(SanitizedBaseModel):
     #: for the seat, which manages the connection and reads how it stands.
     #: Empty for everyone else, and where it names none.
     summary_returns: list[PluginSummaryReturn] = []
+    #: The plug-in a borrowed connection uses the connection of, and where it
+    #: stands; absent on a connection of the plug-in's own.
+    borrow: CommunityPluginBorrowRead | None = None
 
 
 class CommunityPluginSettingRead(SanitizedBaseModel):
@@ -810,6 +835,7 @@ def serialize_connection(
     member_row: Any = None,
     holds_seat: bool = False,
     platform: Mapping[str, Mapping[str, Any]] | None = None,
+    borrow: CommunityPluginBorrowRead | None = None,
 ) -> CommunityPluginConnectionRead:
     """One connection block for the viewer looking at it.
 
@@ -885,6 +911,7 @@ def serialize_connection(
             if scope == "static" and holds_seat
             else []
         ),
+        borrow=borrow,
     )
 
 
@@ -906,6 +933,7 @@ def serialize_guild_plugin_detail(
     listing: Any = None,
     entitlement: CommunityPluginEntitlementRead | None = None,
     platform: Mapping[str, Mapping[str, Any]] | None = None,
+    borrows: Mapping[str, CommunityPluginBorrowRead] | None = None,
 ) -> CommunityPluginDetail:
     """The install and its connections, from the viewer's own perspective.
 
@@ -932,6 +960,7 @@ def serialize_guild_plugin_detail(
             member_row=member_rows.get(connection.get("id") or ""),
             holds_seat=context.guild_seat,
             platform=platform,
+            borrow=(borrows or {}).get(connection.get("id") or ""),
         )
         for connection in plugin_config_service.definition_connections(
             plugin.definition

@@ -4277,6 +4277,19 @@ export interface CommunityPluginArtifact {
   id: number;
 }
 
+/**
+ * The plug-in a borrowed connection uses the connection of, as it stands
+ * in the community.
+ */
+export interface CommunityPluginBorrowRead {
+  plugin: string;
+  name: string;
+  connection: string;
+  install_id: number | null;
+  listing_uid: string | null;
+  state: string;
+}
+
 export type CommunityPluginConfigUpdateValues = { [key: string]: { [key: string]: unknown } };
 
 /**
@@ -4368,6 +4381,7 @@ export interface CommunityPluginConnectionRead {
   blocked: boolean;
   setup: CommunityPluginConnectionSetup | null;
   summary_returns: PluginSummaryReturn[];
+  borrow: CommunityPluginBorrowRead | null;
 }
 
 export type CommunityPluginConnectionSummaryLabel = { [key: string]: string };

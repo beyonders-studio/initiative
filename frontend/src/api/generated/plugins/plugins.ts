@@ -2687,6 +2687,109 @@ export const useCreateCommunityPluginHandoff = <
   return useMutation(getCreateCommunityPluginHandoffMutationOptions(options), queryClient);
 };
 /**
+ * Connect a connection the plug-in borrows from another plug-in.
+ *
+ * The other plug-in lends its own connection: installed and on here, its
+ * connection made, and this plug-in allowed to call it. The plug-in is sent
+ * that connection's values and token to check the account
+ * (``COMMUNITY_PLUGIN_CONNECTION_REFUSED`` or ``…_NOT_CHECKED``, and nothing
+ * is stored); a lender that cannot lend answers
+ * ``COMMUNITY_PLUGIN_CONNECTION_NOT_LENT``.
+ * @summary Borrow Community Plugin Connection
+ */
+export const borrowCommunityPluginConnection = (
+  communityId: number,
+  pluginId: number,
+  connectionId: string,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<CommunityPluginDetail>(
+    {
+      url: `/api/v1/c/${communityId}/plugins/${pluginId}/connections/${connectionId}/borrow`,
+      method: "POST",
+      signal,
+    },
+    options
+  );
+};
+
+export const getBorrowCommunityPluginConnectionMutationKey = () =>
+  ["borrowCommunityPluginConnection"] as const;
+
+export const getBorrowCommunityPluginConnectionMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof borrowCommunityPluginConnection>>,
+    TError,
+    BorrowCommunityPluginConnectionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof borrowCommunityPluginConnection>>,
+  TError,
+  BorrowCommunityPluginConnectionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getBorrowCommunityPluginConnectionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof borrowCommunityPluginConnection>>,
+    BorrowCommunityPluginConnectionMutationVariables
+  > = (props) => {
+    const { communityId, pluginId, connectionId } = props ?? {};
+
+    return borrowCommunityPluginConnection(communityId, pluginId, connectionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BorrowCommunityPluginConnectionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof borrowCommunityPluginConnection>>
+>;
+
+export type BorrowCommunityPluginConnectionMutationError = ErrorType<HTTPValidationError>;
+export type BorrowCommunityPluginConnectionMutationVariables = {
+  communityId: number;
+  pluginId: number;
+  connectionId: string;
+};
+
+/**
+ * @summary Borrow Community Plugin Connection
+ */
+export const useBorrowCommunityPluginConnection = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof borrowCommunityPluginConnection>>,
+      TError,
+      BorrowCommunityPluginConnectionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof borrowCommunityPluginConnection>>,
+  TError,
+  BorrowCommunityPluginConnectionMutationVariables,
+  TContext
+> => {
+  return useMutation(getBorrowCommunityPluginConnectionMutationOptions(options), queryClient);
+};
+/**
  * Start the vendor flow behind one connection.
  *
  * Two kinds run through here, and the connection's scope decides which:

@@ -1647,6 +1647,10 @@ class GuildPluginMessages:
     CONNECTION_HELD_BY_PLATFORM = "COMMUNITY_PLUGIN_CONNECTION_HELD_BY_PLATFORM"
     #: A connection the plug-in checks is saved on its own, not beside others.
     CONNECTION_CHECKED_ALONE = "COMMUNITY_PLUGIN_CONNECTION_CHECKED_ALONE"
+    #: The connection is borrowed from another plug-in that cannot lend it
+    #: now: not installed or switched off, a version that does not lend it,
+    #: not allowed to be called by this one, or its connection not made.
+    CONNECTION_NOT_LENT = "COMMUNITY_PLUGIN_CONNECTION_NOT_LENT"
     #: The connection declares no setup, or is not the community's own.
     SETUP_NOT_FOUND = "COMMUNITY_PLUGIN_SETUP_NOT_FOUND"
     #: A connection's setup follows its being made, and it is not.
@@ -1984,6 +1988,10 @@ class PluginChannelMessages:
     #: The connection holds no token: never completed, or one whose flow keeps
     #: none and declares no token of its own.
     CONNECTION_NO_TOKEN = "PLUGIN_CHANNEL_CONNECTION_NO_TOKEN"
+    #: A borrowed connection whose lender cannot lend it now, or whose lent
+    #: connection holds other values than it was connected with: an admin
+    #: connects it again.
+    CONNECTION_NOT_LENT = "PLUGIN_CHANNEL_CONNECTION_NOT_LENT"
     #: The vendor did not answer with a token.
     TOKEN_UNAVAILABLE = "PLUGIN_CHANNEL_TOKEN_UNAVAILABLE"
 

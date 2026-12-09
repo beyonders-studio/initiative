@@ -415,6 +415,92 @@ def test_a_flow_fills_a_store_host_from_a_setting():
     )
 
 
+def test_a_connection_is_borrowed_from_a_plugin_of_the_same_publisher():
+    """A borrowed connection holds only what its after_connect answers, and
+    names another plug-in of the same publisher, which the plug-in asks to
+    call."""
+
+    def borrow(change: dict | None = None, *, scopes=("plugins:tests.store",)):
+        connection = {
+            "id": "store",
+            "scope": "static",
+            "label": _label(),
+            "fields": [_managed("domain")],
+            "after_connect": True,
+            "borrow": {"plugin": "tests.store", "connection": "store"},
+            **(change or {}),
+        }
+        service = {
+            "public_id": "tests.widget-co",
+            "protocol": 1,
+            "scopes": list(scopes),
+        }
+        [cleaned] = _normalize(
+            service=service, vendor=VENDOR, connections=[connection]
+        )["connections"]
+        return cleaned
+
+    assert borrow()["borrow"] == {"plugin": "tests.store", "connection": "store"}
+    assert borrow({"fields": []})["fields"] == []
+    assert not _not_refused(
+        borrow,
+        [
+            (
+                {"scope": "interactive", "flow": FLOW, "after_connect": False},
+                "borrowed connection is static",
+            ),
+            ({"flow": FLOW, "after_connect": False}, "no flow of its own"),
+            (
+                {
+                    "token": {
+                        "type": "jwt_bearer",
+                        "exchange_url": "https://vendor.test/token",
+                        "iss": "{vendor.client_id}",
+                        "key": "{vendor.client_secret}",
+                    }
+                },
+                "no token of its own",
+            ),
+            (
+                {"fields": [{"key": "k", "type": "secret", "label": _label()}]},
+                "only the managed values",
+            ),
+            ({"fields": [], "after_connect": False}, "sets after_connect"),
+            ({"lend": True}, "not lent again"),
+            ({"borrow": {"plugin": "tests.widget-co", "connection": "x"}}, "not one"),
+            (
+                {"borrow": {"plugin": "other.store", "connection": "x"}},
+                "same publisher",
+            ),
+            ({"borrow": {"plugin": "tests.store"}}, "borrow.connection"),
+        ],
+    )
+    assert not _not_refused(
+        lambda scopes: borrow(scopes=scopes), [((), "plugins:tests.store")]
+    )
+
+
+def test_only_a_static_connection_is_lent():
+    def lend(scope: str) -> dict:
+        [connection] = _normalize(
+            vendor=VENDOR,
+            connections=[
+                {
+                    "id": "store",
+                    "scope": scope,
+                    "label": _label(),
+                    "flow": FLOW,
+                    "fields": [_managed()],
+                    "lend": True,
+                }
+            ],
+        )["connections"]
+        return connection
+
+    assert lend("static")["lend"] is True
+    assert not _not_refused(lend, [("interactive", "lent connection is static")])
+
+
 def test_a_minted_token_belongs_to_a_guild_connection():
     def mint(scope: str = "static", **change) -> dict:
         token = {

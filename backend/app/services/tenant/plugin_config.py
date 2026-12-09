@@ -56,6 +56,8 @@ from app.services.marketplace.manifest_values import is_unique_setting_value
 __all__ = [
     "ACCOUNT_LABEL",
     "CONFIG_STATES",
+    "GRANT",
+    "LENT",
     "MAX_CONFIG_VALUE_LENGTH",
     "MAX_SECRET_VALUE_LENGTH",
     "REMOVED_AT",
@@ -105,6 +107,17 @@ REMOVED_AT = "removed_at"
 #: belong to, kept in its plain map.
 ACCOUNT_LABEL = "account_label"
 
+#: What a borrowed connection was connected with: a digest of the lent
+#: connection's non-secret values and :data:`GRANT` then, kept in its plain
+#: map (:mod:`app.services.tenant.borrowed_connections`).
+LENT = "lent"
+
+#: A mark a lent connection's plain map is given anew each time its values
+#: are saved or connected (:func:`apply_connection_values`), and never when
+#: its token is renewed: a borrower connected before it changed acts on a
+#: grant it never checked, whatever the values say.
+GRANT = "grant"
+
 #: Where a connection's flow keeps its tokens, beside its declared fields: the
 #: two tokens sealed in the secrets map, the two expiry times (epoch seconds)
 #: in the plain map. :data:`REMOVED_AT` and :data:`ACCOUNT_LABEL` are kept in
@@ -117,6 +130,8 @@ RESERVED_TOKEN_KEYS: frozenset[str] = frozenset(
         "refresh_expires_at",
         REMOVED_AT,
         ACCOUNT_LABEL,
+        LENT,
+        GRANT,
     }
 )
 
@@ -125,9 +140,16 @@ RESERVED_TOKEN_KEYS: frozenset[str] = frozenset(
 #: column width.
 _REF_ENTROPY_BYTES = 24
 
+#: Enough that two grants never share a mark.
+_GRANT_ENTROPY_BYTES = 12
+
 
 def mint_connection_ref() -> str:
     return secrets.token_urlsafe(_REF_ENTROPY_BYTES)
+
+
+def _mint_grant() -> str:
+    return secrets.token_urlsafe(_GRANT_ENTROPY_BYTES)
 
 
 def without_tokens(values: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -418,6 +440,10 @@ def apply_connection_values(
 
     ``allow_managed`` is for the plug-in's own write-back path, which is the only
     caller entitled to set a field the manifest marked ``managed``.
+
+    Every save and connect of a connection passes here, and no token renewal
+    does: a connection that lends itself is given a new :data:`GRANT` each
+    time, unless a save leaves it holding nothing.
     """
     fields = {field["key"]: field for field in _fields(connection) if "key" in field}
 
@@ -461,6 +487,13 @@ def apply_connection_values(
         if key not in config and key not in secrets:
             raise PluginConfigError(GuildPluginMessages.CONFIG_REQUIRED_FIELD)
 
+    if connection.get("lend") is True:
+        config.pop(GRANT, None)
+        # A save that takes back all the connection held ends it, so it lends
+        # nothing; a connect (``allow_managed``) holds a grant however few
+        # values it brings.
+        if config or secrets or allow_managed:
+            config[GRANT] = _mint_grant()
     return config, secrets
 
 
@@ -497,7 +530,8 @@ def prune_to_definition(
     those values bought it.
     """
     # A connection with a flow keeps its tokens and its removal mark too, under
-    # the reserved keys, and a checked typed one its account.
+    # the reserved keys, a checked typed one its account, and one that still
+    # lends its grant.
     declared: dict[str, set[str]] = {
         connection["id"]: {
             field["key"] for field in _fields(connection) if "key" in field
@@ -507,6 +541,7 @@ def prune_to_definition(
             if runs_vendor_flow(connection) or checks_typed_values(connection)
             else set()
         )
+        | ({GRANT} if connection.get("lend") is True else set())
         for connection in definition_connections(definition)
         if isinstance(connection.get("id"), str)
     }
@@ -562,6 +597,9 @@ def is_satisfied(
     flow connection holding the token its flow stored is satisfied once its
     required managed values are there too.
     """
+    if isinstance(connection.get("borrow"), dict):
+        # Nothing of its own to fill in: made once it was connected.
+        return LENT in (config or {})
     present = has_value_map(connection, config, secrets)
     if runs_vendor_flow(connection) and "access_token" in (secrets or {}):
         return all(

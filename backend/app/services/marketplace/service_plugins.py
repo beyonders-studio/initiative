@@ -43,7 +43,7 @@ from datetime import date
 from typing import Any
 
 from app.core.currencies import CURRENCY_CODES
-from app.core.plugin_scopes import ALL_SCOPES, is_known_scope
+from app.core.plugin_scopes import ALL_SCOPES, is_known_scope, plugin_scope
 from app.models.platform.plugin_service_registration import PluginAvailability
 from app.services.marketplace import contract, expressions, plugin_api
 from app.services.marketplace.manifest_values import (
@@ -62,6 +62,7 @@ from app.services.marketplace.manifest_values import (
     check_url,
     clean_text,
     fail,
+    publisher_of,
     require_list,
     require_mapping,
     utf8_bytes,
@@ -1326,12 +1327,13 @@ def _connection(
     }
 
     flow_raw = connection.get("flow")
+    borrow_raw = connection.get("borrow")
     if flow_raw is None:
         if scope == "interactive":
             # A member's own account is authorized at the vendor; there is
             # nothing for them to type.
             fail(f"{what}: an interactive connection declares a flow")
-        if not fields:
+        if not fields and borrow_raw is None:
             # Nothing for the admin to supply, so nothing this connection could be.
             fail(f"{what}: a static connection must declare at least one field")
     else:
@@ -1416,7 +1418,94 @@ def _connection(
         cleaned["health"] = _health(
             connection["health"], what=f"{what} health", auth_header=auth_header
         )
+    lend = connection.get("lend", False)
+    if not isinstance(lend, bool):
+        fail(f"{what}: lend is true or false")
+    if lend:
+        if scope != "static":
+            fail(f"{what}: a lent connection is static: the community's own credential")
+        cleaned["lend"] = True
+    if borrow_raw is not None:
+        cleaned["borrow"] = _borrow(
+            borrow_raw, connection, cleaned, what=what, declarative=declarative
+        )
     return cleaned
+
+
+def _borrow(
+    raw: Any,
+    connection: dict[str, Any],
+    cleaned: dict[str, Any],
+    *,
+    what: str,
+    declarative: bool,
+) -> dict[str, str]:
+    """Another plug-in's connection this one uses in place of a credential of
+    its own: nothing of its own to type, run or check at the vendor, and its
+    values only what its after_connect answers. Who lends it is checked
+    against the plug-in's own public id and scopes once those are read
+    (:func:`_check_borrowed`)."""
+    borrow = require_mapping(raw, f"{what} borrow")
+    if declarative:
+        fail(
+            f"{what}: a declarative plug-in's calls are made with its own "
+            "connections: only a container plug-in borrows one"
+        )
+    if cleaned["scope"] != "static":
+        fail(f"{what}: a borrowed connection is static: the community's own")
+    for key in ("flow", "token", "health"):
+        if connection.get(key) is not None:
+            fail(
+                f"{what}: a borrowed connection has no {key} of its own: the lent "
+                "connection is made and kept by the plug-in that lends it"
+            )
+    if cleaned.get("lend"):
+        fail(f"{what}: a borrowed connection is not lent again")
+    if any(field.get("managed") is not True for field in cleaned["fields"]):
+        fail(
+            f"{what}: a borrowed connection holds only the managed values its "
+            "after_connect hook answers"
+        )
+    if cleaned.get("after_connect") is not True:
+        fail(
+            f"{what}: a borrowed connection sets after_connect, which checks the "
+            "account it is lent"
+        )
+    return {
+        "plugin": check_public_id(borrow.get("plugin"), what=f"{what} borrow.plugin"),
+        "connection": check_identifier(
+            borrow.get("connection"), what=f"{what} borrow.connection"
+        ),
+    }
+
+
+def _check_borrowed(
+    connections: list[dict[str, Any]], *, public_id: str, scopes: list[str]
+) -> None:
+    """Each borrowed connection names another plug-in of the same publisher,
+    which the plug-in asks to call: the grant a community gives it is what
+    lets it borrow."""
+    for connection in connections:
+        borrow = connection.get("borrow")
+        if borrow is None:
+            continue
+        what = f"connection {connection['id']!r}"
+        lender = borrow["plugin"]
+        if lender == public_id:
+            fail(
+                f"{what}: a plug-in borrows another plug-in's connection, not one "
+                "of its own"
+            )
+        if publisher_of(lender) != publisher_of(public_id):
+            fail(
+                f"{what}: only a plug-in of the same publisher "
+                f"({publisher_of(public_id)!r}) lends its connection"
+            )
+        if plugin_scope(lender) not in scopes:
+            fail(
+                f"{what}: the service's scopes ask for {plugin_scope(lender)!r}, "
+                "which lets the community allow the borrowing"
+            )
 
 
 def _drawn_from(value: Any, *, what: str, chars: frozenset[str], limit: int) -> str:
@@ -3971,6 +4060,11 @@ def normalize_service_plugin_definition(
         if connection["id"] in connection_ids:
             fail(f"service plug-in: two connections share the id {connection['id']!r}")
         connection_ids.add(connection["id"])
+    _check_borrowed(
+        connections,
+        public_id=plugin_public_id,
+        scopes=list((service or {}).get("scopes") or []),
+    )
     webhooks = _webhooks(
         body.get("webhooks"),
         vendor_keys=vendor_keys,
