@@ -158,8 +158,9 @@ class LockNamespace(IntEnum):
     POOL_STORAGE = _tag(b"PSTO")
     #: Admitting a member, or an account, under the pool's ``max_users``.
     POOL_USERS = _tag(b"PUSR")
-    #: Drawing on the pool's ``monthly_credits``. Taken in the database, by
-    #: ``public.pool_credits_left`` (20261209_0657), which spells the value.
+    #: Drawing on the pool's ``monthly_credits``, or reading what is left of
+    #: them. Taken in the database, by ``public.pool_credits_left``
+    #: (20261209_0657), which spells the value.
     POOL_CREDITS = _tag(b"PCRD")
 
 

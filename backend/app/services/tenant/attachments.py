@@ -1143,9 +1143,15 @@ async def enforce_storage_quota(session, *, guild_id: int, incoming_bytes: int) 
 
     Then the pools the guild draws on, each under a lock of its own
     (``app.services.platform.pools``).
+
+    The usage is read on another session, which sees none of this
+    transaction's uploads until it commits, so what this check let in earlier
+    in the transaction counts with ``incoming_bytes``.
     """
     from app.services.platform import pools
 
+    admitted = _admitted(session)
+    incoming = admitted.get(guild_id, 0) + incoming_bytes
     limit = await _storage_limit(guild_id)
     if limit is not None:
         # Serialize concurrent uploads for this guild for the remainder of the
@@ -1153,11 +1159,20 @@ async def enforce_storage_quota(session, *, guild_id: int, incoming_bytes: int) 
         # atomic w.r.t. other uploads to the same guild.
         await advisory_lock(session, LockNamespace.STORAGE_QUOTA, guild_id)
         usage = await get_guild_storage_usage(guild_id)
-        if usage + incoming_bytes > limit:
+        if usage + incoming > limit:
             raise StorageQuotaExceededError()
-    await pools.assert_pool_storage(
-        session, guild_id=guild_id, incoming_bytes=incoming_bytes
-    )
+    await pools.assert_pool_storage(session, guild_id=guild_id, incoming_bytes=incoming)
+    _admitted(session)[guild_id] = incoming
+
+
+def _admitted(session) -> dict[int, int]:
+    """What :func:`enforce_storage_quota` let into each guild in the session's
+    current transaction."""
+    current = session.sync_session.get_transaction()
+    held = session.info.get("storage_admitted")
+    if held is None or held[0] is not current:
+        held = session.info["storage_admitted"] = (current, {})
+    return held[1]
 
 
 #: How far into a file the SVG root element may sit — past a byte-order mark, an
