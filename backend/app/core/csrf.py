@@ -32,8 +32,7 @@ Scope, and why it is drawn here:
   sends, which is what keeps such a deployment writable without its operator
   having to match ``APP_URL`` to it by hand.
 
-Detail beyond what the code does lives in the private tracker, per
-CLAUDE.md "Security-sensitive comments".
+Detail beyond what the code does lives in the private tracker.
 """
 
 from __future__ import annotations
@@ -167,8 +166,8 @@ class CsrfOriginMiddleware:
             return
 
         # A machine-readable code, mapped to text in
-        # frontend/public/locales/*/errors.json, per CLAUDE.md "Backend: Error
-        # code constants".
+        # frontend/public/locales/*/errors.json, per backend/CLAUDE.md "Error
+        # codes".
         _count_refusal(scope)
         audit_context.note_refusal(CSRF_ERROR_CODE)
         response = JSONResponse(status_code=403, content={"detail": CSRF_ERROR_CODE})

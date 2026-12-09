@@ -357,7 +357,7 @@ _OWN_ROW_SECTION = """\
 # Own-row predicate: the owner column is compared against the request GUC.
 # NULLIF-guard the cast — an unset context leaves the value empty, and a bare
 # ''::int raises and faults the whole query for every PERMISSIVE policy on the
-# table (same rule as the public shared-table policies; see CLAUDE.md §5).
+# table (same rule as the public shared-table policies; see app/db/gucs.py).
 _MANAGED_SECTION = """\
 -- ===========================================================================
 -- The structural initiative tables (app.db.tenancy.MANAGED_TABLES): read within

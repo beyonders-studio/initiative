@@ -371,8 +371,8 @@ The same goes for a tab that moved, a setting that was renamed, and a source
 that was dropped. **Delete the old context, don't narrate the move.** The page
 says where the thing is. If somebody genuinely needs to find their way from the
 old place (a rename people have muscle memory for), that is a one-line
-announcement, not a paragraph that lives on the page forever. `CLAUDE.md` has
-the rules for writing one.
+announcement, not a paragraph that lives on the page forever. The
+`announcements` skill has the rules for writing one.
 
 ---
 

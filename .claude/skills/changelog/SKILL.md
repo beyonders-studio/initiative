@@ -14,6 +14,8 @@ says it faster.
 
 Run the steps in order. Only `## [Unreleased]` is ever edited: a released
 section is what shipped, so leave its words alone, typos included.
+`scripts/promote.sh` stamps `[Unreleased]` with the version at release, and
+refuses to release while it is empty.
 
 ## 1. Gather
 
@@ -133,6 +135,10 @@ The machinery (read these before the first shot of a session):
   finds this checkout's dev port and runs the `light` and `dark` projects.
 - `frontend/src/lib/releaseImages.test.ts` — fails if a picture the changelog
   names is missing a theme or its alt text.
+- The pictures live with the help center: GitHub Pages publishes them when the
+  release reaches `main`, and the app loads them from there
+  (`frontend/src/lib/releaseImages.ts`), so no install or app update carries
+  them.
 
 ### 5a. Get the dev environment up
 
