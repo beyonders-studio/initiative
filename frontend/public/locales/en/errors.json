@@ -1,5 +1,6 @@
 {
   "EMAIL_ALREADY_REGISTERED": "Email already registered",
+  "ACCOUNT_LIMIT_REACHED": "This server has as many accounts as its plan allows. Ask its administrators for more.",
   "REGISTRATION_REQUIRES_INVITE": "Registration requires an invite code",
   "REGISTRATION_INVITE_OR_COMMUNITY": "Join with the invite or start a community, not both",
   "CAPTCHA_REQUIRED": "Please complete the captcha and try again.",
@@ -34,6 +35,7 @@
   "COMMUNITY_PROVISION_FAILED": "Failed to provision community storage",
   "COMMUNITY_MEMBERSHIP_MISSING": "Community membership missing",
   "COMMUNITY_USER_LIMIT_REACHED": "This community has reached its user limit. Ask an operator to raise it.",
+  "COMMUNITY_POOL_USER_LIMIT_REACHED": "This community shares a people limit with other communities, and it's reached. Ask whoever manages your plan for more.",
   "COMMUNITY_GUEST_LIMIT_REACHED": "This community has reached its guest limit. Ask an operator to raise it.",
   "COMMUNITY_GUESTS_DISABLED": "Guests are turned off on this server.",
   "NOT_A_GUEST": "This person isn't a guest here.",
@@ -168,6 +170,7 @@
   "ATTACHMENT_INVALID_IMAGE": "Unable to validate image contents",
   "ATTACHMENT_TOO_LARGE": "Image is too large (max 10 MB)",
   "ATTACHMENT_STORAGE_QUOTA_EXCEEDED": "This community has reached its storage limit",
+  "ATTACHMENT_POOL_STORAGE_FULL": "This community shares storage with other communities, and it's full. Ask whoever manages your plan for more.",
   "FILE_NAME_ALREADY_EXISTS": "A file with this title already exists in this initiative",
   "FILE_NAME_REQUIRED": "File title is required",
   "FILE_AI_NATIVE_ONLY": "AI summarization is only available for text documents",

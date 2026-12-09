@@ -49,6 +49,7 @@ from app.core.tools import CHILD_KINDS, Tool
 from app.db.plugin_tools import tool_set
 from app.models.platform.access_grant import AccessGrant
 from app.models.platform.auth_provider import AuthProvider, AuthProviderKind
+from app.models.platform.billing import Pool
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.guild import CommunityRole, Guild, GuildMembership
 from app.models.platform.guild_administration import GuildAdministration
@@ -2335,6 +2336,27 @@ async def create_upload(
         await session.refresh(upload)
 
     return upload
+
+
+async def create_pool(
+    session: AsyncSession, *, guild_ids: Sequence[int] = (), **overrides: Any
+) -> Pool:
+    """Create a pool, as billing's ``pools/sync`` would, with no caps unless
+    given, and set each of ``guild_ids`` to draw on it."""
+    pool = Pool(
+        **{"ref": f"pool-{uuid.uuid4().hex[:12]}", "billing_version": 1, **overrides}
+    )
+    session.add(pool)
+    await session.flush()
+    for guild_id in guild_ids:
+        await session.exec(
+            update(GuildAdministration)
+            .where(col(GuildAdministration.guild_id) == guild_id)
+            .values(pool_id=pool.id)
+        )
+    await session.commit()
+    await session.refresh(pool)
+    return pool
 
 
 async def create_export_job(

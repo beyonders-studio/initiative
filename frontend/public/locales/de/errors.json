@@ -1,8 +1,10 @@
 {
   "ATTACHMENT_TOO_LARGE": "Das Bild ist zu groß (max. 10 MB)",
   "ATTACHMENT_STORAGE_QUOTA_EXCEEDED": "Diese Community hat ihr Speicherlimit erreicht",
+  "ATTACHMENT_POOL_STORAGE_FULL": "Diese Community teilt sich Speicher mit anderen Communitys, und er ist voll. Bitte die Person, die euren Tarif verwaltet, um mehr.",
   "FILE_TOO_LARGE": "Die Datei ist zu groß (max. 50 MB)",
   "EMAIL_ALREADY_REGISTERED": "E-Mail-Adresse bereits registriert",
+  "ACCOUNT_LIMIT_REACHED": "Dieser Server hat so viele Konten, wie sein Tarif erlaubt. Bitte seine Administratoren um mehr.",
   "INVITE_EMAIL_MISMATCH": "Diese Einladung wurde für eine andere E-Mail-Adresse ausgestellt",
   "INVITE_DURING_ACCESS_GRANT": "Du hast vorübergehend Zugriff auf diese Community. Nimm die Einladung an, wenn dieser Zugriff endet.",
   "OIDC_EMAIL_UNVERIFIED": "Ihr Identitätsanbieter hat nicht bestätigt, dass Ihre E-Mail-Adresse verifiziert ist, daher können wir Sie nicht bei einem bestehenden Konto anmelden. Verifizieren Sie Ihre E-Mail-Adresse bei Ihrem Anbieter und versuchen Sie es erneut.",
@@ -41,6 +43,7 @@
   "COMMUNITY_PROVISION_FAILED": "Community-Speicher konnte nicht bereitgestellt werden",
   "COMMUNITY_MEMBERSHIP_MISSING": "Community-Mitgliedschaft fehlt",
   "COMMUNITY_USER_LIMIT_REACHED": "Diese Community hat ihr Benutzerlimit erreicht. Bitte einen Operator, es zu erhöhen.",
+  "COMMUNITY_POOL_USER_LIMIT_REACHED": "Diese Community teilt sich ein Personenlimit mit anderen Communitys, und es ist erreicht. Bitte die Person, die euren Tarif verwaltet, um mehr.",
   "COMMUNITY_GUEST_LIMIT_REACHED": "Diese Community hat ihr Gästelimit erreicht. Bitte einen Operator, es zu erhöhen.",
   "COMMUNITY_GUESTS_DISABLED": "Gäste sind auf diesem Server ausgeschaltet.",
   "NOT_A_GUEST": "Diese Person ist hier kein Gast.",

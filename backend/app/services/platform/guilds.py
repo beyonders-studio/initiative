@@ -446,7 +446,7 @@ async def ensure_membership(
     # (re-joins / role updates return above), so an existing member is never
     # blocked.
     if guest_until is None:
-        await assert_member_capacity(session, guild_id=guild_id)
+        await assert_member_capacity(session, guild_id=guild_id, user_id=user_id)
     else:
         await _assert_guest_capacity(session, guild_id=guild_id)
     # A listed community never gains somebody who has answered the age question
@@ -591,7 +591,11 @@ def align_admin_initiative_roles(
 
 
 async def assert_member_capacity(
-    session: AsyncSession, *, guild_id: int, claiming_seat: bool = True
+    session: AsyncSession,
+    *,
+    guild_id: int,
+    claiming_seat: bool = True,
+    user_id: int | None = None,
 ) -> None:
     """Raise ``GuildCapacityError`` if the guild is at its ``max_users`` cap.
 
@@ -612,14 +616,21 @@ async def assert_member_capacity(
     seat in the same transaction (minting an invite): the answer is a
     point-in-time reading either way, so serializing joins against it would buy
     nothing. The join path stays the authoritative gate.
+
+    ``user_id``, the person taking the seat, is asked of the pool the guild
+    draws on as well (``pools.assert_pool_users``), which counts each person
+    once across its communities.
     """
+    from app.services.platform import pools
+
     cap = await rules.community_value(session, guild_id, "max_users")
-    if cap is None:
-        return
-    if claiming_seat:
-        await advisory_lock(session, LockNamespace.MEMBER_CAP, guild_id)
-    if await count_members(session, guild_id=guild_id) >= cap:
-        raise GuildCapacityError(GuildMessages.COMMUNITY_USER_LIMIT_REACHED)
+    if cap is not None:
+        if claiming_seat:
+            await advisory_lock(session, LockNamespace.MEMBER_CAP, guild_id)
+        if await count_members(session, guild_id=guild_id) >= cap:
+            raise GuildCapacityError(GuildMessages.COMMUNITY_USER_LIMIT_REACHED)
+    if user_id is not None:
+        await pools.assert_pool_users(session, guild_id=guild_id, user_id=user_id)
 
 
 async def _assert_guest_capacity(
@@ -724,7 +735,7 @@ async def make_guest_a_member(
     )
     if membership is None or membership.guest_until is None:
         raise NotAGuestError(GuildMessages.NOT_A_GUEST)
-    await assert_member_capacity(session, guild_id=guild_id)
+    await assert_member_capacity(session, guild_id=guild_id, user_id=user_id)
     membership.guest_until = None
     if membership.role == CommunityRole.guest:
         membership.role = CommunityRole.member

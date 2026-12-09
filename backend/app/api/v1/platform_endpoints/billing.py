@@ -15,6 +15,9 @@ initiative-billing).
 * ``communities/sync``: each community's whole state at a version, taken only
   when newer than the one held. Under the ``initiative_billing`` role, scoped
   to each community in turn, one savepoint per item.
+* ``pools/sync``: each pool's caps at a version, taken only when newer than
+  the one held, or its removal (``app.services.platform.pools``). Under the
+  ``initiative_billing`` role, scoped to no community, one savepoint per item.
 * ``statements``: signed entitlement statements, verified against billing's
   statement key, kept when newer, and handed to the installed plug-in. A
   statement's ``sub`` must be the listing's plug-in's name for the community
@@ -58,12 +61,14 @@ from app.schemas.platform.billing import (
     NoticesRequest,
     PluginRefItem,
     PluginRefsReadRequest,
+    PoolsSyncRequest,
+    PoolSyncItem,
     StatementsRequest,
     read_entitlement_statement,
 )
 from app.services.marketplace import plugin_entitlements, plugin_refs
 from app.services.platform import billing as billing_service
-from app.services.platform import billing_changes, identity_refs
+from app.services.platform import billing_changes, identity_refs, pools
 from app.services.platform import guilds as guilds_service
 
 router = APIRouter(include_in_schema=False)
@@ -163,6 +168,41 @@ async def sync_communities(
             logger.exception(
                 "billing: on-hold notice for guild %s not written", guild_id
             )
+    return {"results": results}
+
+
+@router.post("/pools/sync")
+async def sync_pools(request: Request, session: SessionDep) -> dict:
+    payload = await _verified(request, PoolsSyncRequest)
+    await set_rls_context(session, Billing(None))
+    results: list[dict[str, Any]] = []
+    for raw in payload.pools:
+        try:
+            item = PoolSyncItem.model_validate(raw)
+        except ValidationError:
+            results.append(
+                {
+                    "pool_ref": _text(raw, "pool_ref"),
+                    "error": BillingMessages.INVALID_PAYLOAD,
+                }
+            )
+            continue
+        try:
+            async with session.begin_nested():
+                version = await pools.apply_pool_sync(
+                    session, ref=item.pool_ref, version=item.version, fields=item.fields
+                )
+        except CodedError as exc:
+            results.append({"pool_ref": item.pool_ref, "error": exc.code})
+            continue
+        except Exception:
+            logger.exception("billing: sync of a pool failed")
+            results.append(
+                {"pool_ref": item.pool_ref, "error": BillingMessages.ITEM_FAILED}
+            )
+            continue
+        results.append({"pool_ref": item.pool_ref, "version": version})
+    await session.commit()
     return {"results": results}
 
 

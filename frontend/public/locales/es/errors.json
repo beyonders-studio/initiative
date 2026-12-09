@@ -1,8 +1,10 @@
 {
   "ATTACHMENT_TOO_LARGE": "La imagen es demasiado grande (máx. 10 MB)",
   "ATTACHMENT_STORAGE_QUOTA_EXCEEDED": "Esta comunidad ha alcanzado su límite de almacenamiento",
+  "ATTACHMENT_POOL_STORAGE_FULL": "Esta comunidad comparte almacenamiento con otras comunidades, y está lleno. Pide más a quien gestione tu plan.",
   "FILE_TOO_LARGE": "El archivo es demasiado grande (máx. 50 MB)",
   "EMAIL_ALREADY_REGISTERED": "Email ya registrado",
+  "ACCOUNT_LIMIT_REACHED": "Este servidor tiene tantas cuentas como permite su plan. Pide más a sus administradores.",
   "INVITE_EMAIL_MISMATCH": "Esta invitación se emitió para otra dirección de correo electrónico",
   "INVITE_DURING_ACCESS_GRANT": "Tienes acceso temporal a esta comunidad. Acepta la invitación cuando termine ese acceso.",
   "OIDC_EMAIL_UNVERIFIED": "Tu proveedor de identidad no confirmó que tu correo electrónico esté verificado, así que no podemos iniciar sesión en una cuenta existente. Verifica tu correo con tu proveedor e inténtalo de nuevo.",
@@ -40,6 +42,7 @@
   "COMMUNITY_PROVISION_FAILED": "No se pudo aprovisionar el almacenamiento de la comunidad",
   "COMMUNITY_MEMBERSHIP_MISSING": "Falta la membresía de la comunidad",
   "COMMUNITY_USER_LIMIT_REACHED": "Esta comunidad ha alcanzado su límite de usuarios. Pide a un operador que lo aumente.",
+  "COMMUNITY_POOL_USER_LIMIT_REACHED": "Esta comunidad comparte un límite de personas con otras comunidades, y se ha alcanzado. Pide más a quien gestione tu plan.",
   "COMMUNITY_GUEST_LIMIT_REACHED": "Esta comunidad ha alcanzado su límite de invitados. Pide a un operador que lo aumente.",
   "COMMUNITY_GUESTS_DISABLED": "Los invitados están desactivados en este servidor.",
   "NOT_A_GUEST": "Esta persona no es invitada aquí.",

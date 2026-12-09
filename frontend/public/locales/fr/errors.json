@@ -1,8 +1,10 @@
 {
   "ATTACHMENT_TOO_LARGE": "L'image est trop volumineuse (max. 10 Mo)",
   "ATTACHMENT_STORAGE_QUOTA_EXCEEDED": "Cette communauté a atteint sa limite de stockage",
+  "ATTACHMENT_POOL_STORAGE_FULL": "Cette communauté partage son stockage avec d'autres communautés, et il est plein. Demandez-en plus à la personne qui gère votre offre.",
   "FILE_TOO_LARGE": "Le fichier est trop volumineux (max. 50 Mo)",
   "EMAIL_ALREADY_REGISTERED": "Cette adresse e-mail est déjà enregistrée",
+  "ACCOUNT_LIMIT_REACHED": "Ce serveur a autant de comptes que son offre le permet. Demandez-en plus à ses administrateurs.",
   "INVITE_EMAIL_MISMATCH": "Cette invitation a été émise pour une autre adresse e-mail",
   "INVITE_DURING_ACCESS_GRANT": "Vous avez un accès temporaire à cette communauté. Acceptez l'invitation une fois cet accès terminé.",
   "OIDC_EMAIL_UNVERIFIED": "Votre fournisseur d'identité n'a pas confirmé que votre adresse e-mail est vérifiée, nous ne pouvons donc pas vous connecter à un compte existant. Vérifiez votre adresse e-mail auprès de votre fournisseur et réessayez.",
@@ -40,6 +42,7 @@
   "COMMUNITY_PROVISION_FAILED": "Échec de l'approvisionnement du stockage de la communauté",
   "COMMUNITY_MEMBERSHIP_MISSING": "Appartenance à la communauté manquante",
   "COMMUNITY_USER_LIMIT_REACHED": "Cette communauté a atteint sa limite d'utilisateurs. Demandez à un opérateur de l'augmenter.",
+  "COMMUNITY_POOL_USER_LIMIT_REACHED": "Cette communauté partage une limite de personnes avec d'autres communautés, et elle est atteinte. Demandez-en plus à la personne qui gère votre offre.",
   "COMMUNITY_GUEST_LIMIT_REACHED": "Cette communauté a atteint sa limite d'invités. Demandez à un opérateur de l'augmenter.",
   "COMMUNITY_GUESTS_DISABLED": "Les invités sont désactivés sur ce serveur.",
   "NOT_A_GUEST": "Cette personne n'est pas invitée ici.",

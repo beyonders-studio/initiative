@@ -153,6 +153,16 @@ class LockNamespace(IntEnum):
     #: Never held across a send.
     PLUGIN_HOOK_SEND = _tag(b"PHSN")
 
+    # -- keyed by a pool ----------------------------------------------------
+    #: Admitting an upload under the pool's ``max_storage_bytes``.
+    POOL_STORAGE = _tag(b"PSTO")
+    #: Admitting a member, or an account, under the pool's ``max_users``.
+    POOL_USERS = _tag(b"PUSR")
+    #: Drawing on the pool's ``monthly_credits``, or reading what is left of
+    #: them. Taken in the database, by ``public.pool_credits_left``
+    #: (20261209_0657), which spells the value.
+    POOL_CREDITS = _tag(b"PCRD")
+
 
 def _text_key(text: str) -> int:
     """A stable signed 32-bit key for *text*, computed here so the text itself

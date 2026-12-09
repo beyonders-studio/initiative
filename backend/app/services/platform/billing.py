@@ -48,7 +48,7 @@ from app.services import audit as audit_service
 from app.services.marketplace import community_hooks
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.platform import billing_envelope as envelope
-from app.services.platform import rules
+from app.services.platform import pools, rules
 from app.services.tenant import custom_roles as custom_roles_service
 
 logger = logging.getLogger(__name__)
@@ -289,7 +289,9 @@ async def apply_community_sync(
     the means to meet refuses the item; ``system`` reads what it offers. The
     deployment's custom roles are written in the community's schema first.
     Its plug-ins' statuses, when sent, are written whole
-    (:func:`_apply_plugin_statuses`), and so are its credits, beside the plan.
+    (:func:`_apply_plugin_statuses`), and so are its credits and the pool it
+    draws on, beside the plan. A pool this deployment does not hold refuses
+    the item.
     """
     # Locked, so two syncs for one community take turns: each reads the
     # version the other wrote, and an older one never lands after a newer.
@@ -301,6 +303,11 @@ async def apply_community_sync(
 
     synced = {rule.key: rule.value for rule in fields.rules if rule.key in SYNCED_RULES}
     await _refuse_what_is_not_offered(system, guild_id, synced)
+    pool_id = (
+        await pools.pool_id(session, fields.pool_ref)
+        if fields.pool_ref is not None
+        else None
+    )
     await _apply_custom_roles(guild_id, fields)
 
     now = datetime.now(UTC)
@@ -308,6 +315,7 @@ async def apply_community_sync(
         "tier_name": fields.tier_name,
         "billing_status": fields.status.value,
         "billing_version": version,
+        "pool_id": pool_id,
     }
     if fields.credits is not None:
         administration_values["credit_allowance"] = fields.credits.monthly_allowance
