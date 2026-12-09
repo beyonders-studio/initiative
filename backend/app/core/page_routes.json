@@ -164,6 +164,7 @@
   "/profile",
   "/profile/",
   "/profile/account",
+  "/profile/billing",
   "/profile/danger",
   "/profile/interface",
   "/profile/notifications",
