@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { AUTH_PROVIDER_PROOF_EVENT, type ProviderProofDetail } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useConnectFlow } from "@/hooks/useConnectFlow";
+import { useFinishProviderLink } from "@/hooks/useProviderSignIn";
 import { useResumeAfterSignIn } from "@/hooks/useResumeAfterSignIn";
 import { isConnectHandback } from "@/lib/appConnect";
 import { redeemNativeSignIn, takePendingSignIn } from "@/lib/nativeSignIn";
@@ -23,9 +24,9 @@ const isSignInCallback = (url: URL) =>
 
 /**
  * Take the links the system browser hands back to the app: a passkey prompt's
- * answer, a sign-in the app began there (as a sign-in, or as a proof at the
- * prompt), and a plug-in connection it began (`useConnectFlow`); and the pages
- * a home-screen widget opens.
+ * answer, a sign-in the app began there (as a sign-in, as a proof at the
+ * prompt, or connecting a provider), and a plug-in connection it began
+ * (`useConnectFlow`); and the pages a home-screen widget opens.
  *
  * Handles the link whether it wakes the running app or starts it: the phone
  * often closes the app while the browser is in front. Only a callback for a
@@ -37,6 +38,7 @@ export function useDeepLinks() {
   const { completeOidcLogin, applySignIn } = useAuth();
   const resumeAfterSignIn = useResumeAfterSignIn();
   const { finish: finishConnect } = useConnectFlow();
+  const finishProviderLink = useFinishProviderLink();
 
   useEffect(() => {
     if (!isNativePlatform) return;
@@ -73,6 +75,11 @@ export function useDeepLinks() {
 
       const error = url.searchParams.get("error");
       const code = url.searchParams.get("code");
+      const linkCode = url.searchParams.get("link_code");
+      if (linkCode) {
+        await finishProviderLink(linkCode, pending);
+        return;
+      }
       if (pending.proof) {
         // Answers the prompt on the page the person is still on.
         const session = code ? await redeemNativeSignIn(code, pending).catch(() => null) : null;
@@ -119,5 +126,6 @@ export function useDeepLinks() {
     router,
     resumeAfterSignIn,
     finishConnect,
+    finishProviderLink,
   ]);
 }

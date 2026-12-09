@@ -438,6 +438,20 @@ describe("notificationText — a profile cleared by staff", () => {
   });
 });
 
+describe("notificationText — a change to how the account signs in", () => {
+  it("names the change, still reads for one it doesn't know, and opens Security", () => {
+    expect(notificationText(notice("account_changed", { notice: "passkey.added" }), t)).toBe(
+      'notifications.accountChanged.passkey.added({"defaultValue":"notifications.accountChanged.other"})'
+    );
+    expect(notificationText(notice("account_changed", {}), t)).toBe(
+      'notifications.accountChanged.other({"defaultValue":"notifications.accountChanged.other"})'
+    );
+    expect(notificationLink(notice("account_changed", { target_path: "/profile/security" }))).toBe(
+      "/profile/security"
+    );
+  });
+});
+
 describe("notificationText — something the reader subscribed to", () => {
   it("names what one person did, and counts the rest once several did", () => {
     const one = notificationText(

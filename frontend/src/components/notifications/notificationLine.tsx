@@ -530,6 +530,13 @@ export const notificationText = (
         defaultValue: t("notifications.profileCleared.other"),
       });
     }
+    // Said in the bell where no mail could say it.
+    case "account_changed": {
+      const notice = typeof data.notice === "string" ? data.notice : "other";
+      return t(`notifications.accountChanged.${notice}`, {
+        defaultValue: t("notifications.accountChanged.other"),
+      });
+    }
     case "account_suspended":
       return typeof data.reason === "string" && data.reason.trim()
         ? t("notifications.accountSuspendedWithReason", { reason: data.reason.trim() })

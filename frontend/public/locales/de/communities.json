@@ -459,6 +459,36 @@
       "decorations": "Deine Profildekorationen wurden von einem Moderator entfernt.",
       "other": "Ein Teil deines Profils wurde von einem Moderator entfernt."
     },
+    "accountChanged": {
+      "secondFactor": {
+        "enabled": "Die Zwei-Faktor-Authentifizierung ist an",
+        "disabled": "Die Zwei-Faktor-Authentifizierung ist aus",
+        "disableHeld": "Die Zwei-Faktor-Authentifizierung wird ausgeschaltet",
+        "recoveryRegenerated": "Für dein Konto wurden neue Wiederherstellungscodes erstellt"
+      },
+      "passwordRemoved": "Dein Passwort wurde entfernt",
+      "passwordChanged": "Dein Passwort wurde geändert",
+      "passkey": {
+        "added": "Deinem Konto wurde ein Passkey hinzugefügt",
+        "removed": "Ein Passkey wurde von deinem Konto entfernt",
+        "removalHeld": "Dein letzter Passkey wird entfernt"
+      },
+      "address": {
+        "proved": "Deinem Konto wurde eine Adresse hinzugefügt",
+        "primary": "Deine primäre E-Mail-Adresse hat sich geändert",
+        "removed": "Eine Adresse wurde von deinem Konto entfernt",
+        "primaryHeld": "Deine primäre E-Mail-Adresse wird sich ändern",
+        "removalHeld": "Eine Adresse wird von deinem Konto entfernt"
+      },
+      "signInLocked": {
+        "locked": "Die Passwort-Anmeldung für dein Konto ist pausiert",
+        "lockedHours": "Die Passwort-Anmeldung für dein Konto ist pausiert"
+      },
+      "identity": {
+        "linked": "Eine neue Art, dich bei deinem Konto anzumelden"
+      },
+      "other": "Etwas an deiner Anmeldung hat sich geändert"
+    },
     "itemSent": "{{sender}} hat dir {{title}} geschickt.",
     "itemSentUnnamed": "{{sender}} hat dir etwas geschickt, um dessen Zugriff du bitten kannst.",
     "withNote": "{{line}} „{{note}}“"

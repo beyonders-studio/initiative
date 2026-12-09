@@ -35,6 +35,20 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
   });
 
+  it("opens on the recovery code where the server sends no mail", async () => {
+    server.use(
+      http.get("/api/v1/config", () =>
+        HttpResponse.json({ login_methods: ["password"], mail: false })
+      )
+    );
+
+    renderPage(ForgotPasswordPage, { initialRoute: "/forgot-password" });
+
+    expect(await screen.findByLabelText(/recovery code/i)).toBeInTheDocument();
+    // No reset link can be sent, so none is offered.
+    expect(screen.queryByRole("button", { name: /reset link/i })).not.toBeInTheDocument();
+  });
+
   it("sets a password from a recovery code", async () => {
     const user = userEvent.setup();
     let body: unknown = null;

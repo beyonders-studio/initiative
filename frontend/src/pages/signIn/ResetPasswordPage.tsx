@@ -19,7 +19,8 @@ export const ResetPasswordPage = () => {
   // like ``PASSWORD_BREACHED`` without the namespace having to
   // lazy-load mid-submit.
   const { t } = useTranslation(["auth", "errors"]);
-  const { passwordLoginEnabled } = useAppConfig();
+  // Without mail no new link can be sent; a recovery code is the way back.
+  const { passwordLoginEnabled, mailEnabled } = useAppConfig();
   const router = useRouter();
   const token = useEmailLinkToken();
   const [password, setPassword] = useState("");
@@ -83,7 +84,7 @@ export const ResetPasswordPage = () => {
           </CardHeader>
           <CardFooter className="text-muted-foreground text-sm">
             <Link className="text-primary underline-offset-4 hover:underline" to="/forgot-password">
-              {t("resetPassword.requestReset")}
+              {mailEnabled ? t("resetPassword.requestReset") : t("forgotPassword.useRecoveryCode")}
             </Link>
           </CardFooter>
           <CardFooter>
@@ -128,7 +129,7 @@ export const ResetPasswordPage = () => {
         {!reset.isSuccess ? (
           <CardFooter className="text-muted-foreground text-sm">
             <Link className="text-primary underline-offset-4 hover:underline" to="/forgot-password">
-              {t("resetPassword.needNewLink")}
+              {mailEnabled ? t("resetPassword.needNewLink") : t("forgotPassword.useRecoveryCode")}
             </Link>
           </CardFooter>
         ) : null}

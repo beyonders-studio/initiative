@@ -31,9 +31,14 @@ import { Label } from "@/ui/label";
 import { ListSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { RowActionsMenu } from "@/ui/row-actions-menu";
 import { SecretInput } from "@/ui/secret-input";
-import { Switch } from "@/ui/switch";
 
-import { ConnectProviderWizard, ProbeReport } from "./ConnectProviderWizard";
+import {
+  ConnectProviderWizard,
+  EmailDomainsField,
+  ProbeReport,
+  ProviderSwitch,
+  splitDomains,
+} from "./ConnectProviderWizard";
 
 // The mutation surface the section needs — satisfied structurally by the
 // React Query mutation objects the wrappers' domain hooks return, so the
@@ -249,7 +254,9 @@ const ProviderEditForm = ({
     client_secret: "",
     scopes: provider.scopes ?? "",
     role_claim_path: provider.role_claim_path ?? "",
+    email_domains: provider.email_domains.join(", "),
     allow_jit: provider.allow_jit,
+    listed: provider.listed,
     asserts_second_factor: provider.asserts_second_factor ?? false,
     enabled: provider.enabled,
   });
@@ -272,7 +279,9 @@ const ProviderEditForm = ({
           client_id: form.client_id,
           scopes: form.scopes || null,
           role_claim_path: form.role_claim_path.trim() || null,
+          email_domains: splitDomains(form.email_domains),
           allow_jit: form.allow_jit,
+          listed: form.listed,
           asserts_second_factor: form.asserts_second_factor,
           enabled: form.enabled,
           // Write-only secret: absent keeps, empty string clears.
@@ -404,50 +413,39 @@ const ProviderEditForm = ({
             }
           />
         </Field>
-        <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-          <div>
-            <Label htmlFor="provider-allow-jit" className="font-medium">
-              {t("authProviders.allowJitLabel")}
-            </Label>
-            <p className="text-muted-foreground text-xs">{t("authProviders.allowJitHelp")}</p>
-          </div>
-          <Switch
-            id="provider-allow-jit"
-            checked={form.allow_jit}
-            onCheckedChange={(checked) =>
-              setForm((prev) => ({ ...prev, allow_jit: Boolean(checked) }))
-            }
-          />
-        </div>
-        <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-          <div>
-            <Label htmlFor="provider-asserts-factor" className="font-medium">
-              {t("authProviders.assertsSecondFactorLabel")}
-            </Label>
-            <p className="text-muted-foreground text-xs">
-              {t("authProviders.assertsSecondFactorHelp")}
-            </p>
-          </div>
-          <Switch
-            id="provider-asserts-factor"
-            checked={form.asserts_second_factor}
-            onCheckedChange={(checked) =>
-              setForm((prev) => ({ ...prev, asserts_second_factor: Boolean(checked) }))
-            }
-          />
-        </div>
-        <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-          <Label htmlFor="provider-enabled" className="font-medium">
-            {t("authProviders.enabledLabel")}
-          </Label>
-          <Switch
-            id="provider-enabled"
-            checked={form.enabled}
-            onCheckedChange={(checked) =>
-              setForm((prev) => ({ ...prev, enabled: Boolean(checked) }))
-            }
-          />
-        </div>
+        <EmailDomainsField
+          value={form.email_domains}
+          onChange={(email_domains) => setForm((prev) => ({ ...prev, email_domains }))}
+        />
+        <ProviderSwitch
+          id="provider-allow-jit"
+          label={t("authProviders.allowJitLabel")}
+          help={t("authProviders.allowJitHelp")}
+          checked={form.allow_jit}
+          onCheckedChange={(allow_jit) => setForm((prev) => ({ ...prev, allow_jit }))}
+        />
+        <ProviderSwitch
+          id="provider-listed"
+          label={t("authProviders.listedLabel")}
+          help={t("authProviders.listedHelp")}
+          checked={form.listed}
+          onCheckedChange={(listed) => setForm((prev) => ({ ...prev, listed }))}
+        />
+        <ProviderSwitch
+          id="provider-asserts-factor"
+          label={t("authProviders.assertsSecondFactorLabel")}
+          help={t("authProviders.assertsSecondFactorHelp")}
+          checked={form.asserts_second_factor}
+          onCheckedChange={(asserts_second_factor) =>
+            setForm((prev) => ({ ...prev, asserts_second_factor }))
+          }
+        />
+        <ProviderSwitch
+          id="provider-enabled"
+          label={t("authProviders.enabledLabel")}
+          checked={form.enabled}
+          onCheckedChange={(enabled) => setForm((prev) => ({ ...prev, enabled }))}
+        />
         <DialogFooter
           submitLabel={t("authProviders.save")}
           pendingLabel={t("authProviders.saving")}

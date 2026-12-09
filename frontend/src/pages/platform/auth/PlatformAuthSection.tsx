@@ -10,12 +10,14 @@
  * choice and state what it costs — never decide it.
  */
 
+import { Link } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { LoginMethod } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsRow, SettingsSection } from "@/components/settings/SettingsSection";
+import { useAppConfig } from "@/hooks/useAppConfig";
 import { usePlatformAuthSettings, useUpdatePlatformAuthSettings } from "@/hooks/useSettings";
 import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -46,6 +48,7 @@ const strandedByServer = (error: unknown): number | null => {
 export const PlatformAuthSection = () => {
   const { t } = useTranslation("settings");
   const query = usePlatformAuthSettings();
+  const { mailEnabled } = useAppConfig();
   // The change the server has asked to have acknowledged, with its number.
   const [pending, setPending] = useState<{ methods: LoginMethod[]; stranded: number } | null>(null);
 
@@ -103,6 +106,19 @@ export const PlatformAuthSection = () => {
                 {entry.enabled && entry.would_strand > 0 ? (
                   <p className="text-amber-600 text-xs dark:text-amber-500">
                     {t("auth.methods.wouldStrand", { count: entry.would_strand })}
+                  </p>
+                ) : null}
+                {/* It can be on before mail is set up; no code reaches
+                    anybody until it is. */}
+                {entry.method === "email_otp" && !mailEnabled ? (
+                  <p className="text-amber-600 text-xs dark:text-amber-500">
+                    {t("auth.methods.email_otp.needsMail")}{" "}
+                    <Link
+                      className="text-primary underline-offset-4 hover:underline"
+                      to="/settings/platform/email"
+                    >
+                      {t("auth.methods.email_otp.setUpMail")}
+                    </Link>
                   </p>
                 ) : null}
                 {entry.method === "sso" && entry.enabled && communities_requiring_sign_in > 0 ? (
