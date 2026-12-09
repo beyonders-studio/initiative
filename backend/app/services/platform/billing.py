@@ -17,13 +17,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import insert, text, update
+from sqlalchemy import func, insert, text, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.datastructures import Headers
 
-from app.core import billing_capabilities
+from app.core import billing_capabilities, usernames
 from app.core.audit_events import AuditEventType
 from app.core.config import settings
 from app.core.errors import CodedError
@@ -43,13 +43,15 @@ from app.models.platform.billing import (
 )
 from app.models.platform.guild import CommunityStatus, Guild
 from app.models.platform.guild_administration import GuildAdministration
+from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
 from app.models.platform.rule import CommunityRule
+from app.models.platform.user import User, UserStatus
 from app.schemas.platform.billing import CommunityFields, SyncedPluginStatus
 from app.services import audit as audit_service
 from app.services.marketplace import community_hooks
 from app.services.marketplace.registration_lookup import invalidate_registrations
 from app.services.platform import billing_envelope as envelope
-from app.services.platform import pools, rules
+from app.services.platform import identity_refs, pools, rules
 from app.services.tenant import custom_roles as custom_roles_service
 
 logger = logging.getLogger(__name__)
@@ -291,6 +293,35 @@ async def apply_person_sync(
     session.add(row)
     await session.flush()
     return version
+
+
+async def people_by_handle(handles: list[tuple[str, int]]) -> list[dict[str, str]]:
+    """The active account each ``(name, number)`` handle names, with the
+    reference billing knows the person by, minted on first ask. A handle that
+    names nobody active is left out. On the system engine: billing names no
+    community, so no routed role reads the accounts."""
+    if not handles:
+        return []
+    people: list[dict[str, str]] = []
+    async with cohorts.system_session(None) as system:
+        rows = await system.exec(
+            select(User.id, User.username, User.discriminator).where(
+                tuple_(func.lower(User.username), User.discriminator).in_(handles),
+                User.status == UserStatus.active,
+            )
+        )
+        for user_id, name, number in rows.all():
+            ref = await identity_refs.ensure_ref(
+                system,
+                entity_type=IdentityEntity.user,
+                entity_id=user_id,
+                purpose=IdentityPurpose.billing,
+            )
+            people.append(
+                {"handle": usernames.format_handle(name, number), "user_ref": ref}
+            )
+        await system.commit()
+    return people
 
 
 async def apply_community_sync(

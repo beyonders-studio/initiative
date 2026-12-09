@@ -34,7 +34,7 @@ from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.guild_administration import GuildAdministration
 from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.plugin_install import PluginInstall
-from app.models.platform.user import User
+from app.models.platform.user import User, UserStatus
 from app.services.marketplace import plugin_entitlements
 from app.services.platform import rules
 from app.services.platform.identity_refs import billing_ref
@@ -602,6 +602,26 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     ):
         refused_item = await _sync(client, (gid, 5, _fields(custom_roles=bad)))
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
+
+
+async def test_billing_names_a_person_by_their_handle(
+    client: AsyncClient, session: AsyncSession
+):
+    """A whole handle names the active account that holds it, by the
+    reference billing knows the person by; a partial one, or one naming
+    nobody active, names nobody."""
+    person = await create_user(session)
+    name, handle = person.username, f"{person.username}#{person.discriminator:04d}"
+    ref = await billing_ref(IdentityEntity.user, person.id)
+    away = await create_user(session, status=UserStatus.suspended)
+    away_handle = f"{away.username}#{away.discriminator:04d}"
+    response = await billing_boundary.post(
+        client,
+        "people/read",
+        {"handles": [handle.upper(), name, f"{name}#1", away_handle, 7]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"people": [{"handle": handle, "user_ref": ref}]}
 
 
 async def test_billing_says_who_may_open_it_at_a_version(
