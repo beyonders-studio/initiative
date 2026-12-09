@@ -5,17 +5,20 @@ from __future__ import annotations
 
 import pytest
 from httpx2 import AsyncClient
-from sqlmodel import select
+from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.errors import CodedError
 from app.core.messages import AttachmentMessages, AuthMessages, GuildMessages
+from app.db.request_context import Unattributed
+from app.db.session import set_rls_context
 from app.models.platform.billing import Pool
-from app.models.platform.guild import CommunityRole
+from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.guild_administration import GuildAdministration
 from app.models.platform.user import User, UserStatus
 from app.services.platform import pools
-from app.services.platform.guilds import assert_member_capacity
+from app.services.platform import users as users_service
+from app.services.platform.guilds import GuildCapacityError, assert_member_capacity
 from app.services.tenant.attachments import (
     StorageQuotaExceededError,
     enforce_storage_quota,
@@ -47,6 +50,16 @@ def _caps(**over) -> dict:
     }
 
 
+async def _trash(session: AsyncSession, guild_id: int) -> None:
+    await set_rls_context(session, Unattributed())
+    await session.exec(
+        update(Guild)
+        .where(col(Guild.id) == guild_id)
+        .values(status=CommunityStatus.deleted.value)
+    )
+    await session.commit()
+
+
 async def _pools_sync(client: AsyncClient, *items: dict):
     response = await billing_boundary.post(client, "pools/sync", {"pools": list(items)})
     assert response.status_code == 200, response.text
@@ -59,7 +72,8 @@ async def test_billing_writes_its_pools_and_which_one_a_community_draws_on(
     """A pool takes billing's caps only at a newer version, goes when billing
     removes it, and is one of a kind when it is the whole deployment's. A
     community draws on the pool its sync names; one this deployment does not
-    hold refuses the item."""
+    hold refuses the item. A removed pool's older state arriving late is not
+    taken."""
     assert await _pools_sync(
         client,
         {"pool_ref": "north", "version": 2, "fields": _caps(max_users=5)},
@@ -130,23 +144,32 @@ async def test_billing_writes_its_pools_and_which_one_a_community_draws_on(
         client, {"pool_ref": "north", "version": 3, "fields": None}
     ) == [{"pool_ref": "north", "version": 3}]
     assert await drawn_on() is None
+    assert await _pools_sync(
+        client, {"pool_ref": "north", "version": 2, "fields": _caps(max_users=5)}
+    ) == [{"pool_ref": "north", "version": 3}]
+    session.expire_all()
+    north = (await session.exec(select(Pool).where(Pool.ref == "north"))).one()
+    assert north.max_users is None
 
 
 async def test_an_upload_is_held_to_what_its_pools_leave(session: AsyncSession):
     """What a pool's communities store together, and every community's for
     the deployment's pool, is held to the pool's cap after the community's
-    own. A community in no pool is held to the deployment's alone."""
+    own, with what the transaction stored before. A community in no pool is
+    held to the deployment's alone, and one in the trash stores nothing."""
     seat = await create_user(session)
     first = await create_guild(session, creator=seat)
+    first_id = first.id
     second_id = (await create_guild(session, creator=seat)).id
     outside_id = (await create_guild(session, creator=seat)).id
     await create_pool(session, max_storage_bytes=1000, guild_ids=(first.id, second_id))
     await create_upload(session, first, seat, size_bytes=900)
 
     await route_session_to_guild(session, second_id)
-    await enforce_storage_quota(session, guild_id=second_id, incoming_bytes=100)
+    await enforce_storage_quota(session, guild_id=second_id, incoming_bytes=60)
+    await enforce_storage_quota(session, guild_id=second_id, incoming_bytes=40)
     with pytest.raises(StorageQuotaExceededError) as refused:
-        await enforce_storage_quota(session, guild_id=second_id, incoming_bytes=101)
+        await enforce_storage_quota(session, guild_id=second_id, incoming_bytes=1)
     assert refused.value.code == AttachmentMessages.POOL_STORAGE_FULL
     assert await storage_left(second_id) == 100
     await session.rollback()
@@ -159,6 +182,9 @@ async def test_an_upload_is_held_to_what_its_pools_leave(session: AsyncSession):
     with pytest.raises(StorageQuotaExceededError):
         await enforce_storage_quota(session, guild_id=outside_id, incoming_bytes=51)
     assert await storage_left(outside_id) == 50
+    await session.rollback()
+    await _trash(session, first_id)
+    assert await storage_left(outside_id) == 950
 
 
 async def test_a_pool_counts_each_person_once_and_guests_not_at_all(
@@ -166,7 +192,9 @@ async def test_a_pool_counts_each_person_once_and_guests_not_at_all(
 ):
     """A pool's people are its communities' members, each once: somebody
     already in one of them joins another freely, and anybody else is turned
-    away when the pool is full. The deployment's pool counts accounts."""
+    away when the pool is full, as a full community turns them away. A
+    community in the trash counts nobody. The deployment's pool counts
+    active accounts, made or made active again."""
     seat = await create_user(session)
     member = await create_user(session)
     newcomer = await create_user(session)
@@ -175,12 +203,16 @@ async def test_a_pool_counts_each_person_once_and_guests_not_at_all(
     await create_guild_membership(
         session, user=member, guild=first, role=CommunityRole.member
     )
-    await create_pool(session, max_users=2, guild_ids=(first.id, second.id))
+    first_id, second_id, newcomer_id = first.id, second.id, newcomer.id
+    await create_pool(session, max_users=2, guild_ids=(first_id, second_id))
 
-    await assert_member_capacity(session, guild_id=second.id, user_id=member.id)
-    with pytest.raises(CodedError) as refused:
-        await assert_member_capacity(session, guild_id=second.id, user_id=newcomer.id)
+    await assert_member_capacity(session, guild_id=second_id, user_id=member.id)
+    with pytest.raises(GuildCapacityError) as refused:
+        await assert_member_capacity(session, guild_id=second_id, user_id=newcomer_id)
     assert refused.value.code == GuildMessages.POOL_USER_LIMIT_REACHED
+    await session.rollback()
+    await _trash(session, first_id)
+    await assert_member_capacity(session, guild_id=second_id, user_id=newcomer_id)
     await session.rollback()
 
     accounts = len(
@@ -192,7 +224,13 @@ async def test_a_pool_counts_each_person_once_and_guests_not_at_all(
     assert await pools.account_room(session)
     await session.rollback()
     await create_user(session)
+    leaving_id = (await create_user(session, status=UserStatus.deleted)).id
     assert not await pools.account_room(session)
+    with pytest.raises(CodedError) as refused:
+        await users_service.cancel_account_deletion(
+            session, leaving_id, actor_user_id=leaving_id, via="operator"
+        )
+    assert refused.value.code == AuthMessages.ACCOUNT_LIMIT_REACHED
     await session.rollback()
 
 

@@ -18,10 +18,13 @@ community is kept to its share as it is kept to its own caps:
   the plan, so ``public.guild_plan_follows_billing`` leaves them to it.
 * ``public.pool_credits_left``: what a community's pools leave of their
   monthly credits this period, read by the trigger on its ``credit_spends`` as
-  the system engine records a spend there, routed to the community.
+  the system engine records a spend there, routed to the community, and by the
+  system engine reading where its credits stand. A community in the trash
+  draws on no pool.
 
 Both functions are definer functions owned by the NOLOGIN role
-``app_usage_writer``, which reads the pools and writes just the usage columns.
+``app_usage_writer``, which reads the pools and each community's status and
+writes just the usage columns.
 
 Revision ID: 20261209_0657
 Revises: 20261208_0656
@@ -54,12 +57,15 @@ _WRITER_GRANTS = (
     "GRANT SELECT (guild_id, pool_id, storage_bytes, credits_period, credits_used),"
     " UPDATE (storage_bytes, credits_period, credits_used)"
     " ON TABLE public.guild_administration TO {r}",
+    # A community in the trash draws on no pool.
+    "GRANT SELECT (id, status) ON TABLE public.guilds TO {r}",
 )
 #: The writer's policies, declared in SHARED_TABLE_REGISTRY and applied at
 #: boot. Named here only so a downgrade drops them.
 _WRITER_POLICIES = (
-    "usage_guild_administration_select",
-    "usage_guild_administration_update",
+    ("guild_administration", "usage_guild_administration_select"),
+    ("guild_administration", "usage_guild_administration_update"),
+    ("guilds", "usage_guilds_read"),
 )
 
 _USAGE_FN = f"""
@@ -140,7 +146,9 @@ BEGIN
         PERFORM pg_advisory_xact_lock({POOL_CREDITS_LOCK}, v_pool.id);
         SELECT COALESCE(sum(a.credits_used), 0) INTO v_used
           FROM public.guild_administration a
+          JOIN public.guilds g ON g.id = a.guild_id
          WHERE a.credits_period = p_period
+           AND g.status <> 'deleted'
            AND (v_pool.whole_deployment OR a.pool_id = v_pool.id);
         v_left := least(v_left, greatest(v_pool.monthly_credits - v_used, 0));
     END LOOP;
@@ -340,10 +348,11 @@ def upgrade() -> None:
         op.execute(f"ALTER FUNCTION public.{signature} OWNER TO {writer}")
         op.execute(f"REVOKE ALL ON FUNCTION public.{signature} FROM PUBLIC")
     op.execute(f"REVOKE CREATE ON SCHEMA public FROM {writer}")
-    # Every community's role reaches it through the floor it inherits; the
-    # function itself admits only the system engine.
+    # Every community's role reaches it through the floor it inherits, the
+    # read-only one's too; the function itself admits only the system engine.
     op.execute(
-        "GRANT EXECUTE ON FUNCTION public.pool_credits_left(text) TO app_guild_base"
+        "GRANT EXECUTE ON FUNCTION public.pool_credits_left(text)"
+        " TO app_guild_base, app_guild_base_ro"
     )
 
     # Each community's triggers, then its count: a write the count misses
@@ -376,8 +385,9 @@ def downgrade() -> None:
             )
     for signature in _FUNCTIONS:
         op.execute(f"DROP FUNCTION IF EXISTS public.{signature}")
-    for policy in _WRITER_POLICIES:
-        op.execute(f"DROP POLICY IF EXISTS {policy} ON public.guild_administration")
+    for table, policy in _WRITER_POLICIES:
+        op.execute(f"DROP POLICY IF EXISTS {policy} ON public.{table}")
+    op.execute(f'REVOKE SELECT (id, status) ON TABLE public.guilds FROM "{WRITER}"')
     op.execute(f'REVOKE USAGE ON SCHEMA public FROM "{WRITER}"')
     op.execute(_plan_follows_billing(_WHOLE_ROW))
     op.drop_column("guild_administration", "credits_used", schema="public")
