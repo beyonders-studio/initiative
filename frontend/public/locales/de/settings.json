@@ -7,6 +7,7 @@
       "interface": "Präferenzen",
       "notifications": "Benachrichtigungen",
       "security": "Sicherheit",
+      "billing": "Abrechnung",
       "trash": "Papierkorb",
       "privacy": "Privatsphäre"
     },
@@ -2289,44 +2290,22 @@
       "platformHelp": "dein Server hat die Ordnung nach Beteiligung für alle Communities ausgeschaltet"
     }
   },
-  "billingInsights": {
-    "title": "Abrechnungskennzahlen",
-    "description": "Wie das Geschäft über alle Communities läuft: Umsatz, Abonnenten und Kündigungen.",
-    "fromPaddle": "Umsatz, wiederkehrender Umsatz, Erstattungen, Rückbuchungen und Abonnentenzahlen kommen direkt vom Zahlungsanbieter, so wie er sie berechnet hat.",
-    "fromBilling": "Communities nach Tarif, Testphasen, überfällige Zahlungen und Kündigungen kommen aus den eigenen Daten der Abrechnung.",
-    "noCommunity": "Es öffnet keine Community und braucht keine Zugriffsfreigabe: Nichts auf der Seite nennt eine Community, einen Kunden oder eine Person.",
-    "open": "Abrechnungskennzahlen öffnen",
+  "billingPages": {
+    "title": "Abrechnung",
+    "description": "Die eigenen Seiten des Abrechnungsdienstes. Er öffnet die, die Ihre Rolle erlaubt:",
+    "insights": "Kennzahlen: wie das Geschäft über alle Communities läuft, vom Zahlungsanbieter und aus den eigenen Aufzeichnungen der Abrechnung.",
+    "contracts": "Verträge: die von Hand abgerechneten Unternehmenskunden, ihre Rechnungen und die Registrierungsschlüsseldatei einer eigenen Installation.",
+    "directory": "Verzeichnis: jedes zahlende Konto, seine Communities und was als Nächstes ansteht. Nur für Eigentümer.",
+    "control": "Control: wo die Tarife dieses Servers festgelegt werden, was jeder erlaubt und die Preise, zu denen er verkauft wird. Nur für Eigentümer.",
+    "open": "Abrechnung öffnen",
     "opening": "Wird geöffnet…",
-    "openError": "Die Abrechnungskennzahlen konnten nicht geöffnet werden.",
+    "openError": "Die Abrechnung konnte nicht geöffnet werden.",
     "notConfigured": "Diese Installation hat keinen Abrechnungsdienst oder keinen Signaturschlüssel für die Übergabe.",
-    "platformOnly": "Abrechnungskennzahlen sind für Plattformbetreiber und Eigentümer."
+    "platformOnly": "Die Abrechnung ist für Plattform-Operatoren und -Eigentümer."
   },
-  "billingContracts": {
-    "title": "Verträge",
-    "description": "Die Unternehmenskunden, die von Hand abgerechnet werden, außerhalb des Zahlungsanbieters.",
-    "invoices": "Die Bedingungen jedes Vertrags, die in QuickBooks ausgestellten Rechnungen und wann sie bezahlt wurden.",
-    "keys": "Die Registrierungsschlüsseldatei einer eigenen Installation, zum Committen ins Paket-Repository zum Signieren.",
-    "noCommunity": "Sie öffnet keine Community und braucht keine Zugriffsfreigabe. Eine Community kommt über ihre eigene Abrechnungs-Operator-Konsole auf einen Vertrag.",
-    "open": "Verträge öffnen",
-    "openError": "Die Vertragskonsole konnte nicht geöffnet werden."
-  },
-  "billingDirectory": {
-    "title": "Verzeichnis",
-    "description": "Jedes zahlende Konto in einer Liste: die Paddle-Kunden und die Verträge.",
-    "lists": "Die Communities jedes Kontos, ihre Pläne und ihr Status, die nächste Abbuchung oder fällige Rechnung, der Schlüssel einer eigenen Bereitstellung und was der Abgleich gefunden hat.",
-    "readOnly": "Nur zum Lesen. Handeln Sie über die Abrechnungskonsolen der Community, mit deren eigenen Zugriffsfreigaben.",
-    "ownersOnly": "Nur für Eigentümer: Es nennt alle zahlenden Kunden auf einmal.",
-    "open": "Verzeichnis öffnen",
-    "openError": "Das Verzeichnis konnte nicht geöffnet werden."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Hier werden die Tarife dieses Servers festgelegt: was jeder Tarif erlaubt, seine Texte in jeder Sprache und die Preise, zu denen er verkauft wird.",
-    "revisions": "Jede Änderung wird als neue Revision des Katalogs gespeichert, mit der Person, die sie vorgenommen hat.",
-    "ownersOnly": "Nur für Eigentümer: Es ändert, was jeder Community verkauft und erlaubt wird.",
-    "noCommunity": "Es öffnet keine Community und braucht keine Zugriffsfreigabe.",
-    "open": "Control öffnen",
-    "openError": "Control konnte nicht geöffnet werden."
+  "myBilling": {
+    "title": "Abrechnung",
+    "description": "Die Communities, die Sie betreuen: ihre Tarife, was sie nutzen, und Änderungen, die Sie anfragen können."
   },
   "customRoles": {
     "title": "Rollen",

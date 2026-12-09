@@ -18,6 +18,9 @@ prune old rows (``app.services.platform.jti_purge``).
 ``Pool`` is what several communities share, written by billing alone
 (``app.services.platform.pools``).
 
+``BillingAccess`` is whether billing lets a person open its app, written by
+billing alone (``app.services.platform.billing.apply_person_sync``).
+
 No pricing data, tier matrix, or plan definitions may ever live in this
 repository — the billing service owns plan math and pushes only computed
 numbers.
@@ -35,6 +38,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    ForeignKey,
     Identity,
     Index,
     Integer,
@@ -86,7 +90,8 @@ class BillingJti(SQLModel, table=True):
 
 class BillingChange(SQLModel, table=True):
     """One fact billing reads from the change log: a community was created,
-    deleted, restored, suspended, unsuspended or purged.
+    deleted, restored, suspended, unsuspended or purged, or a person's
+    platform role or account status moved (``guild_id`` empty).
 
     Written by the trigger ``public.billing_record_change`` on ``guilds``, in
     the transaction that changed the fact, as the table's owner: no request
@@ -113,7 +118,7 @@ class BillingChange(SQLModel, table=True):
         sa_column=Column(BigInteger, Identity(always=True), primary_key=True),
     )
     xid: int = Field(sa_column=Column(BigInteger, nullable=False))
-    guild_id: int = Field(sa_column=Column(Integer, nullable=False))
+    guild_id: int | None = Field(default=None, sa_column=Column(Integer))
     kind: str = Field(sa_column=Column(String(48), nullable=False))
     community_ref: str | None = Field(
         default=None, sa_column=Column(String(128), nullable=True)
@@ -171,3 +176,20 @@ class Pool(SQLModel, table=True):
     monthly_credits: int | None = Field(
         default=None, sa_column=Column(BigInteger, nullable=True)
     )
+
+
+class BillingAccess(SQLModel, table=True):
+    """Whether billing lets a person open its app, beside what their platform
+    capabilities open there, as billing last wrote it. A person reads their
+    own row, and My Settings offers billing while it says yes."""
+
+    __tablename__ = "billing_access"
+
+    user_id: int = Field(
+        sa_column=Column(
+            Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+        )
+    )
+    opens_billing: bool = Field(sa_column=Column(Boolean, nullable=False))
+    #: The version of billing's state the row holds.
+    billing_version: int = Field(sa_column=Column(BigInteger, nullable=False))

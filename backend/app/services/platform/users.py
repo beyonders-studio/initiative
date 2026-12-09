@@ -27,6 +27,7 @@ from app.core.messages import AuthMessages, GuildMessages, UserMessages
 from app.core.security import billing_support_handoff_enabled, has_usable_password
 from app.db import cohorts, post_commit
 from app.db.session import set_rls_context
+from app.models.platform.billing import BillingAccess
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.platform.notification import Notification
 from app.models.platform.user import (
@@ -1225,7 +1226,20 @@ async def to_self_read(session: AsyncSession, user: User) -> UserRead:
     payload.can_open_billing = billing_support_handoff_enabled() and any(
         capability.value.startswith("billing.") for capability in payload.capabilities
     )
+    payload.opens_billing = billing_support_handoff_enabled() and await opens_billing(
+        session, user
+    )
     return payload
+
+
+async def opens_billing(session: AsyncSession, user: User) -> bool:
+    """Whether billing has said this person may open its app: their own
+    ``billing_access`` row, read under their own role, while the account is
+    active."""
+    if user.status != UserStatus.active:
+        return False
+    row = await session.get(BillingAccess, user.id)
+    return row is not None and row.opens_billing
 
 
 async def _birthdates_on_file(user_ids: list[int]) -> set[int]:

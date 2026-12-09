@@ -275,6 +275,24 @@ class PoolSyncItem(SanitizedBaseModel):
     fields: PoolFields | None
 
 
+class PeopleSyncRequest(BillingBatch):
+    """Body of ``people/sync``."""
+
+    people: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PersonSyncItem(SanitizedBaseModel):
+    """Whether billing lets one person open its app, at ``version``. Taken
+    only when ``version`` is newer than the one held; answered with the
+    version held either way."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_ref: CommunityRef
+    version: int = Field(ge=1, le=MAX_VERSION, strict=True)
+    opens_billing: StrictBool
+
+
 class StatementsRequest(BillingBatch):
     """Body of ``statements``: signed entitlement statements, each the
     current one for its (community, listing)."""

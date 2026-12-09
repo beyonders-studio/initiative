@@ -18,6 +18,7 @@ const userSettingsTabs = [
   { value: "notifications", labelKey: "layout.tabs.notifications", path: "/profile/notifications" },
   { value: "privacy", labelKey: "layout.tabs.privacy", path: "/profile/privacy" },
   { value: "security", labelKey: "layout.tabs.security", path: "/profile/security" },
+  { value: "billing", labelKey: "layout.tabs.billing", path: "/profile/billing" },
   { value: "trash", labelKey: "layout.tabs.trash", path: "/profile/trash" },
 ] as const;
 
@@ -44,7 +45,11 @@ export const SettingsLayout = () => {
     value: tab.value,
     label: t(tab.labelKey),
     path: tab.path,
-    visible: tab.value !== "privacy" || privacy.any,
+    visible:
+      tab.value === "privacy"
+        ? privacy.any
+        : // Shown when billing has said this person may open it.
+          tab.value !== "billing" || user.opens_billing === true,
   }));
 
   return (

@@ -1660,3 +1660,76 @@ async def test_giving_a_pack_back_takes_off_only_what_it_gave(session: AsyncSess
     assert fresh.profile_decorations["banner"] == "mu.banner"
     assert fresh.profile_decorations["frame"] is None
     assert fresh.profile_decorations["trophies"] == ["mu.trophy"]
+
+
+async def test_billing_opens_to_its_capabilities_and_to_whom_billing_names(
+    client, session: AsyncSession, acting_user, monkeypatch, handoff_signing_key
+) -> None:
+    """One handoff into billing, under its own audience: it carries the
+    ``billing.*`` capabilities the person holds and nothing about any
+    community. A person holding none opens it only while billing's row says
+    yes, and their own record says which they have. With no signing key the
+    button says so (503), and with no portal there is nowhere to go (404)."""
+    import jwt
+
+    from app.core.config import settings as app_settings
+    from app.models.platform.billing import BillingAccess
+
+    handoff = "/api/v1/me/billing-handoff"
+    monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
+    owner = await acting_user("owner")
+    operator = await acting_user("operator")
+    member = await acting_user("member")
+    member_id = member.user.id
+
+    async def claims(actor) -> dict:
+        response = await client.post(handoff, headers=actor.headers)
+        assert response.status_code == 200, response.text
+        return jwt.decode(
+            response.json()["handoff_token"],
+            handoff_signing_key,
+            algorithms=["EdDSA"],
+            audience="initiative:billing",
+            issuer="initiative",
+        )
+
+    async def me(actor) -> dict:
+        response = await client.get("/api/v1/me", headers=actor.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert {"billing.control", "billing.directory"} <= set(
+        (await claims(owner))["capabilities"]
+    )
+    operated = await claims(operator)
+    assert "billing.insights" in operated["capabilities"]
+    assert "billing.control" not in operated["capabilities"]
+    assert operated["sub"].startswith("ubil_")
+    for absent in ("guild_ref", "guild_id", "community_ref", "grant_id", "user_id"):
+        assert absent not in operated
+
+    refused = await client.post(handoff, headers=member.headers)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "INSUFFICIENT_PRIVILEGES"
+    assert (await me(member))["opens_billing"] is False
+
+    session.add(BillingAccess(user_id=member_id, opens_billing=True, billing_version=1))
+    await session.commit()
+    assert (await claims(member))["capabilities"] == []
+    record = await me(member)
+    assert (record["opens_billing"], record["can_open_billing"]) == (True, False)
+    assert (await me(operator))["can_open_billing"] is True
+
+    signing = app_settings.HANDOFF_SIGNING_PRIVATE_KEY_PEM
+    monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
+    assert (await me(member))["opens_billing"] is False
+    assert (await me(operator))["can_open_billing"] is False
+    unsigned = await client.post(handoff, headers=operator.headers)
+    assert unsigned.status_code == 503
+    assert unsigned.json()["detail"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
+
+    monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", signing)
+    monkeypatch.setattr(app_settings, "BILLING_URL", None)
+    no_portal = await client.post(handoff, headers=operator.headers)
+    assert no_portal.status_code == 404
+    assert no_portal.json()["detail"] == "BILLING_PORTAL_NOT_CONFIGURED"

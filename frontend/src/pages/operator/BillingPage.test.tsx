@@ -15,14 +15,8 @@ vi.mock("@/hooks/useAppConfig", () => ({
 }));
 
 const mintHandoff = vi.fn();
-const mintContractsHandoff = vi.fn();
-const mintDirectoryHandoff = vi.fn();
-const mintControlHandoff = vi.fn();
-vi.mock("@/api/generated/settings/settings", () => ({
-  createBillingInsightsHandoff: () => mintHandoff(),
-  createBillingContractsHandoff: () => mintContractsHandoff(),
-  createBillingDirectoryHandoff: () => mintDirectoryHandoff(),
-  createBillingControlHandoff: () => mintControlHandoff(),
+vi.mock("@/api/generated/users/users", () => ({
+  createBillingHandoff: () => mintHandoff(),
 }));
 
 import { BillingPage } from "./BillingPage";
@@ -32,84 +26,72 @@ const renderPage = (role: "owner" | "operator" | "moderator" = "operator") =>
     auth: { user: buildUser({ role, can_open_billing: canOpenBilling }) },
   });
 
+const openTab = () => {
+  const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+  const spy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  return { tab, spy };
+};
+
 describe("BillingPage", () => {
   beforeEach(() => {
     mintHandoff.mockReset();
-    mintContractsHandoff.mockReset();
-    mintDirectoryHandoff.mockReset();
-    mintControlHandoff.mockReset();
     billingConfig = { url: "https://billing.example.com" };
     canOpenBilling = true;
   });
 
-  it.each([
-    ["directory", /open the directory/i, mintDirectoryHandoff, "owner"],
-    ["control", /open control/i, mintControlHandoff, "owner"],
-    ["contracts", /open contracts/i, mintContractsHandoff, "operator"],
-    // Insights' handoff names no community.
-    ["insights", /open billing insights/i, mintHandoff, "operator"],
-  ] as const)("opens %s under its own door", async (door, name, mint, role) => {
-    const location = { href: "" };
-    const tab = { opener: {} as unknown, location, close: vi.fn() };
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    mint.mockResolvedValue({ handoff_token: "tok-o", expires_in_seconds: 60 });
+  it("opens billing with one handoff in the fragment", async () => {
+    const { tab, spy } = openTab();
+    mintHandoff.mockResolvedValue({ handoff_token: "tok-o", expires_in_seconds: 60 });
 
-    renderPage(role);
-    await userEvent.click(await screen.findByRole("button", { name }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /open billing/i }));
 
-    const [path, fragment] = location.href.split("#");
-    expect(path).toBe(`https://billing.example.com/${door}?lang=en`);
-    expect(fragment).toBe(`${door}_handoff=tok-o`);
+    const [path, fragment] = tab.location.href.split("#");
+    expect(path).toBe("https://billing.example.com/?lang=en");
+    expect(fragment).toBe("handoff=tok-o");
     expect(tab.opener).toBeNull();
-    // Each door mints its own handoff, never insights'.
-    if (door !== "insights") expect(mintHandoff).not.toHaveBeenCalled();
-    openSpy.mockRestore();
+    spy.mockRestore();
   });
 
-  it("offers an operator neither the directory nor Control", async () => {
+  it("lists only the pages the role holds", async () => {
     renderPage();
-
-    await screen.findByRole("button", { name: /open contracts/i });
-    expect(screen.queryByRole("button", { name: /open the directory/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /open control/i })).toBeNull();
+    await screen.findByText(/^Contracts:/);
+    expect(screen.queryByText(/^Directory:/)).toBeNull();
+    expect(screen.queryByText(/^Control:/)).toBeNull();
   });
 
   it("does not double the slash when the billing URL ends in one", async () => {
     billingConfig = { url: "https://example.com/billing/" };
-    const location = { href: "" };
-    const tab = { opener: {} as unknown, location, close: vi.fn() };
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const { tab, spy } = openTab();
     mintHandoff.mockResolvedValue({ handoff_token: "tok-9", expires_in_seconds: 60 });
 
-    renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /open billing insights/i }));
+    renderPage("owner");
+    await userEvent.click(await screen.findByRole("button", { name: /open billing/i }));
 
-    expect(location.href.split("#")[0]).toBe("https://example.com/billing/insights?lang=en");
-    openSpy.mockRestore();
+    expect(tab.location.href.split("#")[0]).toBe("https://example.com/billing/?lang=en");
+    spy.mockRestore();
   });
 
   it("closes the blank tab when minting fails", async () => {
-    const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const { tab, spy } = openTab();
     mintHandoff.mockRejectedValue(new Error("nope"));
 
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: /open billing insights/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /open billing/i }));
 
     expect(tab.close).toHaveBeenCalled();
-    openSpy.mockRestore();
+    spy.mockRestore();
   });
 
-  it("offers no button when the deployment cannot open the page", async () => {
+  it("offers no button when the deployment cannot open billing", async () => {
     canOpenBilling = false;
     renderPage();
 
-    expect(await screen.findAllByText(/no billing service to open/i)).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /open billing insights/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /open contracts/i })).toBeNull();
+    expect(await screen.findByText(/no billing service to open/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /open billing/i })).toBeNull();
   });
 
-  it("is closed to a tier without billing.insights", async () => {
+  it("is closed to a tier without a billing capability", async () => {
     renderPage("moderator");
 
     expect(await screen.findByText(/for platform operators and owners/i)).toBeInTheDocument();
