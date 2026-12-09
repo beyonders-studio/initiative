@@ -196,14 +196,15 @@ async def test_a_provider_records_the_address_it_asserts(
     ]
 
 
-async def test_step_up_revokes_racing_rotation_child(
+async def test_step_up_over_a_racing_rotation_is_refused(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """A /auth/refresh that rotates the presented session between the
-    callback's read and its write must not leave the rotation child running
-    beside the stepped-up session: the replacement chain-revokes. Simulated
-    by rotating for real and pinning the callback's read to the original
-    row (the pre-rotation interleaving)."""
+    callback's read and its write ends the session the step-up was for, so
+    the step-up is refused: nothing new is opened, the rotation child carries
+    on as it was, and the person is told to sign in again. Simulated by
+    rotating for real and pinning the callback's read to the original row
+    (the pre-rotation interleaving)."""
     import app.api.v1.platform_endpoints.auth as auth_module
 
     provider = await _a_provider(session)
@@ -216,7 +217,6 @@ async def test_step_up_revokes_racing_rotation_child(
     )
     await session.commit()
     prior_id = issued.session.id
-    provider_id = provider.id
 
     rotation = await session_service.rotate_session(
         session, raw_refresh_token=issued.refresh_token
@@ -240,13 +240,9 @@ async def test_step_up_revokes_racing_rotation_child(
     finally:
         client.cookies.delete(REFRESH_COOKIE_NAME)
     assert response.status_code in (302, 307), response.text
-    assert "error=" not in response.headers["location"]
+    assert "error=OIDC_SESSION_ENDED" in response.headers["location"]
 
     row = await _latest_session(session)
-    assert row is not None
-    assert row.id not in (prior_id, child_id)
-    assert row.satisfied_providers == sorted([41414, provider_id])
+    assert row is not None and row.id == child_id
     assert row.revoked_at is None
-
-    child = await session.get(AuthSession, child_id)
-    assert child is not None and child.revoked_at is not None
+    assert row.satisfied_providers == [41414]

@@ -698,6 +698,7 @@
   "SESSION_STORE_UNAVAILABLE": "We couldn't start your session just now. Please try again in a moment.",
   "OIDC_SESSION_STORE_UNAVAILABLE": "Your identity provider signed you in, but we couldn't start your session. Please try again in a moment.",
   "OIDC_PROOF_ACCOUNT_MISMATCH": "That sign-in was for a different account. Sign in at your identity provider as the account you're using here.",
+  "OIDC_SESSION_ENDED": "Your session ended while you were at your identity provider. Sign in again.",
   "reauth_not_fresh": "Your identity provider didn't ask you to sign in again, so it couldn't confirm it's you. Choose another way.",
   "OIDC_REGISTRATION_DISABLED": "This server doesn't create accounts from single sign-on. Ask someone to invite you to a community first.",
   "OIDC_ACCOUNT_INACTIVE": "That account has been deactivated. Whoever runs this server can reactivate it.",
