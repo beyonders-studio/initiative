@@ -78,6 +78,32 @@ client draws a kind it does not know as a generic notification line.
 - POST /api/v1/notifications/{notification_id}/read added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
 - POST /api/v1/notifications/{notification_id}/unread added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
 
+### Uploads are marked binary
+
+FastAPI 0.165.1 marks each uploaded file in a multipart body `format: binary`
+beside its `contentMediaType`. The request is sent as before.
+
+- POST /api/v1/announcements/operator/images the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/attachments/ the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/attachments/pasted the `file` request property `format` changed from `none` to `binary`
+- PUT /api/v1/c/{community_id}/brand/fonts/{role} the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/upload the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/{file_id}/spreadsheet/import the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/{file_id}/versions the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- PUT /api/v1/c/{community_id}/files/{file_id}/versions/{version_id}/thumbnail the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/atlassian/export the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/backup the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/envelope/archive the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/marketplace/share the `images/items/` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/banner the `card` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/banner the `full` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/icon the `icon` request property `format` changed from `none` to `binary`
+- POST /api/v1/marketplace/local/media the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/marketplace/registry/bundle the `file` request property `format` changed from `none` to `binary`
+- PUT /api/v1/me/avatar the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/me/tickets the `files/items/` request property `format` changed from `none` to `binary`
+- POST /api/v1/me/tickets/{task_id}/replies the `files/items/` request property `format` changed from `none` to `binary`
+
 ## After 0.82.0
 
 ### AI assistants sign in, and plug-ins sign in to the whole account
