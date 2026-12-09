@@ -19,21 +19,26 @@ lock on each pool, as the community's own checks lock the community:
 The pools and the use they add up are read on the system engine, which reads
 every community's; a community's own role reads no pool. Where billing shares
 nothing out there is no pool, and each check finds none and returns.
+
+Billing works out how much of each pool is used, and tells the people it names
+as each limit fills up (:func:`queue_usage_notice`).
 """
 
 from __future__ import annotations
 
-from sqlalchemy import func, or_, true
+from sqlalchemy import func, or_, text, true
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.capabilities import standing_capabilities
 from app.core.errors import CodedError
 from app.core.messages import AttachmentMessages, BillingMessages, GuildMessages
 from app.db import cohorts
 from app.db.advisory_locks import LockNamespace, advisory_lock
-from app.models.platform.billing import Pool
+from app.models.platform.billing import BillingAccess, Pool
 from app.models.platform.guild import GuildMembership
 from app.models.platform.guild_administration import GuildAdministration
+from app.models.platform.notification import NotificationType
 from app.models.platform.user import User, UserStatus
 from app.schemas.platform.billing import PoolFields
 
@@ -205,3 +210,84 @@ async def apply_pool_sync(
     session.add(row)
     await session.flush()
     return version
+
+
+#: A line in the person's bell, or a notice on its way there, already carries
+#: the key.
+_TOLD = """
+SELECT 1 FROM public.notifications
+ WHERE user_id = :user AND type = 'pool_usage' AND data->>'key' = :key
+UNION ALL
+SELECT 1 FROM public.notice_outbox
+ WHERE user_id = :user AND type = 'pool_usage' AND data->>'key' = :key
+LIMIT 1
+"""
+
+
+async def queue_usage_notice(
+    *, key: str, ref: str, user_id: int, limit: str, percent: int
+) -> bool:
+    """Tell one person how much of a pool's limit its communities have used: a
+    bell line and a letter in their language, leading to where they open
+    billing. True when they are told.
+
+    Only while the account is active and may open billing: by a ``billing.*``
+    capability, or by billing's yes. The whole server's pool is told only to a
+    capability holder. A key already told tells nobody again. On the system
+    engine, which writes every account's notices."""
+    from app.services import email as email_service
+    from app.services.platform import notice_outbox
+
+    async with cohorts.system_session(None) as system:
+        whole = (
+            await system.exec(select(Pool.whole_deployment).where(Pool.ref == ref))
+        ).one_or_none()
+        if whole is None:
+            raise CodedError(BillingMessages.POOL_NOT_FOUND, 404)
+        user = await system.get(User, user_id)
+        if user is None or user.status != UserStatus.active:
+            return False
+        staff = any(
+            capability.value.startswith("billing.")
+            for capability in standing_capabilities(user.role, user.status)
+        )
+        if not staff:
+            access = await system.get(BillingAccess, user_id)
+            if whole or access is None or not access.opens_billing:
+                return False
+        told = await system.exec(text(_TOLD), params={"user": user_id, "key": key})
+        if told.first() is not None:
+            return False
+        path = "/settings/operator/billing" if staff else "/profile/billing"
+        letter = email_service.pool_usage_pieces(
+            limit=limit,
+            percent=percent,
+            whole_deployment=whole,
+            path=path,
+            locale=user.locale or "en",
+        )
+        data = {
+            "key": key,
+            "limit": limit,
+            "percent": percent,
+            "whole_deployment": whole,
+            "target_path": path,
+        }
+        await notice_outbox.enqueue(
+            system,
+            [
+                notice_outbox.row(
+                    user_id,
+                    None,
+                    NotificationType.pool_usage,
+                    data,
+                    email_subject=letter.subject,
+                    email_headline=letter.headline,
+                    email_body=letter.body,
+                    email_link=letter.link,
+                    email_link_label=letter.link_label,
+                )
+            ],
+        )
+        await system.commit()
+    return True

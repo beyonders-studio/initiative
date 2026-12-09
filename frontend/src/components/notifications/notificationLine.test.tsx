@@ -131,6 +131,26 @@ describe("notificationText — account notices", () => {
     );
   });
 
+  it("says how much of a pool's limit is used, and leads to billing", () => {
+    expect(
+      notificationText(
+        notice("pool_usage", { limit: "storage", percent: 90, whole_deployment: false }),
+        t
+      )
+    ).toBe(
+      'notifications.poolUsageShared({"percent":90,"limit":"notifications.poolLimits.storage"})'
+    );
+    expect(
+      notificationText(
+        notice("pool_usage", { limit: "accounts", percent: 100, whole_deployment: true }),
+        t
+      )
+    ).toContain("notifications.poolUsageServer(");
+    expect(notificationLink(notice("pool_usage", { target_path: "/profile/billing" }))).toBe(
+      "/profile/billing"
+    );
+  });
+
   it("asks for no plan in the phone app, which may not sell", () => {
     const native = asPhoneThatMayNotSell();
     try {

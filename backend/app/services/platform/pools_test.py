@@ -211,3 +211,93 @@ async def test_registration_is_refused_when_the_deployment_is_full(
     )
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == AuthMessages.ACCOUNT_LIMIT_REACHED
+
+
+async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
+    client: AsyncClient, session: AsyncSession
+):
+    """A pool's use reaches the person billing names while they may open
+    billing: the whole server's only a billing capability holder, a group's a
+    person billing said yes for too. Once per key, as a bell line leading to
+    where they open billing. A pool or a person this deployment doesn't hold
+    refuses its item."""
+    from app.models.platform.billing import BillingAccess
+    from app.models.platform.identity_ref import IdentityEntity
+    from app.models.platform.notification import Notification, NotificationType
+    from app.models.platform.user import UserRole
+    from app.services.platform.identity_refs import billing_ref
+    from app.testing import drain_notices
+
+    owner = await create_user(session, role=UserRole.owner)
+    trusted = await create_user(session)
+    stranger = await create_user(session)
+    owner_id, trusted_id, stranger_id = owner.id, trusted.id, stranger.id
+    session.add(
+        BillingAccess(user_id=trusted_id, opens_billing=True, billing_version=1)
+    )
+    await session.commit()
+    refs = {
+        user_id: await billing_ref(IdentityEntity.user, user_id)
+        for user_id in (owner_id, trusted_id, stranger_id)
+    }
+    await _pools_sync(
+        client,
+        {"pool_ref": "all", "version": 1, "fields": _caps(whole_deployment=True)},
+        {"pool_ref": "north", "version": 1, "fields": _caps(max_users=5)},
+    )
+
+    def notice(key: str, user_id: int | None, pool: str, **over) -> dict:
+        return {
+            "key": key,
+            "kind": "pool_usage",
+            "pool_ref": pool,
+            "recipient_user_ref": refs.get(user_id, "ubil_nobody"),
+            "limit": "storage",
+            "percent": 90,
+            **over,
+        }
+
+    response = await billing_boundary.post(
+        client,
+        "notices",
+        {
+            "notices": [
+                notice("k1", owner_id, "all"),
+                notice("k1", owner_id, "all"),
+                notice("k2", trusted_id, "north", limit="members", percent=75),
+                notice("k3", trusted_id, "all"),
+                notice("k4", stranger_id, "north"),
+                notice("k5", owner_id, "south"),
+                notice("k6", None, "north"),
+                notice("k7", owner_id, "north", percent=80),
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["results"] == [
+        {"key": "k1", "delivered": True},
+        {"key": "k1", "delivered": False},
+        {"key": "k2", "delivered": True},
+        {"key": "k3", "delivered": False},
+        {"key": "k4", "delivered": False},
+        {"key": "k5", "error": "BILLING_POOL_NOT_FOUND"},
+        {"key": "k6", "error": "BILLING_USER_NOT_FOUND"},
+        {"key": "k7", "error": "BILLING_INVALID_PAYLOAD"},
+    ]
+
+    await drain_notices()
+    session.expire_all()
+    lines = (
+        await session.exec(
+            select(Notification).where(Notification.type == NotificationType.pool_usage)
+        )
+    ).all()
+    assert sorted(
+        (line.user_id, line.data["target_path"], line.data["whole_deployment"])
+        for line in lines
+    ) == sorted(
+        [
+            (owner_id, "/settings/operator/billing", True),
+            (trusted_id, "/profile/billing", False),
+        ]
+    )

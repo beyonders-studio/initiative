@@ -1064,6 +1064,25 @@ def community_billing_notice_pieces(
     )
 
 
+def pool_usage_pieces(
+    *, limit: str, percent: int, whole_deployment: bool, path: str, locale: str
+) -> EmailPieces:
+    """How much of a pool's limit its communities have used, as notification
+    mail in ``locale``: the communities a person looks after, or the whole
+    server's. The button leads to where the reader opens billing."""
+    section = "poolUsage.server" if whole_deployment else "poolUsage.shared"
+    words = {"limit": email_t(f"poolUsage.limits.{limit}", locale=locale)}
+    return EmailPieces(
+        subject=email_t(
+            f"{section}.subject", locale=locale, percent=percent, escape=False, **words
+        ),
+        headline=email_t(f"{section}.subject", locale=locale, percent=percent, **words),
+        body=email_t(f"{section}.body", locale=locale, percent=percent, **words),
+        link=f"{app_config.APP_URL.rstrip('/')}{path}",
+        link_label=email_t("poolUsage.buttonLabel", locale=locale),
+    )
+
+
 def community_welcome_pieces(
     *, community: str, guild_id: int, locale: str
 ) -> EmailPieces:

@@ -160,6 +160,8 @@ On a server whose plans come from a billing service, billing can also give a gro
 
 Billing sets these and you can't change them here. A server without billing has none, and neither does a community billing has put in no group.
 
+As a shared limit fills up, billing tells the people it names, in the bell and by email, at 75%, 90% and 100%. The whole server's limits go to staff who open billing from the operator dashboard. A group's go to whoever billing put in charge of it, who opens billing from **My Settings → Billing**.
+
 The sheet also lists **Who it counts as its own** for a community running its own sign-in, which is where you [agree its claim](single-sign-on.md#agreeing-a-communitys-claim).
 
 ### A community's status

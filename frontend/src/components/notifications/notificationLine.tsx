@@ -652,6 +652,14 @@ export const notificationText = (
         !sellsHere() ? "notifications.communityWelcomeInApp" : "notifications.communityWelcome",
         { community: typeof data.community === "string" ? data.community : "" }
       );
+    case "pool_usage":
+      return t(
+        data.whole_deployment ? "notifications.poolUsageServer" : "notifications.poolUsageShared",
+        {
+          percent: typeof data.percent === "number" ? data.percent : 0,
+          limit: t(`notifications.poolLimits.${String(data.limit)}`),
+        }
+      );
     case "database_backup_failed":
       return data.reason === "no_folder"
         ? t("notifications.databaseBackupNoFolder", {
