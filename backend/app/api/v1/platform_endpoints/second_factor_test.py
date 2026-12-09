@@ -14,6 +14,7 @@ from app.testing import (
     create_user,
     get_auth_headers,
     get_auth_token,
+    signed_in_headers,
 )
 
 PASSWORD = "correct-horse-battery-staple"
@@ -54,12 +55,8 @@ async def _enrol(
 ) -> tuple[User, str, list[str]]:
     """Enrol and confirm, returning (user, secret, recovery codes)."""
     user = await _account(session, email)
-    headers = get_auth_headers(user)
-    started = await client.post(
-        "/api/v1/auth/totp/enroll",
-        json={"current_password": PASSWORD},
-        headers=headers,
-    )
+    headers = await signed_in_headers(session, user, proved_with=["pwd"])
+    started = await client.post("/api/v1/auth/totp/enroll", headers=headers)
     assert started.status_code == 200, started.text
     secret = started.json()["secret"]
     confirmed = await client.post(
@@ -71,25 +68,23 @@ async def _enrol(
     return user, secret, confirmed.json()["codes"]
 
 
-async def test_enrolling_re_checks_the_password_and_hands_over_a_seed(
+async def test_enrolling_takes_a_proof_and_hands_over_a_seed(
     client: AsyncClient, session: AsyncSession
 ):
-    """The URI carries what an authenticator reads. Started and abandoned
-    costs the account nothing — the sign-in is unchanged. Confirming returns
-    the recovery codes, and the status reports them."""
+    """Enrolling asks the person to prove it is them first. The URI carries
+    what an authenticator reads. Started and abandoned costs the account
+    nothing — the sign-in is unchanged. Confirming returns the recovery codes,
+    and the status reports them."""
     user = await _account(session, "enrol@example.com")
     refused = await client.post(
-        "/api/v1/auth/totp/enroll",
-        json={"current_password": "not-it"},
-        headers=get_auth_headers(user),
+        "/api/v1/auth/totp/enroll", headers=await signed_in_headers(session, user)
     )
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
     response = await client.post(
         "/api/v1/auth/totp/enroll",
-        json={"current_password": PASSWORD},
-        headers=get_auth_headers(user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -115,27 +110,20 @@ async def test_enrolling_re_checks_the_password_and_hands_over_a_seed(
     assert body["recovery_codes_remaining"] == totp_service.RECOVERY_CODE_COUNT
 
 
-async def test_a_password_is_asked_for_only_where_the_account_holds_one(
+async def test_the_prompt_offers_what_the_account_holds(
     client: AsyncClient, session: AsyncSession
 ):
-    """The form cannot work this out for itself: holding a federated identity
+    """The prompt cannot work this out for itself: holding a federated identity
     is a different question from holding a password, and an account can have
     both. An account provisioned through an identity provider has no hash to
-    re-check, so a sign-in just made answers instead. A 0152 downgrade fills
-    NULL hashes with ``'!'``, which nothing can verify, so it is no password
-    either. An account with both is asked for the one it has."""
+    check. A 0152 downgrade fills NULL hashes with ``'!'``, which nothing can
+    verify, so it is no password either. The account names the providers it is
+    linked to, which the prompt offers beside the password."""
     from app.models.platform.federated_identity import FederatedIdentity
-    from app.services.auth import identity as identity_service
     from app.testing import create_auth_provider
 
     with_password = await _account(session, "haspw@example.com")
-    without = await create_user(
-        session,
-        email="nopw@example.com",
-        hashed_password=None,
-        status=UserStatus.active,
-        email_verified=True,
-    )
+    without = await _passwordless(session, "nopw@example.com")
     marker = await create_user(
         session,
         email="marker-status@example.com",
@@ -143,42 +131,26 @@ async def test_a_password_is_asked_for_only_where_the_account_holds_one(
         status=UserStatus.active,
         email_verified=True,
     )
-
-    for user, expected in ((with_password, True), (without, False), (marker, False)):
-        response = await client.get("/api/v1/auth/totp", headers=get_auth_headers(user))
-        assert response.status_code == 200, response.text
-        assert response.json()["password_required"] is expected
-
-    for user in (without, marker):
-        response = await client.post(
-            "/api/v1/auth/totp/enroll",
-            json={},
-            headers=await _session_headers(session, user),
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["secret"]
-
-    both = await _account(session, "both@example.com")
     provider = await create_auth_provider(session, slug="corp-both")
     session.add(
         FederatedIdentity(
-            user_id=both.id,
+            user_id=with_password.id,
             provider_id=provider.id,
             subject="subject-both",
             email_verified=True,
         )
     )
     await session.commit()
-    assert await identity_service.has_federated_identity(session, user_id=both.id)
-    assert both.hashed_password is not None
 
-    response = await client.post(
-        "/api/v1/auth/totp/enroll",
-        json={},
-        headers=get_auth_headers(both),
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
+    for user, confirms, providers in (
+        (with_password, True, [provider.id]),
+        (without, False, []),
+        (marker, False, []),
+    ):
+        response = await client.get("/api/v1/me", headers=get_auth_headers(user))
+        assert response.status_code == 200, response.text
+        assert response.json()["password_confirms"] is confirms
+        assert response.json()["sign_in_provider_ids"] == providers
 
 
 async def test_signing_in_asks_for_the_code(client: AsyncClient, session: AsyncSession):
@@ -320,16 +292,28 @@ async def test_wrong_codes_lock_the_password_too(
 async def test_removing_it_asks_for_the_factor_and_keeps_this_session(
     client: AsyncClient, session: AsyncSession
 ):
-    """Removing it asks for the password and the factor. The change is made
+    """Removing it asks for a proof and the factor. The change is made
     from a settings page, which should still be signed in when it finishes —
     every other session goes — and the sign-in stops asking."""
     from app.models.platform.auth_session import AuthSession
     from app.services.auth import sessions as session_service
 
     user, secret, _codes = await _enrol(client, session, "remove@example.com")
+    no_factor = await client.post(
+        "/api/v1/auth/totp/disable",
+        json={"code": "000000"},
+        headers=await signed_in_headers(
+            session, user, amr=["hwk"], proved_with=["hwk", "mfa"]
+        ),
+    )
+    assert no_factor.status_code == 400
+    assert no_factor.json()["detail"] == "TOTP_INVALID"
+
     mine = await session_service.create_session(
         session, user_id=user.id, amr=["hwk"], satisfied_providers=[]
     )
+    mine.session.proved_at = datetime.now(UTC)
+    mine.session.proved_with = ["hwk", "mfa"]
     elsewhere = await session_service.create_session(
         session, user_id=user.id, amr=["pwd"], satisfied_providers=[]
     )
@@ -338,17 +322,9 @@ async def test_removing_it_asks_for_the_factor_and_keeps_this_session(
     token = get_auth_token(user, session_id=mine_id, amr=["hwk"])
     headers = {"Authorization": f"Bearer {token}"}
 
-    no_factor = await client.post(
-        "/api/v1/auth/totp/disable",
-        json={"current_password": PASSWORD, "code": "000000"},
-        headers=headers,
-    )
-    assert no_factor.status_code == 400
-    assert no_factor.json()["detail"] == "TOTP_INVALID"
-
     removed = await client.post(
         "/api/v1/auth/totp/disable",
-        json={"current_password": PASSWORD, "code": _next_code(secret)},
+        json={"code": _next_code(secret)},
         headers=headers,
     )
     assert removed.status_code == 200, removed.text
@@ -367,9 +343,8 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
     """An account with a password and no factor has nothing to re-issue. For a
     passwordless account the recovery set answers for the account rather than
     for a factor, so it is reported, and re-issued, whether or not the
-    authenticator is enrolled; with no password to re-check, what it answers
-    with is the sign-in. Re-issuing retires the previous codes, and their
-    holder is told, with the way to say it wasn't them."""
+    authenticator is enrolled. Re-issuing retires the previous codes, and their
+    holder is told, with the way to say it wasn't them. Each takes a proof."""
     from unittest.mock import AsyncMock
 
     from sqlmodel import select
@@ -380,9 +355,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
 
     plain = await _account(session, "sf-regenerate-none@example.com")
     response = await client.post(
-        "/api/v1/auth/recovery-codes/regenerate",
-        json={"current_password": PASSWORD},
-        headers=get_auth_headers(plain),
+        "/api/v1/auth/recovery-codes/regenerate", headers=get_auth_headers(plain)
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "TOTP_NOT_ENROLLED"
@@ -402,8 +375,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
 
     response = await client.post(
         "/api/v1/auth/recovery-codes/regenerate",
-        json={},
-        headers=await _session_headers(session, passwordless),
+        headers=await signed_in_headers(session, passwordless, proved_with=["otp"]),
     )
     assert response.status_code == 200, response.text
     codes = response.json()["codes"]
@@ -415,8 +387,7 @@ async def test_the_recovery_set_is_re_issued_where_it_answers_for_the_account(
 
     fresh = await client.post(
         "/api/v1/auth/recovery-codes/regenerate",
-        json={"current_password": PASSWORD},
-        headers=get_auth_headers(user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert fresh.status_code == 200
     assert set(fresh.json()["codes"]).isdisjoint(codes)
@@ -511,11 +482,7 @@ async def test_withdrawing_it_stops_the_factor_being_asked_for(
     assert (await client.get("/api/v1/auth/totp", headers=headers)).json()[
         "offered"
     ] is False
-    response = await client.post(
-        "/api/v1/auth/totp/enroll",
-        json={"current_password": PASSWORD},
-        headers=headers,
-    )
+    response = await client.post("/api/v1/auth/totp/enroll", headers=headers)
     assert response.status_code == 403
     assert response.json()["detail"] == "TOTP_NOT_PERMITTED"
 
@@ -581,6 +548,12 @@ async def test_stepping_up_keeps_what_the_session_already_proved(
     assert claims["sat"] == [9]
 
     chained, secret, _codes = await _enrol(client, session, "chain@example.com")
+    # The session it enrolled from is not this chain.
+    enrolled_from = (
+        await session.exec(
+            select(AuthSession.id).where(AuthSession.user_id == chained.id)
+        )
+    ).all()
     first = await session_service.create_session(
         session, user_id=chained.id, amr=["pwd"], satisfied_providers=[]
     )
@@ -607,12 +580,17 @@ async def test_stepping_up_keeps_what_the_session_already_proved(
     live = (
         await session.exec(
             select(AuthSession).where(
-                AuthSession.user_id == chained_id, AuthSession.revoked_at.is_(None)
+                AuthSession.user_id == chained_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.id.not_in(enrolled_from),
             )
         )
     ).all()
     assert len(live) == 1, f"expected one live session, found {len(live)}"
     assert live[0].id not in {first_id, child_id}
+    # The code is the proof the prompt asks for, recorded with what answered.
+    assert live[0].proved_at is not None
+    assert live[0].proved_with == ["mfa", "otp"]
 
     recovering, _secret, codes = await _enrol(
         client, session, "recoverystep@example.com"
@@ -724,20 +702,10 @@ async def test_turning_it_off_from_a_new_sign_in_waits(
 
     user, secret, codes = await _enrol(client, session, "held-off@example.com")
     user_id = user.id
-    mine = await session_service.create_session(
-        session, user_id=user_id, amr=["pwd"], satisfied_providers=[]
-    )
-    elsewhere = await session_service.create_session(
-        session, user_id=user_id, amr=["pwd"], satisfied_providers=[]
-    )
-    await session.commit()
-    mine_id, elsewhere_id = mine.session.id, elsewhere.session.id
-    headers = {"Authorization": f"Bearer {get_auth_token(user, session_id=mine_id)}"}
-
     held = await client.post(
         "/api/v1/auth/totp/disable",
-        json={"current_password": PASSWORD, "code": _next_code(secret)},
-        headers=headers,
+        json={"code": _next_code(secret)},
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     assert held.json()["held"]["kind"] == "second_factor_off"
@@ -752,9 +720,20 @@ async def test_turning_it_off_from_a_new_sign_in_waits(
     assert await held_changes.apply_due(session, now=due) == 0
     assert await totp_service.is_enrolled(session, user_id=user_id)
 
+    mine = await session_service.create_session(
+        session, user_id=user_id, amr=["pwd"], satisfied_providers=[]
+    )
+    mine.session.proved_at = datetime.now(UTC)
+    mine.session.proved_with = ["pwd"]
+    elsewhere = await session_service.create_session(
+        session, user_id=user_id, amr=["pwd"], satisfied_providers=[]
+    )
+    await session.commit()
+    mine_id, elsewhere_id = mine.session.id, elsewhere.session.id
+    headers = {"Authorization": f"Bearer {get_auth_token(user, session_id=mine_id)}"}
     held = await client.post(
         "/api/v1/auth/totp/disable",
-        json={"current_password": PASSWORD, "recovery_code": codes[0]},
+        json={"recovery_code": codes[0]},
         headers=headers,
     )
     assert held.status_code == 202, held.text

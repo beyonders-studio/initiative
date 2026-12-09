@@ -56,8 +56,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Contraseña actual",
-    "currentPasswordRequired": "Introduce tu contraseña actual para establecer una nueva.",
     "newPasswordLabel": "Nueva contraseña",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Subir",
@@ -102,14 +100,7 @@
     "primaryFailed": "No se pudo cambiar la dirección principal.",
     "removeDialogTitle": "¿Quitar esta dirección?",
     "removeDialogDescription": "<strong>{{email}}</strong> dejará de servir para entrar y de recibir el correo de tu cuenta.",
-    "removeConfirm": "Quitar",
-    "passwordLabel": "Contraseña actual",
-    "addDialogTitle": "¿Añadir esta dirección?",
-    "addDialogDescription": "Enviaremos un enlace a <strong>{{email}}</strong> para confirmarla.",
-    "addConfirm": "Añadir",
-    "primaryDialogTitle": "¿Hacer principal esta dirección?",
-    "primaryDialogDescription": "Los restablecimientos de contraseña y los códigos de inicio de sesión irán primero a <strong>{{email}}</strong>.",
-    "primaryConfirm": "Hacer principal"
+    "removeConfirm": "Quitar"
   },
   "heldChange": {
     "title": "Hay un cambio pendiente",
@@ -557,8 +548,6 @@
     "eligible": "Tu cuenta es elegible para eliminación.",
     "eligibleDeactivate": "Tu cuenta es elegible para desactivación.",
     "actionSerious": "Esta acción es seria:",
-    "confirmPasswordLabel": "Confirma tu contraseña",
-    "enterPassword": "Ingresa tu contraseña",
     "deactivateAccount": "Desactivar cuenta",
     "deleteAccountButton": "Eliminar cuenta",
     "checking": "Verificando…",
@@ -1034,12 +1023,8 @@
       "submit": "Acceso de emergencia",
       "activated": "Acceso de emergencia activado",
       "error": "No se pudo activar el acceso de emergencia",
-      "codeLabel": "Tu código de autenticación",
-      "codePlaceholder": "123456, o un código de recuperación",
-      "codeHelp": "La verificación en dos pasos está activada en este servidor, así que el acceso de emergencia te pide demostrar que eres tú. Sirve un código de autenticación, un código de recuperación o una de tus claves de acceso.",
-      "codeNotEnrolled": "Esta cuenta no tiene aplicación de autenticación ni clave de acceso. Configura una en Seguridad y luego usa el acceso de emergencia.",
-      "passkeySubmit": "Acceso de emergencia con clave de acceso",
-      "passkeyPresenting": "Esperando tu clave de acceso…"
+      "codeHelp": "La autenticación en dos pasos está activada en este servidor, así que el acceso de emergencia te pedirá que demuestres que eres tú con un código de autenticación, un código de recuperación o una de tus claves de acceso.",
+      "codeNotEnrolled": "Esta cuenta no tiene aplicación de autenticación ni clave de acceso. Configura una en Seguridad y luego usa el acceso de emergencia."
     },
     "queueTitle": "Aprobaciones",
     "queueDescription": "Concede, deniega o revoca solicitudes de acceso temporal.",
@@ -1409,12 +1394,7 @@
     "billing": {
       "noPlan": "Sin plan",
       "openLabel": "Abrir la facturación de {{name}}",
-      "openError": "No se pudo abrir el portal de facturación.",
-      "factor": {
-        "title": "Confirma que eres tú",
-        "description": "Al abrir la facturación de {{name}} recibes un permiso de facturación. Introduce un código de tu aplicación de autenticación o un código de recuperación.",
-        "submit": "Abrir facturación"
-      }
+      "openError": "No se pudo abrir el portal de facturación."
     },
     "sheet": {
       "open": "Gestionar",
@@ -2148,8 +2128,6 @@
     "notSetUp": "Al iniciar sesión no se pide un código de una aplicación.",
     "setUp": "Configurar la verificación en dos pasos",
     "setUpTitle": "Configurar la verificación en dos pasos",
-    "passwordPrompt": "Confirma tu contraseña para empezar.",
-    "passwordLabel": "Contraseña actual",
     "continue": "Continuar",
     "scanPrompt": "Escanea esto con tu aplicación de autenticación e introduce el código que muestre.",
     "cannotScan": "¿No puedes escanearlo? Introduce esta clave:",
@@ -2168,7 +2146,6 @@
     "codesLeft_other": "Quedan {{count}} códigos de recuperación",
     "regenerate": "Nuevos códigos de recuperación",
     "regenerateTitle": "Nuevos códigos de recuperación",
-    "regeneratePrompt": "Confirma tu contraseña. Los códigos que tienes ahora dejarán de servir.",
     "turnOff": "Desactivar",
     "turnOffTitle": "Desactivar la verificación en dos pasos",
     "turnOffPrompt": "Al iniciar sesión dejará de pedirse un código de tu aplicación y se descartarán tus códigos de recuperación. Se cerrará tu sesión en los demás dispositivos.",
@@ -2193,7 +2170,6 @@
     "addPrompt": "Ponle un nombre que reconozcas después. Del resto se encarga tu navegador.",
     "nameLabel": "Nombre",
     "namePlaceholder": "Portátil, teléfono, llave de seguridad",
-    "passwordLabel": "Contraseña actual",
     "continue": "Continuar",
     "prompting": "Sigue las indicaciones de tu navegador para terminar.",
     "promptingHint": "Tu navegador o tu gestor de contraseñas te está pidiendo confirmación. Aquí no hay nada más que hacer.",

@@ -56,8 +56,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Aktuelles Passwort",
-    "currentPasswordRequired": "Gib dein aktuelles Passwort ein, um ein neues festzulegen.",
     "newPasswordLabel": "Neues Passwort",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Hochladen",
@@ -102,14 +100,7 @@
     "primaryFailed": "Die Hauptadresse konnte nicht geändert werden.",
     "removeDialogTitle": "Diese Adresse entfernen?",
     "removeDialogDescription": "Mit <strong>{{email}}</strong> melden Sie sich nicht mehr an, und Ihre Kontopost geht nicht mehr dorthin.",
-    "removeConfirm": "Entfernen",
-    "passwordLabel": "Aktuelles Passwort",
-    "addDialogTitle": "Diese Adresse hinzufügen?",
-    "addDialogDescription": "Wir senden einen Link an <strong>{{email}}</strong>, um sie zu bestätigen.",
-    "addConfirm": "Hinzufügen",
-    "primaryDialogTitle": "Diese Adresse als Hauptadresse festlegen?",
-    "primaryDialogDescription": "Passwort-Zurücksetzungen und Anmeldecodes gehen zuerst an <strong>{{email}}</strong>.",
-    "primaryConfirm": "Als Hauptadresse festlegen"
+    "removeConfirm": "Entfernen"
   },
   "heldChange": {
     "title": "Eine Änderung steht aus",
@@ -561,8 +552,6 @@
     "actionSerious": "Diese Aktion ist schwerwiegend:",
     "deactivateConfirmDescription": "Dein Konto wird deaktiviert. Du kannst dich nicht anmelden, bis die Person, die diesen Server betreibt, es wieder aktiviert. Du wirst aus jeder Community entfernt, der du angehörst, und ein erneuter Beitritt erfordert eine neue Einladung. Dein Name, deine E-Mail und deine Inhalte bleiben erhalten.",
     "softDeleteConfirmDescription": "Dein Name, deine E-Mail und dein Avatar werden entfernt. Du kannst dich nicht mehr anmelden. Von dir verfasste Kommentare, Aufgaben und andere Inhalte bleiben als „Gelöschter Benutzer“ sichtbar. Dies kann nicht rückgängig gemacht werden.",
-    "confirmPasswordLabel": "Bestätige dein Passwort",
-    "enterPassword": "Gib dein Passwort ein",
     "deactivateAccount": "Konto deaktivieren",
     "deleteAccountButton": "Konto löschen",
     "checking": "Wird geprüft…",
@@ -1034,12 +1023,8 @@
       "submit": "Notfallzugriff",
       "activated": "Notfallzugriff aktiviert",
       "error": "Notfallzugriff nicht möglich",
-      "codeLabel": "Dein Authenticator-Code",
-      "codePlaceholder": "123456 oder ein Wiederherstellungscode",
-      "codeHelp": "Auf diesem Server ist die Zwei-Faktor-Authentifizierung aktiviert, daher musst du beim Notzugriff nachweisen, dass du es bist. Ein Authenticator-Code, ein Wiederherstellungscode oder einer deiner Passkeys genügt.",
-      "codeNotEnrolled": "Für dieses Konto sind weder ein Authenticator noch ein Passkey eingerichtet. Richte unter Sicherheit eines davon ein und nutze dann den Notzugriff.",
-      "passkeySubmit": "Notzugriff mit Passkey",
-      "passkeyPresenting": "Warten auf deinen Passkey …"
+      "codeHelp": "Auf diesem Server ist die Zwei-Faktor-Authentifizierung aktiviert. Beim Notfallzugriff bestätigst du deshalb mit einem Authenticator-Code, einem Wiederherstellungscode oder einem deiner Passkeys, dass du es bist.",
+      "codeNotEnrolled": "Für dieses Konto sind weder ein Authenticator noch ein Passkey eingerichtet. Richte unter Sicherheit eines davon ein und nutze dann den Notzugriff."
     },
     "queueTitle": "Genehmigungen",
     "queueDescription": "Gewähre, verweigere oder widerrufe zeitlich begrenzte Zugriffsanfragen.",
@@ -1409,12 +1394,7 @@
     "billing": {
       "noPlan": "Kein Tarif",
       "openLabel": "Abrechnung für {{name}} öffnen",
-      "openError": "Das Abrechnungsportal konnte nicht geöffnet werden.",
-      "factor": {
-        "title": "Bestätige, dass du es bist",
-        "description": "Wenn du die Abrechnung für {{name}} öffnest, erhältst du eine Abrechnungsfreigabe. Gib einen Code aus deiner Authenticator-App oder einen Wiederherstellungscode ein.",
-        "submit": "Abrechnung öffnen"
-      }
+      "openError": "Das Abrechnungsportal konnte nicht geöffnet werden."
     },
     "sheet": {
       "open": "Verwalten",
@@ -2148,8 +2128,6 @@
     "notSetUp": "Bei der Anmeldung wird kein Code aus einer App abgefragt.",
     "setUp": "Zwei-Faktor-Authentifizierung einrichten",
     "setUpTitle": "Zwei-Faktor-Authentifizierung einrichten",
-    "passwordPrompt": "Bestätige zum Start dein Passwort.",
-    "passwordLabel": "Aktuelles Passwort",
     "continue": "Weiter",
     "scanPrompt": "Scanne dies mit deiner Authenticator-App und gib dann den angezeigten Code ein.",
     "cannotScan": "Kannst du nicht scannen? Gib stattdessen diesen Schlüssel ein:",
@@ -2168,7 +2146,6 @@
     "codesLeft_other": "Noch {{count}} Wiederherstellungscodes",
     "regenerate": "Neue Wiederherstellungscodes",
     "regenerateTitle": "Neue Wiederherstellungscodes",
-    "regeneratePrompt": "Bestätige dein Passwort. Deine jetzigen Codes werden ungültig.",
     "turnOff": "Deaktivieren",
     "turnOffTitle": "Zwei-Faktor-Authentifizierung deaktivieren",
     "turnOffPrompt": "Bei der Anmeldung wird dann kein Code aus deiner App mehr abgefragt, und deine Wiederherstellungscodes werden verworfen. Auf deinen anderen Geräten wirst du abgemeldet.",
@@ -2193,7 +2170,6 @@
     "addPrompt": "Gib ihm einen Namen, den du später wiedererkennst. Um den Rest kümmert sich dein Browser.",
     "nameLabel": "Name",
     "namePlaceholder": "Laptop, Telefon, Sicherheitsschlüssel",
-    "passwordLabel": "Aktuelles Passwort",
     "continue": "Weiter",
     "prompting": "Folge der Abfrage deines Browsers, um fertig zu werden.",
     "promptingHint": "Dein Browser oder Passwort-Manager bittet dich um Bestätigung. Hier ist nichts weiter zu tun.",

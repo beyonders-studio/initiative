@@ -43,7 +43,6 @@ import type {
   PasskeyRegisterFinish,
   PasskeyRegisterStart,
   PasskeyRegistrationOptions,
-  PasskeyRemove,
   PasskeyRename,
   PasskeySignInFinish,
   PasskeySignInStart,
@@ -52,19 +51,17 @@ import type {
   PasskeySignUpStart,
   PasskeyStepUpFinish,
   PasswordRecover,
-  PasswordRemove,
   PasswordResetRequest,
   PasswordResetSubmit,
+  PasswordStepUp,
   ProviderCallbackParams,
   ProviderLoginParams,
   RecoveryCodes,
-  RecoveryCodesRegenerate,
   RefreshRequest,
   RegisterUserParams,
   SecondFactorChallengeAnswer,
   SecondFactorConfirm,
   SecondFactorDisable,
-  SecondFactorEnrolStart,
   SecondFactorEnrolment,
   SecondFactorStatus,
   SecondFactorStepUpAnswer,
@@ -1248,6 +1245,10 @@ export const useIssueUploadToken = <TError = ErrorType<HTTPValidationError>, TCo
  * began the sign-in with, and is given an access token and a refresh token to
  * keep. The session carries what the sign-in proved, satisfied providers
  * included.
+ *
+ * A sign-in begun to prove it is the person again (``reauth``) is redeemed
+ * on the session the app is on, when that session is the same person's: it
+ * is upgraded with the proof, as a step-up on the web is.
  * @summary Redeem Native Sign In
  */
 export const redeemNativeSignIn = (
@@ -1605,7 +1606,8 @@ export function useListCommunityLoginProviders<
  * ``/auth/oidc/login`` URL is this same route.
  *
  * The app sends ``code_challenge`` (S256) and gets back a one-time code bound
- * to it; see :mod:`app.services.auth.native_handoff`.
+ * to it; see :mod:`app.services.auth.native_handoff`. ``reauth`` begins it
+ * to prove it is the person again rather than to sign in.
  * @summary Provider Login
  */
 export const providerLogin = (
@@ -2253,18 +2255,11 @@ export function useReadSecondFactor<
  * @summary Begin Second Factor
  */
 export const beginSecondFactor = (
-  secondFactorEnrolStart: BodyType<SecondFactorEnrolStart>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<SecondFactorEnrolment>(
-    {
-      url: `/api/v1/auth/totp/enroll`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: secondFactorEnrolStart,
-      signal,
-    },
+    { url: `/api/v1/auth/totp/enroll`, method: "POST", signal },
     options
   );
 };
@@ -2278,16 +2273,11 @@ export const getBeginSecondFactorMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof beginSecondFactor>>,
     TError,
-    BeginSecondFactorMutationVariables,
+    void,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof beginSecondFactor>>,
-  TError,
-  BeginSecondFactorMutationVariables,
-  TContext
-> => {
+}): UseMutationOptions<Awaited<ReturnType<typeof beginSecondFactor>>, TError, void, TContext> => {
   const mutationKey = getBeginSecondFactorMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
@@ -2295,13 +2285,8 @@ export const getBeginSecondFactorMutationOptions = <
       : { ...options, mutation: { ...options.mutation, mutationKey } }
     : { mutation: { mutationKey }, request: undefined };
 
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof beginSecondFactor>>,
-    BeginSecondFactorMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return beginSecondFactor(data, requestOptions);
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof beginSecondFactor>>, void> = () => {
+    return beginSecondFactor(requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -2310,9 +2295,8 @@ export const getBeginSecondFactorMutationOptions = <
 export type BeginSecondFactorMutationResult = NonNullable<
   Awaited<ReturnType<typeof beginSecondFactor>>
 >;
-export type BeginSecondFactorMutationBody = BodyType<SecondFactorEnrolStart>;
+
 export type BeginSecondFactorMutationError = ErrorType<HTTPValidationError>;
-export type BeginSecondFactorMutationVariables = { data: BodyType<SecondFactorEnrolStart> };
 
 /**
  * @summary Begin Second Factor
@@ -2322,18 +2306,13 @@ export const useBeginSecondFactor = <TError = ErrorType<HTTPValidationError>, TC
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof beginSecondFactor>>,
       TError,
-      BeginSecondFactorMutationVariables,
+      void,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof beginSecondFactor>>,
-  TError,
-  BeginSecondFactorMutationVariables,
-  TContext
-> => {
+): UseMutationResult<Awaited<ReturnType<typeof beginSecondFactor>>, TError, void, TContext> => {
   return useMutation(getBeginSecondFactorMutationOptions(options), queryClient);
 };
 /**
@@ -2431,11 +2410,10 @@ export const useConfirmSecondFactor = <TError = ErrorType<HTTPValidationError>, 
 /**
  * Remove the factor, its seed and its recovery codes.
  *
- * Asks for the password — or, where the password is not asked for, a
- * recent sign-in — and for the factor itself: a live code, or one of the
- * recovery codes. Every other session goes with it; this one stays. Asked
- * for from somewhere the account does not yet know, it waits two days
- * (``202``).
+ * Asks the person to prove it is them, and for the factor itself: a live
+ * code, or one of the recovery codes. Every other session goes with it; this
+ * one stays. Asked for from somewhere the account does not yet know, it
+ * waits two days (``202``).
  * @summary Disable Second Factor
  */
 export const disableSecondFactor = (
@@ -2628,18 +2606,11 @@ export const useStepUpWithFactor = <TError = ErrorType<HTTPValidationError>, TCo
  * @summary Regenerate Recovery Codes
  */
 export const regenerateRecoveryCodes = (
-  recoveryCodesRegenerate: BodyType<RecoveryCodesRegenerate>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<RecoveryCodes>(
-    {
-      url: `/api/v1/auth/recovery-codes/regenerate`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: recoveryCodesRegenerate,
-      signal,
-    },
+    { url: `/api/v1/auth/recovery-codes/regenerate`, method: "POST", signal },
     options
   );
 };
@@ -2653,14 +2624,14 @@ export const getRegenerateRecoveryCodesMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof regenerateRecoveryCodes>>,
     TError,
-    RegenerateRecoveryCodesMutationVariables,
+    void,
     TContext
   >;
   request?: SecondParameter<typeof apiMutator>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof regenerateRecoveryCodes>>,
   TError,
-  RegenerateRecoveryCodesMutationVariables,
+  void,
   TContext
 > => {
   const mutationKey = getRegenerateRecoveryCodesMutationKey();
@@ -2672,11 +2643,9 @@ export const getRegenerateRecoveryCodesMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof regenerateRecoveryCodes>>,
-    RegenerateRecoveryCodesMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return regenerateRecoveryCodes(data, requestOptions);
+    void
+  > = () => {
+    return regenerateRecoveryCodes(requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -2685,9 +2654,8 @@ export const getRegenerateRecoveryCodesMutationOptions = <
 export type RegenerateRecoveryCodesMutationResult = NonNullable<
   Awaited<ReturnType<typeof regenerateRecoveryCodes>>
 >;
-export type RegenerateRecoveryCodesMutationBody = BodyType<RecoveryCodesRegenerate>;
+
 export type RegenerateRecoveryCodesMutationError = ErrorType<HTTPValidationError>;
-export type RegenerateRecoveryCodesMutationVariables = { data: BodyType<RecoveryCodesRegenerate> };
 
 /**
  * @summary Regenerate Recovery Codes
@@ -2700,7 +2668,7 @@ export const useRegenerateRecoveryCodes = <
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof regenerateRecoveryCodes>>,
       TError,
-      RegenerateRecoveryCodesMutationVariables,
+      void,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
@@ -2709,7 +2677,7 @@ export const useRegenerateRecoveryCodes = <
 ): UseMutationResult<
   Awaited<ReturnType<typeof regenerateRecoveryCodes>>,
   TError,
-  RegenerateRecoveryCodesMutationVariables,
+  void,
   TContext
 > => {
   return useMutation(getRegenerateRecoveryCodesMutationOptions(options), queryClient);
@@ -3099,26 +3067,18 @@ export const useRenamePasskey = <TError = ErrorType<HTTPValidationError>, TConte
   return useMutation(getRenamePasskeyMutationOptions(options), queryClient);
 };
 /**
- * Forget the credential. The password is asked for again, as it is for a
- * password change, because a way in is being taken away. The account's last
- * passkey, removed from somewhere the account does not yet know, waits two
- * days (``202``).
+ * Forget the credential, once the person proves it is them, because a way
+ * in is being taken away. The account's last passkey, removed from somewhere
+ * the account does not yet know, waits two days (``202``).
  * @summary Remove Passkey
  */
 export const removePasskey = (
   passkeyId: string,
-  passkeyRemove: BodyType<PasskeyRemove>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<HeldChangeOutcome>(
-    {
-      url: `/api/v1/auth/passkeys/${passkeyId}/remove`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: passkeyRemove,
-      signal,
-    },
+    { url: `/api/v1/auth/passkeys/${passkeyId}/remove`, method: "POST", signal },
     options
   );
 };
@@ -3153,18 +3113,18 @@ export const getRemovePasskeyMutationOptions = <
     Awaited<ReturnType<typeof removePasskey>>,
     RemovePasskeyMutationVariables
   > = (props) => {
-    const { passkeyId, data } = props ?? {};
+    const { passkeyId } = props ?? {};
 
-    return removePasskey(passkeyId, data, requestOptions);
+    return removePasskey(passkeyId, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
 export type RemovePasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof removePasskey>>>;
-export type RemovePasskeyMutationBody = BodyType<PasskeyRemove>;
+
 export type RemovePasskeyMutationError = ErrorType<HTTPValidationError>;
-export type RemovePasskeyMutationVariables = { passkeyId: string; data: BodyType<PasskeyRemove> };
+export type RemovePasskeyMutationVariables = { passkeyId: string };
 
 /**
  * @summary Remove Passkey
@@ -3544,18 +3504,11 @@ export const useFinishPasskeyStepUp = <TError = ErrorType<HTTPValidationError>, 
  * @summary Remove Password
  */
 export const removePassword = (
-  passwordRemove: BodyType<PasswordRemove>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<RecoveryCodes>(
-    {
-      url: `/api/v1/auth/password/remove`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: passwordRemove,
-      signal,
-    },
+    { url: `/api/v1/auth/password/remove`, method: "POST", signal },
     options
   );
 };
@@ -3566,19 +3519,9 @@ export const getRemovePasswordMutationOptions = <
   TError = ErrorType<HTTPValidationError>,
   TContext = unknown,
 >(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof removePassword>>,
-    TError,
-    RemovePasswordMutationVariables,
-    TContext
-  >;
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof removePassword>>, TError, void, TContext>;
   request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof removePassword>>,
-  TError,
-  RemovePasswordMutationVariables,
-  TContext
-> => {
+}): UseMutationOptions<Awaited<ReturnType<typeof removePassword>>, TError, void, TContext> => {
   const mutationKey = getRemovePasswordMutationKey();
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
@@ -3586,22 +3529,16 @@ export const getRemovePasswordMutationOptions = <
       : { ...options, mutation: { ...options.mutation, mutationKey } }
     : { mutation: { mutationKey }, request: undefined };
 
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof removePassword>>,
-    RemovePasswordMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return removePassword(data, requestOptions);
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePassword>>, void> = () => {
+    return removePassword(requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
 export type RemovePasswordMutationResult = NonNullable<Awaited<ReturnType<typeof removePassword>>>;
-export type RemovePasswordMutationBody = BodyType<PasswordRemove>;
+
 export type RemovePasswordMutationError = ErrorType<HTTPValidationError>;
-export type RemovePasswordMutationVariables = { data: BodyType<PasswordRemove> };
 
 /**
  * @summary Remove Password
@@ -3611,18 +3548,13 @@ export const useRemovePassword = <TError = ErrorType<HTTPValidationError>, TCont
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removePassword>>,
       TError,
-      RemovePasswordMutationVariables,
+      void,
       TContext
     >;
     request?: SecondParameter<typeof apiMutator>;
   },
   queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof removePassword>>,
-  TError,
-  RemovePasswordMutationVariables,
-  TContext
-> => {
+): UseMutationResult<Awaited<ReturnType<typeof removePassword>>, TError, void, TContext> => {
   return useMutation(getRemovePasswordMutationOptions(options), queryClient);
 };
 /**
@@ -4414,6 +4346,98 @@ export const useVerifyStepUpCode = <TError = ErrorType<HTTPValidationError>, TCo
   TContext
 > => {
   return useMutation(getVerifyStepUpCodeMutationOptions(options), queryClient);
+};
+/**
+ * Prove it is you with the account's password.
+ *
+ * Only where the password is a way in (``auth_posture.password_confirms``).
+ * It shares the sign-in's lock: a locked account is refused, a wrong password
+ * counts toward the lock, and the right one starts the count over.
+ * @summary Step Up With Password
+ */
+export const stepUpWithPassword = (
+  passwordStepUp: BodyType<PasswordStepUp>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<Token>(
+    {
+      url: `/api/v1/auth/step-up/password`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: passwordStepUp,
+      signal,
+    },
+    options
+  );
+};
+
+export const getStepUpWithPasswordMutationKey = () => ["stepUpWithPassword"] as const;
+
+export const getStepUpWithPasswordMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof stepUpWithPassword>>,
+    TError,
+    StepUpWithPasswordMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof stepUpWithPassword>>,
+  TError,
+  StepUpWithPasswordMutationVariables,
+  TContext
+> => {
+  const mutationKey = getStepUpWithPasswordMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof stepUpWithPassword>>,
+    StepUpWithPasswordMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return stepUpWithPassword(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StepUpWithPasswordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof stepUpWithPassword>>
+>;
+export type StepUpWithPasswordMutationBody = BodyType<PasswordStepUp>;
+export type StepUpWithPasswordMutationError = ErrorType<HTTPValidationError>;
+export type StepUpWithPasswordMutationVariables = { data: BodyType<PasswordStepUp> };
+
+/**
+ * @summary Step Up With Password
+ */
+export const useStepUpWithPassword = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof stepUpWithPassword>>,
+      TError,
+      StepUpWithPasswordMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof stepUpWithPassword>>,
+  TError,
+  StepUpWithPasswordMutationVariables,
+  TContext
+> => {
+  return useMutation(getStepUpWithPasswordMutationOptions(options), queryClient);
 };
 /**
  * Every session this account can still use, newest activity first, each

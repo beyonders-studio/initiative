@@ -205,17 +205,19 @@ async def set_identity_refresh_token(
     session.add(secret)
 
 
-async def has_federated_identity(session: AsyncSession, *, user_id: int) -> bool:
-    """Whether the user has any linked external identity — the "SSO account"
-    signal the password-confirmation gates and the profile UI read."""
-    row = (
-        await session.exec(
-            select(FederatedIdentity.id)
-            .where(FederatedIdentity.user_id == user_id)
-            .limit(1)
-        )
-    ).first()
-    return row is not None
+async def linked_provider_ids(session: AsyncSession, *, user_id: int) -> list[int]:
+    """The providers this account holds an identity link to, by registry id.
+
+    Read from the account's own links, which the request path may read; which
+    of them can answer a login now is the sign-in page's provider list.
+    """
+    rows = await session.exec(
+        select(FederatedIdentity.provider_id)
+        .where(FederatedIdentity.user_id == user_id)
+        .distinct()
+        .order_by(FederatedIdentity.provider_id)
+    )
+    return list(rows.all())
 
 
 async def sole_credential_user_count(

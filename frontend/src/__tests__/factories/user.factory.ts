@@ -180,8 +180,8 @@ export function buildUser(overrides: Partial<UserRead> = {}): UserRead {
     has_password: true,
     // And is asked for it when confirming a change, which the deployment's
     // own posture can turn off.
-    password_required: true,
-    has_federated_identity: false,
+    password_confirms: true,
+    sign_in_provider_ids: [],
     demo_expires_at: null,
     demo_community_id: null,
     initiative_roles: [],

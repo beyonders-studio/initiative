@@ -15,6 +15,7 @@ from app.testing.factories import (
     create_guild_membership,
     create_user,
     get_auth_headers,
+    signed_in_headers,
 )
 
 
@@ -127,11 +128,7 @@ async def test_the_seat_deletes_the_community_and_then_itself(
     refused = await client.post(
         "/api/v1/me/delete-account",
         headers=headers,
-        json={
-            "action": "deactivate",
-            "password": "testpassword123",
-            "confirmation_text": "DEACTIVATE MY ACCOUNT",
-        },
+        json={"action": "deactivate", "confirmation_text": "DEACTIVATE MY ACCOUNT"},
     )
     assert refused.status_code == 400
     assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
@@ -140,11 +137,8 @@ async def test_the_seat_deletes_the_community_and_then_itself(
     deleted = await client.request(
         "DELETE",
         f"/api/v1/communities/{guild.id}",
-        headers=headers,
-        json={
-            "password": "testpassword123",
-            "confirmation_text": f"DELETE COMMUNITY {guild.name.upper()}",
-        },
+        headers=await signed_in_headers(session, seat, proved_with=["pwd"]),
+        json={"confirmation_text": f"DELETE COMMUNITY {guild.name.upper()}"},
     )
     assert deleted.status_code == 204, deleted.text
 

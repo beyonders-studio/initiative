@@ -48,6 +48,7 @@ __all__ = [
     "RefreshOutcome",
     "Replay",
     "RotationResult",
+    "carry_proof",
     "create_session",
     "delete_all_for_user",
     "follow_devices",
@@ -355,6 +356,17 @@ async def _answer_ended(
     return RotationResult(RefreshOutcome.REUSED, user_id=row.user_id, replay=replay)
 
 
+def carry_proof(to: AuthSession, source: AuthSession) -> None:
+    """Keep the proof made on ``source`` on the session that takes its place.
+
+    A renewal, a replacement or an upgrade that proves nothing new neither
+    loses a proof nor makes one.
+    """
+    to.proved_at = source.proved_at
+    to.proved_with = source.proved_with
+    to.proof_spent_at = source.proof_spent_at
+
+
 async def rotate_session(
     session: AsyncSession,
     *,
@@ -489,6 +501,7 @@ async def rotate_session(
         client=row.client,
         continues_since=row.continues_since,
     )
+    carry_proof(child, row)
     session.add(child)
     await session.flush()
     await follow_devices(session, from_id=row.id, to_id=child.id)

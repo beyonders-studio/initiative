@@ -108,8 +108,6 @@
     "deleteCommunity": "Eliminar comunidad",
     "deleteConfirmTitle": "¿Eliminar comunidad?",
     "deleteConfirmDescription": "Al eliminar <bold>{{name}}</bold>, desaparece para todo el mundo: todas las iniciativas, proyectos, tareas, archivos, miembros, invitaciones y ajustes se van con ella. No podrás deshacerlo tú: solo el operador de la plataforma puede recuperarla, y solo durante un tiempo limitado.",
-    "deleteConfirmPasswordLabel": "Confirma tu contraseña",
-    "deleteConfirmPasswordPlaceholder": "Tu contraseña",
     "deleteConfirmLabel": "Escribe <bold>{{phrase}}</bold> para confirmar:",
     "unableToDelete": "No se pudo eliminar la comunidad.",
     "retentionDaysLabel": "Días",

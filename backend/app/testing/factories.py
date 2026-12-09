@@ -650,12 +650,22 @@ def get_auth_headers(user: User) -> dict[str, str]:
 
 
 async def signed_in_headers(
-    session: AsyncSession, user: User, *, amr: list[str] | None = None
+    session: AsyncSession,
+    user: User,
+    *,
+    amr: list[str] | None = None,
+    proved_with: list[str] | None = None,
+    proved_at: datetime | None = None,
 ) -> dict[str, str]:
     """Authorization headers naming a real ``auth_sessions`` row, as a signed-in
     app's do — for what is tied to the sign-in behind a request, such as a
     registered push token. ``amr`` is how the sign-in was proved; a passkey's
-    (``["hwk"]``) makes a change to the account at once rather than holding it."""
+    (``["hwk"]``) makes a change to the account at once rather than holding it.
+
+    ``proved_with`` records a proof made at the prompt on the session, with
+    those ``amr`` values, at ``proved_at`` (now by default): what the actions
+    behind ``proof.require_proof`` ask for. ``["pwd"]`` is the password's,
+    ``["mfa", "otp"]`` an authenticator code's."""
     from app.services.auth import sessions as session_service
 
     user_id = user.id
@@ -663,6 +673,9 @@ async def signed_in_headers(
     issued = await session_service.create_session(
         session, user_id=user_id, amr=amr, satisfied_providers=[]
     )
+    if proved_with is not None:
+        issued.session.proved_with = proved_with
+        issued.session.proved_at = proved_at or issued.session.created_at
     session_id = issued.session.id
     await session.commit()
     return {

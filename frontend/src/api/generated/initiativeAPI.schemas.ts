@@ -440,10 +440,10 @@ export const AccountDeletionRequestAction = {
  *
  * `hard_delete` is intentionally not allowed from this self-service endpoint;
  * only an operator can purge a row, and they do so via the operator endpoint.
+ * The person proves it is them at the prompt first (``proof.require_proof``).
  */
 export interface AccountDeletionRequest {
   action: AccountDeletionRequestAction;
-  password: string;
   confirmation_text: string;
 }
 
@@ -1352,8 +1352,6 @@ export interface Brand {
   fonts?: Partial<Record<"heading" | "body", BrandFont>>;
 }
 
-export type BreakGlassCreatePasskey = { [key: string]: unknown } | null;
-
 /**
  * A self-approved, time-bound break-glass grant to one guild.
  *
@@ -1362,12 +1360,11 @@ export type BreakGlassCreatePasskey = { [key: string]: unknown } | null;
  * issues write access to the community's content **and** a settings grant at
  * ``superadmin``, because that is what an emergency is for. Somebody who
  * wants less asks for less through the ordinary request flow. The window is
- * short and capped server-side — re-issue to extend.
+ * short and capped server-side — re-issue to extend. The account's own
+ * second factor is proved at the prompt first, where it is asked for
+ * (``access_grants.require_grant_factor``).
  */
 export interface BreakGlassCreate {
-  code?: string | null;
-  recovery_code?: string | null;
-  passkey?: BreakGlassCreatePasskey;
   community_id: number;
   requested_duration_minutes?: number | null;
   /**
@@ -10162,9 +10159,9 @@ export interface OperatorUserRead {
   smart_task_titles: boolean;
   open_in_viewing: boolean;
   locale: string;
-  has_federated_identity: boolean;
+  sign_in_provider_ids: number[];
   has_password: boolean;
-  password_required: boolean;
+  password_confirms: boolean;
   demo_expires_at: string | null;
   demo_community_id: number | null;
   can_create_communities: boolean;
@@ -10293,7 +10290,6 @@ export interface PasskeyRead {
  */
 export interface PasskeyList {
   passkeys?: PasskeyRead[];
-  password_required?: boolean;
   limit: number;
   site_supported?: boolean;
   offered?: boolean;
@@ -10315,8 +10311,8 @@ export interface PasskeyRegisterFinish {
 
 /**
  * Beginning a registration. The name is settled here, before the browser
- * makes anything; the password is re-checked as it is for a password change,
- * and an account with no usable password sends nothing.
+ * makes anything; the person proves it is them first, at the prompt
+ * (``proof.require_proof``).
  */
 export interface PasskeyRegisterStart {
   /**
@@ -10324,7 +10320,6 @@ export interface PasskeyRegisterStart {
    * @maxLength 64
    */
   name: string;
-  current_password?: string | null;
 }
 
 export type PasskeyRegistrationOptionsOptions = { [key: string]: unknown };
@@ -10334,13 +10329,6 @@ export type PasskeyRegistrationOptionsOptions = { [key: string]: unknown };
  */
 export interface PasskeyRegistrationOptions {
   options: PasskeyRegistrationOptionsOptions;
-}
-
-/**
- * Removing a way in asks for the password, where there is one.
- */
-export interface PasskeyRemove {
-  current_password?: string | null;
 }
 
 export interface PasskeyRename {
@@ -10461,16 +10449,6 @@ export interface PasswordRecover {
   password: string;
 }
 
-/**
- * Giving up the password. It is asked for one last time, as a change asks
- * for it; an account holding none has nothing to remove. Where the deployment
- * signs nobody in with a password, a recent sign-in answers instead, and it
- * is left out.
- */
-export interface PasswordRemove {
-  current_password?: string | null;
-}
-
 export interface PasswordResetRequest {
   email: string;
 }
@@ -10479,6 +10457,17 @@ export interface PasswordResetSubmit {
   /** @minLength 10 */
   token: string;
   /** @maxLength 256 */
+  password: string;
+}
+
+/**
+ * The account's password, typed at the prompt to prove it is them.
+ */
+export interface PasswordStepUp {
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
   password: string;
 }
 
@@ -12356,10 +12345,6 @@ export interface RecoveryCodes {
   codes: string[];
 }
 
-export interface RecoveryCodesRegenerate {
-  current_password?: string | null;
-}
-
 export interface RecurrencePreview {
   rule: string;
   shift: number;
@@ -12717,24 +12702,6 @@ export interface SearchSuggestion {
   initiative_name?: string | null;
 }
 
-export type SecondFactorAnswerPasskey = { [key: string]: unknown } | null;
-
-/**
- * The account's own second factor, presented with a self-issued grant.
- *
- * Asked for when the account holds one, or the deployment requires one of
- * its rung. Any of the three answers is accepted: a code from the
- * authenticator, one of the recovery codes, or an assertion from one of the
- * account's passkeys — begun at
- * ``POST /access-grants/break-glass/passkey`` so the challenge it answers
- * belongs to this request.
- */
-export interface SecondFactorAnswer {
-  code?: string | null;
-  recovery_code?: string | null;
-  passkey?: SecondFactorAnswerPasskey;
-}
-
 /**
  * The second leg of a sign-in: the challenge, and the thing it asked for.
  */
@@ -12757,21 +12724,12 @@ export interface SecondFactorConfirm {
 }
 
 /**
- * Removing the factor asks for the password and for the factor itself —
- * either a live code or one of the recovery codes.
+ * Removing the factor asks for the factor itself — either a live code or
+ * one of the recovery codes — beside the proof made at the prompt.
  */
 export interface SecondFactorDisable {
-  current_password?: string | null;
   code?: string | null;
   recovery_code?: string | null;
-}
-
-/**
- * Beginning an enrolment. The password is re-checked here, as it is for a
- * password change; an account with no usable password sends nothing.
- */
-export interface SecondFactorEnrolStart {
-  current_password?: string | null;
 }
 
 /**
@@ -12790,7 +12748,6 @@ export interface SecondFactorStatus {
   confirmed_at?: string | null;
   last_used_at?: string | null;
   recovery_codes_remaining?: number;
-  password_required?: boolean;
   offered?: boolean;
   passwordless?: boolean;
 }
@@ -13759,19 +13716,12 @@ export interface UserCreate {
 }
 
 /**
- * Removing an address or making one primary asks for the password, where
- * there is one.
- */
-export interface UserEmailChange {
-  current_password?: string | null;
-}
-
-/**
- * Adding an address asks for the password, where there is one.
+ * Adding an address asks the person to prove it is them first, at the
+ * prompt (``proof.require_proof``), as removing one or making one primary
+ * does.
  */
 export interface UserEmailCreate {
   email: string;
-  current_password?: string | null;
 }
 
 /**
@@ -13792,7 +13742,6 @@ export interface UserEmailRead {
 
 export interface UserEmailListResponse {
   items: UserEmailRead[];
-  password_required: boolean;
 }
 
 /**
@@ -13855,9 +13804,9 @@ export interface UserRead {
   smart_task_titles: boolean;
   open_in_viewing: boolean;
   locale: string;
-  has_federated_identity: boolean;
+  sign_in_provider_ids: number[];
   has_password: boolean;
-  password_required: boolean;
+  password_confirms: boolean;
   demo_expires_at: string | null;
   demo_community_id: number | null;
   can_create_communities: boolean;
@@ -13875,7 +13824,6 @@ export interface UserRead {
 
 export interface UserSelfUpdate {
   password?: string | null;
-  current_password?: string | null;
   avatar_url?: string | null;
   custom_status?: CustomStatusInput | null;
   presence?: Presence | null;
@@ -14786,6 +14734,7 @@ export type ProviderLoginParams = {
   device_name?: string;
   next?: string;
   code_challenge?: string;
+  reauth?: boolean;
 };
 
 export type ProviderCallbackParams = {

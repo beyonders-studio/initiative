@@ -114,9 +114,19 @@ export interface FactorChallengeDetail {
    *  platform refusal is every request, not one page's. */
   platform?: boolean;
   /** Which answer the dialog asks for: a code from the authenticator app, a
-   *  passkey, or — for a change to the account's own sign-in — a session
-   *  opened a moment ago. Only a community's own two carry a community. */
+   *  passkey, or a proof that it is the person, made at the prompt, for an
+   *  action that asks for one. Only a community's own two carry a community. */
   kind: CommunityFactorKind | "proof";
+  /** A proof only the account's own second factor makes: a passkey, an
+   *  authenticator code or a recovery code. */
+  factorOnly?: boolean;
+}
+
+/** An app's provider sign-in, begun at the prompt, came back. */
+export const AUTH_PROVIDER_PROOF_EVENT = "initiative:auth:provider-proof";
+
+export interface ProviderProofDetail {
+  proved: boolean;
 }
 
 export interface StepUpEventDetail {
@@ -536,7 +546,21 @@ const isAuthLifecyclePath = (url: string | undefined): boolean =>
 
 interface RetriableRequestConfig extends AxiosRequestConfig {
   _sessionRefreshRetried?: boolean;
+  _proofRetried?: boolean;
 }
+
+/** Requests refused for want of a proof, each waiting on the prompt's answer. */
+let awaitingProof: Array<(proved: boolean) => void> = [];
+
+/**
+ * Answer the requests waiting on the prompt: proved, each is sent again, once;
+ * not, each rejects with the refusal it got.
+ */
+export const settleProof = (proved: boolean) => {
+  const waiting = awaitingProof;
+  awaitingProof = [];
+  for (const resume of waiting) resume(proved);
+};
 
 // A community step-up 401 means "this community requires another sign-in factor" —
 // the session itself is fine, so it must neither trigger a renewal nor the
@@ -544,26 +568,21 @@ interface RetriableRequestConfig extends AxiosRequestConfig {
 const isStepUpChallenge = (error: { response?: { data?: { detail?: unknown } } }): boolean =>
   error.response?.data?.detail === "COMMUNITY_AUTH_STEP_UP_REQUIRED";
 
-// Issuing yourself a grant (break glass, a billing visit) takes the account's
-// second factor with the request. The session is fine, so it neither renews
-// nor reads as signed out; the caller asks for the factor and sends it again.
-const isGrantFactorRefusal = (error: { response?: { data?: { detail?: unknown } } }): boolean =>
-  error.response?.data?.detail === "ACCESS_GRANT_SECOND_FACTOR_REQUIRED";
-
 // The other half of the same idea: this community wants a factor of the
 // account's own — a code from its authenticator app, or a passkey — which no
 // provider's sign-in page supplies. The session itself is fine, so like the
 // step-up above these must neither renew nor read as signed out; what answers
 // them is presented against the session already open.
 //
-// A change to how the account itself signs in asks for the same thing in a
-// different shape: a session opened a moment ago, which presenting a passkey
-// (or signing in again) is what opens. Same handling — the session in hand is
-// not the problem, so nothing renews and nothing reads as signed out.
+// An action that asks for a proof — a change to how the account signs in,
+// deleting something, issuing yourself a grant — asks for the same thing in a
+// different shape: a proof made at the prompt. Same handling, and the request
+// waits for the prompt rather than failing, then goes again.
 const FACTOR_CHALLENGE_KINDS: Record<string, FactorChallengeDetail["kind"]> = {
   COMMUNITY_AUTH_FACTOR_REQUIRED: "totp",
   COMMUNITY_AUTH_PASSKEY_REQUIRED: "passkey",
   RECENT_PROOF_REQUIRED: "proof",
+  PROOF_FACTOR_REQUIRED: "proof",
   // And the deployment's own, answered by the same dialog: a factor of the
   // account's, presented against the session already open.
   PLATFORM_AUTH_FACTOR_REQUIRED: "totp",
@@ -626,13 +645,28 @@ apiClient.interceptors.response.use(undefined, async (error) => {
         typeof rawCommunityId === "string" && /^\d+$/.test(rawCommunityId)
           ? Number(rawCommunityId)
           : null;
+      const factorOnly = error.response?.data?.detail === "PROOF_FACTOR_REQUIRED";
       window.dispatchEvent(
         new CustomEvent<FactorChallengeDetail>(AUTH_FACTOR_REQUIRED_EVENT, {
-          // Carried only when it is true: a community's ask is the ordinary
-          // one, and says nothing about the deployment.
-          detail: { communityId, kind: factorKind, ...(platform ? { platform: true } : {}) },
+          // Each carried only when it is true: a community's ask is the
+          // ordinary one, and says nothing about the deployment.
+          detail: {
+            communityId,
+            kind: factorKind,
+            ...(platform ? { platform: true } : {}),
+            ...(factorOnly ? { factorOnly: true } : {}),
+          },
         })
       );
+      // The action carries on once it is proved, rather than asking the
+      // person to press it again. Once: a second refusal is the answer.
+      if (factorKind === "proof" && config && !config._proofRetried) {
+        const proved = await new Promise<boolean>((resume) => awaitingProof.push(resume));
+        if (proved) {
+          config._proofRetried = true;
+          return apiClient(config);
+        }
+      }
     }
     return Promise.reject(error);
   }
@@ -655,7 +689,6 @@ apiClient.interceptors.response.use(undefined, async (error) => {
     }
     return Promise.reject(error);
   }
-  if (isGrantFactorRefusal(error)) return Promise.reject(error);
   if (
     error.response?.status === 401 &&
     canRenewSession() &&

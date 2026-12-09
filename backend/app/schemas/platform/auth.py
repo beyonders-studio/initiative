@@ -90,6 +90,12 @@ class PasswordResetSubmit(SanitizedBaseModel):
     password: RawTextStr = Field(max_length=256)
 
 
+class PasswordStepUp(SanitizedBaseModel):
+    """The account's password, typed at the prompt to prove it is them."""
+
+    password: RawTextStr = Field(min_length=1, max_length=256)
+
+
 class NativeSignInRedeem(SanitizedBaseModel):
     """The code a sign-in in the phone's browser came back with, and the PKCE
     verifier the app began it with."""

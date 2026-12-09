@@ -74,10 +74,6 @@ class ChallengePurpose(str, Enum):
     #: to what that session has proved. Like a registration the row names the
     #: account, because there already is one.
     passkey_step_up = "passkey_step_up"
-    #: A passkey is being presented to break glass. Its own purpose rather than
-    #: the step-up's: what it answers for is the request that spends it, not
-    #: the session, so one may not be taken for the other.
-    break_glass = "break_glass"
     #: A code has been sent to an address, and the page that asked for it is
     #: waiting for the code to be typed back. The row names the account when
     #: the address reaches one; where it reaches nobody the row still stands,

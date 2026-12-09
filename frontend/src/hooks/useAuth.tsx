@@ -24,6 +24,7 @@ import {
 import {
   answerSecondFactor,
   stepUpWithFactor as answerStepUpWithFactor,
+  stepUpWithPassword as answerStepUpWithPassword,
   logout as endServerSession,
   getBootstrapStatusQueryKey,
   loginAccessToken,
@@ -118,10 +119,12 @@ interface AuthContextValue {
   stepUpWithFactor: (payload: StepUpPayload) => Promise<void>;
   stepUpWithPasskey: () => Promise<void>;
   stepUpWithEmailCode: (payload: EmailCodeStepUpPayload) => Promise<void>;
+  stepUpWithPassword: (password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<UserRead>;
   /** Finish a sign-in that ended outside this page: a browser's, whose cookie
-   *  the server set, or the app's, with what its callback redeemed. */
-  completeOidcLogin: (credential?: NativeSession) => Promise<void>;
+   *  the server set, or the app's, with what its callback redeemed. With
+   *  `proof`, it was begun at the prompt and upgraded the session open. */
+  completeOidcLogin: (credential?: NativeSession, options?: { proof?: boolean }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   /** Take an account the server just answered with (a write's response) as
@@ -537,6 +540,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [adoptSession]
   );
 
+  /** The same move, answered with the account's password. */
+  const stepUpWithPassword = useCallback(
+    async (password: string) => {
+      await adoptSession(await answerStepUpWithPassword({ password }), { begin: false });
+    },
+    [adoptSession]
+  );
+
   const register = useCallback(async ({ inviteCode, ...body }: RegisterPayload) => {
     const made = await registerUser(body, inviteCode ? { invite_code: inviteCode } : undefined);
     // The first account changes the server's answer to "has anyone signed up",
@@ -553,12 +564,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // function also sets the user it depends on. An unstable identity would make
   // that effect re-run on every render it causes — an endless /me loop.
   const completeOidcLogin = useCallback(
-    async (credential?: NativeSession) => {
+    async (credential?: NativeSession, { proof = false }: { proof?: boolean } = {}) => {
       await adoptSession(
         credential
           ? { access_token: credential.accessToken, refresh_token: credential.refreshToken }
           : null,
-        { begin: true }
+        { begin: !proof }
       );
     },
     [adoptSession]
@@ -691,6 +702,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       stepUpWithFactor,
       stepUpWithPasskey,
       stepUpWithEmailCode,
+      stepUpWithPassword,
       register,
       completeOidcLogin,
       logout,
@@ -708,6 +720,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       stepUpWithFactor,
       stepUpWithPasskey,
       stepUpWithEmailCode,
+      stepUpWithPassword,
       register,
       completeOidcLogin,
       logout,

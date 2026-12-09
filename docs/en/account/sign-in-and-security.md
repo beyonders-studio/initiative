@@ -14,9 +14,8 @@ Any confirmed address on your account signs you in, and account mail goes to all
 
 1. Open **My Settings › Account**.
 2. Under **Email addresses**, type the address into **Add an address**.
-3. Select **Add**.
-4. Type your **Current password** and select **Add**.
-5. Open the email that arrives at the new address and select its link.
+3. Select **Add**, and [prove it's you](#when-initiative-asks-you-to-prove-its-you) if asked.
+4. Open the email that arrives at the new address and select its link.
 
 Until you follow the link, the address shows as **Unconfirmed** and can't sign you in. Every address on your account hears about the new one once it's confirmed.
 
@@ -25,25 +24,22 @@ Until you follow the link, the address shows as **Unconfirmed** and can't sign y
 Password resets and sign-in codes go to your primary address first.
 
 1. In **My Settings › Account**, select **Make primary** beside the address.
-2. Type your **Current password** and select **Make primary**.
+2. Select **Make primary**, and [prove it's you](#when-initiative-asks-you-to-prove-its-you).
 
 The change may [wait two days](#changes-that-wait) before it happens.
 
 ## Remove an email address
 
 1. In **My Settings › Account**, select the remove button beside the address.
-2. Type your **Current password** if asked, and select **Remove**.
+2. Select **Remove**, and [prove it's you](#when-initiative-asks-you-to-prove-its-you).
 
 The address stops signing you in and stops getting your account mail. You can't remove your primary address (make another one primary first), or the only confirmed address on your account. Removing a confirmed address may [wait two days](#changes-that-wait), and the address you removed is told.
-
-No password on your account? Wherever this page says to type your current password, Initiative asks for a [fresh sign-in](#when-initiative-asks-you-to-prove-its-you) instead.
 
 ## Change your password
 
 1. Open **My Settings › Security**.
-2. Under **Password**, type your **Current password**.
-3. Type the **New password**, at least 12 characters, and again in **Confirm password**.
-4. Select **Change password**.
+2. Under **Password**, type the **New password**, at least 12 characters, and again in **Confirm password**.
+3. Select **Change password**, and [prove it's you](#when-initiative-asks-you-to-prove-its-you).
 
 You stay signed in where you are. Every other browser and device is signed out, and your [API keys](api-keys-and-integrations.md) are switched off, so make new ones for anything that used them. If your server checks new passwords against known data breaches, one that has turned up in a breach is refused; pick another.
 
@@ -123,13 +119,19 @@ Then sign in again and check your addresses, passkeys and two-factor authenticat
 
 ## When Initiative asks you to prove it's you
 
-Some changes ask for your current password. An account without one is asked to have signed in within the last 10 minutes. If you signed in longer ago than that, **Prove it's you** appears:
+Changes to your account and your community ask you to prove it's you first. No form asks for your password; **Prove it's you** appears instead, offering every way your account can answer:
 
-- **Use your passkey** signs you in again with your passkey.
-- **Email me a code** sends a code. Type it under **Code from your email** and select **Continue**.
-- **Sign in again** signs you out so you can sign back in.
+- **Use a passkey** asks your device for your passkey.
+- **Enter your password** asks for the password on your account.
+- **Enter a code from your authenticator app** asks for the six digits your app shows, or a recovery code.
+- **Email me a code** sends a code. Type it and select **Continue**.
+- **Continue with** your work or school account opens its sign-in page, which asks you to sign in there again.
 
-Then try the change again.
+Answer it and the change goes through; you don't have to start it again. The phone and desktop apps ask the same way.
+
+Some proofs last two hours, so adding a passkey, an address or an authenticator app doesn't ask twice in a row. Others are used up by the one change they were for: removing a passkey or an address, making an address primary, changing or removing your password, new recovery codes, turning off two-factor authentication, and deleting your account or a community. Signing in doesn't count as proof by itself.
+
+Breaking glass into a community asks for a passkey or a code from your authenticator app, every time.
 
 ## Report a security problem
 

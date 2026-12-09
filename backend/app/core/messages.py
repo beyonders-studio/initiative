@@ -110,9 +110,12 @@ class AuthMessages:
     #: than through a standing credential (an API key, a plug-in acting on
     #: someone's behalf).
     SESSION_REQUIRED = "SESSION_REQUIRED"
-    #: The account holds no password to re-check, and the session is not fresh
-    #: enough to stand in for one.
+    #: The action needs the person to prove it is them at the prompt, and the
+    #: session holds no proof that answers it (``proof.require_proof``).
     RECENT_PROOF_REQUIRED = "RECENT_PROOF_REQUIRED"
+    #: The same, where only the account's own second factor answers: a
+    #: passkey, an authenticator code or a recovery code.
+    PROOF_FACTOR_REQUIRED = "PROOF_FACTOR_REQUIRED"
     #: The password was right and the account holds a second factor, so the
     #: sign-in is not finished. Answered with the challenge to present it
     #: against.
@@ -349,7 +352,6 @@ class GuildMessages:
     INVITE_INVALID = "INVITE_INVALID"
     INVITE_EXPIRED = "INVITE_EXPIRED"
     INVITE_USED = "INVITE_USED"
-    INVALID_PASSWORD = "COMMUNITY_INVALID_PASSWORD"
     CONFIRMATION_MISMATCH = "COMMUNITY_CONFIRMATION_MISMATCH"
 
 
@@ -967,13 +969,10 @@ class AccessGrantMessages:
     # Break-glass (self-approved, data.bypass holders): a live grant for this
     # guild already exists, so there's nothing to self-issue.
     ALREADY_LIVE = "ACCESS_GRANT_ALREADY_LIVE"
-    # Break-glass carries the account's own second factor once any data.bypass
+    # Break-glass asks for the account's own second factor once any data.bypass
     # holder has one. ENROLMENT_REQUIRED is the refusal for a holder who has
     # not set one up, whose way on is their own Security page.
-    SECOND_FACTOR_REQUIRED = "ACCESS_GRANT_SECOND_FACTOR_REQUIRED"
     SECOND_FACTOR_ENROLMENT_REQUIRED = "ACCESS_GRANT_SECOND_FACTOR_ENROLMENT_REQUIRED"
-    # The assertion presented against a break-glass request did not answer.
-    PASSKEY_INVALID = "ACCESS_GRANT_PASSKEY_INVALID"
 
 
 class PasswordMessages:
@@ -984,7 +983,6 @@ class PasswordMessages:
 class UserMessages:
     #: The change would leave the platform with nobody who can configure it.
     CANNOT_REMOVE_LAST_OWNER = "USER_CANNOT_REMOVE_LAST_OWNER"
-    INVALID_PASSWORD = "USER_INVALID_PASSWORD"
     CONFIRMATION_MISMATCH = "USER_CONFIRMATION_MISMATCH"
     API_KEY_NOT_FOUND = "USER_API_KEY_NOT_FOUND"
     API_KEY_READ_ONLY = "USER_API_KEY_READ_ONLY"
@@ -1018,7 +1016,6 @@ class UserMessages:
     SIGN_IN_NOT_LOCKED = "USER_SIGN_IN_NOT_LOCKED"
     #: Asked to revoke an account's API keys when none of them still work.
     NO_LIVE_API_KEYS = "USER_NO_LIVE_API_KEYS"
-    CURRENT_PASSWORD_REQUIRED = "USER_CURRENT_PASSWORD_REQUIRED"
     CURRENT_PASSWORD_INCORRECT = "USER_CURRENT_PASSWORD_INCORRECT"
     #: A new password was sent beside a field other than the current password.
     PASSWORD_CHANGED_ALONE = "USER_PASSWORD_CHANGED_ALONE"

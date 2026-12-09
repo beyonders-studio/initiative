@@ -2,11 +2,11 @@
  * Passkeys, in one place.
  *
  * Every conversation with a credential API happens here: a page asks for a
- * sign-in, an account, a step-up or a key for a request, and gets back what
- * the server said. Two shapes of sign-in prompt go through the same call — the
- * modal one a button opens, and the quiet one that waits inside the browser's
- * own autofill — because the only thing that separates them is a flag the
- * credential API reads.
+ * sign-in, an account or a step-up, and gets back what the server said. Two
+ * shapes of sign-in prompt go through the same call — the modal one a button
+ * opens, and the quiet one that waits inside the browser's own autofill —
+ * because the only thing that separates them is a flag the credential API
+ * reads.
  *
  * The page begins and finishes every ceremony itself; only the prompt moves.
  * A browser runs it on the page. The Android and Windows apps run it through
@@ -34,7 +34,6 @@ import {
   WebAuthnError,
 } from "@simplewebauthn/browser";
 
-import { beginBreakGlassPasskey } from "@/api/generated/access-grants/access-grants";
 import {
   beginPasskeySignIn,
   beginPasskeySignUp,
@@ -381,19 +380,6 @@ export const signUpWithPasskey = async (
     },
     params
   );
-};
-
-/**
- * Present a passkey against a break-glass request.
- *
- * Unlike the step-up above, nothing is added to the session: the challenge is
- * issued for the request that will spend it, so what the key proves belongs to
- * the grant being issued rather than to the browser holding it. The assertion
- * goes back in the break-glass body, beside the reason and the community.
- */
-export const assertForBreakGlass = async (): Promise<Record<string, unknown>> => {
-  const begun = await beginBreakGlassPasskey();
-  return (await runPrompt("get", begun.options)) as Record<string, unknown>;
 };
 
 /** Put down whatever prompt is currently waiting. Only one ceremony runs at a

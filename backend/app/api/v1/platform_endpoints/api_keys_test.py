@@ -25,6 +25,7 @@ from app.testing.factories import (
     create_guild_membership,
     create_user,
     get_auth_headers,
+    signed_in_headers,
 )
 
 
@@ -188,11 +189,8 @@ async def test_a_key_authenticates_until_the_password_changes(
 
     changed = await client.patch(
         "/api/v1/me",
-        headers=headers,
-        json={
-            "password": "brand-new-secret-123",
-            "current_password": "testpassword123",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"password": "brand-new-secret-123"},
     )
     assert changed.status_code == 200
     for key_headers in (api_key_headers, ro_headers):

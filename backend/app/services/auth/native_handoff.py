@@ -60,6 +60,9 @@ class Handoff:
     device_name: str
     satisfied_providers: list[int] = field(default_factory=list)
     provider_auth: dict[str, Any] | None = None
+    #: The provider authenticated the person afresh to prove it is them, so
+    #: the code may be redeemed against the app's session as a proof.
+    proves: bool = False
 
 
 async def issue(

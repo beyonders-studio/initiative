@@ -52,7 +52,6 @@ import type {
   RemoveMemberParams,
   SearchUsersParams,
   UserCommunityMemberListResponse,
-  UserEmailChange,
   UserEmailCreate,
   UserEmailListResponse,
   UserEmailRead,
@@ -3356,8 +3355,10 @@ export function useListMyAddresses<
 /**
  * Start holding another address, and write to it to prove it.
  *
- * The password is asked for first, where there is one, and a recent sign-in
- * otherwise, as for every change to how the account is signed into.
+ * The person proves it is them first, as for every change to how the account
+ * is signed into; one proof covers the adding for a while
+ * (:attr:`ProofMode.STAMP`), since a letter that did not arrive is sent again
+ * by adding the address again.
  *
  * The answer is the same whoever holds the address already. What differs is
  * where the mail goes: a free address gets a link to confirm it, and one that
@@ -3447,25 +3448,18 @@ export const useAddMyAddress = <TError = ErrorType<HTTPValidationError>, TContex
   return useMutation(getAddMyAddressMutationOptions(options), queryClient);
 };
 /**
- * Stop holding one address. The password is asked for again, as it is for
- * a password change. A proved address removed from somewhere the account
- * does not yet know waits two days (``202``).
+ * Stop holding one address, once the person proves it is them. A proved
+ * address removed from somewhere the account does not yet know waits two
+ * days (``202``).
  * @summary Remove My Address
  */
 export const removeMyAddress = (
   addressId: number,
-  userEmailChange: BodyType<UserEmailChange>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<HeldChangeOutcome>(
-    {
-      url: `/api/v1/me/emails/${addressId}/remove`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: userEmailChange,
-      signal,
-    },
+    { url: `/api/v1/me/emails/${addressId}/remove`, method: "POST", signal },
     options
   );
 };
@@ -3500,9 +3494,9 @@ export const getRemoveMyAddressMutationOptions = <
     Awaited<ReturnType<typeof removeMyAddress>>,
     RemoveMyAddressMutationVariables
   > = (props) => {
-    const { addressId, data } = props ?? {};
+    const { addressId } = props ?? {};
 
-    return removeMyAddress(addressId, data, requestOptions);
+    return removeMyAddress(addressId, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3511,12 +3505,9 @@ export const getRemoveMyAddressMutationOptions = <
 export type RemoveMyAddressMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeMyAddress>>
 >;
-export type RemoveMyAddressMutationBody = BodyType<UserEmailChange>;
+
 export type RemoveMyAddressMutationError = ErrorType<HTTPValidationError>;
-export type RemoveMyAddressMutationVariables = {
-  addressId: number;
-  data: BodyType<UserEmailChange>;
-};
+export type RemoveMyAddressMutationVariables = { addressId: number };
 
 /**
  * @summary Remove My Address
@@ -3541,7 +3532,7 @@ export const useRemoveMyAddress = <TError = ErrorType<HTTPValidationError>, TCon
   return useMutation(getRemoveMyAddressMutationOptions(options), queryClient);
 };
 /**
- * Move where account mail goes. The password is asked for again, and every
+ * Move where account mail goes, once the person proves it is them. Every
  * address the account has proved is told, the one that was primary among
  * them. Asked for from somewhere the account does not yet know, the move
  * waits two days (``202``).
@@ -3549,18 +3540,11 @@ export const useRemoveMyAddress = <TError = ErrorType<HTTPValidationError>, TCon
  */
 export const makeMyAddressPrimary = (
   addressId: number,
-  userEmailChange: BodyType<UserEmailChange>,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
   return apiMutator<UserEmailRead | HeldChangeRead>(
-    {
-      url: `/api/v1/me/emails/${addressId}/primary`,
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      data: userEmailChange,
-      signal,
-    },
+    { url: `/api/v1/me/emails/${addressId}/primary`, method: "PUT", signal },
     options
   );
 };
@@ -3595,9 +3579,9 @@ export const getMakeMyAddressPrimaryMutationOptions = <
     Awaited<ReturnType<typeof makeMyAddressPrimary>>,
     MakeMyAddressPrimaryMutationVariables
   > = (props) => {
-    const { addressId, data } = props ?? {};
+    const { addressId } = props ?? {};
 
-    return makeMyAddressPrimary(addressId, data, requestOptions);
+    return makeMyAddressPrimary(addressId, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3606,12 +3590,9 @@ export const getMakeMyAddressPrimaryMutationOptions = <
 export type MakeMyAddressPrimaryMutationResult = NonNullable<
   Awaited<ReturnType<typeof makeMyAddressPrimary>>
 >;
-export type MakeMyAddressPrimaryMutationBody = BodyType<UserEmailChange>;
+
 export type MakeMyAddressPrimaryMutationError = ErrorType<HTTPValidationError>;
-export type MakeMyAddressPrimaryMutationVariables = {
-  addressId: number;
-  data: BodyType<UserEmailChange>;
-};
+export type MakeMyAddressPrimaryMutationVariables = { addressId: number };
 
 /**
  * @summary Make My Address Primary

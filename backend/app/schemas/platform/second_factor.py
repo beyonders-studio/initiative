@@ -14,11 +14,6 @@ class SecondFactorStatus(SanitizedBaseModel):
     confirmed_at: str | None = None
     last_used_at: str | None = None
     recovery_codes_remaining: int = 0
-    #: Whether this account holds a password the factor routes will re-check.
-    #: The form asks for one only when there is one to give: an account
-    #: provisioned through an identity provider has no hash, and holding a
-    #: federated identity is a different question — an account can have both.
-    password_required: bool = True
     #: Whether this deployment offers the authenticator app at all. Withdrawn,
     #: an enrolment already made is left alone and simply stops being asked
     #: for, so the surface stops offering it rather than pretending it is off.
@@ -27,13 +22,6 @@ class SecondFactorStatus(SanitizedBaseModel):
     #: serves the account itself rather than a factor, and is reported here
     #: whether or not the authenticator is enrolled.
     passwordless: bool = False
-
-
-class SecondFactorEnrolStart(SanitizedBaseModel):
-    """Beginning an enrolment. The password is re-checked here, as it is for a
-    password change; an account with no usable password sends nothing."""
-
-    current_password: str | None = None
 
 
 class SecondFactorEnrolment(SanitizedBaseModel):
@@ -56,16 +44,11 @@ class RecoveryCodes(SanitizedBaseModel):
 
 
 class SecondFactorDisable(SanitizedBaseModel):
-    """Removing the factor asks for the password and for the factor itself —
-    either a live code or one of the recovery codes."""
+    """Removing the factor asks for the factor itself — either a live code or
+    one of the recovery codes — beside the proof made at the prompt."""
 
-    current_password: str | None = None
     code: str | None = Field(default=None, max_length=64)
     recovery_code: str | None = Field(default=None, max_length=64)
-
-
-class RecoveryCodesRegenerate(SanitizedBaseModel):
-    current_password: str | None = None
 
 
 class SecondFactorChallengeAnswer(SanitizedBaseModel):

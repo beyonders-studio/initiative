@@ -8,7 +8,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.security import decode_session_token
 from app.services.platform import guilds as guilds_service
 from app.services.platform import rules
-from app.testing import captcha_switched_on, create_guild, create_user
+from app.testing import (
+    captcha_switched_on,
+    create_guild,
+    create_user,
+    signed_in_headers,
+)
 
 SEND_URL = "/api/v1/auth/email-otp/send"
 VERIFY_URL = "/api/v1/auth/email-otp/verify"
@@ -217,7 +222,7 @@ async def test_a_code_answers_only_its_own_live_challenge(
     _refused(
         await client.post(
             STEP_UP_VERIFY_URL,
-            headers=await _stale_session_headers(session, apart),
+            headers=await signed_in_headers(session, apart, amr=["otp"]),
             json={"challenge": handle, "code": caught[-1][1]},
         )
     )
@@ -459,30 +464,12 @@ STEP_UP_VERIFY_URL = "/api/v1/auth/step-up/email-otp/verify"
 REGENERATE_URL = "/api/v1/auth/recovery-codes/regenerate"
 
 
-async def _stale_session_headers(session: AsyncSession, user) -> dict[str, str]:
-    """A session signed into long enough ago that it no longer confirms."""
-    from datetime import datetime, timedelta
-
-    from app.services.auth import sessions as session_service
-    from app.testing import get_auth_token
-
-    issued = await session_service.create_session(
-        session, user_id=user.id, amr=["otp"], satisfied_providers=[]
-    )
-    issued.session.created_at = datetime.now(UTC) - timedelta(minutes=11)
-    session.add(issued.session)
-    await session.commit()
-    return {
-        "Authorization": "Bearer "
-        + get_auth_token(user, session_id=issued.session.id, amr=["otp"])
-    }
-
-
 async def test_an_emailed_code_confirms_the_session_already_open(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
-    """A change that wants a recent sign-in takes the code instead of a
-    sign-out and back in. The code goes only to a proved address."""
+    """A change that wants a proof takes the code instead of a sign-out and
+    back in, and the session records it. The code goes only to a proved
+    address."""
     await _permit(session)
     caught = _catch_codes(monkeypatch)
     unproved = await create_user(
@@ -492,16 +479,17 @@ async def test_an_emailed_code_confirms_the_session_already_open(
         email_verified=False,
     )
     refused = await client.post(
-        STEP_UP_SEND_URL, headers=await _stale_session_headers(session, unproved)
+        STEP_UP_SEND_URL,
+        headers=await signed_in_headers(session, unproved, amr=["otp"]),
     )
     assert refused.status_code == 400, refused.text
     assert refused.json()["detail"] == "EMAIL_OTP_NO_PROVED_ADDRESS"
     assert caught == []
 
     user = await create_user(session, email="confirm@example.com", hashed_password=None)
-    headers = await _stale_session_headers(session, user)
+    headers = await signed_in_headers(session, user, amr=["otp"])
 
-    refused = await client.post(REGENERATE_URL, headers=headers, json={})
+    refused = await client.post(REGENERATE_URL, headers=headers)
     assert refused.status_code == 403, refused.text
     assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
@@ -531,5 +519,5 @@ async def test_an_emailed_code_confirms_the_session_already_open(
     session.expire_all()
     assert (await session.get(SignInLock, user_id)).failures == 0
 
-    answered = await client.post(REGENERATE_URL, headers=fresh, json={})
+    answered = await client.post(REGENERATE_URL, headers=fresh)
     assert answered.status_code == 200, answered.text

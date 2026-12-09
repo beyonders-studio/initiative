@@ -8,7 +8,7 @@ import {
   useListPasskeys,
   useRemovePassword,
 } from "@/api/generated/auth/auth";
-import type { UserRead, UserSelfUpdate } from "@/api/generated/initiativeAPI.schemas";
+import type { UserRead } from "@/api/generated/initiativeAPI.schemas";
 import { NewPasswordFields } from "@/components/auth/NewPasswordFields";
 import { RecoveryCodesPanel } from "@/components/settings/RecoveryCodesPanel";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -28,8 +28,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
-import { Field } from "@/ui/field";
-import { Input } from "@/ui/input";
 
 interface PasswordSectionProps {
   user: UserRead;
@@ -49,12 +47,10 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
   const { isNativePlatform } = useServer();
   const { passwordLoginEnabled } = useAppConfig();
   const [password, setPassword] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const [removeOpen, setRemoveOpen] = useState(false);
-  const [removeCurrentPassword, setRemoveCurrentPassword] = useState("");
   const [removeCodes, setRemoveCodes] = useState<string[] | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
@@ -69,7 +65,6 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
         setAuthToken(null);
       }
       setPassword("");
-      setCurrentPassword("");
       setConfirmPassword("");
       setError(null);
       await refreshUser();
@@ -100,7 +95,6 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
   const closeRemove = () => {
     setRemoveOpen(false);
     // The codes are readable here and nowhere the page can reach again.
-    setRemoveCurrentPassword("");
     setRemoveCodes(null);
     setRemoveError(null);
   };
@@ -109,7 +103,6 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
     mutation: {
       onSuccess: async (data) => {
         setRemoveError(null);
-        setRemoveCurrentPassword("");
         // A set arrives only where the account held none, and this is the one
         // place it is ever readable. It goes on screen before anything that
         // can fail runs, and stays there whatever the rest of this does.
@@ -151,35 +144,23 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
 
   const resetPasswordFields = () => {
     setPassword("");
-    setCurrentPassword("");
     setConfirmPassword("");
     setError(null);
   };
 
-  const passwordReady =
-    password.length > 0 && confirmPassword.length > 0 && (!user.has_password || !!currentPassword);
+  const passwordReady = password.length > 0 && confirmPassword.length > 0;
 
   return (
     <>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (user.has_password && !currentPassword) {
-            setError(t("profile.currentPasswordRequired"));
-            return;
-          }
           const passwordError = checkNewPassword(password, confirmPassword);
           if (passwordError) {
             setError(passwordError);
             return;
           }
-          const payload: UserSelfUpdate = { password };
-          // Changing a password asks for the one being replaced. An account
-          // that holds none is setting a first one.
-          if (user.has_password) {
-            payload.current_password = currentPassword;
-          }
-          updateAccount.mutate(payload);
+          updateAccount.mutate({ password });
         }}
       >
         <SettingsSection
@@ -198,7 +179,7 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
                     ? t("account.changePassword")
                     : t("account.setPasswordTitle")}
               </Button>
-              {password || currentPassword || confirmPassword ? (
+              {password || confirmPassword ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -211,17 +192,6 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
             </>
           }
         >
-          {user.has_password ? (
-            <Field label={t("profile.currentPasswordLabel")} className="sm:max-w-sm">
-              <Input
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-              />
-            </Field>
-          ) : null}
-
           <div className="grid grid-cols-pair gap-4">
             <NewPasswordFields
               id="password"
@@ -249,7 +219,6 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
                 className="border-destructive/50 text-destructive hover:bg-destructive/10"
                 onClick={() => {
                   setRemoveError(null);
-                  setRemoveCurrentPassword("");
                   setRemoveCodes(null);
                   setRemoveOpen(true);
                 }}
@@ -281,30 +250,13 @@ export const PasswordSection = ({ user, refreshUser }: PasswordSectionProps) => 
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                removePassword.mutate({
-                  data: { current_password: removeCurrentPassword || null },
-                });
+                removePassword.mutate();
               }}
             >
-              {/* Where the password is not asked for, a recent sign-in answers
-                  instead, and the dialog that asks for one is raised on
-                  refusal. */}
-              {user.password_required ? (
-                <Field label={t("profile.currentPasswordLabel")} id="remove-current-password">
-                  <Input
-                    type="password"
-                    autoComplete="current-password"
-                    value={removeCurrentPassword}
-                    onChange={(event) => setRemoveCurrentPassword(event.target.value)}
-                    required
-                  />
-                </Field>
-              ) : null}
               {removeError ? <p className="text-destructive text-sm">{removeError}</p> : null}
               <DialogFooter
                 submitLabel={t("account.removePassword")}
                 pending={removePassword.isPending}
-                disabled={user.password_required && !removeCurrentPassword}
                 destructive
               />
             </form>

@@ -41,7 +41,7 @@ from app.testing.factories import (
     create_project,
     create_task,
     create_user,
-    get_auth_token,
+    signed_in_headers,
 )
 from app.testing.sockets import (
     FakeWebSocket,
@@ -152,13 +152,13 @@ async def test_an_account_reads_and_changes_its_own_settings(
     client that still sends an account name is not refused; the name has
     nowhere to go.
 
-    /me carries has_federated_identity — the signal the profile and deletion
-    dialogs use to hide the password confirmation for SSO accounts. PATCH /me
-    reads the caller's own identity links on their platform tier and carries
-    the answer back, for an empty update and a real one."""
+    /me carries sign_in_provider_ids — the providers the prompt to prove it
+    is you offers. PATCH /me reads the caller's own identity links on their
+    platform tier and carries the answer back, for an empty update and a real
+    one."""
     a = await acting_user(email="test@example.com")
     linked = await acting_user()
-    await create_federated_identity(session, linked.user)
+    provider_id = (await create_federated_identity(session, linked.user)).provider_id
 
     preferences = [
         ("time_format", "system", ("12", "system", "24")),
@@ -227,15 +227,15 @@ async def test_an_account_reads_and_changes_its_own_settings(
     assert "full_name" not in response.json()
     assert response.json()["timezone"] == "America/New_York"
 
-    for answer, headers in ((True, linked.headers), (False, a.headers)):
+    for answer, headers in (([provider_id], linked.headers), ([], a.headers)):
         response = await client.get("/api/v1/me", headers=headers)
         assert response.status_code == 200
-        assert response.json()["has_federated_identity"] is answer
+        assert response.json()["sign_in_provider_ids"] == answer
 
         for body in ({}, {"timezone": "Europe/Berlin"}):
             response = await client.patch("/api/v1/me", headers=headers, json=body)
             assert response.status_code == 200, response.text
-            assert response.json()["has_federated_identity"] is answer
+            assert response.json()["sign_in_provider_ids"] == answer
 
 
 async def _queue_assignment_item(session: AsyncSession, user, guild) -> None:
@@ -623,17 +623,17 @@ async def test_roster_groups_by_presence_and_leaves_out_private_accounts(
     }
 
 
-async def test_changing_your_password_takes_the_current_one_and_ends_other_sessions(
+async def test_changing_your_password_takes_a_proof_and_ends_other_sessions(
     client, session, acting_user
 ):
-    """Changing your own password is confirmed with the current one, and
+    """Changing your own password takes a proof made at the prompt, and
     records when it was set. It invalidates other outstanding JWTs and every
     session, the app's included, as every password write does."""
     from app.models.platform.auth_session import AuthSession
     from app.services.auth import sessions as session_service
 
     a = await acting_user()
-    old_jwt = get_auth_token(a.user)
+    old = await signed_in_headers(session, a.user, proved_with=["pwd"])
     phone = await session_service.create_session(
         session,
         user_id=a.user.id,
@@ -646,29 +646,15 @@ async def test_changing_your_password_takes_the_current_one_and_ends_other_sessi
     session.add(a.user)
     await session.commit()
     user_id = a.user.id
-    old = {"Authorization": f"Bearer {old_jwt}"}
 
-    missing = await client.patch(
+    unproved = await client.patch(
         "/api/v1/me", headers=a.headers, json={"password": "newpassword123"}
     )
-    assert missing.status_code == 400
-    assert missing.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
-
-    wrong = await client.patch(
-        "/api/v1/me",
-        headers=a.headers,
-        json={"password": "newpassword123", "current_password": "not-it"},
-    )
-    assert wrong.status_code == 400
-    assert wrong.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
+    assert unproved.status_code == 403
+    assert unproved.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
     ok = await client.patch(
-        "/api/v1/me",
-        json={
-            "password": "brand-new-secret-123",
-            "current_password": "testpassword123",
-        },
-        headers=old,
+        "/api/v1/me", json={"password": "brand-new-secret-123"}, headers=old
     )
     assert ok.status_code == 200
 
@@ -694,8 +680,8 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
     what it had. A change sent with another field is refused and leaves the
     password and the sessions as they were. Otherwise every other session is
     revoked, but THIS device gets a fresh server-side session: both cookies
-    are re-issued, the new refresh chain rotates, and it claims the password
-    just re-checked and no provider's sign-in."""
+    are re-issued, the new refresh chain rotates, and it claims what was
+    proved at the prompt and no provider's sign-in."""
     from app.models.platform.auth_session import AuthSession
     from app.services.auth import sessions as session_service
 
@@ -707,15 +693,20 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
     assert login.status_code == 200
     assert login.cookies.get("refresh_token")
 
+    async def prove() -> None:
+        proved = await client.post(
+            "/api/v1/auth/step-up/password", json={"password": "testpassword123"}
+        )
+        assert proved.status_code == 200, proved.text
+
+    await prove()
+
     async def _store_down(*args, **kwargs):
         raise RuntimeError("session store down")
 
     with monkeypatch.context() as patched:
         patched.setattr(session_service, "create_session", _store_down)
-        failed = await client.patch(
-            "/api/v1/me",
-            json={"password": "newpassword456", "current_password": "testpassword123"},
-        )
+        failed = await client.patch("/api/v1/me", json={"password": "newpassword456"})
     assert failed.status_code == 503
     assert failed.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
 
@@ -738,20 +729,14 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
 
     refused = await client.patch(
         "/api/v1/me",
-        json={
-            "password": "newpassword456",
-            "current_password": "testpassword123",
-            "locale": "fr",
-        },
+        json={"password": "newpassword456", "locale": "fr"},
     )
     assert refused.status_code == 422
     assert refused.json()["detail"][0]["msg"].endswith("USER_PASSWORD_CHANGED_ALONE")
     assert not refused.cookies.get("refresh_token")
 
-    change = await client.patch(
-        "/api/v1/me",
-        json={"password": "newpassword456", "current_password": "testpassword123"},
-    )
+    await prove()
+    change = await client.patch("/api/v1/me", json={"password": "newpassword456"})
     assert change.status_code == 200
     assert change.cookies.get("refresh_token")  # fresh chain for this device
     assert change.json()["has_password"] is True
@@ -775,35 +760,15 @@ async def test_password_change_keeps_this_device_signed_in_or_changes_nothing(
     assert me.status_code == 200
 
 
-async def _just_signed_in(session: AsyncSession, user: User) -> dict[str, str]:
-    """Headers naming a session row opened a moment ago — what an account with
-    no password to re-check answers a confirmation with."""
-    from app.services.auth import sessions as session_service
-
-    issued = await session_service.create_session(
-        session, user_id=user.id, amr=["webauthn"], satisfied_providers=[]
-    )
-    await session.commit()
-    return {
-        "Authorization": "Bearer "
-        + get_auth_token(user, session_id=issued.session.id, amr=["webauthn"])
-    }
-
-
-async def test_deleting_your_own_account_asks_for_what_you_sign_in_with(
-    client, session, acting_user
-):
+async def test_deleting_your_own_account_takes_a_proof(client, session, acting_user):
     """The eligibility read hands back the verdict and what is behind it. What
     makes a community's sole seat is proved at the service
     (``app/services/platform/users_test.py``); the last platform owner is
     answered here as the delete route refuses it.
 
-    An account that holds a password confirms with it; an identity link is not
-    the question — an account can hold both. The answer is 400, not 401: the
-    caller is signed in, and it is the password they typed that is wrong. An
-    SSO-provisioned account, or one that signs in with a passkey, holds no
-    usable password, so there is none for the gate to ask for: it deletes with
-    the confirmation phrase alone."""
+    Whatever the account signs in with — a password, a provider, a passkey —
+    the deletion takes a proof made at the prompt beside the phrase, and a
+    sign-in a moment ago is not one."""
     # Plain accounts, so the answer is about the password and nothing else:
     # the last holder of a platform capability is stopped a step earlier.
     plain = await acting_user("member", guild_role=CommunityRole.member)
@@ -828,15 +793,11 @@ async def test_deleting_your_own_account_asks_for_what_you_sign_in_with(
     for who in (plain, linked):
         response = await client.post(
             "/api/v1/me/delete-account",
-            headers=who.headers,
-            json={
-                "action": "soft_delete",
-                "password": "wrong-password",
-                "confirmation_text": "DELETE MY ACCOUNT",
-            },
+            headers=await signed_in_headers(session, who.user),
+            json={"action": "soft_delete", "confirmation_text": "DELETE MY ACCOUNT"},
         )
-        assert response.status_code == 400
-        assert response.json()["detail"] == "USER_INVALID_PASSWORD"
+        assert response.status_code == 403
+        assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
     federated = await create_user(session, hashed_password=None)
     await create_federated_identity(session, federated, subject="oidc-subject-123")
@@ -854,15 +815,11 @@ async def test_deleting_your_own_account_asks_for_what_you_sign_in_with(
     )
     await session.commit()
 
-    for user in (federated, with_a_passkey):
+    for user, proof in ((federated, ["oidc:corp"]), (with_a_passkey, ["hwk", "mfa"])):
         response = await client.post(
             "/api/v1/me/delete-account",
-            headers=await _just_signed_in(session, user),
-            json={
-                "action": "soft_delete",
-                "password": "",
-                "confirmation_text": "DELETE MY ACCOUNT",
-            },
+            headers=await signed_in_headers(session, user, proved_with=proof),
+            json={"action": "soft_delete", "confirmation_text": "DELETE MY ACCOUNT"},
         )
         assert response.status_code == 200, response.text
         body = response.json()

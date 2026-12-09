@@ -387,7 +387,7 @@ async def test_open_connections_follow_the_sign_ins_they_were_opened_on(
             "pw-streams@example.com",
             "PATCH",
             "/api/v1/me",
-            {"password": "newpassword456", "current_password": PASSWORD},
+            {"password": "newpassword456"},
             200,
             WS_CREDENTIAL_ENDED,
         ),
@@ -397,6 +397,14 @@ async def test_open_connections_follow_the_sign_ins_they_were_opened_on(
         elsewhere = await _sign_in(client, email, user_agent=FIREFOX_WINDOWS)
         client.cookies.clear()
         asking = await _sign_in(client, email, user_agent=CHROME_MAC)
+        if body is not None:
+            # A new password asks for a proof first, which replaces the session.
+            asking = await client.post(
+                "/api/v1/auth/step-up/password",
+                json={"password": PASSWORD},
+                headers={"Authorization": f"Bearer {asking.json()['access_token']}"},
+            )
+            assert asking.status_code == 200, asking.text
         asking_token = asking.json()["access_token"]
         client.cookies.clear()
         phone = (

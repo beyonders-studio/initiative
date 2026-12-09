@@ -5,28 +5,17 @@ import { Trans, useTranslation } from "react-i18next";
 import { deleteCommunity } from "@/api/generated/communities/communities";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { useApiMutation } from "@/hooks/useApiMutation";
-import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { Field } from "@/ui/field";
-import { Input } from "@/ui/input";
 
 export const DangerZonePage = () => {
   const { activeCommunity, communities, refreshCommunities, switchCommunity } = useCommunities();
-  const { user } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation(["communities", "common"]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [password, setPassword] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  // Some accounts are not asked for a password — they hold none, or the
-  // deployment signs nobody in with one. The server asks for a recent sign-in
-  // instead, so the field is hidden. An account still on its way in is asked,
-  // as it is today.
-  const passwordless = user?.password_required === false;
 
   // The whole phrase is uppercased, including the community name, so casing
   // never trips up the confirmation. Mirrors the backend check.
@@ -34,20 +23,15 @@ export const DangerZonePage = () => {
     ? `DELETE COMMUNITY ${activeCommunity.name.toUpperCase()}`
     : "";
 
-  const resetDialog = () => {
-    setPassword("");
-    setDeleteError(null);
-  };
+  const resetDialog = () => setDeleteError(null);
 
   const removal = useApiMutation(
     {
       mutationFn: (communityId: number) =>
         // The dialog's confirm is enabled only once the typed phrase matches this
-        // one exactly, so it is the phrase that was typed.
-        deleteCommunity(communityId, {
-          password,
-          confirmation_text: expectedPhrase,
-        }),
+        // one exactly, so it is the phrase that was typed. The server asks for
+        // a proof that it is the person, which the prompt makes.
+        deleteCommunity(communityId, { confirmation_text: expectedPhrase }),
     },
     {
       onMutate: () => setDeleteError(null),
@@ -151,26 +135,14 @@ export const DangerZonePage = () => {
         confirmLabel={t("common:delete")}
         loadingLabel={t("settings.deleting")}
         isLoading={removal.isPending}
-        confirmDisabled={!passwordless && password.length === 0}
         destructive
         onConfirm={(e) => {
-          // Keep the dialog open so inline errors (wrong password)
-          // stay visible; the confirm button closes it by default.
+          // Keep the dialog open so an inline error stays visible; the
+          // confirm button closes it by default.
           e.preventDefault();
           removal.mutate(activeCommunity.id);
         }}
       >
-        {!passwordless && (
-          <Field label={t("settings.deleteConfirmPasswordLabel")}>
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("settings.deleteConfirmPasswordPlaceholder")}
-              autoComplete="current-password"
-            />
-          </Field>
-        )}
         {deleteError ? <p className="text-destructive text-sm">{deleteError}</p> : null}
       </ConfirmDialog>
     </div>

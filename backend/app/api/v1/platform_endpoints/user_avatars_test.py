@@ -109,9 +109,9 @@ async def test_the_owner_sets_replaces_and_drops_a_picture_anyone_may_fetch(
     # The blob does not travel in the payload any more.
     assert "avatar_base64" not in body
     # The account's own record, as /me gives it: how it confirms a change.
-    assert body["has_federated_identity"] is True
+    assert len(body["sign_in_provider_ids"]) == 1
     assert body["has_password"] is True
-    assert body["password_required"] is True
+    assert body["password_confirms"] is True
 
     served = await client.get(f"/api/v1/users/{user.id}/avatar/{stale}")
     assert served.status_code == 200

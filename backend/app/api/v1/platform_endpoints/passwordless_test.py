@@ -5,7 +5,6 @@ to hold before it may let its password go, what happens to the sessions and the
 device it was done from, and the one answer every refused recovery gets.
 """
 
-from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from httpx2 import AsyncClient, Response
@@ -22,25 +21,20 @@ from app.core.security import (
 )
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.email_outbox import EmailOutboxItem
-from app.models.platform.guild import CommunityRole
 from app.models.platform.mfa_recovery_code import MfaRecoveryCode
 from app.models.platform.sign_in_lock import SignInLock
 from app.models.platform.user import User, UserStatus
-from app.models.platform.user_email import UserEmail
 from app.models.platform.user_passkey import UserPasskey
 from app.services import email as email_service
-from app.services.auth import addresses, sign_in_locks
 from app.services.auth import sessions as session_service
+from app.services.auth import sign_in_locks
 from app.services.auth import totp as totp_service
-from app.services.platform import app_settings as app_settings_service
 from app.services.platform import rules, user_tokens
 from app.testing import (
-    create_guild,
-    create_guild_membership,
     create_user,
     emitted,
     get_auth_headers,
-    get_auth_token,
+    signed_in_headers,
 )
 
 PASSWORD = "correct-horse-battery-staple"
@@ -113,42 +107,9 @@ async def _another_session(session: AsyncSession, user: User) -> AuthSession:
     return issued.session
 
 
-async def _proof_headers(
-    session: AsyncSession, user: User, *, minutes_ago: float = 0.0
-) -> dict[str, str]:
-    """Headers naming a real session row, opened ``minutes_ago`` minutes back."""
-    issued = await session_service.create_session(
-        session, user_id=user.id, amr=["webauthn"], satisfied_providers=[]
-    )
-    row = issued.session
-    row.created_at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
-    session.add(row)
-    await session.commit()
-    return {
-        "Authorization": "Bearer "
-        + get_auth_token(user, session_id=row.id, amr=["webauthn"])
-    }
-
-
-async def _rotated_headers(
-    session: AsyncSession, user: User, *, minutes_ago: float
-) -> dict[str, str]:
-    """Headers naming the row a refresh minted, on a chain that began
-    ``minutes_ago`` minutes back."""
-    issued = await session_service.create_session(
-        session, user_id=user.id, amr=["webauthn"], satisfied_providers=[]
-    )
-    issued.session.created_at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
-    session.add(issued.session)
-    await session.commit()
-    rotated = await session_service.rotate_session(
-        session, raw_refresh_token=issued.refresh_token
-    )
-    await session.commit()
-    return {
-        "Authorization": "Bearer "
-        + get_auth_token(user, session_id=rotated.issued.session.id, amr=["webauthn"])
-    }
+async def _proved(session: AsyncSession, user: User) -> dict[str, str]:
+    """Headers naming a session that proved it is the account at the prompt."""
+    return await signed_in_headers(session, user, proved_with=["hwk", "mfa"])
 
 
 async def _sign_in(
@@ -194,17 +155,13 @@ async def test_the_password_stays_where_it_cannot_go(
     only = await _account(session, "pl-only@example.com")
     only_id = only.id
     only_headers = get_auth_headers(only)
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=only_headers
-    )
+    response = await client.post(REMOVE, headers=only_headers)
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSWORD_IS_LAST_METHOD"
 
     nothing = await _account(session, "pl-nopw@example.com", password=None)
     await _seed_passkey(session, nothing)
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(nothing)
-    )
+    response = await client.post(REMOVE, headers=get_auth_headers(nothing))
     assert response.status_code == 400
     assert response.json()["detail"] == "PASSWORD_NOT_HELD"
 
@@ -213,7 +170,6 @@ async def test_the_password_stays_where_it_cannot_go(
     await _seed_passkey(session, device)
     response = await client.post(
         REMOVE,
-        json={"current_password": PASSWORD},
         headers={
             **get_auth_headers(device),
             "Origin": "https://studio.beyonders.initiative",
@@ -227,19 +183,18 @@ async def test_the_password_stays_where_it_cannot_go(
     assert account is not None
     assert account.hashed_password is not None
 
+    stranded = await _account(session, "pl-nosession@example.com")
+    stranded_id = stranded.id
+    hash_before = stranded.hashed_password
+    await _seed_passkey(session, stranded)
+    stranded_headers = await _proved(session, stranded)
+
     async def fail(*args, **kwargs):
         raise RuntimeError("no session store")
 
     monkeypatch.setattr(session_service, "create_session", fail)
 
-    stranded = await _account(session, "pl-nosession@example.com")
-    stranded_id = stranded.id
-    hash_before = stranded.hashed_password
-    await _seed_passkey(session, stranded)
-
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(stranded)
-    )
+    response = await client.post(REMOVE, headers=stranded_headers)
     assert response.status_code == 503
     assert response.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
 
@@ -252,50 +207,9 @@ async def test_the_password_stays_where_it_cannot_go(
     assert only is not None
     await _seed_passkey(session, only)
     await _withdraw_passkeys(session)
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=only_headers
-    )
+    response = await client.post(REMOVE, headers=only_headers)
     assert response.status_code == 409
     assert response.json()["detail"] == "PASSWORD_IS_LAST_METHOD"
-
-
-async def test_wrong_answers_count_against_the_account_until_a_right_one(
-    client: AsyncClient, session: AsyncSession
-):
-    """Wrong answers count against the account, as they do at sign-in: once it
-    is locked, the right password is refused too. As a sign-in does, wrong
-    answers either side of a right one do not add up to a lock."""
-    user = await _account(session, "pl-wrongpw@example.com")
-    await _seed_passkey(session, user)
-
-    for _ in range(sign_in_locks.LOCK_AFTER_FAILURES):
-        response = await client.post(
-            REMOVE, json={"current_password": "not-it"}, headers=get_auth_headers(user)
-        )
-        assert response.status_code == 400
-        assert response.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
-
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(user)
-    )
-    assert response.status_code == 429
-    assert response.json()["detail"] == "SIGN_IN_LOCKED"
-
-    recount = await _account(session, "pl-recount@example.com")
-
-    async def begin(password: str) -> Response:
-        return await client.post(
-            "/api/v1/auth/passkeys/register/begin",
-            headers=get_auth_headers(recount),
-            json={"current_password": password, "name": "Laptop"},
-        )
-
-    for _ in range(2):
-        for _ in range(sign_in_locks.LOCK_AFTER_FAILURES - 1):
-            response = await begin("not-it")
-            assert response.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
-        response = await begin(PASSWORD)
-        assert response.status_code == 200, response.text
 
 
 async def test_the_allowance_is_the_account_s_not_the_address_s(
@@ -315,18 +229,14 @@ async def test_the_allowance_is_the_account_s_not_the_address_s(
         for _ in range(5):
             response = await client.post(
                 REMOVE,
-                json={"current_password": PASSWORD},
                 headers=get_auth_headers(spent),
             )
             assert response.status_code == 409
-        response = await client.post(
-            REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(spent)
-        )
+        response = await client.post(REMOVE, headers=get_auth_headers(spent))
         assert response.status_code == 429
 
         response = await client.post(
             REMOVE,
-            json={"current_password": PASSWORD},
             headers=get_auth_headers(neighbour),
         )
         assert response.status_code == 409
@@ -348,9 +258,7 @@ async def test_removing_leaves_a_full_set_and_keeps_this_device_signed_in(
     await _seed_passkey(session, enrolled)
     await _issue_codes(session, enrolled)
 
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(enrolled)
-    )
+    response = await client.post(REMOVE, headers=await _proved(session, enrolled))
     assert response.status_code == 200, response.text
     assert response.json()["codes"] == []
 
@@ -373,9 +281,7 @@ async def test_removing_leaves_a_full_set_and_keeps_this_device_signed_in(
         await session.delete(row)
     await session.commit()
 
-    response = await client.post(
-        REMOVE, json={"current_password": PASSWORD}, headers=get_auth_headers(thin)
-    )
+    response = await client.post(REMOVE, headers=await _proved(session, thin))
     assert response.status_code == 200, response.text
     assert len(response.json()["codes"]) == totp_service.RECOVERY_CODE_COUNT
 
@@ -393,11 +299,16 @@ async def test_removing_leaves_a_full_set_and_keeps_this_device_signed_in(
     await _seed_passkey(session, user)
     elsewhere_id = (await _another_session(session, user)).id
 
-    # A real sign-in, so the session this is done from is one the server wrote.
+    # A real sign-in, so the session this is done from is one the server wrote,
+    # and the password proved at the prompt on it.
     assert (await _sign_in(client, "pl-remove@example.com")).status_code == 200
+    proved = await client.post(
+        "/api/v1/auth/step-up/password", json={"password": PASSWORD}
+    )
+    assert proved.status_code == 200, proved.text
     capfd.readouterr()
 
-    response = await client.post(REMOVE, json={"current_password": PASSWORD})
+    response = await client.post(REMOVE)
     assert response.status_code == 200, response.text
     assert len(response.json()["codes"]) == totp_service.RECOVERY_CODE_COUNT
     assert SESSION_COOKIE_NAME in response.cookies
@@ -625,279 +536,3 @@ async def test_recovering_sets_the_password_and_clears_the_sessions(
     # No session was opened here; the password is what signs the account in.
     signed_in = await _sign_in(client, "pl-recover@example.com", NEW_PASSWORD)
     assert signed_in.status_code == 200, signed_in.text
-
-
-# ---------------------------------------------------------------------------
-# What stands in for the password an account does not hold
-# ---------------------------------------------------------------------------
-#
-# The routes that re-check the password before changing how an account is
-# signed into. An account holding one answers with it; one holding none answers
-# with the sign-in itself, which has to be recent.
-
-
-async def _delete_account(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    return await client.post(
-        "/api/v1/me/delete-account",
-        headers=headers,
-        json={
-            "action": "soft_delete",
-            "password": "",
-            "confirmation_text": "DELETE MY ACCOUNT",
-        },
-    )
-
-
-async def _delete_guild(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    guild = await create_guild(session, name="Winding Down")
-    # Deleting a community belongs to the seat, so this is what reaches the
-    # recent-proof gate at all.
-    await create_guild_membership(
-        session, user=user, guild=guild, role=CommunityRole.superadmin
-    )
-    return await client.request(
-        "DELETE",
-        f"/api/v1/communities/{guild.id}",
-        headers=headers,
-        json={"confirmation_text": "DELETE COMMUNITY WINDING DOWN"},
-    )
-
-
-async def _begin_registration(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    return await client.post(
-        "/api/v1/auth/passkeys/register/begin",
-        headers=headers,
-        json={"name": "Laptop"},
-    )
-
-
-async def _remove_passkey(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    row = await _seed_passkey(session, user, credential_id="one-of-two")
-    await _seed_passkey(session, user, credential_id="two-of-two")
-    return await client.post(
-        f"/api/v1/auth/passkeys/{row.id}/remove", headers=headers, json={}
-    )
-
-
-async def _regenerate_codes(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    return await client.post(
-        "/api/v1/auth/recovery-codes/regenerate", headers=headers, json={}
-    )
-
-
-async def _enrol_a_factor(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    return await client.post("/api/v1/auth/totp/enroll", headers=headers, json={})
-
-
-async def _set_a_password(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    return await client.patch(
-        "/api/v1/me", headers=headers, json={"password": NEW_PASSWORD}
-    )
-
-
-async def _turn_off_the_factor(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    from app.models.platform.user_totp import UserTotp
-
-    session.add(UserTotp(user_id=user.id, confirmed_at=datetime.now(UTC)))
-    await session.commit()
-    codes = await _issue_codes(session, user)
-    return await client.post(
-        "/api/v1/auth/totp/disable", headers=headers, json={"recovery_code": codes[0]}
-    )
-
-
-async def _spare_address(session: AsyncSession, user: User) -> UserEmail:
-    row = addresses.record_address(
-        session,
-        user_id=user.id,
-        email=f"spare-{user.id}@example.com",
-        source=addresses.SOURCE_ADDED,
-        verified=True,
-        is_primary=False,
-    )
-    await session.commit()
-    return row
-
-
-async def _add_an_address(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    settings_row = await app_settings_service.get_app_settings(session)
-    settings_row.smtp_host = "smtp.example.com"
-    settings_row.smtp_from_address = "noreply@example.com"
-    session.add(settings_row)
-    await session.commit()
-    return await client.post(
-        "/api/v1/me/emails",
-        headers=headers,
-        json={"email": f"added-{user.id}@example.com"},
-    )
-
-
-async def _make_an_address_primary(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    spare = await _spare_address(session, user)
-    return await client.put(
-        f"/api/v1/me/emails/{spare.id}/primary", headers=headers, json={}
-    )
-
-
-async def _remove_an_address(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    spare = await _spare_address(session, user)
-    return await client.post(
-        f"/api/v1/me/emails/{spare.id}/remove", headers=headers, json={}
-    )
-
-
-# A sign-in just made is let through, and the changes that wait for a new
-# sign-in are held (202) rather than made.
-_GATED = [
-    ("add-an-address", _add_an_address, 202),
-    ("make-an-address-primary", _make_an_address_primary, 202),
-    ("remove-an-address", _remove_an_address, 202),
-    ("delete-account", _delete_account, 200),
-    ("enrol-a-factor", _enrol_a_factor, 200),
-    ("delete-guild", _delete_guild, 204),
-    ("register-a-passkey", _begin_registration, 200),
-    ("remove-a-passkey", _remove_passkey, 200),
-    ("re-issue-the-codes", _regenerate_codes, 200),
-    ("set-a-password", _set_a_password, 200),
-    ("turn-off-the-factor", _turn_off_the_factor, 202),
-]
-
-
-async def test_only_a_sign_in_just_made_speaks_for_the_account(
-    client: AsyncClient, session: AsyncSession
-):
-    """For an account holding no password, a sign-in just made answers in its
-    place on every route that re-checks it, and one of a while ago does not. A
-    refresh mints a new row, and its age is not the account's proof — the
-    chain is read back to the sign-in at its root. The age of the session is
-    not asked about where there is a password to re-check."""
-    for slug, route, ok in _GATED:
-        client.cookies.clear()
-        fresh = await _account(session, f"pl-fresh-{slug}@example.com", password=None)
-        stale = await _account(session, f"pl-stale-{slug}@example.com", password=None)
-
-        answered = await route(
-            client, session, fresh, await _proof_headers(session, fresh)
-        )
-        refused = await route(
-            client, session, stale, await _proof_headers(session, stale, minutes_ago=11)
-        )
-
-        assert answered.status_code == ok, (slug, answered.text)
-        assert refused.status_code == 403, (slug, refused.text)
-        assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED", slug
-
-    client.cookies.clear()
-    rotated = await _account(session, "pl-rotated@example.com", password=None)
-    headers = await _rotated_headers(session, rotated, minutes_ago=11)
-    response = await _regenerate_codes(client, session, rotated, headers)
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
-
-    holder = await _account(session, "pl-haspw-gate@example.com")
-    headers = await _proof_headers(session, holder, minutes_ago=11)
-    response = await client.post(
-        "/api/v1/auth/passkeys/register/begin",
-        headers=headers,
-        json={"current_password": PASSWORD, "name": "Laptop"},
-    )
-    assert response.status_code == 200, response.text
-
-
-async def _withdraw_passwords(session: AsyncSession) -> None:
-    """Leave the deployment signing nobody in with a password."""
-    await rules.put(
-        session,
-        "login_methods",
-        frozenset({LoginMethod.sso, LoginMethod.totp, LoginMethod.passkey}),
-    )
-    await session.commit()
-
-
-async def _remove_the_password(
-    client: AsyncClient, session: AsyncSession, user: User, headers: dict[str, str]
-) -> Response:
-    await _seed_passkey(session, user)
-    return await client.post(REMOVE, headers=headers, json={})
-
-
-# Re-issuing codes asks a password holder to be enrolled first, which is not
-# this question; giving the password up is asked of password holders only.
-_GATED_FOR_A_HELD_PASSWORD = [
-    row for row in _GATED if row[0] != "re-issue-the-codes"
-] + [("remove-the-password", _remove_the_password, 200)]
-
-
-async def test_a_password_nobody_signs_in_with_is_not_asked_for(
-    client: AsyncClient, session: AsyncSession
-):
-    """The account says whether its password is asked for, which the
-    confirmation forms read to decide whether to show the field. Where the
-    deployment takes no password, one the account still holds is not a way
-    in, so a recent sign-in answers in its place — and one of a while ago does
-    not."""
-    user = await _account(session, "pl-required@example.com")
-    headers = get_auth_headers(user)
-
-    before = await client.get("/api/v1/me", headers=headers)
-    await _withdraw_passwords(session)
-    after = await client.get("/api/v1/me", headers=headers)
-
-    assert before.json()["password_required"] is True
-    assert after.json()["has_password"] is True
-    assert after.json()["password_required"] is False
-
-    for slug, route, ok in _GATED_FOR_A_HELD_PASSWORD:
-        client.cookies.clear()
-        fresh = await _account(session, f"nopw-fresh-{slug}@example.com")
-        fresh_id = fresh.id
-        stale = await _account(session, f"nopw-stale-{slug}@example.com")
-
-        answered = await route(
-            client, session, fresh, await _proof_headers(session, fresh)
-        )
-        refused = await route(
-            client, session, stale, await _proof_headers(session, stale, minutes_ago=11)
-        )
-
-        assert answered.status_code == ok, (slug, answered.text)
-        assert refused.status_code == 403, (slug, refused.text)
-        assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED", slug
-        if slug == "set-a-password":
-            # Nobody was asked for the password, so the new session claims none.
-            live = (
-                await session.exec(
-                    select(AuthSession.amr).where(
-                        AuthSession.user_id == fresh_id,
-                        AuthSession.revoked_at.is_(None),
-                    )
-                )
-            ).all()
-            assert live == [[]]

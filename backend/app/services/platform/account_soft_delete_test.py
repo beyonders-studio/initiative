@@ -26,20 +26,19 @@ from app.testing.factories import (
     create_guild_membership,
     create_user,
     get_auth_headers,
+    signed_in_headers,
 )
 
 PASSWORD = "testpassword123"
 
 
-async def _delete_own_account(client: AsyncClient, user: User) -> None:
+async def _delete_own_account(
+    client: AsyncClient, session: AsyncSession, user: User
+) -> None:
     response = await client.post(
         "/api/v1/me/delete-account",
-        headers=get_auth_headers(user),
-        json={
-            "action": "soft_delete",
-            "password": PASSWORD,
-            "confirmation_text": "DELETE MY ACCOUNT",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"action": "soft_delete", "confirmation_text": "DELETE MY ACCOUNT"},
     )
     assert response.status_code == 200, response.text
 
@@ -59,7 +58,7 @@ async def test_deleting_keeps_the_account_and_everything_it_holds(
     guild = await create_guild(session, creator=await create_user(session))
     await create_guild_membership(session, user=user, guild=guild)
 
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
 
     session.expunge_all()
     row = (await session.exec(select(User).where(User.id == user.id))).one()
@@ -94,7 +93,7 @@ async def test_a_deleted_account_is_gone_from_the_roster(
     )
     assert leaver.id in [u["id"] for u in listed.json()["items"]]
 
-    await _delete_own_account(client, leaver)
+    await _delete_own_account(client, session, leaver)
 
     listed = await client.get(
         f"/api/v1/c/{guild.id}/users/", headers=get_auth_headers(admin)
@@ -123,7 +122,7 @@ async def test_a_deleted_account_is_not_a_seat(
         session, user=second, guild=guild, role=CommunityRole.superadmin
     )
 
-    await _delete_own_account(client, first)
+    await _delete_own_account(client, session, first)
     session.expunge_all()
 
     # The second one is now the only live seat, so their own deletion is
@@ -141,7 +140,7 @@ async def test_signing_in_calls_the_deletion_off(
 ):
     """The ordinary way back, and the reason ``deleted`` may sign in at all."""
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
     session.expunge_all()
 
     response = await client.post(
@@ -162,7 +161,7 @@ async def test_an_operator_can_call_it_off_too(
     operator = await acting_user("owner")
     plain = await acting_user("member")
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
     session.expunge_all()
     url = f"/api/v1/operator/users/{user.id}/restore"
 
@@ -186,7 +185,7 @@ async def test_the_purge_waits_out_the_window_then_erases(
     client: AsyncClient, session: AsyncSession
 ):
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
     session.expunge_all()
 
     row = (await session.exec(select(User).where(User.id == user.id))).one()
@@ -233,7 +232,7 @@ async def test_each_account_is_erased_and_told_once(
 
     monkeypatch.setattr(email_service, "announce_account_erased", _record)
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
     session.expunge_all()
     later = datetime.now(UTC) + timedelta(days=DEFAULT_ACCOUNT_RETENTION_DAYS + 1)
 
@@ -276,7 +275,7 @@ async def test_a_deployment_can_keep_deleted_accounts_forever(
     """Blank means never, for a deployment required to keep accounts."""
     operator = await acting_user("owner")
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
 
     response = await client.put(
         "/api/v1/settings/community",
@@ -306,7 +305,7 @@ async def test_the_window_is_the_deployments_to_set(
 ):
     operator = await acting_user("owner")
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
 
     response = await client.put(
         "/api/v1/settings/community",
@@ -341,7 +340,7 @@ async def test_the_operator_shape_carries_the_erasure_date(
 ):
     operator = await acting_user("owner")
     user = await create_user(session)
-    await _delete_own_account(client, user)
+    await _delete_own_account(client, session, user)
     session.expunge_all()
 
     listed = await client.get("/api/v1/operator/users", headers=operator.headers)
@@ -360,12 +359,8 @@ async def test_deactivating_still_drops_memberships(
 
     response = await client.post(
         "/api/v1/me/delete-account",
-        headers=get_auth_headers(user),
-        json={
-            "action": "deactivate",
-            "password": PASSWORD,
-            "confirmation_text": "DEACTIVATE MY ACCOUNT",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"action": "deactivate", "confirmation_text": "DEACTIVATE MY ACCOUNT"},
     )
     assert response.status_code == 200, response.text
 

@@ -12,9 +12,8 @@ grant. These tests state what that grant is and what it permits:
   settings grant — permits editing existing content and reading the
   community's configuration, and is short-lived, non-stacking and capped;
 * the second factor it asks of an account that holds one, or that the
-  deployment's requirement covers, and the three things that answer it: an
-  authenticator code, a recovery code, and an assertion from one of the
-  account's own passkeys.
+  deployment's requirement covers, proved at the prompt with an authenticator
+  code, a recovery code or one of the account's own passkeys.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -27,17 +26,15 @@ from app.core import auth_context
 from app.core.login_methods import SecondFactorRequirement
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.user import UserRole
-from app.services.auth import sign_in_locks
 from app.services.auth import totp as totp_service
 from app.services.platform import access_grants as access_grants_service
 from app.services.platform import rules
 from app.testing import (
     Actor,
-    assertion_for,
     create_guild,
     create_guild_membership,
     create_passkey,
-    stub_assertion,
+    signed_in_headers,
 )
 
 BREAK_GLASS = "/api/v1/access-grants/break-glass"
@@ -63,13 +60,18 @@ async def outsider(acting_user, session: AsyncSession):
 
 
 async def _break_glass(
-    client: AsyncClient, actor: Actor, guild: Guild, **body
+    client: AsyncClient,
+    actor: Actor,
+    guild: Guild,
+    *,
+    headers: dict[str, str] | None = None,
+    **body,
 ) -> object:
-    """Click through, with ``reason`` and any credential the caller supplies."""
+    """Click through with ``reason``, on ``headers`` when the session matters."""
     return await client.post(
         BREAK_GLASS,
         json={"community_id": guild.id, "reason": "prod incident #42", **body},
-        headers=actor.headers,
+        headers=headers or actor.headers,
     )
 
 
@@ -219,29 +221,35 @@ def _next_code(secret: str) -> str:
 
 
 async def _enrol_factor(
-    client: AsyncClient,
-    session: AsyncSession,
-    actor: Actor,
-    password: str = "testpassword123",
+    client: AsyncClient, session: AsyncSession, actor: Actor
 ) -> tuple[str, list[str]]:
     """Give ``actor`` a confirmed factor, returning (secret, recovery codes)."""
     import pyotp
 
-    started = await client.post(
-        "/api/v1/auth/totp/enroll",
-        json={"current_password": password},
-        headers=actor.headers,
-    )
+    headers = await signed_in_headers(session, actor.user, proved_with=["pwd"])
+    started = await client.post("/api/v1/auth/totp/enroll", headers=headers)
     assert started.status_code == 200, started.text
     secret = started.json()["secret"]
     confirmed = await client.post(
         "/api/v1/auth/totp/confirm",
         json={"code": pyotp.TOTP(secret).now()},
-        headers=actor.headers,
+        headers=headers,
     )
     assert confirmed.status_code == 200, confirmed.text
     await session.refresh(actor.user)
     return secret, confirmed.json()["codes"]
+
+
+async def _stepped_up(
+    client: AsyncClient, session: AsyncSession, actor: Actor, **answer: str
+) -> dict[str, str]:
+    """A session that answered the prompt with the authenticator."""
+    signed_in = await signed_in_headers(session, actor.user)
+    stepped = await client.post(
+        "/api/v1/auth/step-up/totp", json=answer, headers=signed_in
+    )
+    assert stepped.status_code == 200, stepped.text
+    return {"Authorization": f"Bearer {stepped.json()['access_token']}"}
 
 
 async def test_an_enrolled_holder_is_asked_for_their_own_factor(
@@ -249,12 +257,12 @@ async def test_an_enrolled_holder_is_asked_for_their_own_factor(
 ):
     """The ask is the caller's own: another ``data.bypass`` holder setting up
     an authenticator or a passkey does not ask anything of an account that has
-    not. An account that holds a factor is asked for it, and its own factor is
-    what answers — the authenticator code, or a recovery code, since the phone
-    is the thing most likely to be missing in the hour somebody needs this.
-    Wrong codes count against the account as they do at sign-in, so enough of
-    them turn the right one away too. The form is told what it will be asked
-    for, and only a method the deployment still offers is asked for."""
+    not. An account that holds a factor proves it at the prompt, and only its
+    own factor answers — the authenticator code, a recovery code, since the
+    phone is the thing most likely to be missing in the hour somebody needs
+    this, or a passkey — not a password or a provider. The proof is spent by
+    the grant it was made for. The form is told what the account holds, and
+    only a method the deployment still offers is asked for."""
     from app.core.login_methods import LoginMethod
     from app.services.platform import auth_posture
 
@@ -280,25 +288,6 @@ async def test_an_enrolled_holder_is_asked_for_their_own_factor(
     assert unasked.status_code == 201, unasked.text
 
     secret, codes = await _enrol_factor(client, session, a)
-    assert await form() == {
-        "second_factor_required": True,
-        "max_duration_minutes": window,
-        "totp_enrolled": True,
-        "passkey_enrolled": False,
-    }
-    for case, body, expected, detail in (
-        ("nothing presented", {}, 401, "ACCESS_GRANT_SECOND_FACTOR_REQUIRED"),
-        ("the authenticator code", {"code": _next_code(secret)}, 201, None),
-        ("a recovery code", {"recovery_code": codes[0]}, 201, None),
-    ):
-        resp = await _break_glass(client, a, guild, reason="incident", **body)
-        assert resp.status_code == expected, (case, resp.text)
-        if detail is not None:
-            assert resp.json()["detail"] == detail, case
-        else:
-            assert resp.json()["status"] == "approved", case
-
-    # And the other thing that answers, so the form knows it can offer it.
     await create_passkey(session, a.user)
     assert await form() == {
         "second_factor_required": True,
@@ -306,33 +295,51 @@ async def test_an_enrolled_holder_is_asked_for_their_own_factor(
         "totp_enrolled": True,
         "passkey_enrolled": True,
     }
-
-    guesser, guessed = await outsider()
-    guesser_secret, _ = await _enrol_factor(client, session, guesser)
-    for attempt in range(sign_in_locks.LOCK_AFTER_FAILURES):
-        wrong = await _break_glass(
-            client, guesser, guessed, reason="incident", code="000000"
-        )
-        assert wrong.status_code == 400, wrong.text
-        if attempt == 0:
-            assert wrong.json()["detail"] == "TOTP_INVALID"
-    locked = await _break_glass(
-        client, guesser, guessed, reason="incident", code=_next_code(guesser_secret)
-    )
-    assert locked.status_code == 429, locked.text
-    assert locked.json()["detail"] == "SIGN_IN_LOCKED"
+    by_code = await _stepped_up(client, session, a, code=_next_code(secret))
+    for case, headers, expected in (
+        ("nothing proved", await signed_in_headers(session, a.user), 403),
+        (
+            "a password",
+            await signed_in_headers(session, a.user, proved_with=["pwd"]),
+            403,
+        ),
+        (
+            "a provider",
+            await signed_in_headers(session, a.user, proved_with=["mfa", "oidc:corp"]),
+            403,
+        ),
+        ("the authenticator code", by_code, 201),
+        ("the same proof again", by_code, 403),
+        (
+            "a recovery code",
+            await _stepped_up(client, session, a, recovery_code=codes[0]),
+            201,
+        ),
+        (
+            "a passkey",
+            await signed_in_headers(session, a.user, proved_with=["hwk", "mfa"]),
+            201,
+        ),
+    ):
+        resp = await _break_glass(client, a, guild, reason="incident", headers=headers)
+        assert resp.status_code == expected, (case, resp.text)
+        if expected == 403:
+            assert resp.json()["detail"] == "PROOF_FACTOR_REQUIRED", case
+        else:
+            assert resp.json()["status"] == "approved", case
 
     holder, held = await outsider()
     owner = await acting_user("owner")
     await _enrol_factor(client, session, holder)
+    unproved = await signed_in_headers(session, holder.user)
     # While it is offered, the holder is asked for its code.
-    asked = await _break_glass(client, holder, held, reason="incident")
-    assert asked.status_code == 401, asked.text
+    asked = await _break_glass(client, holder, held, reason="x", headers=unproved)
+    assert asked.status_code == 403, asked.text
     await auth_posture.change(
         auth_posture.RuleContext.platform(session, owner.user),
         {"login_methods": frozenset([LoginMethod.password, LoginMethod.sso])},
     )
-    resp = await _break_glass(client, holder, held, reason="incident")
+    resp = await _break_glass(client, holder, held, reason="x", headers=unproved)
     assert resp.status_code == 201, resp.text
 
 
@@ -363,78 +370,3 @@ async def test_the_deployments_requirement_asks_an_account_without_one(
         finally:
             auth_context.reset()
         assert demanded is asked, (level, signed_in_with)
-
-
-# --- and the key that answers it -------------------------------------------
-
-PASSKEY_BEGIN = f"{BREAK_GLASS}/passkey"
-
-
-async def _present_a_key(
-    client: AsyncClient, actor: Actor, *, credential_id: str = "credential-one"
-) -> dict:
-    """Begin the ceremony this request will answer, and shape the answer.
-
-    The challenge comes back inside the options the browser would be handed,
-    and goes back inside the client data it would sign — so the assertion is
-    held against a challenge issued for breaking glass, and for this account.
-    """
-    begun = await client.post(PASSKEY_BEGIN, headers=actor.headers)
-    assert begun.status_code == 200, begun.text
-    challenge = begun.json()["options"]["challenge"]
-    return assertion_for(challenge, credential_id=credential_id)
-
-
-async def test_only_this_accounts_key_answers_for_this_request(
-    client: AsyncClient, session: AsyncSession, acting_user, outsider, monkeypatch
-):
-    """A passkey is a factor the account holds, so holding one is what the ask
-    is answered from — an authenticator app is not a second thing to acquire.
-    A credential that verifies is not the same as this account's, and the
-    purposes are kept apart: what a session step-up issued answers for the
-    session, and breaking glass asks for a proof of its own. The challenge is
-    spent by the request that carries it, so the same assertion does not break
-    glass a second time."""
-    stub_assertion(monkeypatch)
-    a, guild = await outsider()
-    await create_passkey(session, a.user)
-    colleague = await acting_user("operator")
-    await create_passkey(session, colleague.user, credential_id="their-key")
-
-    # Nothing presented is still refused, but for the right reason: it asks
-    # rather than sending them away to enrol.
-    empty = await _break_glass(client, a, guild, reason="incident")
-    assert empty.status_code == 401, empty.text
-    assert empty.json()["detail"] == "ACCESS_GRANT_SECOND_FACTOR_REQUIRED"
-
-    # The challenge is this account's; the key answering it is not.
-    theirs = await _break_glass(
-        client,
-        a,
-        guild,
-        reason="incident",
-        passkey=await _present_a_key(client, a, credential_id="their-key"),
-    )
-    assert theirs.status_code == 400, theirs.text
-    assert theirs.json()["detail"] == "ACCESS_GRANT_PASSKEY_INVALID"
-
-    begun = await client.post("/api/v1/auth/step-up/passkey/begin", headers=a.headers)
-    assert begun.status_code == 200, begun.text
-    for_the_session = assertion_for(begun.json()["options"]["challenge"])
-    stepped_up = await _break_glass(
-        client, a, guild, reason="incident", passkey=for_the_session
-    )
-    assert stepped_up.status_code == 400, stepped_up.text
-    assert stepped_up.json()["detail"] == "ACCESS_GRANT_PASSKEY_INVALID"
-
-    presented = await _present_a_key(client, a)
-    answered = await _break_glass(
-        client, a, guild, reason="incident", passkey=presented
-    )
-    assert answered.status_code == 201, answered.text
-    assert answered.json()["status"] == "approved"
-
-    another = await create_guild(session)
-    again = await _break_glass(client, a, another, reason="incident", passkey=presented)
-    assert again.status_code == 400, again.text
-    assert again.json()["detail"] == "ACCESS_GRANT_PASSKEY_INVALID"

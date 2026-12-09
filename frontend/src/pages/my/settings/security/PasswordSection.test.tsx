@@ -2,9 +2,8 @@
  * The password section of the security page.
  *
  * Two things it has to get right. Which question it asks: an account that
- * holds a password is changing one and is asked for the old; an account that
- * holds none is setting a first and has nothing to be asked for. And what it
- * offers: giving the password up is on the table only in a browser, only
+ * holds a password is changing one; an account that holds none is setting a
+ * first. And what it offers: giving the password up is on the table only in a browser, only
  * where a passkey is standing ready to take over, and the set of recovery
  * codes that comes back is readable once, here.
  */
@@ -45,7 +44,6 @@ import { PasswordSection } from "./PasswordSection";
 const holding = (count: number, rest: Record<string, unknown> = {}) => ({
   data: {
     passkeys: Array.from({ length: count }, (_, index) => ({ id: `pk-${index}` })),
-    password_required: true,
     limit: 10,
     offered: true,
     ...rest,
@@ -66,13 +64,9 @@ const render = async (
   return result;
 };
 
-/** Open the dialog, answer it, and send it. */
+/** Open the dialog and send it. */
 const giveUpPassword = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: /remove your password/i }));
-  await user.type(
-    await screen.findByLabelText(/current password/i, { selector: "#remove-current-password" }),
-    "a-password"
-  );
   await user.click(
     screen.getAllByRole("button", { name: /remove your password/i }).at(-1) as HTMLElement
   );
@@ -103,18 +97,14 @@ describe("PasswordSection", () => {
     expect(screen.queryByRole("button", { name: /remove your password/i })).not.toBeInTheDocument();
   });
 
-  it("sends the password and shows the codes that come back", async () => {
+  it("gives the password up and shows the codes that come back", async () => {
     const user = userEvent.setup();
     mocks.removeAnswer.mockReturnValue({ codes: ["aaaaa-bbbbb", "ccccc-ddddd"] });
     await render();
 
     await giveUpPassword(user);
 
-    await waitFor(() =>
-      expect(mocks.removePassword).toHaveBeenCalledWith({
-        data: { current_password: "a-password" },
-      })
-    );
+    await waitFor(() => expect(mocks.removePassword).toHaveBeenCalledWith(undefined));
     expect(await screen.findByText("aaaaa-bbbbb")).toBeInTheDocument();
     expect(screen.getByText("ccccc-ddddd")).toBeInTheDocument();
     expect(mocks.refreshUser).toHaveBeenCalled();
@@ -144,12 +134,11 @@ describe("PasswordSection", () => {
     expect(mocks.passkeys).toHaveBeenCalledWith({ query: { enabled: false } });
   });
 
-  it("asks for no current password where the account holds none", async () => {
+  it("sets a first password where the account holds none", async () => {
     await render(buildUser({ has_password: false }));
 
     // The section's title and its button.
     expect(screen.getAllByText("Set a password")).toHaveLength(2);
-    expect(screen.queryByLabelText(/current password/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove your password/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/new password/i)).toBeInTheDocument();
     // Nothing on the page reads the list, so nothing asks for it.

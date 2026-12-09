@@ -355,9 +355,8 @@ Only a superadmin can delete a community. If you only want out, [leave it](commu
 
 1. Open Community settings and select **Danger zone**.
 2. Select **Delete community**.
-3. Type your password in **Confirm your password**, if your account has one.
-4. Type the phrase it shows, `DELETE COMMUNITY` and the community's name in capitals.
-5. Select **Delete**.
+3. Type the phrase it shows, `DELETE COMMUNITY` and the community's name in capitals.
+4. Select **Delete**, and [prove it's you](../account/sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
 
 The community disappears for everyone in it straight away: initiatives, projects, tasks, files, members and settings. You get an email saying when it will be gone for good.
 

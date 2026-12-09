@@ -29,12 +29,6 @@ import { Input } from "@/ui/input";
 import { Skeleton } from "@/ui/skeleton";
 import { StatusMessage } from "@/ui/status-message";
 
-/** A change to the list waiting on its confirmation. */
-type Change =
-  | { kind: "add"; email: string }
-  | { kind: "primary"; address: UserEmailRead }
-  | { kind: "remove"; address: UserEmailRead };
-
 /**
  * The addresses an account holds.
  *
@@ -42,97 +36,57 @@ type Change =
  * all of them — so this is a list rather than a field. The primary is the one
  * shown back to a community.
  *
- * Changing the list changes how the account is signed into, so each change is
- * confirmed with the current password where the server asks for one. Where it
- * does not, the change goes straight through and a recent sign-in answers; the
- * step-up dialog opens if the one in hand is too old.
+ * Changing the list changes how the account is signed into, so the server
+ * asks for a recent proof of who is changing it; the app asks for one when the
+ * session's is too old. Removing is confirmed here first.
  */
 export const AddressManager = () => {
   const { t } = useTranslation(["settings", "errors", "common"]);
   const [pending, setPending] = useState("");
-  const [change, setChange] = useState<Change | null>(null);
-  const [password, setPassword] = useState("");
-  const [changeError, setChangeError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<UserEmailRead | null>(null);
 
   const { data, isLoading, isError, refetch } = useMyAddresses();
   const announceHeld = useAnnounceHeld();
   const addresses = visibleAddresses(data);
-  // Asking is the safe guess while the answer is still on its way.
-  const passwordRequired = data?.password_required ?? true;
-
-  const closeChange = () => {
-    setChange(null);
-    setPassword("");
-    setChangeError(null);
-  };
-
-  // A refusal inside the dialog is said there, so a mistyped password can be
-  // corrected without starting over.
-  const refuse = (error: unknown, fallbackKey: string) => {
-    const message = getErrorMessage(error, fallbackKey);
-    if (change) setChangeError(message);
-    else toast.error(message);
-  };
 
   const addAddress = useAddAddress({
     onSuccess: () => {
       setPending("");
-      closeChange();
       // One message whatever happened at the other end. Somebody may already
       // hold this address, in which case the letter went to them and nothing
       // was recorded here; the reader is told what to do next either way.
       toast.success(t("settings:addresses.checkYourMail"));
     },
-    onError: (error) => refuse(error, "settings:addresses.addFailed"),
+    onError: (error) => toast.error(getErrorMessage(error, "settings:addresses.addFailed")),
   });
 
   const removeAddress = useRemoveAddress({
     onSuccess: (result) => {
-      closeChange();
+      setRemoving(null);
       if (result.held) announceHeld(result.held);
       else toast.success(t("settings:addresses.removed"));
     },
-    onError: (error) => refuse(error, "settings:addresses.removeFailed"),
+    onError: (error) => toast.error(getErrorMessage(error, "settings:addresses.removeFailed")),
   });
 
   const makePrimary = useMakeAddressPrimary({
     onSuccess: (result) => {
-      closeChange();
       if (isHeld(result)) announceHeld(result);
       else toast.success(t("settings:addresses.primaryChanged"));
     },
-    onError: (error) => refuse(error, "settings:addresses.primaryFailed"),
+    onError: (error) => toast.error(getErrorMessage(error, "settings:addresses.primaryFailed")),
   });
-
-  const apply = (target: Change, currentPassword: string | null) => {
-    if (target.kind === "add") addAddress.mutate({ email: target.email, currentPassword });
-    else if (target.kind === "primary")
-      makePrimary.mutate({ addressId: target.address.id, currentPassword });
-    else removeAddress.mutate({ addressId: target.address.id, currentPassword });
-  };
-
-  // Removing is confirmed either way; the others only when there is a
-  // password to type.
-  const begin = (target: Change) => {
-    setPassword("");
-    setChangeError(null);
-    if (passwordRequired || target.kind === "remove") setChange(target);
-    else apply(target, null);
-  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const email = pending.trim();
-    if (email) begin({ kind: "add", email });
+    if (email) addAddress.mutate(email);
   };
 
-  const confirm = (event: FormEvent) => {
+  const confirmRemove = (event: FormEvent) => {
     event.preventDefault();
-    if (change) apply(change, passwordRequired ? password : null);
+    if (removing) removeAddress.mutate(removing.id);
   };
-
-  const confirming = addAddress.isPending || makePrimary.isPending || removeAddress.isPending;
-  const changeEmail = change?.kind === "add" ? change.email : (change?.address.email ?? "");
 
   return (
     <div className="space-y-4">
@@ -167,7 +121,7 @@ export const AddressManager = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => begin({ kind: "primary", address })}
+                    onClick={() => makePrimary.mutate(address.id)}
                     disabled={makePrimary.isPending}
                   >
                     <Star className="size-4" aria-hidden />
@@ -182,7 +136,7 @@ export const AddressManager = () => {
                   aria-label={t("settings:addresses.removeLabel", {
                     email: address.email,
                   })}
-                  onClick={() => begin({ kind: "remove", address })}
+                  onClick={() => setRemoving(address)}
                   disabled={address.is_primary || lastProven}
                   title={
                     address.is_primary
@@ -218,39 +172,23 @@ export const AddressManager = () => {
         </Field>
       </form>
 
-      <Dialog open={change !== null} onOpenChange={(open) => !open && closeChange()}>
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent>
-          <form className="space-y-4" onSubmit={confirm}>
+          <form className="space-y-4" onSubmit={confirmRemove}>
             <DialogHeader>
-              <DialogTitle>
-                {change ? t(`settings:addresses.${change.kind}DialogTitle`) : null}
-              </DialogTitle>
+              <DialogTitle>{t("settings:addresses.removeDialogTitle")}</DialogTitle>
               <DialogDescription>
-                {change ? (
-                  <Trans
-                    i18nKey={`addresses.${change.kind}DialogDescription`}
-                    ns="settings"
-                    values={{ email: changeEmail }}
-                    components={{ strong: <strong /> }}
-                  />
-                ) : null}
+                <Trans
+                  i18nKey="addresses.removeDialogDescription"
+                  ns="settings"
+                  values={{ email: removing?.email ?? "" }}
+                  components={{ strong: <strong /> }}
+                />
               </DialogDescription>
             </DialogHeader>
-            {passwordRequired ? (
-              <Field label={t("settings:addresses.passwordLabel")}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </Field>
-            ) : null}
-            {changeError ? <p className="text-destructive text-sm">{changeError}</p> : null}
             <DialogFooter
-              submitLabel={change ? t(`settings:addresses.${change.kind}Confirm`) : null}
-              pending={confirming}
+              submitLabel={t("settings:addresses.removeConfirm")}
+              pending={removeAddress.isPending}
             />
           </form>
         </DialogContent>

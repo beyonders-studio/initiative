@@ -29,27 +29,15 @@ export const useMyAddresses = () => useListMyAddresses();
 // ── Mutations ───────────────────────────────────────────────────────────────
 
 /**
- * Every change to the list is confirmed with the current password, where the
- * list says one is asked for; `null` otherwise, and a recent sign-in answers.
- */
-type Confirmed = { currentPassword: string | null };
-export type AddressAdd = Confirmed & { email: string };
-export type AddressChange = Confirmed & { addressId: number };
-
-/**
  * Start holding another address.
  *
  * The answer is the same whoever holds it already — a claim is recorded and
  * mail goes out, or nothing happens and mail goes to whoever proved it. So
  * there is one success message and it describes the letter, not the outcome.
  */
-export const useAddAddress = (options?: MutationOpts<VerificationSendResponse, AddressAdd>) =>
-  useApiMutation<VerificationSendResponse, AddressAdd>(
-    {
-      mutationFn: ({ email, currentPassword }) =>
-        addMyAddress({ email, current_password: currentPassword }),
-      invalidate: refresh,
-    },
+export const useAddAddress = (options?: MutationOpts<VerificationSendResponse, string>) =>
+  useApiMutation<VerificationSendResponse, string>(
+    { mutationFn: (email) => addMyAddress({ email }), invalidate: refresh },
     options
   );
 
@@ -57,29 +45,17 @@ export const useAddAddress = (options?: MutationOpts<VerificationSendResponse, A
  * it was made at once. */
 type Removed = Awaited<ReturnType<typeof removeMyAddress>>;
 
-export const useRemoveAddress = (options?: MutationOpts<Removed, AddressChange>) =>
-  useApiMutation<Removed, AddressChange>(
-    {
-      mutationFn: ({ addressId, currentPassword }) =>
-        removeMyAddress(addressId, {
-          current_password: currentPassword,
-        }),
-      invalidate: refresh,
-    },
+export const useRemoveAddress = (options?: MutationOpts<Removed, number>) =>
+  useApiMutation<Removed, number>(
+    { mutationFn: (addressId) => removeMyAddress(addressId), invalidate: refresh },
     options
   );
 
 export const useMakeAddressPrimary = (
-  options?: MutationOpts<UserEmailRead | HeldChangeRead, AddressChange>
+  options?: MutationOpts<UserEmailRead | HeldChangeRead, number>
 ) =>
-  useApiMutation<UserEmailRead | HeldChangeRead, AddressChange>(
-    {
-      mutationFn: ({ addressId, currentPassword }) =>
-        makeMyAddressPrimary(addressId, {
-          current_password: currentPassword,
-        }),
-      invalidate: refresh,
-    },
+  useApiMutation<UserEmailRead | HeldChangeRead, number>(
+    { mutationFn: (addressId) => makeMyAddressPrimary(addressId), invalidate: refresh },
     options
   );
 

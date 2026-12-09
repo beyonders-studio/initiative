@@ -1197,11 +1197,11 @@ async def to_self_read(session: AsyncSession, user: User) -> UserRead:
         and user.age_below_minimum_at is None
         and await app_settings_service.community_age_gate_enabled(session)
     )
-    payload.has_federated_identity = await identity_service.has_federated_identity(
+    payload.sign_in_provider_ids = await identity_service.linked_provider_ids(
         session, user_id=user.id
     )
     payload.has_password = has_usable_password(user.hashed_password)
-    payload.password_required = await auth_posture.password_confirms(session, user)
+    payload.password_confirms = await auth_posture.password_confirms(session, user)
     if settings.DEMO_MODE:
         from app.demo.copies import account_copy
 

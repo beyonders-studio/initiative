@@ -43,6 +43,7 @@ from app.api.v1.platform_endpoints import (
     plugin_platform,
     plugin_services,
     plugin_sign_in,
+    proof,
     provider_placement,
     push,
     recurrence,
@@ -170,6 +171,7 @@ api_router.include_router(passkeys.router, prefix="/auth", tags=["auth"])
 api_router.include_router(passwordless.router, prefix="/auth", tags=["auth"])
 api_router.include_router(account_change.router, prefix="/auth", tags=["auth"])
 api_router.include_router(email_otp.router, prefix="/auth", tags=["auth"])
+api_router.include_router(proof.router, prefix="/auth", tags=["auth"])
 api_router.include_router(sessions.router, prefix="/auth", tags=["auth"])
 api_router.include_router(operator.router, prefix="/operator", tags=["operator"])
 api_router.include_router(guilds.router, prefix="/communities", tags=["communities"])

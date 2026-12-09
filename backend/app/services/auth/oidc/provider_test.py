@@ -237,3 +237,40 @@ async def test_fetch_userinfo_reads_the_advertised_endpoint_with_the_bearer():
     with pytest.raises(OidcFlowError) as err:
         await _provider(idp).fetch_userinfo("expired")
     assert err.value.code == "userinfo_failed"
+
+
+async def test_a_flow_begun_as_a_proof_asks_for_and_holds_a_fresh_sign_in():
+    """Begun as a proof, the provider is asked to authenticate the person
+    afresh, and only an ``auth_time`` inside the flow's own lifetime is taken
+    as one."""
+    import time
+
+    idp = FakeIdp()
+    provider = _provider(idp)
+    plain = parse_qs(urlsplit((await provider.begin()).authorization_url).query)
+    assert "max_age" not in plain
+    assert "prompt" not in plain
+
+    now = int(time.time())
+    for auth_time, held in ((now, True), (now - 3600, False), (None, False)):
+        idp = FakeIdp()
+        provider = _provider(idp)
+        begun = await provider.begin(reauth=True)
+        params = parse_qs(urlsplit(begun.authorization_url).query)
+        assert params["max_age"] == ["0"]
+        assert params["prompt"] == ["login"]
+        idp.token_response = httpx2.Response(
+            200,
+            json={
+                "id_token": _mint_id_token(
+                    nonce=decode_flow_state(begun.state).nonce, auth_time=auth_time
+                )
+            },
+        )
+        if held:
+            done = await provider.complete(code="c", state=begun.state)
+            assert done.reauth is True
+        else:
+            with pytest.raises(OidcFlowError) as err:
+                await provider.complete(code="c", state=begun.state)
+            assert err.value.code == "reauth_not_fresh", auth_time

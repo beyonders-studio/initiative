@@ -13,6 +13,7 @@ import {
   forgetSessionActivity,
   setAuthToken,
   setHasActiveSession,
+  settleProof,
   startSessionActivity,
   watchForActivity,
 } from "./client";
@@ -440,7 +441,7 @@ describe("silent session renewal", () => {
       { communityId: null, kind: "totp", platform: true },
     ],
     [
-      "a change that wants a session opened a moment ago, which is the account's own",
+      "an action that wants a proof made at the prompt, which is the account's own",
       {
         path: "/auth/passkeys/register/options",
         method: "post",
@@ -449,6 +450,17 @@ describe("silent session renewal", () => {
       },
       AUTH_FACTOR_REQUIRED_EVENT,
       { communityId: null, kind: "proof" },
+    ],
+    [
+      "a grant that only the account's own factor proves",
+      {
+        path: "/access-grants/break-glass",
+        method: "post",
+        status: 403,
+        detail: "PROOF_FACTOR_REQUIRED",
+      },
+      AUTH_FACTOR_REQUIRED_EVENT,
+      { communityId: null, kind: "proof", factorOnly: true },
     ],
   ])("announces %s", async (_label, challenge, event, detail) => {
     const posted = challenge.method === "post";
@@ -469,9 +481,13 @@ describe("silent session renewal", () => {
     const onUnauthorized = watch(AUTH_UNAUTHORIZED_EVENT);
     const onChallenge = watch(event);
 
-    await expect(
-      posted ? apiClient.post(challenge.path) : apiClient.get(challenge.path)
-    ).rejects.toMatchObject({ response: { status: challenge.status } });
+    const request = posted ? apiClient.post(challenge.path) : apiClient.get(challenge.path);
+    if (detail.kind === "proof") {
+      // A proof waits on the prompt; put down, the refusal stands.
+      await vi.waitFor(() => expect(onChallenge).toHaveBeenCalled());
+      settleProof(false);
+    }
+    await expect(request).rejects.toMatchObject({ response: { status: challenge.status } });
 
     // The session is fine; what is missing is something else.
     expect(refresh.calls).toBe(0);
@@ -480,28 +496,33 @@ describe("silent session renewal", () => {
     expect(announced(onChallenge)).toEqual(detail);
   });
 
-  it("leaves a grant's second-factor ask to the caller, signed in", async () => {
-    const refresh = { calls: 0 };
+  it("sends a request refused for a proof again once it is proved, once", async () => {
+    let answers: Array<[number, string?]> = [[403, "RECENT_PROOF_REQUIRED"], [201]];
+    let calls = 0;
     server.use(
-      http.post("/api/v1/settings/platform/communities/1/billing/service-handoff", () =>
-        HttpResponse.json({ detail: "ACCESS_GRANT_SECOND_FACTOR_REQUIRED" }, { status: 401 })
-      ),
-      http.post("/api/v1/auth/refresh", () => {
-        refresh.calls += 1;
-        return HttpResponse.json({ access_token: "fresh" });
+      http.post("/api/v1/me/emails", () => {
+        calls += 1;
+        const [status, detail] = answers[Math.min(calls, answers.length) - 1];
+        return HttpResponse.json(detail ? { detail } : { id: 7 }, { status });
       })
     );
     setHasActiveSession(true);
-    const onUnauthorized = watch(AUTH_UNAUTHORIZED_EVENT);
+    const onChallenge = watch(AUTH_FACTOR_REQUIRED_EVENT);
 
-    await expect(
-      apiClient.post("/settings/platform/communities/1/billing/service-handoff")
-    ).rejects.toMatchObject({
-      response: { status: 401, data: { detail: "ACCESS_GRANT_SECOND_FACTOR_REQUIRED" } },
-    });
+    const added = apiClient.post("/me/emails", { email: "new@example.com" });
+    await vi.waitFor(() => expect(onChallenge).toHaveBeenCalledTimes(1));
+    settleProof(true);
+    await expect(added).resolves.toMatchObject({ status: 201, data: { id: 7 } });
+    expect(calls).toBe(2);
 
-    expect(refresh.calls).toBe(0);
-    expect(onUnauthorized).not.toHaveBeenCalled();
+    // Refused again after the proof, the second refusal is the answer.
+    answers = [[403, "RECENT_PROOF_REQUIRED"]];
+    calls = 0;
+    const refused = apiClient.post("/me/emails", { email: "new@example.com" });
+    await vi.waitFor(() => expect(onChallenge).toHaveBeenCalledTimes(2));
+    settleProof(true);
+    await expect(refused).rejects.toMatchObject({ response: { status: 403 } });
+    expect(calls).toBe(2);
   });
 
   it("does not renew for auth lifecycle endpoints", async () => {

@@ -23,6 +23,7 @@ from app.services.platform import guild_purge
 from app.testing.factories import (
     create_user,
     get_auth_headers,
+    signed_in_headers,
 )
 
 #: A fresh test database carries the shipped window.
@@ -79,11 +80,8 @@ async def test_a_guild_is_provisioned_on_creation_and_kept_until_the_purge(
     resp = await client.request(
         "DELETE",
         f"/api/v1/communities/{gid}",
-        headers=headers,
-        json={
-            "password": "testpassword123",
-            "confirmation_text": "DELETE COMMUNITY DEL PROV",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"confirmation_text": "DELETE COMMUNITY DEL PROV"},
     )
     assert resp.status_code == 204
     # The deletion arms the community's plug-in hook timer once it commits, on
@@ -159,11 +157,8 @@ async def test_a_failed_provisioning_or_deprovisioning_leaves_no_orphan(
     resp = await client.request(
         "DELETE",
         f"/api/v1/communities/{gid}",
-        headers=headers,
-        json={
-            "password": "testpassword123",
-            "confirmation_text": "DELETE COMMUNITY TEARDOWN FAIL",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"confirmation_text": "DELETE COMMUNITY TEARDOWN FAIL"},
     )
     assert resp.status_code == 204
     await post_commit.settle_all()

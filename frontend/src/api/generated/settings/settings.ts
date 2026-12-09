@@ -55,7 +55,6 @@ import type {
   PluginSummaryListResponse,
   PushSettingsResponse,
   PushSettingsUpdate,
-  SecondFactorAnswer,
   StorageBackfillStatusResponse,
   StorageSettingsResponse,
   StorageSettingsUpdate,
@@ -3690,7 +3689,6 @@ export const useRestorePlatformCommunity = <
  */
 export const createPlatformCommunityBillingServiceHandoff = (
   communityId: number,
-  secondFactorAnswerNull?: BodyType<SecondFactorAnswer | null>,
   params?: CreatePlatformCommunityBillingServiceHandoffParams,
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
@@ -3699,8 +3697,6 @@ export const createPlatformCommunityBillingServiceHandoff = (
     {
       url: `/api/v1/settings/communities/${communityId}/billing/service-handoff`,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: secondFactorAnswerNull,
       params,
       signal,
     },
@@ -3739,9 +3735,9 @@ export const getCreatePlatformCommunityBillingServiceHandoffMutationOptions = <
     Awaited<ReturnType<typeof createPlatformCommunityBillingServiceHandoff>>,
     CreatePlatformCommunityBillingServiceHandoffMutationVariables
   > = (props) => {
-    const { communityId, data, params } = props ?? {};
+    const { communityId, params } = props ?? {};
 
-    return createPlatformCommunityBillingServiceHandoff(communityId, data, params, requestOptions);
+    return createPlatformCommunityBillingServiceHandoff(communityId, params, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3750,14 +3746,11 @@ export const getCreatePlatformCommunityBillingServiceHandoffMutationOptions = <
 export type CreatePlatformCommunityBillingServiceHandoffMutationResult = NonNullable<
   Awaited<ReturnType<typeof createPlatformCommunityBillingServiceHandoff>>
 >;
-export type CreatePlatformCommunityBillingServiceHandoffMutationBody =
-  | BodyType<SecondFactorAnswer | null>
-  | undefined;
+
 export type CreatePlatformCommunityBillingServiceHandoffMutationError =
   ErrorType<HTTPValidationError>;
 export type CreatePlatformCommunityBillingServiceHandoffMutationVariables = {
   communityId: number;
-  data?: BodyType<SecondFactorAnswer | null>;
   params?: CreatePlatformCommunityBillingServiceHandoffParams;
 };
 
