@@ -238,6 +238,7 @@ async def test_registration_is_refused_when_the_deployment_is_full(
     client: AsyncClient, session: AsyncSession
 ):
     await create_user(session)
+    await create_user(session, email="leaving@example.com", status=UserStatus.deleted)
     await create_pool(session, whole_deployment=True, max_users=1)
     response = await client.post(
         "/api/v1/auth/register",
@@ -246,6 +247,13 @@ async def test_registration_is_refused_when_the_deployment_is_full(
             "password": "testpassword123",
             "username": "full",
         },
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == AuthMessages.ACCOUNT_LIMIT_REACHED
+    # Signing in would call the deletion off, and the deployment is full.
+    response = await client.post(
+        "/api/v1/auth/token",
+        data={"username": "leaving@example.com", "password": "testpassword123"},
     )
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == AuthMessages.ACCOUNT_LIMIT_REACHED

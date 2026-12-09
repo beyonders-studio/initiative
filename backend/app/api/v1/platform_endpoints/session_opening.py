@@ -44,6 +44,7 @@ from app.api.v1.platform_endpoints.session_cookies import (
 from app.core import audit_context
 from app.core.audit_events import AuditEventType
 from app.core.config import install_id, is_device, settings
+from app.core.errors import CodedError
 from app.core.login_methods import LoginMethod
 from app.core.messages import AuthMessages, SettingsMessages
 from app.core.rate_limit import SIGN_IN_FAILURES
@@ -667,11 +668,16 @@ async def session_store(
     A sign-in *is* the session. If it cannot be written the request says so
     with a 503 rather than handing back a lesser credential. Anything the
     caller stages inside — an audit record, the revocation of
-    the session it replaces — commits with the session, or goes with it.
+    the session it replaces — commits with the session, or goes with it. A
+    refusal (a :class:`CodedError`, such as a full deployment turning back an
+    account whose deletion the sign-in would call off) is answered as itself.
     """
     try:
         yield
         await system_session.commit()
+    except CodedError:
+        await system_session.rollback()
+        raise
     except Exception as exc:
         await system_session.rollback()
         logger.exception("Could not open a session for user %s", user_id)
