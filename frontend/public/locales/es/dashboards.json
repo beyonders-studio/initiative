@@ -322,7 +322,6 @@
   },
   "controls": {
     "heading": "Controles del panel",
-    "bar": "Controles del panel",
     "updating": "Actualizando los widgets",
     "timesIn": "Horas en {{zone}}",
     "settingsFor": "Configuración de {{control}}",

@@ -322,7 +322,6 @@
   },
   "controls": {
     "heading": "Contrôles du tableau de bord",
-    "bar": "Contrôles du tableau de bord",
     "updating": "Mise à jour des widgets",
     "timesIn": "Heures en {{zone}}",
     "settingsFor": "Réglages de {{control}}",
