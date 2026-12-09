@@ -524,3 +524,33 @@ async def test_a_call_gets_the_defaults_it_left_out():
     (request,) = requests
     assert json.loads(request.url.params["conditions"]) == json.loads(_OPEN_TASKS)
     assert request.url.params["page_size"] == str(_MCP_PAGE_SIZE)
+
+
+async def test_a_write_with_a_body_replies_with_its_id_and_version():
+    """A file or wiki page written through the MCP server answers with which one
+    it was and the version its next edit sends, not the body just sent; a read
+    still carries the body, and the description says what the write answers."""
+    server = build_mcp_server(app)
+    (trim,) = [m for m in server.middleware if isinstance(m, TrimResultMiddleware)]
+    writes = {"create_file", "update_file", "create_wiki_page", "update_wiki_page"}
+    assert writes <= trim._body_writes
+    assert "read_file" not in trim._body_writes
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    assert tools["update_file"].description.endswith(
+        "Replies with only its `id` and `content_version`."
+    )
+
+    file = {
+        "id": 7,
+        "name": "Plan",
+        "content": {"type": "doc"},
+        "content_version": "v2",
+    }
+
+    async def call_next(context):
+        return ToolResult(structured_content=file)
+
+    out = await trim.on_call_tool(_call("update_file", None), call_next)
+    assert out.structured_content == {"id": 7, "content_version": "v2"}
+    out = await trim.on_call_tool(_call("read_file", None), call_next)
+    assert out.structured_content["content"] == {"type": "doc"}
