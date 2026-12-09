@@ -525,6 +525,30 @@ describe("silent session renewal", () => {
     expect(calls).toBe(2);
   });
 
+  it("sends it again on the token held then, not the header it first carried", async () => {
+    const sent: Array<string | null> = [];
+    server.use(
+      http.post("/api/v1/me/emails", ({ request }) => {
+        sent.push(request.headers.get("Authorization"));
+        return sent.length === 1
+          ? HttpResponse.json({ detail: "RECENT_PROOF_REQUIRED" }, { status: 403 })
+          : HttpResponse.json({ id: 7 }, { status: 201 });
+      })
+    );
+    setHasActiveSession(true);
+    setAuthToken("before-the-proof");
+    const onChallenge = watch(AUTH_FACTOR_REQUIRED_EVENT);
+
+    const added = apiClient.post("/me/emails", { email: "new@example.com" });
+    await vi.waitFor(() => expect(onChallenge).toHaveBeenCalledTimes(1));
+    // The proof was made in another window, whose cookie the session is on now.
+    setAuthToken(null);
+    settleProof(true);
+
+    await expect(added).resolves.toMatchObject({ status: 201 });
+    expect(sent).toEqual(["Bearer before-the-proof", null]);
+  });
+
   it("does not renew for auth lifecycle endpoints", async () => {
     let refreshCalls = 0;
     server.use(

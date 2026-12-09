@@ -210,8 +210,13 @@ const installId = (): string => {
 
 apiClient.interceptors.request.use((config) => {
   config.headers = config.headers ?? {};
+  // The header is the token held as the request leaves. A request sent again
+  // after the session moved to a cookie another window set (a renewal, a
+  // provider proof) goes on that cookie, not on the header it first carried.
   if (authToken) {
     config.headers.Authorization = `Bearer ${authToken}`;
+  } else {
+    delete config.headers.Authorization;
   }
   if (Capacitor.isNativePlatform()) {
     config.headers["X-Initiative-Install"] = installId();
