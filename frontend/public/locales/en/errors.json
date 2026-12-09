@@ -701,6 +701,7 @@
   "OIDC_PROOF_ACCOUNT_MISMATCH": "That sign-in was for a different account. Sign in at your identity provider as the account you're using here.",
   "OIDC_IDENTITY_LINKED_ELSEWHERE": "That sign-in already belongs to another account here. Sign in to the provider as someone else, or disconnect it from the other account first.",
   "OIDC_IDENTITY_IS_LAST_METHOD": "This provider is the only way into this account. Set a password, add a passkey or connect another provider first.",
+  "OIDC_SESSION_ENDED": "Your session ended while you were at your identity provider. Sign in again.",
   "reauth_not_fresh": "Your identity provider didn't ask you to sign in again, so it couldn't confirm it's you. Choose another way.",
   "OIDC_REGISTRATION_DISABLED": "This server doesn't create accounts from single sign-on. Ask someone to invite you to a community first.",
   "OIDC_ACCOUNT_INACTIVE": "That account has been deactivated. Whoever runs this server can reactivate it.",

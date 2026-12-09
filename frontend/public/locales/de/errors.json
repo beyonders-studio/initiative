@@ -698,6 +698,7 @@
   "OIDC_SESSION_STORE_UNAVAILABLE": "Ihr Identitätsanbieter hat Sie angemeldet, aber Ihre Sitzung konnte nicht gestartet werden. Bitte versuchen Sie es in einem Moment erneut.",
   "OIDC_PROOF_ACCOUNT_MISMATCH": "Diese Anmeldung gehörte zu einem anderen Konto. Melden Sie sich bei Ihrem Identitätsanbieter mit dem Konto an, das Sie hier verwenden.",
   "OIDC_IDENTITY_LINKED_ELSEWHERE": "Diese Anmeldung gehört hier bereits zu einem anderen Konto. Melde dich beim Anbieter als jemand anderes an oder trenne sie zuerst vom anderen Konto.",
+  "OIDC_SESSION_ENDED": "Ihre Sitzung wurde beendet, während Sie bei Ihrem Identitätsanbieter waren. Melden Sie sich erneut an.",
   "reauth_not_fresh": "Ihr Identitätsanbieter hat Sie nicht erneut zur Anmeldung aufgefordert und konnte daher nicht bestätigen, dass Sie es sind. Wählen Sie einen anderen Weg.",
   "OIDC_REGISTRATION_DISABLED": "Dieser Server erstellt keine Konten über Single Sign-on. Bitte zuerst jemanden, dich in eine Community einzuladen.",
   "OIDC_ACCOUNT_INACTIVE": "Dieses Konto wurde deaktiviert. Die Person, die diesen Server betreibt, kann es wieder aktivieren.",

@@ -534,6 +534,9 @@ class OidcMessages:
     IDENTITY_LINKED_ELSEWHERE = "OIDC_IDENTITY_LINKED_ELSEWHERE"
     #: Disconnecting this provider would leave the account no way in.
     IDENTITY_IS_LAST_METHOD = "OIDC_IDENTITY_IS_LAST_METHOD"
+    #: The session a step-up was adding to ended while the person was at the
+    #: provider.
+    SESSION_ENDED = "OIDC_SESSION_ENDED"
 
 
 class AddressMessages:

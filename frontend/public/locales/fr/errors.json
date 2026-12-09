@@ -698,6 +698,7 @@
   "SESSION_STORE_UNAVAILABLE": "Nous n'avons pas pu démarrer votre session pour le moment. Veuillez réessayer dans un instant.",
   "OIDC_SESSION_STORE_UNAVAILABLE": "Votre fournisseur d'identité vous a authentifié, mais nous n'avons pas pu démarrer votre session. Veuillez réessayer dans un instant.",
   "OIDC_PROOF_ACCOUNT_MISMATCH": "Cette connexion concernait un autre compte. Connectez-vous auprès de votre fournisseur d'identité avec le compte que vous utilisez ici.",
+  "OIDC_SESSION_ENDED": "Votre session a pris fin pendant que vous étiez chez votre fournisseur d'identité. Reconnectez-vous.",
   "reauth_not_fresh": "Votre fournisseur d'identité ne vous a pas demandé de vous reconnecter, il n'a donc pas pu confirmer qu'il s'agit bien de vous. Choisissez un autre moyen.",
   "OIDC_REGISTRATION_DISABLED": "Ce serveur ne crée pas de comptes via l'authentification unique. Demandez d'abord à quelqu'un de vous inviter dans une communauté.",
   "OIDC_ACCOUNT_INACTIVE": "Ce compte a été désactivé. La personne qui gère ce serveur peut le réactiver.",

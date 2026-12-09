@@ -1908,9 +1908,11 @@ async def _complete_provider_login(
                 audit_detail=audit_detail,
                 proves=completion.reauth,
             )
-    except HTTPException:
+    except HTTPException as exc:
         # The provider authenticated them; we could not record it. Back to the
         # app with a code rather than a credential that cannot renew.
+        if exc.detail == AuthMessages.SESSION_REQUIRED:
+            return _error_redirect(is_mobile, OidcMessages.SESSION_ENDED)
         return _error_redirect(is_mobile, OidcMessages.SESSION_STORE_UNAVAILABLE)
     return oidc_response
 
