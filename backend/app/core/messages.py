@@ -527,6 +527,9 @@ class OidcMessages:
     SESSION_STORE_UNAVAILABLE = "OIDC_SESSION_STORE_UNAVAILABLE"
     #: A proof made at the provider by another account, or for no session.
     PROOF_ACCOUNT_MISMATCH = "OIDC_PROOF_ACCOUNT_MISMATCH"
+    #: The session a step-up was adding to ended while the person was at the
+    #: provider.
+    SESSION_ENDED = "OIDC_SESSION_ENDED"
 
 
 class AddressMessages:
