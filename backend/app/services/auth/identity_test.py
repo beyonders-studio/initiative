@@ -644,3 +644,20 @@ async def test_an_address_is_a_way_in_on_its_own(session):
         )
         == 1
     )
+
+    # The address it signed up with and has still to confirm takes a code,
+    # which confirms it; one a provider brought and nobody proved takes none.
+    from app.services.auth import addresses
+
+    awaiting = await create_user(session, hashed_password=None, email_verified=False)
+    assert await ways_in(session, user_id=awaiting.id) == frozenset(
+        {LoginMethod.email_otp}
+    )
+    brought = await create_user(session, hashed_password=None, email_verified=False)
+    row = (
+        await session.exec(select(UserEmail).where(UserEmail.user_id == brought.id))
+    ).one()
+    row.source = addresses.SOURCE_OIDC
+    session.add(row)
+    await session.commit()
+    assert await ways_in(session, user_id=brought.id) == frozenset()

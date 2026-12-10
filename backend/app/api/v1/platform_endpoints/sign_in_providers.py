@@ -188,14 +188,21 @@ async def disconnect_provider(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=AuthProviderMessages.NOT_FOUND
         )
-    if await identity_service.identity_is_last_way_in(
-        system_session, user_id=current_user.id, identity_id=identity_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=OidcMessages.IDENTITY_IS_LAST_METHOD,
-        )
+
+    async def refuse_the_last() -> None:
+        if await identity_service.identity_is_last_way_in(
+            system_session, user_id=current_user.id, identity_id=identity_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=OidcMessages.IDENTITY_IS_LAST_METHOD,
+            )
+
+    await refuse_the_last()
     await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
+    # The proof committed, letting the account go; asked again under its hold,
+    # which keeps it until the link is gone.
+    await refuse_the_last()
     await audit_service.record(
         system_session,
         event_type=AuditEventType.AUTH_IDENTITY_UNLINKED,

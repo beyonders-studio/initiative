@@ -514,6 +514,13 @@ async def test_the_emailed_code_needs_mail_and_makes_an_address_a_way_in(
     assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND"
     assert refused.headers["X-Affected-Count"] == "1"
 
+    # Without mail the code reaches nobody, so it keeps nobody's way in: the
+    # owner left with only the code is refused for their own account.
+    await _cannot_send_mail(session)
+    refused = await client.patch(URL, headers=headers, json={"methods": ["email_otp"]})
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHODS_WOULD_STRAND_SELF"
+
 
 async def test_an_owner_who_holds_a_factor_may_ask_for_one(
     client: AsyncClient, session: AsyncSession, capfd

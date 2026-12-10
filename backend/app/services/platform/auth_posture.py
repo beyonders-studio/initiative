@@ -558,8 +558,8 @@ class _LoginMethods(Rule):
     """Which ways in the deployment permits. At least one, and one of them a
     way to begin a session; the column's own constraint holds both.
 
-    Its refusals are its own, asked of every change. Permitting the emailed
-    code asks that the deployment can send mail. Withdrawing a method that a
+    Its refusals are its own, asked of every change. The emailed code counts
+    as a way in only while mail can be sent. Withdrawing a method that a
     community's requirement names, or the last factor method while the
     deployment asks for a factor, is refused: that rule is lifted first and
     the withdrawal then goes through. A write that leaves somebody with no way
@@ -609,14 +609,20 @@ class _LoginMethods(Rule):
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SettingsMessages.LOGIN_METHODS_FACTOR_REQUIRED,
             )
+        # Who is left without a way in is counted from the ways that can be
+        # used, as the settings page counts it.
+        current = await identity_service.usable_methods(session, before)
+        requested = await identity_service.usable_methods(session, after)
         if ctx.actor is not None and await identity_service.stranded_between(
-            session, current=before, requested=after, user_id=ctx.actor.id
+            session, current=current, requested=requested, user_id=ctx.actor.id
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SettingsMessages.LOGIN_METHODS_WOULD_STRAND_SELF,
             )
-        ctx.stranded = await stranded_between(session, current=before, requested=after)
+        ctx.stranded = await stranded_between(
+            session, current=current, requested=requested
+        )
         if ctx.stranded and ctx.acknowledge_stranded != ctx.stranded:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

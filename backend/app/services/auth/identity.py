@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import false, not_, or_
+from sqlalchemy import and_, false, not_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -320,18 +320,21 @@ def _holds_login_ready_identity_clause():
 
 
 def _holds_an_address_clause():
-    """Accounts holding an address a one-time code could be sent to.
-
-    Any address, confirmed or not: a code sent to an unconfirmed one proves it
-    on arrival, so both are ways in. This is the only credential an account
-    does not have to do anything to acquire. A synthetic placeholder is not a
-    mailbox, so it is not one.
+    """Accounts holding an address a one-time code is sent to: the rows
+    ``addresses.account_holding`` finds, a proven address or the primary one an
+    account signed up with and has still to confirm, which the code proves on
+    arrival. An address a provider brought and nobody proved opens nothing, and
+    a synthetic placeholder is not a mailbox.
     """
     return (
         select(UserEmail.id)
         .where(
             UserEmail.user_id == User.id,
             UserEmail.source != addresses.SOURCE_SYNTHETIC,
+            or_(
+                UserEmail.verified_at.is_not(None),
+                and_(UserEmail.is_primary, UserEmail.source != addresses.SOURCE_OIDC),
+            ),
         )
         .exists()
     )
@@ -405,13 +408,22 @@ async def permitted_methods(session: AsyncSession) -> frozenset[LoginMethod]:
     Read from the rules here rather than through ``auth_posture``, which
     answers it everywhere else by asking this.
     """
-    permitted = (await rules.platform_values(session))["login_methods"]
-    if LoginMethod.email_otp in permitted:
+    return await usable_methods(
+        session, (await rules.platform_values(session))["login_methods"]
+    )
+
+
+async def usable_methods(
+    session: AsyncSession, methods: frozenset[LoginMethod]
+) -> frozenset[LoginMethod]:
+    """``methods`` less the emailed code while no mail can be sent: a way in
+    counts only where it can be used."""
+    if LoginMethod.email_otp in methods:
         from app.services import email as email_service
 
         if not await email_service.email_configured(session):
-            return permitted - {LoginMethod.email_otp}
-    return permitted
+            return methods - {LoginMethod.email_otp}
+    return methods
 
 
 async def ways_in(session: AsyncSession, *, user_id: int) -> frozenset[LoginMethod]:
@@ -445,9 +457,17 @@ async def ways_in(session: AsyncSession, *, user_id: int) -> frozenset[LoginMeth
     )
 
 
+async def _hold_account(session: AsyncSession, user_id: int) -> None:
+    """Hold the account's row for the rest of the transaction, so two removals
+    of a way in take turns and the second reads what the first left."""
+    await session.exec(select(User.id).where(User.id == user_id).with_for_update())
+
+
 async def passkey_is_last_way_in(session: AsyncSession, *, user_id: int) -> bool:
     """Whether the account's one passkey is all that signs it in: nothing else
-    in :func:`ways_in`, and no second passkey."""
+    in :func:`ways_in`, and no second passkey. Holds the account until the
+    transaction ends (:func:`_hold_account`)."""
+    await _hold_account(session, user_id)
     if await ways_in(session, user_id=user_id) - {LoginMethod.passkey}:
         return False
     held = (
@@ -464,7 +484,9 @@ async def identity_is_last_way_in(
     session: AsyncSession, *, user_id: int, identity_id: int
 ) -> bool:
     """Whether this identity link is all that signs the account in: nothing
-    else in :func:`ways_in`, and no other link a provider could answer for."""
+    else in :func:`ways_in`, and no other link a provider could answer for.
+    Holds the account until the transaction ends (:func:`_hold_account`)."""
+    await _hold_account(session, user_id)
     if await ways_in(session, user_id=user_id) - {LoginMethod.sso}:
         return False
     others = (
