@@ -336,5 +336,6 @@
     "height": "Altura del widget",
     "heightHint": "Arrastra para cambiar su altura. Haz doble clic para ajustarla a lo que contiene."
   },
-  "editPicture": "Editar imagen"
+  "editPicture": "Editar imagen",
+  "pictureNotAdded": "No se pudo añadir la imagen. Inténtalo de nuevo."
 }
