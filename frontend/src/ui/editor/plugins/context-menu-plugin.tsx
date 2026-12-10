@@ -34,6 +34,11 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
+  $tableActions,
+  type EditorAction,
+  TABLE_ACTION_GROUPS,
+} from "@/ui/editor/plugins/toolbar/toolbar-actions";
+import {
   checkWord,
   getSuggestions,
   initSpellCheck,
@@ -98,6 +103,11 @@ export function ContextMenuPlugin(): JSX.Element {
   // selection where it was, so remember which one the menu was opened on.
   const decoratorKeyRef = useRef<NodeKey | null>(null);
 
+  // The commands of the table the menu opens in, by id, read as it opens. A
+  // header switch, which this menu cannot show ticked, stays in the table's
+  // own menus.
+  const tableActionsRef = useRef(new Map<string, EditorAction>());
+
   // Initialize spell checker on mount
   useEffect(() => {
     initSpellCheck().catch(() => {
@@ -132,6 +142,12 @@ export function ContextMenuPlugin(): JSX.Element {
         updateSpellData();
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
         decoratorKeyRef.current = $isDecoratorNode(node) ? node.getKey() : null;
+        tableActionsRef.current = new Map(
+          ($tableActions(editor, t) ?? [])
+            .flat()
+            .filter((action) => action.active === undefined)
+            .map((action) => [action.id, action])
+        );
       });
     };
 
@@ -140,7 +156,7 @@ export function ContextMenuPlugin(): JSX.Element {
     return () => {
       rootElement.removeEventListener("contextmenu", handler, true);
     };
-  }, [editor, updateSpellData]);
+  }, [editor, updateSpellData, t]);
 
   // Store spell option refs for title mutation
   const spellOptionsRef = useRef<NodeContextMenuOption[]>([]);
@@ -317,7 +333,29 @@ export function ContextMenuPlugin(): JSX.Element {
       }),
     ];
 
-    return [...spellItems, ...baseItems];
+    // Each table command keeps a place, shown with its words when the table
+    // offers it.
+    const tableItems = TABLE_ACTION_GROUPS.flatMap((ids) => [
+      new NodeContextMenuSeparator({
+        $showOn: () => ids.some((id) => tableActionsRef.current.has(id)),
+      }),
+      ...ids.map((id) => {
+        const option: NodeContextMenuOption = new NodeContextMenuOption(id, {
+          $onSelect: () => tableActionsRef.current.get(id)?.run(),
+          $showOn: () => {
+            const action = tableActionsRef.current.get(id);
+            if (!action) return false;
+            option.title = action.label;
+            option.icon = action.icon as JSX.Element;
+            return true;
+          },
+          disabled: false,
+        });
+        return option;
+      }),
+    ]);
+
+    return [...spellItems, ...baseItems, ...tableItems];
   }, [editor, t]);
 
   return (

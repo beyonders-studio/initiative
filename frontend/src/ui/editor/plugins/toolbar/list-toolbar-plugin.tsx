@@ -21,7 +21,7 @@ export function ListToolbarPlugin({ indent }: { indent: boolean }) {
           size="sm"
           pressed={action.active}
           aria-label={action.label}
-          title={action.label}
+          title={action.title ?? action.label}
           onClick={action.run}
         >
           {action.icon}
