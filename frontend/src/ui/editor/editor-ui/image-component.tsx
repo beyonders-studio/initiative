@@ -50,6 +50,7 @@ import {
   type FormatChange,
   FormatPanel,
   OutlinePopover,
+  useEditAltText,
 } from "@/ui/editor/editor-ui/format-controls";
 import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -212,7 +213,8 @@ export default function ImageComponent({
   const featured = useFeaturedImage();
   const upload = images.useUpload();
   const [editing, setEditing] = useState(false);
-  const [formatting, setFormatting] = useState(false);
+  const [formatting, setFormatting] = useState<boolean | "altText">(false);
+  useEditAltText(nodeKey, () => setFormatting("altText"));
   // What a turn or a slider shows before it is let go and kept.
   const [preview, setPreview] = useState<Partial<Format> | null>(null);
   const format = preview ? { ...stored, ...preview } : stored;

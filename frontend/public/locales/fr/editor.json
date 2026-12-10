@@ -325,6 +325,7 @@
     "copy": "Copier",
     "paste": "Coller",
     "pasteAsPlainText": "Coller en texte brut",
+    "editAltText": "Modifier le texte alternatif",
     "deleteNode": "Supprimer le bloc",
     "pasteNotAllowed": "Le collage depuis le presse-papiers n'est pas autorisé."
   },

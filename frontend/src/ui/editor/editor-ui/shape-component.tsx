@@ -38,6 +38,7 @@ import {
   FormatPanel,
   GroupHeading,
   OutlinePopover,
+  useEditAltText,
 } from "@/ui/editor/editor-ui/format-controls";
 import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import {
@@ -171,7 +172,8 @@ export default function ShapeComponent({
   const [writing, setWriting] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [formatting, setFormatting] = useState(false);
+  const [formatting, setFormatting] = useState<boolean | "altText">(false);
+  useEditAltText(nodeKey, () => setFormatting("altText"));
   // What a drag or a slider shows before it is let go and kept.
   const [preview, setPreview] = useState<Partial<Format> | null>(null);
   const format = preview ? { ...stored, ...preview } : stored;
