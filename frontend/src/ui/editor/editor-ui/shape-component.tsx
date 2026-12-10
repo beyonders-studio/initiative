@@ -102,7 +102,13 @@ const LineEnds = ({ format, onChange }: { format: Format; onChange: FormatChange
         });
         const { x, width } = sample.bounds;
         return (
-          <ToggleGroupItem key={type} value={type} size="sm" aria-label={t(`lineEnds.${type}`)}>
+          <ToggleGroupItem
+            key={type}
+            value={type}
+            size="sm"
+            aria-label={t(`lineEnds.${type}`)}
+            className="[&_svg]:size-auto"
+          >
             <svg aria-hidden width={40} height={12} viewBox={`${x} -6 ${width} 12`}>
               <path d={sample.paths[0].d} stroke="currentColor" strokeWidth={1.5} />
               {sample.markers.map((marker, index) => (

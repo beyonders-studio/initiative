@@ -22,7 +22,8 @@ export type FormatChange = (
   commit?: boolean
 ) => void;
 
-/** A line as long as an option, `width` px wide, dashed as `dash` is. */
+/** A line as long as an option, `width` px wide, dashed as `dash` is. Its
+ *  toggle leaves it this size (`[&_svg]:size-auto`) rather than an icon's. */
 const LineSample = ({ width, dash = "solid" }: { width: number; dash?: Format["dash"] }) => (
   <svg aria-hidden width={48} height={10} className="overflow-visible">
     <line
@@ -92,7 +93,7 @@ export function OutlinePopover({
               key={point}
               value={String(point)}
               size="sm"
-              className="justify-between gap-3"
+              className="justify-between gap-3 [&_svg]:size-auto"
             >
               <LineSample width={(point * 4) / 3} />
               <span className="text-xs tabular-nums">
@@ -109,7 +110,13 @@ export function OutlinePopover({
           onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
         >
           {DASHES.map((dash) => (
-            <ToggleGroupItem key={dash} value={dash} size="sm" aria-label={t(`dashes.${dash}`)}>
+            <ToggleGroupItem
+              key={dash}
+              value={dash}
+              size="sm"
+              aria-label={t(`dashes.${dash}`)}
+              className="[&_svg]:size-auto"
+            >
               <LineSample width={2} dash={dash} />
             </ToggleGroupItem>
           ))}

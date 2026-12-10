@@ -470,6 +470,9 @@ export default function ImageComponent({
   const isFocused = (isSelected || isResizing) && isEditable;
   const offersFeatured = featured !== null && isFocused && !isResizing && images.canBeFeatured(src);
   const isFeatured = featured?.url === src;
+  const featuredLabel = isFeatured
+    ? t("featuredImage.isFeatured")
+    : t("featuredImage.makeFeatured");
   return (
     <Suspense fallback={null}>
       <>
@@ -538,61 +541,66 @@ export default function ImageComponent({
             </LexicalNestedComposer>
           </div>
         )}
-        {offersFeatured ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={isFeatured ? "secondary" : "outline"}
-            className="absolute top-1 left-1 h-7 gap-1.5"
-            disabled={isFeatured}
-            onClick={() => featured?.set(src)}
-          >
-            <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
-            {isFeatured ? t("featuredImage.isFeatured") : t("featuredImage.makeFeatured")}
-          </Button>
-        ) : null}
         {isFocused && !isResizing && !preview ? (
-          <div className="absolute top-1 right-1 flex gap-1">
-            {upload && !isLoadError ? (
+          // One row, so a narrow picture shortens the featured label rather
+          // than covering it; the picture between them still takes a click.
+          <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1 *:pointer-events-auto">
+            {offersFeatured ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={isFeatured ? "secondary" : "outline"}
+                className="h-7 min-w-0 shrink gap-1.5"
+                title={featuredLabel}
+                disabled={isFeatured}
+                onClick={() => featured?.set(src)}
+              >
+                <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
+                <span className="truncate">{featuredLabel}</span>
+              </Button>
+            ) : null}
+            <div className="ml-auto flex shrink-0 gap-1">
+              {upload && !isLoadError ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  aria-label={t("editPicture")}
+                  title={t("editPicture")}
+                  onClick={() => setEditing(true)}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              ) : null}
+              {opensFullSize ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  aria-label={openLabel}
+                  title={openLabel}
+                  onClick={openFullSize}
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              ) : null}
+              <span className="rounded-md border bg-background">
+                <OutlinePopover label={t("pictureBorder")} format={format} onChange={onFormat} />
+              </span>
               <Button
                 type="button"
                 size="icon"
                 variant="outline"
                 className="size-7"
-                aria-label={t("editPicture")}
-                title={t("editPicture")}
-                onClick={() => setEditing(true)}
+                aria-label={t("format")}
+                title={t("format")}
+                onClick={() => setFormatting(true)}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
               </Button>
-            ) : null}
-            {opensFullSize ? (
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="size-7"
-                aria-label={openLabel}
-                title={openLabel}
-                onClick={openFullSize}
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-              </Button>
-            ) : null}
-            <span className="rounded-md border bg-background">
-              <OutlinePopover label={t("pictureBorder")} format={format} onChange={onFormat} />
-            </span>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="size-7"
-              aria-label={t("format")}
-              title={t("format")}
-              onClick={() => setFormatting(true)}
-            >
-              <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
-            </Button>
+            </div>
           </div>
         ) : null}
         <FormatPanel
