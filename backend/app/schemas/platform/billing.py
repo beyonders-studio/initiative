@@ -281,6 +281,14 @@ class PeopleSyncRequest(BillingBatch):
     people: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
 
 
+class PeopleReadRequest(BillingBatch):
+    """Body of ``people/read``: handles, each ``name#1234``, as a person types
+    them, and references billing already holds."""
+
+    handles: list[Any] = Field(default_factory=list, max_length=BATCH_MAX)
+    user_refs: list[Any] = Field(default_factory=list, max_length=BATCH_MAX)
+
+
 class PersonSyncItem(SanitizedBaseModel):
     """Whether billing lets one person open its app, at ``version``. Taken
     only when ``version`` is newer than the one held; answered with the
@@ -371,7 +379,8 @@ class PoolLimit(str, Enum):
 
 class PoolNoticeItem(SanitizedBaseModel):
     """How much of one of a pool's limits its communities have used, for one
-    person billing names. No free text crosses: the words are ours, and the
+    person billing names, or with none, for every active account holding
+    ``billing.control``. No free text crosses: the words are ours, and a
     person is told only while they may open billing.
 
     ``key`` is billing's idempotency key for the notice, as for a community
@@ -382,7 +391,9 @@ class PoolNoticeItem(SanitizedBaseModel):
     key: str = Field(min_length=1, max_length=128)
     kind: Literal["pool_usage"]
     pool_ref: CommunityRef
-    recipient_user_ref: str = Field(min_length=1, max_length=REF_MAX_LENGTH)
+    recipient_user_ref: str | None = Field(
+        default=None, min_length=1, max_length=REF_MAX_LENGTH
+    )
     limit: PoolLimit
     percent: Literal[75, 90, 100]
 
