@@ -442,6 +442,7 @@ async def test_the_deployments_accounts_are_served_while_its_pool_caps_people(
         uncapped = await written()
         unserved, cursor = await served_changes()
         await create_pool(session, whole_deployment=True, max_users=10_000)
+        on_cap = [row_id for row_id in await written() if row_id not in uncapped]
         await create_user(session, status=UserStatus.suspended)
         capped = [row_id for row_id in await written() if row_id not in uncapped]
         served, _ = await served_changes(cursor)
@@ -451,7 +452,7 @@ async def test_the_deployments_accounts_are_served_while_its_pool_caps_people(
         ).all()
     )
 
-    assert uncapped and capped
+    assert uncapped and on_cap and len(capped) > len(on_cap)
     assert [c for c in unserved if c["id"] in uncapped] == []
     assert [c for c in served if c["id"] in capped] == [
         {"id": row_id, "kind": "deployment.accounts", "accounts": active}

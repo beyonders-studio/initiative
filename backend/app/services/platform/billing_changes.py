@@ -33,11 +33,12 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   community, when a person's platform role or account status moves, so
   billing ends the sessions they opened with what they held before. A person
   billing never knew (no reference) is skipped;
-* by the trigger on ``users`` (``public.billing_accounts_changed``,
-  migration ``20261210_0660``): ``deployment.accounts`` with ``accounts`` and
-  no community, once per statement that makes, removes or moves the status of
-  accounts: the deployment's active accounts, counted when served like the
-  members. Served only while the deployment's pool caps people
+* by the triggers on ``users`` and ``pools``
+  (``public.billing_accounts_changed``, migration ``20261210_0660``):
+  ``deployment.accounts`` with ``accounts`` and no community, once per
+  statement that makes, removes or moves the status of accounts, and when the
+  deployment's pool gets or changes its cap on people: the deployment's
+  active accounts, counted when served like the members. Served only while the deployment's pool caps people
   (:func:`app.services.platform.pools.deployment_accounts`), and skipped
   otherwise;
 * by :func:`plugin_forgotten`, from the system engine: ``plugin.forgotten``
