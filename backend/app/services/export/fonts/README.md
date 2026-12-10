@@ -1,15 +1,25 @@
 # Bundled export fonts
 
 **Outfit** — the same typeface the web UI uses, embedded so exported PDFs match
-the app's look. Licensed under the SIL Open Font License 1.1 (see `OFL.txt`);
-Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts).
+the app's look. Licensed under the SIL Open Font License 1.1 (see
+`OFL-Outfit.txt`); Copyright 2021 The Outfit Project Authors
+(https://github.com/Outfitio/Outfit-Fonts).
 
-Static instances (Regular 400, Medium 500, Bold 700) were generated from the
-Google Fonts variable font with `fonttools varLib.instancer` — Typst 0.15
-selects the default (Thin) instance from a variable font rather than the
-requested weight, so static cuts are required for correct weights.
+**Arimo, Tinos, Cousine and Gelasio** — the open fonts the editor draws where a
+device lacks Arial, Times New Roman, Courier New and Georgia, with the same
+letter widths (`frontend/src/ui/fonts.ts`). A PDF draws text set in one of
+those fonts, or a theme naming one, in its stand-in (`stand_ins` in
+`templates/_common.typ`). Each is licensed under the SIL Open Font License 1.1
+(see `OFL-<name>.txt`), from https://github.com/google/fonts (`ofl/<name>/`).
+
+Static instances were generated from the Google Fonts variable fonts (Outfit:
+Regular 400, Medium 500, Bold 700; Arimo and Gelasio: 400 and 700, upright and
+italic) with `fonttools varLib.instancer --static --update-name-table` — Typst
+0.15 selects the default (Thin) instance from a variable font rather than the
+requested weight, so static cuts are required for correct weights. Tinos and
+Cousine are Google Fonts' static files as published.
 
 The renderer loads this directory via `font_paths` while keeping
 `ignore_system_fonts=True`, so output stays deterministic (only the
 typst-wheel fonts + these). Typst's automatic glyph fallback covers marks
-Outfit lacks (e.g. the checklist boxes ☑ ☐).
+a font lacks (e.g. the checklist boxes ☑ ☐).

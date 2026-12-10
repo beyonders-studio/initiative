@@ -5,8 +5,9 @@ item's data passed as ``sys.inputs`` (never interpolated into template
 source), inside ``run_in_executor`` — the PyO3 binding releases the GIL, so a
 heavy render doesn't stall the event loop. ``ignore_system_fonts=True`` pins
 rendering to a fixed set — the typst-wheel fonts plus the bundled ``fonts/``
-(Outfit, the web UI's typeface) via ``font_paths`` — so output matches the app
-and stays deterministic across images (no dependence on host fonts).
+(Outfit, the web UI's typeface, and the open stand-ins for the editor's other
+fonts) via ``font_paths`` — so output matches the app and stays deterministic
+across images (no dependence on host fonts).
 
 Non-PDF formats dispatch to lightweight renderers: the tabular module
 (csv/xlsx/md over columns/rows payloads, or a spreadsheet file's sparse
@@ -31,9 +32,10 @@ from app.services.export.contract import (
 )
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
-# Bundled fonts (Outfit) staged onto Typst's font search path so reports use
-# the same typeface as the web UI. Kept with ignore_system_fonts=True, so the
-# available set is exactly the typst-wheel fonts + these.
+# Bundled fonts (Outfit and the editor's stand-ins, fonts/README.md) staged
+# onto Typst's font search path so reports use the same typefaces as the web
+# UI. Kept with ignore_system_fonts=True, so the available set is exactly the
+# typst-wheel fonts + these.
 FONTS_DIR = Path(__file__).parent / "fonts"
 
 # Template ids are internal identifiers, never user text — but the id does

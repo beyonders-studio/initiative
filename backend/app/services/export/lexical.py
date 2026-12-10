@@ -234,16 +234,25 @@ class _Parser:
             runs = self._pending_runs + runs
             self._pending_runs = []
             if runs:
-                self.blocks.append({"type": "paragraph", "runs": runs})
+                self.blocks.append(
+                    {"type": "paragraph", "runs": runs, **_spacing(node)}
+                )
         elif ntype == "heading":
             tag = str(node.get("tag") or "h1")
             level = int(tag[1]) if len(tag) == 2 and tag[1].isdigit() else 1
             self.blocks.append(
-                {"type": "heading", "level": level, "runs": self.collect_runs(children)}
+                {
+                    "type": "heading",
+                    "level": level,
+                    "runs": self.collect_runs(children),
+                    **_spacing(node),
+                }
             )
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
-            self.blocks.append({"type": ntype, "runs": self.collect_runs(children)})
+            self.blocks.append(
+                {"type": ntype, "runs": self.collect_runs(children), **_spacing(node)}
+            )
             self.flush_paragraph()
         elif ntype == "code":
             self.blocks.append(
@@ -345,7 +354,10 @@ class _Parser:
                     self.list_block(n) for n in nested
                 )
                 continue
-            item: dict[str, Any] = {"runs": self.collect_runs(inline)}
+            item: dict[str, Any] = {
+                "runs": self.collect_runs(inline),
+                **_spacing(child),
+            }
             if list_type == "check":
                 item["checked"] = bool(child.get("checked"))
             if nested:
@@ -501,6 +513,33 @@ class _Parser:
         elif src:
             # External (or cross-guild) image: never fetched — link only.
             self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
+
+
+#: What a paragraph keeps of its spacing in its node state, by the key the
+#: export calls it: its line spacing, a multiple of a single line, and the
+#: space before and after it, in the editor's pixels. Each is taken only
+#: within what a page can hold, as the editor sets it.
+_SPACING = {
+    "lineSpacing": ("line", 0.5, 5),
+    "spaceBefore": ("before", 0, 400),
+    "spaceAfter": ("after", 0, 400),
+}
+
+
+def _spacing(node: dict) -> dict:
+    """A paragraph's own spacing, as ``{"spacing": {...}}``; nothing where it
+    sets none and keeps the look of its style."""
+    state = node.get("$")
+    if not isinstance(state, dict):
+        return {}
+    spacing = {
+        name: value
+        for key, (name, low, high) in _SPACING.items()
+        if isinstance(value := state.get(key), int | float)
+        and not isinstance(value, bool)
+        and low <= value <= high
+    }
+    return {"spacing": spacing} if spacing else {}
 
 
 def _style_color(value: str, colors: dict[str, str]) -> str | None:
@@ -1091,6 +1130,19 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 r._r.addprevious(link)
                 link.append(r._r)
 
+    def spaced(paragraph, block: dict):
+        """``paragraph`` in its block's own spacing, where it sets any: Word
+        keeps a line spacing as a multiple, as the editor does."""
+        spacing = block.get("spacing") or {}
+        fmt = paragraph.paragraph_format
+        if "line" in spacing:
+            fmt.line_spacing = spacing["line"]
+        if "before" in spacing:
+            fmt.space_before = Pt(spacing["before"] * _PX_TO_PT)
+        if "after" in spacing:
+            fmt.space_after = Pt(spacing["after"] * _PX_TO_PT)
+        return paragraph
+
     def restarted(style: str) -> int:
         """A new count of ``style``'s numbered list, from one, so each list
         numbers its own items rather than going on from the last."""
@@ -1113,6 +1165,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 paragraph.add_run("☑ " if item.get("checked") else "☐ ")
             else:
                 paragraph = document.add_paragraph(style=style)
+            spaced(paragraph, item)
             if num_id is not None:
                 num_pr = paragraph._p.get_or_add_pPr().get_or_add_numPr()
                 num_pr.get_or_add_ilvl().val = 0
@@ -1259,12 +1312,18 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
-            document.add_heading(
-                _plain_text(block.get("runs") or []),
-                level=min(int(block.get("level") or 1), 9),
+            spaced(
+                document.add_heading(
+                    _plain_text(block.get("runs") or []),
+                    level=min(int(block.get("level") or 1), 9),
+                ),
+                block,
             )
         elif btype == "quote":
-            add_runs(document.add_paragraph(style="Quote"), block.get("runs") or [])
+            add_runs(
+                spaced(document.add_paragraph(style="Quote"), block),
+                block.get("runs") or [],
+            )
         elif btype == "callout":
             # A panel like the editor's: its paragraphs shaded in a tint of its
             # color and ruled in a deeper one, which Word joins into one box.
@@ -1282,7 +1341,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                     )
         elif btype in ("title", "subtitle"):
             add_runs(
-                document.add_paragraph(style=btype.capitalize()),
+                spaced(document.add_paragraph(style=btype.capitalize()), block),
                 block.get("runs") or [],
             )
         elif btype == "code":
@@ -1325,7 +1384,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 paragraph = document.add_paragraph(block.get("alt") or "")
                 paragraph.add_run(f" ({block.get('url') or ''})")
         else:  # paragraph
-            add_runs(document.add_paragraph(), block.get("runs") or [])
+            add_runs(spaced(document.add_paragraph(), block), block.get("runs") or [])
 
     for top in data.get("blocks") or []:
         if top.get("type") == "columns" and top.get("columns"):

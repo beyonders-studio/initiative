@@ -405,6 +405,60 @@ async def test_report_pdf_embeds_outfit_font():
     assert "Outfit-Bold" in families
 
 
+async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
+    """A document's theme fonts, a run's font and a table cell's are drawn
+    in the bundled fonts that stand in for them, with paragraphs in their own
+    spacing; the page's band stays Outfit."""
+    import re
+
+    spacing = {"line": 2, "before": 16, "after": 8}
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={
+                    "title": "T",
+                    "brand": {"name": "Acme"},
+                    "theme": {
+                        "name": "Classic",
+                        "colors": {"primary": "#1f3a5f"},
+                        "fonts": {"heading": "Georgia", "body": "Times New Roman"},
+                    },
+                    "blocks": [
+                        {"type": "heading", "level": 2, "runs": [{"text": "H"}]},
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": "Body"}],
+                            "spacing": spacing,
+                        },
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": "Sans", "font": "Arial"}],
+                        },
+                        {
+                            "type": "list",
+                            "checklist": True,
+                            "items": [{"runs": [{"text": "Box"}], "spacing": spacing}],
+                        },
+                        {
+                            "type": "table",
+                            "rows": [[[{"text": "Cell"}]]],
+                            "styles": [[{"fontFamily": "Courier New"}]],
+                        },
+                    ],
+                },
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    base_fonts = re.findall(rb"/BaseFont\s*/([A-Za-z0-9+\-]+)", artifacts[0].content)
+    families = {name.decode().split("+", 1)[-1].split("-")[0] for name in base_fonts}
+    assert {"Gelasio", "Tinos", "Arimo", "Cousine", "Outfit"} <= families
+
+
 async def test_file_pdf_draws_callouts_columns_and_merged_cells():
     """The two block shapes that nest — a callout holding blocks, a table
     whose cells span — and a table whose cells are formatted compile, and
