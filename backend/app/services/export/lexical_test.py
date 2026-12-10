@@ -687,12 +687,26 @@ def test_a_paragraphs_spacing_reaches_word():
                 "children": [_text("Odd")],
                 "$": {"lineSpacing": "2", "spaceBefore": -4, "spaceAfter": True},
             },
+            {
+                "type": "paragraph",
+                "children": [
+                    _text("Above"),
+                    {"type": "image", "src": f"/uploads/{GUILD}/split.png"},
+                    _text("Below"),
+                ],
+                "$": spaced,
+            },
         ]
     )
     blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
     assert blocks[0]["spacing"] == {"line": 1.5, "before": 16, "after": 0}
     assert blocks[2]["items"][0]["spacing"] == {"line": 2}
     assert "spacing" not in blocks[3]
+    # An image splits a paragraph: each piece keeps its line spacing, the
+    # first its space before and the last its space after.
+    above, _, below = blocks[4:]
+    assert above["spacing"] == {"line": 1.5, "before": 16}
+    assert below["spacing"] == {"line": 1.5, "after": 0}
 
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     formats = {

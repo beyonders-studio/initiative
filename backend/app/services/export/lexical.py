@@ -130,6 +130,9 @@ class _Parser:
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
+        # The spacing of the paragraph being read, for the pieces an image
+        # splits it into.
+        self._splitting: dict = {}
 
     # -- inline ------------------------------------------------------------
 
@@ -217,8 +220,18 @@ class _Parser:
 
     def flush_paragraph(self) -> None:
         if self._pending_runs:
-            self.blocks.append({"type": "paragraph", "runs": self._pending_runs})
+            # A piece an image split off: the paragraph's line spacing, and its
+            # space before on the first piece; the space after is the last's.
+            piece = {k: v for k, v in self._splitting.items() if k != "after"}
+            self.blocks.append(
+                {
+                    "type": "paragraph",
+                    "runs": self._pending_runs,
+                    **({"spacing": piece} if piece else {}),
+                }
+            )
             self._pending_runs = []
+        self._splitting.pop("before", None)
 
     # -- blocks ------------------------------------------------------------
 
@@ -230,12 +243,18 @@ class _Parser:
         ntype = node.get("type")
         children = node.get("children") or []
         if ntype == "paragraph":
+            self._splitting = _spacing(node).get("spacing", {})
             runs = self.collect_runs(children)
             runs = self._pending_runs + runs
             self._pending_runs = []
+            spacing, self._splitting = self._splitting, {}
             if runs:
                 self.blocks.append(
-                    {"type": "paragraph", "runs": runs, **_spacing(node)}
+                    {
+                        "type": "paragraph",
+                        "runs": runs,
+                        **({"spacing": spacing} if spacing else {}),
+                    }
                 )
         elif ntype == "heading":
             tag = str(node.get("tag") or "h1")
