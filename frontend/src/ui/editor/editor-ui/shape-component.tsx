@@ -296,8 +296,8 @@ export default function ShapeComponent({
     : undefined;
   const selected = editing && isSelected && !writing;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
-  // Its panel is for it while it is the one selected.
-  if (formatting && !isSelected) setFormatting(false);
+  // Its panel is for it while it is the one selected, and edited.
+  if (formatting && !(editing && isSelected)) setFormatting(false);
 
   return (
     <span ref={boxRef} className="relative inline-block align-middle">
