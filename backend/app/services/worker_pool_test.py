@@ -2,6 +2,7 @@
 small, gone when idle or shut down, and one worker at a time to a holder."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -74,13 +75,25 @@ def test_an_evaluation_that_runs_out_of_memory_is_an_error_and_its_worker_goes()
     pool.shutdown()
 
 
-def test_a_holder_waits_for_its_own_worker_however_many_are_free():
+def test_a_holder_has_one_worker_and_one_request_waiting():
     pool = _pool(time_ms=100)
     held, _ = pool._take(time.monotonic() + 1, frozenset({"a"}))
 
+    # It waits for its own worker, however many are free.
     with pytest.raises(PoolError, match="no worker came free in time"):
         pool.ask({"expression": "1"}, frozenset({"a", "b"}))
     assert pool.ask({"expression": "2"}, frozenset({"b"})) == {"value": 2}
-    pool._release(held, frozenset({"a"}))
-    assert pool.ask({"expression": "3"}, frozenset({"a"})) == {"value": 3}
+
+    # While one waits, another is refused at once; the one waiting is
+    # answered as the holder's worker comes back.
+    with ThreadPoolExecutor(1) as thread:
+        waiting = thread.submit(pool.ask, {"expression": "3"}, frozenset({"a"}))
+        for _ in range(100):
+            if "a" in pool._waiting:
+                break
+            time.sleep(0.01)
+        with pytest.raises(PoolError, match="has a request waiting"):
+            pool.ask({"expression": "4"}, frozenset({"a"}))
+        pool._release(held, frozenset({"a"}))
+        assert waiting.result() == {"value": 3}
     pool.shutdown()

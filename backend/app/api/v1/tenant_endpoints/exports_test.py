@@ -766,8 +766,9 @@ async def test_a_pdf_render_the_workers_stop_refuses_an_export_and_fails_a_job(
     client: AsyncClient, acting_user, session, monkeypatch
 ):
     """A PDF rendered in the request and one rendered by a job both go to the
-    PDF workers, each as its community and its member. A render they stop
-    refuses the export, or fails the job, with EXPORT_RENDER_FAILED."""
+    PDF workers: the first takes its turn as its community and its member,
+    the job's as nobody, the job path bounding it. A render they stop refuses
+    the export, or fails the job, with EXPORT_RENDER_FAILED."""
     asked: list[frozenset] = []
 
     class _Stopping:
@@ -787,7 +788,7 @@ async def test_a_pdf_render_the_workers_stop_refuses_an_export_and_fails_a_job(
     body = await _job(client, a, resp.json()["id"])
     assert (body["status"], body["error"]) == ("failed", "EXPORT_RENDER_FAILED")
     member = frozenset({("community", a.guild.id), ("user", a.user.id)})
-    assert asked == [member, member]
+    assert asked == [member, frozenset()]
 
 
 async def test_a_large_export_is_a_job_only_its_creator_downloads(

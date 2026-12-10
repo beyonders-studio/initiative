@@ -4,10 +4,11 @@ never in the server's own.
 
 A render has a time limit and a memory bound, and a server process runs a
 render for each export job it can run at once (``EXPORT_RENDER_SLOTS``) and
-one more for exports rendered in a request. A community, and a member, have
-one render at a time on a server process; their next waits its turn. The pool
-starts on the first render, a worker keeps its fonts loaded between renders,
-and one idle for ``_IDLE_SECONDS`` exits.
+one more for exports rendered in a request. Of those, a community and a member
+each have one render at a time on a server process and one more waiting its
+turn; another is refused. A job's renders are bounded by the job path's own
+limits instead. The pool starts on the first render, a worker keeps its fonts
+loaded between renders, and one idle for ``_IDLE_SECONDS`` exits.
 """
 
 from __future__ import annotations
@@ -66,21 +67,25 @@ def shutdown() -> None:
 
 
 def compile(input: str, *, guild_id: int, user_id: int | None, **options: Any) -> bytes:
-    """The PDF ``typst.compile`` makes of ``input`` with ``options``, rendered
-    for ``user_id`` in ``guild_id``'s community. Blocks.
+    """The PDF ``typst.compile`` makes of ``input`` with ``options``. Blocks.
+    Rendered in a request for ``user_id``, it takes its turn as that member
+    and as ``guild_id``'s community; a job's render (``user_id`` None) waits
+    for a worker only.
 
-    A render stopped at its time limit or memory bound, or one that found no
-    worker free in time, raises ``ExportError`` with ``EXPORT_RENDER_FAILED``.
+    A render stopped at its time limit or memory bound, one that found no
+    worker free in time, or one whose community or member already has another
+    waiting raises ``ExportError`` with ``EXPORT_RENDER_FAILED``.
     """
-    holders = {("community", guild_id)}
-    if user_id is not None:
-        holders.add(("user", user_id))
+    holders = (
+        frozenset()
+        if user_id is None
+        else frozenset({("community", guild_id), ("user", user_id)})
+    )
     with tempfile.TemporaryDirectory(prefix="export-pdf-") as out:
         output = Path(out) / "export.pdf"
         try:
             reply = _the_pool().ask(
-                {"input": input, "output": str(output), **options},
-                frozenset(holders),
+                {"input": input, "output": str(output), **options}, holders
             )
         except PoolError as exc:
             reply = {"error": str(exc), "replace": True}

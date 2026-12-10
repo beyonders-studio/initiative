@@ -5,8 +5,9 @@ editor (:mod:`editor_worker`) or a PDF export (:mod:`typst_worker`).
 Each worker answers one request at a time. A worker still busy past a
 request's deadline is stopped and replaced, which is what bounds work a
 handler cannot interrupt on its own. A request may name who it is for (its
-holders, such as a community and a member), and each holds one worker at a
-time. Nothing starts until the first request; a worker left idle exits by
+holders, such as a community and a member): each holds one worker at a time
+and has one request at most waiting for another, and a request past that is
+refused at once. Nothing starts until the first request; a worker left idle exits by
 itself, and :meth:`Pool.shutdown` stops the rest. A worker whose parent goes
 away reads the end of its input and exits.
 
@@ -115,22 +116,36 @@ class Pool:
         self._idle: list[_Worker] = []
         self._live = 0
         self._closed = False
-        #: The holders of the workers answering now.
+        #: The holders of the workers answering now, and of the requests
+        #: waiting for one.
         self._holding: set[Hashable] = set()
+        self._waiting: set[Hashable] = set()
 
     def _take(
         self, deadline: float, holders: frozenset[Hashable]
     ) -> tuple[_Worker, bool]:
         """A worker, once one is free and none of ``holders`` holds another,
-        and whether it was waiting idle (and so may have exited)."""
+        and whether it was waiting idle (and so may have exited). A request
+        that would wait while another of one of its holders is waiting is
+        refused at once, so a holder keeps at most one waiting."""
         with self._lock:
-            while (
-                not self._idle and self._live >= self._size
-            ) or not self._holding.isdisjoint(holders):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise PoolError("no worker came free in time")
-                self._lock.wait(remaining)
+            queued = False
+            try:
+                while (
+                    not self._idle and self._live >= self._size
+                ) or not self._holding.isdisjoint(holders):
+                    if not queued:
+                        if not self._waiting.isdisjoint(holders):
+                            raise PoolError("one of its holders has a request waiting")
+                        self._waiting |= holders
+                        queued = True
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise PoolError("no worker came free in time")
+                    self._lock.wait(remaining)
+            finally:
+                if queued:
+                    self._waiting -= holders
             self._holding |= holders
             if self._idle:
                 return self._idle.pop(), True
@@ -158,7 +173,8 @@ class Pool:
         self, request: dict[str, Any], holders: frozenset[Hashable] = frozenset()
     ) -> dict[str, Any]:
         """One request's answer. Raises :class:`PoolError` when there is none.
-        It waits while one of its ``holders`` holds another worker."""
+        It waits while one of its ``holders`` holds another worker, unless one
+        of them has a request waiting already."""
         data = json.dumps(request, ensure_ascii=False).encode("utf-8")
         waited = time.monotonic() + self._budget
         for _ in range(2):

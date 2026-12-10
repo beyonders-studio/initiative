@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import logging
 from contextlib import AbstractAsyncContextManager
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from sqlmodel import col, select
@@ -280,10 +279,7 @@ async def _execute(
                 from app.services.export.stamp import stamp_export
 
                 request = await apply_brand(request, user_session)
-                return replace(
-                    stamp_export(request, await name_here(user_session, user)),
-                    user_id=user.id,
-                )
+                return stamp_export(request, await name_here(user_session, user))
             finally:
                 auth_context.reset()
 

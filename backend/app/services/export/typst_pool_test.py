@@ -50,4 +50,6 @@ def test_a_render_past_its_bound_is_refused_and_the_next_renders(monkeypatch, bo
         ExportMessages.EXPORT_RENDER_FAILED,
         503,
     )
+    monkeypatch.undo()
+    typst_pool.shutdown()
     assert _table(1).startswith(b"%PDF")
