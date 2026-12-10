@@ -34,7 +34,7 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   billing ends the sessions they opened with what they held before. A person
   billing never knew (no reference) is skipped;
 * by the triggers on ``users`` and ``pools``
-  (``public.billing_accounts_changed``, migration ``20261210_0660``):
+  (``public.billing_accounts_changed``, migration ``20261210_0661``):
   ``deployment.accounts`` with ``accounts`` and no community, once per
   statement that makes, removes or moves the status of accounts, and when the
   deployment's pool gets or changes its cap on people: the deployment's

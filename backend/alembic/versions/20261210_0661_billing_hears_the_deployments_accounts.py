@@ -9,15 +9,15 @@ served only while the deployment's pool caps people
 gets one now, so billing starts with its count. A definer trigger function
 owned by ``app_billing_log`` beside the others on its log.
 
-Revision ID: 20261210_0660
-Revises: 20261209_0659
+Revision ID: 20261210_0661
+Revises: 20261210_0660
 Create Date: 2026-12-10
 """
 
 from alembic import op
 
-revision = "20261210_0660"
-down_revision = "20261209_0659"
+revision = "20261210_0661"
+down_revision = "20261210_0660"
 branch_labels = None
 depends_on = None
 
