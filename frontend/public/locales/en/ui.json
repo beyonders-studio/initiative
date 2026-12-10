@@ -489,5 +489,17 @@
     "tools": "Tools",
     "import": "Import…",
     "text": "Text"
+  },
+  "find": {
+    "menu": "Find and replace",
+    "searchPlaceholder": "Find",
+    "replacePlaceholder": "Replace with",
+    "next": "Next match",
+    "previous": "Previous match",
+    "replace": "Replace",
+    "replaceAll": "Replace all",
+    "matchCase": "Match case",
+    "noMatches": "No matches",
+    "position": "{{index}} of {{count}}"
   }
 }

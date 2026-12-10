@@ -348,3 +348,13 @@
 .suggestions-hidden :is(p, h1, h2, h3, h4, h5, h6).suggestion-split {
   display: inline;
 }
+
+/* Find and replace: every match, and the one the find is on, painted over the
+   text by `find-replace-plugin` rather than marked in the document. */
+::highlight(editor-find) {
+  background-color: var(--preset-yellow-soft);
+}
+::highlight(editor-find-current) {
+  background-color: var(--preset-orange);
+  color: var(--preset-orange-ink);
+}

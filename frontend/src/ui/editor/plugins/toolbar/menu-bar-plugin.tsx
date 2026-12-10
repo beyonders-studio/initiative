@@ -10,6 +10,7 @@ import {
   MicIcon,
   PilcrowIcon,
   RedoIcon,
+  SearchIcon,
   TableIcon,
   Trash2Icon,
   TypeIcon,
@@ -169,6 +170,7 @@ export function MenuBarPlugin({
   suggestable,
   dictating,
   onDictatingChange,
+  onFind,
 }: {
   mode: SuggestionMode;
   readOnly: boolean;
@@ -181,6 +183,8 @@ export function MenuBarPlugin({
   suggestable: boolean;
   dictating: boolean;
   onDictatingChange: (dictating: boolean) => void;
+  /** Opens find and replace under the toolbar. */
+  onFind: () => void;
 }) {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
@@ -256,24 +260,33 @@ export function MenuBarPlugin({
             </DropdownMenuItem>
           ),
         ],
-        edit: writing && [
-          <DropdownMenuItem key="undo" disabled={!history.canUndo} onSelect={history.undo}>
-            <UndoIcon />
-            {t("undo")}
-            <DropdownMenuShortcut>{UNDO_SHORTCUT}</DropdownMenuShortcut>
+        // A reader can find, as in a word processor's Edit menu.
+        edit: [
+          writing && [
+            <DropdownMenuItem key="undo" disabled={!history.canUndo} onSelect={history.undo}>
+              <UndoIcon />
+              {t("undo")}
+              <DropdownMenuShortcut>{UNDO_SHORTCUT}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+            <DropdownMenuItem key="redo" disabled={!history.canRedo} onSelect={history.redo}>
+              <RedoIcon />
+              {t("redo")}
+              <DropdownMenuShortcut>{REDO_SHORTCUT}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+            editing && <DropdownMenuSeparator key="separator" />,
+            editing && (
+              <DropdownMenuItem key="clear" onSelect={clearDocument}>
+                <Trash2Icon />
+                {t("menus.clearDocument")}
+              </DropdownMenuItem>
+            ),
+            <DropdownMenuSeparator key="findSeparator" />,
+          ],
+          <DropdownMenuItem key="find" onSelect={onFind}>
+            <SearchIcon />
+            {t("ui:find.menu")}
+            <DropdownMenuShortcut>{shortcutOf("F")}</DropdownMenuShortcut>
           </DropdownMenuItem>,
-          <DropdownMenuItem key="redo" disabled={!history.canRedo} onSelect={history.redo}>
-            <RedoIcon />
-            {t("redo")}
-            <DropdownMenuShortcut>{REDO_SHORTCUT}</DropdownMenuShortcut>
-          </DropdownMenuItem>,
-          editing && <DropdownMenuSeparator key="separator" />,
-          editing && (
-            <DropdownMenuItem key="clear" onSelect={clearDocument}>
-              <Trash2Icon />
-              {t("menus.clearDocument")}
-            </DropdownMenuItem>
-          ),
         ],
         view: [
           page?.view,

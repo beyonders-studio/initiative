@@ -329,6 +329,8 @@
     "lists": "Viñetas y numeración",
     "dictate": "Dictar",
     "stopDictating": "Dejar de dictar",
+    "replaced_one": "{{count}} coincidencia reemplazada",
+    "replaced_other": "{{count}} coincidencias reemplazadas",
     "table": "Tabla"
   },
   "suggestions": {

@@ -13,6 +13,7 @@ import {
   replaceInValue,
 } from "@/lib/spreadsheet/find";
 import { SPREADSHEET_ORIGINS } from "@/lib/spreadsheet/origins";
+import type { FindToggle } from "@/ui/find-bar";
 
 import type { SpreadsheetCellsStore } from "./useSpreadsheetCells";
 
@@ -41,7 +42,7 @@ export const useSpreadsheetFind = ({
   sheetId,
   setInputsOn,
 }: UseSpreadsheetFindArgs) => {
-  const { t } = useTranslation("files");
+  const { t } = useTranslation(["files", "ui"]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
@@ -113,6 +114,21 @@ export const useSpreadsheetFind = ({
     toast.success(t("spreadsheet.find.replaced", { count }));
   }, [readOnly, cells, query, replacement, options, sheetId, setInputsOn, t]);
 
+  const toggles: FindToggle[] = [
+    {
+      id: "matchCase",
+      label: t("ui:find.matchCase"),
+      checked: options.matchCase,
+      onCheckedChange: (matchCase) => setOptions((o) => ({ ...o, matchCase })),
+    },
+    {
+      id: "wholeCell",
+      label: t("spreadsheet.find.wholeCell"),
+      checked: options.wholeCell,
+      onCheckedChange: (wholeCell) => setOptions((o) => ({ ...o, wholeCell })),
+    },
+  ];
+
   return {
     open,
     setOpen,
@@ -120,8 +136,7 @@ export const useSpreadsheetFind = ({
     setQuery,
     replacement,
     setReplacement,
-    options,
-    setOptions,
+    toggles,
     matchCount: matches.length,
     /** 1-based; 0 when the cursor isn't on a match. */
     matchIndex: current + 1,
