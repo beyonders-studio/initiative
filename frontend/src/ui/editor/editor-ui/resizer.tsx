@@ -162,7 +162,11 @@ export function Resizer({
       let height = positioning.startHeight;
       if (isVertical && !isHorizontal) {
         const diff = positioning.direction & Direction.south ? down : -down;
-        height = clamp(positioning.startHeight + diff, minSize, maxHeightContainer);
+        // Locked, the width the height gives stays inside the editor too.
+        const most = lockAspect
+          ? Math.min(maxHeightContainer, maxWidthContainer / positioning.ratio)
+          : maxHeightContainer;
+        height = clamp(positioning.startHeight + diff, minSize, most);
         if (lockAspect) width = height * positioning.ratio;
       } else {
         const diff = positioning.direction & Direction.east ? across : -across;
