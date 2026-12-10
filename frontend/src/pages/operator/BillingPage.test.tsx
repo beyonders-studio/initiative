@@ -47,8 +47,8 @@ describe("BillingPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: /open billing/i }));
 
     const [path, fragment] = tab.location.href.split("#");
-    expect(path).toBe("https://billing.example.com/?lang=en");
-    expect(fragment).toBe("handoff=tok-o");
+    expect(path).toBe("https://billing.example.com/control?lang=en");
+    expect(fragment).toBe("billing_handoff=tok-o");
     expect(tab.opener).toBeNull();
     spy.mockRestore();
   });
@@ -68,7 +68,7 @@ describe("BillingPage", () => {
     renderPage("owner");
     await userEvent.click(await screen.findByRole("button", { name: /open billing/i }));
 
-    expect(tab.location.href.split("#")[0]).toBe("https://example.com/billing/?lang=en");
+    expect(tab.location.href.split("#")[0]).toBe("https://example.com/billing/control?lang=en");
     spy.mockRestore();
   });
 
