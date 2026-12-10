@@ -166,11 +166,6 @@ async def send_sign_in_code(
     await captcha_service.verify_or_raise(
         payload.captcha_token, remote_ip=audit_context.client_ip()
     )
-    if not await email_service.email_configured(system_session):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=AuthMessages.EMAIL_OTP_CANNOT_SEND,
-        )
 
     address = normalize_email(payload.email)
     if not await MAIL_SENDS.take(address):
@@ -418,11 +413,6 @@ async def send_step_up_code(
     await require_login_method(session, LoginMethod.email_otp)
     # What the answer would be added to, asked for before a letter goes out.
     require_session_row(request)
-    if not await email_service.email_configured(system_session):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=AuthMessages.EMAIL_OTP_CANNOT_SEND,
-        )
     proved = await addresses.proved_only(system_session, user_id=current_user.id)
     if not proved:
         raise HTTPException(

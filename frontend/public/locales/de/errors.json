@@ -822,7 +822,6 @@
   "LEGAL_PORTAL_UNAVAILABLE": "Nutzungsbedingungen und Datenschutzerklärung sind gerade nicht erreichbar. Bitte versuche es gleich noch einmal.",
   "LEGAL_DOCUMENT_NOT_FOUND": "Dieses Dokument gibt es nicht.",
   "EMAIL_OTP_INVALID": "Dieser Code hat nicht funktioniert oder ist abgelaufen. Fordere einen neuen an.",
-  "EMAIL_OTP_CANNOT_SEND": "Dieser Server kann keine E-Mails senden und daher auch keinen Code.",
   "EMAIL_OTP_NO_PROVED_ADDRESS": "Dein Konto hat keine bestätigte E-Mail-Adresse, an die ein Code gehen könnte.",
   "COMMUNITY_NOT_DELETED": "Diese Community wurde nicht gelöscht, es gibt also nichts wiederherzustellen.",
   "COMMUNITY_PURGE_STARTED": "Diese Community wird endgültig entfernt. Ihre Plug-ins wurden gebeten, ihre Daten zu löschen, daher kann sie nicht mehr wiederhergestellt oder geändert werden.",

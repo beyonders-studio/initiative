@@ -822,7 +822,6 @@
   "LEGAL_PORTAL_UNAVAILABLE": "Les conditions d'utilisation et la politique de confidentialité sont injoignables pour le moment. Réessayez dans un instant.",
   "LEGAL_DOCUMENT_NOT_FOUND": "Ce document n'existe pas.",
   "EMAIL_OTP_INVALID": "Ce code n'a pas fonctionné, ou il a expiré. Demandez-en un nouveau.",
-  "EMAIL_OTP_CANNOT_SEND": "Ce serveur ne peut pas envoyer d'e-mails, donc pas de code non plus.",
   "EMAIL_OTP_NO_PROVED_ADDRESS": "Votre compte n'a aucune adresse e-mail confirmée à laquelle envoyer un code.",
   "COMMUNITY_NOT_DELETED": "Cette communauté n'a pas été supprimée, il n'y a donc rien à restaurer.",
   "COMMUNITY_PURGE_STARTED": "Cette communauté est en cours de purge. Ses plug-ins ont été invités à effacer ce qu'ils détiennent ; elle ne peut donc plus être restaurée ni modifiée.",

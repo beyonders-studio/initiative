@@ -825,7 +825,6 @@
   "LEGAL_PORTAL_UNAVAILABLE": "The terms and privacy policy can't be reached right now. Please try again in a moment.",
   "LEGAL_DOCUMENT_NOT_FOUND": "That document doesn't exist.",
   "EMAIL_OTP_INVALID": "That code didn't work, or it has expired. Ask for a new one.",
-  "EMAIL_OTP_CANNOT_SEND": "This server can't send email, so it can't send a code.",
   "EMAIL_OTP_NO_PROVED_ADDRESS": "Your account has no confirmed email address to send a code to.",
   "COMMUNITY_NOT_DELETED": "That community has not been deleted, so there is nothing to restore.",
   "COMMUNITY_PURGE_STARTED": "That community is being purged. Its plug-ins have been asked to erase what they hold, so it can no longer be restored or changed.",

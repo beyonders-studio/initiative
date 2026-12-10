@@ -243,9 +243,9 @@ async def test_the_routes_close_when_the_method_is_withdrawn(
     client: AsyncClient, session: AsyncSession, monkeypatch
 ):
     """The checkbox closes the routes, not only the form that reaches them.
-    The method can only be permitted with mail configured, but an operator can
-    clear the settings afterwards; the route says so rather than opening a
-    challenge nothing will answer."""
+    Permitted on a server that cannot send mail, the method is not offered, so
+    the route stays closed rather than opening a challenge nothing will
+    answer."""
     _catch_codes(monkeypatch)
     await create_user(session, email="closed@example.com")
 
@@ -265,8 +265,8 @@ async def test_the_routes_close_when_the_method_is_withdrawn(
 
     await _permit(session, mail=False)
     refused = await client.post(SEND_URL, json={"email": "closed@example.com"})
-    assert refused.status_code == 400
-    assert refused.json()["detail"] == "EMAIL_OTP_CANNOT_SEND"
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
 
 async def test_a_second_factor_is_still_asked_for(
