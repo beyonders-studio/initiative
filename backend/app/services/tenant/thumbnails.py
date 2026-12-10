@@ -14,6 +14,12 @@ it out by.
 
 A thumbnail goes with its version, as its file does: it is one of the columns
 an upload is shown from.
+
+A picture uploaded into a page asks the same worker, as it is uploaded, for
+the copies it is kept with (:func:`draw_copies`): one turned upright, for
+exports, where its camera only recorded which way is up, and one no longer
+than :data:`DISPLAY_EDGE`, for pages. Both are stored beside it under the
+names ``attachments.picture_copies`` derives, and go wherever it goes.
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.file_types import spec_of, type_of_media
+from app.core.image_headers import MAX_IMAGE_PIXELS
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.file import File, FileVersion
 from app.services.storage import get_guild_storage
@@ -43,9 +50,9 @@ logger = logging.getLogger(__name__)
 
 #: The longest side of a thumbnail: a card's width at 2x.
 EDGE = 640
-#: The most pixels a picture may have before the worker refuses to decode it.
-#: Pillow's own default, stated so it is a decision.
-MAX_PIXELS = 89_478_485
+#: The longest side of the copy a page draws of a larger uploaded picture: a
+#: page's width on a large screen, at 2x.
+DISPLAY_EDGE = 2048
 #: How long one picture may take.
 TIME_MS = 20_000
 #: How long a visit keeps drawing before it leaves the rest to the next one.
@@ -68,7 +75,7 @@ def _the_pool() -> Pool:
             atexit.register(shutdown)
             _pool = Pool(
                 handler=_HANDLER,
-                arguments=[str(EDGE), str(MAX_PIXELS), str(_ADDRESS_SPACE_BYTES)],
+                arguments=[str(EDGE), str(MAX_IMAGE_PIXELS), str(_ADDRESS_SPACE_BYTES)],
                 size=1,
                 time_ms=TIME_MS,
                 idle_seconds=_IDLE_SECONDS,
@@ -105,6 +112,47 @@ def _draw(guild_id: int, key: str, picture_format: str) -> dict[str, Any]:
         return _the_pool().ask({**request, "path": copy.name})
 
 
+def _ask(data: bytes, request: dict[str, Any]) -> dict[str, Any]:
+    """The worker's answer about the picture ``data``, written to disk for it
+    to read; ``{"error"}`` where it gave none in time. Blocks."""
+    with tempfile.NamedTemporaryFile() as picture:
+        picture.write(data)
+        picture.flush()
+        try:
+            return _the_pool().ask({**request, "path": picture.name})
+        except PoolError as exc:
+            return {"error": str(exc)}
+
+
+async def draw_copies(
+    data: bytes, content_type: str, filename: str
+) -> dict[str, tuple[bytes, str]]:
+    """The copies of an uploaded picture to store beside it as ``filename``,
+    by their stored names (``attachments.picture_copies``), with their types:
+    upright where its camera only recorded which way is up, and no longer
+    than :data:`DISPLAY_EDGE` where it is longer. None for a type the app
+    doesn't draw, nor where the worker could not draw it: pages and exports
+    then use the picture as sent."""
+    picture_format = spec_of(type_of_media(content_type)).picture_format
+    if picture_format is None:
+        return {}
+    reply = await asyncio.to_thread(
+        _ask, data, {"format": picture_format, "display": DISPLAY_EDGE}
+    )
+    if "error" in reply:
+        logger.warning("picture_copies_not_drawn %s: %s", filename, reply["error"])
+        return {}
+    upright, display = attachments.picture_copies(filename)
+    return {
+        name: (base64.b64decode(reply[kind]), stored_type)
+        for name, kind, stored_type in (
+            (upright, "upright", content_type),
+            (display, "display", "image/webp"),
+        )
+        if kind in reply
+    }
+
+
 async def _keep(
     session: AsyncSession,
     guild_id: int,
@@ -139,19 +187,9 @@ async def take_frame(
     """Make a frame a browser drew of a video ``version``'s thumbnail, drawn
     again by the worker whatever it is, as an upload would be. ``False`` for
     bytes the worker will not draw; the caller commits."""
-
-    def draw() -> dict[str, Any]:
-        with tempfile.NamedTemporaryFile() as frame:
-            frame.write(data)
-            frame.flush()
-            return _the_pool().ask(
-                {"path": frame.name, "format": picture_format, "always": True}
-            )
-
-    try:
-        reply = await asyncio.to_thread(draw)
-    except PoolError as exc:
-        reply = {"error": str(exc)}
+    reply = await asyncio.to_thread(
+        _ask, data, {"format": picture_format, "always": True}
+    )
     if "thumbnail" not in reply:
         logger.info("frame_refused version=%s: %s", version.id, reply.get("error"))
         return False
