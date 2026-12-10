@@ -14,6 +14,8 @@ Pinned:
   transaction holds nothing up;
 * a person's platform role or account status moving is served by their
   reference, and not at all for a person billing never knew;
+* an account made is served as the deployment's active accounts, counted as
+  served, only while the deployment's pool caps people;
 * no request role can write a row.
 """
 
@@ -30,6 +32,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import CommunityStatus, Guild
 from app.models.platform.identity_ref import IdentityEntity
+from app.models.platform.user import User, UserStatus
 from app.services.platform import billing_changes
 from app.services.platform import guilds as guilds_service
 from app.services.platform.identity_refs import billing_ref
@@ -39,6 +42,7 @@ from app.testing import (
     create_guild_membership,
     create_guild_plugin,
     create_plugin_service_registration,
+    create_pool,
     create_user,
     set_beta_communities,
     set_install_state,
@@ -414,6 +418,44 @@ async def test_a_persons_standing_moving_is_served_by_their_reference(
         {"id": row_id, "kind": "user.billing_access", "user_ref": ref}
         for row_id, user in written
         if user == known_id
+    ]
+
+
+async def test_the_deployments_accounts_are_served_while_its_pool_caps_people(
+    session: AsyncSession,
+):
+    async def written() -> list[int]:
+        return [
+            row[0]
+            for row in (
+                await session.exec(
+                    text(
+                        "SELECT id FROM public.billing_changes"
+                        " WHERE kind = 'deployment.accounts' ORDER BY xid, id"
+                    )
+                )
+            ).all()
+        ]
+
+    async with billing_manages_plans(session):
+        await create_user(session)
+        uncapped = await written()
+        unserved, cursor = await served_changes()
+        await create_pool(session, whole_deployment=True, max_users=10_000)
+        await create_user(session, status=UserStatus.suspended)
+        capped = [row_id for row_id in await written() if row_id not in uncapped]
+        served, _ = await served_changes(cursor)
+    active = len(
+        (
+            await session.exec(select(User.id).where(User.status == UserStatus.active))
+        ).all()
+    )
+
+    assert uncapped and capped
+    assert [c for c in unserved if c["id"] in uncapped] == []
+    assert [c for c in served if c["id"] in capped] == [
+        {"id": row_id, "kind": "deployment.accounts", "accounts": active}
+        for row_id in capped
     ]
 
 
