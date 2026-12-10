@@ -118,9 +118,8 @@ export default function ShapeComponent({
       const selection = $getSelection();
       if (!isSelected || !$isNodeSelection(selection)) return false;
       event.preventDefault();
-      for (const node of selection.getNodes()) {
-        if ($isShapeNode(node)) node.remove();
-      }
+      // Everything selected with it goes too: a picture Shift-selected beside it.
+      selection.deleteNodes();
       return true;
     };
     return mergeRegister(
