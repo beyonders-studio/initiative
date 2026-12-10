@@ -161,6 +161,29 @@ async def assert_pool_users(
                 raise GuildCapacityError(GuildMessages.POOL_USER_LIMIT_REACHED)
 
 
+async def _active_accounts(system: AsyncSession) -> int:
+    return (
+        await system.exec(
+            select(func.count())
+            .select_from(User)
+            .where(col(User.status) == UserStatus.active)
+        )
+    ).one()
+
+
+async def deployment_accounts(system: AsyncSession) -> int | None:
+    """The deployment's active accounts, while its pool caps people; ``None``
+    otherwise. Read on the system engine."""
+    capped = (
+        await system.exec(
+            select(Pool.id).where(
+                col(Pool.whole_deployment), col(Pool.max_users).is_not(None)
+            )
+        )
+    ).one_or_none()
+    return None if capped is None else await _active_accounts(system)
+
+
 async def account_room(session: AsyncSession) -> bool:
     """Whether the deployment's pool, if it caps people, has room for one more
     active account. Asked in the transaction that then makes the account, or
@@ -174,13 +197,7 @@ async def account_room(session: AsyncSession) -> bool:
         if cap is None or cap[1] is None:
             return True
         await advisory_lock(session, LockNamespace.POOL_USERS, cap[0])
-        accounts = (
-            await system.exec(
-                select(func.count())
-                .select_from(User)
-                .where(col(User.status) == UserStatus.active)
-            )
-        ).one()
+        accounts = await _active_accounts(system)
     return accounts < cap[1]
 
 

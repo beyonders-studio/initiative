@@ -2862,8 +2862,8 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
     ),
     # The change log billing reads by cursor. Written only by the definer
     # function public.billing_change_row, from the triggers on guilds,
-    # guild_memberships, plugin_installs and each community's credit_spends
-    # (20261130_0632), and from the system engine's storage report: no role
+    # guild_memberships, plugin_installs, users, pools and each community's
+    # credit_spends (20261130_0632), and from the system engine's storage report: no role
     # holds INSERT, so a row means the fact happened (20261021_0532).
     "billing_changes": SharedTable(
         rls=NO_RLS,
