@@ -387,5 +387,39 @@
     "heightHint": "Faites glisser pour changer sa hauteur. Double-cliquez pour l’ajuster à son contenu."
   },
   "editPicture": "Modifier l'image",
-  "pictureNotAdded": "L'image n'a pas pu être ajoutée. Réessayez."
+  "pictureNotAdded": "L'image n'a pas pu être ajoutée. Réessayez.",
+  "outlineColor": "Couleur",
+  "outlineWeight": "Épaisseur",
+  "outlinePoints": "{{points}} pt",
+  "outlineDashes": "Tirets",
+  "dashes": {
+    "solid": "Continu",
+    "dash": "Tiret",
+    "dot": "Point",
+    "dash-dot": "Tiret-point"
+  },
+  "arrowStart": "Flèche de début",
+  "arrowEnd": "Flèche de fin",
+  "lineEnds": {
+    "none": "Aucune flèche",
+    "triangle": "Flèche",
+    "arrow": "Flèche ouverte",
+    "stealth": "Flèche furtive",
+    "diamond": "Flèche en losange",
+    "oval": "Flèche ovale"
+  },
+  "adjustShape": "Ajuster la forme",
+  "formatPanel": {
+    "size": "Taille",
+    "width": "Largeur",
+    "height": "Hauteur",
+    "lockAspect": "Verrouiller les proportions",
+    "rotation": "Rotation",
+    "flipHorizontal": "Retourner horizontalement",
+    "flipVertical": "Retourner verticalement",
+    "fillTransparency": "Transparence du remplissage",
+    "shadow": "Ombre",
+    "altText": "Texte alternatif",
+    "altTextHint": "Décrivez-le pour quelqu’un qui ne peut pas le voir"
+  }
 }

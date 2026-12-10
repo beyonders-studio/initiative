@@ -1185,7 +1185,16 @@ SHAPE = _state(
                     "width": 120,
                     "height": 80,
                     "fill": "blue",
-                    "outline": "theme:primary",
+                    "$": {
+                        "outline": "theme:primary",
+                        "outlineWidth": 3,
+                        "dash": "dash",
+                        "rotation": -30,
+                        "flipHorizontal": True,
+                        "fillOpacity": 0.5,
+                        "shadow": True,
+                        "adjustments": {"adj": 25000},
+                    },
                     "textBody": {
                         "editorState": _state(
                             [{"type": "paragraph", "children": [_text("Hi")]}]
@@ -1203,7 +1212,12 @@ DRAWN = {
     "open": False,
     "ink": "#FFFFFF",
     "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "darken", "stroke": True}],
+    "markers": [],
     "text": {"left": 30, "top": 20, "right": 90, "bottom": 60},
+    "bounds": {"x": -1.5, "y": -1.5, "width": 123, "height": 83},
+    "adjustments": {"adj": 25000},
+    "headEnd": None,
+    "tailEnd": {"type": "triangle", "width": "med", "length": "lg"},
 }
 
 
@@ -1212,7 +1226,37 @@ def test_a_shape_exports_as_its_colors_and_words():
 
     assert [b["type"] for b in blocks] == ["paragraph", "shape", "paragraph"]
     assert (blocks[1]["fill"], blocks[1]["outline"]) == (PRESET_HEX["blue"], "#1f4e79")
+    assert {
+        "outlineWidth": 3,
+        "dash": "dash",
+        "rotation": 330,
+        "flipHorizontal": True,
+        "flipVertical": False,
+        "fillOpacity": 0.5,
+        "shadow": True,
+    }.items() <= blocks[1].items()
     assert editor_markdown(SHAPE) == "before \n\nHi\n\n after"
+
+
+def test_a_shape_reads_a_format_it_cannot_use_as_its_defaults():
+    kept = {"outlineWidth": -1, "dash": ["dash"], "rotation": "x", "fillOpacity": 2}
+    line = {"type": "shape", "shape": "line", "$": {**kept, "altText": "An arrow"}}
+    blocks, _assets = blocks_from_editor_state(
+        _state([{"type": "paragraph", "children": [line]}]), guild_id=GUILD
+    )
+
+    assert {key: blocks[0][key] for key in (*kept, "alt")} == {
+        "outlineWidth": 1.5,
+        "dash": "solid",
+        "rotation": 0,
+        "fillOpacity": 1,
+        "alt": "An arrow",
+    }
+    # With no words, its alt text stands in for it.
+    assert (
+        editor_markdown(_state([{"type": "paragraph", "children": [line]}]))
+        == "An arrow"
+    )
 
 
 def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
@@ -1223,15 +1267,48 @@ def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
     blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD, theme=THEME)
     draw_shapes(blocks)
 
-    # The page's darker side: three fifths of the blue, outlined in the theme.
+    # The page's darker side: three fifths of the blue, half see-through,
+    # outlined dashed in the theme, with its shadow down and to the right.
     svg = blocks[1]["svg"]
-    assert '<path d="M0 0L120 0L60 80Z" fill="#0d3897" stroke="#1f4e79"' in svg["data"]
-    assert (svg["left"], svg["top"], svg["width"], svg["height"]) == (-1, -1, 122, 82)
+    assert (
+        '<path d="M0 0L120 0L60 80Z" fill="#0d3897" fill-opacity="0.5" stroke="#1f4e79"'
+        ' stroke-width="3.0" stroke-linejoin="round" stroke-dasharray="12.0 9.0"/>'
+    ) in svg["data"]
+    assert '<g filter="url(#shadow)">' in svg["data"]
+    assert (svg["left"], svg["top"], svg["width"], svg["height"]) == (
+        -1.5,
+        -1.5,
+        130,
+        90,
+    )
     body = docx.Document(
         io.BytesIO(render_docx({"title": "", "blocks": blocks}, lambda key: b""))
     ).element.body
     (geometry,) = body.iter(qn("a:prstGeom"))
     assert geometry.get("prst") == "star5"
+    assert [(gd.get("name"), gd.get("fmla")) for gd in geometry.iter(qn("a:gd"))] == [
+        ("adj", "val 25000")
+    ]
+    (frame,) = body.iter(qn("a:xfrm"))
+    assert (frame.get("rot"), frame.get("flipH"), frame.get("flipV")) == (
+        "19800000",
+        "1",
+        None,
+    )
+    # Its fill half see-through, its shadow two fifths.
+    assert [alpha.get("val") for alpha in body.iter(qn("a:alpha"))] == [
+        "50000",
+        "40000",
+    ]
+    (outline,) = body.iter(qn("a:ln"))
+    assert outline.get("w") == str(round(3 * 11 / 16 * 12_700))
+    assert outline.find(qn("a:prstDash")).get("val") == "dash"
+    assert outline.find(qn("a:tailEnd")).attrib == {
+        "type": "triangle",
+        "w": "med",
+        "len": "lg",
+    }
+    assert len(list(body.iter(qn("a:outerShdw")))) == 1
     (words,) = body.iter(qn("w:txbxContent"))
     assert [text.text for text in words.iter(qn("w:t"))] == ["Hi"]
 

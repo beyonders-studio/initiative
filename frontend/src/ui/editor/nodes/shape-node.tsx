@@ -11,6 +11,8 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
+import { $getFormat, $setFormat } from "@/ui/editor/nodes/format-state";
+
 const ShapeComponent = React.lazy(() => import("@/ui/editor/editor-ui/shape-component"));
 
 /** A shape put in with a click is an inch square. */
@@ -25,7 +27,7 @@ export interface ShapePayload {
   shape: string;
   /** Kept colors, as the color picker keeps them; empty for none. */
   fill: string;
-  outline: string;
+  outline?: string;
   width?: number;
   height?: number;
 }
@@ -36,7 +38,6 @@ export type SerializedShapeNode = Spread<
     width: number;
     height: number;
     fill: string;
-    outline: string;
     /** The text inside it: its own editor's state, as a picture keeps its
      *  caption. */
     textBody: SerializedEditor;
@@ -44,14 +45,14 @@ export type SerializedShapeNode = Spread<
   SerializedLexicalNode
 >;
 
-/** A shape drawn in the text: a preset at a size, filled and outlined, with
- *  text inside it. */
+/** A shape drawn in the text: a preset at a size, filled, with text inside
+ *  it; its outline and the rest of its format are node state
+ *  (`format-state.ts`). */
 export class ShapeNode extends DecoratorNode<JSX.Element> {
   __shape: string;
   __width: number;
   __height: number;
   __fill: string;
-  __outline: string;
   /** The text's editor, which shows `__textBodyState`. */
   __textBody: LexicalEditor;
   /** The text, as its editor's state in JSON; empty for none written. A
@@ -69,39 +70,31 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
       node.__width,
       node.__height,
       node.__fill,
-      node.__outline,
       node.__textBody,
       node.__textBodyState,
       node.__key
     );
   }
 
-  static importJSON({
-    shape,
-    width,
-    height,
-    fill,
-    outline,
-    textBody,
-  }: SerializedShapeNode): ShapeNode {
+  static importJSON(serialized: SerializedShapeNode): ShapeNode {
+    const { shape, width, height, fill, textBody } = serialized;
     const node = $createShapeNode({
       shape: textOf(shape),
       width: sizeOf(width),
       height: sizeOf(height),
       fill: textOf(fill),
-      outline: textOf(outline),
-    });
+    }).updateFromJSON(serialized);
     if (textBody?.editorState) node.__textBodyState = JSON.stringify(textBody.editorState);
     return node;
   }
 
   exportJSON(): SerializedShapeNode {
     return {
+      ...super.exportJSON(),
       shape: this.__shape,
       width: this.__width,
       height: this.__height,
       fill: this.__fill,
-      outline: this.__outline,
       textBody: this.__textBodyState
         ? { editorState: JSON.parse(this.__textBodyState) }
         : this.__textBody.toJSON(),
@@ -115,7 +108,6 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
     width: number,
     height: number,
     fill: string,
-    outline: string,
     textBody?: LexicalEditor,
     textBodyState?: string,
     key?: NodeKey
@@ -125,7 +117,6 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
     this.__width = width;
     this.__height = height;
     this.__fill = fill;
-    this.__outline = outline;
     this.__textBody = textBody ?? createEditor({ nodes: [] });
     this.__textBodyState = textBodyState ?? "";
   }
@@ -136,16 +127,15 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
     writable.__height = height;
   }
 
+  /** Another preset, its form as that preset first draws it. */
   setShape(shape: string): void {
-    this.getWritable().__shape = shape;
+    const writable = this.getWritable();
+    writable.__shape = shape;
+    $setFormat(writable, { adjustments: {} });
   }
 
   setFill(fill: string): void {
     this.getWritable().__fill = fill;
-  }
-
-  setOutline(outline: string): void {
-    this.getWritable().__outline = outline;
   }
 
   getTextBodyState(): string {
@@ -176,7 +166,7 @@ export class ShapeNode extends DecoratorNode<JSX.Element> {
           width={this.__width}
           height={this.__height}
           fill={this.__fill}
-          outline={this.__outline}
+          format={$getFormat(this, "direct")}
           textBody={this.__textBody}
           textBodyState={this.__textBodyState}
         />
@@ -192,7 +182,9 @@ export function $createShapeNode({
   width = SIZE,
   height = SIZE,
 }: ShapePayload): ShapeNode {
-  return $applyNodeReplacement(new ShapeNode(shape, width, height, fill, outline));
+  const node = $applyNodeReplacement(new ShapeNode(shape, width, height, fill));
+  if (outline) $setFormat(node, { outline });
+  return node;
 }
 
 export function $isShapeNode(node: LexicalNode | null | undefined): node is ShapeNode {

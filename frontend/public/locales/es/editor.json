@@ -387,5 +387,39 @@
     "heightHint": "Arrastra para cambiar su altura. Haz doble clic para ajustarla a lo que contiene."
   },
   "editPicture": "Editar imagen",
-  "pictureNotAdded": "No se pudo añadir la imagen. Inténtalo de nuevo."
+  "pictureNotAdded": "No se pudo añadir la imagen. Inténtalo de nuevo.",
+  "outlineColor": "Color",
+  "outlineWeight": "Grosor",
+  "outlinePoints": "{{points}} pt",
+  "outlineDashes": "Guiones",
+  "dashes": {
+    "solid": "Sólido",
+    "dash": "Guion",
+    "dot": "Punto",
+    "dash-dot": "Guion y punto"
+  },
+  "arrowStart": "Flecha inicial",
+  "arrowEnd": "Flecha final",
+  "lineEnds": {
+    "none": "Sin flecha",
+    "triangle": "Flecha",
+    "arrow": "Flecha abierta",
+    "stealth": "Flecha furtiva",
+    "diamond": "Flecha de rombo",
+    "oval": "Flecha ovalada"
+  },
+  "adjustShape": "Ajustar la forma",
+  "formatPanel": {
+    "size": "Tamaño",
+    "width": "Ancho",
+    "height": "Alto",
+    "lockAspect": "Bloquear la relación de aspecto",
+    "rotation": "Giro",
+    "flipHorizontal": "Voltear horizontalmente",
+    "flipVertical": "Voltear verticalmente",
+    "fillTransparency": "Transparencia del relleno",
+    "shadow": "Sombra",
+    "altText": "Texto alternativo",
+    "altTextHint": "Descríbelo para quien no pueda verlo"
+  }
 }
