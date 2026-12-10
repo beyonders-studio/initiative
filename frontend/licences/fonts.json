@@ -46,6 +46,22 @@
       "packageLicence": { "package": "@fontsource/tinos", "file": "LICENSE" }
     },
     {
+      "name": "DejaVu Sans",
+      "shippedBy": "@fontsource/dejavu-sans (Verdana where a device lacks it)",
+      "licence": "Bitstream-Vera",
+      "source": "https://github.com/dejavu-fonts/dejavu-fonts",
+      "files": ["(^|/)dejavu-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/dejavu-sans", "file": "LICENSE" }
+    },
+    {
+      "name": "Fira Sans",
+      "shippedBy": "@fontsource/fira-sans (Trebuchet MS where a device lacks it)",
+      "licence": "OFL-1.1",
+      "source": "https://github.com/mozilla/Fira",
+      "files": ["(^|/)fira-sans-[^/]*\\.woff2?$"],
+      "packageLicence": { "package": "@fontsource/fira-sans", "file": "LICENSE" }
+    },
+    {
       "name": "Assistant",
       "shippedBy": "@excalidraw/excalidraw (the whiteboard's UI font)",
       "licence": "OFL-1.1",

@@ -17,7 +17,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 #: The most an upload may decode to. A font is a few megabytes at most, and
 #: fontTools' own limit (300 MiB, and 100 times the upload) would still let a
 #: 2 MB upload take 200 MB of an export worker's memory.
-sfnt.WOFF_MAX_DECOMPRESSED_SIZE = 32 * 1024 * 1024
+sfnt.WOFF_MAX_DECOMPRESSED_SIZE = 32 * 1024 * 1024  # ty: ignore[invalid-assignment] — fontTools' documented setting
 
 #: The weights a cut is made at, and whether it is the bold one.
 _CUTS = ((400, False), (700, True))
