@@ -19,7 +19,11 @@ describe("RichNode", () => {
     const heading = {
       type: "heading",
       tag: "h2",
-      children: [{ type: "link", url: "https://example.com", children: words("Linked").children }],
+      children: [
+        { type: "link", url: "https://example.com", children: words("Linked").children },
+        { type: "linebreak", version: 1 },
+        ...words("Below").children,
+      ],
     };
     const doc = parseRichDoc({
       root: {
@@ -49,7 +53,14 @@ describe("RichNode", () => {
         root: {
           children: [
             { type: "paragraph", children: [{ type: "text", text: "Inside" }] },
-            { type: "paragraph", children: [{ type: "text", text: "Linked" }] },
+            {
+              type: "paragraph",
+              children: [
+                { type: "text", text: "Linked" },
+                { type: "linebreak" },
+                { type: "text", text: "Below" },
+              ],
+            },
           ],
         },
       },
