@@ -77,7 +77,7 @@ It stops signing you in. You can't disconnect the only way into your account: se
 
 **My Settings › Security › Where you're signed in** lists every browser, device and AI assistant with your account open. Each row says what it is, like "Chrome on macOS" or "Claude", and when it was last active. The one you're using is marked **This browser** or **This device**. Phone and desktop apps are listed under **Devices**, browsers under **Browsers**, and assistants you've [signed in](api-keys-and-integrations.md#connect-an-ai-assistant) under **AI assistants**.
 
-A browser stays signed in through 30 days of not being used, and the phone and desktop apps and AI assistants through 90, unless your server or a community sets something shorter.
+Every browser, app and AI assistant asks you to sign in again at least once every 30 days, however much you use it. Your server can set a different length, and a community can hold its members to a shorter one.
 
 ### Sign out a browser or an assistant you aren't using
 

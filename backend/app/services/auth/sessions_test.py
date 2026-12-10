@@ -20,6 +20,7 @@ from app.models.platform.auth_session import AuthSession
 from app.models.platform.dm_device import DmDevice
 from app.services.auth import sessions as session_service
 from app.services.auth.sessions import RefreshOutcome
+from app.services.platform import rules
 from app.testing import create_user
 
 
@@ -71,6 +72,9 @@ async def test_create_session_persists_hash_and_returns_raw(session):
 
 async def test_rotate_spends_parent_and_carries_context(session):
     user = await create_user(session)
+    # A deployment limit past the device window, so the window is what shows.
+    await rules.put(session, "session_max_hours", 24 * 365)
+    await session.flush()
     first = await session_service.create_session(
         session,
         user_id=user.id,

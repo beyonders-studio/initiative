@@ -232,9 +232,9 @@ describe("second factors offered", () => {
 });
 
 describe("session length", () => {
-  it("starts blank when the deployment asks for no limit", () => {
+  it("starts blank when the deployment keeps the default", () => {
     renderPage();
-    expect(screen.getByText("No limit")).toBeInTheDocument();
+    expect(screen.getByText("30 days")).toBeInTheDocument();
     change("Session length");
 
     expect(screen.getByLabelText(/hours/i)).toHaveValue(null);

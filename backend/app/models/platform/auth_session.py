@@ -130,10 +130,9 @@ class AuthSession(SQLModel, table=True):
     # the app alone (``expires_at``, which every rotation pushes forward).
     #
     # Stamped once when the sign-in happens and carried through every rotation
-    # unchanged, so renewing costs no extra read. NULL means the deployment
-    # asked for no limit.
-    chain_expires_at: datetime | None = Field(
-        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    # unchanged, so renewing costs no extra read.
+    chain_expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False)
     )
     revoked_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)

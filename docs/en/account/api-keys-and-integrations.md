@@ -83,7 +83,7 @@ It's off unless whoever runs your server turns it on.
 
 The assistant now works as you in every community you're in. It can read, create and edit things, move a task between statuses, tick off checklist items and link two things together. It can't delete or archive anything, change who something is shared with, run Initiative's AI features or touch your account settings. Keep your assistant asking before each change.
 
-It stays signed in until you [sign it out](sign-in-and-security.md#where-youre-signed-in), where it's listed under **AI assistants**. A community that switches off your API access shuts it out of that community, and its [AI features](../security/community-security.md#ai-features) setting keeps it out of the initiatives AI may not reach.
+It stays signed in until you [sign it out](sign-in-and-security.md#where-youre-signed-in), where it's listed under **AI assistants**, or until the browser sign-in you allowed it from runs out, whichever comes first. Connect it again after you next sign in. A community that switches off your API access shuts it out of that community, and its [AI features](../security/community-security.md#ai-features) setting keeps it out of the initiatives AI may not reach.
 
 ### Use an API key instead
 
