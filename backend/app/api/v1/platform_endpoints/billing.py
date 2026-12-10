@@ -21,9 +21,10 @@ initiative-billing).
 * ``people/sync``: whether billing lets each person open its app, at a
   version, taken only when newer than the one held. Under the
   ``initiative_billing`` role, scoped to no community, one savepoint per item.
-* ``people/read``: the active account each handle names, by the reference
-  billing knows the person by, minted on first ask. How billing's owners name
-  a person they put in charge of some communities.
+* ``people/read``: the active account each handle or reference names, with
+  its handle and the reference billing knows the person by, minted on first
+  ask. How billing's owners name a person they put in charge of some
+  communities, and how billing shows them by name without keeping it.
 * ``statements``: signed entitlement statements, verified against billing's
   statement key, kept when newer, and handed to the installed plug-in. A
   statement's ``sub`` must be the listing's plug-in's name for the community
@@ -278,8 +279,11 @@ async def read_people(request: Request) -> dict:
         name, number = usernames.parse_handle(raw)
         if number is not None and len(number) == usernames.DISCRIMINATOR_DIGITS:
             handles.append((name.lower(), int(number)))
+    refs = [raw for raw in payload.user_refs if isinstance(raw, str)]
     return {
-        "people": await billing_service.people_by_handle(list(dict.fromkeys(handles)))
+        "people": await billing_service.read_people(
+            list(dict.fromkeys(handles)), list(dict.fromkeys(refs))
+        )
     }
 
 

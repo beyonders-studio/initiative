@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, insert, text, tuple_, update
+from sqlalchemy import func, insert, or_, text, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -295,23 +295,40 @@ async def apply_person_sync(
     return version
 
 
-async def people_by_handle(handles: list[tuple[str, int]]) -> list[dict[str, str]]:
-    """The active account each ``(name, number)`` handle names, with the
-    reference billing knows the person by, minted on first ask. A handle that
-    names nobody active is left out. On the system engine: billing names no
-    community, so no routed role reads the accounts."""
-    if not handles:
+async def read_people(
+    handles: list[tuple[str, int]], refs: list[str]
+) -> list[dict[str, str]]:
+    """The active accounts that ``(name, number)`` handles or billing's
+    references name, each with its handle and the reference billing knows the
+    person by, minted on first ask. One naming nobody active is left out. On
+    the system engine: billing names no community, so no routed role reads
+    the accounts."""
+    known = (
+        {
+            user_id: ref
+            for ref, user_id in (
+                await identity_refs.resolve_billing_refs(refs, IdentityEntity.user)
+            ).items()
+        }
+        if refs
+        else {}
+    )
+    named = []
+    if handles:
+        named.append(tuple_(func.lower(User.username), User.discriminator).in_(handles))
+    if known:
+        named.append(User.id.in_(known))
+    if not named:
         return []
     people: list[dict[str, str]] = []
     async with cohorts.system_session(None) as system:
         rows = await system.exec(
             select(User.id, User.username, User.discriminator).where(
-                tuple_(func.lower(User.username), User.discriminator).in_(handles),
-                User.status == UserStatus.active,
+                or_(*named), User.status == UserStatus.active
             )
         )
         for user_id, name, number in rows.all():
-            ref = await identity_refs.ensure_ref(
+            ref = known.get(user_id) or await identity_refs.ensure_ref(
                 system,
                 entity_type=IdentityEntity.user,
                 entity_id=user_id,

@@ -283,9 +283,10 @@ class PeopleSyncRequest(BillingBatch):
 
 class PeopleReadRequest(BillingBatch):
     """Body of ``people/read``: handles, each ``name#1234``, as a person types
-    them."""
+    them, and references billing already holds."""
 
-    handles: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+    handles: list[Any] = Field(default_factory=list, max_length=BATCH_MAX)
+    user_refs: list[Any] = Field(default_factory=list, max_length=BATCH_MAX)
 
 
 class PersonSyncItem(SanitizedBaseModel):

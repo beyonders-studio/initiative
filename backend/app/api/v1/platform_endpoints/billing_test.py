@@ -604,21 +604,27 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
 
 
-async def test_billing_names_a_person_by_their_handle(
+async def test_billing_names_a_person_by_their_handle_or_reference(
     client: AsyncClient, session: AsyncSession
 ):
-    """A whole handle names the active account that holds it, by the
-    reference billing knows the person by; a partial one, or one naming
-    nobody active, names nobody."""
+    """A whole handle, or billing's reference, names the active account that
+    holds it, with both; a partial handle, or one naming nobody active, names
+    nobody."""
     person = await create_user(session)
     name, handle = person.username, f"{person.username}#{person.discriminator:04d}"
     ref = await billing_ref(IdentityEntity.user, person.id)
     away = await create_user(session, status=UserStatus.suspended)
     away_handle = f"{away.username}#{away.discriminator:04d}"
+    away_ref = await billing_ref(IdentityEntity.user, away.id)
     response = await billing_boundary.post(
         client,
         "people/read",
         {"handles": [handle.upper(), name, f"{name}#1", away_handle, 7]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"people": [{"handle": handle, "user_ref": ref}]}
+    response = await billing_boundary.post(
+        client, "people/read", {"user_refs": [ref, away_ref, "ubil_nobody", 7]}
     )
     assert response.status_code == 200, response.text
     assert response.json() == {"people": [{"handle": handle, "user_ref": ref}]}
