@@ -9,7 +9,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Document, Page, pdfjs } from "react-pdf";
 
@@ -30,11 +30,15 @@ import { FILE_TYPE_KINDS } from "@/ui/lib/fileTypes";
 import { formatBytes, getFileExtension, getFileTypeLabel } from "@/ui/lib/fileUtils";
 import { cn } from "@/ui/lib/utils";
 import { Lightbox } from "@/ui/lightbox";
-import { PhotoEditor } from "@/ui/photo-editor";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { StatusMessage } from "@/ui/status-message";
+
+// The editor and the shapes it cuts to load when a picture is edited.
+const PhotoEditor = lazy(() =>
+  import("@/ui/photo-editor").then((m) => ({ default: m.PhotoEditor }))
+);
 
 // Self-host the PDF.js worker as a same-origin app asset rather than loading it
 // from a CDN. A cross-origin worker URL forces pdf.js to import() it from inside a
@@ -479,14 +483,16 @@ export const UploadedFileViewer = ({
               onIndexChange={() => {}}
             />
             {editing && inlineUrl ? (
-              <PhotoEditor
-                src={inlineUrl}
-                name={displayFilename || t("viewer.image")}
-                onSave={({ file }) =>
-                  file ? uploadVersion.mutateAsync({ fileId, file }) : Promise.resolve()
-                }
-                onClose={() => setEditing(false)}
-              />
+              <Suspense fallback={null}>
+                <PhotoEditor
+                  src={inlineUrl}
+                  name={displayFilename || t("viewer.image")}
+                  onSave={({ file }) =>
+                    file ? uploadVersion.mutateAsync({ fileId, file }) : Promise.resolve()
+                  }
+                  onClose={() => setEditing(false)}
+                />
+              </Suspense>
             ) : null}
           </>
         ) : isVideo ? (
