@@ -4,6 +4,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { LexicalNestedComposer } from "@lexical/react/LexicalNestedComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -49,6 +50,7 @@ import {
   turnCss,
 } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
@@ -161,6 +163,9 @@ export default function ShapeComponent({
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const isEditable = useLexicalEditable();
+  // A suggestion carries words, not shapes: a shape changes only while editing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const editing = isEditable && mode === "editing";
   const fileTheme = useFileTheme();
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
@@ -252,9 +257,8 @@ export default function ShapeComponent({
       const selection = $getSelection();
       if (!isSelected || !$isNodeSelection(selection)) return false;
       event.preventDefault();
-      for (const node of selection.getNodes()) {
-        if ($isShapeNode(node)) node.remove();
-      }
+      // Everything selected with it goes too: a picture Shift-selected beside it.
+      selection.deleteNodes();
       return true;
     };
     return mergeRegister(
@@ -303,10 +307,10 @@ export default function ShapeComponent({
   const ink = fillCss
     ? colorInk(isThemeColor(fill) && fileTheme ? themeHex(fill, fileTheme.theme) : fill)
     : undefined;
-  const selected = isEditable && isSelected && !writing;
+  const selected = editing && isSelected && !writing;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
-  // Its panel is for it while it is the one selected.
-  if (formatting && !isSelected) setFormatting(false);
+  // Its panel is for it while it is the one selected, and edited.
+  if (formatting && !(editing && isSelected)) setFormatting(false);
 
   return (
     <span ref={boxRef} className="relative inline-block align-middle">
@@ -316,7 +320,7 @@ export default function ShapeComponent({
           ref={shapeRef}
           className={cn("relative block", selected && "ring-2 ring-primary ring-offset-2")}
           style={{ width, height }}
-          onDoubleClick={isEditable ? write : undefined}
+          onDoubleClick={editing ? write : undefined}
           {...(words
             ? { role: "group", "aria-label": words }
             : format.altText

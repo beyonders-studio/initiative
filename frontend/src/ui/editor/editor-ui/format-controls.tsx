@@ -233,10 +233,12 @@ export function FormatPanel({
   const transparency = Math.round((1 - format.fillOpacity) * 100);
   const size = (side: "width" | "height", value: number) => {
     const ratio = width / height;
+    // Each side stays at least 1 px, however thin the other makes it.
+    const other = (length: number) => Math.max(1, Math.round(length));
     onChange(
       side === "width"
-        ? { width: value, ...(format.lockAspect ? { height: Math.round(value / ratio) } : {}) }
-        : { height: value, ...(format.lockAspect ? { width: Math.round(value * ratio) } : {}) }
+        ? { width: value, ...(format.lockAspect ? { height: other(value / ratio) } : {}) }
+        : { height: value, ...(format.lockAspect ? { width: other(value * ratio) } : {}) }
     );
   };
   return (

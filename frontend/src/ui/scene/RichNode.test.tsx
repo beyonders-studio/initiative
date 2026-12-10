@@ -14,7 +14,13 @@ const words = (text: string) => ({
 });
 
 describe("RichNode", () => {
-  it("keeps a shape's words, checked as the rest of the doc is", () => {
+  it("keeps a shape's words as the paragraphs of text its editor holds", () => {
+    // A heading and a link, which a shape's editor has none of, keep their words.
+    const heading = {
+      type: "heading",
+      tag: "h2",
+      children: [{ type: "link", url: "https://example.com", children: words("Linked").children }],
+    };
     const doc = parseRichDoc({
       root: {
         children: [
@@ -25,7 +31,9 @@ describe("RichNode", () => {
                 type: "shape",
                 shape: "star5",
                 textBody: {
-                  editorState: { root: { children: [words("Inside"), { type: "youtube" }] } },
+                  editorState: {
+                    root: { children: [words("Inside"), { type: "youtube" }, heading] },
+                  },
                 },
               },
             ],
@@ -37,7 +45,14 @@ describe("RichNode", () => {
       .children[0];
 
     expect(shape.textBody).toMatchObject({
-      editorState: { root: { children: [{ type: "paragraph" }] } },
+      editorState: {
+        root: {
+          children: [
+            { type: "paragraph", children: [{ type: "text", text: "Inside" }] },
+            { type: "paragraph", children: [{ type: "text", text: "Linked" }] },
+          ],
+        },
+      },
     });
   });
 
