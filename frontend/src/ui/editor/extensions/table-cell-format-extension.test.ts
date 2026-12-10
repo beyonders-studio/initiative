@@ -1,4 +1,5 @@
 import { buildEditorFromExtensions } from "@lexical/extension";
+import { ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
 import {
   $createTableCellNode,
@@ -14,10 +15,13 @@ import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isTextNode,
   defineExtension,
+  KEY_TAB_COMMAND,
   type LexicalEditor,
+  type ParagraphNode,
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
@@ -28,13 +32,25 @@ import {
   $setCellStyle,
   TableCellFormatExtension,
 } from "@/ui/editor/extensions/table-cell-format-extension";
+import {
+  $distributeColumns,
+  $sortTable,
+  TableCommandsExtension,
+} from "@/ui/editor/extensions/table-commands-extension";
+import { collator } from "@/ui/lib/intl";
 
 function makeEditor(): LexicalEditor {
   return buildEditorFromExtensions(
     defineExtension({
       name: "@test/table-cell-format",
       nodes: [TableNode, TableRowNode, TableCellNode],
-      dependencies: [RichTextExtension, TableCellFormatExtension],
+      // Lists for the suggestions Tab's command looks to, which watch list items.
+      dependencies: [
+        RichTextExtension,
+        ListExtension,
+        TableCellFormatExtension,
+        TableCommandsExtension,
+      ],
       onError: (error) => {
         throw error;
       },
@@ -200,6 +216,64 @@ describe("drawing a border over cells", () => {
       $borderCells([grid[1][0], grid[1][1]], "left", edge);
       expect($getCellStyle(grid[1][0]).border).toEqual({ bottom: edge });
       expect($getCellStyle(grid[1][1]).border).toEqual({ right: edge, bottom: edge });
+    });
+  });
+});
+
+describe("the table's commands", () => {
+  const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
+
+  it("sort the rows under the header by a column, empty cells last either way", () => {
+    const editor = makeEditor();
+    const compare = collator("en", { numeric: true }).compare;
+    update(editor, () => {
+      const grid = $table(5, 2);
+      for (const [row, words] of [
+        [1, "10"],
+        [2, ""],
+        [3, "9"],
+        [4, "b"],
+      ] as const) {
+        (grid[row][1].getFirstChildOrThrow() as ParagraphNode)
+          .clear()
+          .append($createTextNode(words));
+      }
+    });
+    const column = () => editor.read(() => $cells().map((row) => row[1].getTextContent()));
+
+    update(editor, () => $sortTable($firstTable(), 1, compare, false));
+    expect(column()).toEqual(["0:1", "9", "10", "b", ""]);
+    update(editor, () => $sortTable($firstTable(), 1, compare, true));
+    expect(column()).toEqual(["0:1", "b", "10", "9", ""]);
+  });
+
+  it("share columns' width evenly, the width they take together kept", () => {
+    const editor = makeEditor();
+    update(editor, () => {
+      $table(1, 3);
+      $firstTable().setColWidths([100, 200, 300]);
+      $distributeColumns(editor, $firstTable(), 0, 1);
+      expect($firstTable().getColWidths()).toEqual([150, 150, 300]);
+      $distributeColumns(editor, $firstTable(), 0, Infinity);
+      expect($firstTable().getColWidths()).toEqual([200, 200, 200]);
+    });
+  });
+
+  it("add a row on Tab in the last cell and move into it", () => {
+    const editor = makeEditor();
+    const tab = () =>
+      update(editor, () =>
+        editor.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", { key: "Tab" }))
+      );
+    update(editor, () => $table(2, 2)[1][0].selectEnd());
+    tab();
+    expect(editor.read(() => $cells().length)).toBe(2);
+
+    update(editor, () => $cells()[1][1].selectEnd());
+    tab();
+    editor.read(() => {
+      expect($cells().length).toBe(3);
+      expect($getSelection()?.getNodes()[0]?.is($cells()[2][0].getFirstChild())).toBe(true);
     });
   });
 });
