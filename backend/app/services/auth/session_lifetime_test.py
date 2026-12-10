@@ -28,10 +28,9 @@ async def _hold_to_the_standard(session, guild):
     await session.flush()
 
 
-async def test_a_deployment_that_asks_for_no_limit_stamps_none(session):
-    """The default. Nothing about an upgrade shortens a session: the idle
-    window is the only thing ending it, and nothing asks for less than the
-    usual length."""
+async def test_a_deployment_that_names_no_figure_gets_thirty_days(session):
+    """Every session has an end. Unset, it is NIST SP 800-63B-4's AAL1
+    ceiling, and the idle window still ends it sooner when left alone."""
     from app.core.config import settings as app_config
 
     user = await create_user(session, email="sl-none@example.com")
@@ -40,7 +39,7 @@ async def test_a_deployment_that_asks_for_no_limit_stamps_none(session):
     issued = await session_service.create_session(
         session, user_id=user.id, amr=["pwd"], satisfied_providers=[], now=_AT
     )
-    assert issued.session.chain_expires_at is None
+    assert issued.session.chain_expires_at == _AT + timedelta(days=30)
     assert issued.session.expires_at == _AT + timedelta(
         days=app_config.AUTH_REFRESH_TTL_DAYS
     )

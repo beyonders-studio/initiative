@@ -588,8 +588,8 @@ class PlatformAuthSettingsResponse(SanitizedBaseModel):
     #: which methods count.
     factor_methods_permitted: bool = True
     #: How long somebody may stay signed in before signing in again, in hours.
-    #: ``None`` asks for no limit, which is the default. A community held to
-    #: the compliance standard overrides it downwards for its own members.
+    #: ``None`` leaves the default, thirty days. A community held to the
+    #: compliance standard overrides it downwards for its own members.
     session_max_hours: int | None = None
     #: How long a session may be left alone before it lapses, in minutes.
     #: ``None`` leaves the deployment's configured refresh window. A community
@@ -625,11 +625,11 @@ class PlatformAuthSettingsUpdate(SanitizedBaseModel):
     #: present a factor — the app on a phone, a personal API key — works again
     #: once its owner holds one.
     second_factor_requirement: SecondFactorRequirement | None = None
-    #: The absolute limit on staying signed in, in hours. Sent as ``null``, no
-    #: limit. It has to be longer than the idle window to mean anything: set
-    #: shorter, it is the only thing ending a session — which is a fair thing
-    #: to ask for, and the reason the field is free rather than a list of
-    #: blessed figures.
+    #: The absolute limit on staying signed in, in hours. Sent as ``null``, the
+    #: default of thirty days. It has to be longer than the idle window to mean
+    #: anything: set shorter, it is the only thing ending a session — which is
+    #: a fair thing to ask for, and the reason the field is free rather than a
+    #: list of blessed figures.
     session_max_hours: int | None = Field(default=None, ge=1, le=87600)
     #: The idle window, in minutes. Sent as ``null``, no limit of its own,
     #: which leaves ``AUTH_REFRESH_TTL_DAYS``. Floored at a minute — anything

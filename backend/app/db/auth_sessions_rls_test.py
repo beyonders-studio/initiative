@@ -59,8 +59,10 @@ async def test_session_cannot_be_its_own_rotation_parent(session):
             await session.exec(
                 text(
                     "INSERT INTO auth_sessions "
-                    "(id, user_id, refresh_token_hash, parent_id, expires_at, created_at) "
-                    "VALUES (:sid, :u, :h, :sid, now() + interval '1 day', now())"
+                    "(id, user_id, refresh_token_hash, parent_id, expires_at, "
+                    "chain_expires_at, created_at) "
+                    "VALUES (:sid, :u, :h, :sid, now() + interval '1 day', "
+                    "now() + interval '1 day', now())"
                 ),
                 params={
                     "sid": sid,

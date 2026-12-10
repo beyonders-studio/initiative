@@ -79,11 +79,6 @@ SESSION_RETENTION_DAYS = 30
 SESSION_PURGE_POLL_SECONDS = 3600
 
 
-def _capped(expires: datetime, chain_ends: datetime | None) -> datetime:
-    """An idle window never outlives the chain it belongs to."""
-    return expires if chain_ends is None else min(expires, chain_ends)
-
-
 def _generate_refresh_token() -> str:
     """A fresh opaque refresh token (URL-safe, never persisted in the clear)."""
     return secrets.token_urlsafe(_REFRESH_TOKEN_BYTES)
@@ -286,7 +281,7 @@ async def create_session(
         session, user_id=user_id, issued=issued
     )
     if ends_by is not None:
-        chain_ends = min(chain_ends, ends_by) if chain_ends else ends_by
+        chain_ends = min(chain_ends, ends_by)
     raw = _generate_refresh_token()
     row = AuthSession(
         user_id=user_id,
@@ -296,7 +291,7 @@ async def create_session(
         provider_auth=dict(provider_auth or {}),
         created_at=issued,
         chain_expires_at=chain_ends,
-        expires_at=_capped(issued + ttl, chain_ends),
+        expires_at=min(issued + ttl, chain_ends),
         user_agent=user_agent,
         ip=ip,
         device_name=device_name,
@@ -438,7 +433,7 @@ async def rotate_session(
 
     # The chain's own end, which no rotation moves. Reached, the answer is a
     # fresh sign-in rather than another renewal.
-    if row.chain_expires_at is not None and row.chain_expires_at <= issued:
+    if row.chain_expires_at <= issued:
         return RotationResult(RefreshOutcome.EXPIRED, user_id=row.user_id)
 
     # Whose session this is only becomes known here, from the token that was
@@ -493,7 +488,7 @@ async def rotate_session(
         parent_id=row.id,
         created_at=issued,
         chain_expires_at=row.chain_expires_at,
-        expires_at=_capped(active_at + ttl, row.chain_expires_at),
+        expires_at=min(active_at + ttl, row.chain_expires_at),
         user_agent=user_agent if user_agent is not None else row.user_agent,
         ip=ip if ip is not None else row.ip,
         device_name=device_name if device_name is not None else row.device_name,

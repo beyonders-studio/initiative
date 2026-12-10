@@ -63,6 +63,7 @@ from app.testing.audit import emitted
 from app.testing.captcha import captcha_switched_on
 from app.testing.factories import (
     create_auth_provider,
+    create_federated_identity,
     create_user,
     get_auth_headers,
     get_auth_token,
@@ -2392,15 +2393,9 @@ async def test_connect_refuses_an_identity_held_elsewhere_and_disconnect_keeps_a
     provider = await get_platform_provider(session)
     assert provider is not None
     holder = await create_user(session, email="holder@example.com", hashed_password="!")
-    session.add(
-        FederatedIdentity(
-            user_id=holder.id,
-            provider_id=provider.id,
-            subject="taken",
-            email_verified=False,
-        )
+    await create_federated_identity(
+        session, holder, provider=provider, subject="taken", email_verified=False
     )
-    await session.commit()
 
     user = await create_user(session, email="newcomer@example.com")
     headers = await signed_in_headers(session, user, proved_with=["pwd"])

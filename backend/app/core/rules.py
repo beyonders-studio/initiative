@@ -168,8 +168,9 @@ RETENTION_WINDOWS: dict[str, str] = {
 
 #: The deployment's rules.
 PLATFORM_RULES: dict[str, StoredRule] = _catalog(
-    # The absolute session limit, in hours. ``AUTH_REFRESH_TTL_DAYS`` is the
-    # separate question of how long a session may be left alone.
+    # The absolute session limit, in hours; unset, thirty days
+    # (``session_lifetime.DEFAULT_SESSION_HOURS``). ``AUTH_REFRESH_TTL_DAYS``
+    # is the separate question of how long a session may be left alone.
     StoredRule("session_max_hours", Slot.amount, None),
     # The longest a session may be left alone, in minutes, narrowing
     # ``AUTH_REFRESH_TTL_DAYS``.
