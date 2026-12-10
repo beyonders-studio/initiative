@@ -1,15 +1,23 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import { $dfs } from "@lexical/utils";
 import { waitFor } from "@testing-library/react";
-import { configExtension, defineExtension, type LexicalEditor } from "lexical";
+import {
+  $getRoot,
+  $insertNodes,
+  configExtension,
+  defineExtension,
+  type LexicalEditor,
+  PASTE_TAG,
+} from "lexical";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { documentExtension } from "@/ui/editor/document-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
-import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $createImageNode, $isImageNode } from "@/ui/editor/nodes/image-node";
 import { DragDropPastePlugin } from "@/ui/editor/plugins/drag-drop-paste-plugin";
 import { host } from "@/ui/host";
 
@@ -50,7 +58,7 @@ describe("a picture pasted or dropped into a page", () => {
     upload.mockReset();
     vi.spyOn(host.toast, "error").mockImplementation(() => {});
     renderPage(() => (
-      <LexicalExtensionComposer extension={extension} contentEditable={null}>
+      <LexicalExtensionComposer extension={extension} contentEditable={<ContentEditable />}>
         <Grab />
         <DragDropPastePlugin />
       </LexicalExtensionComposer>
@@ -75,5 +83,21 @@ describe("a picture pasted or dropped into a page", () => {
     await waitFor(() => expect(host.toast.error).toHaveBeenCalledOnce());
     expect(upload).toHaveBeenCalledOnce();
     expect(pictureSources(page)).toEqual([]);
+  });
+
+  it("stores a picture pasted inside HTML, which arrives as its bytes", async () => {
+    upload.mockResolvedValue("/uploads/1/from-html.png");
+    const page = await mounted();
+    page.update(
+      () => {
+        $getRoot().selectEnd();
+        $insertNodes([
+          $createImageNode({ altText: "", src: "data:image/png;base64,iVBORw0KGgo=" }),
+        ]);
+      },
+      { tag: PASTE_TAG }
+    );
+    await waitFor(() => expect(pictureSources(page)).toEqual(["/uploads/1/from-html.png"]));
+    expect(upload.mock.calls[0][0].type).toBe("image/png");
   });
 });
