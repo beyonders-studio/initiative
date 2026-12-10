@@ -329,6 +329,8 @@
     "lists": "Aufzählung und Nummerierung",
     "dictate": "Diktieren",
     "stopDictating": "Diktieren beenden",
+    "replaced_one": "{{count}} Treffer ersetzt",
+    "replaced_other": "{{count}} Treffer ersetzt",
     "table": "Tabelle"
   },
   "suggestions": {

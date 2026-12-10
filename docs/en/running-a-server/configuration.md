@@ -402,11 +402,11 @@ A whole-community export reads every last thing the community holds, so each com
 
 ### How long people stay signed in
 
-Two separate clocks end a session, and it's worth keeping them apart. Under **Security**, in **How long people stay signed in**:
+Two separate clocks end a session, and it's worth keeping them apart. Under **Security**, select **Change** beside **Session length**:
 
 | Setting | Starts as | What it does |
 |---|---|---|
-| **Hours** | No limit | The longest anybody goes before signing in again, however much they use the app. Nothing pushes it forward. |
+| **Hours** | Blank, which is 720 hours (30 days) | The longest anybody goes before signing in again, however much they use the app. Nothing pushes it forward. Blank is the longest NIST SP 800-63B gives a session at its lowest assurance level. |
 | **Idle minutes** | No limit, which leaves `AUTH_REFRESH_TTL_DAYS`: 30 days in a browser, 90 in the apps | How long a session may sit unused before it ends. Using the app resets it, so it only runs down once somebody has stopped. |
 
 Both take a whole number, 1 or more.
@@ -414,7 +414,7 @@ Both take a whole number, 1 or more.
 !!! warning "Set Hours longer than the inactivity window"
     Shorter, **Hours** becomes the only thing that ends a session, and everybody is signed out on a timer whether they're using the app or not. That's occasionally what somebody wants, and rarely what they meant.
 
-A browser session that's already open keeps the terms it started under and picks up a new **Hours** at its next sign-in. The phone and desktop apps are brought under a shorter **Hours** straight away, measured from their last sign-in, so shortening it can sign an app out at once. Lengthening or clearing it signs nobody out. **Idle minutes** applies to each session from its next renewal.
+Every session, in a browser or the apps, keeps the end it was given when it signed in and picks up a new **Hours** at its next sign-in, so changing **Hours** signs nobody out. With **Hours** at 30 days or less, the apps' 90 idle days never come into it. **Idle minutes** applies to each session from its next renewal.
 
 A community you've given **Its own security standard** in **Operator dashboard › Communities** can hold its members to 12-hour sessions and 15 idle minutes. Its members then get the stricter of that and your numbers, and belonging to two such communities comes to 12 hours, not 6. See [Community security](../security/community-security.md).
 

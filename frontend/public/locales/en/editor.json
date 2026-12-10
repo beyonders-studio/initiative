@@ -329,6 +329,8 @@
     "lists": "Bullets & numbering",
     "dictate": "Dictate",
     "stopDictating": "Stop dictating",
+    "replaced_one": "{{count}} match replaced",
+    "replaced_other": "{{count}} matches replaced",
     "table": "Table"
   },
   "suggestions": {
