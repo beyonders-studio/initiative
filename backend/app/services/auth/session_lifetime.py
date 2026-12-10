@@ -5,8 +5,8 @@ Two different questions, deliberately kept apart:
 * ``AUTH_REFRESH_TTL_DAYS`` is how long a session may be *left alone*. Every
   rotation pushes it forward, so an app in daily use never reaches it.
 * This module answers the other one — the **absolute** limit, which nothing
-  pushes forward. It is what a deployment sets when it has to say "everybody
-  signs in again at least this often".
+  pushes forward: "everybody signs in again at least this often". Every
+  session has one. A deployment that names no figure gets thirty days.
 
 It also answers the *idle* half for a community held to the compliance
 standard, which is the same question asked of a shorter window: not "how long
@@ -34,6 +34,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.platform.guild import GuildMembership
 from app.services.platform import rules
+
+#: The absolute limit where the deployment names none. NIST SP 800-63B-4
+#: (section 2.1.3) asks for a definite reauthentication timeout and puts it at
+#: no more than thirty days for AAL1.
+DEFAULT_SESSION_HOURS = 30 * 24
 
 #: What a community held to the compliance standard asks of its members.
 #: HIPAA's automatic-logoff expectation and NIST SP 800-63B's AAL2
@@ -75,23 +80,22 @@ async def _belongs_to_a_compliance_guild(
     return found is not None
 
 
-async def resolve_max_hours(session: AsyncSession, *, user_id: int) -> int | None:
+async def resolve_max_hours(session: AsyncSession, *, user_id: int) -> int:
     """The absolute limit that applies to this person, in hours.
 
-    One standard rather than a number per community, so somebody in two of them
-    has an answer rather than a comparison. ``None`` means no limit was asked
-    for anywhere.
+    The deployment's figure, or :data:`DEFAULT_SESSION_HOURS` where it names
+    none. One standard rather than a number per community, so somebody in two
+    of them has an answer rather than a comparison.
 
     A community's standard only ever tightens. The deployment's own figure is
     free-form and may already be shorter than twelve hours, and a community
     asking for a stricter session is not a place to lengthen one.
     """
-    platform_hours = (await rules.platform_values(session))["session_max_hours"]
-    if not await _belongs_to_a_compliance_guild(session, user_id=user_id):
-        return platform_hours
-    if platform_hours is None:
-        return COMPLIANCE_SESSION_HOURS
-    return min(COMPLIANCE_SESSION_HOURS, platform_hours)
+    stored = (await rules.platform_values(session))["session_max_hours"]
+    hours = stored or DEFAULT_SESSION_HOURS
+    if await _belongs_to_a_compliance_guild(session, user_id=user_id):
+        return min(COMPLIANCE_SESSION_HOURS, hours)
+    return hours
 
 
 async def resolve_idle_minutes(session: AsyncSession, *, user_id: int) -> int | None:
@@ -121,7 +125,7 @@ async def idle_window(session: AsyncSession, *, user_id: int) -> timedelta | Non
 
 async def chain_deadline(
     session: AsyncSession, *, user_id: int, issued: datetime
-) -> datetime | None:
-    """When the chain this sign-in starts must end. ``None`` for no limit."""
+) -> datetime:
+    """When the chain this sign-in starts must end."""
     hours = await resolve_max_hours(session, user_id=user_id)
-    return None if hours is None else issued + timedelta(hours=hours)
+    return issued + timedelta(hours=hours)

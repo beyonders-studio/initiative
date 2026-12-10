@@ -7,6 +7,7 @@ import {
   Hash,
   Italic,
   Redo2,
+  Search,
   Sigma,
   Snowflake,
   SquareDashedTopSolid,
@@ -21,7 +22,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { HISTORY_SHORTCUT } from "@/hooks/useYjsHistory";
+import { HISTORY_SHORTCUT, IS_APPLE } from "@/hooks/useYjsHistory";
 import type { NegativeStyle, NumberFormat, StylePreview } from "@/lib/spreadsheet/styles";
 import { Button } from "@/ui/button";
 import {
@@ -106,6 +107,8 @@ interface SpreadsheetToolbarProps {
   onInsertWidget?: () => void;
   /** Read a file into new sheets; absent where none can be. */
   onImport?: () => void;
+  /** Opens find and replace under the formula bar. */
+  onFind: () => void;
   /** What the page adds to the menus. */
   menus?: PageMenus;
   /** Puts focus back on the grid as a menu closes. */
@@ -141,6 +144,7 @@ export const SpreadsheetToolbar = ({
   onMerge,
   onInsertWidget,
   onImport,
+  onFind,
   menus,
   returnFocus,
   onPreviewStyle,
@@ -721,16 +725,25 @@ export const SpreadsheetToolbar = ({
               </DropdownMenuItem>
             ),
           ],
-          edit: editing && [
-            <DropdownMenuItem key="undo" disabled={!canUndo} onSelect={onUndo}>
-              <Undo2 />
-              {t("files:spreadsheet.undo")}
-              <DropdownMenuShortcut>{HISTORY_SHORTCUT.undo}</DropdownMenuShortcut>
-            </DropdownMenuItem>,
-            <DropdownMenuItem key="redo" disabled={!canRedo} onSelect={onRedo}>
-              <Redo2 />
-              {t("files:spreadsheet.redo")}
-              <DropdownMenuShortcut>{HISTORY_SHORTCUT.redo}</DropdownMenuShortcut>
+          // A reader can find, as in a spreadsheet's Edit menu.
+          edit: [
+            editing && [
+              <DropdownMenuItem key="undo" disabled={!canUndo} onSelect={onUndo}>
+                <Undo2 />
+                {t("files:spreadsheet.undo")}
+                <DropdownMenuShortcut>{HISTORY_SHORTCUT.undo}</DropdownMenuShortcut>
+              </DropdownMenuItem>,
+              <DropdownMenuItem key="redo" disabled={!canRedo} onSelect={onRedo}>
+                <Redo2 />
+                {t("files:spreadsheet.redo")}
+                <DropdownMenuShortcut>{HISTORY_SHORTCUT.redo}</DropdownMenuShortcut>
+              </DropdownMenuItem>,
+              <DropdownMenuSeparator key="findSeparator" />,
+            ],
+            <DropdownMenuItem key="find" onSelect={onFind}>
+              <Search />
+              {t("ui:find.menu")}
+              <DropdownMenuShortcut>{IS_APPLE ? "⌘F" : "Ctrl+F"}</DropdownMenuShortcut>
             </DropdownMenuItem>,
           ],
           view: [

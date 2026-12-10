@@ -914,17 +914,28 @@ def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
         [
             _numbered("a", "b"),
             {"type": "paragraph", "children": [link]},
-            _numbered("c"),
+            {**_numbered("c"), "$": {"numberFormat": "lower-alpha"}},
             {"type": "list", "listType": "check", "children": [check]},
         ]
     )
     blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    assert blocks[2]["number_format"] == "lower-alpha"
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     document = docx.Document(io.BytesIO(out))
     a, b, linked, c, done = document.paragraphs
     # Each list its own count, so the second starts at one again.
     counts = [p._p.pPr.numPr.numId.val for p in (a, b, c)]
     assert counts[0] == counts[1] != counts[2]
+    # The second counts in the letters it chose; the first as its style does.
+    numbering = document.part.numbering_part.element
+    formats = [
+        [
+            f.get(qn("w:val"))
+            for f in numbering.xpath(f'./w:num[@w:numId="{count}"]//w:numFmt')
+        ]
+        for count in (counts[0], counts[2])
+    ]
+    assert formats == [[], ["lowerLetter"]]
     target = linked._p.find(qn("w:hyperlink")).get(qn("r:id"))
     assert document.part.rels[target].target_ref == "https://example.com"
     assert (done.style.name, done.text) == ("List Paragraph", "☑ done")

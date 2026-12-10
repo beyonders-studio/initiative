@@ -11,12 +11,14 @@ import {
   MicIcon,
   PilcrowIcon,
   RedoIcon,
+  SearchIcon,
+  TableIcon,
   Trash2Icon,
   TypeIcon,
   UndoIcon,
   UploadIcon,
 } from "lucide-react";
-import { Children, type ReactNode } from "react";
+import { Children, Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -55,7 +57,9 @@ import {
   useClearFormatting,
   useHistoryActions,
   useIndentActions,
+  useNumberFormatActions,
   useSubSuperActions,
+  useTableActions,
   useTextFormatActions,
   useToggleLink,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
@@ -63,13 +67,17 @@ import { $listSuggestions } from "@/ui/editor/suggestions/suggestion";
 import type { SuggestionMode } from "@/ui/editor/suggestions/suggestions-extension";
 import { MenuBar, type PageMenus } from "@/ui/menu-bar";
 
-const entry = (action: EditorAction) => (
-  <DropdownMenuItem key={action.id} onSelect={action.run}>
-    {action.icon}
-    {action.label}
-    {action.shortcut ? <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut> : null}
-  </DropdownMenuItem>
-);
+/** An action as a menu entry, or the submenu it opens. */
+export const entry = (action: EditorAction) =>
+  action.submenu ? (
+    submenu(action.id, action.label, action.icon, action.submenu)
+  ) : (
+    <DropdownMenuItem key={action.id} onSelect={action.run}>
+      {action.icon}
+      {action.label}
+      {action.shortcut ? <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut> : null}
+    </DropdownMenuItem>
+  );
 
 /** A format the selection has or not, ticked while it has it. */
 const check = (action: EditorAction) => (
@@ -100,6 +108,16 @@ const choice = (actions: EditorAction[]) => (
     ))}
   </DropdownMenuRadioGroup>
 );
+
+/** Groups of actions with a line between them, one the selection has or not
+ *  ticked while it has it. */
+export const actionGroups = (groups: EditorAction[][]) =>
+  groups.map((group, index) => (
+    <Fragment key={group[0]?.id}>
+      {index > 0 ? <DropdownMenuSeparator /> : null}
+      {group.map((action) => (action.active === undefined ? entry(action) : check(action)))}
+    </Fragment>
+  ));
 
 const submenu = (key: string, label: string, icon: ReactNode, entries: ReactNode) => (
   <DropdownMenuSub key={key}>
@@ -154,6 +172,7 @@ export function MenuBarPlugin({
   suggestable,
   dictating,
   onDictatingChange,
+  onFind,
 }: {
   mode: SuggestionMode;
   readOnly: boolean;
@@ -166,6 +185,8 @@ export function MenuBarPlugin({
   suggestable: boolean;
   dictating: boolean;
   onDictatingChange: (dictating: boolean) => void;
+  /** Opens find and replace under the toolbar. */
+  onFind: () => void;
 }) {
   const { t } = useTranslation(["editor", "ui"]);
   const [editor] = useLexicalComposerContext();
@@ -178,6 +199,8 @@ export function MenuBarPlugin({
   const subSuper = useSubSuperActions();
   const styles = useBlockFormatActions(BLOCK_FORMAT_ORDER);
   const lists = useBlockFormatActions(LIST_TYPES);
+  const numberFormats = useNumberFormatActions();
+  const table = useTableActions();
   const alignments = useAlignmentActions(useCurrentAlignment());
   const indents = useIndentActions();
   const inserts = useBlockInsertActions({ rich: true, hostActions: insertActions });
@@ -239,24 +262,33 @@ export function MenuBarPlugin({
             </DropdownMenuItem>
           ),
         ],
-        edit: writing && [
-          <DropdownMenuItem key="undo" disabled={!history.canUndo} onSelect={history.undo}>
-            <UndoIcon />
-            {t("undo")}
-            <DropdownMenuShortcut>{UNDO_SHORTCUT}</DropdownMenuShortcut>
+        // A reader can find, as in a word processor's Edit menu.
+        edit: [
+          writing && [
+            <DropdownMenuItem key="undo" disabled={!history.canUndo} onSelect={history.undo}>
+              <UndoIcon />
+              {t("undo")}
+              <DropdownMenuShortcut>{UNDO_SHORTCUT}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+            <DropdownMenuItem key="redo" disabled={!history.canRedo} onSelect={history.redo}>
+              <RedoIcon />
+              {t("redo")}
+              <DropdownMenuShortcut>{REDO_SHORTCUT}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+            editing && <DropdownMenuSeparator key="separator" />,
+            editing && (
+              <DropdownMenuItem key="clear" onSelect={clearDocument}>
+                <Trash2Icon />
+                {t("menus.clearDocument")}
+              </DropdownMenuItem>
+            ),
+            <DropdownMenuSeparator key="findSeparator" />,
+          ],
+          <DropdownMenuItem key="find" onSelect={onFind}>
+            <SearchIcon />
+            {t("ui:find.menu")}
+            <DropdownMenuShortcut>{shortcutOf("F")}</DropdownMenuShortcut>
           </DropdownMenuItem>,
-          <DropdownMenuItem key="redo" disabled={!history.canRedo} onSelect={history.redo}>
-            <RedoIcon />
-            {t("redo")}
-            <DropdownMenuShortcut>{REDO_SHORTCUT}</DropdownMenuShortcut>
-          </DropdownMenuItem>,
-          editing && <DropdownMenuSeparator key="separator" />,
-          editing && (
-            <DropdownMenuItem key="clear" onSelect={clearDocument}>
-              <Trash2Icon />
-              {t("menus.clearDocument")}
-            </DropdownMenuItem>
-          ),
         ],
         view: [
           page?.view,
@@ -302,8 +334,24 @@ export function MenuBarPlugin({
             ),
             submenu("spacing", t("spacing.label"), <ListChevronsUpDownIcon />, <SpacingItems />),
             // Ticked while in that list; choosing it again ends the list, as
-            // the toolbar's list buttons do.
-            submenu("lists", t("menus.lists"), <ListIcon />, lists.map(check)),
+            // the toolbar's list buttons do. In a numbered list, how its
+            // level counts.
+            submenu(
+              "lists",
+              t("menus.lists"),
+              <ListIcon />,
+              <>
+                {lists.map(check)}
+                {numberFormats.length > 0 ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    {choice(numberFormats)}
+                  </>
+                ) : null}
+              </>
+            ),
+            // Google Docs' Format › Table, while the caret is in one.
+            table && submenu("table", t("menus.table"), <TableIcon />, actionGroups(table)),
             <DropdownMenuSeparator key="separator" />,
             <DropdownMenuItem key="clearFormatting" onSelect={clearFormatting}>
               <EraserIcon />

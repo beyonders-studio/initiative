@@ -34,9 +34,44 @@
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
   "columnsLayout": "Columns Layout",
-  "deleteColumn": "Delete column",
-  "deleteRow": "Delete row",
-  "deleteTable": "Delete table",
+  "tableCommands": {
+    "insertRowsAbove_one": "Insert row above",
+    "insertRowsAbove_other": "Insert {{count}} rows above",
+    "insertRowsBelow_one": "Insert row below",
+    "insertRowsBelow_other": "Insert {{count}} rows below",
+    "insertColumnsLeft_one": "Insert column left",
+    "insertColumnsLeft_other": "Insert {{count}} columns left",
+    "insertColumnsRight_one": "Insert column right",
+    "insertColumnsRight_other": "Insert {{count}} columns right",
+    "deleteRows_one": "Delete row",
+    "deleteRows_other": "Delete {{count}} rows",
+    "deleteColumns_one": "Delete column",
+    "deleteColumns_other": "Delete {{count}} columns",
+    "deleteTable": "Delete table",
+    "mergeCells": "Merge cells",
+    "unmergeCells": "Unmerge cells",
+    "headerRow": "Header row",
+    "headerColumn": "Header column",
+    "sortAscending": "Sort table A → Z",
+    "sortDescending": "Sort table Z → A",
+    "distributeRows": "Distribute rows evenly",
+    "distributeColumns": "Distribute columns evenly",
+    "moveRowUp": "Move row up",
+    "moveRowDown": "Move row down",
+    "moveColumnLeft": "Move column left",
+    "moveColumnRight": "Move column right"
+  },
+  "tableGrid": {
+    "size": "{{columns}} × {{rows}} table",
+    "custom": "Custom size…"
+  },
+  "numberFormats": {
+    "decimal": "1. 2. 3.",
+    "lower-alpha": "a. b. c.",
+    "upper-alpha": "A. B. C.",
+    "lower-roman": "i. ii. iii.",
+    "upper-roman": "I. II. III."
+  },
   "diagram": "Diagram",
   "diagramError": "This diagram has a mistake in it: {{message}}",
   "dismiss": "Dismiss",
@@ -55,16 +90,11 @@
   "image": "Image",
   "indent": "Indent",
   "insert": "Insert",
-  "insertColumnLeft": "Insert column left",
-  "insertColumnRight": "Insert column right",
   "insertColumnsLayout": "Insert Columns Layout",
   "insertImage": "Insert Image",
   "insertLink": "Insert link",
-  "insertRowAbove": "Insert row above",
-  "insertRowBelow": "Insert row below",
   "insertTable": "Insert Table",
   "italic": "Italic",
-  "mergeCells": "Merge cells",
   "moreFormatting": "More formatting",
   "numberedList": "Numbered list",
   "outdent": "Outdent",
@@ -91,12 +121,9 @@
   "tableActions": "Table actions",
   "textColor": "Text Color",
   "textStyle": "Text style",
-  "toggleHeaderColumn": "Toggle header column",
-  "toggleHeaderRow": "Toggle header row",
   "tweet": "Tweet",
   "underline": "Underline",
   "undo": "Undo",
-  "unmergeCells": "Unmerge cells",
   "youtubeVideo": "YouTube Video",
   "collab": {
     "connecting": "Connecting...",
@@ -316,7 +343,10 @@
     "alignIndent": "Align & indent",
     "lists": "Bullets & numbering",
     "dictate": "Dictate",
-    "stopDictating": "Stop dictating"
+    "stopDictating": "Stop dictating",
+    "replaced_one": "{{count}} match replaced",
+    "replaced_other": "{{count}} matches replaced",
+    "table": "Table"
   },
   "suggestions": {
     "mode": "Mode: {{mode}}",
@@ -351,5 +381,6 @@
     "height": "Widget height",
     "heightHint": "Drag to change its height. Double-click to fit it to what it holds."
   },
-  "editPicture": "Edit picture"
+  "editPicture": "Edit picture",
+  "pictureNotAdded": "The picture couldn't be added. Try again."
 }

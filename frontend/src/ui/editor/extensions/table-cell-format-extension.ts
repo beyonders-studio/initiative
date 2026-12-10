@@ -116,13 +116,9 @@ export function $selectedCells(): TableCellNode[] {
   return anchor ? [anchor, ...cells.filter((cell) => !cell.is(anchor))] : cells;
 }
 
-/** Draw a border preset over cells, as the block they make on their table's
- *  grid; a single side goes the way the first cell says. */
-export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge: BorderEdge) {
-  const [first] = cells;
-  if (!first) return;
-  const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
-  const turnOn = side !== null && !$getCellStyle(first).border?.[side];
+/** Where each cell sits on its table's grid, and the block they make
+ *  together, from its first row and column to its last. */
+export function $cellBlock(cells: TableCellNode[]) {
   const spans = cells.map((cell) => {
     const rect = $getTableCellNodeRect(cell);
     const top = rect?.rowIndex ?? 0;
@@ -135,10 +131,23 @@ export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge:
       right: left + (rect?.colSpan ?? 1) - 1,
     };
   });
-  const top = Math.min(...spans.map((span) => span.top));
-  const left = Math.min(...spans.map((span) => span.left));
-  const bottom = Math.max(...spans.map((span) => span.bottom));
-  const right = Math.max(...spans.map((span) => span.right));
+  return {
+    spans,
+    top: Math.min(...spans.map((span) => span.top)),
+    left: Math.min(...spans.map((span) => span.left)),
+    bottom: Math.max(...spans.map((span) => span.bottom)),
+    right: Math.max(...spans.map((span) => span.right)),
+  };
+}
+
+/** Draw a border preset over cells, as the block they make on their table's
+ *  grid; a single side goes the way the first cell says. */
+export function $borderCells(cells: TableCellNode[], preset: BorderPreset, edge: BorderEdge) {
+  const [first] = cells;
+  if (!first) return;
+  const side = preset === "all" || preset === "outer" || preset === "none" ? null : preset;
+  const turnOn = side !== null && !$getCellStyle(first).border?.[side];
+  const { spans, top, left, bottom, right } = $cellBlock(cells);
   for (const span of spans) {
     const onEdge = {
       top: span.top === top,

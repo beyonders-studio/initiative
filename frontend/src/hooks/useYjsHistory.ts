@@ -90,7 +90,7 @@ export const matchHistoryShortcut = (e: {
 // ``navigator.platform`` is deprecated; ``userAgent`` is not and is
 // sufficient for a keyboard-hint heuristic (Macintosh / iPhone / iPad /
 // iPod all appear there).
-const IS_APPLE =
+export const IS_APPLE =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 
 /** Human-readable, platform-aware shortcut hints for tooltips — same

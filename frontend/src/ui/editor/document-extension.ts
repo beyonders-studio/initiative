@@ -33,11 +33,12 @@ import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { KeywordsExtension } from "@/ui/editor/extensions/keywords-extension";
 import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
-import { ListMaxIndentLevelExtension } from "@/ui/editor/extensions/list-max-indent-level-extension";
+import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
 import { ParagraphSpacingExtension } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
+import { TableCommandsExtension } from "@/ui/editor/extensions/table-commands-extension";
 import { TitleExtension } from "@/ui/editor/extensions/title-extension";
 import { TweetNode } from "@/ui/editor/nodes/embeds/tweet-node";
 import { YouTubeNode } from "@/ui/editor/nodes/embeds/youtube-node";
@@ -124,8 +125,9 @@ export function documentExtension({
       StatusExtension,
       TableCellFormatExtension,
       ParagraphSpacingExtension,
+      TableCommandsExtension,
       HeadingAnchorExtension,
-      ListMaxIndentLevelExtension,
+      DocumentListExtension,
       MarkdownShortcutsExtension,
       SuggestionsExtension,
       ...(extension ? [extension] : []),

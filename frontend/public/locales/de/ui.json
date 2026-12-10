@@ -489,5 +489,17 @@
     "tools": "Extras",
     "import": "Importieren…",
     "text": "Text"
+  },
+  "find": {
+    "menu": "Suchen und ersetzen",
+    "searchPlaceholder": "Suchen",
+    "replacePlaceholder": "Ersetzen durch",
+    "next": "Nächster Treffer",
+    "previous": "Vorheriger Treffer",
+    "replace": "Ersetzen",
+    "replaceAll": "Alle ersetzen",
+    "matchCase": "Groß-/Kleinschreibung",
+    "noMatches": "Keine Treffer",
+    "position": "{{index}} von {{count}}"
   }
 }

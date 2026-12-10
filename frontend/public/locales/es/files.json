@@ -285,16 +285,7 @@
     "unhideRows": "Mostrar todas las filas",
     "unhideColumns": "Mostrar todas las columnas",
     "find": {
-      "searchPlaceholder": "Buscar",
-      "replacePlaceholder": "Reemplazar con",
-      "next": "Coincidencia siguiente",
-      "previous": "Coincidencia anterior",
-      "replace": "Reemplazar",
-      "replaceAll": "Reemplazar todo",
-      "matchCase": "Coincidir mayúsculas",
       "wholeCell": "Celda completa",
-      "noMatches": "Sin coincidencias",
-      "position": "{{index}} de {{count}}",
       "replaced_one": "{{count}} celda reemplazada",
       "replaced_other": "{{count}} celdas reemplazadas"
     }

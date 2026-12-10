@@ -32,6 +32,7 @@ import io
 import re
 import zipfile
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 from app.core.palette import PRESET_HEX
@@ -71,6 +72,16 @@ _HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
 #: A callout's color by its kind; the PDF and the Word file draw its panel in
 #: a pale tint of it.
+# How a numbered list's level can count, as the editor keeps it (CSS's
+# names), and as Word names it.
+_WORD_NUMBER_FORMATS = {
+    "decimal": "decimal",
+    "lower-alpha": "lowerLetter",
+    "upper-alpha": "upperLetter",
+    "lower-roman": "lowerRoman",
+    "upper-roman": "upperRoman",
+}
+
 _CALLOUT_COLORS = {
     "info": "#2563eb",
     "note": "#64748b",
@@ -382,12 +393,17 @@ class _Parser:
             if nested:
                 item["children"] = [self.list_block(n) for n in nested]
             items.append(item)
-        return {
+        block: dict[str, Any] = {
             "type": "list",
             "ordered": list_type == "number",
             "checklist": list_type == "check",
             "items": items,
         }
+        # The way the level counts, where the list chose one.
+        number_format = (node.get("$") or {}).get("numberFormat")
+        if list_type == "number" and number_format in _WORD_NUMBER_FORMATS:
+            block["number_format"] = number_format
+        return block
 
     def table_block(self, node: dict) -> dict:
         """A table as rows of cells' runs.
@@ -1183,20 +1199,36 @@ def render_docx(
             fmt.space_after = Pt(spacing["after"] * _PX_TO_PT)
         return paragraph
 
-    def restarted(style: str) -> int:
+    def restarted(style: str, number_format: str | None) -> int:
         """A new count of ``style``'s numbered list, from one, so each list
-        numbers its own items rather than going on from the last."""
+        numbers its own items rather than going on from the last; in the
+        format the list chose, where it chose one."""
         num_id = document.styles[style].element.pPr.numPr.numId.val
         abstract = numbering.num_having_numId(num_id).abstractNumId.val
         num = numbering.add_num(abstract)
-        num.add_lvlOverride(ilvl=0).add_startOverride(1)
+        override = num.add_lvlOverride(ilvl=0)
+        override.add_startOverride(1)
+        if number_format:
+            # The style's own level, its indents kept, counting another way.
+            (level,) = numbering.xpath(
+                f'./w:abstractNum[@w:abstractNumId="{abstract}"]/w:lvl[@w:ilvl="0"]'
+            )
+            level = deepcopy(level)
+            level.find(qn("w:numFmt")).set(
+                qn("w:val"), _WORD_NUMBER_FORMATS[number_format]
+            )
+            override.append(level)
         return num.numId
 
     def add_list(block: dict, level: int = 0) -> None:
         # Word's list styles go three deep.
         depth = f" {min(level + 1, 3)}" if level else ""
         style = ("List Number" if block.get("ordered") else "List Bullet") + depth
-        num_id = restarted(style) if block.get("ordered") else None
+        num_id = (
+            restarted(style, block.get("number_format"))
+            if block.get("ordered")
+            else None
+        )
         for item in block.get("items") or []:
             if block.get("checklist"):
                 # A box in place of the bullet.

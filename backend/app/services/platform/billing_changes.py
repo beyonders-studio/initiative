@@ -33,6 +33,14 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
   community, when a person's platform role or account status moves, so
   billing ends the sessions they opened with what they held before. A person
   billing never knew (no reference) is skipped;
+* by the triggers on ``users`` and ``pools``
+  (``public.billing_accounts_changed``, migration ``20261210_0661``):
+  ``deployment.accounts`` with ``accounts`` and no community, once per
+  statement that makes, removes or moves the status of accounts, and when the
+  deployment's pool gets or changes its cap on people: the deployment's
+  active accounts, counted when served like the members. Served only while the deployment's pool caps people
+  (:func:`app.services.platform.pools.deployment_accounts`), and skipped
+  otherwise;
 * by :func:`plugin_forgotten`, from the system engine: ``plugin.forgotten``
   with ``listing_uid``, in the transaction that drops a plug-in's names in a
   community once it has erased its data there
@@ -82,6 +90,8 @@ from app.db import post_commit
 logger = logging.getLogger(__name__)
 
 CHANNEL = "billing_changes"
+#: The deployment's active accounts, with no community.
+ACCOUNTS = "deployment.accounts"
 RETENTION = timedelta(days=30)
 STORAGE_WINDOW_SECONDS = 30.0
 PING_DEBOUNCE_SECONDS = 1.0
@@ -110,6 +120,7 @@ async def page(
 ) -> tuple[list[dict[str, Any]], str | None]:
     """The changes after ``after``, and the cursor to read on from."""
     from app.db.session import SystemSessionLocal
+    from app.services.platform import pools
 
     xid, row_id = _decode(after)
     async with SystemSessionLocal() as session:
@@ -164,6 +175,11 @@ async def page(
             if counted
             else {}
         )
+        accounts = (
+            await pools.deployment_accounts(session)
+            if any(r.kind == ACCOUNTS for r in rows)
+            else None
+        )
         created = [r.guild_id for r in rows if r.kind == "community.created"]
         owners = (
             {
@@ -187,7 +203,7 @@ async def page(
         )
     if not rows:
         return [], after
-    changes = await _served(rows, alive, owners, members)
+    changes = await _served(rows, alive, owners, members, accounts)
     last = rows[-1]
     return changes, _encode(int(last.xid), int(last.id))
 
@@ -197,6 +213,7 @@ async def _served(
     alive: set[int],
     owners: dict[int, int],
     members: dict[int, dict[str, int]],
+    accounts: int | None,
 ) -> list[dict[str, Any]]:
     from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
     from app.services.platform.identity_refs import billing_ref, existing_ref
@@ -205,6 +222,10 @@ async def _served(
     out: list[dict[str, Any]] = []
     for row in rows:
         data: dict[str, Any] = dict(row.data or {})
+        if row.kind == ACCOUNTS:
+            if accounts is not None:
+                out.append({"id": int(row.id), "kind": row.kind, "accounts": accounts})
+            continue
         if row.guild_id is None:
             user_ref = await existing_ref(
                 entity_type=IdentityEntity.user,
