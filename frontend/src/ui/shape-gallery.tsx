@@ -50,11 +50,11 @@ export const ShapeIcon = ({
 );
 
 /**
- * The gallery: a search over the shapes' names, the shapes picked here last,
- * then every shape under its group's name, `value` marked. The search and the
- * Recent row stay in view while the groups scroll. A picture is cut to a
- * closed shape only, so it is offered the open ones (the lines, an arc, the
- * brackets) with `withOpen` alone.
+ * The gallery: a search over the shapes' names, the shapes picked here last
+ * while nothing is searched for, then every shape under its group's name,
+ * `value` marked. The search and the Recent row stay in view while the groups
+ * scroll. A picture is cut to a closed shape only, so it is offered the open
+ * ones (the lines, an arc, the brackets) with `withOpen` alone.
  */
 export const ShapeGallery = ({
   value,
@@ -131,7 +131,8 @@ export const ShapeGallery = ({
         }}
       />
       <div {...roving.props} className="flex min-h-0 flex-col gap-2">
-        {recent.length ? section("recent", t("presetShapes.recent"), recent) : null}
+        {/* Searching, only what matches shows, so ArrowDown reaches a match. */}
+        {recent.length && !query ? section("recent", t("presetShapes.recent"), recent) : null}
         <div className="grid min-h-0 gap-2 overflow-y-auto">
           {groups.length ? (
             groups.map(({ group, shapes }) =>
