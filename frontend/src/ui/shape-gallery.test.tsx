@@ -49,5 +49,8 @@ describe("the shape gallery", () => {
     const recent = within(screen.getByRole("group", { name: "Recent" })).getAllByRole("button");
     expect(recent.map((button) => button.getAttribute("aria-label"))).toEqual(["Heart", "Cloud"]);
     expect(onPick).toHaveBeenLastCalledWith("heart");
+    // Searched, it shows matches alone, so ArrowDown reaches one.
+    await user.type(screen.getByRole("textbox"), "Cloud");
+    expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
   });
 });

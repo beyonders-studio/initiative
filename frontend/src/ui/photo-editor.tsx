@@ -317,7 +317,7 @@ const load = async (src: string) => {
 
 /** The picture the edits make, full size, named `name` with its type's
  *  extension. */
-const bake = async (picture: Picture, edits: PhotoEdits, type: string, name: string) => {
+export const bake = async (picture: Picture, edits: PhotoEdits, type: string, name: string) => {
   const frame = frameOf(picture, edits.turns);
   const area = edits.crop.w * frame.w * edits.crop.h * frame.h;
   const canvas = document.createElement("canvas");

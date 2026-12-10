@@ -1328,6 +1328,14 @@ def test_a_shape_the_editor_cannot_draw_is_its_words(monkeypatch):
     assert [text.strip() for text in texts] == ["before", "Hi", "after"]
 
 
+def test_a_shape_in_a_table_cell_keeps_its_words_in_the_cell():
+    cell = {"type": "tablecell", "children": SHAPE["root"]["children"]}
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+
+    (table,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert [run["text"] for run in table["rows"][0][0]] == ["before ", "Hi", " after"]
+
+
 def test_reading_order_keeps_callouts_and_reads_columns_in_line():
     assert editor_markdown(CALLOUT, reading=True).splitlines() == [
         "> [!warning]",
