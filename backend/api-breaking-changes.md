@@ -101,6 +101,18 @@ client draws a kind it does not know as a generic notification line.
 - POST /api/v1/notifications/{notification_id}/read added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
 - POST /api/v1/notifications/{notification_id}/unread added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
 
+### Account changes in the bell
+
+The bell has a new kind of line, `account_changed`, which tells a person their
+password, passkey, second factor, address or sign-in providers changed, on a
+server that cannot send mail. A client draws a kind it does not know as a
+generic notification line.
+
+- GET /api/v1/notifications/ added the new `account_changed` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `account_changed` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `account_changed` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `account_changed` enum value to the `type` response property for the response status `200`
+
 ### Uploads are marked binary
 
 FastAPI 0.165.1 marks each uploaded file in a multipart body `format: binary`

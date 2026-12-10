@@ -88,7 +88,23 @@ describe("AddressManager", () => {
 
     renderWithProviders(<AddressManager />);
 
-    expect(screen.getByLabelText(/proven@example\.com/)).toBeDisabled();
+    expect(screen.getByLabelText(/^remove proven@example\.com/i)).toBeDisabled();
+  });
+
+  it("sends the letter again to an unconfirmed address, the primary included", async () => {
+    // Taken while the server sent no mail: adding it again proves it.
+    const user = userEvent.setup();
+    mocks.list.mockReturnValue(
+      listing(
+        buildUserEmail({ email: "primary@example.com", verified: false }),
+        buildUserEmail({ email: "proven@example.com", verified: true, is_primary: false })
+      )
+    );
+    renderWithProviders(<AddressManager />);
+
+    await user.click(screen.getByRole("button", { name: /confirm primary@example\.com/i }));
+    expect(mocks.add).toHaveBeenCalledWith("primary@example.com");
+    expect(screen.queryByRole("button", { name: /confirm proven@example\.com/i })).toBeNull();
   });
 
   it("says so when the list could not be read, rather than showing none", () => {

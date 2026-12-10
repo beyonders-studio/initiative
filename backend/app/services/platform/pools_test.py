@@ -264,8 +264,9 @@ async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
 ):
     """A pool's use reaches the person billing names while they may open
     billing: the whole server's only a billing capability holder, a group's a
-    person billing said yes for too. Once per key, as a bell line leading to
-    where they open billing. A pool or a person this deployment doesn't hold
+    person billing said yes for too. Naming nobody, it reaches every active
+    ``billing.control`` holder. Once per key, as a bell line leading to where
+    they open billing. A pool or a person this deployment doesn't hold
     refuses its item."""
     from app.models.platform.billing import BillingAccess
     from app.models.platform.identity_ref import IdentityEntity
@@ -275,9 +276,12 @@ async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
     from app.testing import drain_notices
 
     owner = await create_user(session, role=UserRole.owner)
+    second = await create_user(session, role=UserRole.owner)
+    await create_user(session, role=UserRole.owner, status=UserStatus.suspended)
     trusted = await create_user(session)
     stranger = await create_user(session)
-    owner_id, trusted_id, stranger_id = owner.id, trusted.id, stranger.id
+    owner_id, second_id = owner.id, second.id
+    trusted_id, stranger_id = trusted.id, stranger.id
     session.add(
         BillingAccess(user_id=trusted_id, opens_billing=True, billing_version=1)
     )
@@ -316,6 +320,7 @@ async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
                 notice("k5", owner_id, "south"),
                 notice("k6", None, "north"),
                 notice("k7", owner_id, "north", percent=80),
+                notice("k8", None, "all", recipient_user_ref=None, limit="accounts"),
             ]
         },
     )
@@ -329,6 +334,7 @@ async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
         {"key": "k5", "error": "BILLING_POOL_NOT_FOUND"},
         {"key": "k6", "error": "BILLING_USER_NOT_FOUND"},
         {"key": "k7", "error": "BILLING_INVALID_PAYLOAD"},
+        {"key": "k8", "delivered": True},
     ]
 
     await drain_notices()
@@ -344,6 +350,8 @@ async def test_billing_tells_a_person_how_much_of_a_pool_is_used(
     ) == sorted(
         [
             (owner_id, "/settings/operator/billing", True),
+            (owner_id, "/settings/operator/billing", True),
+            (second_id, "/settings/operator/billing", True),
             (trusted_id, "/profile/billing", False),
         ]
     )

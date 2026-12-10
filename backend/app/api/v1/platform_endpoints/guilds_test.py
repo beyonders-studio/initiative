@@ -979,7 +979,7 @@ async def test_an_addressed_invite_admits_only_the_account_holding_the_address(
                 user_id=account.id,
                 email=added[0],
                 source=addresses.SOURCE_ADDED,
-                verified=added[1],
+                proved_by=addresses.ProvedBy.HOLDER if added[1] else None,
                 is_primary=False,
             )
         if invitee_email is None:

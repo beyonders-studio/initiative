@@ -172,7 +172,7 @@ async def _spare_address(session: AsyncSession, user: User) -> UserEmail:
         user_id=user.id,
         email=f"spare-{user.id}@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()

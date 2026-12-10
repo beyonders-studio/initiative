@@ -91,7 +91,7 @@ async def test_a_minted_address_is_not_shown_and_the_primary_moves_off_it(
         user_id=user.id,
         email=f"idp-{user.id}@oidc.local",
         source=addresses.SOURCE_SYNTHETIC,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     await session.commit()
@@ -141,7 +141,7 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
             user_id=full.id,
             email=f"held-{n}@example.com",
             source=addresses.SOURCE_ADDED,
-            verified=False,
+            proved_by=None,
             is_primary=False,
         )
     await session.commit()
@@ -269,7 +269,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         user_id=user.id,
         email="unproven@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     spare = addresses.record_address(
@@ -277,7 +277,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         user_id=user.id,
         email="spare@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -375,7 +375,7 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
         user_id=user.id,
         email="later-primary@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()

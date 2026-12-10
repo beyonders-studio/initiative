@@ -373,7 +373,9 @@ export const useUpdateEmailSettings = (
   useApiMutation<EmailSettingsResponse, EmailSettingsUpdate>(
     {
       mutationFn: (data) => updateEmailSettings(data as Parameters<typeof updateEmailSettings>[0]),
-      invalidate: () => invalidate(q.emailSettings()),
+      // The boot config says whether this server can send mail, which the
+      // sign-in pages and the ways in read.
+      invalidate: () => invalidate(q.emailSettings(), q.appConfig()),
     },
     options
   );

@@ -7,6 +7,7 @@ import type { AccountChangeRead } from "@/api/generated/initiativeAPI.schemas";
 import { ServerChip } from "@/components/auth/ServerChoice";
 import { SignInFrame } from "@/components/auth/SignInFrame";
 import { useApiMutation } from "@/hooks/useApiMutation";
+import { useAppConfig } from "@/hooks/useAppConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmailLinkToken } from "@/hooks/useEmailLinkToken";
 import { getErrorMessage } from "@/lib/errorMessage";
@@ -52,6 +53,7 @@ const subjectKey = (notice: string) => {
  */
 export const NotMePage = () => {
   const { t } = useTranslation("auth");
+  const { passwordLoginEnabled, mailEnabled } = useAppConfig();
   const token = useEmailLinkToken();
   const { user, refreshUser } = useAuth();
   const [step, setStep] = useState<Step>(token ? "reading" : "invalid");
@@ -159,9 +161,14 @@ export const NotMePage = () => {
             <Button asChild className="w-full">
               <Link to="/login">{t("notMe.signIn")}</Link>
             </Button>
-            <Link className="text-primary underline-offset-4 hover:underline" to="/forgot-password">
-              {t("notMe.resetPassword")}
-            </Link>
+            {passwordLoginEnabled ? (
+              <Link
+                className="text-primary underline-offset-4 hover:underline"
+                to="/forgot-password"
+              >
+                {mailEnabled ? t("notMe.resetPassword") : t("forgotPassword.useRecoveryCode")}
+              </Link>
+            ) : null}
           </CardFooter>
         ) : null}
         <CardFooter>

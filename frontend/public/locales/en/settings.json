@@ -85,6 +85,8 @@
     "description": "Any confirmed address signs you in, and account mail reaches all of them.",
     "primary": "Primary",
     "unverified": "Unconfirmed",
+    "sendLink": "Send link",
+    "sendLinkLabel": "Send a link to confirm {{email}}",
     "makePrimary": "Make primary",
     "removeLabel": "Remove {{email}}",
     "primaryCannotBeRemoved": "Make another address primary first.",
@@ -750,7 +752,9 @@
       },
       "email_otp": {
         "label": "Email OTP",
-        "help": "A one-time code sent to an address the account holds, typed back into the sign-in page. Every account with an address can use it, so it stays off until you turn it on."
+        "help": "A one-time code sent to an address the account holds, typed back into the sign-in page. Every account with an address can use it, so it stays off until you turn it on.",
+        "needsMail": "Needs email, which isn't set up yet. No code reaches anybody until it is.",
+        "setUpMail": "Set up email"
       }
     },
     "sessionLifetime": {
@@ -1810,7 +1814,12 @@
     "clearSecret": "Remove the stored secret",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Create accounts on first sign-in",
-    "allowJitHelp": "When off, only existing accounts can sign in with this provider.",
+    "allowJitHelp": "On: anybody this provider signs in gets an account the first time, whatever Let anyone sign up says. Off: only existing accounts sign in with it, and people with an invite.",
+    "listedLabel": "Show on the main sign-in page",
+    "listedHelp": "Off: its button shows only on the sign-in links and invite pages of the communities that connect to it.",
+    "emailDomainsLabel": "Email domains",
+    "emailDomainsHelp": "This provider links people to existing accounts by email only for addresses on these domains. Only list domains whose addresses this provider controls, so its users can't set their own. Leave it empty for a provider where people choose their own address.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Its word counts for a second factor",
     "assertsSecondFactorHelp": "When this provider says it ran a second factor, a sign-in through it answers a requirement for one. Leave it off unless you know it reports that honestly — people signing in through it are then asked for a factor of their own.",
     "enabledLabel": "Enabled",
@@ -2007,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Guests stay {{count}} days at most.",
     "joinAndCreateTitle": "Who may join and create",
     "publicRegistrationLabel": "Let anyone sign up",
-    "publicRegistrationHelpText": "People can make an account without an invite. While community creation is off, only invited people can sign up.",
+    "publicRegistrationHelpText": "Somebody without an invite can make an account with a password, a passkey or an emailed code. Each identity provider decides for itself, with Create accounts on first sign-in. An invite gets through either way.",
     "publicRegistrationEnabledToast": "Anyone can sign up.",
-    "publicRegistrationDisabledToast": "Only invited people can sign up.",
+    "publicRegistrationDisabledToast": "Only invited people can make an account with a password, a passkey or an emailed code.",
     "communityCreationLabel": "Let anyone create a community",
-    "communityCreationHelpText": "When off, only people who manage communities on this server can create one, and only invited people can sign up.",
+    "communityCreationHelpText": "When off, only people who manage communities on this server can create one.",
     "communityCreationEnabledToast": "Anyone can create a community.",
     "communityCreationDisabledToast": "Only people who manage communities can create one.",
     "creationDailyLimitTitle": "Daily limit per account",
@@ -2197,6 +2206,23 @@
     "limitReached": "This account holds as many passkeys as it can ({{limit}}). Remove one to add another.",
     "notOffered": "This site doesn't offer passkeys. The ones you have are kept.",
     "error": "That didn't work. Try again."
+  },
+  "signInProviders": {
+    "title": "Sign-in providers",
+    "description": "Accounts elsewhere that sign you in here.",
+    "lastUsed": "Last used {{date}}",
+    "neverUsed": "Not used yet.",
+    "connect": "Connect",
+    "connectLabel": "Connect {{provider}}",
+    "connected": "Connected. You can sign in with it now.",
+    "connectFailed": "That provider couldn't be connected. Try again.",
+    "disconnect": "Disconnect",
+    "disconnectLabel": "Disconnect {{provider}}",
+    "disconnectTitle": "Disconnect {{provider}}?",
+    "disconnectDescription": "{{provider}} will stop signing you in. You can connect it again whenever you like.",
+    "disconnecting": "Disconnecting…",
+    "disconnected": "Disconnected.",
+    "disconnectFailed": "That provider couldn't be disconnected. Try again."
   },
   "providerDefaults": {
     "title": "What a community inherits",

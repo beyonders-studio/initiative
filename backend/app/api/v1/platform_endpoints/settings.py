@@ -221,7 +221,7 @@ async def _platform_auth_payload(session) -> PlatformAuthSettingsResponse:
     stored = await rules.platform_values(session)
     permitted = stored["login_methods"]
     stranding, without_factor = await auth_posture.account_figures(
-        session, permitted=permitted
+        session, permitted=await auth_posture.resolve_login_methods(session)
     )
     return PlatformAuthSettingsResponse(
         methods=[

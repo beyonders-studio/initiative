@@ -85,6 +85,8 @@
     "description": "Mit jeder bestätigten Adresse melden Sie sich an, und Ihre Kontopost geht an alle.",
     "primary": "Hauptadresse",
     "unverified": "Nicht bestätigt",
+    "sendLink": "Link senden",
+    "sendLinkLabel": "Link zur Bestätigung von {{email}} senden",
     "makePrimary": "Als Hauptadresse festlegen",
     "removeLabel": "{{email}} entfernen",
     "primaryCannotBeRemoved": "Legen Sie zuerst eine andere Adresse als Hauptadresse fest.",
@@ -750,7 +752,9 @@
       },
       "email_otp": {
         "label": "E-Mail-OTP",
-        "help": "Ein Einmalcode an eine Adresse des Kontos, der auf der Anmeldeseite eingegeben wird. Jedes Konto mit einer Adresse kann ihn nutzen, deshalb bleibt er aus, bis du ihn einschaltest."
+        "help": "Ein Einmalcode an eine Adresse des Kontos, der auf der Anmeldeseite eingegeben wird. Jedes Konto mit einer Adresse kann ihn nutzen, deshalb bleibt er aus, bis du ihn einschaltest.",
+        "needsMail": "Braucht E-Mail, die noch nicht eingerichtet ist. Bis dahin erreicht kein Code jemanden.",
+        "setUpMail": "E-Mail einrichten"
       }
     },
     "sessionLifetime": {
@@ -1810,7 +1814,12 @@
     "clearSecret": "Gespeichertes Secret entfernen",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Konten bei erster Anmeldung erstellen",
-    "allowJitHelp": "Wenn deaktiviert, können sich nur bestehende Konten mit diesem Anbieter anmelden.",
+    "allowJitHelp": "An: Wen dieser Anbieter anmeldet, bekommt beim ersten Mal ein Konto, egal was „Jedem die Registrierung erlauben“ sagt. Aus: Nur bestehende Konten melden sich damit an, und Personen mit einer Einladung.",
+    "listedLabel": "Auf der Hauptanmeldeseite zeigen",
+    "listedHelp": "Aus: Seine Schaltfläche erscheint nur auf den Anmeldelinks und Einladungsseiten der Communities, die mit ihm verbunden sind.",
+    "emailDomainsLabel": "E-Mail-Domains",
+    "emailDomainsHelp": "Dieser Anbieter verknüpft Personen per E-Mail nur bei Adressen auf diesen Domains mit bestehenden Konten. Nenne nur Domains, deren Adressen dieser Anbieter kontrolliert, damit seine Nutzer sie nicht selbst festlegen können. Lass das Feld leer bei einem Anbieter, bei dem Personen ihre Adresse selbst wählen.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Seine Aussage zählt als zweiter Faktor",
     "assertsSecondFactorHelp": "Wenn dieser Anbieter meldet, einen zweiten Faktor geprüft zu haben, erfüllt eine Anmeldung über ihn eine entsprechende Anforderung. Lassen Sie dies aus, sofern Sie nicht wissen, dass er dies zuverlässig meldet — Anmeldende werden dann nach einem eigenen Faktor gefragt.",
     "enabledLabel": "Aktiviert",
@@ -2007,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Gäste bleiben höchstens {{count}} Tage.",
     "joinAndCreateTitle": "Wer beitreten und erstellen darf",
     "publicRegistrationLabel": "Jedem die Registrierung erlauben",
-    "publicRegistrationHelpText": "Personen können ohne Einladung ein Konto anlegen. Solange das Erstellen von Communities aus ist, können sich nur Eingeladene registrieren.",
+    "publicRegistrationHelpText": "Personen ohne Einladung können ein Konto mit Passwort, Passkey oder einem Code per E-Mail anlegen. Jeder Identitätsanbieter entscheidet selbst, mit „Konten bei erster Anmeldung erstellen“. Eine Einladung kommt in jedem Fall durch.",
     "publicRegistrationEnabledToast": "Jeder kann sich registrieren.",
-    "publicRegistrationDisabledToast": "Nur Eingeladene können sich registrieren.",
+    "publicRegistrationDisabledToast": "Nur Eingeladene können ein Konto mit Passwort, Passkey oder einem Code per E-Mail anlegen.",
     "communityCreationLabel": "Jedem das Erstellen von Communities erlauben",
-    "communityCreationHelpText": "Wenn aus, können nur Personen, die auf diesem Server Communities verwalten, eine erstellen, und nur Eingeladene können sich registrieren.",
+    "communityCreationHelpText": "Wenn aus, können nur Personen, die auf diesem Server Communities verwalten, eine erstellen.",
     "communityCreationEnabledToast": "Jeder kann eine Community erstellen.",
     "communityCreationDisabledToast": "Nur Personen, die Communities verwalten, können eine erstellen.",
     "creationDailyLimitTitle": "Tageslimit pro Konto",
@@ -2197,6 +2206,23 @@
     "limitReached": "Dieses Konto hat so viele Passkeys, wie es haben kann ({{limit}}). Entferne einen, um einen neuen hinzuzufügen.",
     "notOffered": "Diese Seite bietet keine Passkeys an. Die vorhandenen bleiben erhalten.",
     "error": "Das hat nicht geklappt. Versuche es erneut."
+  },
+  "signInProviders": {
+    "title": "Anmeldeanbieter",
+    "description": "Konten anderswo, mit denen du dich hier anmeldest.",
+    "lastUsed": "Zuletzt verwendet {{date}}",
+    "neverUsed": "Noch nicht verwendet.",
+    "connect": "Verbinden",
+    "connectLabel": "{{provider}} verbinden",
+    "connected": "Verbunden. Du kannst dich jetzt damit anmelden.",
+    "connectFailed": "Dieser Anbieter konnte nicht verbunden werden. Versuche es erneut.",
+    "disconnect": "Trennen",
+    "disconnectLabel": "{{provider}} trennen",
+    "disconnectTitle": "{{provider}} trennen?",
+    "disconnectDescription": "{{provider}} meldet dich dann nicht mehr an. Du kannst ihn jederzeit wieder verbinden.",
+    "disconnecting": "Wird getrennt…",
+    "disconnected": "Getrennt.",
+    "disconnectFailed": "Dieser Anbieter konnte nicht getrennt werden. Versuche es erneut."
   },
   "providerDefaults": {
     "title": "Was eine Community erbt",

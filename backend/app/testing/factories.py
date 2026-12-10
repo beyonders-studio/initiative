@@ -213,7 +213,7 @@ async def create_user(
         user_id=user.id,
         email=email_raw,
         source=addresses.SOURCE_SIGNUP,
-        verified=address_confirmed,
+        proved_by=addresses.ProvedBy.HOLDER if address_confirmed else None,
     )
     await dm_settings_service.seed_for_new_account(session, user_id=user.id)
     # The name this account's access tokens carry. Kept on the object because

@@ -28,7 +28,7 @@ async def _held_primary(
         user_id=user.id,
         email=f"spare-{email}",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -99,7 +99,7 @@ async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
         user_id=user_id,
         email="lapsing@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -126,7 +126,7 @@ async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
         user_id=other.id,
         email="taken@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()

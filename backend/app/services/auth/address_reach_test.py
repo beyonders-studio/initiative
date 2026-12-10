@@ -17,7 +17,7 @@ from app.testing.factories import create_user
 
 
 async def _second_address(
-    session: AsyncSession, user_id: int, email: str, **kw: bool
+    session: AsyncSession, user_id: int, email: str, *, verified: bool = True
 ) -> UserEmail:
     row = addresses.record_address(
         session,
@@ -25,7 +25,7 @@ async def _second_address(
         email=email,
         source=addresses.SOURCE_ADDED,
         is_primary=False,
-        **{"verified": True, **kw},
+        proved_by=addresses.ProvedBy.HOLDER if verified else None,
     )
     await session.commit()
     return row
@@ -123,12 +123,13 @@ async def test_erasure_knows_every_address_to_scrub(session: AsyncSession):
     }
 
 
-async def test_a_reset_is_written_to_every_address_the_account_holds(
+async def test_a_reset_is_written_to_the_primary_address_alone(
     client, session: AsyncSession, monkeypatch
 ):
-    """End to end, through the endpoint that asks for a reset — the path that
-    decides the recipients runs on its own system-engine session, because the
-    request path holds nothing on the address set."""
+    """End to end, through the endpoint that asks for a reset: asked from a
+    secondary address, the letter goes to the primary one and no other. The
+    path that finds the account runs on its own system-engine session, because
+    the request path holds nothing on the address set."""
     from app.services import email as email_service
     from app.services.platform import app_settings as app_settings_service
 
@@ -152,4 +153,4 @@ async def test_a_reset_is_written_to_every_address_the_account_holds(
         "/api/v1/auth/password/forgot", json={"email": "reset-work@example.com"}
     )
     assert response.status_code == 200, response.text
-    assert sent == [["reset-primary@example.com", "reset-work@example.com"]]
+    assert sent == [["reset-primary@example.com"]]

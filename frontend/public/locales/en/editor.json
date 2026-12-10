@@ -364,5 +364,6 @@
     "height": "Widget height",
     "heightHint": "Drag to change its height. Double-click to fit it to what it holds."
   },
-  "editPicture": "Edit picture"
+  "editPicture": "Edit picture",
+  "pictureNotAdded": "The picture couldn't be added. Try again."
 }

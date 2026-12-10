@@ -1,4 +1,4 @@
-import { Mail, Star, Trash2 } from "lucide-react";
+import { Mail, Send, Star, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -11,6 +11,7 @@ import {
   useRemoveAddress,
   visibleAddresses,
 } from "@/hooks/useAddresses";
+import { useAppConfig } from "@/hooks/useAppConfig";
 import { isHeld, useAnnounceHeld } from "@/hooks/useHeldChange";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
@@ -47,6 +48,7 @@ export const AddressManager = () => {
 
   const { data, isLoading, isError, refetch } = useMyAddresses();
   const announceHeld = useAnnounceHeld();
+  const { mailEnabled } = useAppConfig();
   const addresses = visibleAddresses(data);
 
   const addAddress = useAddAddress({
@@ -57,6 +59,13 @@ export const AddressManager = () => {
       // was recorded here; the reader is told what to do next either way.
       toast.success(t("settings:addresses.checkYourMail"));
     },
+    onError: (error) => toast.error(getErrorMessage(error, "settings:addresses.addFailed")),
+  });
+
+  // Adding an address the account already holds sends its letter again: one
+  // taken while this server sent no mail, the primary included, is proved so.
+  const resendLetter = useAddAddress({
+    onSuccess: () => toast.success(t("settings:addresses.checkYourMail")),
     onError: (error) => toast.error(getErrorMessage(error, "settings:addresses.addFailed")),
   });
 
@@ -114,6 +123,18 @@ export const AddressManager = () => {
                 {address.is_primary && <Badge>{t("settings:addresses.primary")}</Badge>}
                 {!address.verified && (
                   <Badge variant="secondary">{t("settings:addresses.unverified")}</Badge>
+                )}
+                {!address.verified && mailEnabled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("settings:addresses.sendLinkLabel", { email: address.email })}
+                    onClick={() => resendLetter.mutate(address.email)}
+                    disabled={resendLetter.isPending}
+                  >
+                    <Send className="size-4" aria-hidden />
+                    {t("settings:addresses.sendLink")}
+                  </Button>
                 )}
                 {/* Only a proven address can take account mail, so promoting an
                     unproven one is not offered. */}

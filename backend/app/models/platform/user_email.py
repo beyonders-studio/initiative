@@ -80,6 +80,13 @@ class UserEmail(SQLModel, table=True):
     verified_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
+    # Taken at a sign-up with no mail to prove it: the account holds it and
+    # signs in with it, but nobody has proved it, so its first proof is still
+    # to come (``addresses.prove``).
+    unproved: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
     # The address that receives account mail. Exactly one per account.
     #
     # Not constrained to a verified address: accounts predating this table may

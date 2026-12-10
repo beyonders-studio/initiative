@@ -18,7 +18,7 @@ two.
 import logging
 
 from fastapi import HTTPException, status
-from sqlalchemy import Integer, cast, func
+from sqlalchemy import Integer, cast, func, or_
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
@@ -494,6 +494,39 @@ async def connected_providers(
             offered[provider.id] = provider
 
     return sorted(offered.values(), key=lambda row: row.display_name)
+
+
+async def connectable_providers(
+    session: AsyncSession, *, user_id: int
+) -> list[AuthProvider]:
+    """The providers an account may connect in My Settings, in display order:
+    those on the main sign-in page, those the deployment offers its
+    communities, and those a community the account belongs to connects to."""
+    from app.services.auth.platform_provider import can_serve_login_clause
+
+    member_of = select(GuildMembership.guild_id).where(
+        GuildMembership.user_id == user_id
+    )
+    connected = select(GuildProviderConnection.provider_id).where(
+        GuildProviderConnection.guild_id.in_(member_of),
+        GuildProviderConnection.enabled.is_(True),
+    )
+    offered = select(PlatformProviderDefault.provider_id).where(
+        PlatformProviderDefault.enabled.is_(True)
+    )
+    rows = await session.exec(
+        select(AuthProvider)
+        .where(
+            can_serve_login_clause(),
+            or_(
+                AuthProvider.listed.is_(True),
+                AuthProvider.id.in_(connected),
+                AuthProvider.id.in_(offered),
+            ),
+        )
+        .order_by(AuthProvider.display_name)
+    )
+    return list(rows.all())
 
 
 async def connection_for(

@@ -79,7 +79,6 @@ class AuthProvider(SQLModel, table=True):
         default=None, sa_column=Column(String(64), nullable=True)
     )
 
-    # Just-in-time provisioning of unknown users on first login.
     #: Whether this provider's own account of a sign-in may satisfy a request
     #: for a second factor. An identity provider that ran one says so in its
     #: ``amr``; whether that word is worth anything is a judgement about the
@@ -91,8 +90,18 @@ class AuthProvider(SQLModel, table=True):
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
 
+    #: Whether a sign-in by somebody with no account makes one. Decided here
+    #: alone, and off until the operator turns it on; an invite makes its
+    #: account whatever this says.
     allow_jit: bool = Field(
-        sa_column=Column(Boolean, nullable=False, server_default=text("true"))
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    #: Whether the main sign-in page shows it. A provider registered for one
+    #: community is reached from that community's own sign-in instead.
+    listed: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=text("true")),
     )
 
     # Login-button rendering.

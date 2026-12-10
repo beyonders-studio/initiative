@@ -467,6 +467,36 @@
       "decorations": "Un moderador quitó las decoraciones de tu perfil.",
       "other": "Un moderador borró parte de tu perfil."
     },
+    "accountChanged": {
+      "secondFactor": {
+        "enabled": "La autenticación en dos pasos está activada",
+        "disabled": "La autenticación en dos pasos está desactivada",
+        "disableHeld": "La autenticación en dos pasos se desactivará",
+        "recoveryRegenerated": "Se crearon nuevos códigos de recuperación para tu cuenta"
+      },
+      "passwordRemoved": "Se quitó tu contraseña",
+      "passwordChanged": "Se cambió tu contraseña",
+      "passkey": {
+        "added": "Se añadió una clave de acceso a tu cuenta",
+        "removed": "Se quitó una clave de acceso de tu cuenta",
+        "removalHeld": "Se quitará tu última clave de acceso"
+      },
+      "address": {
+        "proved": "Se añadió una dirección a tu cuenta",
+        "primary": "Cambió tu dirección de correo principal",
+        "removed": "Se quitó una dirección de tu cuenta",
+        "primaryHeld": "Tu dirección de correo principal cambiará",
+        "removalHeld": "Se quitará una dirección de tu cuenta"
+      },
+      "signInLocked": {
+        "locked": "El inicio de sesión con contraseña está en pausa en tu cuenta",
+        "lockedHours": "El inicio de sesión con contraseña está en pausa en tu cuenta"
+      },
+      "identity": {
+        "linked": "Una nueva forma de iniciar sesión en tu cuenta"
+      },
+      "other": "Algo cambió en cómo inicias sesión"
+    },
     "itemSent": "{{sender}} te ha enviado {{title}}.",
     "itemSentUnnamed": "{{sender}} te ha enviado algo a lo que puedes pedir acceso.",
     "withNote": "{{line}} «{{note}}»"

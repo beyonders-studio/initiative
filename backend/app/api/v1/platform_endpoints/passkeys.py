@@ -296,19 +296,26 @@ async def remove_passkey(
     """Forget the credential, once the person proves it is them, because a way
     in is being taken away. The account's last passkey, removed from somewhere
     the account does not yet know, waits two days (``202``)."""
+
     # A credential is allowed to go while something else still opens a session
     # — another passkey, a password, a provider the deployment answers for.
     # Where it is the whole of that, it stays. A deployment that has withdrawn
     # passkeys leaves such an account with nothing at all, which is the same
     # answer.
-    if await identity_service.passkey_is_last_way_in(
-        system_session, user_id=current_user.id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=AuthMessages.PASSKEY_IS_LAST_METHOD,
-        )
+    async def refuse_the_last() -> None:
+        if await identity_service.passkey_is_last_way_in(
+            system_session, user_id=current_user.id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=AuthMessages.PASSKEY_IS_LAST_METHOD,
+            )
+
+    await refuse_the_last()
     await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
+    # The proof committed, letting the account go; asked again under its hold,
+    # which keeps it until the passkey is gone or the change is held.
+    await refuse_the_last()
 
     existing = await system_session.get(UserPasskey, passkey_id)
     if (

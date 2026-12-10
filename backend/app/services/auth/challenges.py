@@ -120,6 +120,13 @@ class ChallengePurpose(str, Enum):
     #: waiting for its starter to pick one. The row names who started it; the
     #: value is the sealed flow holding the accounts, spent by the pick.
     plugin_connection_choice = "plugin_connection_choice"
+    #: Connect in My Settings is sending its account to a provider. The row
+    #: names the account; the answer is the provider, so the ticket opens that
+    #: provider's sign-in once and no other.
+    provider_link = "provider_link"
+    #: A provider's answer to Connect, waiting for the account that asked. The
+    #: value is the sealed identity; the answer is the client's S256 challenge.
+    provider_link_code = "provider_link_code"
 
 
 @dataclass(frozen=True)

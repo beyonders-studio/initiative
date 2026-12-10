@@ -28,28 +28,36 @@ from app.services.auth.oidc.flow_state import (
 
 
 def test_a_flow_state_round_trips_without_showing_its_secrets():
-    """The verifier, nonce and device name do not appear in the state string;
-    the device name is capped when made and when read."""
+    """The verifier, nonce, device name and invite do not appear in the state
+    string; the device name is capped when made and when read."""
     state, payload = create_flow_state(
-        mobile=True, device_name="Léa's Pixel 9", app_challenge="c" * 43
+        mobile=True,
+        device_name="Léa's Pixel 9",
+        app_challenge="c" * 43,
+        invite_code="invite-abc",
+        link_user_id=42,
     )
     decoded = decode_flow_state(state)
     assert decoded == payload
     assert decoded.mobile is True
     assert decoded.device_name == "Léa's Pixel 9"
     assert decoded.app_challenge == "c" * 43
+    assert (decoded.invite_code, decoded.link_user_id) == ("invite-abc", 42)
     assert payload.code_verifier not in state
     assert payload.nonce not in state
     assert "Pixel" not in state
+    assert "invite-abc" not in state
 
     # The defaults, and a fresh verifier and nonce for each flow.
     other_state, other = create_flow_state()
     decoded = decode_flow_state(other_state)
-    assert (decoded.mobile, decoded.device_name, decoded.app_challenge) == (
-        False,
-        "",
-        "",
-    )
+    assert (
+        decoded.mobile,
+        decoded.device_name,
+        decoded.app_challenge,
+        decoded.invite_code,
+        decoded.link_user_id,
+    ) == (False, "", "", "", 0)
     assert decoded == other
     assert other_state != state
     assert other.code_verifier != payload.code_verifier

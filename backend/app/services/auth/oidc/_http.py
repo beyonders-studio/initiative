@@ -153,7 +153,11 @@ async def _request_json(
             answer = json.loads(body[:_ERROR_SNIPPET_MAX_BYTES])
         except ValueError:
             answer = None
-        raise OidcHttpError(_status_message(url, error_status, answer))
+        raise OidcHttpStatusError(
+            _status_message(url, error_status, answer),
+            status=error_status,
+            body=answer,
+        )
     if over_cap:
         raise OidcHttpError(
             f"response from {url} exceeds the {max_response_bytes}-byte cap"

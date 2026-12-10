@@ -22,14 +22,19 @@ export const returnPath = (next: string | null | undefined): string | null => {
 };
 
 /** Where a provider's sign-in starts, carrying the path to land on after it.
- *  With `reauth`, it is a proof: the provider signs the person in afresh. */
+ *  With `reauth`, it is a proof: the provider signs the person in afresh. With
+ *  `invite`, the sign-in can make the account the invite is for. */
 export const providerSignInHref = (
   loginUrl: string,
   next: string | null | undefined,
-  { reauth = false }: { reauth?: boolean } = {}
+  { reauth = false, invite }: { reauth?: boolean; invite?: string | null } = {}
 ): string => {
   const path = returnPath(next);
-  const query = [path && `next=${encodeURIComponent(path)}`, reauth && "reauth=true"]
+  const query = [
+    path && `next=${encodeURIComponent(path)}`,
+    reauth && "reauth=true",
+    invite && `invite=${encodeURIComponent(invite)}`,
+  ]
     .filter(Boolean)
     .join("&");
   return query ? `${loginUrl}?${query}` : loginUrl;
