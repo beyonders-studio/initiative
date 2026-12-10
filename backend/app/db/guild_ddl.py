@@ -357,7 +357,7 @@ _OWN_ROW_SECTION = """\
 # Own-row predicate: the owner column is compared against the request GUC.
 # NULLIF-guard the cast — an unset context leaves the value empty, and a bare
 # ''::int raises and faults the whole query for every PERMISSIVE policy on the
-# table (same rule as the public shared-table policies; see CLAUDE.md §5).
+# table (same rule as the public shared-table policies; see app/db/gucs.py).
 _MANAGED_SECTION = """\
 -- ===========================================================================
 -- The structural initiative tables (app.db.tenancy.MANAGED_TABLES): read within
@@ -2487,6 +2487,7 @@ def render_shared_trigger_fns() -> str:
 
 
 def render_guild_rls_ddl(tools: ToolSet) -> str:
+    from app.db.community_usage import render_usage_ddl
     from app.db.credits import render_credits_ddl
     from app.db.guest_access import render_guest_rls_ddl
     from app.db.holds import render_holds_ddl
@@ -2563,6 +2564,7 @@ def render_guild_rls_ddl(tools: ToolSet) -> str:
     ledgers = [_ledger_block(t, p) for t, p in sorted(LEDGER_TABLES.items())]
     out += "\n\n" + _LEDGER_SECTION + "\n\n" + "\n\n".join(ledgers)
     out += "\n\n" + render_credits_ddl()
+    out += "\n\n" + render_usage_ddl()
     out += "\n\n" + render_pins_ddl(tools)
     # The sweep timers' marks: open to whatever write arms a timer, so the
     # plug-in policies below are what keep an install to its triggers.

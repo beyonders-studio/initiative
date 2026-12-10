@@ -523,6 +523,23 @@
     "body": "<strong>{{community}}</strong> ist eingerichtet und bereit für ihre Mitglieder. Richte ihren Tarif im Abrechnungsportal ein, sobald du so weit bist.",
     "buttonLabel": "Tarif einrichten"
   },
+  "poolUsage": {
+    "limits": {
+      "storage": "Speicher",
+      "members": "Mitgliederplätze",
+      "accounts": "Konten",
+      "credits": "monatliche KI-Guthaben"
+    },
+    "shared": {
+      "subject": "Ihre Communities haben {{percent}} % ihres gemeinsamen Limits für {{limit}} genutzt",
+      "body": "Die Communities, die Sie betreuen, haben {{percent}} % des Limits für {{limit}} genutzt, das sie sich teilen. Ist es erreicht, wird abgelehnt, was mehr braucht, bis wieder Platz ist. Die Einzelheiten stehen in der Abrechnung."
+    },
+    "server": {
+      "subject": "Dieser Server hat {{percent}} % seines Limits für {{limit}} genutzt",
+      "body": "Die Communities dieses Servers haben {{percent}} % seines Limits für {{limit}} genutzt. Ist es erreicht, wird abgelehnt, was mehr braucht, bis wieder Platz ist. Die Einzelheiten stehen in der Abrechnung."
+    },
+    "buttonLabel": "Abrechnung öffnen"
+  },
   "signInLocked": {
     "fallbackText": "Wenn du das warst, musst du nichts weiter tun. Wenn nicht, kennt vielleicht jemand deine E-Mail-Adresse. Dein Passwort ist weiterhin sicher, aber überlege, dich mit einem Passkey anzumelden.",
     "locked": {

@@ -376,6 +376,14 @@
     "communityWelcome": "{{community}} is ready. Set up its plan to get started.",
     "communityWelcomeInApp": "{{community}} is ready.",
     "databaseBackupFailed": "The daily database backup failed: {{error}}",
+    "poolUsageShared": "Your communities have used {{percent}}% of their shared {{limit}}",
+    "poolUsageServer": "This server has used {{percent}}% of its {{limit}}",
+    "poolLimits": {
+      "storage": "storage",
+      "members": "member seats",
+      "accounts": "accounts",
+      "credits": "monthly AI credits"
+    },
     "databaseBackupNoFolder": "The daily database backup isn't running: {{folder}} isn't there. With Docker Compose, add “- ./backups:/app/backups” to the initiative service's volumes.",
     "ticketReplied": "The team replied on your ticket “{{subject}}”",
     "ticketWaiting": "Your ticket “{{subject}}” is waiting on you",

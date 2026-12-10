@@ -782,6 +782,11 @@ class UserRead(SanitizedBaseModel):
     #: Billing tab and the Communities tab's billing controls show only then.
     #: Populated with the fields above.
     can_open_billing: bool = False
+    #: Whether billing has said this account may open its pages, beside any
+    #: capability: My Settings › Billing shows only then, and only on a
+    #: deployment that can sign the handoff into billing. Populated with the
+    #: fields above.
+    opens_billing: bool = False
     initiative_roles: list[UserInitiativeRole] = Field(default_factory=list)
 
     @computed_field(return_type=list[Capability])  # type: ignore[misc]

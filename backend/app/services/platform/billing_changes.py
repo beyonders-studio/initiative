@@ -28,6 +28,11 @@ definer function ``public.billing_change_row`` (migration ``20261021_0532``):
 * by :func:`storage_moved`, from the system engine: ``community.storage`` with
   ``bytes``, the stored total, at most once per community per
   :data:`STORAGE_WINDOW_SECONDS`, since a row per upload would be too chatty;
+* by the trigger on ``users`` (``public.billing_user_changed``, migration
+  ``20261209_0658``): ``user.billing_access`` with ``user_ref`` and no
+  community, when a person's platform role or account status moves, so
+  billing ends the sessions they opened with what they held before. A person
+  billing never knew (no reference) is skipped;
 * by :func:`plugin_forgotten`, from the system engine: ``plugin.forgotten``
   with ``listing_uid``, in the transaction that drops a plug-in's names in a
   community once it has erased its data there
@@ -193,13 +198,22 @@ async def _served(
     owners: dict[int, int],
     members: dict[int, dict[str, int]],
 ) -> list[dict[str, Any]]:
-    from app.models.platform.identity_ref import IdentityEntity
-    from app.services.platform.identity_refs import billing_ref
+    from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
+    from app.services.platform.identity_refs import billing_ref, existing_ref
 
     refs: dict[int, str] = {}
     out: list[dict[str, Any]] = []
     for row in rows:
         data: dict[str, Any] = dict(row.data or {})
+        if row.guild_id is None:
+            user_ref = await existing_ref(
+                entity_type=IdentityEntity.user,
+                entity_id=int(data["user_id"]),
+                purpose=IdentityPurpose.billing,
+            )
+            if user_ref is not None:
+                out.append({"id": int(row.id), "kind": row.kind, "user_ref": user_ref})
+            continue
         if row.kind == "community.members":
             data = dict(members.get(row.guild_id, {"members": 0, "guests": 0}))
         ref = row.community_ref

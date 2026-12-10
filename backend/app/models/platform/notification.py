@@ -80,6 +80,10 @@ class NotificationType(str, Enum):
     #: A community made for this account, by them or by staff on their behalf.
     #: Written once, where billing sets plans, inviting them to set up its plan.
     community_welcome = "community_welcome"
+    #: To a person billing names: the communities a pool shares out, or the
+    #: whole server, have used ``percent`` of one of its limits. Sent by
+    #: billing (``app.services.platform.pools.queue_usage_notice``).
+    pool_usage = "pool_usage"
     #: To the platform's owners: the daily database dump failed, or its folder
     #: is not there. Once per run of failures (``database_backups``).
     database_backup_failed = "database_backup_failed"

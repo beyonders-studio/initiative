@@ -865,10 +865,6 @@ async def test_an_owner_sets_the_session_limit_and_the_cookie_banner(
 _CONFIG_MANAGE = "config.manage"  # owner only
 _GUILDS_MANAGE = "communities.manage"  # operator and owner
 _GUILDS_READ = "communities.read"  # support and above
-_BILLING_INSIGHTS = "billing.insights"  # operator and owner
-_BILLING_CONTRACTS = "billing.contracts"  # operator and owner
-_BILLING_DIRECTORY = "billing.directory"  # owner only
-_BILLING_CONTROL = "billing.control"  # owner only
 
 #: (capability, method, path — ``{community_id}`` is filled in, json body or None)
 _ROUTES: list[tuple[str, str, str, dict | None]] = [
@@ -912,10 +908,6 @@ _ROUTES: list[tuple[str, str, str, dict | None]] = [
         GUILDS + "/{community_id}/billing/service-handoff?console=operator",
         None,
     ),
-    (_BILLING_INSIGHTS, "post", "/api/v1/settings/billing/insights-handoff", None),
-    (_BILLING_CONTRACTS, "post", "/api/v1/settings/billing/contracts-handoff", None),
-    (_BILLING_DIRECTORY, "post", "/api/v1/settings/billing/directory-handoff", None),
-    (_BILLING_CONTROL, "post", "/api/v1/settings/billing/control-handoff", None),
 ]
 
 #: The tiers each capability sits above.
@@ -928,20 +920,6 @@ _BELOW_THE_BAR: dict[str, list[UserRole]] = {
     ],
     _GUILDS_MANAGE: [UserRole.member, UserRole.support, UserRole.moderator],
     _GUILDS_READ: [UserRole.member],
-    _BILLING_INSIGHTS: [UserRole.member, UserRole.support, UserRole.moderator],
-    _BILLING_CONTRACTS: [UserRole.member, UserRole.support, UserRole.moderator],
-    _BILLING_DIRECTORY: [
-        UserRole.member,
-        UserRole.support,
-        UserRole.moderator,
-        UserRole.operator,
-    ],
-    _BILLING_CONTROL: [
-        UserRole.member,
-        UserRole.support,
-        UserRole.moderator,
-        UserRole.operator,
-    ],
 }
 
 
@@ -1055,71 +1033,3 @@ async def test_help_requests_switch_on_only_with_somewhere_to_go(
     )
     assert on.status_code == 200, on.text
     assert (await community_plan(session, guild_id))["help_requests"] is True
-
-
-# --- Operator dashboard: the billing insights page ---
-
-_INSIGHTS = "/api/v1/settings/billing/insights-handoff"
-_CONTRACTS = "/api/v1/settings/billing/contracts-handoff"
-_DIRECTORY = "/api/v1/settings/billing/directory-handoff"
-_CONTROL = "/api/v1/settings/billing/control-handoff"
-
-
-async def test_the_billing_pages_open_with_a_portal_and_a_key(
-    client: AsyncClient,
-    operator,
-    owner,
-    acting_user,
-    monkeypatch,
-    handoff_signing_key,
-) -> None:
-    """EdDSA under the portal's key, each door its own audience, and nothing
-    about any community or grant — none of these pages is about one. The
-    account is told on its own record whether the pages can open: to an
-    account holding a billing capability on a deployment that can sign the
-    handoff into billing. With no signing key the button says so (503), and
-    with no portal there is nowhere to go (404)."""
-    import jwt
-
-    from app.core.config import settings as app_settings
-
-    member = await acting_user("member")
-    monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
-
-    for path, audience, acting in (
-        (_INSIGHTS, "initiative:billing-insights", operator),
-        (_CONTRACTS, "initiative:billing-contracts", operator),
-        (_DIRECTORY, "initiative:billing-directory", owner),
-        (_CONTROL, "initiative:billing-control", owner),
-    ):
-        resp = await client.post(path, headers=acting.headers)
-        assert resp.status_code == 200, (path, resp.text)
-        payload = jwt.decode(
-            resp.json()["handoff_token"],
-            handoff_signing_key,
-            algorithms=["EdDSA"],
-            audience=audience,
-            issuer="initiative",
-        )
-        assert payload["sub"].startswith("ubil_")
-        for absent in ("guild_ref", "guild_id", "community_ref", "grant_id", "user_id"):
-            assert absent not in payload, (path, absent)
-
-    signing = app_settings.HANDOFF_SIGNING_PRIVATE_KEY_PEM
-    for signed in (True, False):
-        if not signed:
-            monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
-        for reader, holds_billing in ((operator, True), (member, False)):
-            me = await client.get("/api/v1/me", headers=reader.headers)
-            assert me.status_code == 200, me.text
-            assert me.json()["can_open_billing"] is (signed and holds_billing)
-
-    unsigned = await client.post(_INSIGHTS, headers=operator.headers)
-    assert unsigned.status_code == 503
-    assert unsigned.json()["detail"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
-
-    monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", signing)
-    monkeypatch.setattr(app_settings, "BILLING_URL", None)
-    no_portal = await client.post(_INSIGHTS, headers=operator.headers)
-    assert no_portal.status_code == 404
-    assert no_portal.json()["detail"] == "BILLING_PORTAL_NOT_CONFIGURED"

@@ -91,6 +91,8 @@ class AuthMessages:
     #: which part.
     AUTH_RULE_SELF_UNSATISFIED = "AUTH_RULE_SELF_UNSATISFIED"
     EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED"
+    #: The deployment has all the accounts it may have.
+    ACCOUNT_LIMIT_REACHED = "ACCOUNT_LIMIT_REACHED"
     REGISTRATION_REQUIRES_INVITE = "REGISTRATION_REQUIRES_INVITE"
     UNABLE_TO_CREATE_USER = "UNABLE_TO_CREATE_USER"
     REGISTRATION_INVITE_OR_COMMUNITY = "REGISTRATION_INVITE_OR_COMMUNITY"
@@ -274,6 +276,9 @@ class GuildMessages:
     COMMUNITY_RESTORE_STATUS_SET_BY_BILLING = "COMMUNITY_RESTORE_STATUS_SET_BY_BILLING"
     COMMUNITY_MEMBERSHIP_MISSING = "COMMUNITY_MEMBERSHIP_MISSING"
     COMMUNITY_USER_LIMIT_REACHED = "COMMUNITY_USER_LIMIT_REACHED"
+    #: The communities this one shares people with have all the people they
+    #: may have, and the person joining is in none of them.
+    POOL_USER_LIMIT_REACHED = "COMMUNITY_POOL_USER_LIMIT_REACHED"
     COMMUNITY_GUEST_LIMIT_REACHED = "COMMUNITY_GUEST_LIMIT_REACHED"
     COMMUNITY_GUESTS_DISABLED = "COMMUNITY_GUESTS_DISABLED"
     NOT_A_GUEST = "NOT_A_GUEST"
@@ -634,6 +639,8 @@ class AttachmentMessages:
     INVALID_IMAGE = "ATTACHMENT_INVALID_IMAGE"
     TOO_LARGE = "ATTACHMENT_TOO_LARGE"
     STORAGE_QUOTA_EXCEEDED = "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+    #: The storage this community shares with others is full.
+    POOL_STORAGE_FULL = "ATTACHMENT_POOL_STORAGE_FULL"
 
 
 class ResumableMessages:
@@ -2155,6 +2162,13 @@ class BillingMessages:
     #: now: the community is erasing the plug-in's data, or is being purged.
     #: Asking again once an erase has finished is answered.
     PLUGIN_REF_REFUSED = "BILLING_PLUGIN_REF_REFUSED"
+    #: A community sync names a pool this deployment does not hold.
+    POOL_NOT_FOUND = "BILLING_POOL_NOT_FOUND"
+    #: A pool sync makes a second pool the whole deployment's.
+    POOL_DEPLOYMENT_TAKEN = "BILLING_POOL_DEPLOYMENT_TAKEN"
+    #: A people sync or a pool notice names a person billing holds no
+    #: reference for here.
+    USER_NOT_FOUND = "BILLING_USER_NOT_FOUND"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.
     ITEM_FAILED = "BILLING_ITEM_FAILED"

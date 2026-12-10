@@ -49,7 +49,7 @@ from app.services import audit as audit_service
 from app.services.auth import addresses
 from app.services.auth.platform_provider import can_serve_login_clause
 from app.services.platform import dm_settings as dm_settings_service
-from app.services.platform import rules
+from app.services.platform import pools, rules
 from app.services.platform import usernames as username_service
 
 logger = logging.getLogger(__name__)
@@ -63,6 +63,8 @@ class ResolutionOutcome(str, Enum):
     EMAIL_MATCH = "email_match"  # proved email matches an UNLINKED account
     EMAIL_UNPROVED = "email_unproved"  # matching account, address not proved
     JIT_DISABLED = "jit_disabled"  # unknown user; no account may be made
+    #: Unknown user; the deployment has all the accounts it may have.
+    ACCOUNT_LIMIT_REACHED = "account_limit_reached"
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,8 @@ async def resolve_oidc_identity(
     # an arrival is one of its own.
     if not (provider.allow_jit or invited) and await any_account_exists(session):
         return IdentityResolution(outcome=ResolutionOutcome.JIT_DISABLED)
+    if not await pools.account_room(session):
+        return IdentityResolution(outcome=ResolutionOutcome.ACCOUNT_LIMIT_REACHED)
     return await _provision(
         session,
         provider=provider,

@@ -12,8 +12,8 @@ providers made no accounts, so each provider's ``allow_jit`` is turned off.
 Both tables are policy-bound for this revision's own role, so each write lifts
 ``FORCE`` and restores it.
 
-Revision ID: 20261209_0657
-Revises: 20261208_0656
+Revision ID: 20261209_0659
+Revises: 20261209_0658
 Create Date: 2026-12-09
 """
 
@@ -25,8 +25,8 @@ from alembic import op
 
 from app.core.config import settings
 
-revision = "20261209_0657"
-down_revision = "20261208_0656"
+revision = "20261209_0659"
+down_revision = "20261209_0658"
 branch_labels = None
 depends_on = None
 

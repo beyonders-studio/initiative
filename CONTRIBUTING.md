@@ -85,7 +85,7 @@ pnpm dev
 
 ## Working in the Code
 
-[AGENTS.md](AGENTS.md) is the guide to the code for people and coding agents alike: layout, commands, tests, generated API types, migrations, and the rules each part follows. `scripts/ci/check` runs the checks CI runs; the pre-push hook runs it for you.
+[AGENTS.md](AGENTS.md) is the guide to the code for people and coding agents alike: layout, commands and the rules every change follows. [backend/CLAUDE.md](backend/CLAUDE.md) and [frontend/CLAUDE.md](frontend/CLAUDE.md) add what each side needs (tests, tenancy, the UI kit), and the skills in [.claude/skills/](.claude/skills) hold the long procedures, such as adding a table. `scripts/ci/check` runs the checks CI runs; the pre-push hook runs it for you.
 
 ## Testing the Android App Against `dev`
 

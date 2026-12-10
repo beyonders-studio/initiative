@@ -29,13 +29,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import config as config_module
 from app.core.login_methods import LoginMethod
-from app.models.platform.billing import BillingJti
+from app.models.platform.billing import BillingAccess, BillingJti
 from app.models.platform.guild import CommunityRole, CommunityStatus, Guild
 from app.models.platform.guild_administration import GuildAdministration
+from app.models.platform.identity_ref import IdentityEntity
 from app.models.platform.plugin_install import PluginInstall
 from app.models.platform.user import User
 from app.services.marketplace import plugin_entitlements
 from app.services.platform import rules
+from app.services.platform.identity_refs import billing_ref
 from app.services.tenant.attachments import (
     StorageQuotaExceededError,
     enforce_storage_quota,
@@ -600,3 +602,45 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     ):
         refused_item = await _sync(client, (gid, 5, _fields(custom_roles=bad)))
         assert refused_item.json()["results"][0]["error"] == "BILLING_INVALID_PAYLOAD"
+
+
+async def test_billing_says_who_may_open_it_at_a_version(
+    client: AsyncClient, session: AsyncSession
+):
+    """A person's yes or no is taken only at a newer version, and a no is kept
+    so an older yes arriving late is refused. A reference naming nobody here
+    refuses its item alone."""
+    person = await create_user(session)
+    person_id = person.id
+    ref = await billing_ref(IdentityEntity.user, person_id)
+
+    async def sync(*items: dict) -> list[dict]:
+        response = await billing_boundary.post(
+            client, "people/sync", {"people": list(items)}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["results"]
+
+    async def held() -> tuple[bool, int]:
+        session.expire_all()
+        row = await session.get(BillingAccess, person_id)
+        assert row is not None
+        return row.opens_billing, row.billing_version
+
+    assert await sync(
+        {"user_ref": ref, "version": 2, "opens_billing": True},
+        {"user_ref": "ubil_nobody", "version": 1, "opens_billing": True},
+        {"user_ref": ref, "version": 3},
+    ) == [
+        {"user_ref": ref, "version": 2},
+        {"user_ref": "ubil_nobody", "error": "BILLING_USER_NOT_FOUND"},
+        {"user_ref": ref, "error": "BILLING_INVALID_PAYLOAD"},
+    ]
+    assert await held() == (True, 2)
+    assert await sync({"user_ref": ref, "version": 4, "opens_billing": False}) == [
+        {"user_ref": ref, "version": 4}
+    ]
+    assert await sync({"user_ref": ref, "version": 3, "opens_billing": True}) == [
+        {"user_ref": ref, "version": 4}
+    ]
+    assert await held() == (False, 4)

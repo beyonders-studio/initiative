@@ -7,6 +7,7 @@
       "interface": "Préférences",
       "notifications": "Notifications",
       "security": "Sécurité",
+      "billing": "Facturation",
       "trash": "Corbeille",
       "privacy": "Confidentialité"
     },
@@ -2315,44 +2316,22 @@
       "platformHelp": "votre serveur a désactivé le classement par engagement pour toutes les communautés"
     }
   },
-  "billingInsights": {
-    "title": "Indicateurs de facturation",
-    "description": "Où en est l’activité, sur toutes les communautés : chiffre d’affaires, abonnés et résiliations.",
-    "fromPaddle": "Le chiffre d’affaires, le revenu récurrent, les remboursements, les rétrofacturations et les abonnés viennent directement du prestataire de paiement, tels qu’il les a calculés.",
-    "fromBilling": "Les communautés par formule, les essais, les paiements en retard et les résiliations viennent des données propres du service de facturation.",
-    "noCommunity": "Cela n’ouvre aucune communauté et ne demande aucun accès : rien sur la page ne désigne une communauté, un client ou une personne.",
-    "open": "Ouvrir les indicateurs de facturation",
+  "billingPages": {
+    "title": "Facturation",
+    "description": "Les pages du service de facturation. Il ouvre celles que votre rôle permet :",
+    "insights": "Indicateurs : où en est l’activité sur toutes les communautés, d’après le prestataire de paiement et les registres de la facturation.",
+    "contracts": "Contrats : les clients entreprise facturés à la main, leurs factures et le fichier de clé d’enregistrement d’un déploiement dédié.",
+    "directory": "Annuaire : chaque compte payant, ses communautés et ce qui vient ensuite. Réservé aux propriétaires.",
+    "control": "Control : là où les forfaits de ce serveur sont définis, ce que chacun permet et les prix auxquels il est vendu. Réservé aux propriétaires.",
+    "open": "Ouvrir la facturation",
     "opening": "Ouverture…",
-    "openError": "Les indicateurs de facturation n’ont pas pu être ouverts.",
+    "openError": "La facturation n’a pas pu être ouverte.",
     "notConfigured": "Ce déploiement n’a pas de service de facturation ou pas de clé de signature pour le transfert.",
-    "platformOnly": "Les indicateurs de facturation sont réservés aux opérateurs et propriétaires de la plateforme."
+    "platformOnly": "La facturation est réservée aux opérateurs et propriétaires de la plateforme."
   },
-  "billingContracts": {
-    "title": "Contrats",
-    "description": "Les clients entreprise facturés à la main, hors du prestataire de paiement.",
-    "invoices": "Les conditions de chaque contrat, les factures émises dans QuickBooks et la date de leur paiement.",
-    "keys": "Le fichier de clé d'enregistrement d'un déploiement dédié, à committer dans le dépôt des paquets pour signature.",
-    "noCommunity": "Elle n'ouvre aucune communauté et ne demande aucun accès. Une communauté est rattachée à un contrat depuis sa propre console d'opérations de facturation.",
-    "open": "Ouvrir les contrats",
-    "openError": "La console des contrats n'a pas pu s'ouvrir."
-  },
-  "billingDirectory": {
-    "title": "Annuaire",
-    "description": "Chaque compte payant dans une seule liste : les clients Paddle et les contrats.",
-    "lists": "Les communautés de chaque compte, leurs plans et leur statut, le prochain prélèvement ou la prochaine facture due, la clé d'un déploiement dédié et ce que le rapprochement a trouvé.",
-    "readOnly": "En lecture seule. Agissez sur un compte depuis les consoles de facturation de sa communauté, avec leurs propres autorisations d'accès.",
-    "ownersOnly": "Réservé aux propriétaires : il nomme tous les clients payants à la fois.",
-    "open": "Ouvrir l'annuaire",
-    "openError": "Impossible d'ouvrir l'annuaire."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Là où les forfaits de ce serveur sont définis : ce que chaque forfait permet, ses textes dans chaque langue et les prix auxquels il est vendu.",
-    "revisions": "Chaque modification est enregistrée comme une nouvelle révision du catalogue, avec la personne qui l'a faite.",
-    "ownersOnly": "Réservé aux propriétaires : il change ce qui est vendu et permis à chaque communauté.",
-    "noCommunity": "Il n'ouvre aucune communauté et ne demande aucun accès.",
-    "open": "Ouvrir Control",
-    "openError": "Impossible d'ouvrir Control."
+  "myBilling": {
+    "title": "Facturation",
+    "description": "Les communautés dont vous vous occupez : leurs forfaits, ce qu’elles utilisent et les changements à demander."
   },
   "customRoles": {
     "title": "Rôles",

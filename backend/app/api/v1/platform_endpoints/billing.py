@@ -15,6 +15,12 @@ initiative-billing).
 * ``communities/sync``: each community's whole state at a version, taken only
   when newer than the one held. Under the ``initiative_billing`` role, scoped
   to each community in turn, one savepoint per item.
+* ``pools/sync``: each pool's caps at a version, taken only when newer than
+  the one held, or its removal (``app.services.platform.pools``). Under the
+  ``initiative_billing`` role, scoped to no community, one savepoint per item.
+* ``people/sync``: whether billing lets each person open its app, at a
+  version, taken only when newer than the one held. Under the
+  ``initiative_billing`` role, scoped to no community, one savepoint per item.
 * ``statements``: signed entitlement statements, verified against billing's
   statement key, kept when newer, and handed to the installed plug-in. A
   statement's ``sub`` must be the listing's plug-in's name for the community
@@ -25,11 +31,12 @@ initiative-billing).
   ``community_ref`` its tokens there carry, which billing signs that listing's
   statements for the community with (``sub``). Named on first ask, before any
   install, and the same name an install is handed later.
-* ``notices``: a notice for a community's seat, once per key.
+* ``notices``: a notice for a community's seat, once per key, or for a person
+  billing names about a pool's use (``pool_usage``).
 * ``changes``: the change log after a cursor (``app.services.platform.billing_changes``).
 
-Every verb names a community by the **reference** billing holds for it, never
-by a row id of ours.
+Every verb names a community, and ``people/sync`` a person, by the
+**reference** billing holds for it, never by a row id of ours.
 """
 
 from __future__ import annotations
@@ -56,14 +63,19 @@ from app.schemas.platform.billing import (
     CommunitySyncRequest,
     NoticeItem,
     NoticesRequest,
+    PeopleSyncRequest,
+    PersonSyncItem,
     PluginRefItem,
     PluginRefsReadRequest,
+    PoolNoticeItem,
+    PoolsSyncRequest,
+    PoolSyncItem,
     StatementsRequest,
     read_entitlement_statement,
 )
 from app.services.marketplace import plugin_entitlements, plugin_refs
 from app.services.platform import billing as billing_service
-from app.services.platform import billing_changes, identity_refs
+from app.services.platform import billing_changes, identity_refs, pools
 from app.services.platform import guilds as guilds_service
 
 router = APIRouter(include_in_schema=False)
@@ -163,6 +175,90 @@ async def sync_communities(
             logger.exception(
                 "billing: on-hold notice for guild %s not written", guild_id
             )
+    return {"results": results}
+
+
+@router.post("/pools/sync")
+async def sync_pools(request: Request, session: SessionDep) -> dict:
+    payload = await _verified(request, PoolsSyncRequest)
+    await set_rls_context(session, Billing(None))
+    results: list[dict[str, Any]] = []
+    for raw in payload.pools:
+        try:
+            item = PoolSyncItem.model_validate(raw)
+        except ValidationError:
+            results.append(
+                {
+                    "pool_ref": _text(raw, "pool_ref"),
+                    "error": BillingMessages.INVALID_PAYLOAD,
+                }
+            )
+            continue
+        try:
+            async with session.begin_nested():
+                version = await pools.apply_pool_sync(
+                    session, ref=item.pool_ref, version=item.version, fields=item.fields
+                )
+        except CodedError as exc:
+            results.append({"pool_ref": item.pool_ref, "error": exc.code})
+            continue
+        except Exception:
+            logger.exception("billing: sync of a pool failed")
+            results.append(
+                {"pool_ref": item.pool_ref, "error": BillingMessages.ITEM_FAILED}
+            )
+            continue
+        results.append({"pool_ref": item.pool_ref, "version": version})
+    await session.commit()
+    return {"results": results}
+
+
+@router.post("/people/sync")
+async def sync_people(request: Request, session: SessionDep) -> dict:
+    payload = await _verified(request, PeopleSyncRequest)
+    items: list[PersonSyncItem | dict[str, Any]] = []
+    for raw in payload.people:
+        try:
+            items.append(PersonSyncItem.model_validate(raw))
+        except ValidationError:
+            items.append(
+                {
+                    "user_ref": _text(raw, "user_ref"),
+                    "error": BillingMessages.INVALID_PAYLOAD,
+                }
+            )
+    users = await identity_refs.resolve_billing_refs(
+        [i.user_ref for i in items if isinstance(i, PersonSyncItem)],
+        IdentityEntity.user,
+    )
+    await set_rls_context(session, Billing(None))
+    results: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, PersonSyncItem):
+            results.append(item)
+            continue
+        user_id = users.get(item.user_ref)
+        if user_id is None:
+            results.append(
+                {"user_ref": item.user_ref, "error": BillingMessages.USER_NOT_FOUND}
+            )
+            continue
+        try:
+            async with session.begin_nested():
+                version = await billing_service.apply_person_sync(
+                    session,
+                    user_id=user_id,
+                    version=item.version,
+                    opens_billing=item.opens_billing,
+                )
+        except Exception:
+            logger.exception("billing: sync of a person failed")
+            results.append(
+                {"user_ref": item.user_ref, "error": BillingMessages.ITEM_FAILED}
+            )
+            continue
+        results.append({"user_ref": item.user_ref, "version": version})
+    await session.commit()
     return {"results": results}
 
 
@@ -380,6 +476,9 @@ async def notices(request: Request, session: SessionDep) -> dict:
     A failure before step 3 leaves the key unclaimed, and billing's retry
     delivers it; a crash between 2 and 3 repeats the reminder rather than
     losing it. A community that is deleted or suspended is told nothing.
+
+    A ``pool_usage`` notice is for a person rather than a community, and its
+    key is kept by the notice itself (``pools.queue_usage_notice``).
     """
     payload = await _verified(request, NoticesRequest)
     guild_ids = await identity_refs.resolve_billing_refs(
@@ -388,6 +487,9 @@ async def notices(request: Request, session: SessionDep) -> dict:
     results: list[dict[str, Any]] = []
     for raw in payload.notices:
         key = raw.get("key") if isinstance(raw, dict) else None
+        if isinstance(raw, dict) and raw.get("kind") == "pool_usage":
+            results.append(await _deliver_pool_notice(raw, key))
+            continue
         try:
             notice = NoticeItem.model_validate(raw)
         except ValidationError:
@@ -436,6 +538,32 @@ async def _deliver_notice(session, notice: NoticeItem, guild_id: int) -> bool:
     await billing_service.claim_community_notice(session, notice.key, guild_id=guild_id)
     await session.commit()
     return delivered
+
+
+async def _deliver_pool_notice(raw: dict[str, Any], key: Any) -> dict[str, Any]:
+    try:
+        notice = PoolNoticeItem.model_validate(raw)
+    except ValidationError:
+        return {"key": key, "error": BillingMessages.INVALID_PAYLOAD}
+    user_id = await identity_refs.resolve_billing_ref(
+        notice.recipient_user_ref, IdentityEntity.user
+    )
+    if user_id is None:
+        return {"key": notice.key, "error": BillingMessages.USER_NOT_FOUND}
+    try:
+        delivered = await pools.queue_usage_notice(
+            key=notice.key,
+            ref=notice.pool_ref,
+            user_id=user_id,
+            limit=notice.limit.value,
+            percent=notice.percent,
+        )
+    except CodedError as exc:
+        return {"key": notice.key, "error": exc.code}
+    except Exception:
+        logger.exception("billing: pool notice %s not written", notice.key)
+        return {"key": notice.key, "error": BillingMessages.NOTICE_NOT_DELIVERED}
+    return {"key": notice.key, "delivered": delivered}
 
 
 @router.post("/changes")

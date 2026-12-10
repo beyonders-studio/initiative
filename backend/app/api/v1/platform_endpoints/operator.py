@@ -68,6 +68,7 @@ from app.services.platform import (
     case_activity,
     csv_export,
     grant_cases,
+    pools,
     user_tokens,
 )
 from app.services.platform import api_keys as api_keys_service
@@ -101,18 +102,6 @@ CommunitiesReadDep = Annotated[
 ]
 CommunitiesSuspendDep = Annotated[
     User, Depends(require_capability(Capability.COMMUNITIES_SUSPEND))
-]
-BillingInsightsDep = Annotated[
-    User, Depends(require_capability(Capability.BILLING_INSIGHTS))
-]
-BillingContractsDep = Annotated[
-    User, Depends(require_capability(Capability.BILLING_CONTRACTS))
-]
-BillingDirectoryDep = Annotated[
-    User, Depends(require_capability(Capability.BILLING_DIRECTORY))
-]
-BillingControlDep = Annotated[
-    User, Depends(require_capability(Capability.BILLING_CONTROL))
 ]
 RolesAssignDep = Annotated[User, Depends(require_capability(Capability.ROLES_ASSIGN))]
 # App-wide configuration (OIDC, SMTP, branding, role labels, platform AI).
@@ -803,6 +792,7 @@ async def reactivate_user(
             detail=OperatorMessages.USER_NOT_DEACTIVATED,
         )
 
+    await pools.assert_account_room(session)
     user.status = UserStatus.active
     user.updated_at = datetime.now(UTC)
     session.add(user)
@@ -1013,6 +1003,8 @@ async def set_user_suspension(
         act_case.task_id = None
         return await _row(user, current_user)
 
+    if not payload.suspended:
+        await pools.assert_account_room(session)
     act_case.what = "suspended" if payload.suspended else "lifted the suspension of"
     user.status = UserStatus.suspended if payload.suspended else UserStatus.active
     user.updated_at = datetime.now(UTC)

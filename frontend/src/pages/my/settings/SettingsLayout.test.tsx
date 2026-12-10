@@ -1,14 +1,15 @@
 /**
  * Which tabs a person is offered.
  *
- * Privacy is the one that isn't always there: with none of its sections to
- * set, it isn't offered rather than opening on a line saying there is nothing
- * here.
+ * Privacy isn't always there: with none of its sections to set, it isn't
+ * offered rather than opening on a line saying there is nothing here. Billing
+ * is offered only to a person billing has said may open it.
  */
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { buildUser } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { buildRouterContext, renderPage } from "@/__tests__/helpers/render";
 
@@ -44,5 +45,24 @@ describe("the settings tabs", () => {
     await expect
       .poll(() => screen.queryByRole("tab", { name: /privacy/i }))
       .not.toBeInTheDocument();
+  });
+
+  it("offers Billing only to a person billing has said may open it", async () => {
+    const { createRouter } = await import("@tanstack/react-router");
+    const { routeTree } = await import("@/routeTree.gen");
+
+    const { unmount } = renderPage(SettingsLayout, { initialRoute: "/profile" });
+    await screen.findByRole("tab", { name: "Account" });
+    expect(screen.queryByRole("tab", { name: "Billing" })).toBeNull();
+    unmount();
+
+    renderPage(SettingsLayout, {
+      initialRoute: "/profile",
+      auth: { user: buildUser({ opens_billing: true }) },
+    });
+    expect(await screen.findByRole("tab", { name: "Billing" })).toBeInTheDocument();
+    const router = createRouter({ routeTree, context: buildRouterContext() });
+    const matches = router.matchRoutes("/profile/billing", {});
+    expect(String(matches.at(-1)?.routeId)).toContain("profile/billing");
   });
 });

@@ -323,6 +323,7 @@ SHARED_ROLES = frozenset(
         "app_membership_log",
         "app_presence_reader",
         "app_profile_reader",
+        "app_usage_writer",
         "app_superadmin",
         "guest_base",
         "plugin_install_base",
@@ -641,6 +642,45 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
             # 0134: the billing boundary took both floors back; only the SET ROLE
             # initiative_billing role reaches these.
             app_guild_base=None,
+        ),
+    ),
+    # What several communities share, written by billing alone (20261209_0657).
+    "pools": SharedTable(
+        rls=TableRls(
+            policies=(
+                Policy("billing_pools", ALL, ("initiative_billing",), using=OPEN),
+                # The trigger on a community's credit spends reads its pools'
+                # caps (public.pool_credits_left).
+                Policy("usage_pools_read", SELECT, ("app_usage_writer",), using=OPEN),
+            ),
+        ),
+        grants=Grants(
+            # The pool checks read the caps on the system engine; only billing's
+            # role writes them.
+            app_admin=frozenset({SELECT}),
+        ),
+    ),
+    # Whether billing lets a person open its app, written by billing alone
+    # (20261209_0658).
+    "billing_access": SharedTable(
+        rls=TableRls(
+            policies=(
+                Policy(
+                    "billing_access_write", ALL, ("initiative_billing",), using=OPEN
+                ),
+                Policy(
+                    "billing_access_self",
+                    SELECT,
+                    ("platform_base",),
+                    using=own_row("user_id"),
+                ),
+            ),
+        ),
+        grants=Grants(
+            # A person reads their own row for their record and the billing
+            # handoff; registration reads it on the system engine.
+            app_admin=frozenset({SELECT}),
+            platform_base=frozenset({SELECT}),
         ),
     ),
     # Who is asking to join a ``request`` community, until somebody answers.
@@ -1093,6 +1133,20 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                     ("initiative_billing",),
                     using=billing_scoped("guild_id"),
                 ),
+                # The usage trigger keeps each community's use, and the credits
+                # check adds up its pool's (app.db.community_usage).
+                Policy(
+                    "usage_guild_administration_select",
+                    SELECT,
+                    ("app_usage_writer",),
+                    using=OPEN,
+                ),
+                Policy(
+                    "usage_guild_administration_update",
+                    UPDATE,
+                    ("app_usage_writer",),
+                    using=OPEN,
+                ),
                 Policy(
                     "guild_administration_pam_read",
                     SELECT,
@@ -1517,6 +1571,9 @@ SHARED_TABLE_REGISTRY: dict[str, SharedTable] = {
                     using=billing_scoped("id"),
                 ),
                 Policy("dm_reader_read", SELECT, ("app_dm_reader",), using=OPEN),
+                # The credits check leaves a community in the trash out of its
+                # pool's use (public.pool_credits_left, 20261209_0657).
+                Policy("usage_guilds_read", SELECT, ("app_usage_writer",), using=OPEN),
                 # The membership log's writer asks whether a community is still
                 # open (20261203_0646).
                 Policy(

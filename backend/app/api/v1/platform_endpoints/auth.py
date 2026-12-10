@@ -62,6 +62,7 @@ from app.core.encryption import (
     decrypt_field,
     normalize_email,
 )
+from app.core.errors import CodedError
 from app.core.identify import identify
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
@@ -163,7 +164,7 @@ from app.services.auth.provider_registry import frontend_callback_url
 from app.services.content_sockets import sockets as content_sockets
 from app.services.oidc_sync import extract_claim_values, sync_oidc_assignments
 from app.services.platform import app_settings as app_settings_service
-from app.services.platform import auth_posture, provider_placement, user_tokens
+from app.services.platform import auth_posture, pools, provider_placement, user_tokens
 from app.services.platform import dm_settings as dm_settings_service
 from app.services.platform import guilds as guilds_service
 from app.services.platform import legal as legal_service
@@ -407,6 +408,12 @@ async def _register_account(
             captcha_token=details.captcha_token,
             check_captcha=check_captcha,
         )
+
+        if not await pools.account_room(session):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=AuthMessages.ACCOUNT_LIMIT_REACHED,
+            )
 
         if normalized_invite:
             user_role = UserRole.member
@@ -1584,8 +1591,10 @@ async def _complete_provider_login(
         avatar_url=avatar_url,
     )
 
+    if resolution.outcome is ResolutionOutcome.ACCOUNT_LIMIT_REACHED:
+        return _error_redirect(is_mobile, AuthMessages.ACCOUNT_LIMIT_REACHED)
     if resolution.user is None:
-        # JIT_DISABLED / REGISTRATION_DISABLED: unknown user, provisioning off.
+        # JIT_DISABLED: unknown user, and no account may be made.
         return _error_redirect(is_mobile, OidcMessages.REGISTRATION_DISABLED)
     user = resolution.user
 
@@ -1914,6 +1923,8 @@ async def _complete_provider_login(
         if exc.detail == AuthMessages.SESSION_REQUIRED:
             return _error_redirect(is_mobile, OidcMessages.SESSION_ENDED)
         return _error_redirect(is_mobile, OidcMessages.SESSION_STORE_UNAVAILABLE)
+    except CodedError as refused:
+        return _error_redirect(is_mobile, refused.code)
     return oidc_response
 
 

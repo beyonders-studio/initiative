@@ -523,6 +523,23 @@
     "body": "<strong>{{community}}</strong> is set up and ready for its members. When you're ready, set up its plan in the billing portal.",
     "buttonLabel": "Set up the plan"
   },
+  "poolUsage": {
+    "limits": {
+      "storage": "storage",
+      "members": "member seats",
+      "accounts": "accounts",
+      "credits": "monthly AI credits"
+    },
+    "shared": {
+      "subject": "Your communities have used {{percent}}% of their shared {{limit}}",
+      "body": "The communities you look after have used {{percent}}% of the {{limit}} they share. Once it's all used, anything that needs more is refused until there's room. Billing has the details."
+    },
+    "server": {
+      "subject": "This server has used {{percent}}% of its {{limit}}",
+      "body": "This server's communities have used {{percent}}% of its {{limit}}. Once it's all used, anything that needs more is refused until there's room. Billing has the details."
+    },
+    "buttonLabel": "Open billing"
+  },
   "signInLocked": {
     "fallbackText": "If this was you, there's nothing else to do. If it wasn't, someone may know your email address. Your password is still safe, but consider signing in with a passkey.",
     "locked": {

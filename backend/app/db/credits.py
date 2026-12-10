@@ -16,7 +16,10 @@ only writer of ``credits``, and applies the spending rules there:
   what this period drew from it, so raising it mid-month adds the difference
   and lowering it clamps what is left; the extras left are the extras less
   what was drawn from them, never below zero. Both come from the community's
-  own ``public.guild_administration`` row, which billing writes.
+  own ``public.guild_administration`` row, which billing writes. The pools
+  the community draws on may leave less of the allowance: what each leaves of
+  its ``monthly_credits`` this period is the least that is left
+  (``public.pool_credits_left``, 20261209_0657).
 - **A settle puts back** the part of a reservation that wasn't used, extras
   first. An allowance draw from a month that has already ended is not put
   back.
@@ -139,8 +142,10 @@ BEGIN
     v_extras_left := greatest(v_extra - v_extras_used, 0);
 
     IF TG_OP = 'INSERT' THEN
-        v_allowance_left := CASE WHEN v_allowance IS NULL THEN NULL
-                                 ELSE greatest(v_allowance - v_used, 0) END;
+        v_allowance_left := least(
+            CASE WHEN v_allowance IS NULL THEN NULL
+                 ELSE greatest(v_allowance - v_used, 0) END,
+            public.pool_credits_left(v_period));
         IF NEW.settled_at IS NULL AND (
             v_status IS DISTINCT FROM 'active'
             OR NEW.credits > v_allowance_left + v_extras_left

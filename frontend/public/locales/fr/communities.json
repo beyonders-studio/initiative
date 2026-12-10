@@ -376,6 +376,14 @@
     "communityWelcome": "{{community}} est prête. Configurez son forfait pour commencer.",
     "communityWelcomeInApp": "{{community}} est prête.",
     "databaseBackupFailed": "La sauvegarde quotidienne de la base de données a échoué : {{error}}",
+    "poolUsageShared": "Vos communautés ont utilisé {{percent}} % de leur limite de {{limit}}",
+    "poolUsageServer": "Ce serveur a utilisé {{percent}} % de sa limite de {{limit}}",
+    "poolLimits": {
+      "storage": "stockage",
+      "members": "places de membres",
+      "accounts": "comptes",
+      "credits": "crédits d’IA mensuels"
+    },
     "databaseBackupNoFolder": "La sauvegarde quotidienne de la base de données ne se fait pas : {{folder}} n'existe pas. Avec Docker Compose, ajoutez « - ./backups:/app/backups » aux volumes du service initiative.",
     "ticketReplied": "L'équipe a répondu à votre ticket « {{subject}} »",
     "ticketWaiting": "Votre ticket « {{subject}} » attend votre réponse",

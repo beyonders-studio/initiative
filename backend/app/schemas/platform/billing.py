@@ -18,7 +18,7 @@ import binascii
 import json
 from datetime import date
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import jwt
 from pydantic import (
@@ -197,6 +197,9 @@ class CommunityFields(SanitizedBaseModel):
     #: The community's credits. A sender that predates the field leaves it
     #: out, and they stay as they are.
     credits: SyncedCredits | None = None
+    #: The pool the community draws on (``pools/sync``), or None for none. A
+    #: sender that predates the field draws on none.
+    pool_ref: CommunityRef | None = None
 
     @field_validator("plugins")
     @classmethod
@@ -239,6 +242,55 @@ class CommunitySyncItem(SanitizedBaseModel):
     community_ref: CommunityRef
     version: int = Field(ge=1, le=MAX_VERSION, strict=True)
     fields: CommunityFields
+
+
+class PoolsSyncRequest(BillingBatch):
+    """Body of ``pools/sync``."""
+
+    pools: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PoolFields(SanitizedBaseModel):
+    """A pool's caps, whole, over every community drawing on it. ``None`` is
+    no cap. The whole deployment's pool is the one every community draws on,
+    and its ``max_users`` counts accounts rather than members."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    whole_deployment: StrictBool = False
+    max_storage_bytes: int | None = Field(ge=0, le=MAX_VERSION, strict=True)
+    max_users: int | None = Field(ge=1, le=2**31 - 1, strict=True)
+    monthly_credits: int | None = Field(ge=0, le=MAX_VERSION, strict=True)
+
+
+class PoolSyncItem(SanitizedBaseModel):
+    """One pool's caps at ``version``, or its removal when ``fields`` is
+    ``None``. Taken only when ``version`` is newer than the one held; answered
+    with the version held either way."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pool_ref: CommunityRef
+    version: int = Field(ge=1, le=MAX_VERSION, strict=True)
+    fields: PoolFields | None
+
+
+class PeopleSyncRequest(BillingBatch):
+    """Body of ``people/sync``."""
+
+    people: list[Any] = Field(min_length=1, max_length=BATCH_MAX)
+
+
+class PersonSyncItem(SanitizedBaseModel):
+    """Whether billing lets one person open its app, at ``version``. Taken
+    only when ``version`` is newer than the one held; answered with the
+    version held either way."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_ref: CommunityRef
+    version: int = Field(ge=1, le=MAX_VERSION, strict=True)
+    opens_billing: StrictBool
 
 
 class StatementsRequest(BillingBatch):
@@ -306,6 +358,33 @@ class NoticeItem(SanitizedBaseModel):
     #: community goes on hold.
     day: date
     recipient_user_ref: str | None = Field(default=None, max_length=REF_MAX_LENGTH)
+
+
+class PoolLimit(str, Enum):
+    """Which of a pool's limits a usage notice is about."""
+
+    storage = "storage"
+    members = "members"
+    accounts = "accounts"
+    credits = "credits"
+
+
+class PoolNoticeItem(SanitizedBaseModel):
+    """How much of one of a pool's limits its communities have used, for one
+    person billing names. No free text crosses: the words are ours, and the
+    person is told only while they may open billing.
+
+    ``key`` is billing's idempotency key for the notice, as for a community
+    notice."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(min_length=1, max_length=128)
+    kind: Literal["pool_usage"]
+    pool_ref: CommunityRef
+    recipient_user_ref: str = Field(min_length=1, max_length=REF_MAX_LENGTH)
+    limit: PoolLimit
+    percent: Literal[75, 90, 100]
 
 
 class ChangesRequest(BillingBatch):

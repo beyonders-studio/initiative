@@ -523,6 +523,23 @@
     "body": "<strong>{{community}}</strong> está configurada y lista para sus miembros. Cuando quieras, configura su plan en el portal de facturación.",
     "buttonLabel": "Configurar el plan"
   },
+  "poolUsage": {
+    "limits": {
+      "storage": "almacenamiento",
+      "members": "plazas de miembros",
+      "accounts": "cuentas",
+      "credits": "créditos de IA mensuales"
+    },
+    "shared": {
+      "subject": "Tus comunidades han usado el {{percent}} % de su límite de {{limit}}",
+      "body": "Las comunidades que tienes a cargo han usado el {{percent}} % del límite de {{limit}} que comparten. Cuando se agote, se rechazará lo que necesite más hasta que haya espacio. Los detalles están en la facturación."
+    },
+    "server": {
+      "subject": "Este servidor ha usado el {{percent}} % de su límite de {{limit}}",
+      "body": "Las comunidades de este servidor han usado el {{percent}} % de su límite de {{limit}}. Cuando se agote, se rechazará lo que necesite más hasta que haya espacio. Los detalles están en la facturación."
+    },
+    "buttonLabel": "Abrir facturación"
+  },
   "signInLocked": {
     "fallbackText": "Si fuiste tú, no tienes que hacer nada más. Si no, puede que alguien conozca tu dirección de correo. Tu contraseña sigue a salvo, pero plantéate iniciar sesión con una llave de acceso.",
     "locked": {

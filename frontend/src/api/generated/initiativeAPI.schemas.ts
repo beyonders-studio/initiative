@@ -9850,6 +9850,7 @@ export const NotificationType = {
   community_trial_ended: "community_trial_ended",
   community_pause_reminder: "community_pause_reminder",
   community_welcome: "community_welcome",
+  pool_usage: "pool_usage",
   database_backup_failed: "database_backup_failed",
   announcement: "announcement",
   connection_requested: "connection_requested",
@@ -10198,6 +10199,7 @@ export interface OperatorUserRead {
   demo_community_id: number | null;
   can_create_communities: boolean;
   can_open_billing: boolean;
+  opens_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   purge_at: string | null;
   sign_in_locked_until: string | null;
@@ -13859,6 +13861,7 @@ export interface UserRead {
   demo_community_id: number | null;
   can_create_communities: boolean;
   can_open_billing: boolean;
+  opens_billing: boolean;
   initiative_roles: UserInitiativeRole[];
   /**
    * Platform capabilities granted by this user's standing role — none

@@ -1,7 +1,16 @@
+from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
 from pydantic import ConfigDict
-from sqlalchemy import BigInteger, CheckConstraint, Column, ForeignKey, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+)
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -31,6 +40,10 @@ class GuildAdministration(SQLModel, table=True):
     The community's credits are billing's too: what its plan gives each month
     and the extras it has added. What it spent of them is in its own schema
     (``app.models.tenant.credits``).
+
+    So is the pool it draws on. What it uses (``storage_bytes``,
+    ``credits_period``, ``credits_used``) is kept here by its own tables'
+    trigger alone (``app.db.community_usage``), so a pool can add it up.
     """
 
     __tablename__ = "guild_administration"
@@ -85,6 +98,34 @@ class GuildAdministration(SQLModel, table=True):
     extra_credits: int = Field(
         default=0,
         sa_column=Column(BigInteger, nullable=False, server_default="0"),
+    )
+
+    #: The pool the community draws on beside the deployment's, as billing
+    #: last wrote it. NULL is none.
+    pool_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("pools.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    #: What the community stores, in bytes.
+    storage_bytes: int = Field(
+        default=0,
+        sa_column=Column(BigInteger, nullable=False, server_default="0"),
+    )
+    #: The period ``credits_used`` is for (``YYYY-MM``), NULL before any spend.
+    credits_period: str | None = Field(
+        default=None, sa_column=Column(String(7), nullable=True)
+    )
+    #: What the community has drawn from its monthly allowance that period.
+    credits_used: Decimal = Field(
+        default=Decimal(0),
+        sa_column=Column(
+            Numeric(precision=20, scale=1), nullable=False, server_default="0"
+        ),
     )
 
     guild: Optional["Guild"] = Relationship(

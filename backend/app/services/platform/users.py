@@ -27,6 +27,7 @@ from app.core.messages import AuthMessages, GuildMessages, UserMessages
 from app.core.security import billing_support_handoff_enabled, has_usable_password
 from app.db import cohorts, post_commit
 from app.db.session import set_rls_context
+from app.models.platform.billing import BillingAccess
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.platform.notification import Notification
 from app.models.platform.user import (
@@ -51,7 +52,7 @@ from app.services.auth import sessions as session_service
 from app.services.auth import totp as totp_service
 from app.services.membership import live_membership_clause
 from app.services.platform import api_keys as api_keys_service
-from app.services.platform import identity_refs, rules
+from app.services.platform import identity_refs, pools, rules
 from app.services.platform import user_avatars as user_avatars_service
 from app.services.platform.retention import ACCOUNT_DELETION
 from app.services.platform.rules import Values
@@ -540,12 +541,16 @@ async def cancel_account_deletion(
     account before it gets here (``users.may_sign_in``), so for ``sign_in`` this
     raises :class:`DeletionStands` rather than returning: a door that forgot
     the check must not open a session on an account that may not have one.
+
+    Refused, sign-in included, while the deployment holds as many active
+    accounts as its pool allows (``pools.assert_account_room``).
     """
     user = await session.get(User, user_id)
     if user is None or user.status != UserStatus.deleted:
         return False
     if via == "sign_in" and user.age_below_account_minimum_at is not None:
         raise DeletionStands(user_id)
+    await pools.assert_account_room(session)
     user.status = UserStatus.active
     user.status_changed_at = datetime.now(UTC)
     user.updated_at = datetime.now(UTC)
@@ -1221,7 +1226,20 @@ async def to_self_read(session: AsyncSession, user: User) -> UserRead:
     payload.can_open_billing = billing_support_handoff_enabled() and any(
         capability.value.startswith("billing.") for capability in payload.capabilities
     )
+    payload.opens_billing = billing_support_handoff_enabled() and await opens_billing(
+        session, user
+    )
     return payload
+
+
+async def opens_billing(session: AsyncSession, user: User) -> bool:
+    """Whether billing has said this person may open its app: their own
+    ``billing_access`` row, read under their own role, while the account is
+    active."""
+    if user.status != UserStatus.active:
+        return False
+    row = await session.get(BillingAccess, user.id)
+    return row is not None and row.opens_billing
 
 
 async def _birthdates_on_file(user_ids: list[int]) -> set[int]:
