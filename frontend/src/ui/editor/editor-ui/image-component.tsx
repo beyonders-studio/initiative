@@ -149,7 +149,7 @@ export default function ImageComponent({
   captionsEnabled: boolean;
 }): JSX.Element {
   const images = useExtensionDependency(ImagesExtension).config;
-  const resolvedSrc = images.resolveSrc(src);
+  const resolvedSrc = images.resolveSrc(src, "display");
   const imageRef = useRef<null | HTMLImageElement>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
@@ -170,9 +170,9 @@ export default function ImageComponent({
   useEffect(
     () =>
       lightbox && lightboxTarget && !isLoadError
-        ? lightbox.register(lightboxTarget, { src: resolvedSrc, alt: altText })
+        ? lightbox.register(lightboxTarget, { src: images.resolveSrc(src), alt: altText })
         : undefined,
-    [lightbox, lightboxTarget, isLoadError, resolvedSrc, altText]
+    [lightbox, lightboxTarget, isLoadError, images, src, altText]
   );
   const openFullSize = () => {
     if (lightboxTarget) lightbox?.open(lightboxTarget);

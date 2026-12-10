@@ -102,7 +102,8 @@ const pictureWith = (className?: string) =>
     if (typeof src !== "string" || !src) return null;
     return (
       <ProseImage
-        src={resolveUploadUrl(src) ?? src}
+        src={resolveUploadUrl(src, "display") ?? src}
+        full={resolveUploadUrl(src) ?? src}
         alt={alt ?? ""}
         title={title}
         className={className}
