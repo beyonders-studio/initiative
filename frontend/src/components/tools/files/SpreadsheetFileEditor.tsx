@@ -17,7 +17,6 @@ import { useTranslation } from "react-i18next";
 import * as Y from "yjs";
 
 import { type CellHandlers, CellView } from "@/components/tools/files/spreadsheet/SpreadsheetCell";
-import { SpreadsheetFindBar } from "@/components/tools/files/spreadsheet/SpreadsheetFindBar";
 import { SpreadsheetFormulaBar } from "@/components/tools/files/spreadsheet/SpreadsheetFormulaBar";
 import {
   COL_HEADER_HEIGHT,
@@ -95,6 +94,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { FindBar } from "@/ui/find-bar";
 import { cn } from "@/ui/lib/utils";
 import type { PageMenus } from "@/ui/menu-bar";
 
@@ -1373,16 +1373,15 @@ export const SpreadsheetFileEditor = ({
       />
 
       {find.open && (
-        <SpreadsheetFindBar
+        <FindBar
           query={find.query}
           replacement={find.replacement}
-          options={find.options}
+          toggles={find.toggles}
           matchCount={find.matchCount}
           matchIndex={find.matchIndex}
-          readOnly={readOnly}
+          canReplace={!readOnly}
           onQueryChange={find.setQuery}
           onReplacementChange={find.setReplacement}
-          onOptionsChange={find.setOptions}
           onStep={find.step}
           onReplace={find.replaceCurrent}
           onReplaceAll={find.replaceEvery}

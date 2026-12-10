@@ -301,7 +301,10 @@
     "alignIndent": "Align & indent",
     "lists": "Bullets & numbering",
     "dictate": "Dictate",
-    "stopDictating": "Stop dictating"
+    "stopDictating": "Stop dictating",
+    "findReplace": "Find and replace",
+    "replaced_one": "{{count}} match replaced",
+    "replaced_other": "{{count}} matches replaced"
   },
   "suggestions": {
     "mode": "Mode: {{mode}}",

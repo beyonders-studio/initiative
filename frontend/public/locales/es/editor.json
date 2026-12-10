@@ -301,7 +301,10 @@
     "alignIndent": "Alinear y sangría",
     "lists": "Viñetas y numeración",
     "dictate": "Dictar",
-    "stopDictating": "Dejar de dictar"
+    "stopDictating": "Dejar de dictar",
+    "findReplace": "Buscar y reemplazar",
+    "replaced_one": "{{count}} coincidencia reemplazada",
+    "replaced_other": "{{count}} coincidencias reemplazadas"
   },
   "suggestions": {
     "mode": "Modo: {{mode}}",

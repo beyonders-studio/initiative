@@ -301,7 +301,10 @@
     "alignIndent": "Aligner et mettre en retrait",
     "lists": "Puces et numérotation",
     "dictate": "Dicter",
-    "stopDictating": "Arrêter la dictée"
+    "stopDictating": "Arrêter la dictée",
+    "findReplace": "Rechercher et remplacer",
+    "replaced_one": "{{count}} occurrence remplacée",
+    "replaced_other": "{{count}} occurrences remplacées"
   },
   "suggestions": {
     "mode": "Mode : {{mode}}",

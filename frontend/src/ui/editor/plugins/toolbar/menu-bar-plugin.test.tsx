@@ -97,3 +97,33 @@ describe("the document's menus", () => {
     expect(document.querySelector("[contenteditable] h1")?.textContent).toBe("Minutes");
   });
 });
+
+describe("find and replace", () => {
+  it("finds across formatting and replaces every match at once", async () => {
+    const user = userEvent.setup();
+    const cats = documentOf({
+      type: "paragraph",
+      version: 1,
+      direction: null,
+      format: "",
+      indent: 0,
+      textFormat: 0,
+      textStyle: "",
+      // The last "cat" is half bold: one word in two text nodes.
+      children: [textOf("cat Cat "), textOf("ca", 1), textOf("t")],
+    });
+    renderPage(() => <Editor editorSerializedState={cats} />);
+    const text = () => document.querySelector("[contenteditable]")?.textContent;
+    await waitFor(() => expect(text()).toBe("cat Cat cat"));
+
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Find and replace/ }));
+    await user.type(screen.getByRole("textbox", { name: "Find" }), "cat");
+    expect(await screen.findByText("1 of 3")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Replace with" }), "dog");
+    await user.click(screen.getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(text()).toBe("dog dog dog"));
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+  });
+});

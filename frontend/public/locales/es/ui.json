@@ -489,5 +489,16 @@
     "tools": "Herramientas",
     "import": "Importar…",
     "text": "Texto"
+  },
+  "find": {
+    "searchPlaceholder": "Buscar",
+    "replacePlaceholder": "Reemplazar con",
+    "next": "Coincidencia siguiente",
+    "previous": "Coincidencia anterior",
+    "replace": "Reemplazar",
+    "replaceAll": "Reemplazar todo",
+    "matchCase": "Coincidir mayúsculas",
+    "noMatches": "Sin coincidencias",
+    "position": "{{index}} de {{count}}"
   }
 }

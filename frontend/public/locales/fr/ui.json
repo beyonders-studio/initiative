@@ -489,5 +489,16 @@
     "tools": "Outils",
     "import": "Importer…",
     "text": "Texte"
+  },
+  "find": {
+    "searchPlaceholder": "Rechercher",
+    "replacePlaceholder": "Remplacer par",
+    "next": "Occurrence suivante",
+    "previous": "Occurrence précédente",
+    "replace": "Remplacer",
+    "replaceAll": "Tout remplacer",
+    "matchCase": "Respecter la casse",
+    "noMatches": "Aucune occurrence",
+    "position": "{{index}} sur {{count}}"
   }
 }

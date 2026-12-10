@@ -285,16 +285,7 @@
     "unhideRows": "Alle Zeilen einblenden",
     "unhideColumns": "Alle Spalten einblenden",
     "find": {
-      "searchPlaceholder": "Suchen",
-      "replacePlaceholder": "Ersetzen durch",
-      "next": "Nächster Treffer",
-      "previous": "Vorheriger Treffer",
-      "replace": "Ersetzen",
-      "replaceAll": "Alle ersetzen",
-      "matchCase": "Groß-/Kleinschreibung",
       "wholeCell": "Ganze Zelle",
-      "noMatches": "Keine Treffer",
-      "position": "{{index}} von {{count}}",
       "replaced_one": "{{count}} Zelle ersetzt",
       "replaced_other": "{{count}} Zellen ersetzt"
     }

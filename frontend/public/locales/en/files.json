@@ -285,16 +285,7 @@
     "unhideRows": "Unhide all rows",
     "unhideColumns": "Unhide all columns",
     "find": {
-      "searchPlaceholder": "Find",
-      "replacePlaceholder": "Replace with",
-      "next": "Next match",
-      "previous": "Previous match",
-      "replace": "Replace",
-      "replaceAll": "Replace all",
-      "matchCase": "Match case",
       "wholeCell": "Whole cell",
-      "noMatches": "No matches",
-      "position": "{{index}} of {{count}}",
       "replaced_one": "{{count}} cell replaced",
       "replaced_other": "{{count}} cells replaced"
     }
