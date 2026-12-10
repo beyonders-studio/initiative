@@ -7,6 +7,7 @@ import {
   defineExtension,
   INSERT_PARAGRAPH_COMMAND,
   type LexicalEditor,
+  ParagraphNode,
 } from "lexical";
 import { describe, expect, it } from "vitest";
 
@@ -75,5 +76,50 @@ describe("paragraph spacing", () => {
     });
 
     expect(spacingOfEach(editor)).toEqual([spacing, {}, spacing, spacing, spacing]);
+  });
+
+  it("pastes the spacing Word and Docs set, and copies its own out as they read it", () => {
+    const editor = makeEditor();
+    const { import: conversions, export: exports } = ParagraphSpacingExtension.html ?? {};
+    const element = (tag: string, css: string) => {
+      const dom = document.createElement(tag);
+      dom.style.cssText = css;
+      return dom;
+    };
+    const pasted = (dom: HTMLElement) => {
+      let spacing = {};
+      update(editor, () => {
+        const node = conversions?.[dom.localName]?.(dom)?.conversion(dom)?.node;
+        if (!node || Array.isArray(node)) throw new Error("nothing pasted");
+        spacing = $getSpacing(node);
+      });
+      return spacing;
+    };
+
+    // Word: a percent of its single line, and points.
+    expect(pasted(element("p", "line-height:115%;margin-top:0pt;margin-bottom:8pt"))).toEqual({
+      lineSpacing: 1.15,
+      spaceBefore: 0,
+      spaceAfter: 12,
+    });
+    // Docs: a multiple of the text's size.
+    expect(pasted(element("p", "line-height:1.38"))).toEqual({ lineSpacing: 1.15 });
+    expect(pasted(element("h2", "margin-bottom:12pt"))).toEqual({ spaceAfter: 17 });
+    // More than a paragraph may hold, or nothing at all, sets nothing.
+    expect(pasted(element("p", "line-height:9"))).toEqual({});
+    expect(pasted(element("li", ""))).toEqual({});
+
+    const spacing = { lineSpacing: 1.5, spaceBefore: 16, spaceAfter: 0 };
+    let copied: HTMLElement | undefined;
+    update(editor, () => {
+      const paragraph = $createParagraphNode().append($createTextNode("Spaced"));
+      $getRoot().clear().append(paragraph);
+      $setSpacing(paragraph, spacing);
+      copied = exports?.get(ParagraphNode)?.(editor, paragraph).element as HTMLElement;
+    });
+    if (!copied) throw new Error("nothing copied");
+    expect(copied.style.cssText).toContain("line-height: 1.8");
+    expect(copied.style.marginTop).toBe("11pt");
+    expect(pasted(copied)).toEqual(spacing);
   });
 });

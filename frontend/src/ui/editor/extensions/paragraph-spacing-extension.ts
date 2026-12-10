@@ -1,5 +1,5 @@
-import { ListExtension } from "@lexical/list";
-import { RichTextExtension } from "@lexical/rich-text";
+import { ListExtension, ListItemNode } from "@lexical/list";
+import { HeadingNode, QuoteNode, RichTextExtension } from "@lexical/rich-text";
 import { $isTableSelection } from "@lexical/table";
 import { $findMatchingParent, mergeRegister } from "@lexical/utils";
 import {
@@ -10,13 +10,18 @@ import {
   $setState,
   COMMAND_PRIORITY_BEFORE_EDITOR,
   createState,
+  type DOMConversion,
+  type DOMExportOutput,
   defineExtension,
   type ElementNode,
   INSERT_PARAGRAPH_COMMAND,
+  isHTMLElement,
+  type Klass,
   type LexicalEditor,
   type LexicalNode,
   type NodeKey,
   type NodeMutation,
+  ParagraphNode,
   type RangeSelection,
 } from "lexical";
 
@@ -48,6 +53,11 @@ export const SPACING_LIMITS: Record<SpacingKey, readonly [number, number]> = {
   spaceAfter: [0, 400],
 };
 
+const allowed = (key: SpacingKey, value: unknown): value is number => {
+  const [low, high] = SPACING_LIMITS[key];
+  return typeof value === "number" && value >= low && value <= high;
+};
+
 /** Each kept as node state, a key of its own, so it saves in the document's
  *  JSON and two people spacing one paragraph each keep what they set. */
 const STATES = (Object.keys(SPACING_LIMITS) as SpacingKey[]).map(
@@ -55,10 +65,7 @@ const STATES = (Object.keys(SPACING_LIMITS) as SpacingKey[]).map(
     [
       key,
       createState(key, {
-        parse: (value): number | undefined => {
-          const [low, high] = SPACING_LIMITS[key];
-          return typeof value === "number" && value >= low && value <= high ? value : undefined;
-        },
+        parse: (value): number | undefined => (allowed(key, value) ? value : undefined),
       }),
     ] as const
 );
@@ -150,6 +157,83 @@ function draw(dom: HTMLElement, spacing: Spacing) {
   drawn.set(dom, Object.keys(css));
 }
 
+/** Word and Docs keep a paragraph's space in points: the editor's 16px text
+ *  is their 11pt, as the Word export writes it. */
+const PT_PER_PX = 11 / 16;
+
+/** A CSS length in the editor's pixels; Word writes a zero as `0in`. */
+function cssPx(value: string): number | undefined {
+  if (value === "0") return 0;
+  if (value.endsWith("px")) return parseFloat(value);
+  if (value.endsWith("pt")) return parseFloat(value) / PT_PER_PX;
+  if (value.endsWith("in")) return (parseFloat(value) * 72) / PT_PER_PX;
+  return undefined;
+}
+
+/** A multiple of a single line, from a CSS line height: Word writes a percent
+ *  of its single line (`115%`) and `normal` for single, while Docs and a
+ *  browser write a multiple of the text's size (Docs' 1.15 is 1.38). */
+function lineMultiple(value: string): number | undefined {
+  if (value === "normal") return 1;
+  if (value.endsWith("%")) return parseFloat(value) / 100;
+  return value === "" ? undefined : Number(value) / SINGLE_LINE;
+}
+
+/** The spacing a pasted block's own style sets, each kept only where a
+ *  paragraph may hold it. */
+function spacingFromCss(style: CSSStyleDeclaration): Spacing {
+  const read: Record<SpacingKey, number | undefined> = {
+    lineSpacing: lineMultiple(style.lineHeight.trim()),
+    spaceBefore: cssPx(style.marginTop.trim()),
+    spaceAfter: cssPx(style.marginBottom.trim()),
+  };
+  return Object.fromEntries(
+    Object.entries(read)
+      .map(([key, value]) => [
+        key,
+        value === undefined ? value : Number(value.toFixed(key === "lineSpacing" ? 2 : 0)),
+      ])
+      .filter(([key, value]) => allowed(key as SpacingKey, value))
+  );
+}
+
+/** A pasted block: its own conversion, keeping the spacing Word or Docs set
+ *  on it. Each of these tags is converted at priority 0, so this one is
+ *  taken in its place. */
+const importing =
+  (klass: Klass<ElementNode>, tag: string) =>
+  (element: HTMLElement): DOMConversion | null => {
+    const own = klass.importDOM?.()?.[tag]?.(element);
+    if (!own) return null;
+    return {
+      priority: 1,
+      conversion: (dom) => {
+        const output = own.conversion(dom);
+        const spacing = spacingFromCss(dom.style);
+        const node = output?.node;
+        if (node && !Array.isArray(node) && Object.keys(spacing).length) $setSpacing(node, spacing);
+        return output;
+      },
+    };
+  };
+
+/** A block copied out: its own element, its spacing in the style Word, Docs
+ *  and this editor read back. */
+function exporting(editor: LexicalEditor, node: LexicalNode): DOMExportOutput {
+  const output = node.exportDOM(editor);
+  const { lineSpacing, spaceBefore, spaceAfter } = $getSpacing(node);
+  const style = isHTMLElement(output.element) ? output.element.style : null;
+  const points = (px: number) => `${Number((px * PT_PER_PX).toFixed(2))}pt`;
+  if (style && lineSpacing !== undefined) {
+    style.lineHeight = String(Number((lineSpacing * SINGLE_LINE).toFixed(3)));
+  }
+  if (style && spaceBefore !== undefined) style.marginTop = points(spaceBefore);
+  if (style && spaceAfter !== undefined) style.marginBottom = points(spaceAfter);
+  return output;
+}
+
+const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+
 const onMutation = (editor: LexicalEditor) => (mutations: Map<NodeKey, NodeMutation>) =>
   editor.getEditorState().read(() => {
     for (const [key, mutation] of mutations) {
@@ -164,12 +248,23 @@ const onMutation = (editor: LexicalEditor) => (mutations: Map<NodeKey, NodeMutat
  * the paragraph Enter starts, as a word processor carries a paragraph's
  * format. It runs after the commands that turn Enter into something else
  * (leaving a list or a callout) and in place of the rich-text default, which
- * starts the paragraph without it; a suggested break carries it too.
+ * starts the paragraph without it; a suggested break carries it too. Pasted
+ * from Word or Docs, a block keeps the spacing they set on it, and copied out
+ * it carries its own.
  */
 export const ParagraphSpacingExtension = defineExtension({
   name: "@initiative/paragraph-spacing",
   // What registers the blocks it keeps spacing on.
   dependencies: [RichTextExtension, ListExtension, TitleExtension],
+  html: {
+    export: new Map(TEXT_BLOCKS.map((klass) => [klass, exporting])),
+    import: {
+      p: importing(ParagraphNode, "p"),
+      blockquote: importing(QuoteNode, "blockquote"),
+      li: importing(ListItemNode, "li"),
+      ...Object.fromEntries(HEADINGS.map((tag) => [tag, importing(HeadingNode, tag)])),
+    },
+  },
   register: (editor) =>
     mergeRegister(
       ...TEXT_BLOCKS.map((klass) =>

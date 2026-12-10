@@ -20,7 +20,7 @@ A text document or wiki page has menus along the top, each command where Word ke
 - **Bold**, **Italic**, **Underline** and **Strikethrough**.
 - **Text Color** and **Highlight color**, each with a bar under it in the color the selected words already have.
 - **Insert link**.
-- **Align**, then **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs.
+- **Align** and **Line & paragraph spacing**, then **Bulleted list**, **Numbered list** and **Checklist**. Selecting a list's button again turns the list back into paragraphs.
 
 The rest is in the menus, with each one's keyboard shortcut beside it:
 
@@ -28,8 +28,10 @@ The rest is in the menus, with each one's keyboard shortcut beside it:
 - **Edit**: **Undo**, **Redo** and **Clear document…**.
 - **View**: **Show contents** and **Fullscreen** in a text document, and **Markdown source**.
 - **Insert**: **Link**, then pictures, tables, embeds, widgets and the rest of what's [below](#insert-anything-with).
-- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Align & indent**, **Bullets & numbering**, **Clear formatting**, and **Theme** in a text document.
+- **Format**: **Text** (**Bold** through **Subscript** and **Superscript**), **Paragraph styles**, **Align & indent**, **Line & paragraph spacing**, **Bullets & numbering**, **Clear formatting**, and **Theme** in a text document.
 - **Tools**: **Dictate**, and a text document's **Summary**.
+
+**Line & paragraph spacing** works as it does in Word: pick **Single**, **1.15**, **1.5** or **Double** for the selected paragraphs, add or remove the space before and after them, or set any of the three in **Custom spacing…**. ++enter++ carries a paragraph's spacing on to the next one, text pasted from Word or Google Docs keeps its own, and PDF and Word exports keep it too.
 
 Once one menu is open, pointing at another opens it, and the left and right arrow keys move between them. Somebody who can only read a text document still gets **File** and **View**, to export it or read it full screen.
 
