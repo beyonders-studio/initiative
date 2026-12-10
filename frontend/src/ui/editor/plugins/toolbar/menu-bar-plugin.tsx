@@ -265,7 +265,7 @@ export function MenuBarPlugin({
           ],
           <DropdownMenuItem key="find" onSelect={onFind}>
             <SearchIcon />
-            {t("menus.findReplace")}
+            {t("ui:find.menu")}
             <DropdownMenuShortcut>{shortcutOf("F")}</DropdownMenuShortcut>
           </DropdownMenuItem>,
         ],

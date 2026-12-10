@@ -302,7 +302,6 @@
     "lists": "Aufzählung und Nummerierung",
     "dictate": "Diktieren",
     "stopDictating": "Diktieren beenden",
-    "findReplace": "Suchen und ersetzen",
     "replaced_one": "{{count}} Treffer ersetzt",
     "replaced_other": "{{count}} Treffer ersetzt"
   },

@@ -302,7 +302,6 @@
     "lists": "Bullets & numbering",
     "dictate": "Dictate",
     "stopDictating": "Stop dictating",
-    "findReplace": "Find and replace",
     "replaced_one": "{{count}} match replaced",
     "replaced_other": "{{count}} matches replaced"
   },

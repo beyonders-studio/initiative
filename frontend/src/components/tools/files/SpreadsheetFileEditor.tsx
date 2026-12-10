@@ -741,6 +741,12 @@ export const SpreadsheetFileEditor = ({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (editing) return;
+      // Find and replace, which a reader has too, for finding.
+      if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F")) {
+        e.preventDefault();
+        setFindOpen(true);
+        return;
+      }
       if (readOnly) return;
       const histAction = matchHistoryShortcut(e);
       if (histAction) {
@@ -754,12 +760,6 @@ export const SpreadsheetFileEditor = ({
       if ((e.ctrlKey || e.metaKey) && (e.key === "x" || e.key === "X")) {
         e.preventDefault();
         clipboard.cut();
-        return;
-      }
-      // Find and replace.
-      if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F")) {
-        e.preventDefault();
-        setFindOpen(true);
         return;
       }
       const { row, col } = sel.focus;
@@ -1352,6 +1352,7 @@ export const SpreadsheetFileEditor = ({
           onMerge={mergeSelection}
           onInsertWidget={file ? insertWidget : undefined}
           onImport={onImportFile && !importing ? () => importInputRef.current?.click() : undefined}
+          onFind={() => setFindOpen(true)}
           menus={menus}
           returnFocus={focusGrid}
           onPreviewStyle={setStylePreview}

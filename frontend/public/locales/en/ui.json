@@ -491,6 +491,7 @@
     "text": "Text"
   },
   "find": {
+    "menu": "Find and replace",
     "searchPlaceholder": "Find",
     "replacePlaceholder": "Replace with",
     "next": "Next match",
