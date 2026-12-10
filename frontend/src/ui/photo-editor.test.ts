@@ -70,7 +70,16 @@ describe("a picture's edits", () => {
     expect(g).toBeCloseTo(b);
 
     expect(
-      readEdits({ turns: 9, crop: { x: 2, w: "wide" }, brightness: Number.NaN, filter: "x" })
+      readEdits({
+        turns: 9,
+        crop: { x: 2, w: "wide" },
+        brightness: Number.NaN,
+        filter: "x",
+        shape: "line",
+      })
     ).toEqual(near({ ...NO_EDITS, turns: 3, crop: { x: 0.95, y: 0, w: 0.05, h: 1 } }));
+    // A shape the gallery offers is kept; a rectangle is the crop itself.
+    expect(readEdits({ shape: "heart" }).shape).toBe("heart");
+    expect(readEdits({ shape: "rect" }).shape).toBeNull();
   });
 });

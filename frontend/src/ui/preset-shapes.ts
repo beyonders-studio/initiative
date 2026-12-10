@@ -12,6 +12,12 @@ import {
   resolveDrawingPreset,
 } from "@quirekit/drawing-geometry";
 
+export {
+  type DrawingPresetName as PresetShape,
+  isDrawingPreset as isPresetShape,
+  isOpenDrawingPreset as isOpenPresetShape,
+} from "@quirekit/drawing-geometry";
+
 export interface DrawnPath {
   /** SVG path data. */
   d: string;
