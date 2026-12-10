@@ -152,13 +152,16 @@ const rootOf = (children: unknown, depth: number, budget: Budget) => ({
     ),
 });
 
-/** A shape's text, whose editor has paragraphs and text alone: each block a
- *  paragraph of the words in it, a link's or a heading's among them. */
+/** A shape's text, whose editor has paragraphs, line breaks and text alone:
+ *  each block a paragraph of the words and breaks in it, a link's or a
+ *  heading's among them. */
 const shapeText = (children: unknown, depth: number, budget: Budget) => {
   const words = (rebuilt: Record<string, unknown>): Record<string, unknown>[] =>
     typeof rebuilt.text === "string"
       ? [{ ...rebuilt, type: "text" }]
-      : ((rebuilt.children ?? []) as Record<string, unknown>[]).flatMap(words);
+      : rebuilt.type === "linebreak"
+        ? [rebuilt]
+        : ((rebuilt.children ?? []) as Record<string, unknown>[]).flatMap(words);
   const root = rootOf(children, depth, budget);
   return {
     ...root,
