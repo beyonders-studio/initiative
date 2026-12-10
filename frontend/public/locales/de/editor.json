@@ -336,5 +336,6 @@
     "height": "Widget-Höhe",
     "heightHint": "Ziehen, um die Höhe zu ändern. Doppelklicken, um sie an den Inhalt anzupassen."
   },
-  "editPicture": "Bild bearbeiten"
+  "editPicture": "Bild bearbeiten",
+  "pictureNotAdded": "Das Bild konnte nicht hinzugefügt werden. Versuche es noch einmal."
 }
