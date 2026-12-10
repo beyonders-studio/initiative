@@ -4,6 +4,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { LexicalNestedComposer } from "@lexical/react/LexicalNestedComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -32,6 +33,7 @@ import { ColorTrigger } from "@/ui/cell-format-controls";
 import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor-state";
 import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
@@ -75,6 +77,9 @@ export default function ShapeComponent({
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const isEditable = useLexicalEditable();
+  // A suggestion carries words, not shapes: a shape changes only while editing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const editing = isEditable && mode === "editing";
   const fileTheme = useFileTheme();
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
@@ -164,7 +169,7 @@ export default function ShapeComponent({
   const ink = fillCss
     ? colorInk(isThemeColor(fill) && fileTheme ? themeHex(fill, fileTheme.theme) : fill)
     : undefined;
-  const selected = isEditable && isSelected && !writing;
+  const selected = editing && isSelected && !writing;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
   return (
@@ -173,7 +178,7 @@ export default function ShapeComponent({
         ref={shapeRef}
         className={cn("relative block", selected && "ring-2 ring-primary ring-offset-2")}
         style={{ width, height }}
-        onDoubleClick={isEditable ? write : undefined}
+        onDoubleClick={editing ? write : undefined}
       >
         <svg
           viewBox={`0 0 ${width} ${height}`}
