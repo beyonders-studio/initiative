@@ -159,12 +159,13 @@ def test_widget_picture_fills_the_text_width():
         guild_id=GUILD,
         pictures={"w1": f"/uploads/{GUILD}/widget.png"},
     )
-    assert block == {
+    assert {
         "type": "image",
         "asset": "widget.png",
         "alt": "Summary",
         "fill": True,
-    }
+        "frame": None,
+    }.items() <= block.items()
     assert assets == [{"key": "widget.png", "name": "widget.png"}]
 
 
@@ -344,6 +345,7 @@ def test_image_resize_carried_and_honored_in_docx():
     import zlib
 
     import docx
+    from docx.oxml.ns import qn
     from docx.shared import Inches, Pt
 
     def make_png():
@@ -367,6 +369,14 @@ def test_image_resize_carried_and_honored_in_docx():
                 "altText": "sized",
                 "width": 192,  # 2 inches at 96 dpi
                 "height": 120,
+                "$": {
+                    "outline": "#ff0000",
+                    "dash": "dot",
+                    "rotation": 90,
+                    "flipHorizontal": True,
+                    "fillOpacity": 0.25,
+                    "shadow": True,
+                },
             },
             {
                 "type": "image",
@@ -390,6 +400,19 @@ def test_image_resize_carried_and_honored_in_docx():
     # Resized: the editor's pixels at the scale of Word's 11pt text (16px).
     assert shapes[0].width == Pt(192 * 11 / 16)
     assert shapes[1].width == Inches(6 * 0.8)  # untouched: 80% of the text width
+
+    # Formatted as the page draws it: named, turned, flipped, bordered,
+    # see-through and shadowed; the untouched one is none of these.
+    sized, untouched = (shape._inline for shape in shapes)
+    assert sized.docPr.get("descr") == "sized"
+    assert sized.find(f".//{qn('a:xfrm')}").attrib == {"rot": "5400000", "flipH": "1"}
+    (line,) = sized.iter(qn("a:ln"))
+    assert line.find(qn("a:prstDash")).get("val") == "dot"
+    assert next(sized.iter(qn("a:alphaModFix"))).get("amt") == "25000"
+    assert next(sized.iter(qn("a:outerShdw"))) is not None
+    for tag in ("a:ln", "a:alphaModFix", "a:outerShdw"):
+        assert next(untouched.iter(qn(tag)), None) is None
+    assert untouched.find(f".//{qn('a:xfrm')}").attrib == {}
 
 
 def test_docx_degrades_unreadable_image_to_alt_text():
@@ -1233,7 +1256,7 @@ def test_a_shape_exports_as_its_colors_and_words():
         "flipHorizontal": True,
         "flipVertical": False,
         "fillOpacity": 0.5,
-        "shadow": True,
+        "shadow": {"x": 3, "y": 3, "blur": 4, "opacity": 0.4},
     }.items() <= blocks[1].items()
     assert editor_markdown(SHAPE) == "before \n\nHi\n\n after"
 
@@ -1272,7 +1295,7 @@ def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
     svg = blocks[1]["svg"]
     assert (
         '<path d="M0 0L120 0L60 80Z" fill="#0d3897" fill-opacity="0.5" stroke="#1f4e79"'
-        ' stroke-width="3.0" stroke-linejoin="round" stroke-dasharray="12.0 9.0"/>'
+        ' stroke-width="3" stroke-linejoin="round" stroke-dasharray="12 9"/>'
     ) in svg["data"]
     assert '<g filter="url(#shadow)">' in svg["data"]
     assert (svg["left"], svg["top"], svg["width"], svg["height"]) == (

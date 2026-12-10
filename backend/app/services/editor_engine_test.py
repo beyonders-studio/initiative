@@ -119,6 +119,13 @@ DOCUMENT = _document(
             "maxWidth": 500,
             "showCaption": True,
             "caption": {"editorState": _document(_paragraph(_text("A caption")))},
+            # Its format, as node state (`format-state.ts`).
+            "$": {
+                "outline": "#ff0000",
+                "fillOpacity": 0.5,
+                "rotation": 90,
+                "flipHorizontal": True,
+            },
             "version": 1,
         },
         {"type": "excalidraw", "data": "[]", "width": 0, "version": 1},
@@ -128,7 +135,7 @@ DOCUMENT = _document(
             "width": 120,
             "height": 80,
             "fill": "theme:primary",
-            "outline": "",
+            "$": {"outline": "theme:accent", "shadow": True},
             "textBody": {"editorState": _document(_paragraph(_text("In a star")))},
             "version": 1,
         },

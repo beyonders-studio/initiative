@@ -420,6 +420,8 @@
     "fillTransparency": "Transparencia del relleno",
     "shadow": "Sombra",
     "altText": "Texto alternativo",
-    "altTextHint": "Descríbelo para quien no pueda verlo"
-  }
+    "altTextHint": "Descríbelo para quien no pueda verlo",
+    "transparency": "Transparencia"
+  },
+  "pictureBorder": "Borde de la imagen"
 }

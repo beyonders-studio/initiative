@@ -14,6 +14,7 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
+import { $getFormat } from "@/ui/editor/nodes/format-state";
 import type { PhotoEdits } from "@/ui/photo-editor";
 
 const ImageComponent = React.lazy(() => import("@/ui/editor/editor-ui/image-component"));
@@ -116,6 +117,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   static importJSON(serializedNode: SerializedImageNode): ImageNode {
     const { altText, height, width, maxWidth, caption, src, showCaption, original, edits } =
       serializedNode;
+    // Its format is node state (`format-state.ts`), read by `updateFromJSON`.
     const node = $createImageNode({
       altText,
       height,
@@ -125,7 +127,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       width,
       original: typeof original === "string" ? original : undefined,
       edits,
-    });
+    }).updateFromJSON(serializedNode);
     // Handle legacy content that doesn't have caption
     if (caption?.editorState) {
       node.__captionState = JSON.stringify(caption.editorState);
@@ -188,6 +190,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
 
   exportJSON(): SerializedImageNode {
     return {
+      ...super.exportJSON(),
       altText: this.getAltText(),
       caption: this.__captionState
         ? { editorState: JSON.parse(this.__captionState) }
@@ -221,6 +224,10 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     writable.__src = src;
     writable.__original = original;
     writable.__edits = original ? edits : null;
+  }
+
+  setAltText(altText: string): void {
+    this.getWritable().__altText = altText;
   }
 
   setShowCaption(showCaption: boolean): void {
@@ -270,6 +277,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
           edits={this.__edits}
           altText={this.__altText}
           width={this.__width}
+          format={$getFormat(this, "direct")}
           nodeKey={this.getKey()}
           showCaption={this.__showCaption}
           caption={this.__caption}

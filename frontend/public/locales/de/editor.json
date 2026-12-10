@@ -420,6 +420,8 @@
     "fillTransparency": "Transparenz der Füllung",
     "shadow": "Schatten",
     "altText": "Alternativtext",
-    "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann"
-  }
+    "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann",
+    "transparency": "Transparenz"
+  },
+  "pictureBorder": "Bildrahmen"
 }

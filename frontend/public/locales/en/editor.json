@@ -420,6 +420,8 @@
     "fillTransparency": "Fill transparency",
     "shadow": "Shadow",
     "altText": "Alt text",
-    "altTextHint": "Describe it for someone who can’t see it"
-  }
+    "altTextHint": "Describe it for someone who can’t see it",
+    "transparency": "Transparency"
+  },
+  "pictureBorder": "Picture border"
 }

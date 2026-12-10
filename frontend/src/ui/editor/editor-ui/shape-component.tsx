@@ -44,7 +44,7 @@ import {
   type Format,
   LINE_END_TYPES,
   type LineEnd,
-  SHADOW,
+  shadowCss,
   turnCss,
 } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
@@ -314,11 +314,7 @@ export default function ShapeComponent({
             viewBox={`0 0 ${width} ${height}`}
             preserveAspectRatio="none"
             className="absolute inset-0 size-full overflow-visible"
-            style={{
-              filter: format.shadow
-                ? `drop-shadow(${SHADOW.x}px ${SHADOW.y}px ${SHADOW.blur}px rgb(0 0 0 / ${SHADOW.opacity}))`
-                : undefined,
-            }}
+            style={{ filter: shadowCss(format.shadow) }}
             aria-hidden
           >
             {drawn.paths.map((path, index) => (

@@ -126,6 +126,12 @@ export const $setFormat = (node: LexicalNode, patch: Partial<Format>): void => {
   }
 };
 
+/** The CSS filter that draws the shadow, where there is one. */
+export const shadowCss = (shadow: boolean) =>
+  shadow
+    ? `drop-shadow(${SHADOW.x}px ${SHADOW.y}px ${SHADOW.blur}px rgb(0 0 0 / ${SHADOW.opacity}))`
+    : undefined;
+
 /** The CSS transform that turns something `rotation` degrees about its
  *  middle and mirrors it as flipped, its box left where it is. */
 export const turnCss = (rotation: number, flipHorizontal = false, flipVertical = false) =>

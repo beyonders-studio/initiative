@@ -256,6 +256,45 @@
   )
 }
 
+// A picture as the page formats it: its border, transparency and shadow are
+// the SVG `frame` the export writes around it (`_picture_frame`), placed once
+// the picture is laid out and its size known; it is turned and flipped
+// inside its own box, which keeps its place.
+#let picture(b, path, size, alt) = {
+  let plain = image(path, ..size, alt: alt)
+  let frame = b.at("frame", default: none)
+  let drawn = if frame == none { plain } else {
+    layout(region => {
+      let laid = measure(plain, width: region.width)
+      let (w, h) = (laid.width / px, laid.height / px)
+      let (width, height) = (w + frame.inset + frame.right, h + frame.inset + frame.bottom)
+      let svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='"
+          + str(-frame.inset) + " " + str(-frame.inset) + " " + str(width) + " " + str(height)
+          + "' width='" + str(width) + "' height='" + str(height) + "'>"
+          + frame.svg.replace("{href}", path).replace("{w}", str(w)).replace("{h}", str(h))
+          + "</svg>"
+      )
+      block(width: laid.width, height: laid.height, place(
+        dx: -frame.inset * px,
+        dy: -frame.inset * px,
+        image(bytes(svg), format: "svg", width: width * px, height: height * px, alt: alt),
+      ))
+    })
+  }
+  let (turn, across, down) = (
+    b.at("rotation", default: 0),
+    b.at("flipHorizontal", default: false),
+    b.at("flipVertical", default: false),
+  )
+  if turn == 0 and not across and not down {
+    drawn
+  } else {
+    let flip(on) = if on { -100% } else { 100% }
+    block(rotate(turn * 1deg, scale(x: flip(across), y: flip(down), drawn)))
+  }
+}
+
 // One block of a document. `theme` is the document's: its title, subtitle
 // and first two heading levels are drawn in its colors, and its title and
 // headings in its heading font (its body font is the page's, set by the
@@ -333,15 +372,16 @@
       // untouched images keep the 80% default.
       let wpx = b.at("width", default: none)
       let hpx = b.at("height", default: none)
-      if b.at("fill", default: false) {
-        image("assets/" + asset, width: 100%, alt: alt)
+      let size = if b.at("fill", default: false) {
+        (width: 100%)
       } else if wpx != none {
-        image("assets/" + asset, width: calc.min(wpx * px, 470pt), alt: alt)
+        (width: calc.min(wpx * px, 470pt))
       } else if hpx != none {
-        image("assets/" + asset, height: calc.min(hpx * px, 680pt), alt: alt)
+        (height: calc.min(hpx * px, 680pt))
       } else {
-        image("assets/" + asset, width: 80%, alt: alt)
+        (width: 80%)
       }
+      picture(b, "assets/" + asset, size, alt)
     } else {
       let url = b.at("url", default: "")
       link(url)[#b.at("alt", default: url)]

@@ -573,9 +573,10 @@ class _Parser:
     def format(self, node: dict) -> dict:
         """How a shape or a picture is formatted, as the editor keeps it
         (node state, ``$``; `format-state.ts`), a default for each setting
-        missing or unusable: its outline as hex, its outline's width in px
-        and its dash, how far it is turned and whether it is flipped, how
-        solid its fill is, whether it has a shadow, and its alt text."""
+        missing or unusable: its outline as hex, its outline's width in px,
+        its dash and the SVG ``dashes`` that draw it, how far it is turned and
+        whether it is flipped, how solid its fill is, its ``shadow`` (the
+        page's, or ``None``), and its alt text."""
         state = node.get("$") if isinstance(node.get("$"), dict) else {}
 
         def number(key: str, default: float, usable: Callable[[float], bool]) -> float:
@@ -588,15 +589,20 @@ class _Parser:
             )
 
         dash, alt = state.get("dash"), state.get("altText")
+        dash = dash if isinstance(dash, str) and dash in _DASHES else "solid"
+        weight = number("outlineWidth", 1.5, lambda value: 0 < value <= 100)
         return {
             "outline": self.hex(str(state.get("outline") or "")),
-            "outlineWidth": number("outlineWidth", 1.5, lambda value: 0 < value <= 100),
-            "dash": dash if isinstance(dash, str) and dash in _DASHES else "solid",
+            "outlineWidth": weight,
+            "dash": dash,
+            "dashes": " ".join(
+                f"{length * weight:g}" for length in _DASH_PATTERNS[dash]
+            ),
             "rotation": number("rotation", 0.0, lambda _: True) % 360,
             "flipHorizontal": state.get("flipHorizontal") is True,
             "flipVertical": state.get("flipVertical") is True,
             "fillOpacity": number("fillOpacity", 1.0, lambda value: 0 <= value <= 1),
-            "shadow": state.get("shadow") is True,
+            "shadow": dict(_SHADOW) if state.get("shadow") is True else None,
             "alt": alt if isinstance(alt, str) else "",
         }
 
@@ -622,7 +628,15 @@ class _Parser:
                         n += 1
                 existing = {"key": key, "name": name}
                 self.assets[key] = existing
-            block = {"type": "image", "asset": existing["name"], "alt": alt}
+            # Its format as a shape's, its alt text its own.
+            look = self.format(node)
+            block = {
+                "type": "image",
+                "asset": existing["name"],
+                **look,
+                "alt": alt,
+                "frame": _picture_frame(look),
+            }
             block.update({"fill": True} if fill else _image_size(node))
             self.blocks.append(block)
         elif src:
@@ -876,7 +890,7 @@ def _solid_fill(color: str | None, opacity: float = 1) -> str:
     )
 
 
-def _ln(block: dict, color: str | None) -> str:
+def _ln(block: dict, color: str | None, namespaces: str = "") -> str:
     """DrawingML's outline: ``color`` at the block's outline width, dashed as
     it is, with a line's arrowheads."""
     ends = "".join(
@@ -886,36 +900,89 @@ def _ln(block: dict, color: str | None) -> str:
     )
     dash = _DASHES[block["dash"]]
     return (
-        f'<a:ln w="{_emu(block["outlineWidth"])}">{_solid_fill(color)}'
+        f'<a:ln {namespaces} w="{_emu(block["outlineWidth"])}">{_solid_fill(color)}'
         + (f'<a:prstDash val="{dash}"/>' if dash != "solid" else "")
         + f"{ends}</a:ln>"
     )
 
 
-def _shadow(block: dict) -> str:
+def _shadow(block: dict, namespaces: str = "") -> str:
     """DrawingML's drop shadow, as the page draws it, which turns with what
     casts it; none without one."""
-    if not block["shadow"]:
+    shadow = block["shadow"]
+    if not shadow:
         return ""
-    distance = _emu(math.hypot(_SHADOW["x"], _SHADOW["y"]))
-    direction = math.degrees(math.atan2(_SHADOW["y"], _SHADOW["x"]))
+    distance = _emu(math.hypot(shadow["x"], shadow["y"]))
+    direction = math.degrees(math.atan2(shadow["y"], shadow["x"]))
     return (
-        f'<a:effectLst><a:outerShdw blurRad="{_emu(_SHADOW["blur"])}"'
+        f'<a:effectLst {namespaces}><a:outerShdw blurRad="{_emu(shadow["blur"])}"'
         f' dist="{distance}" dir="{round(direction * 60_000)}" algn="tl"'
         ' rotWithShape="1"><a:srgbClr val="000000">'
-        f'<a:alpha val="{round(_SHADOW["opacity"] * 100_000)}"/></a:srgbClr>'
+        f'<a:alpha val="{round(shadow["opacity"] * 100_000)}"/></a:srgbClr>'
         "</a:outerShdw></a:effectLst>"
+    )
+
+
+def _turn(block: dict) -> dict[str, str]:
+    """DrawingML's ``a:xfrm`` attributes that turn and flip it as the block is."""
+    turn = {"rot": str(round(block["rotation"] * 60_000))} if block["rotation"] else {}
+    return (
+        turn
+        | ({"flipH": "1"} if block["flipHorizontal"] else {})
+        | ({"flipV": "1"} if block["flipVertical"] else {})
     )
 
 
 def _xfrm(block: dict, cx: int, cy: int) -> str:
     """DrawingML's frame ``cx`` by ``cy``, turned and flipped as the block is."""
-    turn = (
-        (f' rot="{round(block["rotation"] * 60_000)}"' if block["rotation"] else "")
-        + (' flipH="1"' if block["flipHorizontal"] else "")
-        + (' flipV="1"' if block["flipVertical"] else "")
-    )
+    turn = "".join(f' {name}="{value}"' for name, value in _turn(block).items())
     return f'<a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+
+
+def _shadowed(shadow: dict, svg: str) -> str:
+    """SVG ``svg`` casting the page's ``shadow``."""
+    return (
+        '<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">'
+        f'<feDropShadow dx="{shadow["x"]}" dy="{shadow["y"]}"'
+        f' stdDeviation="{shadow["blur"] / 2}" flood-color="#000"'
+        f' flood-opacity="{shadow["opacity"]}"/></filter>'
+        f'<g filter="url(#shadow)">{svg}</g>'
+    )
+
+
+def _picture_frame(look: dict) -> dict | None:
+    """A picture's border, transparency and shadow as SVG around it, for the
+    PDF, whose template knows its size only once it has laid it out: the
+    picture is ``{href}``, ``{w}`` by ``{h}`` px, and ``inset``, ``right``
+    and ``bottom`` say how far past it the border and shadow reach. ``None``
+    for a picture drawn as it is."""
+    border, shadow = look["outline"], look["shadow"]
+    if not (border or shadow or look["fillOpacity"] < 1):
+        return None
+    half = look["outlineWidth"] / 2 if border else 0
+    svg = (
+        '<image href="{href}" width="{w}" height="{h}" preserveAspectRatio="none"'
+        f' opacity="{look["fillOpacity"]}"/>'
+    )
+    if shadow:
+        svg = _shadowed(shadow, svg)
+    if border:
+        dashes = f' stroke-dasharray="{look["dashes"]}"' if look["dashes"] else ""
+        svg += (
+            f'<rect width="{{w}}" height="{{h}}" fill="none" stroke="{border}"'
+            f' stroke-width="{look["outlineWidth"]:g}"{dashes}/>'
+        )
+    reach = (
+        (shadow["x"] + shadow["blur"], shadow["y"] + shadow["blur"])
+        if shadow
+        else (0, 0)
+    )
+    return {
+        "svg": svg,
+        "inset": half,
+        "right": max(half, reach[0]),
+        "bottom": max(half, reach[1]),
+    }
 
 
 def _shape_svg(shape: dict) -> dict:
@@ -939,9 +1006,8 @@ def _shape_svg(shape: dict) -> dict:
             for i in (1, 3, 5)
         )
 
-    dashes = " ".join(str(length * weight) for length in _DASH_PATTERNS[shape["dash"]])
-    line = f' stroke-width="{weight}" stroke-linejoin="round"' + (
-        f' stroke-dasharray="{dashes}"' if dashes else ""
+    line = f' stroke-width="{weight:g}" stroke-linejoin="round"' + (
+        f' stroke-dasharray="{shape["dashes"]}"' if shape["dashes"] else ""
     )
     paths = "".join(
         f'<path d="{html.escape(path["d"])}" fill="{paint(path["fill"])}"'
@@ -953,23 +1019,17 @@ def _shape_svg(shape: dict) -> dict:
         + (
             f' fill="{stroke}" stroke="none"/>'
             if marker["paint"] == "fill"
-            else f' fill="none" stroke="{stroke}" stroke-width="{weight}"/>'
+            else f' fill="none" stroke="{stroke}" stroke-width="{weight:g}"/>'
         )
         for marker in ((shape.get("markers") or []) if stroke else [])
     )
     box = shape["bounds"]
     left, top = box["x"], box["y"]
     right, bottom = left + box["width"], top + box["height"]
-    if shape["shadow"]:
-        paths = (
-            '<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">'
-            f'<feDropShadow dx="{_SHADOW["x"]}" dy="{_SHADOW["y"]}"'
-            f' stdDeviation="{_SHADOW["blur"] / 2}" flood-color="#000"'
-            f' flood-opacity="{_SHADOW["opacity"]}"/></filter>'
-            f'<g filter="url(#shadow)">{paths}</g>'
-        )
-        right += _SHADOW["x"] + _SHADOW["blur"]
-        bottom += _SHADOW["y"] + _SHADOW["blur"]
+    if shadow := shape["shadow"]:
+        paths = _shadowed(shadow, paths)
+        right += shadow["x"] + shadow["blur"]
+        bottom += shadow["y"] + shadow["blur"]
     width, height = right - left, bottom - top
     return {
         "data": '<svg xmlns="http://www.w3.org/2000/svg"'
@@ -1657,6 +1717,24 @@ def render_docx(
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
 
+    def format_picture(inline: Any, block: dict) -> None:
+        """A picture named by its alt text, turned, flipped, bordered,
+        see-through and shadowed as the page draws it."""
+        inline.docPr.set("descr", block.get("alt") or "")
+        properties = inline.find(f".//{qn('pic:spPr')}")
+        for name, value in _turn(block).items():
+            properties.find(qn("a:xfrm")).set(name, value)
+        if block.get("outline"):
+            properties.append(parse_xml(_ln(block, block["outline"], nsdecls("a"))))
+        if block.get("shadow"):
+            properties.append(parse_xml(_shadow(block, nsdecls("a"))))
+        if block.get("fillOpacity", 1) < 1:
+            properties.getparent().find(f".//{qn('a:blip')}").append(
+                parse_xml(
+                    f'<a:alphaModFix {nsdecls("a")} amt="{round(block["fillOpacity"] * 100_000)}"/>'
+                )
+            )
+
     def add_shape(block: dict) -> None:
         """A shape as Word's own: its preset in its form, which Word draws, at
         its size but no wider than the text, filled, outlined, turned and
@@ -1779,11 +1857,13 @@ def render_docx(
                     else:
                         size = {"width": Emu(int(text_width * 0.8))}
                     try:
-                        document.add_picture(io.BytesIO(read_blob(key)), **size)
+                        shape = document.add_picture(io.BytesIO(read_blob(key)), **size)
                     except Exception:
                         # Unreadable/unsupported image: degrade to alt text
                         # rather than failing the whole document.
                         document.add_paragraph(block.get("alt") or "[image]")
+                    else:
+                        format_picture(shape._inline, block)
             else:
                 paragraph = document.add_paragraph(block.get("alt") or "")
                 paragraph.add_run(f" ({block.get('url') or ''})")

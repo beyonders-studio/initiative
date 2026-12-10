@@ -175,6 +175,7 @@ export function FormatPanel({
   width,
   height,
   transparencyLabel,
+  proportional = false,
   onChange,
 }: {
   open: boolean;
@@ -184,6 +185,8 @@ export function FormatPanel({
   height: number;
   /** What its transparency is called: a shape's fill's, or a picture's. */
   transparencyLabel: string;
+  /** It always keeps its proportions, its lock on for good. */
+  proportional?: boolean;
   onChange: FormatChange;
 }) {
   const { t } = useTranslation("editor");
@@ -228,6 +231,7 @@ export function FormatPanel({
               aria-label={t("formatPanel.lockAspect")}
               title={t("formatPanel.lockAspect")}
               pressed={format.lockAspect}
+              disabled={proportional}
               onPressedChange={(lockAspect) => onChange({ lockAspect })}
             >
               {format.lockAspect ? <LockIcon /> : <UnlockIcon />}
