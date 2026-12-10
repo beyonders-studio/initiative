@@ -6,9 +6,10 @@
  * from the keys that are plain values, its children through this same check.
  * So a node draws only as one of the kit editor's own; an object a node
  * carries (an image's caption, a node's state) is left behind, but a shape's
- * text, rebuilt by this same check; a style keeps
- * only the type properties the editor writes; a link goes where `sanitizeUrl`
- * lets it; and a picture draws only from the community's own uploads.
+ * text, rebuilt by this same check as the paragraphs of plain words its own
+ * editor holds; a style keeps only the type properties the editor writes; a
+ * link goes where `sanitizeUrl` lets it; and a picture draws only from the
+ * community's own uploads.
  */
 
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
@@ -126,7 +127,7 @@ const node = (raw: unknown, depth: number, budget: Budget): Record<string, unkno
   if (type === "shape") {
     const text = (source.textBody as { editorState?: { root?: { children?: unknown } } } | null)
       ?.editorState?.root?.children;
-    out.textBody = { editorState: { root: rootOf(text, depth + 1, budget) } };
+    out.textBody = { editorState: { root: shapeText(text, depth + 1, budget) } };
   }
   if (Array.isArray(source.children)) {
     out.children = source.children
@@ -150,6 +151,27 @@ const rootOf = (children: unknown, depth: number, budget: Budget) => ({
         child !== null && !INLINE_TYPES.has(child.type as string)
     ),
 });
+
+/** A shape's text, whose editor has paragraphs and text alone: each block a
+ *  paragraph of the words in it, a link's or a heading's among them. */
+const shapeText = (children: unknown, depth: number, budget: Budget) => {
+  const words = (rebuilt: Record<string, unknown>): Record<string, unknown>[] =>
+    typeof rebuilt.text === "string"
+      ? [{ ...rebuilt, type: "text" }]
+      : ((rebuilt.children ?? []) as Record<string, unknown>[]).flatMap(words);
+  const root = rootOf(children, depth, budget);
+  return {
+    ...root,
+    children: root.children.map((block) => ({
+      type: "paragraph",
+      version: 1,
+      format: "",
+      indent: 0,
+      direction: null,
+      children: words(block),
+    })),
+  };
+};
 
 /**
  * The editor JSON a `rich` node draws, rebuilt; throws `RichDocError` past its
