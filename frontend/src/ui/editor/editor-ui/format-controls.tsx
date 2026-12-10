@@ -38,6 +38,14 @@ const LineSample = ({ width, dash = "solid" }: { width: number; dash?: Format["d
   </svg>
 );
 
+/** The heading over a group of the outline's options, as the shape gallery
+ *  heads its groups; the group is labelled by its `id`. */
+export const GroupHeading = ({ id, children }: { id: string; children: ReactNode }) => (
+  <p id={id} className="font-medium text-muted-foreground text-xs">
+    {children}
+  </p>
+);
+
 /**
  * The outline of a shape or the border of a picture: its color, its weight
  * and its dashes, each weight and dash drawn as the line it makes. What else
@@ -46,19 +54,24 @@ const LineSample = ({ width, dash = "solid" }: { width: number; dash?: Format["d
 export function OutlinePopover({
   label,
   format,
+  outlined,
   onChange,
   children,
 }: {
   label: string;
   format: Format;
+  /** Drawn as the outlined buttons beside it are (`GroupPopover`). */
+  outlined?: boolean;
   onChange: FormatChange;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("editor");
+  const id = useId();
   const points = (width: number) => Math.round(width * 0.75 * 100) / 100;
   return (
     <GroupPopover
       label={label}
+      outlined={outlined}
       icon={
         <span className="flex flex-col items-center gap-0.5">
           <SquareIcon className="size-4" />
@@ -81,62 +94,71 @@ export function OutlinePopover({
           />
           {t("outlineColor")}
         </div>
-        <ToggleGroup
-          type="single"
-          aria-label={t("outlineWeight")}
-          className="grid justify-stretch"
-          value={String(points(format.outlineWidth))}
-          onValueChange={(value) => value && onChange({ outlineWidth: (Number(value) * 4) / 3 })}
-        >
-          {OUTLINE_POINTS.map((point) => (
-            <ToggleGroupItem
-              key={point}
-              value={String(point)}
-              size="sm"
-              className="justify-between gap-3 [&_svg]:size-auto"
-            >
-              <LineSample width={(point * 4) / 3} />
-              <span className="text-xs tabular-nums">
-                {t("outlinePoints", { points: numberFormat().format(point) })}
-              </span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <ToggleGroup
-          type="single"
-          aria-label={t("outlineDashes")}
-          className="grid grid-cols-2"
-          value={format.dash}
-          onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
-        >
-          {DASHES.map((dash) => (
-            <ToggleGroupItem
-              key={dash}
-              value={dash}
-              size="sm"
-              aria-label={t(`dashes.${dash}`)}
-              className="[&_svg]:size-auto"
-            >
-              <LineSample width={2} dash={dash} />
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="grid gap-1">
+          <GroupHeading id={`${id}-weight`}>{t("outlineWeight")}</GroupHeading>
+          <ToggleGroup
+            type="single"
+            aria-labelledby={`${id}-weight`}
+            className="grid justify-stretch"
+            value={String(points(format.outlineWidth))}
+            onValueChange={(value) => value && onChange({ outlineWidth: (Number(value) * 4) / 3 })}
+          >
+            {OUTLINE_POINTS.map((point) => (
+              <ToggleGroupItem
+                key={point}
+                value={String(point)}
+                size="sm"
+                className="justify-between gap-3 [&_svg]:size-auto"
+              >
+                <LineSample width={(point * 4) / 3} />
+                <span className="text-xs tabular-nums">
+                  {t("outlinePoints", { points: numberFormat().format(point) })}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className="grid gap-1">
+          <GroupHeading id={`${id}-dashes`}>{t("outlineDashes")}</GroupHeading>
+          <ToggleGroup
+            type="single"
+            aria-labelledby={`${id}-dashes`}
+            className="grid grid-cols-2"
+            value={format.dash}
+            onValueChange={(dash) => dash && onChange({ dash: dash as Format["dash"] })}
+          >
+            {DASHES.map((dash) => (
+              <ToggleGroupItem
+                key={dash}
+                value={dash}
+                size="sm"
+                aria-label={t(`dashes.${dash}`)}
+                className="[&_svg]:size-auto"
+              >
+                <LineSample width={2} dash={dash} />
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         {children}
       </div>
     </GroupPopover>
   );
 }
 
-/** A number typed in, kept when it is left or Enter is pressed. */
+/** A number typed in, kept when it is left or Enter is pressed, its `unit`
+ *  after it. */
 const NumberField = ({
   label,
   value,
   min,
+  unit,
   onCommit,
 }: {
   label: string;
   value: number;
   min?: number;
+  unit?: string;
   onCommit: (value: number) => void;
 }) => {
   const id = useId();
@@ -153,18 +175,27 @@ const NumberField = ({
       <label htmlFor={id} className="font-medium text-sm">
         {label}
       </label>
-      <Input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        min={min}
-        value={draft ?? String(Math.round(value * 100) / 100)}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-        }}
-      />
+      {/* On the number's baseline, so a degree sits as it does after one. */}
+      <div className="flex items-baseline gap-1.5">
+        <Input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          min={min}
+          aria-describedby={unit ? `${id}-unit` : undefined}
+          value={draft ?? String(Math.round(value * 100) / 100)}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+          }}
+        />
+        {unit ? (
+          <span id={`${id}-unit`} className="text-muted-foreground text-sm">
+            {unit}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 };
@@ -248,6 +279,7 @@ export function FormatPanel({
             <NumberField
               label={t("formatPanel.rotation")}
               value={format.rotation}
+              unit={t("formatPanel.degrees")}
               onCommit={(rotation) => onChange({ rotation: ((rotation % 360) + 360) % 360 })}
             />
             <Toggle

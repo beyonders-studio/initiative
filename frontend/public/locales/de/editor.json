@@ -398,8 +398,8 @@
     "dot": "Punkt",
     "dash-dot": "Strich-Punkt"
   },
-  "arrowStart": "Pfeilanfang",
-  "arrowEnd": "Pfeilende",
+  "arrowStart": "Anfang",
+  "arrowEnd": "Ende",
   "lineEnds": {
     "none": "Kein Pfeil",
     "triangle": "Pfeil",
@@ -415,6 +415,7 @@
     "height": "Höhe",
     "lockAspect": "Seitenverhältnis sperren",
     "rotation": "Drehung",
+    "degrees": "°",
     "flipHorizontal": "Horizontal spiegeln",
     "flipVertical": "Vertikal spiegeln",
     "fillTransparency": "Transparenz der Füllung",

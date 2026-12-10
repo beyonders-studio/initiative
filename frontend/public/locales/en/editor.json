@@ -398,8 +398,8 @@
     "dot": "Dot",
     "dash-dot": "Dash dot"
   },
-  "arrowStart": "Start arrow",
-  "arrowEnd": "End arrow",
+  "arrowStart": "Start",
+  "arrowEnd": "End",
   "lineEnds": {
     "none": "No arrow",
     "triangle": "Arrow",
@@ -415,6 +415,7 @@
     "height": "Height",
     "lockAspect": "Lock aspect ratio",
     "rotation": "Rotation",
+    "degrees": "°",
     "flipHorizontal": "Flip horizontal",
     "flipVertical": "Flip vertical",
     "fillTransparency": "Fill transparency",

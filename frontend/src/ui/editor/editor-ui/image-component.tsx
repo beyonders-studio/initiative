@@ -63,6 +63,7 @@ import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { useImageLightbox } from "@/ui/lightbox";
+import { useRowCapacity } from "@/ui/overflow-toolbar";
 import type { PhotoEditorSave, PhotoEdits } from "@/ui/photo-editor";
 
 const PhotoEditor = lazy(() =>
@@ -473,6 +474,26 @@ export default function ImageComponent({
   const featuredLabel = isFeatured
     ? t("featuredImage.isFeatured")
     : t("featuredImage.makeFeatured");
+  // Its label shows while it fits beside the buttons on the right; where it
+  // doesn't, the button is its star alone, still named by the label.
+  const { rowRef: featuredRow, fits: featuredFits } = useRowCapacity(
+    offersFeatured ? ["featured"] : []
+  );
+  const featuredButton = (labelled: boolean) => (
+    <Button
+      type="button"
+      size={labelled ? "sm" : "icon"}
+      variant={isFeatured ? "secondary" : "outline"}
+      className={cn("pointer-events-auto", labelled ? "h-7 gap-1.5" : "size-7")}
+      aria-label={labelled ? undefined : featuredLabel}
+      title={featuredLabel}
+      disabled={isFeatured}
+      onClick={() => featured?.set(src)}
+    >
+      <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
+      {labelled ? featuredLabel : null}
+    </Button>
+  );
   return (
     <Suspense fallback={null}>
       <>
@@ -542,24 +563,13 @@ export default function ImageComponent({
           </div>
         )}
         {isFocused && !isResizing && !preview ? (
-          // One row, so a narrow picture shortens the featured label rather
-          // than covering it; the picture between them still takes a click.
-          <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1 *:pointer-events-auto">
-            {offersFeatured ? (
-              <Button
-                type="button"
-                size="sm"
-                variant={isFeatured ? "secondary" : "outline"}
-                className="h-7 min-w-0 shrink gap-1.5"
-                title={featuredLabel}
-                disabled={isFeatured}
-                onClick={() => featured?.set(src)}
-              >
-                <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
-                <span className="truncate">{featuredLabel}</span>
-              </Button>
-            ) : null}
-            <div className="ml-auto flex shrink-0 gap-1">
+          // One row; the picture between its buttons still takes a click.
+          <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1">
+            {offersFeatured && !featuredFits ? featuredButton(false) : null}
+            <div ref={featuredRow} className="flex min-w-0 flex-1">
+              {offersFeatured && featuredFits ? featuredButton(true) : null}
+            </div>
+            <div className="pointer-events-auto flex shrink-0 gap-1">
               {upload && !isLoadError ? (
                 <Button
                   type="button"
@@ -586,9 +596,12 @@ export default function ImageComponent({
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               ) : null}
-              <span className="rounded-md border bg-background">
-                <OutlinePopover label={t("pictureBorder")} format={format} onChange={onFormat} />
-              </span>
+              <OutlinePopover
+                label={t("pictureBorder")}
+                format={format}
+                outlined
+                onChange={onFormat}
+              />
               <Button
                 type="button"
                 size="icon"

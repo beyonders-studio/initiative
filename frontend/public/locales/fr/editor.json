@@ -398,8 +398,8 @@
     "dot": "Point",
     "dash-dot": "Tiret-point"
   },
-  "arrowStart": "Flèche de début",
-  "arrowEnd": "Flèche de fin",
+  "arrowStart": "Début",
+  "arrowEnd": "Fin",
   "lineEnds": {
     "none": "Aucune flèche",
     "triangle": "Flèche",
@@ -415,6 +415,7 @@
     "height": "Hauteur",
     "lockAspect": "Verrouiller les proportions",
     "rotation": "Rotation",
+    "degrees": "°",
     "flipHorizontal": "Retourner horizontalement",
     "flipVertical": "Retourner verticalement",
     "fillTransparency": "Transparence du remplissage",

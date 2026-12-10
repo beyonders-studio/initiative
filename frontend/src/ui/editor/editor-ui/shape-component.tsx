@@ -26,7 +26,7 @@ import {
   TextNode,
 } from "lexical";
 import { PaintBucketIcon, PanelRightOpen } from "lucide-react";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
@@ -35,6 +35,7 @@ import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor
 import {
   type FormatChange,
   FormatPanel,
+  GroupHeading,
   OutlinePopover,
 } from "@/ui/editor/editor-ui/format-controls";
 import { Resizer } from "@/ui/editor/editor-ui/resizer";
@@ -75,57 +76,63 @@ const pathFill = (fill: string | undefined, mode: DrawnPath["fill"]) => {
   return `color-mix(in srgb, ${fill} ${mode.endsWith("Less") ? 80 : 60}%, ${toward})`;
 };
 
-/** A line's arrowheads, at its start and at its end, each drawn on a short
- *  line as it would end. */
+/** A line's arrowheads, at its start and at its end side by side, each drawn
+ *  on a short line as it would end. */
 const LineEnds = ({ format, onChange }: { format: Format; onChange: FormatChange }) => {
   const { t } = useTranslation("editor");
-  return (["headEnd", "tailEnd"] as const).map((end) => (
-    <ToggleGroup
-      key={end}
-      type="single"
-      aria-label={t(end === "headEnd" ? "arrowStart" : "arrowEnd")}
-      className="grid grid-cols-3"
-      value={format[end]?.type ?? "none"}
-      onValueChange={(type) =>
-        type &&
-        onChange({
-          [end]:
-            type === "none"
-              ? null
-              : { width: "med", length: "med", ...format[end], type: type as LineEnd["type"] },
-        })
-      }
-    >
-      {(["none", ...LINE_END_TYPES] as const).map((type) => {
-        const sample = drawPreset("line", 40, 0, {
-          [end]: type === "none" ? null : { type, width: "med", length: "med" },
-        });
-        const { x, width } = sample.bounds;
-        return (
-          <ToggleGroupItem
-            key={type}
-            value={type}
-            size="sm"
-            aria-label={t(`lineEnds.${type}`)}
-            className="[&_svg]:size-auto"
-          >
-            <svg aria-hidden width={40} height={12} viewBox={`${x} -6 ${width} 12`}>
-              <path d={sample.paths[0].d} stroke="currentColor" strokeWidth={1.5} />
-              {sample.markers.map((marker, index) => (
-                <path
-                  key={index}
-                  d={marker.d}
-                  fill={marker.paint === "fill" ? "currentColor" : "none"}
-                  stroke={marker.paint === "stroke" ? "currentColor" : "none"}
-                  strokeWidth={1.5}
-                />
-              ))}
-            </svg>
-          </ToggleGroupItem>
-        );
-      })}
-    </ToggleGroup>
+  const id = useId();
+  const ends = (["headEnd", "tailEnd"] as const).map((end) => (
+    <div key={end} className="grid content-start gap-1">
+      <GroupHeading id={`${id}-${end}`}>
+        {t(end === "headEnd" ? "arrowStart" : "arrowEnd")}
+      </GroupHeading>
+      <ToggleGroup
+        type="single"
+        aria-labelledby={`${id}-${end}`}
+        className="grid grid-cols-2"
+        value={format[end]?.type ?? "none"}
+        onValueChange={(type) =>
+          type &&
+          onChange({
+            [end]:
+              type === "none"
+                ? null
+                : { width: "med", length: "med", ...format[end], type: type as LineEnd["type"] },
+          })
+        }
+      >
+        {(["none", ...LINE_END_TYPES] as const).map((type) => {
+          const sample = drawPreset("line", 40, 0, {
+            [end]: type === "none" ? null : { type, width: "med", length: "med" },
+          });
+          const { x, width } = sample.bounds;
+          return (
+            <ToggleGroupItem
+              key={type}
+              value={type}
+              size="sm"
+              aria-label={t(`lineEnds.${type}`)}
+              className="[&_svg]:size-auto"
+            >
+              <svg aria-hidden width={40} height={12} viewBox={`${x} -6 ${width} 12`}>
+                <path d={sample.paths[0].d} stroke="currentColor" strokeWidth={1.5} />
+                {sample.markers.map((marker, index) => (
+                  <path
+                    key={index}
+                    d={marker.d}
+                    fill={marker.paint === "fill" ? "currentColor" : "none"}
+                    stroke={marker.paint === "stroke" ? "currentColor" : "none"}
+                    strokeWidth={1.5}
+                  />
+                ))}
+              </svg>
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
+    </div>
   ));
+  return <div className="grid grid-cols-2 gap-3">{ends}</div>;
 };
 
 /** A shape on the page, with its text inside it. Selected, it is resized and
@@ -178,7 +185,7 @@ export default function ShapeComponent({
     flipVertical: format.flipVertical,
   };
   const drawn = drawPreset(preset, width, height, options);
-  // A line, an arc or a bracket has no inside: it is drawn as its outline,
+  // A line or a connector has no inside: it is drawn as its outline,
   // in the fill's color where it has no outline of its own.
   const open = isOpenPresetShape(preset);
   // Its words, which name it; with none, its alt text does.
