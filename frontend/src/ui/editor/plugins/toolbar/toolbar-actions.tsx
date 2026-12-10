@@ -135,7 +135,6 @@ import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plug
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
-import { collator } from "@/ui/lib/intl";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
 import { isThemeColor, themeVariable } from "@/ui/lib/theme-colors";
 
@@ -743,8 +742,7 @@ type SelectedTable = NonNullable<ReturnType<typeof $selectedTable>>;
  */
 export function $tableActions(
   editor: LexicalEditor,
-  t: TFunction<"editor">,
-  compare: (a: string, b: string) => number
+  t: TFunction<"editor">
 ): EditorAction[][] | null {
   const selected = $selectedTable();
   if (!selected) return null;
@@ -825,12 +823,12 @@ export function $tableActions(
     sortAscending: {
       Icon: ArrowDownAZIcon,
       shown: simple,
-      run: onTable(({ table, left }) => $sortTable(table, left, compare, false)),
+      run: onTable(({ table, left }) => $sortTable(table, left, false)),
     },
     sortDescending: {
       Icon: ArrowDownZAIcon,
       shown: simple,
-      run: onTable(({ table, left }) => $sortTable(table, left, compare, true)),
+      run: onTable(({ table, left }) => $sortTable(table, left, true)),
     },
     // Within one row or column, the whole table, as a word processor does.
     distributeRows: {
@@ -891,20 +889,19 @@ const shownOf = (groups: EditorAction[][] | null) =>
 /** {@link $tableActions}, kept up as the selection moves. */
 export const useTableActions = (): EditorAction[][] | null => {
   const [editor] = useLexicalComposerContext();
-  const { t, i18n } = useTranslation("editor");
+  const { t } = useTranslation("editor");
   const [groups, setGroups] = useState<EditorAction[][] | null>(null);
 
   useEffect(() => {
-    const compare = collator(i18n.language, { numeric: true }).compare;
     const read = () => {
-      const next = editor.read(() => $tableActions(editor, t, compare));
+      const next = editor.read(() => $tableActions(editor, t));
       // Kept while the menus would show the same, so typing in a cell
       // draws nothing new.
       setGroups((prev) => (shownOf(prev) === shownOf(next) ? prev : next));
     };
     read();
     return editor.registerUpdateListener(read);
-  }, [editor, t, i18n.language]);
+  }, [editor, t]);
 
   return groups;
 };

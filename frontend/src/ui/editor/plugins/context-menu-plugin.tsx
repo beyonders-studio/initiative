@@ -44,7 +44,6 @@ import {
   initSpellCheck,
   isSpellCheckReady,
 } from "@/ui/editor/utils/spell-check";
-import { collator } from "@/ui/lib/intl";
 
 interface WordAtCursor {
   word: string;
@@ -92,7 +91,7 @@ const MAX_SUGGESTIONS = 5;
 
 export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
-  const { t, i18n } = useTranslation("editor");
+  const { t } = useTranslation("editor");
 
   // Use refs to store spell data so it's available synchronously in $showOn
   const spellDataRef = useRef<{
@@ -143,9 +142,8 @@ export function ContextMenuPlugin(): JSX.Element {
         updateSpellData();
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
         decoratorKeyRef.current = $isDecoratorNode(node) ? node.getKey() : null;
-        const compare = collator(i18n.language, { numeric: true }).compare;
         tableActionsRef.current = new Map(
-          ($tableActions(editor, t, compare) ?? [])
+          ($tableActions(editor, t) ?? [])
             .flat()
             .filter((action) => action.active === undefined)
             .map((action) => [action.id, action])
@@ -158,7 +156,7 @@ export function ContextMenuPlugin(): JSX.Element {
     return () => {
       rootElement.removeEventListener("contextmenu", handler, true);
     };
-  }, [editor, updateSpellData, t, i18n.language]);
+  }, [editor, updateSpellData, t]);
 
   // Store spell option refs for title mutation
   const spellOptionsRef = useRef<NodeContextMenuOption[]>([]);

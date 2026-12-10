@@ -37,7 +37,6 @@ import {
   $sortTable,
   TableCommandsExtension,
 } from "@/ui/editor/extensions/table-commands-extension";
-import { collator } from "@/ui/lib/intl";
 
 function makeEditor(): LexicalEditor {
   return buildEditorFromExtensions(
@@ -223,19 +222,15 @@ describe("drawing a border over cells", () => {
 describe("the table's commands", () => {
   const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
 
-  it("sort the rows under the header by a column, numbers by value, empty cells last", () => {
+  it("sort the rows under the header by a column, as the host orders them", () => {
     const editor = makeEditor();
-    const compare = collator("en", { numeric: true }).compare;
     update(editor, () => {
-      const grid = $table(8, 2);
+      const grid = $table(5, 2);
       for (const [row, words] of [
-        [1, "10"],
+        [1, "item 10"],
         [2, ""],
-        [3, "-2"],
+        [3, "item 9"],
         [4, "b"],
-        [5, "1.2"],
-        [6, "-10"],
-        [7, "1.11"],
       ] as const) {
         (grid[row][1].getFirstChildOrThrow() as ParagraphNode)
           .clear()
@@ -244,10 +239,10 @@ describe("the table's commands", () => {
     });
     const column = () => editor.read(() => $cells().map((row) => row[1].getTextContent()));
 
-    update(editor, () => $sortTable($firstTable(), 1, compare, false));
-    expect(column()).toEqual(["0:1", "-10", "-2", "1.11", "1.2", "10", "b", ""]);
-    update(editor, () => $sortTable($firstTable(), 1, compare, true));
-    expect(column()).toEqual(["0:1", "b", "10", "1.2", "1.11", "-2", "-10", ""]);
+    update(editor, () => $sortTable($firstTable(), 1, false));
+    expect(column()).toEqual(["0:1", "b", "item 9", "item 10", ""]);
+    update(editor, () => $sortTable($firstTable(), 1, true));
+    expect(column()).toEqual(["0:1", "item 10", "item 9", "b", ""]);
   });
 
   it("share columns' width evenly, the width they take together kept", () => {

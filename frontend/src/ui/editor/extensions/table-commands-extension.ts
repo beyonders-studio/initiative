@@ -21,6 +21,7 @@ import {
 
 import { $cellBlock, $selectedCells } from "@/ui/editor/extensions/table-cell-format-extension";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import { host } from "@/ui/host";
 
 /** A column nothing measures on its own, under one merged cell. */
 const DEFAULT_COLUMN_WIDTH = 92;
@@ -49,15 +50,9 @@ export function $selectedTable() {
   return { table: $getTableNodeFromLexicalNodeOrThrow(first), first, ...$cellBlock(cells) };
 }
 
-/** Sort a table's rows by what one column holds. Its header rows stay on top,
- *  numbers sort by value ahead of text, and empty cells go last either way,
- *  as a spreadsheet sorts. */
-export function $sortTable(
-  table: TableNode,
-  column: number,
-  compare: (a: string, b: string) => number,
-  descending: boolean
-) {
+/** Sort a table's rows by what one column holds, as the app's spreadsheet
+ *  sorts (`host.sortCells`). Its header rows stay on top. */
+export function $sortTable(table: TableNode, column: number, descending: boolean) {
   const rows = table.getChildren().filter($isTableRowNode);
   const header = rows.findIndex(
     (row) =>
@@ -66,26 +61,9 @@ export function $sortTable(
         .every((cell) => $isTableCellNode(cell) && cell.hasHeaderState(TableCellHeaderStates.ROW))
   );
   if (header < 0) return;
-  const keyed = rows.slice(header).map((row) => {
-    const key = row.getChildAtIndex(column)?.getTextContent().trim() ?? "";
-    const value = Number(key);
-    return { row, key, number: key !== "" && Number.isFinite(value) ? value : null };
-  });
-  keyed.sort((a, b) => {
-    if (a.key === b.key) return 0;
-    if (!a.key) return 1;
-    if (!b.key) return -1;
-    const order =
-      a.number !== null && b.number !== null
-        ? a.number - b.number
-        : a.number !== null
-          ? -1
-          : b.number !== null
-            ? 1
-            : compare(a.key, b.key);
-    return descending ? -order : order;
-  });
-  for (const { row } of keyed) table.append(row);
+  const body = rows.slice(header);
+  const texts = body.map((row) => row.getChildAtIndex(column)?.getTextContent() ?? "");
+  for (const index of host.sortCells(texts, descending)) table.append(body[index]);
 }
 
 /** Give columns `left` to `right` one width between them, keeping the
