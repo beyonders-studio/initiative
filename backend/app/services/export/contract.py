@@ -61,6 +61,9 @@ class RenderRequest:
     #: them, and its artifact is served only to someone who still reaches
     #: every one.
     initiative_ids: frozenset[int] = frozenset()
+    #: The member the batch renders for: a member, like a community, has one
+    #: PDF render at a time on a server process (``typst_pool``).
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)

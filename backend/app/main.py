@@ -265,8 +265,9 @@ async def lifespan(app: FastAPI):
 
         await post_commit.settle_all()
         # The expression evaluators of declarative plug-ins, the document
-        # editor and the image worker, if any started.
+        # editor, the image, workbook and PDF workers, if any started.
         from app.services import editor_engine
+        from app.services.export import typst_pool
         from app.services.marketplace import expressions
         from app.services.tenant import spreadsheet_import, thumbnails
 
@@ -274,6 +275,7 @@ async def lifespan(app: FastAPI):
         editor_engine.shutdown()
         thumbnails.shutdown()
         spreadsheet_import.shutdown()
+        typst_pool.shutdown()
 
 
 # docs_url is left None: the default route would inherit the app-wide CSP and
