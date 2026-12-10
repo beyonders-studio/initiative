@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Pasted pictures are uploaded.** A picture you paste or drop into a document, wiki page or post is stored with the community's uploads, as one added from **Insert › Image** is, so it shows in PDF and Word exports and doesn't swell the page. If it can't be stored, you're told.
+- **PDF exports stop at two minutes.** A PDF that takes longer to make, or more memory than the server gives one, stops with an error. A community, and a person, have one PDF made at a time and one more waiting its turn; any further one asks you to try again.
 - **Phone photos come out upright in Word.** A photo you add to a document, wiki page, post, task or comment exports to Word the way up it was taken, and pages load a large picture at the size they show it, so they open faster.
 
 ## [0.83.0] - 2026-12-07

@@ -1,9 +1,11 @@
-"""``LocalRenderBackend`` — typst-py in a thread pool.
+"""``LocalRenderBackend`` — typst-py in worker processes.
 
 The single-container FOSS renderer: compiles a ``.typ`` template with the
 item's data passed as ``sys.inputs`` (never interpolated into template
-source), inside ``run_in_executor`` — the PyO3 binding releases the GIL, so a
-heavy render doesn't stall the event loop. ``ignore_system_fonts=True`` pins
+source), in a worker process (``typst_pool``) that bounds how long a render
+takes, how much memory it uses and how many run at once, waited on inside
+``run_in_executor`` so a heavy render doesn't stall the event loop.
+``ignore_system_fonts=True`` pins
 rendering to a fixed set — the typst-wheel fonts plus the bundled ``fonts/``
 (Outfit, the web UI's typeface, and the open stand-ins for the editor's other
 fonts) via ``font_paths`` — so output matches the app and stays deterministic
@@ -26,9 +28,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-import typst
-
-from app.services.export import faces, lexical, spreadsheet, tabular
+from app.services.export import faces, lexical, spreadsheet, tabular, typst_pool
 from app.services.export.contract import (
     RenderedArtifact,
     RenderItem,
@@ -179,9 +179,11 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         if template is None:  # resolve_template ran for the pdf path
             raise RuntimeError(f"no template resolved for {format} export")
         if item.data.get("assets") or item.assets_inline or item.data.get("fonts"):
-            content = _compile_with_assets(template, format, item, req.guild_id)
+            content = _compile_with_assets(
+                template, format, item, req.guild_id, req.user_id
+            )
         else:
-            content = _compile(template, format, item)
+            content = _compile(template, format, item, req.guild_id, req.user_id)
     return RenderedArtifact(
         key=item.key, content_type=content_type, content=content, filename=filename
     )
@@ -232,12 +234,16 @@ def _brand_fonts(guild_id: int, item: RenderItem) -> dict[str, dict[bool, bytes]
     return fonts
 
 
-def _compile(template: Path, format: str, item: RenderItem) -> bytes:
+def _compile(
+    template: Path, format: str, item: RenderItem, guild_id: int, user_id: int | None
+) -> bytes:
     # Data crosses into the template ONLY as a sys.inputs string: the
     # template decodes it with
     # json(bytes(sys.inputs.data)) — user text is data, never Typst markup.
-    return typst.compile(
+    return typst_pool.compile(
         str(template),
+        guild_id=guild_id,
+        user_id=user_id,
         format=format,
         sys_inputs={"data": json.dumps(item.data, ensure_ascii=False)},
         font_paths=[str(FONTS_DIR)],
@@ -246,7 +252,7 @@ def _compile(template: Path, format: str, item: RenderItem) -> bytes:
 
 
 def _compile_with_assets(
-    template: Path, format: str, item: RenderItem, guild_id: int
+    template: Path, format: str, item: RenderItem, guild_id: int, user_id: int | None
 ) -> bytes:
     """Compile with referenced images staged into the project root — Typst
     reads files only under its root, so a temp dir holds a copy of the template
@@ -318,8 +324,10 @@ def _compile_with_assets(
 
         data = dict(item.data)
         data["blocks"] = degrade(data.get("blocks") or [])
-        return typst.compile(
+        return typst_pool.compile(
             str(main),
+            guild_id=guild_id,
+            user_id=user_id,
             root=str(root),
             format=format,
             sys_inputs={"data": json.dumps(data, ensure_ascii=False)},
