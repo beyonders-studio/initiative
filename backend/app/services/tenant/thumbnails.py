@@ -16,7 +16,7 @@ A thumbnail goes with its version, as its file does: it is one of the columns
 an upload is shown from.
 
 A picture uploaded into a page asks the same worker, as it is uploaded, for
-the copies it is kept with (:func:`draw_copies`): one turned upright, for
+the copies it is kept with (:func:`keep_copies`): one turned upright, for
 exports, where its camera only recorded which way is up, and one no longer
 than :data:`DISPLAY_EDGE`, for pages. Both are stored beside it under the
 names ``attachments.picture_copies`` derives, and go wherever it goes.
@@ -43,7 +43,7 @@ from app.core.image_headers import MAX_IMAGE_PIXELS
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.file import File, FileVersion
 from app.services.storage import get_guild_storage
-from app.services.tenant import attachments
+from app.services.tenant import attachments, file_versions
 from app.services.worker_pool import Pool, PoolError
 
 logger = logging.getLogger(__name__)
@@ -124,33 +124,57 @@ def _ask(data: bytes, request: dict[str, Any]) -> dict[str, Any]:
             return {"error": str(exc)}
 
 
-async def draw_copies(
-    data: bytes, content_type: str, filename: str
-) -> dict[str, tuple[bytes, str]]:
-    """The copies of an uploaded picture to store beside it as ``filename``,
-    by their stored names (``attachments.picture_copies``), with their types:
-    upright where its camera only recorded which way is up, and no longer
-    than :data:`DISPLAY_EDGE` where it is longer. None for a type the app
-    doesn't draw, nor where the worker could not draw it: pages and exports
-    then use the picture as sent."""
+async def keep_copies(
+    session: AsyncSession, guild_id: int, data: bytes, content_type: str, filename: str
+) -> None:
+    """Store and commit the copies of a picture kept as ``filename``, under
+    the names ``attachments.picture_copies`` derives: upright where its camera
+    only recorded which way is up, and no longer than :data:`DISPLAY_EDGE`
+    where it is longer. Best effort, since the picture is already kept: where
+    the worker cannot draw them or they cannot be stored, pages and exports
+    use the picture as sent."""
     picture_format = spec_of(type_of_media(content_type)).picture_format
     if picture_format is None:
-        return {}
+        return
     reply = await asyncio.to_thread(
         _ask, data, {"format": picture_format, "display": DISPLAY_EDGE}
     )
     if "error" in reply:
         logger.warning("picture_copies_not_drawn %s: %s", filename, reply["error"])
-        return {}
+        return
     upright, display = attachments.picture_copies(filename)
-    return {
-        name: (base64.b64decode(reply[kind]), stored_type)
+    copies = [
+        (name, base64.b64decode(reply[kind]), stored_type)
         for name, kind, stored_type in (
             (upright, "upright", content_type),
             (display, "display", "image/webp"),
         )
         if kind in reply
-    }
+    ]
+    urls: list[str | None] = []
+    try:
+        for name, copy, stored_type in copies:
+            urls.append(
+                await attachments.store_upload(
+                    session,
+                    guild_id=guild_id,
+                    filename=name,
+                    data=copy,
+                    content_type=stored_type,
+                )
+            )
+    except Exception:
+        await session.rollback()
+        # Nothing has committed, so whatever of the copies was written is nobody's.
+        attachments.delete_blobs(guild_id, (name for name, _, _ in copies))
+        logger.warning("picture_copies_not_kept %s", filename, exc_info=True)
+        return
+    try:
+        await session.commit()
+    except Exception as failed:
+        await session.rollback()
+        file_versions.discard_orphans(guild_id, urls, failed)
+        logger.warning("picture_copies_not_kept %s: %r", filename, failed)
 
 
 async def _keep(

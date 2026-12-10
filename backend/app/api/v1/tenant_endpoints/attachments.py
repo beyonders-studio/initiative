@@ -42,7 +42,7 @@ async def _store_image(
     prefix: str = "",
 ) -> AttachmentUploadResponse:
     """Check, store and record one pasted or chosen image, as it was sent,
-    with the copies drawn of it (``thumbnails.draw_copies``).
+    with the copies drawn of it (``thumbnails.keep_copies``).
 
     ``prefix`` leads the stored name, which the server alone chooses — so it
     can say what the image was uploaded for, and nothing a client sends can
@@ -104,12 +104,7 @@ async def _store_image(
     # Drawn once the picture is stored, so from bytes any upload scanner has
     # passed, and after the commit that lets go of the quota check's lock. Its
     # address reaches nobody before this answers, so nothing claims it between.
-    copies = await thumbnails.draw_copies(contents, content_type, filename)
-    for name, (data, kind) in copies.items():
-        await store_upload(
-            session, guild_id=guild_id, filename=name, data=data, content_type=kind
-        )
-    await session.commit()
+    await thumbnails.keep_copies(session, guild_id, contents, content_type, filename)
 
     return AttachmentUploadResponse(
         filename=file.filename or filename,

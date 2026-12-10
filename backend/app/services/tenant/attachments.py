@@ -71,7 +71,7 @@ THUMBNAIL_PREFIX = "thumbnail-"
 
 def picture_copies(filename: str) -> tuple[str, str]:
     """The stored names of the two copies the app may draw of an uploaded
-    picture (``thumbnails.draw_copies``): upright, for exports, and
+    picture (``thumbnails.keep_copies``): upright, for exports, and
     display-size, for pages. Derived from the picture's own name, so nothing
     else records them; a picture without one is shown or exported as sent."""
     stem, suffix = Path(filename).stem, Path(filename).suffix
