@@ -265,6 +265,21 @@
     "columnsPlaceholder": "Nb de colonnes (1-50)",
     "confirm": "Confirmer"
   },
+  "spacing": {
+    "label": "Interligne et espacement des paragraphes",
+    "single": "Simple",
+    "double": "Double",
+    "addBefore": "Ajouter un espace avant le paragraphe",
+    "removeBefore": "Supprimer l'espace avant le paragraphe",
+    "addAfter": "Ajouter un espace après le paragraphe",
+    "removeAfter": "Supprimer l'espace après le paragraphe",
+    "custom": "Espacement personnalisé…",
+    "customTitle": "Espacement personnalisé",
+    "lineSpacing": "Interligne",
+    "spaceBefore": "Espace avant",
+    "spaceAfter": "Espace après",
+    "apply": "Appliquer"
+  },
   "columnLayouts": {
     "twoEqual": "2 colonnes (largeur égale)",
     "twoQuarterLeft": "2 colonnes (25 % - 75 %)",

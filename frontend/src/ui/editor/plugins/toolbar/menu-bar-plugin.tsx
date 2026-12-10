@@ -6,6 +6,7 @@ import {
   EraserIcon,
   FileCodeIcon,
   LinkIcon,
+  ListChevronsUpDownIcon,
   ListIcon,
   MicIcon,
   PilcrowIcon,
@@ -39,6 +40,7 @@ import {
 } from "@/ui/editor/plugins/actions/markdown-toggle-plugin";
 import { SUPPORT_SPEECH_RECOGNITION } from "@/ui/editor/plugins/actions/speech-to-text-plugin";
 import { useCurrentAlignment } from "@/ui/editor/plugins/toolbar/element-format-toolbar-plugin";
+import { SpacingItems } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
 import {
   BLOCK_FORMAT_ORDER,
   type EditorAction,
@@ -298,6 +300,7 @@ export function MenuBarPlugin({
                 {indents.map(entry)}
               </>
             ),
+            submenu("spacing", t("spacing.label"), <ListChevronsUpDownIcon />, <SpacingItems />),
             // Ticked while in that list; choosing it again ends the list, as
             // the toolbar's list buttons do.
             submenu("lists", t("menus.lists"), <ListIcon />, lists.map(check)),

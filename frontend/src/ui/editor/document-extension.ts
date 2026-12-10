@@ -35,6 +35,7 @@ import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
 import { ListMaxIndentLevelExtension } from "@/ui/editor/extensions/list-max-indent-level-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { ParagraphSpacingExtension } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
 import { TitleExtension } from "@/ui/editor/extensions/title-extension";
@@ -122,6 +123,7 @@ export function documentExtension({
       ExcalidrawExtension,
       StatusExtension,
       TableCellFormatExtension,
+      ParagraphSpacingExtension,
       HeadingAnchorExtension,
       ListMaxIndentLevelExtension,
       MarkdownShortcutsExtension,

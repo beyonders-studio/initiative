@@ -265,6 +265,21 @@
     "columnsPlaceholder": "# of columns (1-50)",
     "confirm": "Confirm"
   },
+  "spacing": {
+    "label": "Line & paragraph spacing",
+    "single": "Single",
+    "double": "Double",
+    "addBefore": "Add space before paragraph",
+    "removeBefore": "Remove space before paragraph",
+    "addAfter": "Add space after paragraph",
+    "removeAfter": "Remove space after paragraph",
+    "custom": "Custom spacing…",
+    "customTitle": "Custom spacing",
+    "lineSpacing": "Line spacing",
+    "spaceBefore": "Space before",
+    "spaceAfter": "Space after",
+    "apply": "Apply"
+  },
   "columnLayouts": {
     "twoEqual": "2 columns (equal width)",
     "twoQuarterLeft": "2 columns (25% - 75%)",

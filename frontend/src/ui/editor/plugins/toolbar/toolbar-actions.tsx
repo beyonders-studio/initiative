@@ -74,6 +74,7 @@ import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-too
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import { $setSpacing, $textBlockOf } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import {
   $createSubtitleNode,
@@ -291,7 +292,8 @@ export const useSubSuperActions = (): EditorAction[] => {
   ];
 };
 
-/** Strip every style and format from the selection, back to plain body text. */
+/** Strip every style and format from the selection, its paragraphs' spacing
+ *  included, back to plain body text. */
 export const useClearFormatting = () => {
   const { activeEditor } = useToolbarContext();
 
@@ -324,6 +326,14 @@ export const useClearFormatting = () => {
           }
 
           if (textNode.__style !== "") textNode.setStyle("");
+          const block = $textBlockOf(textNode);
+          if (block) {
+            $setSpacing(block, {
+              lineSpacing: undefined,
+              spaceBefore: undefined,
+              spaceAfter: undefined,
+            });
+          }
           if (textNode.__format !== 0) {
             textNode.setFormat(0);
             $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
