@@ -29,7 +29,8 @@ const documentOf = (shape: object) => ({
 const readBack = (shape: object) => {
   const editor = buildEditorFromExtensions(ShapesExtension);
   editor.setEditorState(editor.parseEditorState(JSON.stringify(documentOf(shape))));
-  return (editor.getEditorState().toJSON().root.children[0] as { children: object[] }).children[0];
+  return (editor.getEditorState().toJSON().root.children[0] as unknown as { children: object[] })
+    .children[0];
 };
 
 const STAR = {
