@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -711,6 +711,15 @@ async def send_address_verification_email(
 async def send_password_reset_email(
     session: AsyncSession, user: User, token: str
 ) -> None:
+    """To the account's primary address alone, whichever of its addresses the
+    reset was asked from, and only once that address is confirmed
+    (:func:`~app.services.auth.addresses.confirmed_primary`)."""
+    from app.services.auth import addresses
+
+    address = await addresses.confirmed_primary(session, user_id=user.id)
+    if address is None:
+        logger.warning("no confirmed primary address for account %s", user.id)
+        return
     settings_obj, accent = await _email_context(session)
     locale = _user_locale(user)
     name = handle_of(user)
@@ -732,7 +741,7 @@ async def send_password_reset_email(
     )
     await send_email(
         session,
-        recipients=await _account_recipients(user),
+        recipients=[address],
         subject=email_t("passwordReset.subject", locale=locale, escape=False),
         html_body=html_body,
         text_body=text_body,
@@ -1129,36 +1138,71 @@ async def _queue_account_notice(
     one says. An ``answerable`` letter carries a "This wasn't me" link, and
     ``record`` says what that link may undo (``account_changes.change_record``).
 
+    Where the server sends no mail, the account's bell gets the notice
+    instead, opening My Settings → Security.
+
     Called once the change is committed, and never allowed to fail it: the
     change was made whether or not the letter can go.
     """
-    from app.services.platform import email_outbox
+    from app.core.intake import IntakeStream
+    from app.db.session import SystemSessionLocal
+    from app.models.platform.notification import NotificationType
+    from app.services.platform import email_outbox, notice_outbox
+    from app.services.platform import intake as intake_service
 
-    pieces = _account_notice_pieces(user, section=section, key=key, **values)
     try:
-        await email_outbox.enqueue_account_letter(
-            user,
-            pieces,
-            change={"notice": key, **(record or {})} if answerable else None,
-            also_to=also_to,
-        )
+        async with SystemSessionLocal() as session:
+            if await email_configured(session):
+                # A change nobody made is a security matter.
+                contact = await intake_service.contact_for(
+                    session, IntakeStream.security
+                )
+                await email_outbox.enqueue_account_letter(
+                    user,
+                    _account_notice_pieces(
+                        user, section=section, key=key, contact=contact, **values
+                    ),
+                    change={"notice": key, **(record or {})} if answerable else None,
+                    also_to=also_to,
+                    session=session,
+                )
+            else:
+                await notice_outbox.enqueue(
+                    session,
+                    [
+                        notice_outbox.row(
+                            cast(int, user.id),
+                            None,
+                            NotificationType.account_changed,
+                            {"notice": key, "target_path": "/profile/security"},
+                        )
+                    ],
+                )
+            await session.commit()
     except Exception:  # pragma: no cover - the letter is best effort
         logger.exception("could not queue %s for account %s", key, user.id)
 
 
 def _account_notice_pieces(
-    user: User, *, section: str, key: str, **values: str
+    user: User, *, section: str, key: str, contact: str | None = None, **values: str
 ) -> EmailPieces:
     """One letter about a way into the account changing, in its holder's
-    locale."""
+    locale. ``contact`` is who to write to about a change the holder did not
+    make, where the deployment names somebody."""
     locale = _user_locale(user)
+    body = (
+        f"{email_t(f'{key}.body', locale=locale, **values)}</p>\n\n"
+        f"<p>{email_t(f'{section}.fallbackText', locale=locale)}"
+    )
+    if contact:
+        body += (
+            "</p>\n\n<p>"
+            f"{email_t('accountNotice.contact', locale=locale, contact=contact)}"
+        )
     return EmailPieces(
         subject=email_t(f"{key}.subject", locale=locale, escape=False),
         headline=email_t(f"{key}.title", locale=locale),
-        body=(
-            f"{email_t(f'{key}.body', locale=locale, **values)}</p>\n\n"
-            f"<p>{email_t(f'{section}.fallbackText', locale=locale)}"
-        ),
+        body=body,
     )
 
 

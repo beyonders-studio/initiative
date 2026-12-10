@@ -847,7 +847,7 @@ async def test_the_hold_is_told_in_each_seats_language(
         user_id=seat.id,
         email="hold-en-2@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     guild = await create_guild(session, creator=seat)

@@ -66,7 +66,6 @@ from app.models.platform.user_passkey import UserPasskey
 from app.models.platform.user_totp import UserTotp
 from app.schemas.platform.guild import CommunityPeopleFigures, CommunityProviderReach
 from app.services import audit as audit_service
-from app.services import email as email_service
 from app.services.auth import guild_provider_connections as guild_connections
 from app.services.auth import identity as identity_service
 from app.services.auth.platform_provider import is_login_ready
@@ -80,8 +79,9 @@ logger = logging.getLogger(__name__)
 
 
 async def resolve_login_methods(session: AsyncSession) -> frozenset[LoginMethod]:
-    """The sign-in methods this deployment permits (the rule ``login_methods``)."""
-    return (await rules_service.platform_values(session))["login_methods"]
+    """The sign-in methods this deployment permits as it stands (the rule
+    ``login_methods``, less the emailed code while no mail can be sent)."""
+    return await identity_service.permitted_methods(session)
 
 
 async def login_method_allowed(session: AsyncSession, method: LoginMethod) -> bool:
@@ -558,8 +558,8 @@ class _LoginMethods(Rule):
     """Which ways in the deployment permits. At least one, and one of them a
     way to begin a session; the column's own constraint holds both.
 
-    Its refusals are its own, asked of every change. Permitting the emailed
-    code asks that the deployment can send mail. Withdrawing a method that a
+    Its refusals are its own, asked of every change. The emailed code counts
+    as a way in only while mail can be sent. Withdrawing a method that a
     community's requirement names, or the last factor method while the
     deployment asks for a factor, is refused: that rule is lifted first and
     the withdrawal then goes through. A write that leaves somebody with no way
@@ -584,15 +584,6 @@ class _LoginMethods(Rule):
                 detail=SettingsMessages.LOGIN_METHODS_NO_PRIMARY,
             )
         withdrawn = before - after
-        # Checked on the way up only: an operator who later clears the SMTP
-        # settings is told by the send route, at the moment it cannot send.
-        if LoginMethod.email_otp in after - before and not (
-            await email_service.email_configured(session)
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=SettingsMessages.LOGIN_METHODS_NO_EMAIL,
-            )
         # ``sso`` counts every rule that is not open, since a rule naming a
         # provider rests on it too; the factor methods count the rules that
         # name them.
@@ -618,14 +609,20 @@ class _LoginMethods(Rule):
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SettingsMessages.LOGIN_METHODS_FACTOR_REQUIRED,
             )
+        # Who is left without a way in is counted from the ways that can be
+        # used, as the settings page counts it.
+        current = await identity_service.usable_methods(session, before)
+        requested = await identity_service.usable_methods(session, after)
         if ctx.actor is not None and await identity_service.stranded_between(
-            session, current=before, requested=after, user_id=ctx.actor.id
+            session, current=current, requested=requested, user_id=ctx.actor.id
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=SettingsMessages.LOGIN_METHODS_WOULD_STRAND_SELF,
             )
-        ctx.stranded = await stranded_between(session, current=before, requested=after)
+        ctx.stranded = await stranded_between(
+            session, current=current, requested=requested
+        )
         if ctx.stranded and ctx.acknowledge_stranded != ctx.stranded:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

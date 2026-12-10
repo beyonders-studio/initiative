@@ -86,6 +86,8 @@ DEFAULT_INVITE_EXPIRATION_DAYS = 7
 #: The rungs above ``guest`` a guest may hold on the demo deployment.
 DEMO_GUEST_ROLES = (CommunityRole.member, CommunityRole.admin, CommunityRole.superadmin)
 INVITE_CODE_BYTES = 16
+#: The longest code a request may name: a minted one is 22 characters.
+INVITE_CODE_MAX_LENGTH = 64
 
 
 class GuildInviteError(CodedError):

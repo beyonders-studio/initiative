@@ -151,6 +151,28 @@ def validate_mail_label(value: str) -> str:
     return validate_provider_slug(value)
 
 
+# The longest hostname DNS carries, and how many domains one provider lists.
+EMAIL_DOMAIN_MAX_LENGTH = 253
+EMAIL_DOMAINS_MAX = 100
+
+
+def validate_email_domains(values: list[str]) -> list[str]:
+    """The domains an address can end in, lowercased and each once, else raise
+    :class:`ValueError`. A domain is two or more DNS labels; an address's own
+    domain is compared in the same form (``normalize_email``)."""
+    domains = list(dict.fromkeys(value.strip().lower() for value in values))
+    for domain in domains:
+        labels = domain.split(".")
+        try:
+            if len(domain) > EMAIL_DOMAIN_MAX_LENGTH or len(labels) < 2:
+                raise ValueError
+            for label in labels:
+                validate_mail_label(label)
+        except ValueError:
+            raise ValueError(f"{domain!r} is not a domain such as example.com")
+    return domains
+
+
 # Post-login return paths must stay inside the SPA: a single-slash-rooted
 # relative path with no scheme, host, or backslash forms. Long enough for a
 # plug-in's authorize request, which comes back to its page with its query.

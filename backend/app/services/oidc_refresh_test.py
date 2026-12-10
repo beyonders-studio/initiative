@@ -6,20 +6,20 @@ taking the rest of the run with it, and a refresh that cannot say what a rule is
 decided by leaves memberships where they are.
 """
 
-import base64
-import json
-
 import httpx2
+import pytest
 from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.encryption import SALT_OIDC_CLIENT_SECRET, encrypt_field
+from app.api.v1.platform_endpoints.auth_test import _wire_fake_idp
+from app.core.encryption import SALT_OIDC_CLIENT_SECRET, decrypt_token, encrypt_field
 from app.db.request_context import Unattributed
 from app.db.session import set_rls_context
 from app.models.platform.auth_provider import AuthProvider
 from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.federated_identity import FederatedIdentity
+from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.guild import CommunityRole, GuildMembership
 from app.models.platform.oidc_claim_mapping import (
     ClaimRuleAuthor,
@@ -38,6 +38,7 @@ from app.testing.factories import (
     create_guild_provider_connection,
     create_user,
 )
+from app.testing.oidc import FakeIdp, mint_id_token
 
 
 async def _configured(session: AsyncSession, slug: str):
@@ -113,9 +114,8 @@ async def test_a_provider_that_fails_does_not_take_the_others_with_it(
 
 # ── A directory-only rule, re-checked by the sweep ───────────────────────────
 
-_TOKEN_ENDPOINT = "https://bridge.example.com/token"
-_USERINFO_ENDPOINT = "https://bridge.example.com/userinfo"
-_REAL_ASYNC_CLIENT = httpx2.AsyncClient
+#: The subject the identity link was made for.
+_SUBJECT = "idp-subject-1"
 
 
 def _directory_rule(*, provider_id: int, guild_id: int) -> OIDCClaimMapping:
@@ -132,49 +132,22 @@ def _directory_rule(*, provider_id: int, guild_id: int) -> OIDCClaimMapping:
     )
 
 
-def _unsigned_jwt(claims: dict) -> str:
-    def _part(data: dict) -> str:
-        raw = json.dumps(data).encode()
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-    return f"{_part({'alg': 'none'})}.{_part(claims)}.sig"
-
-
 def _idp(monkeypatch, *, id_token_claims: dict | None, userinfo: dict) -> None:
-    """Answer the sweep's discovery, token and userinfo calls."""
-
-    async def _metadata(_issuer: str) -> dict:
-        return {
-            "token_endpoint": _TOKEN_ENDPOINT,
-            "userinfo_endpoint": _USERINFO_ENDPOINT,
-        }
-
-    def _handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == _TOKEN_ENDPOINT:
-            body: dict = {"access_token": "access"}
-            if id_token_claims is not None:
-                body["id_token"] = _unsigned_jwt(id_token_claims)
-            return httpx2.Response(200, json=body)
-        return httpx2.Response(200, json=userinfo)
-
-    def _client(*args, **kwargs):
-        kwargs["transport"] = httpx2.MockTransport(_handler)
-        return _REAL_ASYNC_CLIENT(*args, **kwargs)
-
-    monkeypatch.setattr(oidc_refresh, "_fetch_oidc_metadata", _metadata)
-    monkeypatch.setattr(oidc_refresh.httpx2, "AsyncClient", _client)
+    """Answer the sweep's discovery, JWKS, token and userinfo calls. The
+    refresh rotates the token and, unless ``id_token_claims`` is ``None``,
+    returns a signed id_token carrying them."""
+    idp = FakeIdp(userinfo_claims=userinfo)
+    body: dict = {"access_token": "access", "refresh_token": "rotated"}
+    if id_token_claims is not None:
+        body["id_token"] = mint_id_token(nonce="sign-in-nonce", **id_token_claims)
+    idp.token_response = httpx2.Response(200, json=body)
+    _wire_fake_idp(monkeypatch, idp)
 
 
 async def _placed_by_directory(session: AsyncSession):
     """A bridge provider reporting no groups, a community that accepts its
     rules, and somebody its directory-only rule placed there at sign-in."""
-    provider = await create_auth_provider(
-        session,
-        slug="bridge",
-        issuer="https://bridge.example.com",
-        client_id="bridge-client",
-        role_claim_path=None,
-    )
+    provider = await create_auth_provider(session, slug="bridge", role_claim_path=None)
     session.add(
         AuthProviderSecret(
             provider_id=provider.id,
@@ -188,7 +161,9 @@ async def _placed_by_directory(session: AsyncSession):
     )
     session.add(_directory_rule(provider_id=provider.id, guild_id=guild.id))
     person = await create_user(session)
-    identity = await create_federated_identity(session, person, provider=provider)
+    identity = await create_federated_identity(
+        session, person, provider=provider, subject=_SUBJECT
+    )
     identity_id = identity.id
     await set_identity_refresh_token(
         session, identity_id=identity_id, refresh_token="refresh"
@@ -237,7 +212,7 @@ async def test_the_sweep_releases_somebody_who_left_the_directory(session, monke
     _idp(
         monkeypatch,
         id_token_claims={NARROWED_CLAIM: NARROWED_VALUE, "idp": "globex-okta"},
-        userinfo={"sub": "someone"},
+        userinfo={"sub": _SUBJECT},
     )
 
     await _sweep(session, provider.id)
@@ -250,7 +225,7 @@ async def test_the_sweep_keeps_somebody_still_in_the_directory(session, monkeypa
     _idp(
         monkeypatch,
         id_token_claims={NARROWED_CLAIM: NARROWED_VALUE, "idp": "acme-adfs"},
-        userinfo={"sub": "someone"},
+        userinfo={"sub": _SUBJECT},
     )
 
     await _sweep(session, provider.id)
@@ -265,7 +240,7 @@ async def test_a_refresh_without_an_id_token_leaves_memberships_alone(
     A refresh that returns none, with userinfo that carries neither, is not
     reconciled this pass — and the link is stamped, so it waits its turn."""
     provider, guild, person, identity_id = await _placed_by_directory(session)
-    _idp(monkeypatch, id_token_claims=None, userinfo={"sub": "someone"})
+    _idp(monkeypatch, id_token_claims=None, userinfo={"sub": _SUBJECT})
 
     await _sweep(session, provider.id)
 
@@ -283,9 +258,52 @@ async def test_a_refresh_without_an_id_token_reads_userinfo_when_it_has_them(
     _idp(
         monkeypatch,
         id_token_claims=None,
-        userinfo={NARROWED_CLAIM: NARROWED_VALUE, "idp": "globex-okta"},
+        userinfo={
+            "sub": _SUBJECT,
+            NARROWED_CLAIM: NARROWED_VALUE,
+            "idp": "globex-okta",
+        },
     )
 
     await _sweep(session, provider.id)
 
     assert await _joined(session, person.id) == set()
+
+
+_ELSEWHERE = {NARROWED_CLAIM: NARROWED_VALUE, "idp": "globex-okta"}
+
+
+@pytest.mark.parametrize(
+    ("id_token_claims", "userinfo"),
+    [
+        ({**_ELSEWHERE, "sub": "someone-else"}, {"sub": _SUBJECT}),
+        ({**_ELSEWHERE, "iss": "https://elsewhere.example.com"}, {"sub": _SUBJECT}),
+        ({**_ELSEWHERE, "aud": "another-client"}, {"sub": _SUBJECT}),
+        (_ELSEWHERE, {"sub": "someone-else"}),
+        (None, {**_ELSEWHERE, "sub": "someone-else"}),
+    ],
+    ids=[
+        "id_token subject",
+        "id_token issuer",
+        "id_token audience",
+        "userinfo subject",
+        "userinfo subject, no id_token",
+    ],
+)
+async def test_a_refresh_for_someone_else_is_not_reconciled(
+    session, monkeypatch, id_token_claims, userinfo
+):
+    """Claims that would release the person, from a refresh that names another
+    subject, issuer or audience than the link's, move nothing. The link is not
+    stamped, so the next pass tries again, and the rotated token is kept."""
+    provider, guild, person, identity_id = await _placed_by_directory(session)
+    _idp(monkeypatch, id_token_claims=id_token_claims, userinfo=userinfo)
+
+    await _sweep(session, provider.id)
+
+    assert await _joined(session, person.id) == {guild.id}
+    identity = await session.get(FederatedIdentity, identity_id)
+    assert identity is not None and identity.last_synced_at is None
+    secret = await session.get(FederatedIdentitySecret, identity_id)
+    assert secret is not None and secret.refresh_token_encrypted is not None
+    assert decrypt_token(secret.refresh_token_encrypted) == "rotated"

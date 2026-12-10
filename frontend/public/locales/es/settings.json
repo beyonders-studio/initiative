@@ -85,6 +85,8 @@
     "description": "Cualquier dirección confirmada te permite entrar, y el correo de tu cuenta llega a todas.",
     "primary": "Principal",
     "unverified": "Sin confirmar",
+    "sendLink": "Enviar enlace",
+    "sendLinkLabel": "Enviar un enlace para confirmar {{email}}",
     "makePrimary": "Hacer principal",
     "removeLabel": "Quitar {{email}}",
     "primaryCannotBeRemoved": "Haz principal otra dirección primero.",
@@ -750,7 +752,9 @@
       },
       "email_otp": {
         "label": "OTP por correo",
-        "help": "Un código de un solo uso enviado a una dirección de la cuenta, que se escribe en la página de inicio de sesión. Cualquier cuenta con una dirección puede usarlo, así que permanece desactivado hasta que lo actives."
+        "help": "Un código de un solo uso enviado a una dirección de la cuenta, que se escribe en la página de inicio de sesión. Cualquier cuenta con una dirección puede usarlo, así que permanece desactivado hasta que lo actives.",
+        "needsMail": "Necesita correo, que aún no está configurado. Ningún código llega a nadie hasta entonces.",
+        "setUpMail": "Configurar el correo"
       }
     },
     "sessionLifetime": {
@@ -1810,7 +1814,12 @@
     "clearSecret": "Eliminar el secreto almacenado",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Crear cuentas en el primer inicio de sesión",
-    "allowJitHelp": "Si está desactivado, solo las cuentas existentes pueden iniciar sesión con este proveedor.",
+    "allowJitHelp": "Activado: quien inicie sesión con este proveedor obtiene una cuenta la primera vez, diga lo que diga «Permitir que cualquiera se registre». Desactivado: solo inician sesión con él las cuentas existentes y las personas con una invitación.",
+    "listedLabel": "Mostrar en la página principal de inicio de sesión",
+    "listedHelp": "Desactivado: su botón solo aparece en los enlaces de inicio de sesión y las páginas de invitación de las comunidades que se conectan a él.",
+    "emailDomainsLabel": "Dominios de correo",
+    "emailDomainsHelp": "Este proveedor vincula a las personas con cuentas existentes por correo solo para direcciones de estos dominios. Indica solo dominios cuyas direcciones controle este proveedor, para que sus usuarios no puedan poner la suya. Déjalo vacío para un proveedor en el que cada persona elige su propia dirección.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Su palabra cuenta como segundo factor",
     "assertsSecondFactorHelp": "Cuando este proveedor indica que ejecutó un segundo factor, un inicio de sesión a través de él satisface ese requisito. Déjelo desactivado salvo que sepa que lo informa de forma fiable: a quienes entren por ahí se les pedirá un factor propio.",
     "enabledLabel": "Activado",
@@ -2007,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Los invitados se quedan {{count}} días como máximo.",
     "joinAndCreateTitle": "Quién puede unirse y crear",
     "publicRegistrationLabel": "Permitir que cualquiera se registre",
-    "publicRegistrationHelpText": "Las personas pueden crear una cuenta sin invitación. Mientras la creación de comunidades esté desactivada, solo pueden registrarse las personas invitadas.",
+    "publicRegistrationHelpText": "Quien no tenga invitación puede crear una cuenta con contraseña, clave de acceso o un código por correo. Cada proveedor de identidad decide por sí mismo, con «Crear cuentas en el primer inicio de sesión». Una invitación entra de todos modos.",
     "publicRegistrationEnabledToast": "Cualquiera puede registrarse.",
-    "publicRegistrationDisabledToast": "Solo las personas invitadas pueden registrarse.",
+    "publicRegistrationDisabledToast": "Solo quien tenga invitación puede crear una cuenta con contraseña, clave de acceso o un código por correo.",
     "communityCreationLabel": "Permitir que cualquiera cree una comunidad",
-    "communityCreationHelpText": "Si está desactivado, solo quienes gestionan comunidades en este servidor pueden crear una, y solo las personas invitadas pueden registrarse.",
+    "communityCreationHelpText": "Si está desactivado, solo quienes gestionan comunidades en este servidor pueden crear una.",
     "communityCreationEnabledToast": "Cualquiera puede crear una comunidad.",
     "communityCreationDisabledToast": "Solo quienes gestionan comunidades pueden crear una.",
     "creationDailyLimitTitle": "Límite diario por cuenta",
@@ -2197,6 +2206,23 @@
     "limitReached": "Esta cuenta tiene todas las claves de acceso que puede tener ({{limit}}). Quita una para añadir otra.",
     "notOffered": "Este sitio no ofrece claves de acceso. Las que ya tienes se conservan.",
     "error": "No ha funcionado. Inténtalo de nuevo."
+  },
+  "signInProviders": {
+    "title": "Proveedores de inicio de sesión",
+    "description": "Cuentas de otros sitios con las que inicias sesión aquí.",
+    "lastUsed": "Usado por última vez el {{date}}",
+    "neverUsed": "Aún sin usar.",
+    "connect": "Conectar",
+    "connectLabel": "Conectar {{provider}}",
+    "connected": "Conectado. Ya puedes iniciar sesión con él.",
+    "connectFailed": "No se pudo conectar ese proveedor. Inténtalo de nuevo.",
+    "disconnect": "Desconectar",
+    "disconnectLabel": "Desconectar {{provider}}",
+    "disconnectTitle": "¿Desconectar {{provider}}?",
+    "disconnectDescription": "{{provider}} dejará de iniciar tu sesión. Puedes volver a conectarlo cuando quieras.",
+    "disconnecting": "Desconectando…",
+    "disconnected": "Desconectado.",
+    "disconnectFailed": "No se pudo desconectar ese proveedor. Inténtalo de nuevo."
   },
   "providerDefaults": {
     "title": "Lo que hereda una comunidad",

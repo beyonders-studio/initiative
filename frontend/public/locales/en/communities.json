@@ -467,6 +467,36 @@
       "decorations": "Your profile decorations were cleared by a moderator.",
       "other": "Part of your profile was cleared by a moderator."
     },
+    "accountChanged": {
+      "secondFactor": {
+        "enabled": "Two-factor authentication is on",
+        "disabled": "Two-factor authentication is off",
+        "disableHeld": "Two-factor authentication will be turned off",
+        "recoveryRegenerated": "New recovery codes were made for your account"
+      },
+      "passwordRemoved": "Your password was removed",
+      "passwordChanged": "Your password was changed",
+      "passkey": {
+        "added": "A passkey was added to your account",
+        "removed": "A passkey was removed from your account",
+        "removalHeld": "Your last passkey will be removed"
+      },
+      "address": {
+        "proved": "An address was added to your account",
+        "primary": "Your primary email address changed",
+        "removed": "An address was removed from your account",
+        "primaryHeld": "Your primary email address will change",
+        "removalHeld": "An address will be removed from your account"
+      },
+      "signInLocked": {
+        "locked": "Password sign-in paused on your account",
+        "lockedHours": "Password sign-in paused on your account"
+      },
+      "identity": {
+        "linked": "A new way to sign in to your account"
+      },
+      "other": "Something changed about how you sign in"
+    },
     "itemSent": "{{sender}} sent you {{title}}.",
     "itemSentUnnamed": "{{sender}} sent you something you can ask to open.",
     "withNote": "{{line}} “{{note}}”"

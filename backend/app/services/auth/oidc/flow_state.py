@@ -67,6 +67,12 @@ class OidcFlowState:
     # Begun to prove it is the person again rather than to sign in: the
     # provider is asked to authenticate them afresh, and says when it did.
     reauth: bool = False
+    # The invite the sign-in began from, redeemed once it is settled: an
+    # invite makes its account through any provider.
+    invite_code: str = ""
+    # Begun from Connect: the account the provider is being connected to,
+    # ``0`` for a sign-in. Such a flow ends in a link code, not a session.
+    link_user_id: int = 0
 
     @property
     def code_challenge(self) -> str:
@@ -81,6 +87,8 @@ def create_flow_state(
     provider_slug: str = "",
     app_challenge: str = "",
     reauth: bool = False,
+    invite_code: str = "",
+    link_user_id: int = 0,
 ) -> tuple[str, OidcFlowState]:
     """Generate a fresh verifier + nonce and return ``(state, payload)`` —
     ``state`` is the encrypted token to send to the IdP, ``payload`` supplies
@@ -95,6 +103,8 @@ def create_flow_state(
         provider_slug=provider_slug,
         app_challenge=app_challenge,
         reauth=reauth,
+        invite_code=invite_code,
+        link_user_id=link_user_id,
     )
     plaintext = json.dumps(
         {
@@ -105,6 +115,8 @@ def create_flow_state(
             "provider_slug": payload.provider_slug,
             "app_challenge": payload.app_challenge,
             "reauth": payload.reauth,
+            "invite_code": payload.invite_code,
+            "link_user_id": payload.link_user_id,
         },
         separators=(",", ":"),
     )
@@ -136,6 +148,8 @@ def decode_flow_state(
             provider_slug=str(data.get("provider_slug", "")),
             app_challenge=str(data.get("app_challenge", "")),
             reauth=data.get("reauth") is True,
+            invite_code=str(data.get("invite_code", "")),
+            link_user_id=int(data.get("link_user_id", 0)),
         )
     except (ValueError, KeyError, TypeError) as exc:
         raise FlowStateError("malformed flow state payload") from exc

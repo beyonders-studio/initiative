@@ -19,7 +19,14 @@ Set it up before anybody forgets a password, rather than after. Without it Initi
 
 Notification mail follows each person's own choices, and the server-wide **Email notifications** switch in [What notifications may carry](configuration.md#what-notifications-may-carry) can turn all of it off. Account mail ignores both, so nobody is ever locked out of their own account. Mail goes out in each person's language, with your branding's accent color and the logo built in rather than fetched.
 
-**Ways in** refuses **Email OTP** until a mail server is set up, since the code has nowhere to go. See [Single sign-on](single-sign-on.md).
+## Without a mail server
+
+Initiative runs fine without one. Here's what's different:
+
+- Notices about an account's own sign-in (a password, passkey, second factor or address changed) arrive in the bell, and open **My Settings › Security**.
+- The sign-in page offers **No password to reset? Use a recovery code** in place of **Forgot password?**, since a reset link would have nowhere to go.
+- **Email OTP** can be ticked under **Ways in**, and shows as needing email. Nobody is offered a code until mail goes out. See [Single sign-on](single-sign-on.md#codes-by-email).
+- The address somebody signs up with stays unconfirmed. Once mail is set up, they confirm it under **My Settings › Account**.
 
 ## Settings
 

@@ -46,12 +46,15 @@ import type {
   HeldChangeRead,
   ListRosterParams,
   ListUsersParams,
+  NativeSignInRedeem,
   OwnedContentResponse,
   OwnedDecorationsResponse,
   OwnershipTransferRequest,
   OwnershipTransferResponse,
+  ProviderLinkTicket,
   RemoveMemberParams,
   SearchUsersParams,
+  SignInProvidersRead,
   UserCommunityMemberListResponse,
   UserEmailCreate,
   UserEmailListResponse,
@@ -4620,4 +4623,380 @@ export const useApplyHeldChange = <TError = ErrorType<HTTPValidationError>, TCon
   TContext
 > => {
   return useMutation(getApplyHeldChangeMutationOptions(options), queryClient);
+};
+/**
+ * The providers linked to the account, and those Connect offers.
+ * @summary Read Sign In Providers
+ */
+export const readSignInProviders = (
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<SignInProvidersRead>(
+    { url: `/api/v1/me/sign-in-providers`, method: "GET", signal },
+    options
+  );
+};
+
+export const getReadSignInProvidersQueryKey = () => {
+  return [`/api/v1/me/sign-in-providers`] as const;
+};
+
+export const getReadSignInProvidersQueryOptions = <
+  TData = Awaited<ReturnType<typeof readSignInProviders>>,
+  TError = ErrorType<HTTPValidationError>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readSignInProviders>>, TError, TData>>;
+  request?: SecondParameter<typeof apiMutator>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadSignInProvidersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readSignInProviders>>> = ({ signal }) =>
+    readSignInProviders(requestOptions, signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof readSignInProviders>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReadSignInProvidersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readSignInProviders>>
+>;
+export type ReadSignInProvidersQueryError = ErrorType<HTTPValidationError>;
+
+export function useReadSignInProviders<
+  TData = Awaited<ReturnType<typeof readSignInProviders>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readSignInProviders>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readSignInProviders>>,
+          TError,
+          Awaited<ReturnType<typeof readSignInProviders>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadSignInProviders<
+  TData = Awaited<ReturnType<typeof readSignInProviders>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readSignInProviders>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readSignInProviders>>,
+          TError,
+          Awaited<ReturnType<typeof readSignInProviders>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useReadSignInProviders<
+  TData = Awaited<ReturnType<typeof readSignInProviders>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readSignInProviders>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read Sign In Providers
+ */
+
+export function useReadSignInProviders<
+  TData = Awaited<ReturnType<typeof readSignInProviders>>,
+  TError = ErrorType<HTTPValidationError>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof readSignInProviders>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getReadSignInProvidersQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * A ticket that opens this provider's sign-in to connect it to the
+ * account, once the person proves it is them.
+ * @summary Begin Provider Link
+ */
+export const beginProviderLink = (
+  providerId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<ProviderLinkTicket>(
+    { url: `/api/v1/me/sign-in-providers/${providerId}/connect`, method: "POST", signal },
+    options
+  );
+};
+
+export const getBeginProviderLinkMutationKey = () => ["beginProviderLink"] as const;
+
+export const getBeginProviderLinkMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof beginProviderLink>>,
+    TError,
+    BeginProviderLinkMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof beginProviderLink>>,
+  TError,
+  BeginProviderLinkMutationVariables,
+  TContext
+> => {
+  const mutationKey = getBeginProviderLinkMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof beginProviderLink>>,
+    BeginProviderLinkMutationVariables
+  > = (props) => {
+    const { providerId } = props ?? {};
+
+    return beginProviderLink(providerId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BeginProviderLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof beginProviderLink>>
+>;
+
+export type BeginProviderLinkMutationError = ErrorType<HTTPValidationError>;
+export type BeginProviderLinkMutationVariables = { providerId: number };
+
+/**
+ * @summary Begin Provider Link
+ */
+export const useBeginProviderLink = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof beginProviderLink>>,
+      TError,
+      BeginProviderLinkMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof beginProviderLink>>,
+  TError,
+  BeginProviderLinkMutationVariables,
+  TContext
+> => {
+  return useMutation(getBeginProviderLinkMutationOptions(options), queryClient);
+};
+/**
+ * Link the identity a Connect sign-in came back with to this account,
+ * and tell the account.
+ * @summary Finish Provider Link
+ */
+export const finishProviderLink = (
+  nativeSignInRedeem: BodyType<NativeSignInRedeem>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<SignInProvidersRead>(
+    {
+      url: `/api/v1/me/sign-in-providers/link`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: nativeSignInRedeem,
+      signal,
+    },
+    options
+  );
+};
+
+export const getFinishProviderLinkMutationKey = () => ["finishProviderLink"] as const;
+
+export const getFinishProviderLinkMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof finishProviderLink>>,
+    TError,
+    FinishProviderLinkMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof finishProviderLink>>,
+  TError,
+  FinishProviderLinkMutationVariables,
+  TContext
+> => {
+  const mutationKey = getFinishProviderLinkMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof finishProviderLink>>,
+    FinishProviderLinkMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return finishProviderLink(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type FinishProviderLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof finishProviderLink>>
+>;
+export type FinishProviderLinkMutationBody = BodyType<NativeSignInRedeem>;
+export type FinishProviderLinkMutationError = ErrorType<HTTPValidationError>;
+export type FinishProviderLinkMutationVariables = { data: BodyType<NativeSignInRedeem> };
+
+/**
+ * @summary Finish Provider Link
+ */
+export const useFinishProviderLink = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof finishProviderLink>>,
+      TError,
+      FinishProviderLinkMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof finishProviderLink>>,
+  TError,
+  FinishProviderLinkMutationVariables,
+  TContext
+> => {
+  return useMutation(getFinishProviderLinkMutationOptions(options), queryClient);
+};
+/**
+ * Remove a provider link and its stored refresh token, once the person
+ * proves it is them. A link that is all that signs the account in stays.
+ * @summary Disconnect Provider
+ */
+export const disconnectProvider = (
+  identityId: number,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<void>(
+    { url: `/api/v1/me/sign-in-providers/${identityId}/disconnect`, method: "POST", signal },
+    options
+  );
+};
+
+export const getDisconnectProviderMutationKey = () => ["disconnectProvider"] as const;
+
+export const getDisconnectProviderMutationOptions = <
+  TError = ErrorType<HTTPValidationError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof disconnectProvider>>,
+    TError,
+    DisconnectProviderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof disconnectProvider>>,
+  TError,
+  DisconnectProviderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDisconnectProviderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof disconnectProvider>>,
+    DisconnectProviderMutationVariables
+  > = (props) => {
+    const { identityId } = props ?? {};
+
+    return disconnectProvider(identityId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DisconnectProviderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof disconnectProvider>>
+>;
+
+export type DisconnectProviderMutationError = ErrorType<HTTPValidationError>;
+export type DisconnectProviderMutationVariables = { identityId: number };
+
+/**
+ * @summary Disconnect Provider
+ */
+export const useDisconnectProvider = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof disconnectProvider>>,
+      TError,
+      DisconnectProviderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof disconnectProvider>>,
+  TError,
+  DisconnectProviderMutationVariables,
+  TContext
+> => {
+  return useMutation(getDisconnectProviderMutationOptions(options), queryClient);
 };

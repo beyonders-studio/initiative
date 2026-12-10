@@ -97,6 +97,10 @@ export const useAppConfig = () => {
     secondFactorAvailable:
       (query.data?.login_methods?.includes("totp") ?? false) ||
       (query.data?.login_methods?.includes("passkey") ?? false),
+    /** Whether this server can send mail: a reset link, a confirmation letter.
+     *  True until the config loads, like the password form: most servers can,
+     *  and a link that swaps a moment late reads better than one that hides. */
+    mailEnabled: query.data?.mail ?? true,
     /** Whether this deployment permits a one-time code sent to an address.
      *  False until the config loads, like the passkey button and for the same
      *  reason — and false is the default here too: it is the one way in an

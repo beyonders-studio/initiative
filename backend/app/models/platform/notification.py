@@ -61,6 +61,9 @@ class NotificationType(str, Enum):
     profile_field_cleared = "profile_field_cleared"
     account_suspended = "account_suspended"
     account_unsuspended = "account_unsuspended"
+    #: A way into the account changed, on a server that sends no mail: the
+    #: account notice its letter would have carried. ``notice`` names which.
+    account_changed = "account_changed"
     #: A community this account holds the seat of was put on hold. Written once,
     #: on the way in, naming whom to contact.
     community_on_hold = "community_on_hold"

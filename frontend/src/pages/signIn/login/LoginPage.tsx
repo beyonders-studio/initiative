@@ -1,5 +1,3 @@
-import { Browser } from "@capacitor/browser";
-import { Device } from "@capacitor/device";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import { KeyRound, Mail } from "lucide-react";
@@ -15,10 +13,10 @@ import { SignInFrame } from "@/components/auth/SignInFrame";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { SecondFactorRequiredError, useAuth } from "@/hooks/useAuth";
 import { useLoginProviders } from "@/hooks/useCommunityAuthPolicy";
+import { resolveDeviceName, useProviderSignIn } from "@/hooks/useProviderSignIn";
 import { useResumeAfterSignIn } from "@/hooks/useResumeAfterSignIn";
 import { useServer } from "@/hooks/useServer";
 import { getErrorCode, getErrorMessage } from "@/lib/errorMessage";
-import { beginNativeSignIn } from "@/lib/nativeSignIn";
 import {
   appRunsPasskeys,
   browserMayHoldOtherPasskeys,
@@ -28,7 +26,6 @@ import {
   passkeysRunHere,
   signInWithPasskey,
 } from "@/lib/passkeys";
-import { providerSignInHref } from "@/lib/returnPath";
 import { compactCode } from "@/lib/secondFactorAnswer";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
@@ -38,9 +35,6 @@ import { FormSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 
 import { PasskeyRelayCard } from "./PasskeyRelayCard";
 import { RegisterPage } from "./RegisterPage";
-
-/** What to call a phone in the sign-in record when it will not say. */
-const FALLBACK_DEVICE_NAME = "Mobile Device";
 
 /** The value of a URL flag, whatever the router made of it: `passkey=1` can
  *  arrive as a number. */
@@ -72,8 +66,10 @@ const SignInCard = () => {
   };
   const { login, completeSecondFactor, applySignIn } = useAuth();
   const resumeAfterSignIn = useResumeAfterSignIn();
-  const { isNativePlatform, getServerOrigin } = useServer();
-  const { passwordLoginEnabled, passkeyLoginEnabled, emailOtpLoginEnabled } = useAppConfig();
+  const { isNativePlatform } = useServer();
+  const providerSignIn = useProviderSignIn();
+  const { passwordLoginEnabled, passkeyLoginEnabled, emailOtpLoginEnabled, mailEnabled } =
+    useAppConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -110,34 +106,15 @@ const SignInCard = () => {
   const browserPasskeysOffered =
     passkeyOffered && appRunsPasskeys() && browserMayHoldOtherPasskeys();
 
-  const resolveDeviceName = async (): Promise<string> => {
-    try {
-      const info = await Device.getInfo();
-      return info.name || info.model || FALLBACK_DEVICE_NAME;
-    } catch {
-      // Fall back to default device name
-      return FALLBACK_DEVICE_NAME;
-    }
-  };
-
-  const handleProviderLogin = async (provider: LoginProviderEntry) => {
-    const origin = getServerOrigin();
-    if (isNativePlatform && origin) {
-      // The phone's browser runs the provider's sign-in and hands back a code
-      // for this app to redeem.
-      const params = new URLSearchParams({
-        mobile: "true",
-        device_name: await resolveDeviceName(),
-        code_challenge: await beginNativeSignIn(origin, searchParams.next),
-      });
-      await Browser.open({ url: `${origin}${provider.login_url}?${params}` });
-    } else {
-      // On web, redirect directly — carrying where they were headed, so an
-      // account that only signs in through a provider finishes the trip it
-      // started. The server reads `next` back on its callback.
-      window.location.href = providerSignInHref(provider.login_url, searchParams.next);
-    }
-  };
+  // Carrying where they were headed, so an account that only signs in through
+  // a provider finishes the trip it started. An invite rides along, so the
+  // provider can make the account it is for, and an account that already
+  // existed comes back to the invite to accept it.
+  const handleProviderLogin = (provider: LoginProviderEntry) =>
+    providerSignIn(provider.login_url, {
+      next: inviteCodeParam ? `/invite/${encodeURIComponent(inviteCodeParam)}` : searchParams.next,
+      invite: inviteCodeParam,
+    });
 
   // Memoized, along with the two below it: the autofill ceremony is started
   // from an effect, and a handler that is a new function every render would
@@ -472,12 +449,16 @@ const SignInCard = () => {
                       autoComplete="current-password"
                       required
                     />
+                    {/* Without mail no reset link can be sent, so the way
+                        back is a recovery code, which that page then asks for. */}
                     <div className="text-right">
                       <Link
                         className="text-primary text-sm underline-offset-4 hover:underline"
                         to="/forgot-password"
                       >
-                        {t("login.forgotPassword")}
+                        {mailEnabled
+                          ? t("login.forgotPassword")
+                          : t("forgotPassword.useRecoveryCode")}
                       </Link>
                     </div>
                   </Field>

@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.audit_events import AuditEventType
 from app.core.config import API_V1_STR
 from app.core.config import settings as app_config
-from app.core.encryption import SALT_OIDC_CLIENT_SECRET, encrypt_field
+from app.core.encryption import SALT_OIDC_CLIENT_SECRET, decrypt_field, encrypt_field
 from app.core.messages import AuthProviderMessages
 from app.core.secret_hint import sealed_hint
 from app.db.errors import (
@@ -30,6 +30,7 @@ from app.db.errors import (
     dbapi_sqlstate,
 )
 from app.models.platform.auth_provider import AuthProvider
+from app.models.platform.auth_provider_domain import AuthProviderDomain
 from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.oidc_claim_mapping import (
     OIDCClaimMapping,
@@ -42,6 +43,9 @@ from app.schemas.platform.settings import (
 )
 from app.services import audit as audit_service
 from app.services.auth import identity as identity_service
+from app.services.auth.oidc.discovery import OidcDiscovery
+from app.services.auth.oidc.jwks import JwksResolver
+from app.services.auth.oidc.provider import OidcClientConfig, OidcProvider
 from app.services.platform import auth_posture
 
 logger = logging.getLogger(__name__)
@@ -58,6 +62,7 @@ AUDITED_FIELDS: tuple[str, ...] = (
     "scopes",
     "role_claim_path",
     "allow_jit",
+    "listed",
     "asserts_second_factor",
     "icon",
     "button_style",
@@ -82,7 +87,7 @@ def frontend_callback_url() -> str:
 
 
 def owner_read(
-    row: AuthProvider, *, sealed_secret: str | None
+    row: AuthProvider, *, sealed_secret: str | None, email_domains: list[str]
 ) -> AuthProviderOwnerRead:
     """``sealed_secret`` is the stored client secret, still encrypted."""
     return AuthProviderOwnerRead(
@@ -96,6 +101,8 @@ def owner_read(
         scopes=row.scopes,
         role_claim_path=row.role_claim_path,
         allow_jit=row.allow_jit,
+        listed=row.listed,
+        email_domains=email_domains,
         asserts_second_factor=row.asserts_second_factor,
         icon=row.icon,
         button_style=row.button_style,
@@ -113,6 +120,86 @@ async def sealed_secret(session: AsyncSession, provider_id: int) -> str | None:
 
 async def secret_is_set(session: AsyncSession, provider_id: int) -> bool:
     return bool(await sealed_secret(session, provider_id))
+
+
+async def email_domains(
+    session: AsyncSession, provider_ids: list[int]
+) -> dict[int, list[str]]:
+    """The email domains each provider speaks for, by provider id."""
+    by_provider: dict[int, list[str]] = {pid: [] for pid in provider_ids}
+    rows = await session.exec(
+        select(AuthProviderDomain)
+        .where(AuthProviderDomain.provider_id.in_(provider_ids))
+        .order_by(AuthProviderDomain.domain)
+    )
+    for row in rows:
+        by_provider[row.provider_id].append(row.domain)
+    return by_provider
+
+
+async def _read(session: AsyncSession, row: AuthProvider) -> AuthProviderOwnerRead:
+    return owner_read(
+        row,
+        sealed_secret=await sealed_secret(session, row.id),
+        email_domains=(await email_domains(session, [row.id]))[row.id],
+    )
+
+
+async def _set_email_domains(
+    session: AsyncSession, provider_id: int, domains: list[str]
+) -> None:
+    """Replace the domains a provider speaks for. A domain another provider
+    lists already is refused: one provider speaks for a mailbox. Stages only."""
+    await session.exec(
+        delete(AuthProviderDomain).where(AuthProviderDomain.provider_id == provider_id)
+    )
+    session.add_all(
+        AuthProviderDomain(domain=domain, provider_id=provider_id) for domain in domains
+    )
+    try:
+        # The primary key is the check, so two saves at once cannot both list
+        # a domain; the savepoint leaves the caller's transaction usable.
+        async with session.begin_nested():
+            await session.flush()
+    except IntegrityError as exc:
+        if dbapi_sqlstate(exc) != UNIQUE_VIOLATION_SQLSTATE:
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=AuthProviderMessages.DOMAIN_TAKEN,
+        ) from exc
+
+
+# Shared by every client built below, so discovery and JWKS caching work
+# across sign-ins and the refresh sweep; each OidcProvider is configuration
+# composed around them.
+_oidc_discovery = OidcDiscovery()
+_oidc_jwks = JwksResolver()
+
+
+async def build_oidc_provider(session: AsyncSession, row: AuthProvider) -> OidcProvider:
+    """The relying-party client for one provider row: the one builder, for
+    sign-in and the refresh sweep alike. The registry row is the client's
+    source of truth; ``None`` for the secret (a public, PKCE-only client) is
+    valid. Tests monkeypatch this builder to point flows at a fake IdP."""
+    sealed = await sealed_secret(session, row.id)
+    return OidcProvider(
+        OidcClientConfig(
+            issuer=row.issuer,
+            client_id=row.client_id,
+            redirect_uri=provider_callback_url(row.slug),
+            client_secret=(
+                decrypt_field(sealed, SALT_OIDC_CLIENT_SECRET) if sealed else None
+            ),
+            scopes=row.scopes or "openid",
+            # One sign-in, so a login-flow state binds to the provider's slug:
+            # a community is not a party to the flow, it applies what it said
+            # about the provider afterwards.
+            provider_slug=row.slug,
+        ),
+        discovery=_oidc_discovery,
+        jwks=_oidc_jwks,
+    )
 
 
 async def set_provider_secret(
@@ -169,7 +256,11 @@ async def list_providers(session: AsyncSession) -> list[AuthProviderOwnerRead]:
                 )
             ).all()
         )
-    return [owner_read(row, sealed_secret=sealed.get(row.id)) for row in rows]
+    domains = await email_domains(session, row_ids)
+    return [
+        owner_read(row, sealed_secret=sealed.get(row.id), email_domains=domains[row.id])
+        for row in rows
+    ]
 
 
 async def create_provider(
@@ -193,7 +284,9 @@ async def create_provider(
             detail=AuthProviderMessages.SLUG_TAKEN,
         )
 
-    row = AuthProvider(**provider_in.model_dump(exclude={"client_secret"}))
+    row = AuthProvider(
+        **provider_in.model_dump(exclude={"client_secret", "email_domains"})
+    )
     session.add(row)
     # The unique constraint backs the check above; a concurrent create that
     # slips between them still gets the promised 409.
@@ -208,6 +301,7 @@ async def create_provider(
             detail=AuthProviderMessages.SLUG_TAKEN,
         ) from exc
     await set_provider_secret(session, row.id, provider_in.client_secret)
+    await _set_email_domains(session, row.id, provider_in.email_domains)
     await audit_service.record(
         session,
         event_type=AuditEventType.AUTH_PROVIDER_CREATED,
@@ -219,12 +313,13 @@ async def create_provider(
                 {}, audit_service.snapshot(row, AUDITED_FIELDS)
             ),
             "secret_set": bool(provider_in.client_secret),
+            "email_domains": provider_in.email_domains,
         },
     )
     await session.commit()
     await session.refresh(row)
     logger.info("auth provider %s (%s) created", row.slug, row.id)
-    return owner_read(row, sealed_secret=await sealed_secret(session, row.id))
+    return await _read(session, row)
 
 
 async def update_provider(
@@ -243,6 +338,13 @@ async def update_provider(
     # Write-only secret: absent = keep, empty = clear, value = replace.
     if "client_secret" in update_data:
         await set_provider_secret(session, row.id, update_data.pop("client_secret"))
+    domains_detail: dict[str, list[str]] = {}
+    if "email_domains" in update_data:
+        listed_before = (await email_domains(session, [row.id]))[row.id]
+        listed_after = update_data.pop("email_domains")
+        if sorted(listed_after) != listed_before:
+            await _set_email_domains(session, row.id, listed_after)
+            domains_detail = {"email_domains": listed_after}
 
     for field_name, value in update_data.items():
         setattr(row, field_name, value)
@@ -250,18 +352,18 @@ async def update_provider(
     changed = audit_service.changed_fields(
         before, audit_service.snapshot(row, AUDITED_FIELDS)
     )
-    if changed["changed"] or secret_changed:
+    if changed["changed"] or secret_changed or domains_detail:
         await audit_service.record(
             session,
             event_type=AuditEventType.AUTH_PROVIDER_UPDATED,
             actor_user_id=actor_user_id,
             target_type="auth_provider",
             target_id=row.id,
-            detail={**changed, "secret_changed": secret_changed},
+            detail={**changed, "secret_changed": secret_changed, **domains_detail},
         )
     await session.commit()
     await session.refresh(row)
-    return owner_read(row, sealed_secret=await sealed_secret(session, row.id))
+    return await _read(session, row)
 
 
 async def _release_in_each_guild(

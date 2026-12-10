@@ -7,6 +7,10 @@
  * challenge the app made when it began (RFC 8252, RFC 7636): only the verifier
  * kept here redeems it, and a callback that arrives when this app began no
  * sign-in is ignored.
+ *
+ * Connecting a provider in My Settings ends the same way on every client, the
+ * browser included: a code bound to a challenge, redeemed with the verifier
+ * kept here by the account that asked.
  */
 import { redeemNativeSignIn as redeemNativeSignInRequest } from "@/api/generated/auth/auth";
 import type { NativeSession } from "@/lib/nativeSession";
@@ -15,7 +19,7 @@ import { CREDENTIAL_KEYS, getItem, removeItem, setItem } from "@/lib/storage";
 /** As long as the server's own sign-in flow lives. */
 const PENDING_TTL_MS = 10 * 60 * 1000;
 
-interface PendingSignIn {
+export interface PendingSignIn {
   verifier: string;
   origin: string;
   startedAt: number;
@@ -23,6 +27,8 @@ interface PendingSignIn {
   next?: string;
   /** Begun at the prompt, to prove it is the person on the session open. */
   proof?: boolean;
+  /** Begun from Connect: it ends in a link code rather than a session. */
+  link?: boolean;
 }
 
 const base64url = (bytes: Uint8Array): string =>
@@ -47,12 +53,13 @@ export const pkcePair = async (): Promise<{ verifier: string; challenge: string 
  * it, because the app is where the sign-in comes back to.
  *
  * With `proof`, the sign-in answers the prompt: redeemed on the session open,
- * which the API client presents with the code, it upgrades that session.
+ * which the API client presents with the code, it upgrades that session. With
+ * `link`, it connects the provider to the account signed in here.
  */
 export const beginNativeSignIn = async (
   origin: string,
   next?: string | null,
-  { proof = false }: { proof?: boolean } = {}
+  { proof = false, link = false }: { proof?: boolean; link?: boolean } = {}
 ): Promise<string> => {
   const { verifier, challenge } = await pkcePair();
   const pending: PendingSignIn = {
@@ -61,6 +68,7 @@ export const beginNativeSignIn = async (
     startedAt: Date.now(),
     ...(next ? { next } : {}),
     ...(proof ? { proof } : {}),
+    ...(link ? { link } : {}),
   };
   await setItem(CREDENTIAL_KEYS.pendingSignIn, JSON.stringify(pending));
   return challenge;

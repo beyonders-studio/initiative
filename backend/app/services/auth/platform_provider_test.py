@@ -53,7 +53,8 @@ async def test_upsert_creates_provider_and_secret(session):
     assert provider.client_id == "client-123"
     assert provider.scopes == "openid email"
     assert provider.display_name == "Test IdP"
-    assert provider.allow_jit is True
+    # It makes accounts once the operator says so, as every provider does.
+    assert provider.allow_jit is False
     assert await _secret_plaintext(session, provider) == "s3cret-1"
 
 

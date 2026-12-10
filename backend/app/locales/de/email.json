@@ -384,7 +384,8 @@
     }
   },
   "accountNotice": {
-    "notMe": "Das war ich nicht"
+    "notMe": "Das war ich nicht",
+    "contact": "Die Betreiber dieser Website erreichen Sie unter {{contact}}."
   },
   "digest": {
     "hourly": {

@@ -684,12 +684,10 @@ async def update_interface_settings(
 
 
 async def registration_open(session: AsyncSession) -> bool:
-    """Whether somebody may register without an invite: public registration
-    is on, and so is community creation."""
-    stored = await rules.platform_values(session)
-    return (
-        stored["public_registration_enabled"] and stored["community_creation_enabled"]
-    )
+    """Whether somebody may make an account through the deployment's own
+    sign-up without an invite. Who may create a community is another rule, and
+    a provider that makes accounts says so itself (``allow_jit``)."""
+    return (await rules.platform_values(session))["public_registration_enabled"]
 
 
 async def community_directory_enabled(session: AsyncSession) -> bool:

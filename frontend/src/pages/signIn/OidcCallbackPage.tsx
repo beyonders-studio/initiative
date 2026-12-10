@@ -4,7 +4,10 @@ import { useTranslation } from "react-i18next";
 
 import { PROVIDER_PROOF_CHANNEL, type ProviderProofDetail } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useFinishProviderLink } from "@/hooks/useProviderSignIn";
 import { useResumeAfterSignIn } from "@/hooks/useResumeAfterSignIn";
+import { useServer } from "@/hooks/useServer";
+import { takePendingSignIn } from "@/lib/nativeSignIn";
 import { PROVIDER_PROOF_RETURN } from "@/lib/returnPath";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/card";
 
@@ -13,9 +16,12 @@ export const OidcCallbackPage = () => {
   const searchParams = useSearch({ strict: false }) as {
     error?: string;
     next?: string;
+    link_code?: string;
   };
   const { completeOidcLogin } = useAuth();
   const resumeAfterSignIn = useResumeAfterSignIn();
+  const finishProviderLink = useFinishProviderLink();
+  const { getServerOrigin } = useServer();
   const [status, setStatus] = useState(t("oidcCallback.finishing"));
   // The exchange is a one-shot side effect that also changes auth state, which
   // re-renders this page. Guard it so the callback is only ever consumed once,
@@ -35,6 +41,12 @@ export const OidcCallbackPage = () => {
       return;
     }
     startedRef.current = true;
+    if (searchParams.link_code) {
+      // A provider connected from My Settings: no session was made, and the
+      // account signed in here redeems the code with the verifier it kept.
+      void finishProviderLink(String(searchParams.link_code), takePendingSignIn(getServerOrigin()));
+      return;
+    }
     if (searchParams.next === PROVIDER_PROOF_RETURN) {
       // A proof made at the prompt in a window of its own: the page that asked
       // carries on, and this window has nothing left to do.
@@ -58,7 +70,7 @@ export const OidcCallbackPage = () => {
       }
     };
     void run();
-  }, [completeOidcLogin, resumeAfterSignIn, searchParams, t]);
+  }, [completeOidcLogin, resumeAfterSignIn, finishProviderLink, getServerOrigin, searchParams, t]);
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center">

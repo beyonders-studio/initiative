@@ -85,7 +85,7 @@ async def _resolve(session, provider, **overrides) -> IdentityResolution:
     kwargs = {
         "subject": "sub-1",
         "email": "alice@example.com",
-        "email_verified": True,
+        "email_proved": True,
     }
     kwargs.update(overrides)
     return await resolve_oidc_identity(session, provider=provider, **kwargs)
@@ -128,7 +128,7 @@ async def test_linked_login_refreshes_email_verified_snapshot(session):
         session, user=user, provider=provider, subject="sub-1", email_verified=False
     )
 
-    result = await _resolve(session, provider, email_verified=True)
+    result = await _resolve(session, provider, email_proved=True)
     assert result.outcome is ResolutionOutcome.LINKED
     assert result.identity.email_verified is True
 
@@ -136,16 +136,68 @@ async def test_linked_login_refreshes_email_verified_snapshot(session):
 # --- JIT provisioning -----------------------------------------------------------
 
 
-async def test_provisioned_user_with_unverified_email_not_marked_verified(session):
+async def test_an_address_the_provider_does_not_prove_opens_nothing(session):
+    """The account is the provider's subject, and the address a claim on it: no
+    lookup reaches the account by it, a second subject asserting it gets an
+    account of its own, and whoever proves it holds it while the claims go."""
+    from app.services.auth import addresses
+
     provider = await _create_provider(session)
+    first = await _resolve(
+        session, provider, email="fresh@example.com", email_proved=False
+    )
+    assert first.outcome is ResolutionOutcome.PROVISIONED
+    row = await _address(session, first.user.id)
+    assert row is not None and row.verified_at is None
+    assert await addresses.account_holding(session, "fresh@example.com") is None
+
+    second = await _resolve(
+        session,
+        provider,
+        subject="sub-2",
+        email="fresh@example.com",
+        email_proved=False,
+    )
+    assert second.outcome is ResolutionOutcome.PROVISIONED
+    assert second.user.id != first.user.id
+
+    proved = await _resolve(
+        session, provider, subject="sub-3", email="fresh@example.com"
+    )
+    assert proved.outcome is ResolutionOutcome.PROVISIONED
+    held = await addresses.account_holding(session, "fresh@example.com")
+    assert held is not None and held.id == proved.user.id
+    assert await _address(session, first.user.id) is None
+    assert await _address(session, second.user.id) is None
+
+
+async def test_an_invite_makes_an_account_where_the_provider_makes_none(session):
+    provider = await _create_provider(session, allow_jit=False)
     result = await _resolve(
-        session, provider, email="fresh@example.com", email_verified=False
+        session, provider, email="invited@example.com", invited=True
     )
     assert result.outcome is ResolutionOutcome.PROVISIONED
-    assert (await _address(session, result.user.id)).verified_at is None
+
+
+async def test_a_provider_speaks_for_the_domains_listed_for_it(session):
+    from app.models.platform.auth_provider_domain import AuthProviderDomain
+    from app.services.auth.identity import speaks_for
+
+    corp = await _create_provider(session)
+    other = await _create_provider(session)
+    session.add(AuthProviderDomain(domain="corp.example", provider_id=corp.id))
+    await session.commit()
+
+    assert await speaks_for(session, provider_id=corp.id, email="A@Corp.Example")
+    assert not await speaks_for(session, provider_id=other.id, email="a@corp.example")
+    assert not await speaks_for(
+        session, provider_id=corp.id, email="a@sub.corp.example"
+    )
 
 
 async def test_jit_disabled_provider_refuses_unknown_user(session):
+    # A server with no account yet makes its first one through any provider.
+    await create_user(session)
     provider = await _create_provider(session, allow_jit=False)
     result = await _resolve(session, provider, email="stranger@example.com")
     assert result.outcome is ResolutionOutcome.JIT_DISABLED
@@ -172,7 +224,7 @@ async def test_provision_recovers_from_subject_race_without_orphan(session):
         provider=provider,
         subject="sub-1",
         email="loser@example.com",
-        email_verified=True,
+        email_proved=True,
         avatar_url=None,
     )
     assert result.outcome is ResolutionOutcome.LINKED
@@ -202,7 +254,7 @@ async def test_provision_recovers_from_email_race_as_email_match(session):
         provider=provider,
         subject="sub-new",
         email="shared@example.com",
-        email_verified=True,
+        email_proved=True,
         avatar_url=None,
     )
     assert result.outcome is ResolutionOutcome.EMAIL_MATCH
@@ -210,9 +262,9 @@ async def test_provision_recovers_from_email_race_as_email_match(session):
     assert await _identities_for(session, provider) == []  # no link written
 
 
-async def test_provision_email_race_unverified_is_refused(session):
-    """Case (b) with an unverified asserted email → EMAIL_UNVERIFIED, mirroring
-    the non-raced unverified-email refusal."""
+async def test_provision_email_race_unproved_is_refused(session):
+    """Case (b) with an address the provider does not prove → EMAIL_UNPROVED,
+    as without the race."""
     from app.services.auth.identity import _provision
 
     provider = await _create_provider(session)
@@ -223,10 +275,10 @@ async def test_provision_email_race_unverified_is_refused(session):
         provider=provider,
         subject="sub-new",
         email="victim@example.com",
-        email_verified=False,
+        email_proved=False,
         avatar_url=None,
     )
-    assert result.outcome is ResolutionOutcome.EMAIL_UNVERIFIED
+    assert result.outcome is ResolutionOutcome.EMAIL_UNPROVED
     assert result.user.id == winner.id
     assert await _identities_for(session, provider) == []
 
@@ -546,8 +598,13 @@ async def test_an_account_holding_nothing_has_no_way_in(session):
 
 
 async def _permit_the_emailed_code(session) -> None:
-    """A deployment that offers it alongside the rest."""
+    """A deployment that offers it alongside the rest, and can send it."""
+    from app.services.platform import app_settings as app_settings_service
 
+    row = await app_settings_service.get_app_settings(session)
+    row.smtp_host = "smtp.example.com"
+    row.smtp_from_address = "noreply@example.com"
+    session.add(row)
     await rules.put(
         session,
         "login_methods",
@@ -587,3 +644,20 @@ async def test_an_address_is_a_way_in_on_its_own(session):
         )
         == 1
     )
+
+    # The address it signed up with and has still to confirm takes a code,
+    # which confirms it; one a provider brought and nobody proved takes none.
+    from app.services.auth import addresses
+
+    awaiting = await create_user(session, hashed_password=None, email_verified=False)
+    assert await ways_in(session, user_id=awaiting.id) == frozenset(
+        {LoginMethod.email_otp}
+    )
+    brought = await create_user(session, hashed_password=None, email_verified=False)
+    row = (
+        await session.exec(select(UserEmail).where(UserEmail.user_id == brought.id))
+    ).one()
+    row.source = addresses.SOURCE_OIDC
+    session.add(row)
+    await session.commit()
+    assert await ways_in(session, user_id=brought.id) == frozenset()

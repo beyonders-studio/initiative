@@ -384,7 +384,8 @@
     }
   },
   "accountNotice": {
-    "notMe": "This wasn't me"
+    "notMe": "This wasn't me",
+    "contact": "To reach whoever runs this site, write to {{contact}}."
   },
   "digest": {
     "hourly": {

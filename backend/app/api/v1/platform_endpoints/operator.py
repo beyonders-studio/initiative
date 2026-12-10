@@ -26,6 +26,7 @@ from app.core.capabilities import (
 )
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
+    AddressMessages,
     AuthMessages,
     GuildMessages,
     OperatorMessages,
@@ -661,6 +662,11 @@ async def trigger_password_reset(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=OperatorMessages.CANNOT_RESET_INACTIVE,
+        )
+    if not await addresses.confirmed_primary(session, user_id=user.id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=AddressMessages.ADDRESS_NOT_VERIFIED,
         )
 
     try:

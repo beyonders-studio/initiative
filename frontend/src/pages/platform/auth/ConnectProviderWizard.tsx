@@ -22,7 +22,7 @@
  */
 
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -90,7 +90,10 @@ export const ConnectProviderWizard = ({
   const [clientSecret, setClientSecret] = useState("");
   const [scopes, setScopes] = useState(DEFAULT_SCOPES.join(" "));
   const [groupsClaim, setGroupsClaim] = useState("");
-  const [allowJit, setAllowJit] = useState(true);
+  const [emailDomains, setEmailDomains] = useState("");
+  // Off until the operator decides this provider makes accounts.
+  const [allowJit, setAllowJit] = useState(false);
+  const [listed, setListed] = useState(true);
   const [enabled, setEnabled] = useState(true);
   /** The look-up, and the address it was asked about. Kept together so an
    *  answer that arrives after the address moved on is not mistaken for an
@@ -124,7 +127,9 @@ export const ConnectProviderWizard = ({
     setClientSecret("");
     setScopes(DEFAULT_SCOPES.join(" "));
     setGroupsClaim("");
-    setAllowJit(true);
+    setEmailDomains("");
+    setAllowJit(false);
+    setListed(true);
     setEnabled(true);
     setProbe(null);
     setSlugError(false);
@@ -174,7 +179,9 @@ export const ConnectProviderWizard = ({
         client_secret: clientSecret || null,
         scopes: scopes || null,
         role_claim_path: groupsClaim.trim() || null,
+        email_domains: splitDomains(emailDomains),
         allow_jit: allowJit,
+        listed,
         // Ticked for the products that document the claim, and the operator's
         // to change on the provider's own page either way: how an IdP is
         // configured is theirs, not something this list can know.
@@ -387,30 +394,30 @@ export const ConnectProviderWizard = ({
             />
           </Field>
 
-          <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-            <div>
-              <Label htmlFor="provider-allow-jit" className="font-medium">
-                {t("authProviders.allowJitLabel")}
-              </Label>
-              <p className="text-muted-foreground text-xs">{t("authProviders.allowJitHelp")}</p>
-            </div>
-            <Switch
-              id="provider-allow-jit"
-              checked={allowJit}
-              onCheckedChange={(checked) => setAllowJit(Boolean(checked))}
-            />
-          </div>
+          <EmailDomainsField value={emailDomains} onChange={setEmailDomains} />
 
-          <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-            <Label htmlFor="provider-enabled" className="font-medium">
-              {t("authProviders.enabledLabel")}
-            </Label>
-            <Switch
-              id="provider-enabled"
-              checked={enabled}
-              onCheckedChange={(checked) => setEnabled(Boolean(checked))}
-            />
-          </div>
+          <ProviderSwitch
+            id="provider-allow-jit"
+            label={t("authProviders.allowJitLabel")}
+            help={t("authProviders.allowJitHelp")}
+            checked={allowJit}
+            onCheckedChange={setAllowJit}
+          />
+
+          <ProviderSwitch
+            id="provider-listed"
+            label={t("authProviders.listedLabel")}
+            help={t("authProviders.listedHelp")}
+            checked={listed}
+            onCheckedChange={setListed}
+          />
+
+          <ProviderSwitch
+            id="provider-enabled"
+            label={t("authProviders.enabledLabel")}
+            checked={enabled}
+            onCheckedChange={setEnabled}
+          />
 
           <Button className="w-full" type="submit" disabled={createProvider.isPending}>
             {createProvider.isPending
@@ -422,6 +429,60 @@ export const ConnectProviderWizard = ({
     </WizardDialog>
   );
 };
+
+/** Comma- or space-separated, the way a list of domains gets typed. */
+export const splitDomains = (raw: string): string[] =>
+  raw
+    .split(/[\s,]+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+/** The domains whose addresses a provider controls, typed as one line. */
+export const EmailDomainsField = ({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) => {
+  const { t } = useTranslation("settings");
+  return (
+    <Field label={t("authProviders.emailDomainsLabel")} hint={t("authProviders.emailDomainsHelp")}>
+      <Input
+        value={value}
+        placeholder={t("authProviders.emailDomainsPlaceholder")}
+        autoCapitalize="none"
+        spellCheck={false}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  );
+};
+
+/** One of a provider's on-or-off settings, with what it does under it. */
+export const ProviderSwitch = ({
+  id,
+  label,
+  help,
+  checked,
+  onCheckedChange,
+}: {
+  id: string;
+  label: string;
+  help?: ReactNode;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) => (
+  <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
+    <div>
+      <Label htmlFor={id} className="font-medium">
+        {label}
+      </Label>
+      {help ? <p className="text-muted-foreground text-xs">{help}</p> : null}
+    </div>
+    <Switch id={id} checked={checked} onCheckedChange={(next) => onCheckedChange(Boolean(next))} />
+  </div>
+);
 
 /** What the look-up found, in the two shapes it comes in. */
 export const ProbeReport = ({ probe }: { probe: AuthProviderProbeResult }) => {

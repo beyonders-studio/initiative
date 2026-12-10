@@ -862,7 +862,7 @@ async def test_erasure_is_acknowledged_at_every_proved_address(session, monkeypa
         email="erased-work@example.com",
         source=addresses.SOURCE_ADDED,
         is_primary=False,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
     )
     await session.commit()
 

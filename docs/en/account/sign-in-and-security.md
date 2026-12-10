@@ -21,7 +21,7 @@ Until you follow the link, the address shows as **Unconfirmed** and can't sign y
 
 ## Make another address your primary one
 
-Password resets and sign-in codes go to your primary address first.
+Mail about your account goes to every confirmed address, your primary one first. A password reset goes to your primary address alone, whichever address you type to ask for it, and only once you've confirmed it. A sign-in code goes to the address you type.
 
 1. In **My Settings › Account**, select **Make primary** beside the address.
 2. Select **Make primary**, and [prove it's you](#when-initiative-asks-you-to-prove-its-you).
@@ -54,6 +54,24 @@ An account that signs in with a passkey, an emailed code or a work account may h
 3. Select **Set a password**.
 
 To give a password up and sign in with only a passkey, see [Go without a password](passkeys.md#go-without-a-password).
+
+## Connect a sign-in provider { #connect-a-sign-in-provider }
+
+If your server lets you sign in with a work, school or other account, you can add one to your Initiative account as another way in. It's also how a personal account and a work one end up opening the same Initiative account, rather than two.
+
+1. Open **My Settings › Security**.
+2. Under **Sign-in providers**, select **Connect** beside the provider.
+3. [Prove it's you](#when-initiative-asks-you-to-prove-its-you) if asked.
+4. Sign in at the provider with the account you want to add.
+
+You come back to **My Settings › Security** with the provider listed, and your account mail hears about it. An account at the provider that already opens a different Initiative account can't be connected here; disconnect it from that one first.
+
+## Disconnect a sign-in provider
+
+1. In **My Settings › Security**, under **Sign-in providers**, select **Disconnect** beside it.
+2. [Prove it's you](#when-initiative-asks-you-to-prove-its-you) if asked.
+
+It stops signing you in. You can't disconnect the only way into your account: set a password, add a passkey or connect another provider first.
 
 ## See where you're signed in { #where-youre-signed-in }
 

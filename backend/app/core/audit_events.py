@@ -176,6 +176,7 @@ class AuditEventType(str, Enum):
     #: is different afterwards rather than merely different in value.
     AUTH_PASSWORD_REMOVED = "auth.password_removed", AuditCategory.AUTHENTICATION
     AUTH_IDENTITY_LINKED = "auth.identity_linked", AuditCategory.AUTHENTICATION
+    AUTH_IDENTITY_UNLINKED = "auth.identity_unlinked", AuditCategory.AUTHENTICATION
     #: An address was proved for the first time, and the credentials the
     #: account held while it was unproven were retired with it.
     AUTH_CREDENTIALS_RETIRED = "auth.credentials_retired", AuditCategory.AUTHENTICATION
