@@ -13,7 +13,7 @@
  * compared text is cut out of the original by these, not by its own
  * indices.
  */
-const fold = (
+export const fold = (
   text: string,
   matchCase: boolean
 ): { folded: string; starts: number[]; ends: number[] } => {

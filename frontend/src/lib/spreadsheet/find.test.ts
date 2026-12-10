@@ -20,6 +20,10 @@ describe("findInCells", () => {
     expect(findInCells(whole, "cost", { matchCase: false, wholeCell: true })).toEqual([
       { row: 0, col: 0 },
     ]);
+    // "İ" lower-cases to "i" and a dot: "i" is part of it, not all of it.
+    expect(findInCells(sheet({ "0:0": "İ" }), "i", { matchCase: false, wholeCell: true })).toEqual(
+      []
+    );
     expect(findInCells(sheet({ "0:0": "a.c", "1:0": "abc" }), "a.c", loose)).toEqual([
       { row: 0, col: 0 },
     ]);

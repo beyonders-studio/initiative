@@ -14,7 +14,7 @@
  */
 
 import { type CellValue, keyOf, parseKey } from "@/lib/spreadsheet/coords";
-import { occurrences } from "@/ui/lib/find";
+import { fold, occurrences } from "@/ui/lib/find";
 
 export interface FindOptions {
   matchCase: boolean;
@@ -30,9 +30,9 @@ export interface CellMatch {
 const asText = (value: CellValue): string => (value == null ? "" : String(value));
 
 const matches = (text: string, query: string, options: FindOptions): boolean => {
-  const [first] = occurrences(text, query, options.matchCase);
-  if (!first) return false;
-  return !options.wholeCell || (first[0] === 0 && first[1] === text.length);
+  if (query === "") return false;
+  if (!options.wholeCell) return occurrences(text, query, options.matchCase).length > 0;
+  return fold(text, options.matchCase).folded === fold(query, options.matchCase).folded;
 };
 
 /**

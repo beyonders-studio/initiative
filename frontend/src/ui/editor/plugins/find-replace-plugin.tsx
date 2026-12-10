@@ -1,4 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { createDOMRange } from "@lexical/selection";
 import { $dfsIterator, mergeRegister } from "@lexical/utils";
 import {
@@ -22,7 +23,8 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { $suggestionOf } from "@/ui/editor/suggestions/suggestion";
+import { $suggestionOf, type SuggestionKind } from "@/ui/editor/suggestions/suggestion";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { FindBar } from "@/ui/find-bar";
 import { host } from "@/ui/host";
 import { occurrences } from "@/ui/lib/find";
@@ -48,9 +50,9 @@ const FIND_TAGS = [SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG];
  * Every match in the document, in reading order. A match runs across
  * formatting and links inside a block, never past anything that is not text
  * (a line break, a chip, the block's end), and never through a token (an
- * emoji) or words suggested for deletion, which are on their way out.
+ * emoji) or words of the suggestion kind `gone`: what the page leaves out.
  */
-function $findAll(query: string, matchCase: boolean): TextMatch[] {
+function $findAll(query: string, matchCase: boolean, gone: SuggestionKind): TextMatch[] {
   const found: TextMatch[] = [];
   let run: TextNode[] = [];
   const flush = () => {
@@ -72,7 +74,7 @@ function $findAll(query: string, matchCase: boolean): TextMatch[] {
       $isTextNode(node) &&
       !node.isToken() &&
       !node.isSegmented() &&
-      $suggestionOf(node)?.kind !== "delete"
+      $suggestionOf(node)?.kind !== gone
     ) {
       run.push(node);
     } else if (!($isElementNode(node) && node.isInline())) {
@@ -180,6 +182,12 @@ export function FindReplacePlugin({
   const [replacement, setReplacement] = useState("");
   const [matchCase, setMatchCase] = useState(false);
   const [found, setFound] = useState({ count: 0, current: -1 });
+  // Viewing without the suggestions reads the document as it stands, its
+  // suggested words hidden; otherwise words suggested for deletion are on
+  // their way out, and replacing them again would suggest nothing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const shown = useExtensionSignalValue(SuggestionsExtension, "shown");
+  const gone: SuggestionKind = mode === "viewing" && !shown ? "insert" : "delete";
 
   /** Goes to a match, and brings it into view. */
   const go = (pick: (matches: TextMatch[]) => TextMatch | undefined, write?: () => void) => {
@@ -187,7 +195,7 @@ export function FindReplacePlugin({
     editor.update(
       () => {
         write?.();
-        const match = pick($findAll(query, matchCase));
+        const match = pick($findAll(query, matchCase, gone));
         $select(match);
         key = match?.startKey;
       },
@@ -202,12 +210,12 @@ export function FindReplacePlugin({
 
   // Painted again after every change, a collaborator's included, and while
   // typing the query, on to the first match from the caret.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `go` reads the query and case it is run with
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `go` reads the query, case and `gone` it is run with
   useEffect(() => {
     const show = (state: EditorState) =>
       state.read(
         () => {
-          const matches = $findAll(query, matchCase);
+          const matches = $findAll(query, matchCase, gone);
           const current = matches.findIndex($isSelected);
           paint(editor, matches, current);
           const count = matches.length;
@@ -221,13 +229,13 @@ export function FindReplacePlugin({
     const stop = editor.registerUpdateListener(({ editorState }) => show(editorState));
     go((matches) => $matchFrom(matches, 0));
     return mergeRegister(stop, unpaint);
-  }, [editor, query, matchCase]);
+  }, [editor, query, matchCase, gone]);
 
   const replace = () =>
     go(
       (matches) => $matchFrom(matches, 0),
       () => {
-        const on = $findAll(query, matchCase).find($isSelected);
+        const on = $findAll(query, matchCase, gone).find($isSelected);
         if (on) $replaceSelection(editor, replacement);
       }
     );
@@ -238,12 +246,12 @@ export function FindReplacePlugin({
       () => {
         // From the last back, so each match's place is still where it was
         // found when its turn comes.
-        const matches = $findAll(query, matchCase).reverse();
-        for (const match of matches) {
+        for (const match of $findAll(query, matchCase, gone).reverse()) {
           $select(match);
           $replaceSelection(editor, replacement);
+          // Still selected: nothing took it, as code takes no suggestion.
+          if (!$isSelected(match)) count += 1;
         }
-        count = matches.length;
       },
       {
         tag: FIND_TAGS,
