@@ -64,8 +64,8 @@ function readSpacing(editor: LexicalEditor): { own: Spacing; drawn: Required<Spa
       own,
       drawn: {
         lineSpacing: own.lineSpacing ?? (Number.isFinite(line) && line > 0 ? +line.toFixed(2) : 1),
-        spaceBefore: own.spaceBefore ?? px(style?.marginTop),
-        spaceAfter: own.spaceAfter ?? px(style?.marginBottom),
+        spaceBefore: own.spaceBefore ?? Math.round(px(style?.marginTop)),
+        spaceAfter: own.spaceAfter ?? Math.round(px(style?.marginBottom)),
       },
     };
   });
@@ -105,7 +105,7 @@ function CustomSpacingDialog({
               inputMode="decimal"
               min={SPACING_LIMITS[key][0]}
               max={SPACING_LIMITS[key][1]}
-              step={key === "lineSpacing" ? 0.05 : 1}
+              step={key === "lineSpacing" ? 0.01 : 1}
               value={typed[key]}
               onChange={(event) => setTyped((now) => ({ ...now, [key]: event.target.value }))}
             />

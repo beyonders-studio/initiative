@@ -74,7 +74,10 @@ import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-too
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
-import { $setSpacing, $textBlockOf } from "@/ui/editor/extensions/paragraph-spacing-extension";
+import {
+  $selectedTextBlocks,
+  $setSpacing,
+} from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import {
   $createSubtitleNode,
@@ -309,6 +312,15 @@ export const useClearFormatting = () => {
 
       if (anchor.key === focus.key && anchor.offset === focus.offset) return;
 
+      // Every paragraph it touches, an empty one between them included.
+      for (const block of $selectedTextBlocks()) {
+        $setSpacing(block, {
+          lineSpacing: undefined,
+          spaceBefore: undefined,
+          spaceAfter: undefined,
+        });
+      }
+
       nodes.forEach((node, index) => {
         // Split the first and last node at the selection so unselected text
         // inside them keeps what it had.
@@ -326,14 +338,6 @@ export const useClearFormatting = () => {
           }
 
           if (textNode.__style !== "") textNode.setStyle("");
-          const block = $textBlockOf(textNode);
-          if (block) {
-            $setSpacing(block, {
-              lineSpacing: undefined,
-              spaceBefore: undefined,
-              spaceAfter: undefined,
-            });
-          }
           if (textNode.__format !== 0) {
             textNode.setFormat(0);
             $getNearestBlockElementAncestorOrThrow(textNode).setFormat("");
