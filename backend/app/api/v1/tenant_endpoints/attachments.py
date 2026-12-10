@@ -9,17 +9,19 @@ from app.api.deps import (
     RLSSessionDep,
     get_current_active_user,
 )
+from app.core.image_headers import MAX_IMAGE_PIXELS, read_image_header
 from app.core.messages import AttachmentMessages, ImageMessages
 from app.models.platform.user import User
 from app.schemas.tenant.attachment import AttachmentUploadResponse
 from app.services import storage_config
-from app.services.storage import get_guild_storage
 from app.services.tenant import attachments as attachments_service
+from app.services.tenant import thumbnails
 from app.services.tenant.attachments import (
     IMAGE_SUFFIXES,
     MAX_IMAGE_BYTES,
     PASTED_IMAGE_PREFIX,
     FileTooLargeError,
+    delete_blobs,
     detect_document_image_type,
     enforce_storage_quota,
     new_upload_filename,
@@ -39,7 +41,8 @@ async def _store_image(
     file: UploadFile,
     prefix: str = "",
 ) -> AttachmentUploadResponse:
-    """Check, store and record one pasted or chosen image.
+    """Check, store and record one pasted or chosen image, as it was sent,
+    with the copies drawn of it (``thumbnails.keep_copies``).
 
     ``prefix`` leads the stored name, which the server alone chooses — so it
     can say what the image was uploaded for, and nothing a client sends can
@@ -71,6 +74,14 @@ async def _store_image(
             detail=AttachmentMessages.INVALID_IMAGE,
         )
 
+    header = read_image_header(contents)
+    if header is not None and header.width * header.height > MAX_IMAGE_PIXELS:
+        # Refused before anything decodes it, here or in a reader's browser.
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=ImageMessages.IMAGE_TOO_LARGE,
+        )
+
     # The stored name carries the detected format, so the suffix the serve path
     # reads and the type recorded on the row describe the same bytes.
     filename = new_upload_filename(IMAGE_SUFFIXES[content_type], prefix=prefix)
@@ -90,6 +101,10 @@ async def _store_image(
         content_type=content_type,
     )
     await session.commit()
+    # Drawn once the picture is stored, so from bytes any upload scanner has
+    # passed, and after the commit that lets go of the quota check's lock. Its
+    # address reaches nobody before this answers, so nothing claims it between.
+    await thumbnails.keep_copies(session, guild_id, contents, content_type, filename)
 
     return AttachmentUploadResponse(
         filename=file.filename or filename,
@@ -157,5 +172,4 @@ async def discard_pasted_image(
         session, filename, user_id=current_user.id
     )
     await session.commit()
-    if discarded is not None:
-        get_guild_storage(guild_context.guild_id).delete(discarded)
+    delete_blobs(guild_context.guild_id, discarded)

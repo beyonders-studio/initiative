@@ -42,6 +42,18 @@ describe("resolveUploadUrl (web)", () => {
     expect(resolveUploadUrl("/uploads/avatars/abc.png")).toBe("/uploads/avatars/abc.png");
     expect(resolveUploadUrl("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
   });
+
+  it("asks for the display copy of a stored picture alone", () => {
+    expect(resolveUploadUrl("/uploads/7/abc.jpg", "display")).toBe(
+      "/uploads/7/abc.jpg?size=display"
+    );
+    expect(resolveUploadUrl("data:image/png;base64,AAAA", "display")).toBe(
+      "data:image/png;base64,AAAA"
+    );
+    expect(resolveUploadUrl("https://elsewhere.test/a.jpg", "display")).toBe(
+      "https://elsewhere.test/a.jpg"
+    );
+  });
 });
 
 describe("resolveUploadUrl (native)", () => {
@@ -58,6 +70,9 @@ describe("resolveUploadUrl (native)", () => {
     const url = resolveUploadUrl("/uploads/avatars/abc.png");
 
     expect(url).toBe("http://10.0.2.2:8000/uploads/avatars/abc.png?token=scoped-upload-token");
+    expect(resolveUploadUrl("/uploads/7/abc.jpg", "display")).toBe(
+      "http://10.0.2.2:8000/uploads/7/abc.jpg?size=display&token=scoped-upload-token"
+    );
 
     // And omits it when none is available yet.
     getUploadTokenMock.mockReturnValue(null);

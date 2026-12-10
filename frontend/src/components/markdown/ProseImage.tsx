@@ -15,6 +15,8 @@ export const InLink = ({ children }: { children: ReactNode }) => (
 
 interface ProseImageProps {
   src: string;
+  /** The picture full size, which the lightbox opens: `src` where not given. */
+  full?: string;
   alt?: string;
   title?: string;
   /** The picture itself — its size cap, border, corners. */
@@ -32,7 +34,14 @@ interface ProseImageProps {
  * Its size is not known ahead, so no space is reserved: it keeps its own
  * width, capped at the column's, rather than being stretched to fill it.
  */
-export const ProseImage = ({ src, alt = "", title, className, fill = false }: ProseImageProps) => {
+export const ProseImage = ({
+  src,
+  full = src,
+  alt = "",
+  title,
+  className,
+  fill = false,
+}: ProseImageProps) => {
   const { t } = useTranslation("ui");
   const scope = useImageLightbox();
   const inLink = useContext(InLinkContext);
@@ -42,9 +51,9 @@ export const ProseImage = ({ src, alt = "", title, className, fill = false }: Pr
   const ref = useCallback(
     (button: HTMLButtonElement | null) => {
       buttonRef.current = button;
-      return button && register ? register(button, { src, alt }) : undefined;
+      return button && register ? register(button, { src: full, alt }) : undefined;
     },
-    [register, src, alt]
+    [register, full, alt]
   );
 
   const picture = (
