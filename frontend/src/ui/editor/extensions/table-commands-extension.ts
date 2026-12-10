@@ -50,7 +50,8 @@ export function $selectedTable() {
 }
 
 /** Sort a table's rows by what one column holds. Its header rows stay on top,
- *  and empty cells go last either way, as a spreadsheet sorts. */
+ *  numbers sort by value ahead of text, and empty cells go last either way,
+ *  as a spreadsheet sorts. */
 export function $sortTable(
   table: TableNode,
   column: number,
@@ -65,12 +66,25 @@ export function $sortTable(
         .every((cell) => $isTableCellNode(cell) && cell.hasHeaderState(TableCellHeaderStates.ROW))
   );
   if (header < 0) return;
-  const keyed = rows
-    .slice(header)
-    .map((row) => ({ row, key: row.getChildAtIndex(column)?.getTextContent().trim() ?? "" }));
-  keyed.sort((a, b) =>
-    a.key === b.key ? 0 : !a.key ? 1 : !b.key ? -1 : (descending ? -1 : 1) * compare(a.key, b.key)
-  );
+  const keyed = rows.slice(header).map((row) => {
+    const key = row.getChildAtIndex(column)?.getTextContent().trim() ?? "";
+    const value = Number(key);
+    return { row, key, number: key !== "" && Number.isFinite(value) ? value : null };
+  });
+  keyed.sort((a, b) => {
+    if (a.key === b.key) return 0;
+    if (!a.key) return 1;
+    if (!b.key) return -1;
+    const order =
+      a.number !== null && b.number !== null
+        ? a.number - b.number
+        : a.number !== null
+          ? -1
+          : b.number !== null
+            ? 1
+            : compare(a.key, b.key);
+    return descending ? -order : order;
+  });
   for (const { row } of keyed) table.append(row);
 }
 

@@ -223,16 +223,19 @@ describe("drawing a border over cells", () => {
 describe("the table's commands", () => {
   const $firstTable = () => $getRoot().getFirstChildOrThrow() as TableNode;
 
-  it("sort the rows under the header by a column, empty cells last either way", () => {
+  it("sort the rows under the header by a column, numbers by value, empty cells last", () => {
     const editor = makeEditor();
     const compare = collator("en", { numeric: true }).compare;
     update(editor, () => {
-      const grid = $table(5, 2);
+      const grid = $table(8, 2);
       for (const [row, words] of [
         [1, "10"],
         [2, ""],
-        [3, "9"],
+        [3, "-2"],
         [4, "b"],
+        [5, "1.2"],
+        [6, "-10"],
+        [7, "1.11"],
       ] as const) {
         (grid[row][1].getFirstChildOrThrow() as ParagraphNode)
           .clear()
@@ -242,9 +245,9 @@ describe("the table's commands", () => {
     const column = () => editor.read(() => $cells().map((row) => row[1].getTextContent()));
 
     update(editor, () => $sortTable($firstTable(), 1, compare, false));
-    expect(column()).toEqual(["0:1", "9", "10", "b", ""]);
+    expect(column()).toEqual(["0:1", "-10", "-2", "1.11", "1.2", "10", "b", ""]);
     update(editor, () => $sortTable($firstTable(), 1, compare, true));
-    expect(column()).toEqual(["0:1", "b", "10", "9", ""]);
+    expect(column()).toEqual(["0:1", "b", "10", "1.2", "1.11", "-2", "-10", ""]);
   });
 
   it("share columns' width evenly, the width they take together kept", () => {
