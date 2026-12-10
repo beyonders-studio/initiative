@@ -605,8 +605,8 @@ async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
     import re
     import zipfile
 
+    from docx.oxml import parse_xml
     from fontTools.ttLib import TTFont
-    from lxml import etree
 
     from app.services.export import local_backend
 
@@ -651,7 +651,7 @@ async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
 
     package = zipfile.ZipFile(io.BytesIO(word.content))
     ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-    table = etree.fromstring(package.read("word/fontTable.xml"))
+    table = parse_xml(package.read("word/fontTable.xml"))
     embeds = {
         entry.get(f"{{{ns['w']}}}name"): [e.tag.split("}")[1] for e in entry]
         for entry in table.findall("w:font", ns)
@@ -663,7 +663,7 @@ async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
     }
     assert b"embedTrueTypeFonts" in package.read("word/settings.xml")
     # Read back as Word does: the key's bytes in reverse undo the first 32.
-    rels = etree.fromstring(package.read("word/_rels/fontTable.xml.rels"))
+    rels = parse_xml(package.read("word/_rels/fontTable.xml.rels"))
     targets = {rel.get("Id"): rel.get("Target") for rel in rels}
     mono = table.find("w:font[@w:name='Acme Mono']/w:embedRegular", ns)
     rid = mono.get(

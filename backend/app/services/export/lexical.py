@@ -1509,11 +1509,11 @@ def _embed_fonts(document: Any, fonts: dict[str, dict[bool, bytes]]) -> None:
     import uuid
 
     from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.opc.oxml import serialize_part_xml
     from docx.opc.packuri import PackURI
     from docx.opc.part import Part
     from docx.oxml import OxmlElement, parse_xml
     from docx.oxml.ns import qn
-    from lxml import etree
 
     named = {
         element.get(qn(attribute))
@@ -1555,9 +1555,7 @@ def _embed_fonts(document: Any, fonts: dict[str, dict[bool, bytes]]) -> None:
             embed.set(qn("r:id"), table_part.relate_to(part, RELATIONSHIP_TYPE.FONT))
             embed.set(qn("w:fontKey"), "{" + str(key).upper() + "}")
             entry.append(embed)
-    table_part._blob = etree.tostring(
-        table, xml_declaration=True, encoding="UTF-8", standalone=True
-    )
+    table_part._blob = serialize_part_xml(table)
     settings = document.settings.element
     before = {qn(f"w:{tag}") for tag in _SETTINGS_BEFORE_EMBED}
     settings.insert(
