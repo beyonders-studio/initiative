@@ -100,8 +100,10 @@ export function resolveFileVersionDownloadUrl(
  * Resolve an upload path to a full URL.
  * On native platforms, prepends the API server URL (no proxy available).
  * On web, returns the path as-is (Vite proxies /uploads in dev, same-origin in prod).
+ * `size` "display" asks for the copy the server drew of a large picture for
+ * pages, which it answers with the picture itself where it drew none.
  */
-export function resolveUploadUrl(path: string | null | undefined): string | null {
+export function resolveUploadUrl(path: string | null | undefined, size?: "display"): string | null {
   if (!path) {
     return null;
   }
@@ -129,6 +131,10 @@ export function resolveUploadUrl(path: string | null | undefined): string | null
   } else {
     // On web, return path as-is - Vite proxies /uploads in dev, same-origin in prod
     resolved = normalizedPath;
+  }
+
+  if (size && normalizedPath.startsWith("/uploads/")) {
+    resolved = `${resolved}${resolved.includes("?") ? "&" : "?"}size=${size}`;
   }
 
   // On native: append a short-lived, uploads-scoped token for /uploads/ paths so

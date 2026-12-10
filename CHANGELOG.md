@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A provider can stay off the main sign-in page.** Turn off **Show on the main sign-in page** for a provider only one community's invites and members use; it stays under **Connect** for that community's members.
 - **Find and replace in documents.** **Edit › Find and replace**, or Ctrl+F in the text, opens a bar under the toolbar that highlights every match, even a word split by formatting, and counts them. Enter steps through them, and **Replace** or **Replace all** changes them, as suggestions while you're suggesting. Spreadsheets have it under **Edit** too, and someone who can only read a document or a sheet can still find in it.
 - **Table and list commands in documents.** **Format → Table** and a right-click sort a table by a column, move and evenly size its rows and columns, and more; Tab in the last cell adds a row. **Format → Bullets & numbering** picks how a numbered list counts, and **Ctrl+Shift+7**, **8** and **9** start lists.
+- **Crop a picture to a shape.** In a picture's **Edit picture**, **Crop** cuts it to a shape, such as an oval, a heart, a star or a speech bubble, beside the aspect ratios. What's cut away stays clear on the page.
 - **Daily database backups.** Initiative dumps its database once a day into `./backups` beside the compose file and keeps the newest 14, so backing up the server is copying `./backups` and `./uploads` somewhere else. If a dump fails, the platform's owners get one notice in the bell with the error. **Server operators:** add `- ./backups:/app/backups` under the `initiative` service's `volumes` in your compose file; until you do, Initiative takes no dumps and says so once. `DATABASE_BACKUPS_KEPT` sets how many are kept, and `0` turns them off. With named database logins, the dump runs only once you set `DATABASE_URL_BACKUP`.
 - **Line and paragraph spacing.** In a document, **Format → Line & paragraph spacing**, or its button in the toolbar, sets a paragraph's line spacing and the space before and after it, as in Word. Text pasted from Word or Google Docs keeps its spacing, and PDF and Word exports keep it.
 
@@ -50,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Pasted pictures are uploaded.** A picture you paste or drop into a document, wiki page or post is stored with the community's uploads, as one added from **Insert › Image** is, so it shows in PDF and Word exports and doesn't swell the page. If it can't be stored, you're told.
 - **PDF exports stop at two minutes.** A PDF that takes longer to make, or more memory than the server gives one, stops with an error. A community, and a person, have one PDF made at a time and one more waiting its turn; any further one asks you to try again.
+- **Phone photos come out upright in Word.** A photo you add to a document, wiki page, post, task or comment exports to Word the way up it was taken, and pages load a large picture at the size they show it, so they open faster.
 
 ## [0.83.0] - 2026-12-07
 

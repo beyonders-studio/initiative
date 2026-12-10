@@ -192,13 +192,18 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
 def _blob_reader(guild_id: int):
     """Bytes-by-storage-key reader for renderers that embed uploads (asset
     images). Keys are derived by adapters from file rows under the caller's
-    RLS session — never from raw user input."""
+    RLS session — never from raw user input. A picture turned upright for
+    exports (``attachments.picture_copies``) is read in its place: Word sizes
+    a picture by its pixels and never turns it as its camera said to."""
     from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
 
     storage = get_guild_storage(guild_id)
 
     def read(key: str) -> bytes:
-        blob = storage.open_readable(str(key))
+        blob = storage.open_readable(
+            picture_copies(str(key))[0]
+        ) or storage.open_readable(str(key))
         if blob is None:
             raise FileNotFoundError(key)
         if blob.path is not None:

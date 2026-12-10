@@ -39,7 +39,7 @@ export const InitiativeExtension = defineExtension({
         showModal(i18n.t("editor:insertImage"), (onClose) => (
           <InsertImageDialog activeEditor={editor} onClose={onClose} />
         )),
-      resolveSrc: (src) => resolveUploadUrl(src) ?? src,
+      resolveSrc: (src, size) => resolveUploadUrl(src, size) ?? src,
       // Only a file stored in the community can be featured: the shape the
       // server holds `featured_image_url` to (`UPLOAD_PATH_SHAPE`).
       canBeFeatured: (src) => /^\/uploads\/\d+\/[\w.-]+$/.test(src),

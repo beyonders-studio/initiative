@@ -673,3 +673,53 @@ async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
     data = package.read(f"word/{targets[rid]}")
     font = bytes(b ^ key[::-1][i % 16] for i, b in enumerate(data[:32])) + data[32:]
     assert TTFont(io.BytesIO(font))["name"].getDebugName(1) == "Acme Mono"
+
+
+async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):
+    """A photo kept with an upright copy goes into a Word file as that copy:
+    Word lays a picture out by its pixels and never turns it as its camera
+    said to. One without a copy goes in as it was sent."""
+    import io
+    import zipfile
+
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    storage = get_guild_storage(1)
+    for key, size in (
+        ("photo.jpg", (300, 100)),
+        (picture_copies("photo.jpg")[0], (100, 300)),
+        ("plain.jpg", (200, 100)),
+    ):
+        out = io.BytesIO()
+        Image.new("RGB", size).save(out, format="JPEG")
+        storage.write(key, out.getvalue())
+    data = {
+        "title": "T",
+        "blocks": [
+            {"type": "image", "asset": name, "alt": ""}
+            for name in ("photo.jpg", "plain.jpg")
+        ],
+        "assets": [{"key": n, "name": n} for n in ("photo.jpg", "plain.jpg")],
+    }
+
+    [word] = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="word", data=data, format="docx"),),
+        )
+    )
+
+    package = zipfile.ZipFile(io.BytesIO(word.content))
+    sizes = {
+        Image.open(io.BytesIO(package.read(name))).size
+        for name in package.namelist()
+        if name.startswith("word/media/")
+    }
+    assert sizes == {(100, 300), (200, 100)}

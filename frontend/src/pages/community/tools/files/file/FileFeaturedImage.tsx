@@ -140,7 +140,7 @@ export const FileFeaturedImage = ({
   return (
     <figure className="group relative overflow-hidden rounded-xl border bg-muted">
       <img
-        src={resolveUploadUrl(url) ?? undefined}
+        src={resolveUploadUrl(url, "display") ?? undefined}
         alt={t("featuredImage.label")}
         referrerPolicy="no-referrer"
         className="max-h-[60vh] w-full object-contain"
