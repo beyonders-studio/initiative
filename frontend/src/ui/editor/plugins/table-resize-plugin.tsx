@@ -1,6 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  $computeTableMapSkipCellCheck,
   $getTableCellNodeRect,
   $getTableNodeFromLexicalNodeOrThrow,
   $isTableCellNode,
@@ -10,14 +9,13 @@ import { $getNearestNodeFromDOMNode, registerEventListener } from "lexical";
 import { type PointerEvent, type ReactPortal, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { $columnWidths } from "@/ui/editor/extensions/table-commands-extension";
 import { cn } from "@/ui/lib/utils";
 
 /** How near a cell's right or bottom edge the pointer grabs it, in px. */
 const GRAB = 4;
 const MIN_COLUMN_WIDTH = 32;
 const MIN_ROW_HEIGHT = 24;
-/** A column nothing measures on its own, under one merged cell. */
-const DEFAULT_COLUMN_WIDTH = 92;
 
 /** A cell's right edge (a column's) or bottom edge (a row's), as a line
  *  across the whole table, placed in the anchor's coordinates. */
@@ -100,17 +98,7 @@ export function TableResizePlugin({
       if (column) {
         // A table first resized is measured as it is drawn, so only the
         // dragged column moves.
-        const [map] = $computeTableMapSkipCellCheck(table, null, null);
-        const widths = [
-          ...(table.getColWidths() ??
-            (map[0] ?? []).map((_, index) => {
-              const alone = map.find(
-                (row) => row[index]?.startColumn === index && row[index].cell.getColSpan() === 1
-              );
-              const dom = alone && editor.getElementByKey(alone[index].cell.getKey());
-              return dom ? dom.offsetWidth : DEFAULT_COLUMN_WIDTH;
-            })),
-        ];
+        const widths = $columnWidths(editor, table);
         const index = rect.columnIndex + rect.colSpan - 1;
         widths[index] = Math.max(MIN_COLUMN_WIDTH, Math.round((widths[index] ?? 0) + by));
         table.setColWidths(widths);

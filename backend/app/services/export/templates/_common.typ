@@ -104,9 +104,19 @@
 // lines, as in the editor.
 #let item_spacing = 0.85em
 
+// How a numbered list's level counts, by the editor's (CSS's) name for it.
+#let number_patterns = (
+  "decimal": "1.",
+  "lower-alpha": "a.",
+  "upper-alpha": "A.",
+  "lower-roman": "i.",
+  "upper-roman": "I.",
+)
+
 // A list, its nested lists inside the item they belong under. An ordered
-// list numbers each depth the way the editor does; a checklist draws its
-// boxes in a column of their own, so a line that wraps keeps under its words.
+// list numbers each depth the way the editor does, or the way the list chose;
+// a checklist draws its boxes in a column of their own, so a line that wraps
+// keeps under its words.
 #let render_list(lst, depth: 0, color: luma(60)) = {
   let item_body(item) = {
     render_runs(item.at("runs", default: ()))
@@ -125,7 +135,10 @@
     )
   } else if lst.at("ordered", default: false) {
     enum(
-      numbering: ("1.", "I.", "i.", "A.", "a.").at(calc.rem(depth, 5)),
+      numbering: number_patterns.at(
+        lst.at("number_format", default: ""),
+        default: ("1.", "I.", "i.", "A.", "a.").at(calc.rem(depth, 5)),
+      ),
       spacing: item_spacing,
       ..items.map(item_body),
     )

@@ -5,6 +5,7 @@ import type {
   RecurrencePreviewRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import type { CellStyleSpec } from "@/ui/cell-format";
+import { collator } from "@/ui/lib/intl";
 import { BLOCKED_URL, sanitizeUrl } from "@/ui/lib/safeUrl";
 import type { Member, MemberId } from "@/ui/member-picker";
 import type { UserValue } from "@/ui/properties/propertyHelpers";
@@ -19,8 +20,8 @@ import type { ItemRef } from "@/ui/scene/sceneSpec";
  * is set once, at boot, with `setHost`: how to show a notice, take a picture,
  * link to a page or an item, hold a move away from one, open another site, keep a
  * preference, find the emoji data, load the spelling dictionary, recognise the
- * app's own origin, draw a person a field names, preview a repeat's dates and
- * name the colors the color pickers offer.
+ * app's own origin, draw a person a field names, preview a repeat's dates,
+ * name the colors the color pickers offer and sort a table's cells.
  */
 
 export type TimeFormatPreference = "system" | "12" | "24";
@@ -136,6 +137,10 @@ export interface Host {
   /** The cell styles a spreadsheet's and a document table's cells offer, in
    *  the gallery's order. None when unset: a cell keeps no style. */
   cellStyles: readonly CellStyleSpec[];
+  /** The positions of a table column's cells, by their text, in the order
+   *  the app's spreadsheet sorts them, empty cells last either way. Text
+   *  order when unset. */
+  sortCells: (texts: readonly string[], descending: boolean) => number[];
 }
 
 const kept = new Map<string, string>();
@@ -168,6 +173,17 @@ export const host: Host = {
   member: ({ id }) => ({ id, name: `#${id}`, initials: "?" }),
   presets: { colors: [], order: [] },
   cellStyles: [],
+  sortCells: (texts, descending) => {
+    const { compare } = collator(undefined, { numeric: true });
+    const keys = texts.map((text) => text.trim());
+    return keys
+      .map((_, index) => index)
+      .sort((a, b) =>
+        !keys[a] || !keys[b]
+          ? Number(!keys[a]) - Number(!keys[b])
+          : (descending ? -1 : 1) * compare(keys[a], keys[b])
+      );
+  },
 };
 
 /** Hand the kit what it needs from the app. Called at boot, before rendering. */
