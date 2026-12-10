@@ -30,6 +30,7 @@
   },
   "calloutOf": "Hinweisbox: {{kind}}",
   "cancelDrawing": "Abbrechen",
+  "changeShape": "Form ändern",
   "checklist": "Checkliste",
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
@@ -103,6 +104,10 @@
   "removeStatus": "Status entfernen",
   "saveDrawing": "Zeichnung speichern",
   "selectLanguage": "Sprache wählen",
+  "shapeFill": "Formfüllung",
+  "shapeOutline": "Formkontur",
+  "shapeText": "Text in der Form",
+  "shapes": "Formen",
   "status": "Status",
   "statusColors": {
     "neutral": "Grau",

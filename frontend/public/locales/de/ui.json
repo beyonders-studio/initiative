@@ -481,6 +481,9 @@
     "reset": "Zurücksetzen"
   },
   "presetShapes": {
+    "find": "Form suchen",
+    "noMatch": "Keine Form passt zu Ihrer Suche.",
+    "recent": "Zuletzt verwendet",
     "groups": {
       "lines": "Linien",
       "rectangles": "Rechtecke",

@@ -381,6 +381,43 @@
         ..cells.slice(head).flatten(),
       )
     }
+  } else if btype == "shape" {
+    // Drawn as the page draws it, its words centered in its text box at the
+    // page's 14px; a line, an arc or a bracket holds none. One the server's
+    // editor could not draw is its words alone.
+    let words = {
+      set text(size: 14 * px)
+      set text(fill: rgb(b.ink)) if b.at("ink", default: none) != none
+      for inner in b.at("blocks", default: ()) {
+        render_block(inner, theme: theme, offset: offset)
+      }
+    }
+    if "svg" in b {
+      let (svg, area) = (b.svg, b.text)
+      block(width: b.width * px, height: b.height * px, {
+        place(
+          dx: svg.left * px,
+          dy: svg.top * px,
+          // Both sides, or the image is cropped to the shape's box.
+          image(bytes(svg.data), format: "svg", width: svg.width * px, height: svg.height * px),
+        )
+        if not b.open {
+          place(
+            dx: area.left * px,
+            dy: area.top * px,
+            box(
+              width: (area.right - area.left) * px,
+              height: (area.bottom - area.top) * px,
+              inset: 4 * px,
+              clip: true,
+              align(center + horizon, words),
+            ),
+          )
+        }
+      })
+    } else {
+      words
+    }
   } else if btype == "drawing" {
     // A drawing's scene needs a browser to draw; a PDF leaves it out.
   } else if btype == "columns" {

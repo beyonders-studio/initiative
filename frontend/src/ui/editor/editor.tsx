@@ -12,13 +12,12 @@ import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
 
 import { DocumentOutlineTracker } from "@/ui/editor/DocumentOutline";
-import { COLLAB_EXCLUDED_PROPERTIES } from "@/ui/editor/nodes/image-node";
 import type { EditorVariant } from "@/ui/editor/variant";
 import { cn } from "@/ui/lib/utils";
 import { ImageLightboxScope } from "@/ui/lightbox";
 import { TooltipProvider } from "@/ui/tooltip";
 
-import { documentExtension } from "./document-extension";
+import { COLLAB_EXCLUDED_PROPERTIES, documentExtension } from "./document-extension";
 import { Plugins } from "./plugins";
 
 /** A document shared live through Yjs, which then owns its history and its

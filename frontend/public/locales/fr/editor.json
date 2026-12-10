@@ -30,6 +30,7 @@
   },
   "calloutOf": "Encadré : {{kind}}",
   "cancelDrawing": "Annuler",
+  "changeShape": "Modifier la forme",
   "checklist": "Liste de contrôle",
   "clearFormatting": "Effacer la mise en forme",
   "collapseCallout": "Replier l'encadré",
@@ -103,6 +104,10 @@
   "removeStatus": "Retirer le statut",
   "saveDrawing": "Enregistrer le dessin",
   "selectLanguage": "Choisir la langue",
+  "shapeFill": "Remplissage de forme",
+  "shapeOutline": "Contour de forme",
+  "shapeText": "Texte de la forme",
+  "shapes": "Formes",
   "status": "Statut",
   "statusColors": {
     "neutral": "Gris",

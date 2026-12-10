@@ -122,6 +122,16 @@ DOCUMENT = _document(
             "version": 1,
         },
         {"type": "excalidraw", "data": "[]", "width": 0, "version": 1},
+        {
+            "type": "shape",
+            "shape": "star5",
+            "width": 120,
+            "height": 80,
+            "fill": "theme:primary",
+            "outline": "",
+            "textBody": {"editorState": _document(_paragraph(_text("In a star")))},
+            "version": 1,
+        },
     ),
     {"type": "youtube", "videoID": "dQw4w9WgXcQ", "format": "", "version": 1},
     {"type": "tweet", "id": "20", "format": "", "version": 1},
@@ -204,12 +214,14 @@ async def test_a_list_whose_items_all_change_reads_back_as_written():
 
 
 async def test_an_edited_caption_reads_back_as_written():
-    """A caption is part of the image, not a document of its own: written into
-    a state, it is there when the state is read."""
+    """A caption is part of the image, and a shape's words part of the shape,
+    not documents of their own: written into a state, they are there when the
+    state is read."""
     state = await editor_engine.bootstrap(DOCUMENT)
     recaptioned = copy.deepcopy(DOCUMENT)
-    image = recaptioned["root"]["children"][9]["children"][0]
+    image, _drawing, shape = recaptioned["root"]["children"][9]["children"]
     image["caption"] = {"editorState": _document(_paragraph(_text("Renamed")))}
+    shape["textBody"] = {"editorState": _document(_paragraph(_text("Rewritten")))}
 
     rendered = await editor_engine.render(
         _merged(state, await editor_engine.apply(state, recaptioned))
@@ -402,3 +414,23 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
         {"1:0": {"value": 5}},
     ]
     assert editor_engine.sheet_values(content, only=1) == [{}, {"1:0": {"value": 5}}]
+
+
+def test_shapes_are_drawn_as_the_page_draws_them():
+    """A name the page does not know draws as a rectangle; a line is open,
+    with no text color; the words on a light fill are dark."""
+    rect, line = editor_engine.draw_shapes(
+        [
+            {"shape": "nonsense", "width": 100, "height": 50, "fill": "#ffffff"},
+            {"shape": "line", "width": 100, "height": 50, "fill": "#ffffff"},
+        ]
+    )
+
+    assert rect == {
+        "shape": "rect",
+        "open": False,
+        "ink": "#0F172A",
+        "paths": [{"d": "M0 0L100 0L100 50L0 50Z", "fill": "norm", "stroke": True}],
+        "text": {"left": 0, "top": 0, "right": 100, "bottom": 50},
+    }
+    assert (line["shape"], line["open"], line["ink"]) == ("line", True, None)

@@ -30,6 +30,7 @@
   },
   "calloutOf": "Aviso: {{kind}}",
   "cancelDrawing": "Cancelar",
+  "changeShape": "Cambiar forma",
   "checklist": "Lista de verificación",
   "clearFormatting": "Limpiar formato",
   "collapseCallout": "Contraer aviso",
@@ -103,6 +104,10 @@
   "removeStatus": "Quitar estado",
   "saveDrawing": "Guardar dibujo",
   "selectLanguage": "Seleccionar idioma",
+  "shapeFill": "Relleno de forma",
+  "shapeOutline": "Contorno de forma",
+  "shapeText": "Texto de la forma",
+  "shapes": "Formas",
   "status": "Estado",
   "statusColors": {
     "neutral": "Gris",

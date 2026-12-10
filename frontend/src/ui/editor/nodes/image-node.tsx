@@ -1,4 +1,3 @@
-import type { ExcludedProperties } from "@lexical/yjs";
 import type {
   DOMConversionMap,
   DOMConversionOutput,
@@ -318,10 +317,3 @@ export function $createImageNode({
 export function $isImageNode(node: LexicalNode | null | undefined): node is ImageNode {
   return node instanceof ImageNode;
 }
-
-/** Node properties collaboration does not carry: the caption's nested editor,
- *  which travels as `__captionState`. Given to every binding, in the browser
- *  and on the server, so both write the same document. */
-export const COLLAB_EXCLUDED_PROPERTIES: ExcludedProperties = new Map([
-  [ImageNode, new Set(["__caption"])],
-]);

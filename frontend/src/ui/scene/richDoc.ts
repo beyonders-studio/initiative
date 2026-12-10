@@ -5,7 +5,8 @@
  * Like `validateScene`, it rebuilds rather than inspects: each node is copied
  * from the keys that are plain values, its children through this same check.
  * So a node draws only as one of the kit editor's own; an object a node
- * carries (an image's caption, a node's state) is left behind; a style keeps
+ * carries (an image's caption, a node's state) is left behind, but a shape's
+ * text, rebuilt by this same check; a style keeps
  * only the type properties the editor writes; a link goes where `sanitizeUrl`
  * lets it; and a picture draws only from the community's own uploads.
  */
@@ -46,6 +47,7 @@ const INLINES = [
   "keyword",
   "status",
   "overflow",
+  "shape",
 ] as const;
 const NODE_TYPES = new Set<string>([...BLOCKS, ...INLINES]);
 /** What may not sit directly in the root, which holds only blocks. */
@@ -121,6 +123,11 @@ const node = (raw: unknown, depth: number, budget: Budget): Record<string, unkno
     return null;
   }
   if ("original" in out) delete out.original;
+  if (type === "shape") {
+    const text = (source.textBody as { editorState?: { root?: { children?: unknown } } } | null)
+      ?.editorState?.root?.children;
+    out.textBody = { editorState: { root: rootOf(text, depth + 1, budget) } };
+  }
   if (Array.isArray(source.children)) {
     out.children = source.children
       .map((child) => node(child, depth + 1, budget))
@@ -128,6 +135,21 @@ const node = (raw: unknown, depth: number, budget: Budget): Record<string, unkno
   }
   return out;
 };
+
+/** A root holding `children`, rebuilt: only blocks sit in it. */
+const rootOf = (children: unknown, depth: number, budget: Budget) => ({
+  type: "root",
+  version: 1,
+  format: "",
+  indent: 0,
+  direction: null,
+  children: (Array.isArray(children) ? children : [])
+    .map((child) => node(child, depth, budget))
+    .filter(
+      (child): child is Record<string, unknown> =>
+        child !== null && !INLINE_TYPES.has(child.type as string)
+    ),
+});
 
 /**
  * The editor JSON a `rich` node draws, rebuilt; throws `RichDocError` past its
@@ -139,23 +161,5 @@ export function parseRichDoc(raw: unknown): { root: Record<string, unknown> } {
   if (typeof root !== "object" || root === null || Array.isArray(root)) {
     throw new RichDocError();
   }
-  const budget = { nodes: 0 };
-  const children = Array.isArray((root as Record<string, unknown>).children)
-    ? ((root as Record<string, unknown>).children as unknown[])
-    : [];
-  return {
-    root: {
-      type: "root",
-      version: 1,
-      format: "",
-      indent: 0,
-      direction: null,
-      children: children
-        .map((child) => node(child, 1, budget))
-        .filter(
-          (child): child is Record<string, unknown> =>
-            child !== null && !INLINE_TYPES.has(child.type as string)
-        ),
-    },
-  };
+  return { root: rootOf((root as Record<string, unknown>).children, 1, { nodes: 0 }) };
 }

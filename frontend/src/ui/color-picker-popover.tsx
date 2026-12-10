@@ -16,6 +16,7 @@ import { useFieldControl } from "@/ui/field";
 import { BRAND_COLOR_ROLES, host, useBrand } from "@/ui/host";
 import { fieldClass } from "@/ui/input";
 import { colorCss, colorHex, colorInk, isPresetColor } from "@/ui/lib/colors";
+import { RECENT_PLACES, readRecent, remember } from "@/ui/lib/recent";
 import { isThemeColor, THEME_STEPS, themeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -29,8 +30,6 @@ const ColorPickerPanel = lazy(() =>
 
 /** The Colors grid: two full rows of eight, No color first. */
 const GRID_PLACES = 16;
-/** Recent colors: one row, newest first. */
-const RECENT_PLACES = 8;
 const RECENT_KEY = "initiative.recentColors";
 
 /** One color a picker offers, as it is kept, and what it is called. */
@@ -40,28 +39,6 @@ export interface ColorSwatch {
 }
 
 const sameColor = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** The colors picked here before, newest first, kept on this device. */
-const readRecent = (): string[] => {
-  try {
-    const kept: unknown = JSON.parse(host.storage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(kept)
-      ? kept.filter((value): value is string => typeof value === "string" && value !== "")
-      : [];
-  } catch {
-    return [];
-  }
-};
-
-const remember = (value: string) => {
-  if (!value) return;
-  const recent = [value, ...readRecent().filter((kept) => !sameColor(kept, value))];
-  try {
-    host.storage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, RECENT_PLACES)));
-  } catch {
-    // A browser that refuses storage still picks the color.
-  }
-};
 
 /** What the pickers call a kept color: No color, a preset's name, a theme
  *  color by its role and step, the brand color it is, or its hex. */
@@ -322,10 +299,10 @@ export const ColorPickerPopover = ({
     if (nextOpen) {
       opened.current = value;
       setDraft(value);
-      setRecent(readRecent());
+      setRecent(readRecent(RECENT_KEY));
     } else if (committed !== opened.current) {
       opened.current = committed;
-      remember(committed);
+      remember(RECENT_KEY, committed, sameColor);
       onChangeComplete?.(committed);
     }
     setOpen(nextOpen);

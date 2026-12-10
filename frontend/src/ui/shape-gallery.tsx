@@ -4,12 +4,17 @@
  */
 
 import { drawingShapeCatalog } from "@quirekit/drawing-geometry";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Input } from "@/ui/input";
+import { commandFilter } from "@/ui/lib/fuzzyMatch";
+import { RECENT_PLACES, readRecent, remember } from "@/ui/lib/recent";
 import { useRovingFocus } from "@/ui/lib/rovingFocus";
 import { cn } from "@/ui/lib/utils";
-import { drawPreset, isOpenPresetShape, type PresetShape } from "@/ui/preset-shapes";
+import { drawPreset, isOpenPresetShape, isPresetShape, type PresetShape } from "@/ui/preset-shapes";
+
+const RECENT_KEY = "initiative.recentShapes";
 
 /** A shape drawn small, in the text's color. */
 export const ShapeIcon = ({
@@ -44,9 +49,13 @@ export const ShapeIcon = ({
   </svg>
 );
 
-/** The gallery: every shape under its group's name, `value` marked. A
- *  picture is cut to a closed shape only, so it is offered the open ones (the
- *  lines, an arc, the brackets) with `withOpen` alone. */
+/**
+ * The gallery: a search over the shapes' names, the shapes picked here last,
+ * then every shape under its group's name, `value` marked. The search and the
+ * Recent row stay in view while the groups scroll. A picture is cut to a
+ * closed shape only, so it is offered the open ones (the lines, an arc, the
+ * brackets) with `withOpen` alone.
+ */
 export const ShapeGallery = ({
   value,
   onPick,
@@ -59,38 +68,82 @@ export const ShapeGallery = ({
   const { t } = useTranslation("ui");
   const roving = useRovingFocus<HTMLDivElement>();
   const id = useId();
+  const [search, setSearch] = useState("");
+  const offered = (shape: PresetShape) => withOpen || !isOpenPresetShape(shape);
+  const name = (shape: PresetShape) => t(`presetShapes.names.${shape}`);
+  const [recent] = useState(() =>
+    readRecent(RECENT_KEY).filter(isPresetShape).filter(offered).slice(0, RECENT_PLACES)
+  );
+  const query = search.trim();
+  const groups = drawingShapeCatalog
+    .map(({ id: group, items }) => ({
+      group,
+      shapes: items
+        .map(([shape]) => shape)
+        .filter((shape) => offered(shape) && (!query || commandFilter(name(shape), query) > 0)),
+    }))
+    .filter(({ shapes }) => shapes.length > 0);
+
+  const cell = (shape: PresetShape) => (
+    <button
+      key={shape}
+      type="button"
+      aria-label={name(shape)}
+      title={name(shape)}
+      aria-pressed={value === shape}
+      onClick={() => {
+        remember(RECENT_KEY, shape);
+        onPick(shape);
+      }}
+      className={cn(
+        "grid size-7 place-items-center rounded-sm text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        value === shape && "bg-accent ring-2 ring-primary ring-inset"
+      )}
+    >
+      <ShapeIcon shape={shape} width={18} height={14} />
+    </button>
+  );
+  const section = (key: string, heading: string, shapes: PresetShape[]) => (
+    <div key={key} role="group" aria-labelledby={`${id}-${key}`} className="grid gap-1">
+      <p id={`${id}-${key}`} className="font-medium text-muted-foreground text-xs">
+        {heading}
+      </p>
+      <div className="flex flex-wrap">{shapes.map(cell)}</div>
+    </div>
+  );
+
   return (
-    <div {...roving.props} className="grid gap-3">
-      {drawingShapeCatalog.map(({ id: group, items }) => {
-        const shapes = items
-          .map(([shape]) => shape)
-          .filter((shape) => withOpen || !isOpenPresetShape(shape));
-        return shapes.length ? (
-          <div key={group} role="group" aria-labelledby={`${id}-${group}`} className="grid gap-1">
-            <p id={`${id}-${group}`} className="font-medium text-muted-foreground text-xs">
-              {t(`presetShapes.groups.${group}`)}
+    <div className="flex max-h-96 w-72 flex-col gap-2">
+      <Input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder={t("presetShapes.find")}
+        aria-label={t("presetShapes.find")}
+        autoFocus
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            roving.root?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+          }
+          // A menu it sits in would take typed letters to jump between its
+          // entries; Escape still closes it.
+          if (event.key !== "Escape") event.stopPropagation();
+        }}
+      />
+      <div {...roving.props} className="flex min-h-0 flex-col gap-2">
+        {recent.length ? section("recent", t("presetShapes.recent"), recent) : null}
+        <div className="grid min-h-0 gap-2 overflow-y-auto">
+          {groups.length ? (
+            groups.map(({ group, shapes }) =>
+              section(group, t(`presetShapes.groups.${group}`), shapes)
+            )
+          ) : (
+            <p className="py-4 text-center text-muted-foreground text-sm">
+              {t("presetShapes.noMatch")}
             </p>
-            <div className="flex flex-wrap gap-0.5">
-              {shapes.map((shape) => (
-                <button
-                  key={shape}
-                  type="button"
-                  aria-label={t(`presetShapes.names.${shape}`)}
-                  title={t(`presetShapes.names.${shape}`)}
-                  aria-pressed={value === shape}
-                  onClick={() => onPick(shape)}
-                  className={cn(
-                    "grid size-8 place-items-center rounded-sm text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-                    value === shape && "bg-accent ring-2 ring-primary"
-                  )}
-                >
-                  <ShapeIcon shape={shape} />
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null;
-      })}
+          )}
+        </div>
+      </div>
     </div>
   );
 };

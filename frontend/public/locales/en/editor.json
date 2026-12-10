@@ -30,6 +30,7 @@
   },
   "calloutOf": "Callout: {{kind}}",
   "cancelDrawing": "Cancel",
+  "changeShape": "Change shape",
   "checklist": "Checklist",
   "clearFormatting": "Clear Formatting",
   "collapseCallout": "Collapse callout",
@@ -103,6 +104,10 @@
   "removeStatus": "Remove status",
   "saveDrawing": "Save drawing",
   "selectLanguage": "Select language",
+  "shapeFill": "Shape fill",
+  "shapeOutline": "Shape outline",
+  "shapeText": "Shape text",
+  "shapes": "Shapes",
   "status": "Status",
   "statusColors": {
     "neutral": "Grey",

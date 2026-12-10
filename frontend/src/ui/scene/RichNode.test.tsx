@@ -14,6 +14,33 @@ const words = (text: string) => ({
 });
 
 describe("RichNode", () => {
+  it("keeps a shape's words, checked as the rest of the doc is", () => {
+    const doc = parseRichDoc({
+      root: {
+        children: [
+          {
+            ...words(""),
+            children: [
+              {
+                type: "shape",
+                shape: "star5",
+                textBody: {
+                  editorState: { root: { children: [words("Inside"), { type: "youtube" }] } },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const shape = (doc.root.children as Array<{ children: Array<Record<string, unknown>> }>)[0]
+      .children[0];
+
+    expect(shape.textBody).toMatchObject({
+      editorState: { root: { children: [{ type: "paragraph" }] } },
+    });
+  });
+
   it("draws a doc up to a node the editor can't read, and not that node", async () => {
     // The scene check keeps any plain value, so a callout's variant may not
     // be a word; the editor reports the node and leaves it out.

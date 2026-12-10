@@ -90,6 +90,7 @@ import {
   PanelTopIcon,
   PenTool,
   ScissorsIcon,
+  ShapesIcon,
   SplitIcon,
   StrikethroughIcon,
   SubscriptIcon,
@@ -137,6 +138,7 @@ import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
 import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
+import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
@@ -542,6 +544,20 @@ export const useBlockInsertActions = ({
       icon: <PenTool className="size-4" />,
       run: () => activeEditor.dispatchCommand(INSERT_EXCALIDRAW_COMMAND, undefined),
     });
+    if (takesShapes(activeEditor)) {
+      actions.push({
+        id: "shapes",
+        label: t("shapes"),
+        icon: <ShapesIcon className="size-4" />,
+        // Only ever a gallery to pick from, as Insert › Table is a grid.
+        run: () => undefined,
+        // Picked, the shape is in the text: focus going back there closes
+        // the menu.
+        submenu: (
+          <InsertShapeGallery editor={activeEditor} onInserted={() => activeEditor.focus()} />
+        ),
+      });
+    }
     actions.push({
       id: "callout",
       label: t("callout"),
