@@ -37,8 +37,8 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
  * browser sheet,
  * the device's storage, the emoji data this app serves, the spelling
  * dictionary, the origins that are its own, how a person a field names is
- * drawn, the server's preview of a repeat's dates and the server's preset
- * colors.
+ * drawn, the server's preview of a repeat's dates, the server's preset
+ * colors and the spreadsheet's sort.
  *
  * Each is called through when the kit uses it rather than read here, so the
  * host holds nothing a module would have to hand over at boot.
@@ -46,7 +46,7 @@ const useRouterBlocker = (when: () => boolean): Blocker => {
  * Called at boot once storage is ready, before anything renders; the reader's
  * clock follows the account through `useClockSync`.
  */
-export const connectKit = (): void =>
+export const connectKit = (): void => {
   setHost({
     toast: {
       success: (message) => toast.success(message),
@@ -88,3 +88,9 @@ export const connectKit = (): void =>
     previewRecurrence: (request) => previewRecurrence(request),
     ...kitRecords,
   });
+  // Loaded after boot, as it brings the spreadsheet's reading of typed text;
+  // a table sorted before it arrives sorts as text.
+  void import("@/lib/spreadsheet/sort").then(({ sortCellTexts }) =>
+    setHost({ sortCells: sortCellTexts })
+  );
+};

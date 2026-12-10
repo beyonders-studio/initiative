@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type CellValue, keyOf } from "./coords";
-import { type SortDirection, sortSheetByColumn } from "./sort";
+import { type SortDirection, sortCellTexts, sortSheetByColumn } from "./sort";
 
 /** Build a cell Map from a "r:c" -> value record for terse fixtures. */
 const cellMap = (obj: Record<string, CellValue>): Map<string, CellValue> =>
@@ -75,5 +75,40 @@ describe("sortSheetByColumn", () => {
     const cells = { "0:0": "a", "0:1": 3, "1:0": "b", "1:1": 1, "2:0": "c", "2:1": 2 };
     expect(sorted(cells, 1, { column: 1 })).toEqual([1, 2, 3]);
     expect(sorted(cells, 0, { column: 1 })).toEqual(["b", "c", "a"]);
+  });
+});
+
+describe("sortCellTexts", () => {
+  const texts = ["10", "", "-2", "b", "1,000", "0x10", "1.2", "-10", "1.11", "$5", "12%"];
+  const order = (descending: boolean) =>
+    sortCellTexts(texts, descending).map((index) => texts[index]);
+
+  it("reads the text as typed into a sheet: numbers by value, then text, blanks last", () => {
+    expect(order(false)).toEqual([
+      "-10",
+      "-2",
+      "12%",
+      "1.11",
+      "1.2",
+      "$5",
+      "10",
+      "1,000",
+      "0x10",
+      "b",
+      "",
+    ]);
+    expect(order(true)).toEqual([
+      "b",
+      "0x10",
+      "1,000",
+      "10",
+      "$5",
+      "1.2",
+      "1.11",
+      "12%",
+      "-2",
+      "-10",
+      "",
+    ]);
   });
 });

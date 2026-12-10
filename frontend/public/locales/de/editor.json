@@ -34,9 +34,44 @@
   "clearFormatting": "Formatierung entfernen",
   "collapseCallout": "Hinweisbox zuklappen",
   "columnsLayout": "Spaltenlayout",
-  "deleteColumn": "Spalte löschen",
-  "deleteRow": "Zeile löschen",
-  "deleteTable": "Tabelle löschen",
+  "tableCommands": {
+    "insertRowsAbove_one": "Zeile oberhalb einfügen",
+    "insertRowsAbove_other": "{{count}} Zeilen oberhalb einfügen",
+    "insertRowsBelow_one": "Zeile unterhalb einfügen",
+    "insertRowsBelow_other": "{{count}} Zeilen unterhalb einfügen",
+    "insertColumnsLeft_one": "Spalte links einfügen",
+    "insertColumnsLeft_other": "{{count}} Spalten links einfügen",
+    "insertColumnsRight_one": "Spalte rechts einfügen",
+    "insertColumnsRight_other": "{{count}} Spalten rechts einfügen",
+    "deleteRows_one": "Zeile löschen",
+    "deleteRows_other": "{{count}} Zeilen löschen",
+    "deleteColumns_one": "Spalte löschen",
+    "deleteColumns_other": "{{count}} Spalten löschen",
+    "deleteTable": "Tabelle löschen",
+    "mergeCells": "Zellen verbinden",
+    "unmergeCells": "Zellenverbund aufheben",
+    "headerRow": "Kopfzeile",
+    "headerColumn": "Kopfspalte",
+    "sortAscending": "Tabelle sortieren A → Z",
+    "sortDescending": "Tabelle sortieren Z → A",
+    "distributeRows": "Zeilen gleichmäßig verteilen",
+    "distributeColumns": "Spalten gleichmäßig verteilen",
+    "moveRowUp": "Zeile nach oben",
+    "moveRowDown": "Zeile nach unten",
+    "moveColumnLeft": "Spalte nach links",
+    "moveColumnRight": "Spalte nach rechts"
+  },
+  "tableGrid": {
+    "size": "Tabelle {{columns}} × {{rows}}",
+    "custom": "Benutzerdefinierte Größe…"
+  },
+  "numberFormats": {
+    "decimal": "1. 2. 3.",
+    "lower-alpha": "a. b. c.",
+    "upper-alpha": "A. B. C.",
+    "lower-roman": "i. ii. iii.",
+    "upper-roman": "I. II. III."
+  },
   "diagram": "Diagramm",
   "diagramError": "Dieses Diagramm enthält einen Fehler: {{message}}",
   "dismiss": "Verwerfen",
@@ -55,16 +90,11 @@
   "image": "Bild",
   "indent": "Einzug vergrößern",
   "insert": "Einfügen",
-  "insertColumnLeft": "Spalte links einfügen",
-  "insertColumnRight": "Spalte rechts einfügen",
   "insertColumnsLayout": "Spaltenlayout einfügen",
   "insertImage": "Bild einfügen",
   "insertLink": "Link einfügen",
-  "insertRowAbove": "Zeile oberhalb einfügen",
-  "insertRowBelow": "Zeile unterhalb einfügen",
   "insertTable": "Tabelle einfügen",
   "italic": "Kursiv",
-  "mergeCells": "Zellen verbinden",
   "moreFormatting": "Weitere Formatierung",
   "numberedList": "Nummerierte Liste",
   "outdent": "Einzug verkleinern",
@@ -91,12 +121,9 @@
   "tableActions": "Tabellenaktionen",
   "textColor": "Textfarbe",
   "textStyle": "Textstil",
-  "toggleHeaderColumn": "Kopfspalte umschalten",
-  "toggleHeaderRow": "Kopfzeile umschalten",
   "tweet": "Tweet",
   "underline": "Unterstrichen",
   "undo": "Rückgängig",
-  "unmergeCells": "Zellen trennen",
   "youtubeVideo": "YouTube-Video",
   "collab": {
     "connecting": "Verbindung wird hergestellt...",
@@ -301,7 +328,8 @@
     "alignIndent": "Ausrichtung und Einzug",
     "lists": "Aufzählung und Nummerierung",
     "dictate": "Diktieren",
-    "stopDictating": "Diktieren beenden"
+    "stopDictating": "Diktieren beenden",
+    "table": "Tabelle"
   },
   "suggestions": {
     "mode": "Modus: {{mode}}",
@@ -336,5 +364,6 @@
     "height": "Widget-Höhe",
     "heightHint": "Ziehen, um die Höhe zu ändern. Doppelklicken, um sie an den Inhalt anzupassen."
   },
-  "editPicture": "Bild bearbeiten"
+  "editPicture": "Bild bearbeiten",
+  "pictureNotAdded": "Das Bild konnte nicht hinzugefügt werden. Versuche es noch einmal."
 }

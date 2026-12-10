@@ -210,6 +210,11 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     writable.__height = height;
   }
 
+  /** Draw the same picture from another address, as once its bytes are stored. */
+  setSrc(src: string): void {
+    this.getWritable().__src = src;
+  }
+
   /** Show `src`, edited from `original` by `edits`; with no `original`,
    *  nothing is kept to edit it again from. */
   setPicture(src: string, original: string, edits: PhotoEdits | null): void {

@@ -213,7 +213,8 @@ async def test_xlsx_preserves_numeric_cells():
 
 async def test_file_template_interleaves_nested_lists():
     """A nested list must render directly beneath its parent item, not after
-    all siblings — and the parent numbering must continue past the detour."""
+    all siblings — and the parent numbering must continue past the detour, in
+    the format the list chose."""
     import io
 
     from pypdf import PdfReader
@@ -232,6 +233,7 @@ async def test_file_template_interleaves_nested_lists():
                             "type": "list",
                             "ordered": True,
                             "checklist": False,
+                            "number_format": "upper-alpha",
                             "items": [
                                 {"runs": [{"text": "ALPHA"}]},
                                 {
@@ -260,7 +262,8 @@ async def test_file_template_interleaves_nested_lists():
     assert text.index("ALPHA") < text.index("BRAVO")
     assert text.index("BRAVO") < text.index("NESTEDBRAVO")
     assert text.index("NESTEDBRAVO") < text.index("CHARLIE")
-    assert "3. CHARLIE" in text  # numbering survives the nested detour
+    # Numbering survives the nested detour, in the letters the list chose.
+    assert "C. CHARLIE" in text
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
