@@ -696,6 +696,28 @@ def test_a_paragraphs_spacing_reaches_word():
                 ],
                 "$": spaced,
             },
+            {
+                "type": "table",
+                "children": [
+                    {
+                        "type": "tablerow",
+                        "children": [
+                            {
+                                "type": "tablecell",
+                                "children": [
+                                    {"type": "paragraph", "children": []},
+                                    {"type": "paragraph", "children": [_text("One")]},
+                                    {
+                                        "type": "paragraph",
+                                        "children": [_text("Two")],
+                                        "$": {"spaceBefore": 8},
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            },
         ]
     )
     blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
@@ -704,15 +726,23 @@ def test_a_paragraphs_spacing_reaches_word():
     assert "spacing" not in blocks[3]
     # An image splits a paragraph: each piece keeps its line spacing, the
     # first its space before and the last its space after.
-    above, _, below = blocks[4:]
+    above, _, below = blocks[4:7]
     assert above["spacing"] == {"line": 1.5, "before": 16}
     assert below["spacing"] == {"line": 1.5, "after": 0}
+    # A table cell's paragraphs keep theirs, the empty one before its words
+    # part of its first.
+    table = blocks[7]
+    assert table["cell_spacing"] == [[[{}, {"before": 8}]]]
+    assert [r["text"] for r in table["rows"][0][0]] == ["One", "\n", "Two"]
 
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    document = docx.Document(io.BytesIO(out))
     formats = {
         paragraph.text: paragraph.paragraph_format
-        for paragraph in docx.Document(io.BytesIO(out)).paragraphs
+        for paragraph in document.paragraphs + document.tables[0].cell(0, 0).paragraphs
     }
+    assert formats["One"].space_before is None
+    assert formats["Two"].space_before.pt == 5.5
     assert formats["Spaced"].line_spacing == 1.5
     assert formats["Spaced"].space_before.pt == 11
     assert formats["Spaced"].space_after.pt == 0

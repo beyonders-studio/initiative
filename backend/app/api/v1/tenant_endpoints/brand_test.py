@@ -59,7 +59,7 @@ async def test_admins_set_the_brand_and_every_member_reads_it(
 
 
 async def test_an_uploaded_font_is_the_communitys_until_it_is_replaced(
-    client: AsyncClient, acting_user
+    client: AsyncClient, session, acting_user
 ) -> None:
     a = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -76,6 +76,11 @@ async def test_an_uploaded_font_is_the_communitys_until_it_is_replaced(
     assert (await client.put(a.g("/brand/"), headers=a.headers, json=renamed)).json()[
         "fonts"
     ]["heading"] == {"name": "Acme", "url": font["url"]}
+    # An export draws it by that name, from its stored file.
+    await route_session_to_guild(session, a.guild.id)
+    assert await brand_service.font_files(session) == [
+        {"name": "Acme", "key": font["url"].rsplit("/", 1)[1]}
+    ]
     moved = {"fonts": {"body": {"name": "Acme", "url": font["url"]}}}
     assert (await client.put(a.g("/brand/"), headers=a.headers, json=moved)).json()[
         "detail"

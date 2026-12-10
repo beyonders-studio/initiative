@@ -10,19 +10,20 @@
 #let px = 0.625pt
 
 // The bundled open fonts that draw the editor's fonts, with the same letter
-// widths (fonts/README.md). Trebuchet MS and Verdana have none, and take the
-// sans-serif one, as a device without them does.
+// widths, or as near as an open font comes for Trebuchet MS and Verdana
+// (fonts/README.md).
 #let stand_ins = (
   "Arial": "Arimo",
   "Courier New": "Cousine",
   "Georgia": "Gelasio",
   "Times New Roman": "Tinos",
-  "Trebuchet MS": "Arimo",
-  "Verdana": "Arimo",
+  "Trebuchet MS": "Fira Sans",
+  "Verdana": "DejaVu Sans",
 )
 
-// The fonts that draw a font by name: its stand-in, or Outfit, the app's
-// own, for one the PDF doesn't have (a brand's uploaded font).
+// The fonts that draw a font by name: its stand-in, a brand's uploaded font
+// (staged beside these under its brand name), else Outfit, the app's own,
+// for one the PDF doesn't have.
 #let font_of(name) = (stand_ins.at(name, default: name), "Outfit")
 
 // A paragraph's own spacing, where it sets any: `line`, a multiple of a
@@ -208,9 +209,17 @@
 }
 
 // A table cell: its words in the cell's text defaults (a run's own format
-// wins), on its fill, inside its borders, where its alignment puts them.
-#let table_cell(runs, st, span) = {
-  let body = [#render_runs(runs)]
+// wins), on its fill, inside its borders, where its alignment puts them. A
+// cell whose paragraphs set their spacing (`spacing`, one per paragraph) has
+// them apart, each in its own; otherwise they stand a line apart.
+#let table_cell(runs, st, span, spacing: none) = {
+  let body = if spacing == none { [#render_runs(runs)] } else {
+    let pieces = ((),)
+    for r in runs {
+      if r.at("paragraph", default: false) { pieces.push(()) } else { pieces.at(-1).push(r) }
+    }
+    pieces.zip(spacing).map(((piece, own)) => block(spacing: 0pt, inside((spacing: own), render_runs(piece)))).join()
+  }
   if st.at("underline", default: false) { body = underline(body) }
   if st.at("strike", default: false) { body = strike(body) }
   let font = (:)
@@ -329,6 +338,7 @@
     if rows.len() > 0 {
       let spans = b.at("spans", default: none)
       let styles = b.at("styles", default: none)
+      let cell_spacing = b.at("cell_spacing", default: none)
       let width = b.at("width", default: calc.max(..rows.map(r => r.len())))
       let cells = rows
         .enumerate()
@@ -339,6 +349,7 @@
               c,
               if styles == none { (:) } else { styles.at(ri).at(ci) },
               if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
+              spacing: if cell_spacing == none { none } else { cell_spacing.at(ri).at(ci) },
             ))
           // Merged cells are placed by the grid; a short plain row is filled out.
           if spans == none { line + ([],) * (width - r.len()) } else { line }

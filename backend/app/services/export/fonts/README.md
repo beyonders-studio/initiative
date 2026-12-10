@@ -12,6 +12,15 @@ those fonts, or a theme naming one, in its stand-in (`stand_ins` in
 `templates/_common.typ`). Each is licensed under the SIL Open Font License 1.1
 (see `OFL-<name>.txt`), from https://github.com/google/fonts (`ofl/<name>/`).
 
+**DejaVu Sans and Fira Sans** — the nearest open fonts to Verdana and Trebuchet
+MS, which have none with the same letter widths: a line set in DejaVu Sans is
+99% of Verdana's width (Arimo's is 86%), one in Fira Sans 99.6% of Trebuchet
+MS's (Arimo's 96%). DejaVu Sans 2.37 is from
+https://github.com/dejavu-fonts/dejavu-fonts/releases (Bitstream Vera licence,
+DejaVu's changes public domain; see `LICENSE-DejaVuSans.txt`); Fira Sans is
+Google Fonts' static files, under the SIL Open Font License 1.1 (see
+`OFL-FiraSans.txt`).
+
 Static instances were generated from the Google Fonts variable fonts (Outfit:
 Regular 400, Medium 500, Bold 700; Arimo and Gelasio: 400 and 700, upright and
 italic) with `fonttools varLib.instancer --static --update-name-table` — Typst

@@ -59,6 +59,8 @@ dependencies = [
     "aiosmtpd>=1.4.6,<2",                # the inbound mail listener (app/services/inbound_email.py)
     "authheaders>=0.16,<1",              # DKIM, SPF and DMARC of received mail
     "pyspf>=2.0.14,<3",                  # SPF, for authheaders
+    "fonttools[woff]>=4.69,<5",          # brand fonts in exports, from WOFF/WOFF2 (app/services/export/faces.py)
+    "brotli>=1.2.1,<2",                  # WOFF2 decoded within a bound, for fontTools
 ]
 
 [dependency-groups]

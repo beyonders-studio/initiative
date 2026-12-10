@@ -7,7 +7,9 @@ heavy render doesn't stall the event loop. ``ignore_system_fonts=True`` pins
 rendering to a fixed set — the typst-wheel fonts plus the bundled ``fonts/``
 (Outfit, the web UI's typeface, and the open stand-ins for the editor's other
 fonts) via ``font_paths`` — so output matches the app and stays deterministic
-across images (no dependence on host fonts).
+across images (no dependence on host fonts). A document's item also names the
+community's uploaded brand fonts (``fonts``): a PDF draws them from a staged
+copy (``faces``), and a Word file embeds them, and Outfit.
 
 Non-PDF formats dispatch to lightweight renderers: the tabular module
 (csv/xlsx/md over columns/rows payloads, or a spreadsheet file's sparse
@@ -19,12 +21,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import typst
 
-from app.services.export import lexical, spreadsheet, tabular
+from app.services.export import faces, lexical, spreadsheet, tabular
 from app.services.export.contract import (
     RenderedArtifact,
     RenderItem,
@@ -37,6 +41,8 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 # UI. Kept with ignore_system_fonts=True, so the available set is exactly the
 # typst-wheel fonts + these.
 FONTS_DIR = Path(__file__).parent / "fonts"
+
+logger = logging.getLogger(__name__)
 
 # Template ids are internal identifiers, never user text — but the id does
 # reach the filesystem, so whitelist the alphabet anyway (no traversal). A
@@ -147,7 +153,18 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else:
             content = tabular.render_md(item)
     elif format == "docx":
-        content = lexical.render_docx(item.data, _blob_reader(req.guild_id))
+        content = lexical.render_docx(
+            item.data,
+            _blob_reader(req.guild_id),
+            fonts={
+                # The app's own, which few readers have.
+                "Outfit": {
+                    bold: (FONTS_DIR / f"Outfit-{cut}.ttf").read_bytes()
+                    for bold, cut in ((False, "Regular"), (True, "Bold"))
+                },
+                **_brand_fonts(req.guild_id, item),
+            },
+        )
     elif format == "ics":
         from app.services.tenant.ical_service import ical_from_export_dicts
 
@@ -161,7 +178,7 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     else:
         if template is None:  # resolve_template ran for the pdf path
             raise RuntimeError(f"no template resolved for {format} export")
-        if item.data.get("assets") or item.assets_inline:
+        if item.data.get("assets") or item.assets_inline or item.data.get("fonts"):
             content = _compile_with_assets(template, format, item, req.guild_id)
         else:
             content = _compile(template, format, item)
@@ -187,6 +204,27 @@ def _blob_reader(guild_id: int):
         return b"".join(blob.stream or ())
 
     return read
+
+
+@lru_cache(maxsize=8)
+def _brand_cuts(guild_id: int, key: str, name: str) -> dict[bool, bytes]:
+    """An uploaded brand font's cuts, decoded once per stored file: a font
+    replaced is a new file."""
+    return faces.font_cuts(_blob_reader(guild_id)(key), name)
+
+
+def _brand_fonts(guild_id: int, item: RenderItem) -> dict[str, dict[bool, bytes]]:
+    """The cuts of each brand font ``item`` names, by its brand name."""
+    fonts: dict[str, dict[bool, bytes]] = {}
+    for font in item.data.get("fonts") or []:
+        try:
+            fonts[font["name"]] = _brand_cuts(guild_id, font["key"], font["name"])
+        except Exception:
+            # Gone from storage, or not a font: its text keeps the app's own.
+            logger.warning(
+                "brand font %s not drawn in an export", font.get("key"), exc_info=True
+            )
+    return fonts
 
 
 def _compile(template: Path, format: str, item: RenderItem) -> bytes:
@@ -224,6 +262,15 @@ def _compile_with_assets(
             shutil.copyfile(module, root / module.name)
         assets_dir = root / "assets"
         assets_dir.mkdir()
+        # The brand's uploaded fonts, found by the name the text gives them.
+        brand_dir = root / "fonts"
+        brand_dir.mkdir()
+        for index, cut in enumerate(
+            cut
+            for cuts in _brand_fonts(guild_id, item).values()
+            for cut in cuts.values()
+        ):
+            (brand_dir / f"{index}.ttf").write_bytes(cut)
         staged: set[str] = set()
         for asset in item.data.get("assets") or []:
             try:
@@ -271,6 +318,6 @@ def _compile_with_assets(
             root=str(root),
             format=format,
             sys_inputs={"data": json.dumps(data, ensure_ascii=False)},
-            font_paths=[str(FONTS_DIR)],
+            font_paths=[str(FONTS_DIR), str(brand_dir)],
             ignore_system_fonts=True,
         )

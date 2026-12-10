@@ -397,12 +397,16 @@ class _Parser:
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
         by row; one with header rows at its top, ``header_rows``; one whose
-        columns were resized, ``col_widths`` in px. A table with none of these
-        carries none of them, and renders exactly as it always has.
+        columns were resized, ``col_widths`` in px; one whose paragraphs set
+        their spacing, ``cell_spacing``: each cell's paragraphs' spacing, row by
+        row, its paragraphs parted by a ``"paragraph"`` run where its runs show
+        them as a line break. A table with none of these carries none of them,
+        and renders exactly as it always has.
         """
         rows: list[list[list[dict]]] = []
         spans: list[list[list[int]]] = []
         styles: list[list[dict]] = []
+        spacing: list[list[list[dict]]] = []
         headers: list[bool] = []
         for row in node.get("children") or []:
             if row.get("type") != "tablerow":
@@ -410,16 +414,25 @@ class _Parser:
             cells: list[list[dict]] = []
             row_spans: list[list[int]] = []
             row_styles: list[dict] = []
+            row_spacing: list[list[dict]] = []
             header = True
             for cell in row.get("children") or []:
                 if cell.get("type") != "tablecell":
                     continue
                 cell_runs: list[dict] = []
+                # Each paragraph's spacing; the empty ones before the first
+                # words are part of its paragraph.
+                cell_spacing: list[dict] = [{}]
                 for para in cell.get("children") or []:
+                    own = _spacing(para).get("spacing", {})
                     if cell_runs:
-                        cell_runs.append({"text": "\n"})
+                        cell_runs.append({"text": "\n", "paragraph": True})
+                        cell_spacing.append(own)
+                    else:
+                        cell_spacing[0] = own
                     cell_runs.extend(self.collect_runs(para.get("children") or []))
                 cells.append(cell_runs)
+                row_spacing.append(cell_spacing)
                 row_spans.append(
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
@@ -430,6 +443,7 @@ class _Parser:
                 rows.append(cells)
                 spans.append(row_spans)
                 styles.append(row_styles)
+                spacing.append(row_spacing)
                 headers.append(header)
         block: dict[str, Any] = {"type": "table", "rows": rows}
         if any(span != [1, 1] for row in spans for span in row):
@@ -437,6 +451,8 @@ class _Parser:
             block["width"] = _grid_width(spans)
         if any(style for row in styles for style in row):
             block["styles"] = styles
+        if any(own for row in spacing for cell in row for own in cell):
+            block["cell_spacing"] = spacing
         # The header rows at the top, none of whose cells reach below them.
         header_rows = 0
         while header_rows < len(headers) and headers[header_rows]:
@@ -1078,7 +1094,12 @@ def _set_paragraph_look(
         ppr.insert_element_before(shading, *_AFTER_SHADING)
 
 
-def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
+def render_docx(
+    data: dict, read_blob: ReadBlob, fonts: dict[str, dict[bool, bytes]] | None = None
+) -> bytes:
+    """A document as a Word file. ``fonts`` holds, by name, the regular and
+    bold cuts of the fonts a reader may not have (the app's own, a brand's
+    upload); those the file names are embedded in it."""
     import docx
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -1240,20 +1261,32 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 document.add_paragraph().add_run().add_break(WD_BREAK.COLUMN)
         set_columns(document.add_section(WD_SECTION.CONTINUOUS), None)
 
-    def format_cell(cell, runs: list[dict], style: dict, width: float | None) -> None:
+    def format_cell(
+        cell,
+        runs: list[dict],
+        style: dict,
+        width: float | None,
+        spacing: list[dict] | None,
+    ) -> None:
         """A table cell's words, set in its text defaults where they set none
-        of their own, and its fill, borders, alignment and width."""
+        of their own, and its fill, borders, alignment and width. A cell whose
+        paragraphs set their spacing has them as Word's paragraphs, each in
+        its own."""
         defaults = {key: style[key] for key in _TEXT_DEFAULTS if key in style}
         if "fontFamily" in style:
             defaults["font"] = style["fontFamily"]
-        paragraph = cell.paragraphs[0]
-        add_runs(paragraph, [{**defaults, **run} for run in runs])
-        if style.get("align") in ("center", "right"):
-            paragraph.alignment = (
-                WD_ALIGN_PARAGRAPH.CENTER
-                if style["align"] == "center"
-                else WD_ALIGN_PARAGRAPH.RIGHT
-            )
+        for index, (piece, own) in enumerate(
+            zip(_paragraphs(runs) if spacing else [runs], spacing or [{}], strict=True)
+        ):
+            paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
+            add_runs(paragraph, [{**defaults, **run} for run in piece])
+            spaced(paragraph, {"spacing": own})
+            if style.get("align") in ("center", "right"):
+                paragraph.alignment = (
+                    WD_ALIGN_PARAGRAPH.CENTER
+                    if style["align"] == "center"
+                    else WD_ALIGN_PARAGRAPH.RIGHT
+                )
         if width:
             cell.width = Pt(width)
         tc_pr = cell._tc.get_or_add_tcPr()
@@ -1290,6 +1323,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             return
         spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
         styles = block.get("styles")
+        cell_spacing = block.get("cell_spacing")
         grid = _grid(spans)
         table = document.add_table(
             rows=len(grid), cols=max((len(line) for line in grid), default=1)
@@ -1323,6 +1357,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                     rows[owner[0]][owner[1]],
                     styles[owner[0]][owner[1]] if styles else {},
                     sum(widths[c_idx : c_idx + colspan]) if widths else None,
+                    cell_spacing[owner[0]][owner[1]] if cell_spacing else None,
                 )
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:
@@ -1412,9 +1447,91 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
         for block in _in_line([top]):
             add_block(block)
 
+    if fonts:
+        _embed_fonts(document, fonts)
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+#: What comes before ``w:embedTrueTypeFonts`` in Word's settings, whose
+#: children keep the schema's order.
+_SETTINGS_BEFORE_EMBED = (
+    "writeProtection",
+    "view",
+    "zoom",
+    "removePersonalInformation",
+    "removeDateAndTime",
+    "doNotDisplayPageBoundaries",
+    "displayBackgroundShape",
+    "printPostScriptOverText",
+    "printFractionalCharacterWidth",
+    "printFormsData",
+)
+
+
+def _embed_fonts(document: Any, fonts: dict[str, dict[bool, bytes]]) -> None:
+    """Embed the ``fonts`` the file names, as Word embeds a document's fonts:
+    each cut obfuscated with a key the font table holds, its first 32 bytes
+    XORed with the key's bytes in reverse (ECMA-376 Part 1, 17.8.1)."""
+    import uuid
+
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import qn
+    from lxml import etree
+
+    named = {
+        element.get(qn(attribute))
+        for root in (document.element, document.styles.element)
+        for element in root.iter(qn("w:rFonts"))
+        for attribute in ("w:ascii", "w:hAnsi")
+    }
+    used = {name: cuts for name, cuts in fonts.items() if name in named}
+    if not used:
+        return
+    table_part = document.part.part_related_by(RELATIONSHIP_TYPE.FONT_TABLE)
+    table = parse_xml(table_part.blob)
+    count = 0
+    for name, cuts in used.items():
+        entry = next(
+            (
+                f
+                for f in table.iterchildren(qn("w:font"))
+                if f.get(qn("w:name")) == name
+            ),
+            None,
+        )
+        if entry is None:
+            entry = OxmlElement("w:font")
+            entry.set(qn("w:name"), name)
+            table.append(entry)
+        # Regular before bold, as the schema orders them.
+        for bold, font in sorted(cuts.items()):
+            key = uuid.uuid4()
+            mask = key.bytes[::-1]
+            count += 1
+            part = Part(
+                PackURI(f"/word/fonts/font{count}.odttf"),
+                "application/vnd.openxmlformats-officedocument.obfuscatedFont",
+                bytes(b ^ mask[i % 16] for i, b in enumerate(font[:32])) + font[32:],
+                document.part.package,
+            )
+            embed = OxmlElement("w:embedBold" if bold else "w:embedRegular")
+            embed.set(qn("r:id"), table_part.relate_to(part, RELATIONSHIP_TYPE.FONT))
+            embed.set(qn("w:fontKey"), "{" + str(key).upper() + "}")
+            entry.append(embed)
+    table_part._blob = etree.tostring(
+        table, xml_declaration=True, encoding="UTF-8", standalone=True
+    )
+    settings = document.settings.element
+    before = {qn(f"w:{tag}") for tag in _SETTINGS_BEFORE_EMBED}
+    settings.insert(
+        sum(1 for child in settings if child.tag in before),
+        OxmlElement("w:embedTrueTypeFonts"),
+    )
 
 
 def _set_theme(document: Any, theme: dict) -> None:
@@ -1457,6 +1574,17 @@ def _in_line(blocks: list[dict]) -> list[dict]:
         else:
             out.append(block)
     return out
+
+
+def _paragraphs(runs: list[dict]) -> list[list[dict]]:
+    """A table cell's runs, parted into its paragraphs."""
+    pieces: list[list[dict]] = [[]]
+    for run in runs:
+        if run.get("paragraph"):
+            pieces.append([])
+        else:
+            pieces[-1].append(run)
+    return pieces
 
 
 def _plain_text(runs: list[dict]) -> str:

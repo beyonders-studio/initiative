@@ -582,6 +582,12 @@ class ToolExportAdapter:
             )
             for item in batch:
                 item.data.update(named(item.data))
+            # A document is drawn in the brand's uploaded fonts it sets text
+            # in, which a PDF stages and a Word file embeds.
+            fonts = await brand_service.font_files(session)
+            for item in batch:
+                if fonts and "theme" in item.data:
+                    item.data["fonts"] = fonts
         return RenderRequest(
             guild_id=guild_id,
             template_id=self.template_id,
