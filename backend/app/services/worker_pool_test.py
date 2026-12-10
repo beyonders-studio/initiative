@@ -1,11 +1,13 @@
 """The worker pool, as JSONata evaluation uses it: started on first use,
-small, and gone when idle or shut down."""
+small, gone when idle or shut down, and one worker at a time to a holder."""
 
 import time
 from pathlib import Path
 
+import pytest
+
 from app.services import jsonata_worker
-from app.services.worker_pool import Pool
+from app.services.worker_pool import Pool, PoolError
 
 
 def _pool(**overrides) -> Pool:
@@ -69,4 +71,16 @@ def test_an_evaluation_that_runs_out_of_memory_is_an_error_and_its_worker_goes()
     worker.process.wait(timeout=5)
     assert pool._idle == [] and pool._live == 0
     assert pool.ask({"expression": "2"}) == {"value": 2}
+    pool.shutdown()
+
+
+def test_a_holder_waits_for_its_own_worker_however_many_are_free():
+    pool = _pool(time_ms=100)
+    held, _ = pool._take(time.monotonic() + 1, frozenset({"a"}))
+
+    with pytest.raises(PoolError, match="no worker came free in time"):
+        pool.ask({"expression": "1"}, frozenset({"a", "b"}))
+    assert pool.ask({"expression": "2"}, frozenset({"b"})) == {"value": 2}
+    pool._release(held, frozenset({"a"}))
+    assert pool.ask({"expression": "3"}, frozenset({"a"})) == {"value": 3}
     pool.shutdown()
