@@ -37,6 +37,8 @@ import {
   type TextNode,
 } from "lexical";
 
+import { $insertParagraphWithSpacing } from "@/ui/editor/extensions/paragraph-spacing-extension";
+
 /** What a suggestion does to what it marks. */
 export type SuggestionKind =
   /** Words to add. */
@@ -302,7 +304,7 @@ function $breakAtCaret(
   const block = $blockOf(selection.anchor.getNode());
   // An empty list item takes Enter as leaving the list, which is not a break.
   if (block === null || (block.getType() === "listitem" && block.isEmpty())) return origin;
-  selection.insertParagraph();
+  $insertParagraphWithSpacing(selection);
   // The break is before the block the caret is in now: the new one, or, where
   // the new one went in before it, its own.
   const after = $blockOf(selection.anchor.getNode());

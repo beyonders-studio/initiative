@@ -115,6 +115,10 @@ import {
   LIST_SHORTCUT_KEYS,
   NUMBER_FORMATS,
 } from "@/ui/editor/extensions/list-extension";
+import {
+  $selectedTextBlocks,
+  $setSpacing,
+} from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
 import {
   $distributeColumns,
@@ -374,7 +378,8 @@ export const useSubSuperActions = (): EditorAction[] => {
   ];
 };
 
-/** Strip every style and format from the selection, back to plain body text. */
+/** Strip every style and format from the selection, its paragraphs' spacing
+ *  included, back to plain body text. */
 export const useClearFormatting = () => {
   const { activeEditor } = useToolbarContext();
 
@@ -389,6 +394,15 @@ export const useClearFormatting = () => {
       const extractedNodes = selection.extract();
 
       if (anchor.key === focus.key && anchor.offset === focus.offset) return;
+
+      // Every paragraph it touches, an empty one between them included.
+      for (const block of $selectedTextBlocks()) {
+        $setSpacing(block, {
+          lineSpacing: undefined,
+          spaceBefore: undefined,
+          spaceAfter: undefined,
+        });
+      }
 
       nodes.forEach((node, index) => {
         // Split the first and last node at the selection so unselected text

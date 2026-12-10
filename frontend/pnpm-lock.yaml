@@ -284,6 +284,12 @@ importers:
       '@fontsource/cousine':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource/dejavu-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/fira-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/tinos':
         specifier: ^5.3.0
         version: 5.3.0
@@ -1191,6 +1197,12 @@ packages:
 
   '@fontsource/cousine@5.3.0':
     resolution: {integrity: sha512-EhVes1KpHrmPwGVCoVxYpdiIi/L2LRGxbAuv07m3TdY76f9Vmwyhd/TNqi2RC0NOvMCNt2FtYPJcAfFfkK9DoQ==}
+
+  '@fontsource/dejavu-sans@5.3.1':
+    resolution: {integrity: sha512-UFkyBFqQ2OdBFzGZtY5hGeh8uV8EXaA6fAw7DywxCkWL8zFBY+ekGlP4g0GNAO9Nesq36Xc5OFNeK82imLVUYQ==}
+
+  '@fontsource/fira-sans@5.3.1':
+    resolution: {integrity: sha512-sBUso9lfQLENKKZXRPOesCtp7t/JmiivYGGI0lmK2s4eVneQxD1gkDcu8MoU39ovpJilcfU0VYraKLBMa2MHZA==}
 
   '@fontsource/tinos@5.3.0':
     resolution: {integrity: sha512-VVDyyZdbcsLKxo/W7rClAvacD/7DsGc7J5xzzp51Tndib8kDkEe/0bqbb3Xb3iH6+IUjt07aRsvtQ9MGeGGi4w==}
@@ -6800,6 +6812,10 @@ snapshots:
   '@fontsource-variable/outfit@5.3.0': {}
 
   '@fontsource/cousine@5.3.0': {}
+
+  '@fontsource/dejavu-sans@5.3.1': {}
+
+  '@fontsource/fira-sans@5.3.1': {}
 
   '@fontsource/tinos@5.3.0': {}
 

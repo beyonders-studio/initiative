@@ -35,6 +35,7 @@ import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
 import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { ParagraphSpacingExtension } from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
 import { TableCommandsExtension } from "@/ui/editor/extensions/table-commands-extension";
@@ -123,6 +124,7 @@ export function documentExtension({
       ExcalidrawExtension,
       StatusExtension,
       TableCellFormatExtension,
+      ParagraphSpacingExtension,
       TableCommandsExtension,
       HeadingAnchorExtension,
       DocumentListExtension,

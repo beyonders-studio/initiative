@@ -11,8 +11,6 @@
 
 import { effect, signal } from "@lexical/extension";
 import { TOGGLE_LINK_COMMAND } from "@lexical/link";
-import { ListItemNode } from "@lexical/list";
-import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { $dfs, mergeRegister } from "@lexical/utils";
 import {
   $getNodeByKey,
@@ -49,14 +47,13 @@ import {
   type NodeKey,
   OUTDENT_CONTENT_COMMAND,
   PASTE_COMMAND,
-  ParagraphNode,
   SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   TEXT_TYPE_TO_FORMAT,
   TextNode,
 } from "lexical";
 
 import { TitleExtension } from "@/ui/editor/extensions/title-extension";
-import { SubtitleNode, TitleNode } from "@/ui/editor/nodes/title-node";
+import { TEXT_BLOCKS } from "@/ui/editor/nodes/text-blocks";
 import { getUserHue } from "@/ui/lib/userColor";
 
 import {
@@ -120,9 +117,6 @@ function decorate(editor: LexicalEditor, node: LexicalNode, chosen: string | nul
     }
   }
 }
-
-/** The blocks a paragraph break can be suggested before. */
-const BLOCKS = [ParagraphNode, HeadingNode, TitleNode, SubtitleNode, QuoteNode, ListItemNode];
 
 /** Commands that change the document in ways a suggestion cannot carry,
  *  turned away while suggesting. */
@@ -274,7 +268,7 @@ export const SuggestionsExtension = defineExtension({
       decorateAll(keys);
     };
     return mergeRegister(
-      ...[TextNode, LineBreakNode, ...BLOCKS].map((klass) =>
+      ...[TextNode, LineBreakNode, ...TEXT_BLOCKS].map((klass) =>
         editor.registerMutationListener(klass, onMutation, { skipInitialization: false })
       ),
       // The suggestion the caret is in is the one picked, as it moves.

@@ -408,6 +408,81 @@ async def test_report_pdf_embeds_outfit_font():
     assert "Outfit-Bold" in families
 
 
+async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
+    """A document's theme fonts, a run's font and a table cell's are drawn
+    in the bundled fonts that stand in for them, with paragraphs in their own
+    spacing, a table cell's too; the page's band stays Outfit."""
+    import re
+
+    spacing = {"line": 2, "before": 16, "after": 8}
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={
+                    "title": "T",
+                    "brand": {"name": "Acme"},
+                    "theme": {
+                        "name": "Classic",
+                        "colors": {"primary": "#1f3a5f"},
+                        "fonts": {"heading": "Georgia", "body": "Times New Roman"},
+                    },
+                    "blocks": [
+                        {"type": "heading", "level": 2, "runs": [{"text": "H"}]},
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": "Body"}],
+                            "spacing": spacing,
+                        },
+                        {
+                            "type": "paragraph",
+                            "runs": [
+                                {"text": "Sans", "font": "Arial"},
+                                {"text": "Wide", "font": "Verdana"},
+                                {"text": "Humanist", "font": "Trebuchet MS"},
+                            ],
+                        },
+                        {
+                            "type": "list",
+                            "checklist": True,
+                            "items": [{"runs": [{"text": "Box"}], "spacing": spacing}],
+                        },
+                        {
+                            "type": "table",
+                            "rows": [
+                                [
+                                    [
+                                        {"text": "Cell"},
+                                        {"text": "\n", "paragraph": True},
+                                        {"text": "Spaced"},
+                                    ]
+                                ]
+                            ],
+                            "styles": [[{"fontFamily": "Courier New"}]],
+                            "cell_spacing": [[[{}, spacing]]],
+                        },
+                    ],
+                },
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    base_fonts = re.findall(rb"/BaseFont\s*/([A-Za-z0-9+\-]+)", artifacts[0].content)
+    families = {name.decode().split("+", 1)[-1].split("-")[0] for name in base_fonts}
+    assert {
+        "Gelasio",
+        "Tinos",
+        "Arimo",
+        "Cousine",
+        "DejaVuSans",
+        "FiraSans",
+        "Outfit",
+    } <= families
+
+
 async def test_file_pdf_draws_callouts_columns_and_merged_cells():
     """The two block shapes that nest — a callout holding blocks, a table
     whose cells span — and a table whose cells are formatted compile, and
@@ -520,3 +595,81 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
         "STYLED",
     ):
         assert word in text
+
+
+async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
+    """A brand's uploaded font, a WOFF2 here, draws the PDF's text set in it
+    and is embedded in the Word file under its brand name, beside the app's
+    own Outfit; an upload that is not a font leaves its text in Outfit."""
+    import io
+    import re
+    import zipfile
+
+    from fontTools.ttLib import TTFont
+    from lxml import etree
+
+    from app.services.export import local_backend
+
+    upload = io.BytesIO()
+    font = TTFont(local_backend.FONTS_DIR / "Cousine-Regular.ttf")
+    font.flavor = "woff2"
+    font.save(upload)
+    blobs = {"brand-font-a.woff2": upload.getvalue(), "brand-font-b.ttf": b"no font"}
+    monkeypatch.setattr(
+        local_backend, "_blob_reader", lambda guild_id: blobs.__getitem__
+    )
+    data = {
+        "title": "T",
+        "blocks": [
+            {
+                "type": "paragraph",
+                "runs": [
+                    {"text": "Mono ", "font": "Acme Mono"},
+                    {"text": "App ", "font": "Outfit"},
+                    {"text": "Broken", "font": "Acme Broken"},
+                ],
+            }
+        ],
+        "fonts": [
+            {"name": "Acme Mono", "key": "brand-font-a.woff2"},
+            {"name": "Acme Broken", "key": "brand-font-b.ttf"},
+        ],
+    }
+    pdf, word = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(
+                RenderItem(key="pdf", data=data),
+                RenderItem(key="word", data=data, format="docx"),
+            ),
+        )
+    )
+    base_fonts = re.findall(rb"/BaseFont\s*/([A-Za-z0-9+\-]+)", pdf.content)
+    assert any(b"Cousine" in name for name in base_fonts)
+
+    package = zipfile.ZipFile(io.BytesIO(word.content))
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    table = etree.fromstring(package.read("word/fontTable.xml"))
+    embeds = {
+        entry.get(f"{{{ns['w']}}}name"): [e.tag.split("}")[1] for e in entry]
+        for entry in table.findall("w:font", ns)
+        if entry.find("w:embedRegular", ns) is not None
+    }
+    assert embeds == {
+        "Acme Mono": ["embedRegular"],
+        "Outfit": ["embedRegular", "embedBold"],
+    }
+    assert b"embedTrueTypeFonts" in package.read("word/settings.xml")
+    # Read back as Word does: the key's bytes in reverse undo the first 32.
+    rels = etree.fromstring(package.read("word/_rels/fontTable.xml.rels"))
+    targets = {rel.get("Id"): rel.get("Target") for rel in rels}
+    mono = table.find("w:font[@w:name='Acme Mono']/w:embedRegular", ns)
+    rid = mono.get(
+        "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    )
+    key = bytes.fromhex(mono.get(f"{{{ns['w']}}}fontKey").strip("{}").replace("-", ""))
+    data = package.read(f"word/{targets[rid]}")
+    font = bytes(b ^ key[::-1][i % 16] for i, b in enumerate(data[:32])) + data[32:]
+    assert TTFont(io.BytesIO(font))["name"].getDebugName(1) == "Acme Mono"

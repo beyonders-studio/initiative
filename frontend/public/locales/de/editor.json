@@ -292,6 +292,21 @@
     "columnsPlaceholder": "Anzahl Spalten (1-50)",
     "confirm": "Bestätigen"
   },
+  "spacing": {
+    "label": "Zeilen- und Absatzabstand",
+    "single": "Einfach",
+    "double": "Doppelt",
+    "addBefore": "Abstand vor Absatz hinzufügen",
+    "removeBefore": "Abstand vor Absatz entfernen",
+    "addAfter": "Abstand nach Absatz hinzufügen",
+    "removeAfter": "Abstand nach Absatz entfernen",
+    "custom": "Benutzerdefinierter Abstand…",
+    "customTitle": "Benutzerdefinierter Abstand",
+    "lineSpacing": "Zeilenabstand",
+    "spaceBefore": "Abstand vor",
+    "spaceAfter": "Abstand nach",
+    "apply": "Anwenden"
+  },
   "columnLayouts": {
     "twoEqual": "2 Spalten (gleich breit)",
     "twoQuarterLeft": "2 Spalten (25 % - 75 %)",

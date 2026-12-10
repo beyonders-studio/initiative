@@ -9,6 +9,62 @@
 // a column, a cell's font) keeps its size beside that text.
 #let px = 0.625pt
 
+// The bundled open fonts that draw the editor's fonts, with the same letter
+// widths, or as near as an open font comes for Trebuchet MS and Verdana
+// (fonts/README.md).
+#let stand_ins = (
+  "Arial": "Arimo",
+  "Courier New": "Cousine",
+  "Georgia": "Gelasio",
+  "Times New Roman": "Tinos",
+  "Trebuchet MS": "Fira Sans",
+  "Verdana": "DejaVu Sans",
+)
+
+// The fonts that draw a font by name: its stand-in, a brand's uploaded font
+// (staged beside these under its brand name), else Outfit, the app's own,
+// for one the PDF doesn't have.
+#let font_of(name) = (stand_ins.at(name, default: name), "Outfit")
+
+// A paragraph's own spacing, where it sets any: `line`, a multiple of a
+// single line, which is 1.2 times the text's size as Google Docs draws it,
+// and `before` and `after`, in the editor's pixels.
+#let spacing_of(b) = b.at("spacing", default: (:))
+
+// The space a block keeps outside it: none on a side its paragraph sets,
+// whose space is inside it instead, so it adds to the next block's, as in
+// Word.
+#let outside(b, above: auto, below: auto) = {
+  let s = spacing_of(b)
+  let args = (:)
+  if "before" in s { args.insert("above", 0pt) } else if above != auto { args.insert("above", above) }
+  if "after" in s { args.insert("below", 0pt) } else if below != auto { args.insert("below", below) }
+  args
+}
+
+// A paragraph's space before and after it, as a pad.
+#let pads(b) = {
+  let s = spacing_of(b)
+  (top: s.at("before", default: 0) * px, bottom: s.at("after", default: 0) * px)
+}
+
+// What a block holds, in its paragraph's line spacing and with its space
+// before and after it.
+#let inside(b, body) = {
+  let s = spacing_of(b)
+  if "line" in s {
+    // Baseline to baseline whatever the font: a line's edges are one em
+    // apart, and the leading is the rest.
+    body = {
+      set text(top-edge: 0.8em, bottom-edge: -0.2em)
+      set par(leading: (1.2 * s.line - 1) * 1em)
+      body
+    }
+  }
+  if "before" in s or "after" in s { body = pad(..pads(b), body) }
+  body
+}
+
 // The page: A4, the brand band and the footer on every page, the export's
 // metadata (who exported it, when, and its title) in the file.
 #let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, body) = {
@@ -22,6 +78,9 @@
     paper: "a4",
     margin: margin,
     header: context {
+      // The page's band and footer are the app's, in its font, whatever font
+      // the template sets its body in.
+      set text(font: "Outfit")
       // Name on the left, icon top-right. Absent when no brand is supplied.
       let brand = payload.at("brand", default: none)
       if brand != none {
@@ -37,7 +96,7 @@
       }
     },
     footer: context {
-      set text(size: 8pt, fill: luma(120))
+      set text(font: "Outfit", size: 8pt, fill: luma(120))
       grid(
         columns: (1fr, auto),
         payload.at("footer", default: ""),
@@ -90,6 +149,7 @@
       if r.at("underline", default: false) { body = underline(body) }
       if "highlight" in r { body = highlight(fill: rgb(r.highlight), body) }
       if "fontSize" in r { body = text(size: r.fontSize * px, body) }
+      if "font" in r { body = text(font: font_of(r.font), body) }
       let url = r.at("link", default: none)
       // A link is drawn in the editor's link color unless its words have one.
       let color = r.at("color", default: if url != none { "#2563eb" } else { none })
@@ -119,7 +179,7 @@
 // keeps under its words.
 #let render_list(lst, depth: 0, color: luma(60)) = {
   let item_body(item) = {
-    render_runs(item.at("runs", default: ()))
+    inside(item, render_runs(item.at("runs", default: ())))
     for nested in item.at("children", default: ()) {
       render_list(nested, depth: depth + 1, color: color)
     }
@@ -131,7 +191,10 @@
       columns: (auto, 1fr),
       column-gutter: 0.45em,
       row-gutter: item_spacing,
-      ..items.map(item => (checkbox(item.at("checked", default: false), color: color), item_body(item))).flatten(),
+      // A box sits beside its item's first line, past the item's space before.
+      ..items
+        .map(item => (pad(..pads(item), checkbox(item.at("checked", default: false), color: color)), item_body(item)))
+        .flatten(),
     )
   } else if lst.at("ordered", default: false) {
     enum(
@@ -159,9 +222,17 @@
 }
 
 // A table cell: its words in the cell's text defaults (a run's own format
-// wins), on its fill, inside its borders, where its alignment puts them.
-#let table_cell(runs, st, span) = {
-  let body = [#render_runs(runs)]
+// wins), on its fill, inside its borders, where its alignment puts them. A
+// cell whose paragraphs set their spacing (`spacing`, one per paragraph) has
+// them apart, each in its own; otherwise they stand a line apart.
+#let table_cell(runs, st, span, spacing: none) = {
+  let body = if spacing == none { [#render_runs(runs)] } else {
+    let pieces = ((),)
+    for r in runs {
+      if r.at("paragraph", default: false) { pieces.push(()) } else { pieces.at(-1).push(r) }
+    }
+    pieces.zip(spacing).map(((piece, own)) => block(spacing: 0pt, inside((spacing: own), render_runs(piece)))).join()
+  }
   if st.at("underline", default: false) { body = underline(body) }
   if st.at("strike", default: false) { body = strike(body) }
   let font = (:)
@@ -169,6 +240,7 @@
   if st.at("italic", default: false) { font.insert("style", "italic") }
   if "color" in st { font.insert("fill", rgb(st.at("color"))) }
   if "fontSize" in st { font.insert("size", st.at("fontSize") * px) }
+  if "fontFamily" in st { font.insert("font", font_of(st.at("fontFamily"))) }
   let stroke = (:)
   for (side, edge) in st.at("border", default: (:)) { stroke.insert(side, border_stroke(edge)) }
   let h = st.at("align", default: "left")
@@ -184,11 +256,16 @@
   )
 }
 
-// One block of a document. `colors` is the document's theme (its title,
-// subtitle and first two heading levels are drawn in it); `offset` moves its
-// headings below the page's own, as a task's description sits under its task.
-#let render_block(b, colors: (:), offset: 0) = {
+// One block of a document. `theme` is the document's: its title, subtitle
+// and first two heading levels are drawn in its colors, and its title and
+// headings in its heading font (its body font is the page's, set by the
+// template). `offset` moves its headings below the page's own, as a task's
+// description sits under its task.
+#let render_block(b, theme: (:), offset: 0) = {
+  let colors = theme.at("colors", default: (:))
   let theme_color(role) = rgb(colors.at(role, default: "#000000"))
+  let heading_font = theme.at("fonts", default: (:)).at("heading", default: none)
+  let in_heading_font(body) = if heading_font == none { body } else { text(font: font_of(heading_font), body) }
   let btype = b.at("type", default: "paragraph")
   if btype == "heading" {
     let level = calc.min(b.at("level", default: 1) + offset, 6)
@@ -202,26 +279,34 @@
         fill: if level <= 2 { theme_color("primary") } else { black },
       )
       block(
-        above: 1.6em,
-        below: 0.8em,
+        ..outside(b, above: 1.6em, below: 0.8em),
         width: 100%,
         stroke: if level == 2 { (bottom: 0.5pt + luma(215)) } else { none },
         inset: if level == 2 { (bottom: 4pt) } else { 0pt },
-        it.body,
+        inside(b, in_heading_font(it.body)),
       )
     }
     heading(level: level, render_runs(b.at("runs", default: ())))
   } else if btype == "title" {
-    block(above: 12pt, below: 8pt, text(size: 24pt, fill: theme_color("primary"), render_runs(b.at("runs", default: ()))))
+    block(
+      ..outside(b, above: 12pt, below: 8pt),
+      inside(b, in_heading_font(text(size: 24pt, fill: theme_color("primary"), render_runs(b.at("runs", default: ()))))),
+    )
   } else if btype == "subtitle" {
-    block(below: 16pt, text(size: 13pt, fill: theme_color("secondary"), render_runs(b.at("runs", default: ()))))
+    block(
+      ..outside(b, below: 16pt),
+      inside(b, text(size: 13pt, fill: theme_color("secondary"), render_runs(b.at("runs", default: ())))),
+    )
   } else if btype == "quote" {
-    pad(
-      left: 8pt,
-      block(
-        stroke: (left: 2pt + luma(180)),
-        inset: (left: 8pt, y: 4pt),
-        text(fill: luma(90), style: "italic", render_runs(b.at("runs", default: ()))),
+    block(
+      ..outside(b),
+      pad(
+        left: 8pt,
+        block(
+          stroke: (left: 2pt + luma(180)),
+          inset: (left: 8pt, y: 4pt),
+          inside(b, text(fill: luma(90), style: "italic", render_runs(b.at("runs", default: ())))),
+        ),
       ),
     )
   } else if btype == "code" {
@@ -266,6 +351,7 @@
     if rows.len() > 0 {
       let spans = b.at("spans", default: none)
       let styles = b.at("styles", default: none)
+      let cell_spacing = b.at("cell_spacing", default: none)
       let width = b.at("width", default: calc.max(..rows.map(r => r.len())))
       let cells = rows
         .enumerate()
@@ -276,6 +362,7 @@
               c,
               if styles == none { (:) } else { styles.at(ri).at(ci) },
               if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
+              spacing: if cell_spacing == none { none } else { cell_spacing.at(ri).at(ci) },
             ))
           // Merged cells are placed by the grid; a short plain row is filled out.
           if spans == none { line + ([],) * (width - r.len()) } else { line }
@@ -308,7 +395,7 @@
         gutter: 12pt,
         ..columns.map(column => {
           for inner in column {
-            render_block(inner, colors: colors, offset: offset)
+            render_block(inner, theme: theme, offset: offset)
           }
         }),
       )
@@ -324,18 +411,18 @@
       radius: 4pt,
       {
         for inner in b.at("blocks", default: ()) {
-          render_block(inner, colors: colors, offset: offset)
+          render_block(inner, theme: theme, offset: offset)
         }
       },
     )
   } else {
-    par(render_runs(b.at("runs", default: ())))
+    block(..outside(b), inside(b, par(render_runs(b.at("runs", default: ())))))
   }
 }
 
-#let render_blocks(blocks, colors: (:), offset: 0) = {
+#let render_blocks(blocks, theme: (:), offset: 0) = {
   for b in blocks {
-    render_block(b, colors: colors, offset: offset)
+    render_block(b, theme: theme, offset: offset)
   }
 }
 
