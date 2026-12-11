@@ -134,6 +134,7 @@ describe("a picture's format", () => {
         rotation: 90,
         flipHorizontal: true,
         shadow: true,
+        wrap: { mode: "right" },
       },
     });
     const editor = createEditor({ nodes: [ImageNode] });

@@ -3,7 +3,14 @@ import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorTrigger, GroupPopover } from "@/ui/cell-format-controls";
-import { DASHES, dashArray, type Format, OUTLINE_POINTS } from "@/ui/editor/nodes/format-state";
+import {
+  DASHES,
+  dashArray,
+  type Format,
+  OUTLINE_POINTS,
+  WRAP_MODES,
+  type WrapMode,
+} from "@/ui/editor/nodes/format-state";
 import { Input } from "@/ui/input";
 import { colorCss } from "@/ui/lib/colors";
 import { numberFormat } from "@/ui/lib/intl";
@@ -146,6 +153,110 @@ export function OutlinePopover({
   );
 }
 
+/** Each layout as a word processor's menu draws it: lines of text and the
+ *  picture among them, beside them, under them or over them. */
+const WRAP_DRAWINGS: Record<WrapMode, ReactNode> = {
+  inline: (
+    <>
+      <path d="M3 4h18M14 16h7M3 20h18" />
+      <rect x="3" y="8" width="8" height="8" rx="1" />
+    </>
+  ),
+  left: (
+    <>
+      <rect x="3" y="4" width="8" height="8" rx="1" />
+      <path d="M14 4h7M14 8h7M14 12h7M3 16h18M3 20h18" />
+    </>
+  ),
+  right: (
+    <>
+      <rect x="13" y="4" width="8" height="8" rx="1" />
+      <path d="M3 4h7M3 8h7M3 12h7M3 16h18M3 20h18" />
+    </>
+  ),
+  behind: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" opacity={0.3} />
+      <path d="M3 4h18M3 9h18M3 14h18M3 19h18" />
+    </>
+  ),
+  front: (
+    <>
+      <path d="M3 4h18M3 9h18M3 14h18M3 19h18" />
+      <rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" />
+    </>
+  ),
+};
+
+/** How text wraps around a picture or a shape, drawn as an icon. */
+export const WrapIcon = ({ mode }: { mode: WrapMode }) => (
+  <svg
+    aria-hidden
+    viewBox="0 0 24 24"
+    className="size-4"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+  >
+    {WRAP_DRAWINGS[mode]}
+  </svg>
+);
+
+/** The ways text can wrap around a picture or a shape, the one in force
+ *  checked; greyed out, saying why, where it can only be in line. */
+export function WrapChoices({
+  value,
+  canWrap,
+  onChange,
+}: {
+  value: WrapMode;
+  canWrap: boolean;
+  onChange: (mode: WrapMode) => void;
+}) {
+  const { t } = useTranslation("editor");
+  const id = useId();
+  return (
+    <div className="grid gap-2">
+      {canWrap ? null : (
+        <p id={id} className="max-w-60 text-muted-foreground text-xs">
+          {t("wrap.nested")}
+        </p>
+      )}
+      <ToggleGroup
+        type="single"
+        aria-label={t("wrap.label")}
+        aria-describedby={canWrap ? undefined : id}
+        disabled={!canWrap}
+        className="grid justify-stretch"
+        value={value}
+        onValueChange={(mode) => mode && onChange(mode as WrapMode)}
+      >
+        {WRAP_MODES.map((mode) => (
+          <ToggleGroupItem key={mode} value={mode} size="sm" className="justify-start">
+            <WrapIcon mode={mode} />
+            {t(`wrap.${mode}`)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** The floating bar's button for how text wraps around what it is over. */
+export const WrapPopover = ({
+  value,
+  outlined,
+  ...choices
+}: Parameters<typeof WrapChoices>[0] & { outlined?: boolean }) => {
+  const { t } = useTranslation("editor");
+  return (
+    <GroupPopover label={t("wrap.label")} outlined={outlined} icon={<WrapIcon mode={value} />}>
+      <WrapChoices value={value} {...choices} />
+    </GroupPopover>
+  );
+};
+
 /** A number typed in, kept when it is left or Enter is pressed, its `unit`
  *  after it. */
 const NumberField = ({
@@ -202,9 +313,10 @@ const NumberField = ({
 
 /**
  * The Format panel of a shape or a picture: its exact size, which can keep
- * its proportions; how it is turned and flipped; how see-through it is; its
- * shadow; and its alt text. Each change is one step to undo; the slider's is
- * shown as it is dragged and kept when it is let go.
+ * its proportions; how it is turned and flipped; how text wraps around it,
+ * and where one behind or in front of the text sits; how see-through it is;
+ * its shadow; and its alt text. Each change is one step to undo; the
+ * slider's is shown as it is dragged and kept when it is let go.
  */
 export function FormatPanel({
   open,
@@ -214,6 +326,8 @@ export function FormatPanel({
   height,
   transparencyLabel,
   proportional = false,
+  canWrap,
+  onWrap,
   onChange,
 }: {
   open: boolean;
@@ -225,12 +339,18 @@ export function FormatPanel({
   transparencyLabel: string;
   /** It always keeps its proportions, its lock on for good. */
   proportional?: boolean;
+  /** Text can wrap around it where it is. */
+  canWrap: boolean;
+  /** Lays it out another way, where it is now. */
+  onWrap: (mode: WrapMode) => void;
   onChange: FormatChange;
 }) {
   const { t } = useTranslation("editor");
   const ids = useId();
   const [altText, setAltText] = useState<string | null>(null);
   const transparency = Math.round((1 - format.fillOpacity) * 100);
+  const { wrap } = format;
+  const layered = wrap && "x" in wrap ? wrap : null;
   const size = (side: "width" | "height", value: number) => {
     const ratio = width / height;
     onChange(
@@ -299,6 +419,33 @@ export function FormatPanel({
               <FlipVertical2 />
             </Toggle>
           </div>
+        </section>
+        <section className="grid gap-2">
+          <h3 className="font-semibold text-sm">{t("wrap.label")}</h3>
+          <WrapChoices value={wrap?.mode ?? "inline"} canWrap={canWrap} onChange={onWrap} />
+          {layered ? (
+            <div className="flex items-end gap-2">
+              <NumberField
+                label={t("wrap.fromLeft")}
+                value={layered.x}
+                min={0}
+                unit={t("wrap.px")}
+                onCommit={(x) =>
+                  onChange({ wrap: { ...layered, x: Math.min(Math.round(x), 10_000) } })
+                }
+              />
+              <NumberField
+                label={t("wrap.fromLine")}
+                value={layered.y}
+                unit={t("wrap.px")}
+                onCommit={(y) =>
+                  onChange({
+                    wrap: { ...layered, y: Math.min(Math.max(Math.round(y), -10_000), 10_000) },
+                  })
+                }
+              />
+            </div>
+          ) : null}
         </section>
         <section className="grid gap-2">
           <div className="flex items-center justify-between text-sm">

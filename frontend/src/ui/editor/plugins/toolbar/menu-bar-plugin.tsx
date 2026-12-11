@@ -26,6 +26,7 @@ import { DialogFooter } from "@/ui/dialog";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -62,6 +63,7 @@ import {
   useTableActions,
   useTextFormatActions,
   useToggleLink,
+  useWrapActions,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { $listSuggestions } from "@/ui/editor/suggestions/suggestion";
 import type { SuggestionMode } from "@/ui/editor/suggestions/suggestions-extension";
@@ -100,6 +102,7 @@ const choice = (actions: EditorAction[]) => (
       <DropdownMenuRadioItem
         key={action.id}
         value={action.id}
+        disabled={action.disabled}
         onSelect={action.active ? undefined : action.run}
       >
         {action.icon}
@@ -201,6 +204,7 @@ export function MenuBarPlugin({
   const lists = useBlockFormatActions(LIST_TYPES);
   const numberFormats = useNumberFormatActions();
   const table = useTableActions();
+  const wrap = useWrapActions();
   const alignments = useAlignmentActions(useCurrentAlignment());
   const indents = useIndentActions();
   const inserts = useBlockInsertActions({ rich: true, hostActions: insertActions });
@@ -352,6 +356,22 @@ export function MenuBarPlugin({
             ),
             // Google Docs' Format › Table, while the caret is in one.
             table && submenu("table", t("menus.table"), <TableIcon />, actionGroups(table)),
+            // Word's Format › Text wrapping, while a picture or a shape is
+            // selected; saying why where it can only be in line.
+            wrap &&
+              submenu(
+                "wrap",
+                t("wrap.label"),
+                wrap.find((action) => action.active)?.icon,
+                <>
+                  {wrap[0]?.disabled ? (
+                    <DropdownMenuLabel className="max-w-60 font-normal text-muted-foreground text-xs">
+                      {t("wrap.nested")}
+                    </DropdownMenuLabel>
+                  ) : null}
+                  {choice(wrap)}
+                </>
+              ),
             <DropdownMenuSeparator key="separator" />,
             <DropdownMenuItem key="clearFormatting" onSelect={clearFormatting}>
               <EraserIcon />

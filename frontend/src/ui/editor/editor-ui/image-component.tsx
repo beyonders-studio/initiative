@@ -49,15 +49,19 @@ import {
   type FormatChange,
   FormatPanel,
   OutlinePopover,
+  WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
-import { Resizer } from "@/ui/editor/editor-ui/resizer";
+import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import {
+  $canWrap,
   $setFormat,
+  $setWrap,
   dashArray,
   type Format,
   shadowCss,
   turnCss,
+  type WrapMode,
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { colorCss } from "@/ui/lib/colors";
@@ -286,7 +290,7 @@ export default function ImageComponent({
       if (isResizing) {
         return true;
       }
-      if (event.target === imageRef.current) {
+      if (pressedOn(event, imageRef.current)) {
         if (event.shiftKey) {
           setSelected(!isSelected);
         } else {
@@ -418,6 +422,15 @@ export default function ImageComponent({
       $setFormat(node, patch);
     });
   };
+  const canWrap = editor.getEditorState().read(() => {
+    const node = $getNodeByKey(nodeKey);
+    return node !== null && $canWrap(node);
+  });
+  const onWrap = (mode: WrapMode) =>
+    editor.update(() => {
+      const node = $getNodeByKey(nodeKey);
+      if (node) $setWrap(editor, node, mode);
+    });
   // Its panel is for it while it is the one selected.
   if (formatting && !isSelected) setFormatting(false);
   // Flipped, see-through and shadowed as its format says, its border drawn
@@ -467,7 +480,6 @@ export default function ImageComponent({
     if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);
   };
 
-  const draggable = isSelected && $isNodeSelection(selection) && !isResizing;
   const isFocused = (isSelected || isResizing) && isEditable;
   const offersFeatured = featured !== null && isFocused && !isResizing && images.canBeFeatured(src);
   const isFeatured = featured?.url === src;
@@ -504,7 +516,7 @@ export default function ImageComponent({
           className="relative"
           // Turned inside its box, which keeps its place in the line.
           style={{ transform: turnCss(format.rotation) }}
-          draggable={draggable}
+          data-selected={isFocused || undefined}
           onDoubleClick={opensFullSize && isEditable ? openFullSize : undefined}
         >
           {isLoadError ? (
@@ -530,6 +542,7 @@ export default function ImageComponent({
           {resizable && $isNodeSelection(selection) && isFocused ? (
             <Resizer
               editor={editor}
+              nodeKey={nodeKey}
               elementRef={imageRef}
               minSize={100}
               lockAspect
@@ -602,6 +615,12 @@ export default function ImageComponent({
                 outlined
                 onChange={onFormat}
               />
+              <WrapPopover
+                value={format.wrap?.mode ?? "inline"}
+                canWrap={canWrap}
+                outlined
+                onChange={onWrap}
+              />
               <Button
                 type="button"
                 size="icon"
@@ -625,6 +644,8 @@ export default function ImageComponent({
           width={shownWidth}
           height={shownHeight}
           transparencyLabel={t("formatPanel.transparency")}
+          canWrap={canWrap}
+          onWrap={onWrap}
           onChange={onFormat}
         />
         {editing ? (

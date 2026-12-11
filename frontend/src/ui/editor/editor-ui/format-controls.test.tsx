@@ -35,6 +35,8 @@ describe("the Format panel", () => {
         width={100}
         height={50}
         transparencyLabel="Fill transparency"
+        canWrap
+        onWrap={() => undefined}
         onChange={onChange}
       />
     );
@@ -62,5 +64,55 @@ describe("the Format panel", () => {
       "aria-valuenow",
       "0"
     );
+  });
+
+  it("lays text around it, and places one behind the text from its line", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onWrap = vi.fn();
+    render(
+      <FormatPanel
+        open
+        onOpenChange={() => undefined}
+        format={{ ...FORMAT, wrap: { mode: "behind", x: 10, y: -4 } }}
+        width={100}
+        height={50}
+        transparencyLabel="Fill transparency"
+        canWrap
+        onWrap={onWrap}
+        onChange={onChange}
+      />
+    );
+
+    const wrapping = screen.getByRole("radiogroup", { name: "Text wrapping" });
+    expect(within(wrapping).getByRole("radio", { name: "Behind text" })).toBeChecked();
+    await user.click(within(wrapping).getByRole("radio", { name: "Wrap text, on the left" }));
+    const fromLine = screen.getByRole("spinbutton", { name: "From the line" });
+    await user.clear(fromLine);
+    await user.type(fromLine, "-20000{Enter}");
+
+    expect(onWrap.mock.calls).toEqual([["left"]]);
+    expect(onChange.mock.calls).toEqual([[{ wrap: { mode: "behind", x: 10, y: -10_000 } }]]);
+  });
+
+  it("keeps one that cannot wrap in line, saying why", () => {
+    render(
+      <FormatPanel
+        open
+        onOpenChange={() => undefined}
+        format={FORMAT}
+        width={100}
+        height={50}
+        transparencyLabel="Fill transparency"
+        canWrap={false}
+        onWrap={() => undefined}
+        onChange={() => undefined}
+      />
+    );
+
+    const wrapping = screen.getByRole("radiogroup", { name: "Text wrapping" });
+    expect(wrapping).toHaveAccessibleDescription(/Text wraps only around/);
+    for (const radio of within(wrapping).getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(screen.queryByRole("spinbutton", { name: "From the left" })).toBeNull();
   });
 });

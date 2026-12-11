@@ -1,7 +1,58 @@
+/* For the app's widths (canvas-sm), from the stylesheet that defines them. */
+@reference "../../styles.css";
+
 /* The words are set in the file theme's Body font. Outside a file the
-   variable is unset, and they take the page's. */
+   variable is unset, and they take the page's.
+
+   Text wraps around a picture or a shape (`format-state.ts`, `wrap`) that is
+   directly in a paragraph or heading at the top level, while the column is
+   at least canvas-sm wide; narrower, or anywhere else, it stays in line. The
+   column holds a float at its end, puts what is behind the text over the
+   page, and is the width the layout measures. */
 .ContentEditable__root {
   font-family: var(--theme-body);
+  display: flow-root;
+  isolation: isolate;
+  container-type: inline-size;
+
+  @variant canvas-sm {
+    /* At an edge, 16px from the text beside it and below it, and below any
+       before it, as the exports draw it. */
+    & > :is(p, h1, h2, h3, h4, h5, h6) > :is([data-wrap="left"], [data-wrap="right"]) {
+      clear: both;
+      margin-bottom: 16px;
+    }
+    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="left"] {
+      float: left;
+      margin-right: 16px;
+    }
+    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="right"] {
+      float: right;
+      margin-left: 16px;
+    }
+    /* A paragraph's lines wrap around it; a heading or a list moves aside as
+       a whole, so its rule and its markers are never under it. Any other
+       block starts below it. */
+    & > :is(h1, h2, h3, h4, h5, h6, ul, ol) {
+      display: flow-root;
+    }
+    & > :not(p, h1, h2, h3, h4, h5, h6, ul, ol) {
+      clear: both;
+    }
+    /* Behind or in front: out of the text, where it was put, measured from
+       the column's left edge and from the top of its line. 100cqw is the
+       column, inside the root's even padding; 100% is the root. */
+    & > :is(p, h1, h2, h3, h4, h5, h6) > :is([data-wrap="behind"], [data-wrap="front"]) {
+      position: absolute;
+      left: calc((100% - 100cqw) / 2 + clamp(0px, var(--wrap-x), 100cqw - var(--wrap-width)));
+      margin-top: var(--wrap-y);
+      z-index: 1;
+    }
+    /* Raised while selected, so its handles and its bar can be reached. */
+    & > :is(p, h1, h2, h3, h4, h5, h6) > [data-wrap="behind"]:not(:has([data-selected])) {
+      z-index: -1;
+    }
+  }
 }
 
 .EditorTheme__code {

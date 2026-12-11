@@ -424,5 +424,17 @@
     "altTextHint": "Descríbelo para quien no pueda verlo",
     "transparency": "Transparencia"
   },
-  "pictureBorder": "Borde de la imagen"
+  "pictureBorder": "Borde de la imagen",
+  "wrap": {
+    "label": "Ajuste de texto",
+    "inline": "En línea con el texto",
+    "left": "Ajustar texto, a la izquierda",
+    "right": "Ajustar texto, a la derecha",
+    "behind": "Detrás del texto",
+    "front": "Delante del texto",
+    "nested": "El texto solo se ajusta alrededor de una imagen o forma en un párrafo o título normal, no en una lista, tabla, cita, aviso o columna.",
+    "fromLeft": "Desde la izquierda",
+    "fromLine": "Desde la línea",
+    "px": "px"
+  }
 }

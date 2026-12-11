@@ -424,5 +424,17 @@
     "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann",
     "transparency": "Transparenz"
   },
-  "pictureBorder": "Bildrahmen"
+  "pictureBorder": "Bildrahmen",
+  "wrap": {
+    "label": "Textumbruch",
+    "inline": "Mit Text in Zeile",
+    "left": "Text umbrechen, links",
+    "right": "Text umbrechen, rechts",
+    "behind": "Hinter den Text",
+    "front": "Vor den Text",
+    "nested": "Text fließt nur um ein Bild oder eine Form in einem einfachen Absatz oder einer Überschrift, nicht in einer Liste, Tabelle, einem Zitat, einer Hinweisbox oder einer Spalte.",
+    "fromLeft": "Von links",
+    "fromLine": "Von der Zeile",
+    "px": "px"
+  }
 }

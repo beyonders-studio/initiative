@@ -44,7 +44,9 @@ import {
 import type { TFunction } from "i18next";
 import {
   $createParagraphNode,
+  $getNodeByKey,
   $getSelection,
+  $isNodeSelection,
   $isRangeSelection,
   $isRootOrShadowRoot,
   $isTextNode,
@@ -56,6 +58,7 @@ import {
   FORMAT_TEXT_COMMAND,
   INDENT_CONTENT_COMMAND,
   type LexicalEditor,
+  type NodeKey,
   OUTDENT_CONTENT_COMMAND,
   REDO_COMMAND,
   type TextFormatType,
@@ -107,6 +110,7 @@ import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
+import { WrapIcon } from "@/ui/editor/editor-ui/format-controls";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
@@ -127,6 +131,9 @@ import {
   $selectedTable,
   $sortTable,
 } from "@/ui/editor/extensions/table-commands-extension";
+import { $canWrap, $getFormat, $setWrap, WRAP_MODES } from "@/ui/editor/nodes/format-state";
+import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $createSubtitleNode,
   $createTitleNode,
@@ -161,6 +168,8 @@ export interface EditorAction {
   shortcut?: string;
   /** What a menu shows beside it, in place of running it. */
   submenu?: ReactNode;
+  /** Shown but not to be chosen here. */
+  disabled?: boolean;
 }
 
 /** A picker in the row drawn flat, like the buttons beside it. */
@@ -912,26 +921,67 @@ export function $tableActions(
   ).filter((group) => group.length > 0);
 }
 
-/** What the menus would show of a table's commands, to tell when it changes. */
-const shownOf = (groups: EditorAction[][] | null) =>
-  JSON.stringify(groups?.map((group) => group.map(({ id, label, active }) => [id, label, active])));
+/** What the menus would show of some actions, to tell when it changes. */
+const shownOf = (actions: EditorAction[] | EditorAction[][] | null) =>
+  JSON.stringify(
+    actions?.map((group) =>
+      [group].flat().map(({ id, label, active, disabled }) => [id, label, active, disabled])
+    )
+  );
 
-/** {@link $tableActions}, kept up as the selection moves. */
-export const useTableActions = (): EditorAction[][] | null => {
+/** What `$read` offers, kept up as the selection moves. */
+function useSelectionActions<Actions extends EditorAction[] | EditorAction[][]>(
+  $read: (editor: LexicalEditor, t: TFunction<"editor">) => Actions | null
+): Actions | null {
   const [editor] = useLexicalComposerContext();
   const { t } = useTranslation("editor");
-  const [groups, setGroups] = useState<EditorAction[][] | null>(null);
+  const [actions, setActions] = useState<Actions | null>(null);
 
   useEffect(() => {
     const read = () => {
-      const next = editor.read(() => $tableActions(editor, t));
-      // Kept while the menus would show the same, so typing in a cell
-      // draws nothing new.
-      setGroups((prev) => (shownOf(prev) === shownOf(next) ? prev : next));
+      const next = editor.read(() => $read(editor, t));
+      // Kept while the menus would show the same, so typing draws nothing
+      // new.
+      setActions((prev) => (shownOf(prev) === shownOf(next) ? prev : next));
     };
     read();
     return editor.registerUpdateListener(read);
-  }, [editor, t]);
+  }, [editor, t, $read]);
 
-  return groups;
-};
+  return actions;
+}
+
+/** {@link $tableActions}, kept up as the selection moves. */
+export const useTableActions = () => useSelectionActions($tableActions);
+
+/** How text wraps around a picture or a shape, the one with `key` or else
+ *  the one selected alone: one choice per layout, the one in force active,
+ *  all of them disabled where it can only be in line. */
+export function $wrapActions(
+  editor: LexicalEditor,
+  t: TFunction<"editor">,
+  key?: NodeKey | null
+): EditorAction[] | null {
+  const selection = $getSelection();
+  const picked = $isNodeSelection(selection) ? selection.getNodes() : [];
+  const node = key ? $getNodeByKey(key) : picked.length === 1 ? picked[0] : null;
+  if (!$isImageNode(node) && !$isShapeNode(node)) return null;
+  const nodeKey = node.getKey();
+  const now = $getFormat(node).wrap?.mode ?? "inline";
+  const disabled = !$canWrap(node);
+  return WRAP_MODES.map((mode) => ({
+    id: mode,
+    label: t(`wrap.${mode}`),
+    icon: <WrapIcon mode={mode} />,
+    active: mode === now,
+    disabled,
+    run: () =>
+      editor.update(() => {
+        const latest = $getNodeByKey(nodeKey);
+        if (latest) $setWrap(editor, latest, mode);
+      }),
+  }));
+}
+
+/** {@link $wrapActions} for what is selected, kept up as it changes. */
+export const useWrapActions = () => useSelectionActions($wrapActions);
