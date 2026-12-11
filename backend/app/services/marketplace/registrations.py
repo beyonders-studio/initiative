@@ -446,10 +446,18 @@ class RegistrationView:
     row: PluginServiceRegistration
     publisher: Publisher
     live: bool
-    #: The listing's name, art and latest version; null until it arrives.
+    #: The listing's name and art; null until it arrives.
     name: str | None = None
     avatar_url: str | None = None
+    #: The release it runs: for a container, the one its service says it is
+    #: (null until it says one); otherwise its listing's latest.
     version: str | None = None
+    #: A container's listing's current release, while its service runs
+    #: another: what its next rollout moves it to.
+    update_version: str | None = None
+    #: This deployment holds the release it runs and can run it; a container
+    #: is live only then.
+    version_held: bool = True
     #: This project publishes its listing (:func:`published_by_us`).
     first_party: bool = False
     beta_communities: tuple[tuple[int, str], ...] = ()
@@ -503,7 +511,7 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
             live=bool(live),
             name=name,
             avatar_url=avatar_url,
-            version=version,
+            **_versions(row, latest),
             first_party=listing_source is not None
             and published_by_us(listing_source, listing_public_id),
             beta_communities=tuple(picked.get(row.listing_uid or "", ())),
@@ -516,9 +524,22 @@ async def _views(session: AsyncSession, rows: Sequence[Any]) -> list[Registratio
             avatar_url,
             listing_source,
             listing_public_id,
-            version,
+            latest,
         ) in rows
     ]
+
+
+def _versions(row: PluginServiceRegistration, latest: str | None) -> dict[str, Any]:
+    """What :class:`RegistrationView` says of the release ``row`` runs, given
+    its listing's ``latest``."""
+    if row.kind != RegistrationKind.CONTAINER:
+        return {"version": latest}
+    running = row.running_version
+    return {
+        "version": running,
+        "update_version": latest if running is not None and latest != running else None,
+        "version_held": row.running_version_id is not None,
+    }
 
 
 async def registration_views(
@@ -836,7 +857,12 @@ def _write_placement(
     )
 
     if base_url is not None:
-        row.base_url = normalize_base_url(base_url)
+        placed = normalize_base_url(base_url)
+        if placed != row.base_url:
+            # Another address may run another release, and says which itself
+            # (:mod:`~app.services.marketplace.running_versions`).
+            row.running_version = row.running_version_id = None
+        row.base_url = placed
     if page_origin is not None:
         cleaned = page_origin.strip()
         row.page_origin = normalize_page_origin(cleaned) if cleaned else None
@@ -1256,12 +1282,16 @@ async def apply_listing_registration(
             public_id=registration.public_id, publisher_id=publisher.id
         )
     before = {} if created else audit_service.snapshot(row, AUDITED_FIELDS)
+    if row.listing_uid != registration.listing_uid:
+        # A release of another listing is not one of this listing's.
+        row.running_version = row.running_version_id = None
     row.listing_uid = registration.listing_uid
     row.kind = registration.kind
     if registration.kind != RegistrationKind.CONTAINER:
         # Runs nowhere and signs nothing: a location and keys a container
         # version left behind go with it.
         row.base_url = row.page_origin = row.jwks = row.jwks_uri = None
+        row.running_version = row.running_version_id = None
         row.allowed_origins = []
     row.scope_ceiling = registration.scope_ceiling
     row.image_digest = registration.image

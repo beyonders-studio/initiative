@@ -83,6 +83,7 @@ __all__ = [
     "listing_avatars",
     "published_uids",
     "resolve_installable_version",
+    "served_version",
     "upsert_listing",
     "version_is_compatible",
     "version_runs_here",
@@ -425,13 +426,32 @@ async def get_listing_versions(
     return {version.id: version for version in rows if version.id is not None}
 
 
+async def served_version(
+    session: AsyncSession, listing: MarketplaceListing
+) -> MarketplaceListingVersion | None:
+    """The version of ``listing`` this deployment serves: for a plug-in whose
+    service runs a release of its own, that release while this deployment holds
+    it and none otherwise (:mod:`~app.services.marketplace.running_versions`);
+    for anything else, its latest."""
+    if listing.kind == "plugin":
+        registration = await registration_lookup.listing_registration(listing.uid)
+        if registration is not None and registration.container:
+            running = await get_listing_version(
+                session, registration.running_version_id
+            )
+            return running if running and running.listing_id == listing.id else None
+    return await get_listing_version(session, listing.latest_version_id)
+
+
 async def resolve_installable_version(
     session: AsyncSession, listing: MarketplaceListing
 ) -> MarketplaceListingVersion | None:
-    """The version a guild would get right now, or ``None`` if there is none it
-    can run. A listing whose latest version needs a newer app is not silently
-    downgraded to an older one — the guild is told to upgrade instead."""
-    version = await get_listing_version(session, listing.latest_version_id)
+    """The version a guild would get right now (:func:`served_version`), or
+    ``None`` if there is none it can run. A listing whose latest version needs
+    a newer app is not silently downgraded to an older one — the guild is told
+    to upgrade instead; and a plug-in's service is never held to a release it
+    does not run."""
+    version = await served_version(session, listing)
     if version is None:
         return None
     return version if version_is_compatible(version.min_app_version) else None
@@ -681,11 +701,9 @@ async def upsert_listing(
     session.add(listing)
     await session.flush()
     if not version.awaiting_review and kind == "plugin":
-        # What the latest version requires of the operator is part of whether
-        # a registration speaking for this listing is live.
-        await vendor_values_service.sync_required_for_listing(
-            session, listing.uid, version.definition
-        )
+        # What the version a registration is held to requires of the operator
+        # is part of whether it is live.
+        await vendor_values_service.sync_required_for_listing(session, listing.uid)
         if registration is not None:
             await registrations_service.apply_listing_registration(
                 session, registration

@@ -46,7 +46,10 @@ from app.models.platform.marketplace import (
     MarketplaceListing,
     MarketplaceListingVersion,
 )
-from app.models.platform.plugin_service_registration import PluginServiceRegistration
+from app.models.platform.plugin_service_registration import (
+    PluginServiceRegistration,
+    served_version_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -101,16 +104,24 @@ def required_keys(definition: Mapping[str, Any] | None) -> list[str]:
 async def listing_definitions(
     session: AsyncSession, listing_uids: Iterable[str | None]
 ) -> dict[str, dict[str, Any]]:
-    """Each listing's latest definition, by uid, in one statement."""
+    """Each listing's definition as its registration is held to it
+    (:func:`served_version_id`: a container's running release, otherwise the
+    latest), by uid, in one statement. A container running no release this
+    deployment holds has none."""
     wanted = {uid for uid in listing_uids if uid}
     if not wanted:
         return {}
     rows = (
         await session.exec(
             select(MarketplaceListing.uid, MarketplaceListingVersion.definition)
+            .outerjoin(
+                PluginServiceRegistration,
+                PluginServiceRegistration.listing_uid == MarketplaceListing.uid,
+            )
             .join(
                 MarketplaceListingVersion,
-                MarketplaceListingVersion.id == MarketplaceListing.latest_version_id,
+                (MarketplaceListingVersion.id == served_version_id())
+                & (MarketplaceListingVersion.listing_id == MarketplaceListing.id),
             )
             .where(MarketplaceListing.uid.in_(wanted))
         )
@@ -119,7 +130,8 @@ async def listing_definitions(
 
 
 async def sync_required(session: AsyncSession, row: PluginServiceRegistration) -> None:
-    """Bring ``vendor_required`` in line with the listing's latest manifest.
+    """Bring ``vendor_required`` in line with the manifest the registration is
+    held to (:func:`listing_definitions`).
 
     A registration whose listing is not in the catalog yet requires nothing
     until it is; publishing the listing brings it in line
@@ -132,12 +144,10 @@ async def sync_required(session: AsyncSession, row: PluginServiceRegistration) -
         session.add(row)
 
 
-async def sync_required_for_listing(
-    session: AsyncSession, listing_uid: str, definition: Mapping[str, Any] | None
-) -> None:
+async def sync_required_for_listing(session: AsyncSession, listing_uid: str) -> None:
     """Bring every registration speaking for a listing in line with a newly
-    published version of it."""
-    wanted = required_keys(definition)
+    published version of it: one held to its latest takes it now, and a
+    container once its service runs it."""
     rows = (
         await session.exec(
             select(PluginServiceRegistration).where(
@@ -146,9 +156,7 @@ async def sync_required_for_listing(
         )
     ).all()
     for row in rows:
-        if list(row.vendor_required or []) != wanted:
-            row.vendor_required = wanted
-            session.add(row)
+        await sync_required(session, row)
 
 
 # --- writing ----------------------------------------------------------------

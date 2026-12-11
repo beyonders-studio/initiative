@@ -186,7 +186,13 @@ export const PluginServicePage = () => {
     { label: t("pluginServices.factPublisher"), value: registration.publisher_name },
     {
       label: t("pluginServices.factVersion"),
-      value: registration.version ?? t("pluginServices.noListing"),
+      value:
+        registration.version ??
+        t(
+          registration.listing_uid && registration.kind === "container"
+            ? "pluginServices.noRelease"
+            : "pluginServices.noListing"
+        ),
     },
     registration.listing_uid && {
       label: t("pluginServices.factListing"),

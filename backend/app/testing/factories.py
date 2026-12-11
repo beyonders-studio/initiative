@@ -58,6 +58,7 @@ from app.models.platform.marketplace import (
     UID_ALPHABET,
     UID_LENGTH,
     MarketplaceListing,
+    MarketplaceListingVersion,
 )
 from app.models.platform.oidc_claim_mapping import (
     OIDCClaimMapping,
@@ -67,6 +68,7 @@ from app.models.platform.plugin_install import PluginInstall
 from app.models.platform.plugin_service_registration import (
     PluginBetaCommunity,
     PluginServiceRegistration,
+    RegistrationKind,
 )
 from app.models.platform.publisher import Publisher, publisher_prefix
 from app.models.platform.user import User, UserRole, UserStatus
@@ -1440,14 +1442,27 @@ async def create_plugin_service_registration(
     """A deployment-level registration, written straight into ``public``.
 
     Its publisher is the row for its ``public_id`` prefix, made when there is
-    none. It carries :func:`sample_plugin_jwks` unless ``jwks`` is given, so it is
-    live unless the test suspends it or switches its publisher off; pass
-    ``jwks={}`` for one with no key set.
+    none. It carries :func:`sample_plugin_jwks` unless ``jwks`` is given; pass
+    ``jwks={}`` for one with no key set. Its service runs its listing's latest
+    release when the listing is in the catalog, and otherwise a release of a
+    listing kept for this (:func:`_running_elsewhere`), unless
+    ``running_version_id`` is given: so it is live unless the test suspends it
+    or switches its publisher off. :func:`run_release` moves it to another.
 
     The in-process snapshot is dropped afterwards, so the very next read sees
     this registration rather than whatever a previous test left cached.
     """
     publisher = await create_publisher(session, prefix=publisher_prefix(public_id))
+    if "running_version_id" not in overrides and overrides.get("kind") in (
+        None,
+        RegistrationKind.CONTAINER,
+    ):
+        latest = await _held_release(session, listing_uid)
+        overrides = {
+            "running_version": latest.version,
+            "running_version_id": latest.id,
+            **overrides,
+        }
     row = PluginServiceRegistration(
         **{
             "public_id": public_id,
@@ -1468,6 +1483,88 @@ async def create_plugin_service_registration(
     await session.refresh(row)
     invalidate_registrations()
     return row
+
+
+#: The listing a test's service runs a release of when its own listing is not
+#: in the catalog: a plug-in installed from a pinned definition alone.
+_ELSEWHERE_UID = "TESTRVNS000001"
+
+
+async def _held_release(
+    session: AsyncSession, listing_uid: str | None
+) -> MarketplaceListingVersion:
+    """The latest release of listing ``listing_uid``, or one of a listing kept
+    for this (:func:`_running_elsewhere`) when it is not in the catalog."""
+    latest = (
+        await session.exec(
+            select(MarketplaceListingVersion)
+            .join(
+                MarketplaceListing,
+                col(MarketplaceListing.latest_version_id)
+                == MarketplaceListingVersion.id,
+            )
+            .where(MarketplaceListing.uid == listing_uid)
+        )
+    ).first()
+    return latest or await _running_elsewhere(session)
+
+
+async def _running_elsewhere(session: AsyncSession) -> MarketplaceListingVersion:
+    """A release this deployment holds, of a listing no test installs."""
+    listing = await session.scalar(
+        select(MarketplaceListing).where(MarketplaceListing.uid == _ELSEWHERE_UID)
+    ) or await create_marketplace_listing(
+        session,
+        uid=_ELSEWHERE_UID,
+        public_id="tests.running-elsewhere",
+        kind="plugin",
+        definition={
+            "plugin_kind": "service",
+            "service": {"public_id": "tests.running-elsewhere"},
+            "features": [],
+        },
+        commit=False,
+    )
+    version = await session.get(MarketplaceListingVersion, listing.latest_version_id)
+    assert version is not None
+    return version
+
+
+async def run_release(
+    session: AsyncSession, public_id: str, version: str | None = None
+) -> None:
+    """The service registered as ``public_id`` now runs ``version`` of its
+    listing, as it would say once it is rolled out to it: by default the
+    release :func:`create_plugin_service_registration` gives it. Drops the
+    registration snapshot."""
+    row = (
+        await session.exec(
+            select(PluginServiceRegistration).where(
+                PluginServiceRegistration.public_id == public_id
+            )
+        )
+    ).one()
+    if version is None:
+        release = await _held_release(session, row.listing_uid)
+        version, held = release.version, release.id
+    else:
+        held = (
+            await session.exec(
+                select(MarketplaceListingVersion.id)
+                .join(
+                    MarketplaceListing,
+                    col(MarketplaceListing.id) == MarketplaceListingVersion.listing_id,
+                )
+                .where(
+                    MarketplaceListing.uid == row.listing_uid,
+                    MarketplaceListingVersion.version == version,
+                )
+            )
+        ).first()
+    row.running_version, row.running_version_id = version, held
+    session.add(row)
+    await session.commit()
+    invalidate_registrations()
 
 
 async def set_install_state(
@@ -1599,6 +1696,29 @@ async def create_marketplace_listing(
     if not available:
         listing.available = False
         session.add(listing)
+    if kind == "plugin" and uid != _ELSEWHERE_UID:
+        # A service set up before its listing arrived runs the first release
+        # published for it, as it would say once it is rolled out to it.
+        await session.flush()
+        placeholder = (
+            select(MarketplaceListingVersion.id)
+            .join(
+                MarketplaceListing,
+                col(MarketplaceListing.id) == MarketplaceListingVersion.listing_id,
+            )
+            .where(MarketplaceListing.uid == _ELSEWHERE_UID)
+        )
+        await session.exec(
+            update(PluginServiceRegistration)
+            .where(
+                col(PluginServiceRegistration.listing_uid) == uid,
+                col(PluginServiceRegistration.running_version_id).in_(placeholder),
+            )
+            .values(
+                running_version=version, running_version_id=listing.latest_version_id
+            )
+        )
+        invalidate_registrations()
     if commit:
         await session.commit()
         await session.refresh(listing)

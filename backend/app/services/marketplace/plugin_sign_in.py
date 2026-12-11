@@ -267,9 +267,10 @@ async def resolve_client(
     ``redirect_uri``, or a plug-in that offers Sign in with Initiative and
     whose manifest names exactly ``redirect_uri``.
 
-    A plug-in's address is checked against the listing's current version,
-    which is what the marketplace offers today; each community's own pinned
-    version then says which page opens there (:func:`openings`).
+    A plug-in's address is checked against the version this deployment serves
+    (:func:`~app.services.marketplace.catalog.served_version`): for a container,
+    the release its service runs. Each community's own pinned version then says
+    which page opens there (:func:`openings`).
     """
     if assistant_sign_in.is_client_id(client_id):
         return await _resolve_assistant(client_id, redirect_uri)
@@ -284,9 +285,7 @@ async def resolve_client(
     async with db_session.SystemSessionLocal() as session:
         listing = await catalog.get_listing_by_uid(session, registration.listing_uid)
         version = (
-            None
-            if listing is None
-            else await catalog.get_listing_version(session, listing.latest_version_id)
+            None if listing is None else await catalog.served_version(session, listing)
         )
     if listing is None or version is None:
         raise SignInRequestError(PluginSignInMessages.UNKNOWN_CLIENT)

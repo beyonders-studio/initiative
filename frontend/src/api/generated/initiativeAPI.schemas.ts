@@ -11207,6 +11207,8 @@ export interface PluginServiceRegistrationRead {
   name: string | null;
   avatar_url: string | null;
   version: string | null;
+  update_version: string | null;
+  version_held: boolean;
   first_party: boolean;
   kind: string;
   publisher_id: number;

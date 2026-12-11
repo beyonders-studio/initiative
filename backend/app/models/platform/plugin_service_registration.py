@@ -76,7 +76,7 @@ boot reconciliation from ``PLUGIN_SERVICES_CONFIG``, and by listing applies.
 from collections.abc import Collection
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import ConfigDict
 from sqlalchemy import (
@@ -89,12 +89,14 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    case,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
 from app.core.encryption import FERNET_SALT, SALT_PLUGIN_VENDOR
+from app.models.platform.marketplace import MarketplaceListing
 from app.models.platform.plugin_install import PluginInstallStatus
 
 __all__ = [
@@ -111,6 +113,7 @@ __all__ = [
     "in_reach_sql",
     "reach",
     "registration_live_sql",
+    "served_version_id",
 ]
 
 #: The widest ``public_id`` a registration may carry. A plug-in id longer than
@@ -216,9 +219,10 @@ def registration_live_sql(
     limited to.
 
     Not suspended, its publisher enabled, and every required vendor value set; and
-    for a container, a location and a key set to verify against (a pasted set
-    with at least one key, or a key set address). ``-> 0`` reads the first key
-    and is null for an empty or absent set.
+    for a container, a location, a key set to verify against (a pasted set
+    with at least one key, or a key set address), and a release it runs that
+    this deployment holds and can run (``running_version_id``). ``-> 0`` reads
+    the first key and is null for an empty or absent set.
 
     A container's registration lacks both until the operator gives them: its
     listing names the plug-in, and the operator says where it runs and which keys
@@ -245,6 +249,7 @@ def registration_live_sql(
         f" AND ({registration}.kind IN ('{RegistrationKind.DECLARATIVE}',"
         f" '{RegistrationKind.TOOL}')"
         f" OR ({registration}.base_url IS NOT NULL"
+        f" AND {registration}.running_version_id IS NOT NULL"
         f" AND ({registration}.jwks_uri IS NOT NULL"
         f" OR {registration}.jwks -> 'keys' -> 0 IS NOT NULL))){reach})"
     )
@@ -292,6 +297,24 @@ class PluginServiceRegistration(SQLModel, table=True):
     # operator places it, and not live until they do.
     base_url: str | None = Field(
         default=None, sa_column=Column(String(1000), nullable=True)
+    )
+    # The release the service last said it is, in the document it serves at
+    # ``/.well-known/initiative-plugin.json`` on ``base_url``
+    # (``app.services.marketplace.running_versions``). NULL until it says one,
+    # and again when ``base_url`` moves.
+    running_version: str | None = Field(
+        default=None, sa_column=Column(String(32), nullable=True)
+    )
+    # That release among its listing's versions, while this deployment holds it
+    # and can run it. A container is live only while it is set, and is held to
+    # this version's manifest, never a newer one its listing has published.
+    running_version_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("marketplace_listing_versions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
     )
     # Base of the service's browser surface: the iframe a page opens in and the
     # page a member is sent to for an interactive connection. Unset means the
@@ -408,6 +431,21 @@ class PluginServiceRegistration(SQLModel, table=True):
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+def served_version_id() -> Any:
+    """The version of a listing that a registration speaking for it is held
+    to, as SQL over ``MarketplaceListing`` and that ``PluginServiceRegistration``
+    (outer-joined on its ``listing_uid``): for a container, the release its
+    service runs, and none while it runs none this deployment holds; otherwise
+    the listing's latest, as it is with no registration at all."""
+    return case(
+        (
+            PluginServiceRegistration.kind == RegistrationKind.CONTAINER,
+            PluginServiceRegistration.running_version_id,
+        ),
+        else_=MarketplaceListing.latest_version_id,
     )
 
 
