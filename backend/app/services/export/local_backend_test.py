@@ -781,6 +781,7 @@ async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_p
     from PIL import Image
 
     from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
     from app.services.storage import get_guild_storage
     from app.services.tenant.attachments import picture_copies
 
@@ -794,14 +795,19 @@ async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_p
         out = io.BytesIO()
         Image.new("RGB", size).save(out, format="JPEG")
         storage.write(key, out.getvalue())
-    data = {
-        "title": "T",
-        "blocks": [
-            {"type": "image", "asset": name, "alt": ""}
-            for name in ("photo.jpg", "plain.jpg")
-        ],
-        "assets": [{"key": n, "name": n} for n in ("photo.jpg", "plain.jpg")],
-    }
+    blocks, assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    {"type": "image", "src": f"/uploads/1/{name}"}
+                    for name in ("photo.jpg", "plain.jpg")
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    data = {"title": "T", "blocks": blocks, "assets": assets}
 
     [word] = await LocalRenderBackend().render(
         RenderRequest(
