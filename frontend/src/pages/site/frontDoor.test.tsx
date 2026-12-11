@@ -103,12 +103,12 @@ const stubConfig = (billing: BillingConfig | null, extra: Record<string, unknown
     })
   );
 
-const stubBootstrap = (publicRegistrationEnabled: boolean) =>
+const stubBootstrap = (publicRegistrationEnabled: boolean, demo = false) =>
   http.get("/api/v1/auth/bootstrap", () =>
     HttpResponse.json({
       has_users: true,
       public_registration_enabled: publicRegistrationEnabled,
-      demo: false,
+      demo,
     })
   );
 
@@ -337,13 +337,22 @@ describe("DownloadPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers the demo beside the download on Initiative Cloud", async () => {
-    renderPage(DownloadPage, { ...signedOut, server: { getServerOrigin: () => CLOUD_ORIGIN } });
-    const hero = await screen.findByRole("region", { name: /Download Initiative/ });
-    expect(await within(hero).findByRole("link", { name: landing.download.demo })).toHaveAttribute(
-      "href",
-      DEMO_URL
-    );
+  it("offers the demo beside the download on Initiative Cloud and on the demo server", async () => {
+    const demoLink = async () =>
+      within(await screen.findByRole("region", { name: /Download Initiative/ })).findByRole(
+        "link",
+        { name: landing.download.demo }
+      );
+    const cloud = renderPage(DownloadPage, {
+      ...signedOut,
+      server: { getServerOrigin: () => CLOUD_ORIGIN },
+    });
+    expect(await demoLink()).toHaveAttribute("href", DEMO_URL);
+    cloud.unmount();
+
+    server.use(stubBootstrap(true, true));
+    renderDownload();
+    expect(await demoLink()).toHaveAttribute("href", DEMO_URL);
   });
 
   it("promises push notifications only where the server sends them", async () => {
