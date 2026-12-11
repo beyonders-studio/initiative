@@ -623,6 +623,10 @@ async def _next_task(
         await retag(session, following.id, values["tag_ids"])
     elif not in_place:
         await tags_service.copy_entity_tags(session, _TAGS, {task.id: following.id})
+    if not in_place:
+        # Its property and project metadata values too, as a duplicate takes
+        # them; a skipped task already holds its own.
+        await metadata_service.copy_values(session, Task, {task.id: following.id})
     if "description" in values or (not in_place and following.description):
         await descriptions_service.record_references(
             session, following, author_id=task.created_by
