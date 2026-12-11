@@ -2,9 +2,6 @@ import { calculateZoomLevel } from "@lexical/utils";
 import type { LexicalEditor } from "lexical";
 import type * as React from "react";
 import { type JSX, useRef } from "react";
-import { useTranslation } from "react-i18next";
-
-import { Button } from "@/ui/button";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -17,34 +14,30 @@ const Direction = {
   west: 1 << 2,
 };
 
-export function ImageResizer({
+/** The eight handles that resize what `elementRef` holds while it is
+ *  selected: a corner keeps its proportions, a side moves one edge. Never
+ *  smaller than `minSize` px, nor wider than the editor. */
+export function Resizer({
   onResizeStart,
   onResizeEnd,
-  buttonRef,
-  imageRef,
+  elementRef,
   editor,
-  showCaption,
-  setShowCaption,
-  captionsEnabled,
+  minSize,
 }: {
   editor: LexicalEditor;
-  buttonRef: { current: null | HTMLButtonElement };
-  imageRef: { current: null | HTMLElement };
-  onResizeEnd: (width: "inherit" | number, height: "inherit" | number) => void;
+  elementRef: { current: null | HTMLElement };
+  onResizeEnd: (width: number, height: number) => void;
   onResizeStart: () => void;
-  setShowCaption: (show: boolean) => void;
-  showCaption: boolean;
-  captionsEnabled: boolean;
+  minSize: number;
 }): JSX.Element {
-  const { t } = useTranslation("editor");
   const controlWrapperRef = useRef<HTMLDivElement>(null);
   const userSelect = useRef({
     priority: "",
     value: "default",
   });
   const positioningRef = useRef<{
-    currentHeight: "inherit" | number;
-    currentWidth: "inherit" | number;
+    currentHeight: number;
+    currentWidth: number;
     direction: number;
     isResizing: boolean;
     ratio: number;
@@ -64,14 +57,11 @@ export function ImageResizer({
     startY: 0,
   });
   const editorRootElement = editor.getRootElement();
-  // Use the editor width as the max constraint (images shouldn't overflow the editor)
+  // Nothing resized overflows the editor.
   const maxWidthContainer =
     editorRootElement !== null ? editorRootElement.getBoundingClientRect().width - 20 : 100;
   const maxHeightContainer =
     editorRootElement !== null ? editorRootElement.getBoundingClientRect().height - 20 : 100;
-
-  const minWidth = 100;
-  const minHeight = 100;
 
   const setStartCursor = (direction: number) => {
     const ew = direction === Direction.east || direction === Direction.west;
@@ -112,13 +102,13 @@ export function ImageResizer({
       return;
     }
 
-    const image = imageRef.current;
+    const element = elementRef.current;
     const controlWrapper = controlWrapperRef.current;
 
-    if (image !== null && controlWrapper !== null) {
+    if (element !== null && controlWrapper !== null) {
       event.preventDefault();
-      const { width, height } = image.getBoundingClientRect();
-      const zoom = calculateZoomLevel(image);
+      const { width, height } = element.getBoundingClientRect();
+      const zoom = calculateZoomLevel(element);
       const positioning = positioningRef.current;
       positioning.startWidth = width;
       positioning.startHeight = height;
@@ -134,58 +124,58 @@ export function ImageResizer({
       onResizeStart();
 
       controlWrapper.classList.add("touch-action-none");
-      image.style.height = `${height}px`;
-      image.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      element.style.width = `${width}px`;
 
       document.addEventListener("pointermove", handlePointerMove);
       document.addEventListener("pointerup", handlePointerUp);
     }
   };
   const handlePointerMove = (event: PointerEvent) => {
-    const image = imageRef.current;
+    const element = elementRef.current;
     const positioning = positioningRef.current;
 
     const isHorizontal = positioning.direction & (Direction.east | Direction.west);
     const isVertical = positioning.direction & (Direction.south | Direction.north);
 
-    if (image !== null && positioning.isResizing) {
-      const zoom = calculateZoomLevel(image);
+    if (element !== null && positioning.isResizing) {
+      const zoom = calculateZoomLevel(element);
       // Corner cursor
       if (isHorizontal && isVertical) {
         let diff = Math.floor(positioning.startX - event.clientX / zoom);
         diff = positioning.direction & Direction.east ? -diff : diff;
 
-        const width = clamp(positioning.startWidth + diff, minWidth, maxWidthContainer);
+        const width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
 
         const height = width / positioning.ratio;
-        image.style.width = `${width}px`;
-        image.style.height = `${height}px`;
+        element.style.width = `${width}px`;
+        element.style.height = `${height}px`;
         positioning.currentHeight = height;
         positioning.currentWidth = width;
       } else if (isVertical) {
         let diff = Math.floor(positioning.startY - event.clientY / zoom);
         diff = positioning.direction & Direction.south ? -diff : diff;
 
-        const height = clamp(positioning.startHeight + diff, minHeight, maxHeightContainer);
+        const height = clamp(positioning.startHeight + diff, minSize, maxHeightContainer);
 
-        image.style.height = `${height}px`;
+        element.style.height = `${height}px`;
         positioning.currentHeight = height;
       } else {
         let diff = Math.floor(positioning.startX - event.clientX / zoom);
         diff = positioning.direction & Direction.east ? -diff : diff;
 
-        const width = clamp(positioning.startWidth + diff, minWidth, maxWidthContainer);
+        const width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
 
-        image.style.width = `${width}px`;
+        element.style.width = `${width}px`;
         positioning.currentWidth = width;
       }
     }
   };
   const handlePointerUp = () => {
-    const image = imageRef.current;
+    const element = elementRef.current;
     const positioning = positioningRef.current;
     const controlWrapper = controlWrapperRef.current;
-    if (image !== null && controlWrapper !== null && positioning.isResizing) {
+    if (element !== null && controlWrapper !== null && positioning.isResizing) {
       const width = positioning.currentWidth;
       const height = positioning.currentHeight;
       positioning.startWidth = 0;
@@ -208,62 +198,50 @@ export function ImageResizer({
   };
   return (
     <div ref={controlWrapperRef}>
-      {!showCaption && captionsEnabled && (
-        <Button
-          className="image-caption-button absolute bottom-1 left-1/2 -translate-x-1/2"
-          ref={buttonRef}
-          variant={"outline"}
-          onClick={() => {
-            setShowCaption(!showCaption);
-          }}
-        >
-          {t("caption.add")}
-        </Button>
-      )}
       <div
-        className="image-resizer image-resizer-n absolute -top-2.5 left-1/2 h-2 w-2 -translate-x-1/2 cursor-ns-resize bg-primary"
+        className="absolute -top-2.5 left-1/2 h-2 w-2 -translate-x-1/2 cursor-ns-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.north);
         }}
       />
       <div
-        className="image-resizer image-resizer-ne absolute -top-2.5 -right-2.5 h-2 w-2 cursor-nesw-resize bg-primary"
+        className="absolute -top-2.5 -right-2.5 h-2 w-2 cursor-nesw-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.north | Direction.east);
         }}
       />
       <div
-        className="image-resizer image-resizer-e absolute top-1/2 -right-2.5 h-2 w-2 -translate-y-1/2 cursor-ew-resize bg-primary"
+        className="absolute top-1/2 -right-2.5 h-2 w-2 -translate-y-1/2 cursor-ew-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.east);
         }}
       />
       <div
-        className="image-resizer image-resizer-se absolute -right-2.5 -bottom-2.5 h-2 w-2 cursor-nwse-resize bg-primary"
+        className="absolute -right-2.5 -bottom-2.5 h-2 w-2 cursor-nwse-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.south | Direction.east);
         }}
       />
       <div
-        className="image-resizer image-resizer-s absolute -bottom-2.5 left-1/2 h-2 w-2 -translate-x-1/2 cursor-ns-resize bg-primary"
+        className="absolute -bottom-2.5 left-1/2 h-2 w-2 -translate-x-1/2 cursor-ns-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.south);
         }}
       />
       <div
-        className="image-resizer image-resizer-sw absolute -bottom-2.5 -left-2.5 h-2 w-2 cursor-nesw-resize bg-primary"
+        className="absolute -bottom-2.5 -left-2.5 h-2 w-2 cursor-nesw-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.south | Direction.west);
         }}
       />
       <div
-        className="image-resizer image-resizer-w absolute top-1/2 -left-2.5 h-2 w-2 -translate-y-1/2 cursor-ew-resize bg-primary"
+        className="absolute top-1/2 -left-2.5 h-2 w-2 -translate-y-1/2 cursor-ew-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.west);
         }}
       />
       <div
-        className="image-resizer image-resizer-nw absolute -top-2.5 -left-2.5 h-2 w-2 cursor-nwse-resize bg-primary"
+        className="absolute -top-2.5 -left-2.5 h-2 w-2 cursor-nwse-resize bg-primary"
         onPointerDown={(event) => {
           handlePointerDown(event, Direction.north | Direction.west);
         }}

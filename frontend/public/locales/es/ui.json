@@ -481,6 +481,9 @@
     "reset": "Restablecer"
   },
   "presetShapes": {
+    "find": "Buscar una forma",
+    "noMatch": "Ninguna forma coincide con la búsqueda.",
+    "recent": "Recientes",
     "groups": {
       "lines": "Líneas",
       "rectangles": "Rectángulos",

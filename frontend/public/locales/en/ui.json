@@ -481,6 +481,9 @@
     "reset": "Reset"
   },
   "presetShapes": {
+    "find": "Find a shape",
+    "noMatch": "No shape matches your search.",
+    "recent": "Recent",
     "groups": {
       "lines": "Lines",
       "rectangles": "Rectangles",

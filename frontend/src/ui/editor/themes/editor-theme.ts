@@ -66,6 +66,7 @@ export const editorTheme: EditorThemeClasses = {
   image: "relative inline-block user-select-none cursor-default editor-image",
   inlineImage: "relative inline-block user-select-none cursor-default inline-editor-image",
   keyword: "text-purple-900 font-bold",
+  shape: "inline-block align-middle",
   code: "EditorTheme__code",
   codeHighlight: {
     atrule: "EditorTheme__tokenAttr",

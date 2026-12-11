@@ -34,8 +34,9 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { useFeaturedImage } from "@/ui/editor/context/featured-image-context";
+import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor-state";
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
-import { ImageResizer } from "@/ui/editor/editor-ui/image-resizer";
+import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { cn } from "@/ui/lib/utils";
@@ -47,10 +48,6 @@ const PhotoEditor = lazy(() =>
 );
 
 const imageCache = new Set();
-
-/** Tags the caption editor's update that shows a caption from the node, so it
- *  is not written back onto the node as an edit. */
-const CAPTION_FROM_NODE = "caption-from-node";
 
 export const RIGHT_CLICK_IMAGE_COMMAND: LexicalCommand<MouseEvent> = createCommand(
   "RIGHT_CLICK_IMAGE_COMMAND"
@@ -181,41 +178,11 @@ export default function ImageComponent({
   const featured = useFeaturedImage();
   const upload = images.useUpload();
   const [editing, setEditing] = useState(false);
-  // The caption last shown or written from here, so the echo of an edit is
-  // not shown again over what has been typed since.
-  const shownCaptionRef = useRef<string | null>(null);
-
-  // The caption is the node's `captionState`, and this editor shows it: one
-  // written elsewhere (another collaborator, a node made by collaboration)
-  // arrives as a new value.
-  useEffect(() => {
-    if (!captionState || captionState === shownCaptionRef.current) return;
-    shownCaptionRef.current = captionState;
-    if (captionState === JSON.stringify(caption.getEditorState().toJSON())) return;
-    const next = caption.parseEditorState(captionState);
-    // A caption nobody wrote is stored as a root with nothing in it, which
-    // Lexical refuses as a state. The caption editor starts out showing that.
-    if (next.isEmpty()) return;
-    caption.setEditorState(next, { tag: CAPTION_FROM_NODE });
-  }, [caption, captionState]);
-
-  // What is typed into the caption is written onto the node, which is what
-  // collaboration carries and the document saves.
-  useEffect(
-    () =>
-      caption.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
-        if (tags.has(CAPTION_FROM_NODE) || (dirtyElements.size === 0 && dirtyLeaves.size === 0)) {
-          return;
-        }
-        const next = JSON.stringify(editorState.toJSON());
-        shownCaptionRef.current = next;
-        editor.update(() => {
-          const node = $getNodeByKey(nodeKey);
-          if ($isImageNode(node) && node.getCaptionState() !== next) node.setCaptionState(next);
-        });
-      }),
-    [caption, editor, nodeKey]
-  );
+  // The caption is the node's `captionState`, and the caption editor shows it.
+  useNestedEditorState(caption, captionState, (next) => {
+    const node = $getNodeByKey(nodeKey);
+    if ($isImageNode(node) && node.getCaptionState() !== next) node.setCaptionState(next);
+  });
 
   const $onDelete = useCallback(
     (payload: KeyboardEvent) => {
@@ -375,7 +342,7 @@ export default function ImageComponent({
     });
   };
 
-  const onResizeEnd = (nextWidth: "inherit" | number, nextHeight: "inherit" | number) => {
+  const onResizeEnd = (nextWidth: number, nextHeight: number) => {
     // Delay hiding the resize bars for click case
     setTimeout(() => {
       setIsResizing(false);
@@ -530,16 +497,25 @@ export default function ImageComponent({
           />
         ) : null}
         {resizable && $isNodeSelection(selection) && isFocused && (
-          <ImageResizer
-            showCaption={showCaption}
-            setShowCaption={setShowCaption}
-            editor={editor}
-            buttonRef={buttonRef}
-            imageRef={imageRef}
-            onResizeStart={onResizeStart}
-            onResizeEnd={onResizeEnd}
-            captionsEnabled={!isLoadError && captionsEnabled}
-          />
+          <>
+            {!showCaption && !isLoadError && captionsEnabled && (
+              <Button
+                className="absolute bottom-1 left-1/2 -translate-x-1/2"
+                ref={buttonRef}
+                variant="outline"
+                onClick={setShowCaption}
+              >
+                {t("caption.add")}
+              </Button>
+            )}
+            <Resizer
+              editor={editor}
+              elementRef={imageRef}
+              minSize={100}
+              onResizeStart={onResizeStart}
+              onResizeEnd={onResizeEnd}
+            />
+          </>
         )}
       </>
     </Suspense>

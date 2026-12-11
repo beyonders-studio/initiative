@@ -28,6 +28,7 @@ document's title, subtitle and headings from it.
 
 from __future__ import annotations
 
+import html
 import io
 import re
 import zipfile
@@ -38,6 +39,7 @@ from typing import Any
 from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
+from app.services import editor_engine
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -81,6 +83,9 @@ _WORD_NUMBER_FORMATS = {
     "lower-roman": "lowerRoman",
     "upper-roman": "upperRoman",
 }
+
+#: The widest or tallest a shape is drawn, in px: far past any page.
+_SHAPE_SIDE_MAX = 10_000
 
 _CALLOUT_COLORS = {
     "info": "#2563eb",
@@ -147,14 +152,20 @@ class _Parser:
 
     # -- inline ------------------------------------------------------------
 
-    def collect_runs(self, children: list, link: str | None = None) -> list[dict]:
+    def collect_runs(
+        self, children: list, link: str | None = None, *, cell: bool = False
+    ) -> list[dict]:
+        """The runs of ``children``; ``cell`` while a table cell's, which holds
+        runs alone."""
         runs: list[dict] = []
         for node in children or []:
             ntype = node.get("type")
             if ntype in ("link", "autolink"):
                 runs.extend(
                     self.collect_runs(
-                        node.get("children") or [], link=node.get("url") or link
+                        node.get("children") or [],
+                        link=node.get("url") or link,
+                        cell=cell,
                     )
                 )
                 continue
@@ -167,24 +178,20 @@ class _Parser:
                 if label:
                     runs.append({"text": label.upper(), "bold": True})
                 continue
-            if ntype == "image":
-                # An inline image splits the paragraph: emit what we have,
-                # then the image as its own block.
-                self._pending_runs.extend(runs)
-                runs = []
-                self.flush_paragraph()
-                self.image_block(node)
+            if ntype == "shape" and cell:
+                # A shape in a table cell keeps its words there, a line each.
+                for index, para in enumerate(_shape_text(node)):
+                    if index:
+                        runs.append({"text": "\n"})
+                    runs.extend(self.collect_runs(para.get("children") or [], link))
                 continue
-            if ntype == "excalidraw":
-                # A drawing splits it the same way. Its scene travels as it
-                # is: markdown keeps it, and a format that cannot draw it
-                # leaves it out.
+            if ntype in ("image", "excalidraw", "shape"):
+                # A picture, a drawing or a shape in the text splits the
+                # paragraph: emit what we have, then it as its own block.
                 self._pending_runs.extend(runs)
                 runs = []
                 self.flush_paragraph()
-                self.blocks.append(
-                    {"type": "drawing", "data": str(node.get("data") or "")}
-                )
+                self.block(node)
                 continue
             text = node.get("text")
             if isinstance(text, str) and text:
@@ -226,7 +233,7 @@ class _Parser:
                 continue
             # Unknown node: recurse if it has children, else drop.
             if node.get("children"):
-                runs.extend(self.collect_runs(node["children"], link=link))
+                runs.extend(self.collect_runs(node["children"], link=link, cell=cell))
         return runs
 
     def flush_paragraph(self) -> None:
@@ -332,6 +339,24 @@ class _Parser:
             )
         elif ntype == "image":
             self.image_block(node)
+        elif ntype == "excalidraw":
+            # A drawing's scene travels as it is: markdown keeps it, and a
+            # format that cannot draw it leaves it out.
+            self.blocks.append({"type": "drawing", "data": str(node.get("data") or "")})
+        elif ntype == "shape":
+            # Its preset, its size in px and its colors as hex; what is drawn
+            # of it is the server's editor's (`draw_shapes`).
+            self.blocks.append(
+                {
+                    "type": "shape",
+                    "shape": str(node.get("shape") or ""),
+                    "width": _shape_side(node.get("width")),
+                    "height": _shape_side(node.get("height")),
+                    "fill": self.hex(str(node.get("fill") or "")),
+                    "outline": self.hex(str(node.get("outline") or "")),
+                    "blocks": self.nested(_shape_text(node)),
+                }
+            )
         elif ntype == "widget":
             self.flush_paragraph()
             widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
@@ -446,7 +471,9 @@ class _Parser:
                         cell_spacing.append(own)
                     else:
                         cell_spacing[0] = own
-                    cell_runs.extend(self.collect_runs(para.get("children") or []))
+                    cell_runs.extend(
+                        self.collect_runs(para.get("children") or [], cell=True)
+                    )
                 cells.append(cell_runs)
                 row_spacing.append(cell_spacing)
                 row_spans.append(
@@ -693,6 +720,22 @@ def _grid(spans: list[list[list[int]]]) -> list[list[tuple[int, int] | None]]:
     return grid[: len(spans)]
 
 
+def _shape_side(value: Any) -> float:
+    """A shape's width or height in px as the editor keeps it, or the inch
+    it is put in at where it keeps none it could draw."""
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return float(value) if is_number and 0 < value <= _SHAPE_SIDE_MAX else 96.0
+
+
+def _shape_text(node: dict) -> list:
+    """The blocks of a shape's words, whose text is an editor state of its
+    own, as a picture's caption is."""
+    body = node.get("textBody")
+    state = body.get("editorState") if isinstance(body, dict) else None
+    root = state.get("root") if isinstance(state, dict) else None
+    return (root.get("children") or []) if isinstance(root, dict) else []
+
+
 def _image_size(node: dict) -> dict:
     """The editor stores a resize as width/height px on the node ("inherit"
     when untouched). Width alone is carried — the renderers derive height
@@ -731,6 +774,96 @@ def _embed_url(node: dict) -> str | None:
 # ---------------------------------------------------------------------------
 # Markdown
 # ---------------------------------------------------------------------------
+
+
+def draw_shapes(blocks: list[dict]) -> None:
+    """Draw each shape in ``blocks``, callouts' and columns' included, as the
+    page draws it, through the server's editor: the preset it is drawn as
+    (``shape``), whether it is ``open``, its ``paths``, its ``text`` box, the
+    ``ink`` its words are in, and the whole as ``svg``: ``{"data", "left",
+    "top", "width", "height"}``, in px from the shape's corner. A shape the editor
+    could not draw gets none of these, and is written as its words. Blocks:
+    for a renderer, off the event loop."""
+    shapes = [block for block in _every_block(blocks) if block.get("type") == "shape"]
+    if not shapes:
+        return
+    try:
+        drawn = editor_engine.draw_shapes(
+            [
+                {key: shape[key] for key in ("shape", "width", "height", "fill")}
+                for shape in shapes
+            ]
+        )
+    except editor_engine.EditorError:
+        return
+    for shape, drawing in zip(shapes, drawn, strict=True):
+        shape.update(drawing)
+        shape["svg"] = _shape_svg(shape)
+
+
+def _every_block(blocks: list[dict]):
+    for block in blocks:
+        yield block
+        yield from _every_block(block.get("blocks") or [])
+        for column in block.get("columns") or []:
+            yield from _every_block(column)
+
+
+#: How the standard shades a path of a shape (a cube's sides): the share of
+#: the fill kept, mixed with white or black, as the page mixes it.
+_SHADES = {
+    "lighten": (0.6, 255),
+    "lightenLess": (0.8, 255),
+    "darken": (0.6, 0),
+    "darkenLess": (0.8, 0),
+}
+
+
+def _shape_svg(shape: dict) -> dict:
+    """A drawn shape as the page's SVG: each path filled and outlined 1.5px
+    wide; an open shape its outline alone, in the fill's color where it has
+    no outline. It reaches as far as the paths do, which a callout's pointer
+    takes past the shape's box, and a pixel further to hold the outline."""
+    fill = None if shape["open"] else shape.get("fill")
+    stroke = shape.get("outline") or (shape.get("fill") if shape["open"] else None)
+
+    def paint(mode: str) -> str:
+        if not fill or mode == "none":
+            return "none"
+        if mode not in _SHADES:
+            return fill
+        share, toward = _SHADES[mode]
+        return "#" + "".join(
+            f"{round(int(fill[i : i + 2], 16) * share + toward * (1 - share)):02x}"
+            for i in (1, 3, 5)
+        )
+
+    paths = "".join(
+        f'<path d="{html.escape(path["d"])}" fill="{paint(path["fill"])}"'
+        f' stroke="{stroke if path["stroke"] and stroke else "none"}"'
+        ' stroke-width="1.5" stroke-linejoin="round"/>'
+        for path in shape["paths"]
+    )
+    # Every path's points, its curves' control points with them, in x, y pairs.
+    points = [
+        float(number)
+        for path in shape["paths"]
+        for number in re.findall(r"-?\d+(?:\.\d+)?", path["d"])
+    ]
+    xs = [*points[0::2], 0, shape["width"]]
+    ys = [*points[1::2], 0, shape["height"]]
+    left, top = min(xs) - 1, min(ys) - 1
+    width, height = max(xs) + 1 - left, max(ys) + 1 - top
+    return {
+        "data": '<svg xmlns="http://www.w3.org/2000/svg"'
+        f' viewBox="{left} {top} {width} {height}" width="{width}" height="{height}">'
+        f"{paths}</svg>",
+        "left": left,
+        "top": top,
+        "width": width,
+        "height": height,
+    }
+
 
 #: No guild's uploads are this one's, so every picture keeps its own address
 #: rather than being rewritten as a file inside an export archive.
@@ -844,6 +977,14 @@ def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     if btype == "drawing":
         # The editor's own form: the scene in a fence tagged ``excalidraw``.
         return _md_fenced("excalidraw", block.get("data") or "")
+    if btype == "shape":
+        # Markdown has no shapes: the words in one stand in for it.
+        lines: list[str] = []
+        for index, inner in enumerate(block.get("blocks") or []):
+            if index:
+                lines.append("")
+            lines.extend(_md_block(inner, escape=escape))
+        return lines
     if btype == "hr":
         return ["---"]
     if btype == "pagebreak":
@@ -1120,8 +1261,8 @@ def render_docx(
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.opc.constants import RELATIONSHIP_TYPE
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import nsdecls, qn
     from docx.shared import Emu, Pt, RGBColor
     from docx.text.paragraph import Paragraph
 
@@ -1395,6 +1536,60 @@ def render_docx(
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
 
+    def add_shape(block: dict) -> None:
+        """A shape as Word's own: its preset, which Word draws, at its size
+        but no wider than the text, filled and outlined as the page draws it,
+        its words centered in it, but for a line, an arc or a bracket, which
+        holds none. One the server's editor could not draw is its words
+        alone."""
+        if "paths" not in block:
+            for inner in block.get("blocks") or []:
+                add_block(inner)
+            return
+        width = Pt(block["width"] * _PX_TO_PT)
+        scale = min(1.0, text_width / width)
+        cx, cy = int(width * scale), int(Pt(block["height"] * _PX_TO_PT) * scale)
+        fill = None if block["open"] else block.get("fill")
+        line = block.get("outline") or (block.get("fill") if block["open"] else None)
+        words = [] if block["open"] else block.get("blocks") or []
+
+        def paint(color: str | None) -> str:
+            return (
+                f'<a:solidFill><a:srgbClr val="{color[1:]}"/></a:solidFill>'
+                if color
+                else "<a:noFill/>"
+            )
+
+        run = document.add_paragraph().add_run()
+        number = document.part.next_id
+        run._r.append(
+            parse_xml(
+                f"<w:drawing {nsdecls('w', 'wp', 'a')} xmlns:wps="
+                '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+                f'<wp:inline><wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:docPr id="{number}" name="Shape {number}"/>'
+                "<a:graphic><a:graphicData uri="
+                '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+                "<wps:wsp><wps:cNvSpPr/><wps:spPr>"
+                f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                f'<a:prstGeom prst="{block["shape"]}"><a:avLst/></a:prstGeom>'
+                f'{paint(fill)}<a:ln w="{int(Pt(1.5 * _PX_TO_PT))}">{paint(line)}</a:ln>'
+                "</wps:spPr>"
+                + ("<wps:txbx><w:txbxContent/></wps:txbx>" if words else "")
+                + '<wps:bodyPr anchor="ctr"/></wps:wsp>'
+                "</a:graphicData></a:graphic></wp:inline></w:drawing>"
+            )
+        )
+        content = run._r.find(f".//{qn('w:txbxContent')}")
+        # Set as the page sets them: 14px, in the color that reads on the fill
+        # where the words have none of their own.
+        look = {"fontSize": 14, **({"color": block["ink"]} if block.get("ink") else {})}
+        for inner in words:
+            paragraph = Paragraph(OxmlElement("w:p"), run._parent)
+            content.append(paragraph._p)
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
+
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
@@ -1444,6 +1639,8 @@ def render_docx(
             add_list(block)
         elif btype == "table":
             add_table(block)
+        elif btype == "shape":
+            add_shape(block)
         elif btype == "image":
             if block.get("asset"):
                 key = name_to_key.get(block["asset"])

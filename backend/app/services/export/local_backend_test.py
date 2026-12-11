@@ -483,13 +483,29 @@ async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
     } <= families
 
 
-async def test_file_pdf_draws_callouts_columns_and_merged_cells():
+async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
     """The two block shapes that nest — a callout holding blocks, a table
-    whose cells span — and a table whose cells are formatted compile, and
-    their words are all on the page."""
+    whose cells span — a table whose cells are formatted, and a shape in a
+    column compile, and their words are all on the page."""
     import io
 
     from pypdf import PdfReader
+
+    from app.services import editor_engine
+
+    monkeypatch.setattr(
+        editor_engine,
+        "draw_shapes",
+        lambda shapes: [
+            {
+                "shape": "star5",
+                "open": False,
+                "ink": "#FFFFFF",
+                "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "norm", "stroke": True}],
+                "text": {"left": 0, "top": 0, "right": 120, "bottom": 80},
+            }
+        ],
+    )
 
     request = RenderRequest(
         guild_id=1,
@@ -575,7 +591,26 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
                                         "runs": [{"text": "NARROWCOL"}],
                                     }
                                 ],
-                                [{"type": "paragraph", "runs": [{"text": "WIDECOL"}]}],
+                                [
+                                    {
+                                        "type": "paragraph",
+                                        "runs": [{"text": "WIDECOL"}],
+                                    },
+                                    {
+                                        "type": "shape",
+                                        "shape": "star5",
+                                        "width": 120,
+                                        "height": 80,
+                                        "fill": "#155dfc",
+                                        "outline": None,
+                                        "blocks": [
+                                            {
+                                                "type": "paragraph",
+                                                "runs": [{"text": "SHAPEWORDS"}],
+                                            }
+                                        ],
+                                    },
+                                ],
                             ],
                         },
                     ],
@@ -593,6 +628,7 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
         "RIGHTCELL",
         "HEADCELL",
         "STYLED",
+        "SHAPEWORDS",
     ):
         assert word in text
 

@@ -67,6 +67,7 @@ import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolba
 import { LinkToolbarPlugin } from "@/ui/editor/plugins/toolbar/link-toolbar-plugin";
 import { ListToolbarPlugin } from "@/ui/editor/plugins/toolbar/list-toolbar-plugin";
 import { MenuBarPlugin } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
+import { ShapesToolbarPlugin } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import { SpacingToolbarPlugin } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
@@ -179,6 +180,7 @@ function DocumentToolbar({
       ...(rich ? [{ id: "spacing", node: <SpacingToolbarPlugin /> }] : []),
       { id: "lists", node: <ListToolbarPlugin indent={!rich} /> }
     );
+    if (rich) items.push({ id: "shapes", startsGroup: true, node: <ShapesToolbarPlugin /> });
     if (!rich) {
       items.push(
         {

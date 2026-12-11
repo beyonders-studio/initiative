@@ -6,8 +6,10 @@ import zipfile
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
+from app.services import editor_engine
 from app.services.export.lexical import (
     blocks_from_editor_state,
+    draw_shapes,
     editor_markdown,
     render_docx,
     render_markdown,
@@ -1169,6 +1171,92 @@ def test_a_drawing_is_left_out_of_word():
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
     texts = [p.text for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
     assert [text.strip() for text in texts] == ["before", "after"]
+
+
+SHAPE = _state(
+    [
+        {
+            "type": "paragraph",
+            "children": [
+                _text("before "),
+                {
+                    "type": "shape",
+                    "shape": "star5",
+                    "width": 120,
+                    "height": 80,
+                    "fill": "blue",
+                    "outline": "theme:primary",
+                    "textBody": {
+                        "editorState": _state(
+                            [{"type": "paragraph", "children": [_text("Hi")]}]
+                        )
+                    },
+                },
+                _text(" after"),
+            ],
+        }
+    ]
+)
+#: What the server's editor answers for the shape above.
+DRAWN = {
+    "shape": "star5",
+    "open": False,
+    "ink": "#FFFFFF",
+    "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "darken", "stroke": True}],
+    "text": {"left": 30, "top": 20, "right": 90, "bottom": 60},
+}
+
+
+def test_a_shape_exports_as_its_colors_and_words():
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD, theme=THEME)
+
+    assert [b["type"] for b in blocks] == ["paragraph", "shape", "paragraph"]
+    assert (blocks[1]["fill"], blocks[1]["outline"]) == (PRESET_HEX["blue"], "#1f4e79")
+    assert editor_markdown(SHAPE) == "before \n\nHi\n\n after"
+
+
+def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
+    import docx
+    from docx.oxml.ns import qn
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD, theme=THEME)
+    draw_shapes(blocks)
+
+    # The page's darker side: three fifths of the blue, outlined in the theme.
+    svg = blocks[1]["svg"]
+    assert '<path d="M0 0L120 0L60 80Z" fill="#0d3897" stroke="#1f4e79"' in svg["data"]
+    assert (svg["left"], svg["top"], svg["width"], svg["height"]) == (-1, -1, 122, 82)
+    body = docx.Document(
+        io.BytesIO(render_docx({"title": "", "blocks": blocks}, lambda key: b""))
+    ).element.body
+    (geometry,) = body.iter(qn("a:prstGeom"))
+    assert geometry.get("prst") == "star5"
+    (words,) = body.iter(qn("w:txbxContent"))
+    assert [text.text for text in words.iter(qn("w:t"))] == ["Hi"]
+
+
+def test_a_shape_the_editor_cannot_draw_is_its_words(monkeypatch):
+    import docx
+
+    def refused(shapes):
+        raise editor_engine.EditorError("no build")
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", refused)
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD)
+    draw_shapes(blocks)
+
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    texts = [p.text for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
+    assert [text.strip() for text in texts] == ["before", "Hi", "after"]
+
+
+def test_a_shape_in_a_table_cell_keeps_its_words_in_the_cell():
+    cell = {"type": "tablecell", "children": SHAPE["root"]["children"]}
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+
+    (table,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert [run["text"] for run in table["rows"][0][0]] == ["before ", "Hi", " after"]
 
 
 def test_reading_order_keeps_callouts_and_reads_columns_in_line():

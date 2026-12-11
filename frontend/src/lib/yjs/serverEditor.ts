@@ -49,9 +49,8 @@ import type { CellValue } from "@/lib/spreadsheet/coords";
 import { createEvaluator, isFormula } from "@/lib/spreadsheet/formula";
 import { readRange } from "@/lib/spreadsheet/range";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
-import { documentExtension } from "@/ui/editor/document-extension";
+import { COLLAB_EXCLUDED_PROPERTIES, documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
-import { COLLAB_EXCLUDED_PROPERTIES } from "@/ui/editor/nodes/image-node";
 import {
   holdsSuggestions,
   type SerializedNode,
@@ -59,6 +58,8 @@ import {
   suggestionIn,
 } from "@/ui/editor/suggestions/settled";
 import { setHost } from "@/ui/host";
+import { getContrastingTextColor } from "@/ui/lib/contrast";
+import { drawPreset, isOpenPresetShape, isPresetShape } from "@/ui/preset-shapes";
 
 setHost(kitRecords);
 
@@ -493,9 +494,38 @@ function sheetValues(content: string, only: number | null): string {
   );
 }
 
+/**
+ * Document shapes drawn as the page draws them (`ui/preset-shapes.ts`), for an
+ * export: `[{shape, width, height, fill}]`, the fill as hex or null, answered
+ * in order with the preset drawn (a rectangle for a name the page does not
+ * know), whether it is open, its paths, its text's box, and the text color
+ * that reads on its fill (null for an open shape or none).
+ */
+function drawShapes(json: string): string {
+  const shapes = JSON.parse(json) as Array<{
+    shape: string;
+    width: number;
+    height: number;
+    fill: string | null;
+  }>;
+  return JSON.stringify(
+    shapes.map(({ shape, width, height, fill }) => {
+      const preset = isPresetShape(shape) ? shape : "rect";
+      const open = isOpenPresetShape(preset);
+      return {
+        shape: preset,
+        open,
+        ink: (!open && getContrastingTextColor(fill)) || null,
+        ...drawPreset(preset, width, height),
+      };
+    })
+  );
+}
+
 (globalThis as { serverEditor?: unknown }).serverEditor = {
   apply,
   bootstrap,
+  drawShapes,
   fromMarkdown,
   render,
   sheetRange,

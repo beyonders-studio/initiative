@@ -27,6 +27,7 @@ __all__ = [
     "EditorError",
     "apply",
     "bootstrap",
+    "draw_shapes",
     "render",
     "sheet_range",
     "sheet_values",
@@ -186,3 +187,12 @@ def sheet_values(content: dict, *, only: int | None = None) -> list[dict[str, An
     of the one sheet whose cells are wanted. Blocks: for a caller already off
     the event loop, as a renderer is."""
     return _answer({"op": "sheet_values", "content": content, "only": only})["sheets"]
+
+
+def draw_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Document shapes drawn as the page draws them, for an export: for each
+    ``{"shape", "width", "height", "fill"}`` (the fill as hex or ``None``),
+    ``{"shape", "open", "ink", "paths", "text"}``: the preset drawn, a
+    rectangle for a name the editor does not know (``serverEditor.ts``).
+    Blocks: for a caller already off the event loop, as a renderer is."""
+    return _answer({"op": "draw_shapes", "shapes": shapes})["shapes"]

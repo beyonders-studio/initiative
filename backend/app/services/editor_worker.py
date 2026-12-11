@@ -24,7 +24,9 @@ A request is one of:
   range got wrong;
 - ``{"op": "sheet_values", "content": <spreadsheet content>, "only": <sheet
   index or null>}``, answered ``{"sheets": [...]}``: what each formula cell
-  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key.
+  shows, per sheet, ``{"value"}`` or ``{"error"}`` by ``"r:c"`` key;
+- ``{"op": "draw_shapes", "shapes": [...]}``, answered ``{"shapes": [...]}``:
+  each document shape drawn as the page draws it.
 
 ``bootstrap``, ``render`` and ``apply`` with ``"sheet": true`` do the same for
 a spreadsheet: its Yjs state and its saved content (``render`` answers
@@ -112,6 +114,14 @@ def answer(engine: MiniRacer, request: dict[str, Any]) -> dict[str, Any]:
                         "serverEditor.sheetValues",
                         json.dumps(request["content"]),
                         request.get("only"),
+                    )
+                )
+            }
+        if request["op"] == "draw_shapes":
+            return {
+                "shapes": json.loads(
+                    engine.call(
+                        "serverEditor.drawShapes", json.dumps(request["shapes"])
                     )
                 )
             }
