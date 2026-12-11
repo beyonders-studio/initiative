@@ -270,7 +270,7 @@ describe("pictures in a comment", () => {
     const { container } = renderContent("Look: ![shot](/uploads/9/pasted-a.png)");
 
     const img = container.querySelector("img");
-    expect(img).toHaveAttribute("src", "/uploads/9/pasted-a.png");
+    expect(img).toHaveAttribute("src", "/uploads/9/pasted-a.png?size=display");
     expect(img).toHaveAttribute("alt", "shot");
   });
 
@@ -299,9 +299,10 @@ describe("pictures in a comment", () => {
 
     await user.click(screen.getByRole("button", { name: "View shot full size" }));
 
-    expect(
-      within(screen.getByRole("dialog")).getByRole("img", { name: "shot" })
-    ).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByRole("img", { name: "shot" })).toHaveAttribute(
+      "src",
+      "/uploads/9/pasted-a.png"
+    );
   });
 
   it("leaves the click to the link when the body sits inside one", () => {
