@@ -498,12 +498,8 @@ export default function ImageComponent({
     const shown = file && upload ? await upload(file) : editedFrom;
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
-      if (!$isImageNode(node)) return;
-      node.setPicture(shown, file && keepOriginal ? editedFrom : "", next);
-      // New proportions keep its width and give it their height, locked or
-      // not: a height kept from before would stretch the new picture.
-      if (ratio && typeof width === "number") {
-        node.setWidthAndHeight(width, Math.max(1, Math.round(width / ratio)));
+      if ($isImageNode(node)) {
+        node.setPicture(shown, file && keepOriginal ? editedFrom : "", next, ratio);
       }
     });
     if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);

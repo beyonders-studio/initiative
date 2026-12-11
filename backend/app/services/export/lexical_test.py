@@ -384,6 +384,7 @@ def test_image_resize_carried_and_honored_in_docx():
                 "src": f"/uploads/{GUILD}/pic.png",
                 "altText": "untouched",
                 "width": "inherit",  # editor default: no resize stored
+                "height": 900,  # stored alone, as an imported page's may be
             },
             {
                 "type": "image",
@@ -398,7 +399,8 @@ def test_image_resize_carried_and_honored_in_docx():
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[0]["width"] == 192  # width wins; stale height not carried
     assert "height" not in blocks[0]
-    assert "width" not in blocks[1]  # "inherit" ignored
+    # "inherit" and a lone height ignored, as the editor ignores them.
+    assert blocks[1].keys().isdisjoint({"width", "height"})
     # Unlocked, it keeps both sides it was given.
     assert (blocks[2]["width"], blocks[2]["height"]) == (192, 48)
 

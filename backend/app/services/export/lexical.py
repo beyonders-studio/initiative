@@ -870,8 +870,9 @@ def _image_size(node: dict) -> dict:
     """The editor stores a resize as width/height px on the node ("inherit"
     when untouched). A picture keeps its proportions unless it was unlocked
     (``lockAspect`` false in its node state), so only then is its height
-    carried with its width; otherwise the first alone is, the renderers
-    deriving the other, so a stale stored height can't distort it."""
+    carried with its width; otherwise its width alone is, the renderers
+    deriving its height, as the editor does: a height stored alone or
+    stale can't distort it or widen it past its room."""
     size = {
         field: int(value)
         for field in ("width", "height")
@@ -880,9 +881,11 @@ def _image_size(node: dict) -> dict:
         and 1 <= value < 2**31
     }
     state = node.get("$")
-    if len(size) == 2 and isinstance(state, dict) and state.get("lockAspect") is False:
-        return size
-    return dict(list(size.items())[:1])
+    if len(size) < 2 or not (
+        isinstance(state, dict) and state.get("lockAspect") is False
+    ):
+        size.pop("height", None)
+    return size
 
 
 def _code_text(children: list) -> str:
@@ -1893,8 +1896,6 @@ def render_docx(
             }
         elif width_px:
             size = {"width": min(Pt(width_px * _PX_TO_PT), room)}
-        elif height_px:
-            size = {"height": Pt(min(height_px * _PX_TO_PT, 9 * 72))}
         else:
             size = {"width": Emu(int(room * 0.8))}
         run = paragraph.add_run()

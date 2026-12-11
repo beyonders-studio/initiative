@@ -218,12 +218,17 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   }
 
   /** Show `src`, edited from `original` by `edits`; with no `original`,
-   *  nothing is kept to edit it again from. */
-  setPicture(src: string, original: string, edits: PhotoEdits | null): void {
+   *  nothing is kept to edit it again from. A `ratio`, the new width over
+   *  height, keeps its width and gives it their height. */
+  setPicture(src: string, original: string, edits: PhotoEdits | null, ratio?: number | null): void {
     const writable = this.getWritable();
     writable.__src = src;
     writable.__original = original;
     writable.__edits = original ? edits : null;
+    // Locked or not: a height kept from before would stretch the new picture.
+    if (ratio && typeof writable.__width === "number") {
+      writable.__height = Math.max(1, Math.round(writable.__width / ratio));
+    }
   }
 
   setAltText(altText: string): void {

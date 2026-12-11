@@ -210,8 +210,6 @@
     (width: wpx * px * s, height: hpx * px * s, fit: "stretch")
   } else if wpx != none {
     (width: calc.min(wpx * px, room))
-  } else if hpx != none {
-    (height: calc.min(hpx * px, 680pt))
   } else {
     (width: 80%)
   }
