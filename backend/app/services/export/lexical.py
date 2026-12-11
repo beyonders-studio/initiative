@@ -139,9 +139,22 @@ def blocks_from_editor_state(
     """
     parser = _Parser(guild_id, theme, pictures or {})
     root = (content or {}).get("root") or {}
-    parser.walk_children(root.get("children") or [])
+    for node in root.get("children") or []:
+        parser.block(node, top=True)
     parser.flush_paragraph()
-    return parser.blocks, list(parser.assets.values())
+    blocks = parser.blocks
+    # A picture or a shape at an edge holds what wraps around it: the rest of
+    # its paragraph, then paragraphs, headings and lists, up to any other
+    # kind of block.
+    for index, block in enumerate(blocks):
+        if (block.get("wrap") or {}).get("mode") in ("left", "right"):
+            count = 0
+            for after in blocks[index + 1 :]:
+                if after.get("type") not in ("paragraph", "heading", "list"):
+                    break
+                count += 1
+            block["count"] = count
+    return blocks, list(parser.assets.values())
 
 
 class _Parser:
@@ -163,10 +176,17 @@ class _Parser:
     # -- inline ------------------------------------------------------------
 
     def collect_runs(
-        self, children: list, link: str | None = None, *, cell: bool = False
+        self,
+        children: list,
+        link: str | None = None,
+        *,
+        cell: bool = False,
+        wraps: bool = False,
     ) -> list[dict]:
         """The runs of ``children``; ``cell`` while a table cell's, which holds
-        runs alone."""
+        runs alone. ``wraps`` where they are a paragraph's or a heading's at
+        the top level, the one place text wraps around a picture or a shape in
+        them."""
         runs: list[dict] = []
         for node in children or []:
             ntype = node.get("type")
@@ -201,7 +221,7 @@ class _Parser:
                 self._pending_runs.extend(runs)
                 runs = []
                 self.flush_paragraph()
-                self.block(node)
+                self.block(node, top=wraps)
                 continue
             text = node.get("text")
             if isinstance(text, str) and text:
@@ -267,12 +287,15 @@ class _Parser:
         for node in children or []:
             self.block(node)
 
-    def block(self, node: dict) -> None:
+    def block(self, node: dict, *, top: bool = False) -> None:
+        """``node`` as blocks; ``top`` where it is at the top level, or a
+        picture or a shape directly in a paragraph or a heading there."""
         ntype = node.get("type")
         children = node.get("children") or []
+        wrap = _wrap(node) if top else None
         if ntype == "paragraph":
             self._splitting = _spacing(node).get("spacing", {})
-            runs = self.collect_runs(children)
+            runs = self.collect_runs(children, wraps=top)
             runs = self._pending_runs + runs
             self._pending_runs = []
             spacing, self._splitting = self._splitting, {}
@@ -291,7 +314,7 @@ class _Parser:
                 {
                     "type": "heading",
                     "level": level,
-                    "runs": self.collect_runs(children),
+                    "runs": self.collect_runs(children, wraps=top),
                     **_spacing(node),
                 }
             )
@@ -348,7 +371,7 @@ class _Parser:
                 }
             )
         elif ntype == "image":
-            self.image_block(node)
+            self.image_block(node, wrap=wrap)
         elif ntype == "excalidraw":
             # A drawing's scene travels as it is: markdown keeps it, and a
             # format that cannot draw it leaves it out.
@@ -371,6 +394,7 @@ class _Parser:
                         for key in ("adjustments", "headEnd", "tailEnd")
                     },
                     "blocks": self.nested(_shape_text(node)),
+                    **({"wrap": wrap} if wrap else {}),
                 }
             )
         elif ntype == "widget":
@@ -615,7 +639,9 @@ class _Parser:
             "alt": alt if isinstance(alt, str) else "",
         }
 
-    def image_block(self, node: dict, *, fill: bool = False) -> None:
+    def image_block(
+        self, node: dict, *, fill: bool = False, wrap: dict | None = None
+    ) -> None:
         src = str(node.get("src") or "")
         alt = str(node.get("altText") or "")
         prefix = f"/uploads/{self.guild_id}/"
@@ -647,6 +673,8 @@ class _Parser:
                 "frame": _picture_frame(look),
             }
             block.update({"fill": True} if fill else _image_size(node))
+            if wrap:
+                block["wrap"] = wrap
             self.blocks.append(block)
         elif src:
             # External (or cross-guild) image: never fetched — link only.
@@ -662,6 +690,37 @@ _SPACING = {
     "spaceBefore": ("before", 0, 400),
     "spaceAfter": ("after", 0, 400),
 }
+
+
+def _whole(value: Any, low: int, high: int) -> bool:
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and float(value).is_integer()
+        and low <= value <= high
+    )
+
+
+def _wrap(node: dict) -> dict | None:
+    """How text wraps around a picture or a shape, as the editor keeps it
+    (node state, ``$``; `format-state.ts`, ``wrap``): ``{"mode": "left"}`` or
+    ``"right"``, at that edge with the text around it; or ``"behind"`` or
+    ``"front"`` of the text, whole px ``x`` from the column's left edge and
+    ``y`` from the top of its line. ``None``, in line, for anything else."""
+    state = node.get("$")
+    wrap = state.get("wrap") if isinstance(state, dict) else None
+    if not isinstance(wrap, dict):
+        return None
+    mode, x, y = wrap.get("mode"), wrap.get("x"), wrap.get("y")
+    if mode in ("left", "right"):
+        return {"mode": mode}
+    if (
+        mode in ("behind", "front")
+        and _whole(x, 0, 10_000)
+        and _whole(y, -10_000, 10_000)
+    ):
+        return {"mode": mode, "x": int(x), "y": int(y)}
+    return None
 
 
 def _spacing(node: dict) -> dict:
@@ -900,6 +959,55 @@ _SHADES = {
 def _emu(px: float) -> int:
     """``px`` on the page in Word's units, as the page's 16px is its 11pt."""
     return round(px * _PX_TO_PT * 12_700)
+
+
+#: The space between a picture or a shape at an edge and the text beside and
+#: below it, in px, as the page leaves it.
+_WRAP_GAP = 16
+
+
+def _anchor(inline: Any, wrap: dict) -> Any:
+    """A Word drawing in line (``wp:inline``) as one out of the line, laid
+    out as ``wrap`` says: at the left or right of the column, the text
+    around it, or behind or in front of the text at ``x`` and ``y`` from the
+    column and its paragraph. Its parts keep the order ECMA-376 gives them
+    (``CT_Anchor``)."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+
+    mode = wrap["mode"]
+    gap = _emu(_WRAP_GAP)
+    if mode in ("left", "right"):
+        dist = {"L": gap if mode == "right" else 0, "R": gap if mode == "left" else 0}
+        dist_b = gap
+        across = f"<wp:align>{mode}</wp:align>"
+        down = "<wp:posOffset>0</wp:posOffset>"
+        how = '<wp:wrapSquare wrapText="bothSides"/>'
+    else:
+        dist, dist_b = {"L": 0, "R": 0}, 0
+        across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
+        down = f"<wp:posOffset>{_emu(wrap['y'])}</wp:posOffset>"
+        how = "<wp:wrapNone/>"
+    number = int(inline.find(qn("wp:docPr")).get("id") or 0)
+    anchor = parse_xml(
+        f'<wp:anchor {nsdecls("wp")} distT="0" distB="{dist_b}"'
+        f' distL="{dist["L"]}" distR="{dist["R"]}" simplePos="0"'
+        f' relativeHeight="{251_658_240 + number}"'
+        f' behindDoc="{1 if mode == "behind" else 0}" locked="0" layoutInCell="1"'
+        ' allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        f'<wp:positionH relativeFrom="column">{across}</wp:positionH>'
+        f'<wp:positionV relativeFrom="paragraph">{down}</wp:positionV>'
+        f"{how}</wp:anchor>"
+    )
+    wrapping = anchor[-1]
+    for part in ("wp:extent", "wp:effectExtent"):
+        if (found := inline.find(qn(part))) is not None:
+            wrapping.addprevious(found)
+    for part in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+        if (found := inline.find(qn(part))) is not None:
+            anchor.append(found)
+    return anchor
 
 
 def _solid_fill(color: str | None, opacity: float = 1) -> str:
@@ -1904,12 +2012,42 @@ def render_docx(
         else:  # paragraph
             add_runs(spaced(document.add_paragraph(), block), block.get("runs") or [])
 
-    for top in data.get("blocks") or []:
+    # A picture or a shape out of the line sits at the start of the paragraph
+    # after it, its own (`waiting`) dropped, with any that waited there before
+    # it; at an edge, the last paragraph it holds ends with a break that starts
+    # what follows below it, as the page does.
+    waiting: Any = None
+    clear_at = -1
+    for index, top in enumerate(data.get("blocks") or []):
+        start = len(body) - 1  # what is added goes in before the sectPr
         if top.get("type") == "columns" and top.get("columns"):
             add_columns(top)
-            continue
-        for block in _in_line([top]):
-            add_block(block)
+        else:
+            for block in _in_line([top]):
+                add_block(block)
+        added = [element for element in body[start:-1] if element.tag == qn("w:p")]
+        if waiting is not None and added:
+            start = 0 if added[0].pPr is None else 1
+            for at, run in enumerate(waiting.findall(qn("w:r")), start):
+                added[0].insert(at, run)
+            waiting.getparent().remove(waiting)
+        waiting = None
+        wrap = top.get("wrap")
+        inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
+        if inline is not None:
+            inline.addprevious(_anchor(inline, wrap))
+            inline.getparent().remove(inline)
+            at_edge = wrap["mode"] in ("left", "right")
+            if not at_edge or top.get("count"):
+                waiting = added[-1]
+            if at_edge:
+                clear_at = index + int(top.get("count") or 0)
+        if index == clear_at and added:
+            added[-1].append(
+                parse_xml(
+                    f'<w:r {nsdecls("w")}><w:br w:type="textWrapping" w:clear="all"/></w:r>'
+                )
+            )
 
     if fonts:
         _embed_fonts(document, fonts)

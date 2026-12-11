@@ -3,7 +3,7 @@ import { $getRoot, type LexicalNode } from "lexical";
 import { describe, expect, it } from "vitest";
 
 import { ShapesExtension } from "@/ui/editor/extensions/shapes-extension";
-import { $getFormat, readFormat } from "@/ui/editor/nodes/format-state";
+import { $getFormat, $setFormat, readFormat } from "@/ui/editor/nodes/format-state";
 
 const words = (text: string) => ({
   type: "paragraph",
@@ -61,6 +61,7 @@ const STAR = {
     shadow: true,
     altText: "A star",
     lockAspect: true,
+    wrap: { mode: "behind", x: 120, y: -8 },
   },
   textBody: {
     editorState: { root: { ...documentOf({}).root, children: [words("In a star")] } },
@@ -92,6 +93,7 @@ describe("a shape in a document", () => {
       shadow: 1,
       altText: { text: "hi" },
       lockAspect: "true",
+      wrap: { mode: "behind", x: 10_001, y: 0 },
     };
     expect(formatOf({ ...STAR, $: unusable })).toEqual(readFormat({}));
     expect(readFormat({})).toEqual({
@@ -108,6 +110,54 @@ describe("a shape in a document", () => {
       shadow: false,
       altText: "",
       lockAspect: null,
+      wrap: null,
     });
+  });
+
+  it("keeps how text wraps around it whole, or else stays in line", () => {
+    const wrapOf = (wrap: unknown) => readFormat({ wrap }).wrap;
+    expect(wrapOf({ mode: "left", x: 3 })).toEqual({ mode: "left" });
+    expect(wrapOf({ mode: "front", x: 0, y: -10_000 })).toEqual({
+      mode: "front",
+      x: 0,
+      y: -10_000,
+    });
+    for (const unusable of [
+      "left",
+      { mode: "around" },
+      { mode: "behind", x: 5 },
+      { mode: "behind", x: 1.5, y: 0 },
+      { mode: "front", x: -1, y: 0 },
+      { mode: "front", x: 0, y: 10_001 },
+    ]) {
+      expect(wrapOf(unusable)).toBeNull();
+    }
+  });
+
+  it("marks its own element with how text wraps around it, for the page's CSS", () => {
+    const editor = buildEditorFromExtensions(ShapesExtension);
+    const page = document.createElement("div");
+    editor.setRootElement(page);
+    editor.setEditorState(editor.parseEditorState(JSON.stringify(documentOf(STAR))));
+    const own = page.querySelector<HTMLElement>("[data-wrap]");
+    expect(own?.dataset.wrap).toBe("behind");
+    expect(own?.style.getPropertyValue("--wrap-x")).toBe("120px");
+    expect(own?.style.getPropertyValue("--wrap-y")).toBe("-8px");
+    expect(own?.style.getPropertyValue("--wrap-width")).toBe("120px");
+
+    editor.update(
+      () => $setFormat($getRoot().getFirstDescendant() as LexicalNode, { wrap: { mode: "left" } }),
+      { discrete: true }
+    );
+    expect(own?.dataset.wrap).toBe("left");
+    expect(own?.style.getPropertyValue("--wrap-x")).toBe("");
+
+    editor.update(
+      () => $setFormat($getRoot().getFirstDescendant() as LexicalNode, { wrap: null }),
+      {
+        discrete: true,
+      }
+    );
+    expect(own?.hasAttribute("data-wrap")).toBe(false);
   });
 });

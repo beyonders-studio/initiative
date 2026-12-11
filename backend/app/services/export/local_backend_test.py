@@ -816,6 +816,101 @@ async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
     assert TTFont(io.BytesIO(font))["name"].getDebugName(1) == "Acme Mono"
 
 
+def _wrapping(lines: int) -> RenderRequest:
+    """``lines`` short paragraphs, then a picture at the left edge with the
+    text beside it, and one behind the text."""
+    import io
+
+    from PIL import Image
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    pictures = {}
+    for name, color in (("beside.png", "red"), ("behind.png", "blue")):
+        picture = io.BytesIO()
+        Image.new("RGB", (200, 300), color).save(picture, format="PNG")
+        pictures[name] = picture.getvalue()
+
+    def paragraph(*children):
+        return {"type": "paragraph", "children": list(children)}
+
+    def text(words):
+        return {"type": "text", "text": words}
+
+    def wrapped(name, wrap):
+        src = f"/uploads/1/{name}"
+        return {"type": "image", "src": src, "width": 200, "$": {"wrap": wrap}}
+
+    words = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 12
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    *(paragraph(text(f"Line {n}")) for n in range(lines)),
+                    paragraph(
+                        wrapped("beside.png", {"mode": "left"}),
+                        text("BESIDE " + words),
+                    ),
+                    paragraph(text("AFTER")),
+                    paragraph(
+                        wrapped("behind.png", {"mode": "behind", "x": 20, "y": 0}),
+                        text("OVER"),
+                    ),
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    return RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline=pictures,
+            ),
+        ),
+    )
+
+
+async def test_file_pdf_wraps_text_with_the_vendored_package_alone():
+    """The wrap is drawn by the package under templates/packages, which
+    never loads another: Typst's package cache stays empty. The worker that
+    renders has no environment, so its cache is under the account's home."""
+    import io
+    import os
+    import pwd
+    from pathlib import Path
+
+    from pypdf import PdfReader
+
+    cache = Path(pwd.getpwuid(os.getuid()).pw_dir, ".cache", "typst", "packages")
+    if cache.exists():
+        pytest.skip("Typst's package cache is not empty to begin with")
+    artifacts = await LocalRenderBackend().render(_wrapping(0))
+    (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    text = page.extract_text()
+    assert text.index("BESIDE") < text.index("AFTER") < text.index("OVER")
+    assert len(page.images) == 2
+    assert not cache.exists()
+
+
+async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
+    import io
+
+    from pypdf import PdfReader
+
+    artifacts = await LocalRenderBackend().render(_wrapping(33))
+    first, second = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    assert "Line 32" in first.extract_text()
+    assert "BESIDE" not in first.extract_text()
+    assert (len(first.images), len(second.images)) == (0, 2)
+    assert "BESIDE" in second.extract_text()
+
+
 async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):
     """A photo kept with an upright copy goes into a Word file as that copy:
     Word lays a picture out by its pixels and never turns it as its camera

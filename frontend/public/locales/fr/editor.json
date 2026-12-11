@@ -425,5 +425,17 @@
     "altTextHint": "Décrivez-le pour quelqu’un qui ne peut pas le voir",
     "transparency": "Transparence"
   },
-  "pictureBorder": "Bordure de l’image"
+  "pictureBorder": "Bordure de l’image",
+  "wrap": {
+    "label": "Habillage du texte",
+    "inline": "Aligné sur le texte",
+    "left": "Habiller le texte, à gauche",
+    "right": "Habiller le texte, à droite",
+    "behind": "Derrière le texte",
+    "front": "Devant le texte",
+    "nested": "Le texte n’habille qu’une image ou une forme placée dans un paragraphe ou un titre simple, pas dans une liste, un tableau, une citation, un encadré ou une colonne.",
+    "fromLeft": "Depuis la gauche",
+    "fromLine": "Depuis la ligne",
+    "px": "px"
+  }
 }

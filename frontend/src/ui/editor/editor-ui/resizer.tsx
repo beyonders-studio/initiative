@@ -1,11 +1,113 @@
-import { calculateZoomLevel } from "@lexical/utils";
-import type { LexicalEditor } from "lexical";
+import { calculateZoomLevel, IS_APPLE } from "@lexical/utils";
+import {
+  $createNodeSelection,
+  $createRangeSelection,
+  $getNearestNodeFromDOMNode,
+  $getNodeByKey,
+  $getSelection,
+  $isElementNode,
+  $isNodeSelection,
+  $isRootOrShadowRoot,
+  $isTextNode,
+  $setSelection,
+  COMMAND_PRIORITY_LOW,
+  KEY_DOWN_COMMAND,
+  type LexicalEditor,
+  type LexicalNode,
+  type NodeKey,
+} from "lexical";
 import type * as React from "react";
-import { type JSX, useRef } from "react";
+import { type JSX, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { $getFormat, $setFormat, columnLeft, type Wrap } from "@/ui/editor/nodes/format-state";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
+
+/** How far a press goes before it is a move, in px. */
+const MOVE_FROM = 4;
+
+/** The blocks text wraps in, as the page's CSS names them. */
+const TEXT_BLOCKS = ["P", "H1", "H2", "H3", "H4", "H5", "H6"];
+
+const isTextBlock = (element: Element) =>
+  TEXT_BLOCKS.includes(element.tagName) &&
+  element.parentElement?.classList.contains("ContentEditable__root") === true;
+
+/** Whether a press was on `element`, or, where it is behind the text, on the
+ *  paragraph or heading over it. */
+export const pressedOn = (event: MouseEvent, element: Element | null): boolean => {
+  const target = event.target;
+  if (!element || !(target instanceof Element)) return false;
+  return (
+    element.contains(target) ||
+    (isTextBlock(target) &&
+      document.elementsFromPoint(event.clientX, event.clientY).includes(element))
+  );
+};
+
+/** The paragraph or heading at the top level at height `y`, else the nearest
+ *  above it, else the first: where a picture or a shape out of the text's
+ *  line is moved to. */
+const blockAt = (root: HTMLElement, y: number): HTMLElement | null => {
+  let found: HTMLElement | null = null;
+  for (const child of root.children) {
+    if (!(child instanceof HTMLElement) || !isTextBlock(child)) continue;
+    if (found && child.getBoundingClientRect().top > y) break;
+    found = child;
+  }
+  return found;
+};
+
+/** The caret's place at a point on the page. */
+const caretAt = (x: number, y: number): Range | null => {
+  const position = document.caretPositionFromPoint?.(x, y);
+  if (!position) return document.caretRangeFromPoint?.(x, y) ?? null;
+  const range = document.createRange();
+  range.setStart(position.offsetNode, position.offset);
+  return range;
+};
+
+/** Move `node` to where `range` is in the text, splitting the words there;
+ *  false where that is where it already is, or no place it can go. */
+function $moveInLine(node: LexicalNode, range: Range): boolean {
+  const selection = $createRangeSelection();
+  selection.applyDOMRange(range);
+  const { offset } = selection.anchor;
+  const anchor = selection.anchor.getNode();
+  let at: LexicalNode;
+  let after = false;
+  if ($isTextNode(anchor)) {
+    at = offset > 0 && offset < anchor.getTextContentSize() ? anchor.splitText(offset)[0] : anchor;
+    after = offset > 0;
+  } else if ($isElementNode(anchor) && !$isRootOrShadowRoot(anchor)) {
+    const child = anchor.getChildAtIndex(offset);
+    const last = anchor.getLastChild();
+    if (!child && !last) {
+      anchor.append(node);
+      return true;
+    }
+    after = !child;
+    at = child ?? (last as LexicalNode);
+  } else {
+    return false;
+  }
+  const beside = after ? at.getNextSibling() : at.getPreviousSibling();
+  if (at.is(node) || beside?.is(node)) return false;
+  if (after) at.insertAfter(node);
+  else at.insertBefore(node);
+  return true;
+}
+
+/** Ctrl or ⌘ with an arrow moves what is behind or in front of the text. */
+const NUDGES: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 const Direction = {
   east: 1 << 0,
@@ -17,18 +119,28 @@ const Direction = {
 /** The eight handles that resize what `elementRef` holds while it is
  *  selected: a corner keeps its proportions, a side moves one edge, or keeps
  *  them too where `lockAspect` says. Never smaller than `minSize` px, nor
- *  wider than the editor. With `onRotate`, a ninth above turns it. */
+ *  wider than the editor. With `onRotate`, a ninth above turns it.
+ *
+ *  Pressed and dragged, the picture or shape it frames (`nodeKey`) moves,
+ *  drawn on this screen only until it is let go, then moved in one step to
+ *  undo, keeping everything it holds. In line, it goes where the caret is
+ *  under the pointer; at an edge, to the start of the paragraph or heading
+ *  there, on that side of the column; behind or in front of the text, where
+ *  it was dropped, from the paragraph or heading under its top edge. A peer
+ *  changing it meanwhile ends the drag. */
 export function Resizer({
   onResizeStart,
   onResizeEnd,
   elementRef,
   editor,
+  nodeKey,
   minSize,
   lockAspect = false,
   rotation = 0,
   onRotate,
 }: {
   editor: LexicalEditor;
+  nodeKey: NodeKey;
   elementRef: { current: null | HTMLElement };
   onResizeEnd: (width: number, height: number) => void;
   onResizeStart: () => void;
@@ -67,6 +179,169 @@ export function Resizer({
     startX: 0,
     startY: 0,
   });
+  // Where a move in line or at an edge would put it, on the page.
+  const [caret, setCaret] = useState<{ left: number; top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    const element = elementRef.current;
+    const root = editor.getRootElement();
+    if (!element || !root) return;
+    let stop: (() => void) | null = null;
+
+    const onDown = (down: PointerEvent) => {
+      const own = editor.getElementByKey(nodeKey);
+      if (down.button !== 0 || !editor.isEditable() || !own) return;
+      down.preventDefault();
+      const [start, wrap] = editor.getEditorState().read((): [LexicalNode | null, Wrap | null] => {
+        const node = $getNodeByKey(nodeKey);
+        return [node, node && $getFormat(node).wrap];
+      });
+      const from = own.getBoundingClientRect();
+      let moved = false;
+
+      const where = (move: PointerEvent) => {
+        if (wrap && "x" in wrap) return null;
+        if (wrap) {
+          const block = blockAt(root, move.clientY);
+          const box = block?.getBoundingClientRect();
+          const column = root.getBoundingClientRect();
+          return box
+            ? {
+                left: move.clientX < column.left + column.width / 2 ? box.left : box.right,
+                top: box.top,
+                height: Math.min(box.height, 24),
+              }
+            : null;
+        }
+        const range = caretAt(move.clientX, move.clientY);
+        const box = range?.getClientRects()[0];
+        return box ? { left: box.left, top: box.top, height: box.height } : null;
+      };
+      const onMove = (move: PointerEvent) => {
+        const [dx, dy] = [move.clientX - down.clientX, move.clientY - down.clientY];
+        if (!moved && Math.hypot(dx, dy) < MOVE_FROM) return;
+        moved = true;
+        // Out of the pointer's way, so what is under it can be found, and
+        // see-through, so the caret under it shows.
+        own.style.pointerEvents = "none";
+        own.style.opacity = "0.6";
+        own.style.translate = `${dx}px ${dy}px`;
+        setCaret(where(move));
+      };
+      const onUp = (up: PointerEvent) => {
+        end();
+        if (!moved) return;
+        // The click that ends a drag would put the caret where it was let go.
+        const swallow = (click: MouseEvent) => click.stopPropagation();
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
+        drop(up.clientX, up.clientY, up.clientX - down.clientX, up.clientY - down.clientY);
+      };
+      const drop = (x: number, y: number, dx: number, dy: number) =>
+        editor.update(() => {
+          const node = $getNodeByKey(nodeKey);
+          if (!node) return;
+          let changed = false;
+          if (!wrap) {
+            const range = caretAt(x, y);
+            changed = range !== null && $moveInLine(node, range);
+          } else {
+            const top = from.top + dy;
+            const block = blockAt(root, "x" in wrap ? top : y);
+            const target = block && $getNearestNodeFromDOMNode(block);
+            if (!block || !$isElementNode(target)) return;
+            const first = target.getFirstChild();
+            if (!first) target.append(node);
+            else if (!first.is(node)) first.insertBefore(node);
+            const column = root.getBoundingClientRect();
+            const line =
+              block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).paddingTop);
+            $setFormat(node, {
+              wrap:
+                "x" in wrap
+                  ? {
+                      mode: wrap.mode,
+                      x: clamp(Math.round(from.left + dx - columnLeft(root)), 0, 10_000),
+                      y: clamp(Math.round(top - line), -10_000, 10_000),
+                    }
+                  : { mode: x < column.left + column.width / 2 ? "left" : "right" },
+            });
+            changed = true;
+          }
+          if (changed) {
+            const selection = $createNodeSelection();
+            selection.add(nodeKey);
+            $setSelection(selection);
+          }
+        });
+      // A peer's change to it while it is dragged ends the drag.
+      const unwatch = editor.registerUpdateListener(({ editorState }) => {
+        if (editorState.read(() => $getNodeByKey(nodeKey)) !== start) end();
+      });
+      const end = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", end);
+        unwatch();
+        own.style.pointerEvents = "";
+        own.style.opacity = "";
+        own.style.translate = "";
+        setCaret(null);
+        stop = null;
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      // A gesture the browser takes over (a scroll, say) moves nothing.
+      document.addEventListener("pointercancel", end);
+      stop = end;
+    };
+
+    element.style.touchAction = "none";
+    element.addEventListener("pointerdown", onDown);
+    return () => {
+      stop?.();
+      element.style.touchAction = "";
+      element.removeEventListener("pointerdown", onDown);
+    };
+  }, [editor, elementRef, nodeKey]);
+
+  useEffect(
+    () =>
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          const nudge = NUDGES[event.key];
+          const selection = $getSelection();
+          const node = $getNodeByKey(nodeKey);
+          const wrap = node && $getFormat(node).wrap;
+          if (
+            !nudge ||
+            !(IS_APPLE ? event.metaKey : event.ctrlKey) ||
+            event.altKey ||
+            !$isNodeSelection(selection) ||
+            !selection.has(nodeKey) ||
+            !node ||
+            !wrap ||
+            !("x" in wrap)
+          ) {
+            return false;
+          }
+          event.preventDefault();
+          const step = event.shiftKey ? 10 : 1;
+          $setFormat(node, {
+            wrap: {
+              ...wrap,
+              x: clamp(wrap.x + nudge[0] * step, 0, 10_000),
+              y: clamp(wrap.y + nudge[1] * step, -10_000, 10_000),
+            },
+          });
+          return true;
+        },
+        COMMAND_PRIORITY_LOW
+      ),
+    [editor, nodeKey]
+  );
+
   const editorRootElement = editor.getRootElement();
   // Nothing resized overflows the editor.
   const maxWidthContainer =
@@ -232,6 +507,16 @@ export function Resizer({
 
   return (
     <div ref={controlWrapperRef}>
+      {caret
+        ? createPortal(
+            <div
+              aria-hidden
+              className="pointer-events-none fixed z-50 w-0.5 bg-primary"
+              style={caret}
+            />,
+            document.body
+          )
+        : null}
       {onRotate ? (
         <div
           className="absolute -top-8 left-1/2 size-3 -translate-x-1/2 cursor-grab rounded-full border-2 border-primary bg-background"

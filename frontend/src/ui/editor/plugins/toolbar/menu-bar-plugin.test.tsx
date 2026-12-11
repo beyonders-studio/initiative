@@ -1,12 +1,22 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { $getRoot, $isTextNode, type SerializedEditorState } from "lexical";
+import type { TFunction } from "i18next";
+import {
+  $createNodeSelection,
+  $getRoot,
+  $isElementNode,
+  $isTextNode,
+  $setSelection,
+  type LexicalEditor,
+  type SerializedEditorState,
+} from "lexical";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
+import { $wrapActions } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 
 const textOf = (text: string, format = 0) => ({
   type: "text",
@@ -60,6 +70,26 @@ const TABLE = documentOf({
       headerState: row === 0 ? 1 : 0,
       children: [{ type: "paragraph", children: [textOf(word)] }],
     })),
+  })),
+});
+
+/** Two shapes in a paragraph, in line, named One and Two. */
+const SHAPES = documentOf({
+  type: "paragraph",
+  version: 1,
+  direction: null,
+  format: "",
+  indent: 0,
+  textFormat: 0,
+  textStyle: "",
+  children: ["One", "Two"].map((altText) => ({
+    type: "shape",
+    version: 1,
+    shape: "star5",
+    width: 96,
+    height: 96,
+    fill: "red",
+    $: { altText },
   })),
 });
 
@@ -137,6 +167,45 @@ describe("the document's menus", () => {
       expect(
         [...document.querySelectorAll("[contenteditable] tr")].map((row) => row.textContent)
       ).toEqual(["NameSize", "a1", "b2"])
+    );
+  });
+});
+
+describe("Format › Text wrapping", () => {
+  it("changes the picture or the shape selected as it is chosen", async () => {
+    let editor: LexicalEditor | null = null;
+    function Keep() {
+      [editor] = useLexicalComposerContext();
+      return null;
+    }
+    renderPage(() => <Editor editorSerializedState={SHAPES} plugins={() => <Keep />} />);
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
+    const lexical = editor as unknown as LexicalEditor;
+    const shapes = () => {
+      const first = $getRoot().getFirstChild();
+      return $isElementNode(first) ? first.getChildren() : [];
+    };
+    const select = (index: number) =>
+      lexical.update(() => {
+        const selection = $createNodeSelection();
+        selection.add(shapes()[index].getKey());
+        $setSelection(selection);
+      });
+    const t = ((key: string) => key) as unknown as TFunction<"editor">;
+
+    // The menu keeps what it read for the first, which shows the same as the
+    // second.
+    select(0);
+    const kept = lexical.read(() => $wrapActions(lexical, t));
+    select(1);
+    kept?.find((action) => action.id === "left")?.run();
+
+    await waitFor(() =>
+      expect(
+        lexical.read(() =>
+          shapes().map((node) => (node.exportJSON() as { $?: { wrap?: unknown } }).$?.wrap)
+        )
+      ).toEqual([undefined, { mode: "left" }])
     );
   });
 });

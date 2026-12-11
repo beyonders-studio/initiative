@@ -21,6 +21,7 @@ import {
   PASTE_COMMAND,
 } from "lexical";
 import {
+  Check,
   Clipboard,
   ClipboardType,
   Copy,
@@ -35,10 +36,12 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EDIT_ALT_TEXT_COMMAND } from "@/ui/editor/editor-ui/format-controls";
+import { WRAP_MODES } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
 import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $tableActions,
+  $wrapActions,
   type EditorAction,
   TABLE_ACTION_GROUPS,
 } from "@/ui/editor/plugins/toolbar/toolbar-actions";
@@ -115,6 +118,10 @@ export function ContextMenuPlugin(): JSX.Element {
   // own menus.
   const tableActionsRef = useRef(new Map<string, EditorAction>());
 
+  // How text wraps around the picture or shape the menu opens on, read as
+  // it opens.
+  const wrapActionsRef = useRef(new Map<string, EditorAction>());
+
   // Initialize spell checker on mount
   useEffect(() => {
     initSpellCheck().catch(() => {
@@ -154,6 +161,12 @@ export function ContextMenuPlugin(): JSX.Element {
             .flat()
             .filter((action) => action.active === undefined)
             .map((action) => [action.id, action])
+        );
+        wrapActionsRef.current = new Map(
+          (decoratorKeyRef.current
+            ? ($wrapActions(editor, t, decoratorKeyRef.current) ?? [])
+            : []
+          ).map((action) => [action.id, action])
         );
       });
     };
@@ -375,7 +388,38 @@ export function ContextMenuPlugin(): JSX.Element {
       }),
     ]);
 
-    return [...spellItems, ...baseItems, ...tableItems];
+    // The layouts, the one in force ticked; where it can only be in line,
+    // greyed out below the reason.
+    const wrapping = () => [...wrapActionsRef.current.values()];
+    const wrapItems = [
+      new NodeContextMenuSeparator({ $showOn: () => wrapping().length > 0 }),
+      new NodeContextMenuOption(t("wrap.nested"), {
+        $onSelect: () => {},
+        $showOn: () => wrapping().some((action) => action.disabled),
+        disabled: true,
+      }),
+      ...WRAP_MODES.map((mode) => {
+        const option: NodeContextMenuOption = new NodeContextMenuOption(mode, {
+          $onSelect: () => wrapActionsRef.current.get(mode)?.run(),
+          $showOn: () => {
+            const action = wrapActionsRef.current.get(mode);
+            if (!action) return false;
+            option.title = action.label;
+            option.icon = action.active ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              (action.icon as JSX.Element)
+            );
+            option.disabled = Boolean(action.disabled);
+            return true;
+          },
+          disabled: false,
+        });
+        return option;
+      }),
+    ];
+
+    return [...spellItems, ...baseItems, ...tableItems, ...wrapItems];
   }, [editor, t]);
 
   return (

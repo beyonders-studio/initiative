@@ -39,16 +39,20 @@ import {
   GroupHeading,
   OutlinePopover,
   useEditAltText,
+  WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
-import { Resizer } from "@/ui/editor/editor-ui/resizer";
+import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
 import {
+  $canWrap,
   $setFormat,
+  $setWrap,
   dashArray,
   type Format,
   LINE_END_TYPES,
   type LineEnd,
   shadowCss,
   turnCss,
+  type WrapMode,
 } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
@@ -267,8 +271,10 @@ export default function ShapeComponent({
       editor.registerCommand<MouseEvent>(
         CLICK_COMMAND,
         (event) => {
-          const target = event.target as Node;
-          if (!shapeRef.current?.contains(target) || textRef.current?.contains(target)) {
+          if (
+            !pressedOn(event, shapeRef.current) ||
+            textRef.current?.contains(event.target as Node)
+          ) {
             return false;
           }
           if (!event.shiftKey) clearSelection();
@@ -311,11 +317,20 @@ export default function ShapeComponent({
     : undefined;
   const selected = editing && isSelected && !writing;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
+  const canWrap = editor.getEditorState().read(() => {
+    const node = $getNodeByKey(nodeKey);
+    return node !== null && $canWrap(node);
+  });
+  const onWrap = (mode: WrapMode) => change((node) => $setWrap(editor, node, mode));
   // Its panel is for it while it is the one selected, and edited.
   if (formatting && !(editing && isSelected)) setFormatting(false);
 
   return (
-    <span ref={boxRef} className="relative inline-block align-middle">
+    <span
+      ref={boxRef}
+      className="relative inline-block align-middle"
+      data-selected={(isEditable && (isSelected || writing)) || undefined}
+    >
       {/* Turned inside its box, which keeps its place in the line. */}
       <span className="relative block" style={{ transform: turnCss(format.rotation) }}>
         <span
@@ -464,6 +479,7 @@ export default function ShapeComponent({
         {selected ? (
           <Resizer
             editor={editor}
+            nodeKey={nodeKey}
             elementRef={shapeRef}
             minSize={16}
             lockAspect={format.lockAspect === true}
@@ -514,6 +530,7 @@ export default function ShapeComponent({
               />
             </PopoverContent>
           </Popover>
+          <WrapPopover value={format.wrap?.mode ?? "inline"} canWrap={canWrap} onChange={onWrap} />
           <Button
             type="button"
             variant="ghost"
@@ -533,6 +550,8 @@ export default function ShapeComponent({
         width={width}
         height={height}
         transparencyLabel={t("formatPanel.fillTransparency")}
+        canWrap={canWrap}
+        onWrap={onWrap}
         onChange={onFormat}
       />
     </span>

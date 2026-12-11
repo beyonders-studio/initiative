@@ -1,10 +1,21 @@
-import { $getState, $setState, createState, type LexicalNode, type StateConfig } from "lexical";
+import { $isHeadingNode } from "@lexical/rich-text";
+import {
+  $getState,
+  $isParagraphNode,
+  $isRootNode,
+  $setState,
+  createState,
+  type LexicalEditor,
+  type LexicalNode,
+  type StateConfig,
+} from "lexical";
 
 /**
  * How a shape or a picture is formatted beyond its own fields: its outline,
- * how it is turned, how see-through it is, its shadow and its alt text. Kept
- * as node state, so a setting left at its default is not written at all and
- * a document that never formats anything reads and saves as it did.
+ * how it is turned, how see-through it is, its shadow, its alt text and how
+ * text wraps around it. Kept as node state, so a setting left at its default
+ * is not written at all and a document that never formats anything reads and
+ * saves as it did.
  */
 
 export const DASHES = ["solid", "dash", "dot", "dash-dot"] as const;
@@ -64,6 +75,29 @@ const readAdjustments = (value: unknown): Record<string, number> =>
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+/** How text treats a picture or a shape, as its menus list them. */
+export const WRAP_MODES = ["inline", "left", "right", "behind", "front"] as const;
+export type WrapMode = (typeof WRAP_MODES)[number];
+
+/** Beside the text at the left or right edge, the text flowing around it; or
+ *  behind or in front of the text, `x` px from the column's left edge and `y`
+ *  px from the top of the line that holds it. In line keeps nothing. */
+export type Wrap = { mode: "left" | "right" } | { mode: "behind" | "front"; x: number; y: number };
+
+const whole = (value: unknown, low: number, high: number): value is number =>
+  Number.isInteger(value) && (value as number) >= low && (value as number) <= high;
+
+/** One value, so one person's layout never meets another's position. The
+ *  exports read it again (`lexical.py`, `_wrap`). */
+const readWrap = (value: unknown): Wrap | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const { mode, x, y } = value as Record<string, unknown>;
+  if (mode === "left" || mode === "right") return { mode };
+  return (mode === "behind" || mode === "front") && whole(x, 0, 10_000) && whole(y, -10_000, 10_000)
+    ? { mode, x, y }
+    : null;
+};
+
 const FORMAT = {
   /** A kept color, as the color picker keeps it; empty for none. */
   outline: (value: unknown) => (typeof value === "string" ? value : ""),
@@ -86,6 +120,8 @@ const FORMAT = {
   /** Resizing keeps its proportions. Left unset, a shape's are free and a
    *  picture's kept, so only a change from that is written. */
   lockAspect: (value: unknown) => (typeof value === "boolean" ? value : null),
+  /** How text wraps around it, where it can ({@link $canWrap}). */
+  wrap: readWrap,
 };
 
 export type Format = { [Key in keyof typeof FORMAT]: ReturnType<(typeof FORMAT)[Key]> };
@@ -126,6 +162,51 @@ export const $setFormat = (node: LexicalNode, patch: Partial<Format>): void => {
     if (state) $setState(node, state, value);
   }
 };
+
+/** Whether text can wrap around `node`: it sits in a paragraph or a heading
+ *  at the top level of the document. Anywhere else it stays in line, as the
+ *  page's CSS and the exports draw it. */
+export const $canWrap = (node: LexicalNode): boolean => {
+  const block = node.getParent();
+  return ($isParagraphNode(block) || $isHeadingNode(block)) && $isRootNode(block.getParent());
+};
+
+/** Where the text column starts on the page, inside the editor's padding. */
+export const columnLeft = (root: HTMLElement): number =>
+  root.getBoundingClientRect().left +
+  root.clientLeft +
+  Number.parseFloat(getComputedStyle(root).paddingLeft);
+
+/** Lay `node` out as `mode`, where it is now: going behind or in front of the
+ *  text keeps its left edge and its line. */
+export function $setWrap(editor: LexicalEditor, node: LexicalNode, mode: WrapMode): void {
+  const now = $getFormat(node).wrap;
+  let wrap: Wrap | null = null;
+  if (mode === "left" || mode === "right") {
+    wrap = { mode };
+  } else if (mode !== "inline") {
+    const own = editor.getElementByKey(node.getKey());
+    const root = editor.getRootElement();
+    const x = own && root ? Math.round(own.getBoundingClientRect().left - columnLeft(root)) : 0;
+    wrap =
+      now && "x" in now ? { ...now, mode } : { mode, x: Math.min(Math.max(x, 0), 10_000), y: 0 };
+  }
+  $setFormat(node, { wrap });
+}
+
+/** Mark a picture's or a shape's own element with how text wraps around it,
+ *  for the page's CSS (`editor-theme.css`): one behind or in front of the
+ *  text where it was put, kept inside the column by its `width`. */
+export function drawWrap(dom: HTMLElement, wrap: Wrap | null, width: number): void {
+  if (wrap) dom.dataset.wrap = wrap.mode;
+  else delete dom.dataset.wrap;
+  const at = wrap && "x" in wrap ? wrap : null;
+  const set = (name: string, px: number | undefined) =>
+    px === undefined ? dom.style.removeProperty(name) : dom.style.setProperty(name, `${px}px`);
+  set("--wrap-x", at?.x);
+  set("--wrap-y", at?.y);
+  set("--wrap-width", at ? width : undefined);
+}
 
 /** The CSS filter that draws the shadow, where there is one. */
 export const shadowCss = (shadow: boolean) =>

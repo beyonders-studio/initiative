@@ -1,0 +1,172 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  $createNodeSelection,
+  $getRoot,
+  $isElementNode,
+  $setSelection,
+  type LexicalEditor,
+  type SerializedEditorState,
+} from "lexical";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { renderPage } from "@/__tests__/helpers/render";
+import { Editor } from "@/ui/editor/editor";
+
+const text = (words: string) => ({
+  type: "text",
+  version: 1,
+  detail: 0,
+  format: 0,
+  mode: "normal",
+  style: "",
+  text: words,
+});
+
+const paragraph = (...children: object[]) => ({
+  type: "paragraph",
+  version: 1,
+  direction: null,
+  format: "",
+  indent: 0,
+  textFormat: 0,
+  textStyle: "",
+  children,
+});
+
+const star = (format: object) => ({
+  type: "shape",
+  version: 1,
+  shape: "star5",
+  width: 96,
+  height: 96,
+  fill: "red",
+  $: { altText: "A star", ...format },
+});
+
+const documentOf = (...children: object[]) =>
+  ({
+    root: { type: "root", version: 1, direction: null, format: "", indent: 0, children },
+  }) as unknown as SerializedEditorState;
+
+type Editable = HTMLElement & { __lexicalEditor: LexicalEditor };
+
+/** The page with the star selected, and its editor. */
+async function selectedStar(document: SerializedEditorState) {
+  const saved: SerializedEditorState[] = [];
+  const { container } = renderPage(() => (
+    <Editor editorSerializedState={document} onSerializedChange={(state) => saved.push(state)} />
+  ));
+  const root = await waitFor(() => {
+    const editable = container.querySelector<Editable>('[data-lexical-editor="true"]');
+    expect(editable).not.toBeNull();
+    return editable as Editable;
+  });
+  const editor = root.__lexicalEditor;
+  const key = editor.read(() => {
+    const shape = $getRoot()
+      .getChildren()
+      .flatMap((block) => ($isElementNode(block) ? block.getChildren() : []))
+      .find((node) => node.getType() === "shape");
+    return shape?.getKey() ?? "";
+  });
+  editor.update(() => {
+    const selection = $createNodeSelection();
+    selection.add(key);
+    $setSelection(selection);
+  });
+  // Its frame is up, so it can be moved.
+  await waitFor(() => expect(root.querySelector(".ring-primary")).not.toBeNull());
+  const shape = screen.getByRole("img", { name: "A star" });
+  /** The blocks of the document as it was last saved, each as its children's types. */
+  const blocks = () => {
+    const last = saved.at(-1) as unknown as {
+      root: { children: { children: { type: string; text?: string }[] }[] };
+    };
+    return last.root.children.map((block) =>
+      block.children.map((child) => child.text ?? child.type)
+    );
+  };
+  const formatOf = () =>
+    editor.read(() => {
+      const node = editor.getEditorState()._nodeMap.get(key);
+      return node ? (node.exportJSON() as { $?: Record<string, unknown> }).$ : undefined;
+    });
+  return { root, editor, shape, blocks, formatOf };
+}
+
+const drag = (shape: HTMLElement, to: { clientX: number; clientY: number }) => {
+  fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+  fireEvent.pointerMove(document, to);
+  fireEvent.pointerUp(document, to);
+};
+
+const rect = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, "caretRangeFromPoint");
+});
+
+describe("moving a picture or a shape", () => {
+  it("in line, puts it where the caret is under the pointer, keeping it whole", async () => {
+    const { root, editor, shape, blocks, formatOf } = await selectedStar(
+      documentOf(paragraph(text("Hello world"), star({})))
+    );
+    const words = root.querySelector("[data-lexical-text]")?.firstChild as Text;
+    Object.defineProperty(document, "caretRangeFromPoint", {
+      configurable: true,
+      value: () => {
+        const range = document.createRange();
+        range.setStart(words, 5);
+        return range;
+      },
+    });
+
+    // A gesture the browser takes over ends where it was, moving nothing.
+    fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: 40, clientY: 2 });
+    fireEvent.pointerCancel(document);
+    fireEvent.pointerUp(document, { clientX: 40, clientY: 2 });
+    expect(shape.closest('[style*="translate"]')).toBeNull();
+    expect(
+      editor.read(() => {
+        const first = $getRoot().getFirstChild();
+        return $isElementNode(first) ? first.getChildren().map((node) => node.getType()) : [];
+      })
+    ).toEqual(["text", "shape"]);
+
+    drag(shape, { clientX: 40, clientY: 2 });
+
+    await waitFor(() => expect(blocks()).toEqual([["Hello", "shape", " world"]]));
+    expect(formatOf()).toEqual({ altText: "A star" });
+  });
+
+  it("at an edge, goes to the start of the paragraph under the pointer, on its side", async () => {
+    const { root, shape, blocks, formatOf } = await selectedStar(
+      documentOf(paragraph(star({ wrap: { mode: "left" } }), text("One")), paragraph(text("Two")))
+    );
+    const [first, second] = root.querySelectorAll("p");
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(rect(0, 0, 600, 400));
+    vi.spyOn(first, "getBoundingClientRect").mockReturnValue(rect(0, 0, 600, 96));
+    vi.spyOn(second, "getBoundingClientRect").mockReturnValue(rect(0, 120, 600, 24));
+
+    drag(shape, { clientX: 500, clientY: 130 });
+
+    await waitFor(() => expect(blocks()).toEqual([["One"], ["shape", "Two"]]));
+    expect(formatOf()).toEqual({ altText: "A star", wrap: { mode: "right" } });
+  });
+
+  it("behind the text, moves by the keyboard, further with Shift", async () => {
+    const { root, formatOf } = await selectedStar(
+      documentOf(paragraph(star({ wrap: { mode: "behind", x: 10, y: 0 } }), text("Over it")))
+    );
+
+    fireEvent.keyDown(root, { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(root, { key: "ArrowUp", ctrlKey: true });
+
+    await waitFor(() =>
+      expect(formatOf()).toEqual({ altText: "A star", wrap: { mode: "behind", x: 20, y: -1 } })
+    );
+  });
+});

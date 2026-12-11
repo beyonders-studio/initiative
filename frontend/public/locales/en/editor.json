@@ -425,5 +425,17 @@
     "altTextHint": "Describe it for someone who can’t see it",
     "transparency": "Transparency"
   },
-  "pictureBorder": "Picture border"
+  "pictureBorder": "Picture border",
+  "wrap": {
+    "label": "Text wrapping",
+    "inline": "In line with text",
+    "left": "Wrap text, on the left",
+    "right": "Wrap text, on the right",
+    "behind": "Behind text",
+    "front": "In front of text",
+    "nested": "Text wraps only around a picture or shape in a plain paragraph or heading, not in a list, table, quote, callout or column.",
+    "fromLeft": "From the left",
+    "fromLine": "From the line",
+    "px": "px"
+  }
 }
