@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-11
+
 ### Added
 
 - **Find and replace in documents.** **Edit › Find and replace**, or Ctrl+F, highlights and counts every match, even a word split by formatting; Enter steps through them, and **Replace** or **Replace all** changes them, as suggestions while you're suggesting. Spreadsheets have it under **Edit** too, and people who can only read can still find.
