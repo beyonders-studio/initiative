@@ -22,7 +22,13 @@ from app.services.tenant import (
 from app.services.tenant.project_grants import get_project_hydrated
 from app.services.tenant.task_queries import projected_occurrences
 from app.services.tenant.task_series import advance_recurrence_if_needed, next_dates
-from app.testing import create_project, create_task, route_as
+from app.testing import (
+    create_project,
+    create_property_definition,
+    create_property_value,
+    create_task,
+    route_as,
+)
 
 
 async def open_tasks(client, a, project_id: int) -> list[dict]:
@@ -91,6 +97,35 @@ async def test_completing_or_skipping_keeps_a_fixed_series_phase(
         assert datetime.fromisoformat(current["due_date"]) == datetime(
             2026, 10, 6, 9, tzinfo=UTC
         ), operation
+
+
+async def test_the_next_task_carries_the_property_values(client, session, acting_user):
+    a = await acting_user(guild_role="member", initiative=True, project=True)
+    project = await create_project(session, a.initiative, a.user)
+    estimate = await create_property_definition(session, a.initiative, name="Estimate")
+    area = await create_property_definition(
+        session, a.initiative, project=project, name="Area"
+    )
+    first = await create_task(
+        session,
+        project,
+        due_date=datetime(2026, 10, 5, 9, tzinfo=UTC),
+        recurrence="RRULE:FREQ=DAILY",
+    )
+    await create_property_value(session, first, estimate, value_text="3h")
+    await create_property_value(session, first, area, value_text="Backend")
+    expected = {estimate.id: "3h", area.id: "Backend"}
+
+    async def values_on(task_id: int) -> dict[int, str]:
+        response = await client.get(a.g(f"/tasks/{task_id}"), headers=a.headers)
+        assert response.status_code == 200, response.text
+        return {p["property_id"]: p["value"] for p in response.json()["properties"]}
+
+    for operation in ("skip", "complete"):
+        current = await advance(client, a, project.id, first.id, operation)
+        assert await values_on(current["id"]) == expected, operation
+    # The completed task keeps its own.
+    assert await values_on(first.id) == expected
 
 
 async def test_task_edits_reanchor_or_keep_the_series_phase(
