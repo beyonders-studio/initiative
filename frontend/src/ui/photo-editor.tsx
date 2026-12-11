@@ -449,6 +449,9 @@ export interface PhotoEditorSave {
   /** Whether the picture it started from stays beside it, where the editor
    *  offers to let it go. */
   keepOriginal: boolean;
+  /** The saved picture's width over its height, where the edits changed its
+   *  proportions; none where it keeps those it had. */
+  ratio: number | null;
 }
 
 interface PhotoEditorProps {
@@ -647,10 +650,17 @@ export const PhotoEditor = ({
     setFailed(null);
     try {
       const untouched = sameEdits(edits, NO_EDITS);
+      // Its proportions are its crop's, of the frame its turns give it.
+      const proportionsOf = ({ crop, turns }: PhotoEdits) => {
+        const frame = frameOf(picture.full, turns);
+        return (crop.w * frame.w) / (crop.h * frame.h);
+      };
+      const proportions = proportionsOf(edits);
       await onSave({
         edits,
         file: untouched ? null : await bake(picture.full, edits, picture.type, name),
         keepOriginal,
+        ratio: proportions === proportionsOf(start) ? null : proportions,
       });
       onClose();
     } catch {

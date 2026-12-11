@@ -494,11 +494,17 @@ export default function ImageComponent({
   // it. What comes out is the page's own picture: whatever the picture came
   // from, an upload or a file in Files, stays as it is.
   const editedFrom = original || src;
-  const saveEdits = async ({ edits: next, file, keepOriginal }: PhotoEditorSave) => {
+  const saveEdits = async ({ edits: next, file, keepOriginal, ratio }: PhotoEditorSave) => {
     const shown = file && upload ? await upload(file) : editedFrom;
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
-      if ($isImageNode(node)) node.setPicture(shown, file && keepOriginal ? editedFrom : "", next);
+      if (!$isImageNode(node)) return;
+      node.setPicture(shown, file && keepOriginal ? editedFrom : "", next);
+      // New proportions keep its width and give it their height, locked or
+      // not: a height kept from before would stretch the new picture.
+      if (ratio && typeof width === "number") {
+        node.setWidthAndHeight(width, Math.max(1, Math.round(width / ratio)));
+      }
     });
     if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);
   };
