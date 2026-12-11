@@ -300,6 +300,49 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     assert "AFTERWARDS" in text  # rest of the file survived
 
 
+async def test_file_pdf_draws_a_formatted_picture():
+    """A picture bordered, see-through, shadowed, turned and flipped compiles
+    as its picture inside the SVG frame drawn around it."""
+    import io
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    look = {"outline": "#00ff00", "dash": "dash", "fillOpacity": 0.5}
+    turn = {"rotation": 45, "flipHorizontal": True}
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    {"type": "image", "src": "/uploads/1/pic.png", "$": state}
+                    for state in (look | {"shadow": True}, turn)
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    assert blocks[0]["frame"] and blocks[1]["frame"] is None
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline={"pic.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 2
+
+
 async def test_tabular_formats_skip_template_resolution():
     """A csv/xlsx render must not require a .typ template — the payload's
     columns/rows are the whole input."""
@@ -608,11 +651,17 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                                         # Turned, dashed and shadowed.
                                         "outlineWidth": 1.5,
                                         "dash": "dash",
+                                        "dashes": "6 4.5",
                                         "rotation": 30,
                                         "flipHorizontal": False,
                                         "flipVertical": False,
                                         "fillOpacity": 0.5,
-                                        "shadow": True,
+                                        "shadow": {
+                                            "x": 3,
+                                            "y": 3,
+                                            "blur": 4,
+                                            "opacity": 0.4,
+                                        },
                                         "alt": "",
                                         "blocks": [
                                             {

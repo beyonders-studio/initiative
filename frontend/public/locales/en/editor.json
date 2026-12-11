@@ -325,6 +325,7 @@
     "copy": "Copy",
     "paste": "Paste",
     "pasteAsPlainText": "Paste as Plain Text",
+    "editAltText": "Edit Alt Text",
     "deleteNode": "Delete Node",
     "pasteNotAllowed": "Not allowed to paste from clipboard."
   },
@@ -398,8 +399,8 @@
     "dot": "Dot",
     "dash-dot": "Dash dot"
   },
-  "arrowStart": "Start arrow",
-  "arrowEnd": "End arrow",
+  "arrowStart": "Start",
+  "arrowEnd": "End",
   "lineEnds": {
     "none": "No arrow",
     "triangle": "Arrow",
@@ -415,11 +416,14 @@
     "height": "Height",
     "lockAspect": "Lock aspect ratio",
     "rotation": "Rotation",
+    "degrees": "°",
     "flipHorizontal": "Flip horizontal",
     "flipVertical": "Flip vertical",
     "fillTransparency": "Fill transparency",
     "shadow": "Shadow",
     "altText": "Alt text",
-    "altTextHint": "Describe it for someone who can’t see it"
-  }
+    "altTextHint": "Describe it for someone who can’t see it",
+    "transparency": "Transparency"
+  },
+  "pictureBorder": "Picture border"
 }

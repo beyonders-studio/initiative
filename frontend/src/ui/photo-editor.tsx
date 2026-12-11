@@ -461,6 +461,10 @@ interface PhotoEditorProps {
   /** Where the picture it started from is kept beside the edited one, as a
    *  page keeps it: whether it is kept now, and the switch to let it go. */
   keepOriginal?: boolean;
+  /** Offers Turn and Flip. A page's picture turns and flips on the page
+   *  instead, so its editor leaves them out; one turned and flipped here
+   *  before still is. */
+  turns?: boolean;
   /** Keep what was made; a failure leaves the editor open saying so. */
   onSave: (saved: PhotoEditorSave) => Promise<unknown>;
   onClose: () => void;
@@ -471,6 +475,7 @@ export const PhotoEditor = ({
   name,
   edits: startingEdits = null,
   keepOriginal: startingKeep,
+  turns = true,
   onSave,
   onClose,
 }: PhotoEditorProps) => {
@@ -819,28 +824,30 @@ export const PhotoEditor = ({
                   />
                 </PopoverContent>
               </Popover>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  disabled={!picture}
-                  onClick={() => change(turnedLeft(edits))}
-                >
-                  <RotateCcw aria-hidden />
-                  {t("photoEditor.turn")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  disabled={!picture}
-                  onClick={() => change(flipped(edits))}
-                >
-                  <FlipHorizontal2 aria-hidden />
-                  {t("photoEditor.flip")}
-                </Button>
-              </div>
+              {turns ? (
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!picture}
+                    onClick={() => change(turnedLeft(edits))}
+                  >
+                    <RotateCcw aria-hidden />
+                    {t("photoEditor.turn")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!picture}
+                    onClick={() => change(flipped(edits))}
+                  >
+                    <FlipHorizontal2 aria-hidden />
+                    {t("photoEditor.flip")}
+                  </Button>
+                </div>
+              ) : null}
               <Setting
                 label={t("photoEditor.straighten")}
                 value={edits.straighten}

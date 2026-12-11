@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,8 +14,10 @@ describe("the outline popover", () => {
     render(<OutlinePopover label="Shape outline" format={FORMAT} onChange={onChange} />);
 
     await user.click(screen.getByRole("button", { name: "Shape outline" }));
-    await user.click(await screen.findByRole("radio", { name: "3 pt" }));
-    await user.click(screen.getByRole("radio", { name: "Dash dot" }));
+    const weight = await screen.findByRole("radiogroup", { name: "Weight" });
+    await user.click(within(weight).getByRole("radio", { name: "3 pt" }));
+    const dashes = screen.getByRole("radiogroup", { name: "Dashes" });
+    await user.click(within(dashes).getByRole("radio", { name: "Dash dot" }));
 
     expect(onChange.mock.calls).toEqual([[{ outlineWidth: 4 }], [{ dash: "dash-dot" }]]);
   });
@@ -41,6 +43,7 @@ describe("the Format panel", () => {
     await user.clear(width);
     await user.type(width, "200{Enter}");
     const rotation = screen.getByRole("spinbutton", { name: "Rotation" });
+    expect(rotation).toHaveAccessibleDescription("°");
     await user.clear(rotation);
     await user.type(rotation, "-90{Enter}");
     await user.click(screen.getByRole("button", { name: "Flip horizontal" }));

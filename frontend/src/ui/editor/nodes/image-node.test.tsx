@@ -6,6 +6,9 @@ import {
   $getRoot,
   $isElementNode,
   $setSelection,
+  configExtension,
+  createEditor,
+  defineExtension,
   type LexicalEditor,
   type SerializedEditorState,
 } from "lexical";
@@ -13,7 +16,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/__tests__/helpers/render";
 import { Editor } from "@/ui/editor/editor";
-import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import { $isImageNode, ImageNode } from "@/ui/editor/nodes/image-node";
 import { NO_EDITS } from "@/ui/photo-editor";
 
 const captionText = (text: string) => ({
@@ -116,6 +120,31 @@ const captionOf = (state: SerializedEditorState | undefined): string => {
   const paragraph = state?.root.children[0] as { children: { caption?: unknown }[] } | undefined;
   return JSON.stringify(paragraph?.children[0]?.caption ?? null);
 };
+
+describe("a picture's format", () => {
+  it("is written back as it was read, with its alt text", () => {
+    const formatted = pictures("picture");
+    const picture = formatted.root.children[0].children[0];
+    Object.assign(picture, {
+      altText: "A red barn",
+      $: {
+        outline: "#ff0000",
+        dash: "dot",
+        fillOpacity: 0.5,
+        rotation: 90,
+        flipHorizontal: true,
+        shadow: true,
+      },
+    });
+    const editor = createEditor({ nodes: [ImageNode] });
+    editor.setEditorState(editor.parseEditorState(JSON.stringify(formatted)));
+
+    const saved = editor.getEditorState().toJSON().root.children[0] as unknown as {
+      children: object[];
+    };
+    expect(saved.children[0]).toEqual(picture);
+  });
+});
 
 describe("an image caption", () => {
   beforeEach(() => {
@@ -272,6 +301,35 @@ describe("an image", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog.querySelector('img[src="/uploads/picture.png"]')).not.toBeNull();
+  });
+
+  it("is edited without Turn or Flip, which it does on the page", async () => {
+    // The picture's bytes never arrive, which leaves the editor's settings.
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    const { container } = renderPage(() => (
+      <Editor
+        showToolbar={false}
+        editorSerializedState={pictures("picture") as unknown as SerializedEditorState}
+        extension={defineExtension({
+          name: "@test/upload",
+          dependencies: [configExtension(ImagesExtension, { useUpload: () => vi.fn() })],
+        })}
+      />
+    ));
+    const document = await waitFor(() => {
+      expect(container.querySelector('img[alt="picture"]')).not.toBeNull();
+      return container.querySelector<Editable>('[data-lexical-editor="true"]') as Editable;
+    });
+    document.__lexicalEditor.update(() => {
+      const selection = $createNodeSelection();
+      selection.add($getRoot().getFirstDescendant()?.getKey() ?? "");
+      $setSelection(selection);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit picture" }));
+
+    expect(await screen.findByText("Straighten")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Turn|Flip/ })).toBeNull();
   });
 
   it("is saved with the picture it was edited from, until that is let go", async () => {

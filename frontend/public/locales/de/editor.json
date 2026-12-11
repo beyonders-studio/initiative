@@ -325,6 +325,7 @@
     "copy": "Kopieren",
     "paste": "Einfügen",
     "pasteAsPlainText": "Als reinen Text einfügen",
+    "editAltText": "Alternativtext bearbeiten",
     "deleteNode": "Block löschen",
     "pasteNotAllowed": "Einfügen aus der Zwischenablage ist nicht erlaubt."
   },
@@ -398,8 +399,8 @@
     "dot": "Punkt",
     "dash-dot": "Strich-Punkt"
   },
-  "arrowStart": "Pfeilanfang",
-  "arrowEnd": "Pfeilende",
+  "arrowStart": "Anfang",
+  "arrowEnd": "Ende",
   "lineEnds": {
     "none": "Kein Pfeil",
     "triangle": "Pfeil",
@@ -415,11 +416,14 @@
     "height": "Höhe",
     "lockAspect": "Seitenverhältnis sperren",
     "rotation": "Drehung",
+    "degrees": "°",
     "flipHorizontal": "Horizontal spiegeln",
     "flipVertical": "Vertikal spiegeln",
     "fillTransparency": "Transparenz der Füllung",
     "shadow": "Schatten",
     "altText": "Alternativtext",
-    "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann"
-  }
+    "altTextHint": "Beschreibe es für jemanden, der es nicht sehen kann",
+    "transparency": "Transparenz"
+  },
+  "pictureBorder": "Bildrahmen"
 }

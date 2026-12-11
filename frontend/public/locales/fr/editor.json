@@ -325,6 +325,7 @@
     "copy": "Copier",
     "paste": "Coller",
     "pasteAsPlainText": "Coller en texte brut",
+    "editAltText": "Modifier le texte alternatif",
     "deleteNode": "Supprimer le bloc",
     "pasteNotAllowed": "Le collage depuis le presse-papiers n'est pas autorisé."
   },
@@ -398,8 +399,8 @@
     "dot": "Point",
     "dash-dot": "Tiret-point"
   },
-  "arrowStart": "Flèche de début",
-  "arrowEnd": "Flèche de fin",
+  "arrowStart": "Début",
+  "arrowEnd": "Fin",
   "lineEnds": {
     "none": "Aucune flèche",
     "triangle": "Flèche",
@@ -415,11 +416,14 @@
     "height": "Hauteur",
     "lockAspect": "Verrouiller les proportions",
     "rotation": "Rotation",
+    "degrees": "°",
     "flipHorizontal": "Retourner horizontalement",
     "flipVertical": "Retourner verticalement",
     "fillTransparency": "Transparence du remplissage",
     "shadow": "Ombre",
     "altText": "Texte alternatif",
-    "altTextHint": "Décrivez-le pour quelqu’un qui ne peut pas le voir"
-  }
+    "altTextHint": "Décrivez-le pour quelqu’un qui ne peut pas le voir",
+    "transparency": "Transparence"
+  },
+  "pictureBorder": "Bordure de l’image"
 }

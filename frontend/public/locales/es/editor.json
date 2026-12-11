@@ -325,6 +325,7 @@
     "copy": "Copiar",
     "paste": "Pegar",
     "pasteAsPlainText": "Pegar como texto sin formato",
+    "editAltText": "Editar texto alternativo",
     "deleteNode": "Eliminar bloque",
     "pasteNotAllowed": "No se permite pegar desde el portapapeles."
   },
@@ -398,8 +399,8 @@
     "dot": "Punto",
     "dash-dot": "Guion y punto"
   },
-  "arrowStart": "Flecha inicial",
-  "arrowEnd": "Flecha final",
+  "arrowStart": "Inicio",
+  "arrowEnd": "Final",
   "lineEnds": {
     "none": "Sin flecha",
     "triangle": "Flecha",
@@ -415,11 +416,14 @@
     "height": "Alto",
     "lockAspect": "Bloquear la relación de aspecto",
     "rotation": "Giro",
+    "degrees": "°",
     "flipHorizontal": "Voltear horizontalmente",
     "flipVertical": "Voltear verticalmente",
     "fillTransparency": "Transparencia del relleno",
     "shadow": "Sombra",
     "altText": "Texto alternativo",
-    "altTextHint": "Descríbelo para quien no pueda verlo"
-  }
+    "altTextHint": "Descríbelo para quien no pueda verlo",
+    "transparency": "Transparencia"
+  },
+  "pictureBorder": "Borde de la imagen"
 }

@@ -5,6 +5,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { LexicalNestedComposer } from "@lexical/react/LexicalNestedComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -28,19 +29,44 @@ import {
   SELECTION_CHANGE_COMMAND,
   TextNode,
 } from "lexical";
-import { Maximize2, SlidersHorizontal, Star } from "lucide-react";
-import { type JSX, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Maximize2, PanelRightOpen, SlidersHorizontal, Star } from "lucide-react";
+import {
+  type CSSProperties,
+  type JSX,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { useFeaturedImage } from "@/ui/editor/context/featured-image-context";
 import { useNestedEditorState } from "@/ui/editor/editor-hooks/use-nested-editor-state";
 import { ContentEditable } from "@/ui/editor/editor-ui/content-editable";
+import {
+  type FormatChange,
+  FormatPanel,
+  OutlinePopover,
+  useEditAltText,
+} from "@/ui/editor/editor-ui/format-controls";
 import { Resizer } from "@/ui/editor/editor-ui/resizer";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import {
+  $setFormat,
+  dashArray,
+  type Format,
+  shadowCss,
+  turnCss,
+} from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
+import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { useImageLightbox } from "@/ui/lightbox";
+import { useRowCapacity } from "@/ui/overflow-toolbar";
 import type { PhotoEditorSave, PhotoEdits } from "@/ui/photo-editor";
 
 const PhotoEditor = lazy(() =>
@@ -75,6 +101,7 @@ function LazyImage({
   imageRef,
   src,
   width,
+  look,
   onError,
 }: {
   altText: string;
@@ -82,6 +109,7 @@ function LazyImage({
   imageRef: { current: null | HTMLImageElement };
   src: string;
   width: "inherit" | number;
+  look?: CSSProperties;
   onError: () => void;
 }): JSX.Element {
   useSuspenseImage(src);
@@ -94,6 +122,7 @@ function LazyImage({
       style={{
         width,
         height: "auto",
+        ...look,
       }}
       onError={onError}
       draggable="false"
@@ -127,6 +156,7 @@ export default function ImageComponent({
   altText,
   nodeKey,
   width,
+  format: stored,
   resizable,
   showCaption,
   caption,
@@ -134,6 +164,7 @@ export default function ImageComponent({
   captionsEnabled,
 }: {
   altText: string;
+  format: Format;
   original: string;
   edits: PhotoEdits | null;
   caption: LexicalEditor;
@@ -157,6 +188,10 @@ export default function ImageComponent({
   const activeEditorRef = useRef<LexicalEditor | null>(null);
   const [isLoadError, setIsLoadError] = useState<boolean>(false);
   const isEditable = useLexicalEditable();
+  // A suggestion carries words, not pictures: a picture changes only while
+  // editing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const editingMode = isEditable && mode === "editing";
   const { t } = useTranslation(["editor", "ui"]);
   // A picture opens full size, paging with the others in the document. Being
   // read, a click opens it; being written, a click selects it to resize, so it
@@ -178,6 +213,11 @@ export default function ImageComponent({
   const featured = useFeaturedImage();
   const upload = images.useUpload();
   const [editing, setEditing] = useState(false);
+  const [formatting, setFormatting] = useState<boolean | "altText">(false);
+  useEditAltText(nodeKey, () => setFormatting("altText"));
+  // What a turn or a slider shows before it is let go and kept.
+  const [preview, setPreview] = useState<Partial<Format> | null>(null);
+  const format = preview ? { ...stored, ...preview } : stored;
   // The caption is the node's `captionState`, and the caption editor shows it.
   useNestedEditorState(caption, captionState, (next) => {
     const node = $getNodeByKey(nodeKey);
@@ -360,6 +400,68 @@ export default function ImageComponent({
     setIsResizing(true);
   };
 
+  // Its size as the Format panel shows it: the width it was given, or the
+  // one it is drawn at, and the height its proportions give that.
+  const shown = imageRef.current;
+  const shownWidth = typeof width === "number" ? width : (shown?.offsetWidth ?? 0);
+  const shownHeight = shown?.naturalWidth
+    ? Math.round((shownWidth * shown.naturalHeight) / shown.naturalWidth)
+    : (shown?.offsetHeight ?? 0);
+  const onFormat: FormatChange = (
+    { width: across, height: down, altText: named, ...patch },
+    commit = true
+  ) => {
+    if (!commit) {
+      setPreview(patch);
+      return;
+    }
+    setPreview(null);
+    editor.update(() => {
+      const node = $getNodeByKey(nodeKey);
+      if (!$isImageNode(node)) return;
+      if (across !== undefined || down !== undefined) {
+        node.setWidthAndHeight(Math.round(across ?? shownWidth), Math.round(down ?? shownHeight));
+      }
+      if (named !== undefined) node.setAltText(named);
+      $setFormat(node, patch);
+    });
+  };
+  // Its panel is for it while it is the one selected.
+  if (formatting && !(editingMode && isSelected)) setFormatting(false);
+  // Flipped, see-through and shadowed as its format says, its border drawn
+  // over its edge; turning is its box's, below.
+  const picture = (className: string) => (
+    <span
+      className="relative block"
+      style={{ transform: turnCss(0, format.flipHorizontal, format.flipVertical) }}
+    >
+      <LazyImage
+        className={cn("block", className)}
+        src={resolvedSrc}
+        altText={altText}
+        imageRef={imageRef}
+        width={width}
+        look={{ opacity: format.fillOpacity, filter: shadowCss(format.shadow) }}
+        onError={() => setIsLoadError(true)}
+      />
+      {format.outline ? (
+        <svg
+          aria-hidden
+          className="pointer-events-none absolute inset-0 size-full overflow-visible"
+        >
+          <rect
+            width="100%"
+            height="100%"
+            fill="none"
+            stroke={colorCss(format.outline)}
+            strokeWidth={format.outlineWidth}
+            strokeDasharray={dashArray(format.dash, format.outlineWidth)}
+          />
+        </svg>
+      ) : null}
+    </span>
+  );
+
   // An edit starts from the picture as it was put in, while the page keeps
   // it. What comes out is the page's own picture: whatever the picture came
   // from, an upload or a file in Files, stays as it is.
@@ -377,6 +479,29 @@ export default function ImageComponent({
   const isFocused = (isSelected || isResizing) && isEditable;
   const offersFeatured = featured !== null && isFocused && !isResizing && images.canBeFeatured(src);
   const isFeatured = featured?.url === src;
+  const featuredLabel = isFeatured
+    ? t("featuredImage.isFeatured")
+    : t("featuredImage.makeFeatured");
+  // Its label shows while it fits beside the buttons on the right; where it
+  // doesn't, the button is its star alone, still named by the label.
+  const { rowRef: featuredRow, fits: featuredFits } = useRowCapacity(
+    offersFeatured ? ["featured"] : []
+  );
+  const featuredButton = (labelled: boolean) => (
+    <Button
+      type="button"
+      size={labelled ? "sm" : "icon"}
+      variant={isFeatured ? "secondary" : "outline"}
+      className={cn("pointer-events-auto", labelled ? "h-7 gap-1.5" : "size-7")}
+      aria-label={labelled ? undefined : featuredLabel}
+      title={featuredLabel}
+      disabled={isFeatured}
+      onClick={() => featured?.set(src)}
+    >
+      <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
+      {labelled ? featuredLabel : null}
+    </Button>
+  );
   return (
     <Suspense fallback={null}>
       <>
@@ -384,6 +509,9 @@ export default function ImageComponent({
             button on the selected picture is the way in. */}
         <div
           ref={setLightboxTarget}
+          className="relative"
+          // Turned inside its box, which keeps its place in the line.
+          style={{ transform: turnCss(format.rotation) }}
           draggable={draggable}
           onDoubleClick={opensFullSize && isEditable ? openFullSize : undefined}
         >
@@ -396,29 +524,29 @@ export default function ImageComponent({
               onClick={openFullSize}
               className="block max-w-full cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <LazyImage
-                className="max-w-full"
-                src={resolvedSrc}
-                altText={altText}
-                imageRef={imageRef}
-                width={width}
-                onError={() => setIsLoadError(true)}
-              />
+              {picture("max-w-full")}
             </button>
           ) : (
-            <LazyImage
-              className={`max-w-full cursor-default ${
+            picture(
+              `max-w-full cursor-default ${
                 isFocused
                   ? `${$isNodeSelection(selection) ? "draggable cursor-grab active:cursor-grabbing" : ""} focused ring-2 ring-primary ring-offset-2`
-                  : null
-              }`}
-              src={resolvedSrc}
-              altText={altText}
-              imageRef={imageRef}
-              width={width}
-              onError={() => setIsLoadError(true)}
-            />
+                  : ""
+              }`
+            )
           )}
+          {resizable && $isNodeSelection(selection) && isFocused && editingMode ? (
+            <Resizer
+              editor={editor}
+              elementRef={imageRef}
+              minSize={100}
+              lockAspect
+              rotation={format.rotation}
+              onRotate={(rotation, done) => onFormat({ rotation }, done)}
+              onResizeStart={onResizeStart}
+              onResizeEnd={onResizeEnd}
+            />
+          ) : null}
         </div>
 
         {showCaption && (
@@ -442,49 +570,75 @@ export default function ImageComponent({
             </LexicalNestedComposer>
           </div>
         )}
-        {offersFeatured ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={isFeatured ? "secondary" : "outline"}
-            className="absolute top-1 left-1 h-7 gap-1.5"
-            disabled={isFeatured}
-            onClick={() => featured?.set(src)}
-          >
-            <Star className={cn("h-3.5 w-3.5", isFeatured && "fill-current")} aria-hidden />
-            {isFeatured ? t("featuredImage.isFeatured") : t("featuredImage.makeFeatured")}
-          </Button>
-        ) : null}
-        {isFocused && !isResizing ? (
-          <div className="absolute top-1 right-1 flex gap-1">
-            {upload && !isLoadError ? (
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="size-7"
-                aria-label={t("editPicture")}
-                title={t("editPicture")}
-                onClick={() => setEditing(true)}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-              </Button>
-            ) : null}
-            {opensFullSize ? (
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="size-7"
-                aria-label={openLabel}
-                title={openLabel}
-                onClick={openFullSize}
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-              </Button>
-            ) : null}
+        {isFocused && !isResizing && !preview ? (
+          // One row; the picture between its buttons still takes a click.
+          <div className="pointer-events-none absolute inset-x-1 top-1 flex gap-1">
+            {offersFeatured && !featuredFits ? featuredButton(false) : null}
+            <div ref={featuredRow} className="flex min-w-0 flex-1">
+              {offersFeatured && featuredFits ? featuredButton(true) : null}
+            </div>
+            <div className="pointer-events-auto flex shrink-0 gap-1">
+              {editingMode && upload && !isLoadError ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  aria-label={t("editPicture")}
+                  title={t("editPicture")}
+                  onClick={() => setEditing(true)}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              ) : null}
+              {opensFullSize ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="size-7"
+                  aria-label={openLabel}
+                  title={openLabel}
+                  onClick={openFullSize}
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              ) : null}
+              {editingMode ? (
+                <>
+                  <OutlinePopover
+                    label={t("pictureBorder")}
+                    format={format}
+                    outlined
+                    onChange={onFormat}
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="size-7"
+                    aria-label={t("format")}
+                    title={t("format")}
+                    onClick={() => setFormatting(true)}
+                  >
+                    <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                </>
+              ) : null}
+            </div>
           </div>
         ) : null}
+        <FormatPanel
+          open={formatting}
+          onOpenChange={setFormatting}
+          // A picture always keeps its proportions on the page.
+          format={{ ...format, altText, lockAspect: true }}
+          proportional
+          width={shownWidth}
+          height={shownHeight}
+          transparencyLabel={t("formatPanel.transparency")}
+          onChange={onFormat}
+        />
         {editing ? (
           <PhotoEditor
             src={images.resolveSrc(editedFrom)}
@@ -492,31 +646,27 @@ export default function ImageComponent({
             name="picture"
             edits={original ? edits : null}
             keepOriginal
+            turns={false}
             onSave={saveEdits}
             onClose={() => setEditing(false)}
           />
         ) : null}
-        {resizable && $isNodeSelection(selection) && isFocused && (
-          <>
-            {!showCaption && !isLoadError && captionsEnabled && (
-              <Button
-                className="absolute bottom-1 left-1/2 -translate-x-1/2"
-                ref={buttonRef}
-                variant="outline"
-                onClick={setShowCaption}
-              >
-                {t("caption.add")}
-              </Button>
-            )}
-            <Resizer
-              editor={editor}
-              elementRef={imageRef}
-              minSize={100}
-              onResizeStart={onResizeStart}
-              onResizeEnd={onResizeEnd}
-            />
-          </>
-        )}
+        {resizable &&
+          $isNodeSelection(selection) &&
+          isFocused &&
+          editingMode &&
+          !showCaption &&
+          !isLoadError &&
+          captionsEnabled && (
+            <Button
+              className="absolute bottom-1 left-1/2 -translate-x-1/2"
+              ref={buttonRef}
+              variant="outline"
+              onClick={setShowCaption}
+            >
+              {t("caption.add")}
+            </Button>
+          )}
       </>
     </Suspense>
   );
