@@ -155,6 +155,7 @@ async def restore_assets(
     from app.services.tenant.attachments import (
         StorageQuotaExceededError,
         enforce_storage_quota,
+        storage_left,
         store_upload,
     )
 
@@ -179,12 +180,13 @@ async def restore_assets(
         incoming += info.file_size
         pending.append((asset, info))
 
-    try:
-        await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=incoming)
-    except StorageQuotaExceededError as exc:
+    # Refused before a byte is read when the zip's sizes are already past what
+    # is left; the quota itself is checked once the files are stored.
+    left = await storage_left(guild_id)
+    if left is not None and incoming > left:
         raise ImportEngineError(
             ImportEngineMessages.IMPORT_QUOTA_EXCEEDED, status_code=400
-        ) from exc
+        )
 
     read_total = 0
     # Each file is copied here before it is checked and stored.
@@ -236,6 +238,14 @@ async def restore_assets(
                 outcome.restored_bytes += size
                 if heartbeat is not None:
                     await heartbeat()
+            await enforce_storage_quota(
+                session, guild_id=guild_id, incoming_bytes=outcome.restored_bytes
+            )
+        except StorageQuotaExceededError as exc:
+            # The check took back the files it refused.
+            raise ImportEngineError(
+                ImportEngineMessages.IMPORT_QUOTA_EXCEEDED, status_code=400
+            ) from exc
         except BaseException:
             remove_written(guild_id, outcome.written)
             raise

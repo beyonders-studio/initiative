@@ -790,11 +790,13 @@ async def test_a_plugin_moving_a_task_carries_its_picture(
 
 
 async def test_the_quota_counts_files_the_uploader_cannot_read(
-    client: AsyncClient, session, acting_user
+    client: AsyncClient, session, acting_user, tmp_path, monkeypatch
 ):
-
+    """Checked once the picture is written, so a refusal takes it back."""
+    from app.core.config import settings
     from app.testing import create_upload
 
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
     a = await acting_user(guild_role=CommunityRole.member)
     other = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     await create_upload(session, a.guild, other.user, size_bytes=1000)
@@ -810,3 +812,4 @@ async def test_the_quota_counts_files_the_uploader_cannot_read(
 
     assert response.status_code == 507
     assert response.json()["detail"] == "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == []

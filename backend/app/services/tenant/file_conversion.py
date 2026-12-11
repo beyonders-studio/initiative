@@ -100,13 +100,6 @@ async def convert(
             status.HTTP_413_CONTENT_TOO_LARGE, FileMessages.TOO_LARGE_TO_CONVERT
         )
     if pictures:
-        # The upload they came in is released once this commits.
-        await attachments.enforce_storage_quota(
-            session,
-            guild_id=guild_id,
-            incoming_bytes=sum(len(p.data) for p in pictures)
-            - (version.file_size or 0),
-        )
         await storage_config.ensure_storage_config_fresh(session)
     stored: list[str] = []
     try:
@@ -120,6 +113,14 @@ async def convert(
                     content_type=picture.content_type,
                     initiative_id=file.initiative_id,
                 )
+            )
+        if pictures:
+            # The upload they came in is released once this commits.
+            await attachments.enforce_storage_quota(
+                session,
+                guild_id=guild_id,
+                incoming_bytes=sum(len(p.data) for p in pictures)
+                - (version.file_size or 0),
             )
         versions = await file_versions.versions_newest_first(session, file)
         # The file stops pointing at a version before its versions go.

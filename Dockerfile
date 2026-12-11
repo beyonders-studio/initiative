@@ -90,7 +90,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # that must apply today's updates passes a new APT_REFRESH, which is all it
 # takes to run this layer again, and every layer above it.
 #
-# The daily database dump's pg_dumpall comes from the PostgreSQL apt
+# The daily database dump's pg_dump and pg_dumpall come from the PostgreSQL apt
 # repository, whose key is pinned here: it must be the server's major version
 # or newer, and 18 covers 16 to 18.
 ADD --chmod=644 --checksum=sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 \

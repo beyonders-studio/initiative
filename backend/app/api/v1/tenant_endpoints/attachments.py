@@ -86,10 +86,6 @@ async def _store_image(
     # reads and the type recorded on the row describe the same bytes.
     filename = new_upload_filename(IMAGE_SUFFIXES[content_type], prefix=prefix)
 
-    await enforce_storage_quota(
-        session, guild_id=guild_id, incoming_bytes=len(contents)
-    )
-
     # Pick up a backend/credential change saved in another worker before writing,
     # so the blob lands in the configured store (TTL-gated; usually a no-op).
     await storage_config.ensure_storage_config_fresh(session)
@@ -99,6 +95,9 @@ async def _store_image(
         filename=filename,
         data=contents,
         content_type=content_type,
+    )
+    await enforce_storage_quota(
+        session, guild_id=guild_id, incoming_bytes=len(contents)
     )
     await session.commit()
     # Drawn once the picture is stored, so from bytes any upload scanner has

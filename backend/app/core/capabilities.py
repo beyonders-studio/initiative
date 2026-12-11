@@ -16,13 +16,12 @@ about platform-wide privilege.
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING
+
+from sqlalchemy import ColumnElement, and_
+from sqlmodel import col
 
 from app.models.platform.access_grant import AccessGrantPurpose, AccessLevel
-from app.models.platform.user import UserRole, UserStatus
-
-if TYPE_CHECKING:  # pragma: no cover
-    from app.models.platform.user import User
+from app.models.platform.user import User, UserRole, UserStatus
 
 
 class Capability(str, Enum):
@@ -217,6 +216,15 @@ def roles_with_capability(capability: Capability) -> frozenset[UserRole]:
     """
     return frozenset(
         role for role, caps in ROLE_CAPABILITIES.items() if capability in caps
+    )
+
+
+def holds(capability: Capability) -> ColumnElement[bool]:
+    """The accounts holding ``capability`` now, as a filter on ``users``:
+    active, at a role that grants it."""
+    return and_(
+        col(User.role).in_(roles_with_capability(capability)),
+        col(User.status) == UserStatus.active,
     )
 
 

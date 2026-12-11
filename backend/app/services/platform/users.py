@@ -12,7 +12,8 @@ from app.core import usernames
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import (
     Capability,
-    roles_with_capability,
+    capabilities_for,
+    holds,
     standing_capabilities,
 )
 from app.core.config import settings
@@ -838,37 +839,29 @@ async def is_last_capability_holder(
     to zero — return False in those cases. Otherwise count OTHER active holders
     and return True iff none exist.
     """
-    roles = list(roles_with_capability(capability))
     if for_update:
         stmt = select(User).where(User.id == user_id).with_for_update()
     else:
         stmt = select(User).where(User.id == user_id)
     result = await session.exec(stmt)
     user = result.one_or_none()
-    if not user or user.role not in roles or user.status != UserStatus.active:
+    if (
+        not user
+        or user.status != UserStatus.active
+        or capability not in capabilities_for(user.role)
+    ):
         return False
 
     # PostgreSQL rejects ``SELECT COUNT(...) FOR UPDATE`` (aggregates
     # can't take row locks), so the for_update path locks the candidate
     # rows themselves and counts them in Python.
+    others = and_(holds(capability), User.id != user_id)
     if for_update:
-        others_stmt = (
-            select(User)
-            .where(
-                User.role.in_(roles),
-                User.status == UserStatus.active,
-                User.id != user_id,
-            )
-            .with_for_update()
-        )
-        others = (await session.exec(others_stmt)).all()
-        return len(others) == 0
-    others_stmt = select(func.count(User.id)).where(
-        User.role.in_(roles),
-        User.status == UserStatus.active,
-        User.id != user_id,
-    )
-    return (await session.exec(others_stmt)).one() == 0
+        locked = (
+            await session.exec(select(User).where(others).with_for_update())
+        ).all()
+        return len(locked) == 0
+    return (await session.exec(select(func.count(User.id)).where(others))).one() == 0
 
 
 async def ensure_config_manager_remains(
