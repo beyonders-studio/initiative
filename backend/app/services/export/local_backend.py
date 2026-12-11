@@ -240,6 +240,7 @@ def _compile(template: Path, format: str, item: RenderItem) -> bytes:
         sys_inputs={"data": json.dumps(item.data, ensure_ascii=False)},
         font_paths=[str(FONTS_DIR)],
         ignore_system_fonts=True,
+        package_path=str(TEMPLATES_DIR / "packages"),
     )
 
 
@@ -323,4 +324,5 @@ def _compile_with_assets(
             sys_inputs={"data": json.dumps(data, ensure_ascii=False)},
             font_paths=[str(FONTS_DIR), str(brand_dir)],
             ignore_system_fonts=True,
+            package_path=str(TEMPLATES_DIR / "packages"),
         )

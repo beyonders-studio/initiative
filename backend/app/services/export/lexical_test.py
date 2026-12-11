@@ -1,6 +1,7 @@
 """Unit tests for the Lexical editor-state converters."""
 
 import io
+import json
 import zipfile
 
 from app.core.palette import PRESET_HEX
@@ -1380,3 +1381,131 @@ def test_a_status_exports_as_its_word_set_apart():
     )
     (paragraph,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
     assert paragraph["runs"][-1] == {"text": "IN PROGRESS", "bold": True}
+
+
+def _wrapped(kind: str, wrap: object) -> dict:
+    """A picture or a shape kept with ``wrap`` as how text wraps around it."""
+    node = (
+        {"type": "image", "src": f"/uploads/{GUILD}/{kind}.png", "width": 40}
+        if kind != "shape"
+        else {"type": "shape", "shape": "star5", "width": 120, "height": 80}
+    )
+    return {**node, "$": {"wrap": wrap}}
+
+
+WRAPPED = _state(
+    [
+        {
+            "type": "paragraph",
+            "children": [_wrapped("left", {"mode": "left"}), _text("beside")],
+        },
+        {"type": "heading", "tag": "h2", "children": [_text("heading")]},
+        {"type": "paragraph", "children": [_text("more")]},
+        {"type": "code", "children": [_text("below")]},
+        {
+            "type": "paragraph",
+            "children": [
+                _wrapped("shape", {"mode": "behind", "x": 20, "y": -8}),
+                _text("over"),
+            ],
+        },
+        # Only where its paragraph is at the top level, as on the page.
+        {
+            "type": "list",
+            "listType": "bullet",
+            "children": [
+                {
+                    "type": "listitem",
+                    "children": [_wrapped("listed", {"mode": "right"})],
+                }
+            ],
+        },
+        {
+            "type": "paragraph",
+            "children": [
+                {
+                    "type": "link",
+                    "url": "https://example.com",
+                    "children": [_wrapped("linked", {"mode": "right"})],
+                },
+                _wrapped("half", {"mode": "front", "x": 1.5, "y": 0}),
+                _wrapped("far", {"mode": "front", "x": 0, "y": 10_001}),
+            ],
+        },
+    ]
+)
+
+
+def test_text_wraps_only_around_a_top_level_picture_or_shape():
+    blocks, _assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
+
+    assert [(b["type"], b.get("wrap"), b.get("count")) for b in blocks] == [
+        ("image", {"mode": "left"}, 3),
+        ("paragraph", None, None),
+        ("heading", None, None),
+        ("paragraph", None, None),
+        ("code", None, None),
+        ("shape", {"mode": "behind", "x": 20, "y": -8}, None),
+        ("paragraph", None, None),
+        ("image", None, None),
+        ("list", None, None),
+        ("image", None, None),
+        ("image", None, None),
+        ("image", None, None),
+    ]
+    # Markdown has no layout: each is written where it sits.
+    in_line = json.loads(json.dumps(WRAPPED).replace('"wrap"', '"unknown"'))
+    assert editor_markdown(WRAPPED) == editor_markdown(in_line)
+
+
+def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    blocks, assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
+    draw_shapes(blocks)
+    out = render_docx(
+        {"title": "", "blocks": blocks[:7], "assets": assets[:1]},
+        lambda key: picture.getvalue(),
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    paragraphs = [p for p in body.iter(qn("w:p")) if p.getparent() is body]
+    texts = ["".join(t.text for t in p.iter(qn("w:t"))) for p in paragraphs]
+
+    assert not list(body.iter(qn("wp:inline")))
+    left, behind = body.iter(qn("wp:anchor"))
+    # Each at the start of the paragraph after it, in the schema's order.
+    for anchor, text in ((left, "beside"), (behind, "over")):
+        holder = next(p for p in paragraphs if anchor in p.iter())
+        assert texts[paragraphs.index(holder)] == text
+        assert holder.find(qn("w:r")).find(f".//{qn('wp:anchor')}") is anchor
+        assert [child.tag.split("}")[1] for child in anchor][:6] == [
+            "simplePos",
+            "positionH",
+            "positionV",
+            "extent",
+            "wrapSquare" if anchor is left else "wrapNone",
+            "docPr",
+        ]
+    assert (left.get("behindDoc"), behind.get("behindDoc")) == ("0", "1")
+    assert left.find(qn("wp:wrapSquare")).get("wrapText") == "bothSides"
+    assert left.find(qn("wp:positionH")).findtext(qn("wp:align")) == "left"
+    assert (left.get("distR"), left.get("distB")) == (
+        str(round(16 * 11 / 16 * 12_700)),
+    ) * 2
+    assert [
+        behind.find(qn(f"wp:position{axis}")).findtext(qn("wp:posOffset"))
+        for axis in "HV"
+    ] == [str(round(20 * 11 / 16 * 12_700)), str(round(-8 * 11 / 16 * 12_700))]
+    # What follows the last paragraph it holds starts below it.
+    breaks = [
+        (texts[paragraphs.index(p)], br.get(qn("w:type")), br.get(qn("w:clear")))
+        for p in paragraphs
+        for br in p.iter(qn("w:br"))
+    ]
+    assert breaks == [("more", "textWrapping", "all")]
+    assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]

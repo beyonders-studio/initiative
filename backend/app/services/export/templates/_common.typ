@@ -65,6 +65,20 @@
   body
 }
 
+// The pictures and shapes behind the text (`front: false`) or in front of
+// it on this page, each where its marker (`render_blocks`) was laid out,
+// moved by its `x` and `y`. One reaching past the page is cut at its edge.
+#let layers(front) = context {
+  for marker in query(<layer>) {
+    let at = marker.location()
+    let layer = marker.value
+    if at.page() == here().page() and layer.front == front {
+      let (x, y) = at.position()
+      place(top + left, dx: x + layer.x * px, dy: y + layer.y * px, layer.body)
+    }
+  }
+}
+
 // The page: A4, the brand band and the footer on every page, the export's
 // metadata (who exported it, when, and its title) in the file.
 #let page_setup(payload, margin: (x: 1.8cm, y: 2cm), size: 10pt, body) = {
@@ -77,6 +91,8 @@
   set page(
     paper: "a4",
     margin: margin,
+    background: layers(false),
+    foreground: layers(true),
     header: context {
       // The page's band and footer are the app's, in its font, whatever font
       // the template sets its body in.
@@ -506,9 +522,60 @@
   }
 }
 
+// A picture or a shape at the left or right edge, at the top of the text,
+// 16px from the text beside it and below it, and `held`, the blocks it holds,
+// flowing beside it and on below it, as the page wraps them. Laid out by the
+// package meander, kept under packages/; never hyphenated, which would make
+// meander load another package to break the words.
+#let wrap_around(b, held, theme: (:), offset: 0) = {
+  import "@preview/meander:0.4.6"
+  let object = render_block(b, theme: theme, offset: offset)
+  let gap = 16 * px
+  let side = if b.wrap.mode == "left" { left } else { right }
+  let beside = if side == left { (right: gap) } else { (left: gap) }
+  layout(region => {
+    let height = measure(object, width: region.width).height
+    // Room for it and the gap under it, on the next page where this one has
+    // too little left; it starts at the top of that room.
+    block(width: 100%, height: height + gap, breakable: false, below: 0pt)
+    v(-(height + gap))
+    meander.reflow({
+      import meander: container, content, contour, opt, placed
+      // What goes on below starts at the gap under it, as on the page.
+      opt.placement.spacing(above: 0pt, below: 0pt)
+      placed(top + side, boundary: contour.margin(..beside, bottom: gap), object)
+      container(height: height + gap)
+      content(hyphenate: false, {
+        for inner in held {
+          let drawn = render_block(inner, theme: theme, offset: offset)
+          // Out of its block, which meander cannot part, so a paragraph or
+          // a list goes on below from the line it reached.
+          if drawn.func() == block { drawn.body } else { drawn }
+        }
+      })
+    })
+  })
+}
+
+// A document's blocks. A picture or a shape at an edge holds the `count`
+// blocks after it; one behind or in front of the text is a marker the page
+// draws it at (`layers`), taking no room.
 #let render_blocks(blocks, theme: (:), offset: 0) = {
-  for b in blocks {
-    render_block(b, theme: theme, offset: offset)
+  let i = 0
+  while i < blocks.len() {
+    let b = blocks.at(i)
+    let wrap = b.at("wrap", default: none)
+    let count = 0
+    if wrap == none {
+      render_block(b, theme: theme, offset: offset)
+    } else if wrap.mode == "left" or wrap.mode == "right" {
+      count = calc.min(b.at("count", default: 0), blocks.len() - i - 1)
+      wrap_around(b, blocks.slice(i + 1, i + 1 + count), theme: theme, offset: offset)
+    } else {
+      let body = render_block(b, theme: theme, offset: offset)
+      [#metadata((front: wrap.mode == "front", x: wrap.x, y: wrap.y, body: body)) <layer>]
+    }
+    i += 1 + count
   }
 }
 
