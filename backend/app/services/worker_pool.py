@@ -47,13 +47,16 @@ class _Overran(Exception):
 class _Worker:
     def __init__(self, arguments: list[str]) -> None:
         # ``-I``: the standard library and installed packages only, so the
-        # worker imports nothing of the application; and no environment, so
-        # it holds none of the application's settings or secrets.
+        # worker imports nothing of the application; and no environment but
+        # the loader's preload, so it holds none of the application's
+        # settings or secrets. The Alpine package preloads gcompat, which
+        # mini-racer's musllinux wheel (a glibc build) needs to load.
+        preload = os.environ.get("LD_PRELOAD")
         self.process = subprocess.Popen(
             [sys.executable, "-I", str(HOST), *arguments],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            env={},
+            env={"LD_PRELOAD": preload} if preload else {},
         )
         assert self.process.stdin is not None and self.process.stdout is not None
         self.stdin = self.process.stdin.fileno()
