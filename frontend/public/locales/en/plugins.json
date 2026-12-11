@@ -129,7 +129,19 @@
       "blocked": "Blocked",
       "expired": "Expired"
     },
-    "expired": "This connection has run out. Connect again to keep using it."
+    "expired": "This connection has run out. Connect again to keep using it.",
+    "borrow": {
+      "explainer": "This uses {{name}}'s connection, so there's nothing to fill in here.",
+      "notInstalled": "Add {{name}} to this community and connect it first.",
+      "install": "Add {{name}}",
+      "notLent": "This version of {{name}} doesn't share its connection. Update it, then connect here.",
+      "notAllowed": "Let this plug-in use {{name}} to connect it.",
+      "allow": "Allow",
+      "notConnected": "Connect {{name}} first, then connect here.",
+      "open": "Open {{name}}",
+      "changed": "{{name}} is connected to another account now. Connect again to keep using it.",
+      "connected": "Connected through {{name}}."
+    }
   },
   "installSettings": {
     "title": "Settings",

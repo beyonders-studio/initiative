@@ -31,11 +31,13 @@
  * definition declares — a new plug-in needs no code here.
  */
 
+import { Link } from "@tanstack/react-router";
 import { KeyRound, Plug, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
+  CommunityPluginBorrowRead,
   CommunityPluginConnectionRead,
   CommunityPluginSetupRead,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -44,12 +46,16 @@ import { PluginSummaryFigures } from "@/components/communities/PluginSummaryCard
 import { PluginSetupWizard } from "@/components/plugins/PluginSetupWizard";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import {
+  useBorrowConnection,
+  useCommunityPluginDetail,
   useConnectPlugin,
   useDisconnectPlugin,
   usePluginSetup,
   useUpdatePluginConfig,
 } from "@/hooks/useCommunityPluginDetail";
+import { useSetPluginScopes } from "@/hooks/useCommunityPlugins";
 import { useConnectFlow } from "@/hooks/useConnectFlow";
+import { useCommunityPath } from "@/lib/communityUrl";
 import { getErrorMessage, pluginMessageIn } from "@/lib/errorMessage";
 import { toast } from "@/lib/mascotToast";
 import { Badge } from "@/ui/badge";
@@ -292,6 +298,14 @@ function CommunityConnection({
               )}
             </p>
           )}
+          {connection.borrow && (
+            <BorrowedConnection
+              pluginId={pluginId}
+              connection={connection}
+              borrow={connection.borrow}
+              onConnected={() => void askSetup()}
+            />
+          )}
           {accessHint && <AccessHintList hint={accessHint} />}
           {connection.account_label && (
             // The account the plug-in checked what was typed against.
@@ -402,6 +416,125 @@ function CommunityConnection({
         </p>
       )}
     </ConnectionShell>
+  );
+}
+
+/**
+ * A connection the plug-in uses another plug-in's for: where that one stands,
+ * and the one thing to do next. It has nothing to fill in, so once the other
+ * plug-in is added, connected and may be used, connecting it is one button.
+ */
+function BorrowedConnection({
+  pluginId,
+  connection,
+  borrow,
+  onConnected,
+}: {
+  pluginId: number;
+  connection: CommunityPluginConnectionRead;
+  borrow: CommunityPluginBorrowRead;
+  onConnected: () => void;
+}) {
+  const { t, i18n } = useTranslation(["plugins"]);
+  const gp = useCommunityPath();
+  const connect = useBorrowConnection(pluginId);
+  const allow = useSetPluginScopes(pluginId);
+  const granted = useCommunityPluginDetail(pluginId).data?.granted_scopes ?? [];
+  const name = borrow.name;
+
+  const start = () =>
+    connect.mutate(connection.id, {
+      onSuccess: (saved) => {
+        toast.success(t("plugins:connections.borrow.connected", { name }));
+        if (saved.connections.find((one) => one.id === connection.id)?.satisfied) onConnected();
+      },
+    });
+
+  // Where the other plug-in's row is, to connect or update it there.
+  const opensLender = borrow.install_id !== null && (
+    <Button size="sm" variant="outline" asChild>
+      <Link to={gp("/settings/integrations")} search={{ plugin: borrow.install_id }}>
+        {t("plugins:connections.borrow.open", { name })}
+      </Link>
+    </Button>
+  );
+
+  const next = (() => {
+    switch (borrow.state) {
+      case "not_installed":
+        return {
+          says: t("plugins:connections.borrow.notInstalled", { name }),
+          action: (
+            <Button size="sm" asChild>
+              <Link to={gp(`/marketplace/${borrow.plugin}`)}>
+                {t("plugins:connections.borrow.install", { name })}
+              </Link>
+            </Button>
+          ),
+        };
+      case "not_lent":
+        return { says: t("plugins:connections.borrow.notLent", { name }), action: opensLender };
+      case "not_allowed":
+        return {
+          says: t("plugins:connections.borrow.notAllowed", { name }),
+          action: (
+            <Button
+              size="sm"
+              pending={allow.isPending}
+              onClick={() => allow.mutate([...granted, `plugins:${borrow.plugin}`])}
+            >
+              {t("plugins:connections.borrow.allow")}
+            </Button>
+          ),
+        };
+      case "not_connected":
+        return {
+          says: t("plugins:connections.borrow.notConnected", { name }),
+          action: opensLender,
+        };
+      default:
+        return {
+          says:
+            borrow.state === "changed" ? t("plugins:connections.borrow.changed", { name }) : null,
+          action: (
+            <Button size="sm" onClick={start} pending={connect.isPending}>
+              {connection.satisfied
+                ? t("plugins:connections.reconnect")
+                : t("plugins:connections.connect")}
+            </Button>
+          ),
+        };
+    }
+  })();
+
+  return (
+    <div className="space-y-2">
+      <p className="text-muted-foreground text-sm">
+        {t("plugins:connections.borrow.explainer", { name })}
+      </p>
+      {next.says && (
+        <p
+          className={
+            borrow.state === "changed"
+              ? "flex items-start gap-2 text-destructive text-sm"
+              : "text-sm"
+          }
+        >
+          {borrow.state === "changed" && (
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          )}
+          {next.says}
+        </p>
+      )}
+      {next.action && <div className="flex flex-wrap items-center gap-2">{next.action}</div>}
+      {connect.isError && (
+        <p role="alert" className="flex items-start gap-2 text-destructive text-sm">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {localized(pluginMessageIn(connect.error), i18n.language) ??
+            getErrorMessage(connect.error, "plugins:error")}
+        </p>
+      )}
+    </div>
   );
 }
 

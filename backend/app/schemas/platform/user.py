@@ -607,17 +607,11 @@ class UserEmailRead(SanitizedBaseModel):
 
 
 class UserEmailCreate(SanitizedBaseModel):
-    """Adding an address asks for the password, where there is one."""
+    """Adding an address asks the person to prove it is them first, at the
+    prompt (``proof.require_proof``), as removing one or making one primary
+    does."""
 
     email: EmailStr
-    current_password: str | None = None
-
-
-class UserEmailChange(SanitizedBaseModel):
-    """Removing an address or making one primary asks for the password, where
-    there is one."""
-
-    current_password: str | None = None
 
 
 class HeldChangeRead(SanitizedBaseModel):
@@ -642,9 +636,6 @@ class HeldChangeOutcome(SanitizedBaseModel):
 
 class UserEmailListResponse(SanitizedBaseModel):
     items: list[UserEmailRead]
-    #: Whether changing the list asks for the password. Where it does not, a
-    #: recent sign-in answers instead.
-    password_required: bool
 
 
 class CookieConsentRead(SanitizedBaseModel):
@@ -760,21 +751,19 @@ class UserRead(SanitizedBaseModel):
     smart_task_titles: bool = True
     open_in_viewing: bool = False
     locale: str = "en"
-    # True when the account has a linked external identity (SSO). Consumed by
-    # the profile/deletion UI to hide the password confirmation, since SSO-only
-    # accounts have no usable password to type in. Populated wherever an
-    # account is handed its own record (``users.to_self_read``); defaults False
-    # elsewhere.
-    has_federated_identity: bool = False
-    # True when the account holds a password it can be asked for. Read from
-    # the stored hash rather than from the identity link above: an account can
-    # hold both, and one that gave its password up holds neither. Populated
-    # with the field above.
+    # The providers the account holds an identity link to, by registry id. The
+    # prompt to prove it is you offers those of them the sign-in page lists.
+    # Populated wherever an account is handed its own record
+    # (``users.to_self_read``); empty elsewhere.
+    sign_in_provider_ids: list[int] = Field(default_factory=list)
+    # True when the account holds a password. Read from the stored hash rather
+    # than from an identity link: an account can hold both, and one that gave
+    # its password up holds neither. Populated with the field above.
     has_password: bool = False
-    # True when confirming a change asks this account for its password: it
-    # holds one and the deployment signs people in with passwords. Otherwise a
-    # recent sign-in answers. Populated with the fields above.
-    password_required: bool = False
+    # True when the password is one way to prove it is you at the prompt: the
+    # account holds one and the deployment signs people in with passwords.
+    # Populated with the fields above.
+    password_confirms: bool = False
     #: When the demo copy this account was made for is deleted, with the
     #: account; ``None`` for every other account. Populated with the fields
     #: above.
@@ -793,6 +782,11 @@ class UserRead(SanitizedBaseModel):
     #: Billing tab and the Communities tab's billing controls show only then.
     #: Populated with the fields above.
     can_open_billing: bool = False
+    #: Whether billing has said this account may open its pages, beside any
+    #: capability: My Settings › Billing shows only then, and only on a
+    #: deployment that can sign the handoff into billing. Populated with the
+    #: fields above.
+    opens_billing: bool = False
     initiative_roles: list[UserInitiativeRole] = Field(default_factory=list)
 
     @computed_field(return_type=list[Capability])  # type: ignore[misc]
@@ -931,10 +925,8 @@ class UserInitiativeRole(SanitizedBaseModel):
 
 
 class UserSelfUpdate(SanitizedBaseModel):
+    # A new password needs a proof of its own first (``proof.require_proof``).
     password: RawTextStr | None = Field(default=None, max_length=256)
-    # Required to set a new ``password`` (verified server-side). Exempt for
-    # OIDC-only accounts, which have no local password to confirm.
-    current_password: RawTextStr | None = Field(default=None, max_length=256)
     # A picture hosted elsewhere, by an https address; empty takes it off.
     avatar_url: str | None = Field(default=None, max_length=2000)
     # Sending ``null`` takes the status off; leaving it out leaves it alone.
@@ -972,7 +964,7 @@ class UserSelfUpdate(SanitizedBaseModel):
     def _password_alone(self) -> UserSelfUpdate:
         # A new password is written on a commit of its own, so it travels with
         # nothing but the one it replaces.
-        if self.password and self.model_fields_set - {"password", "current_password"}:
+        if self.password and self.model_fields_set - {"password"}:
             raise ValueError(UserMessages.PASSWORD_CHANGED_ALONE)
         return self
 
@@ -982,10 +974,10 @@ class AccountDeletionRequest(SanitizedBaseModel):
 
     `hard_delete` is intentionally not allowed from this self-service endpoint;
     only an operator can purge a row, and they do so via the operator endpoint.
+    The person proves it is them at the prompt first (``proof.require_proof``).
     """
 
     action: Literal["deactivate", "soft_delete"]
-    password: RawTextStr
     confirmation_text: str
 
 

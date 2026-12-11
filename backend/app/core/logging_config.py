@@ -20,7 +20,7 @@ route template the request matched, never the address it was sent to, and no
 query string (:func:`_access_fields`). A request that was refused carries the
 refusal's message code as ``code``, so a 403 or a 502 says which one it was.
 
-**Levels** follow the rule in AGENTS.md ("Logging"): CRITICAL when the service
+**Levels** follow the rule in backend/CLAUDE.md ("Logging"): CRITICAL when the service
 can't serve, ERROR when someone has to act, WARNING for what went wrong and was
 handled, INFO for an expected change of state, DEBUG for tracing.
 

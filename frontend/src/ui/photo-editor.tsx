@@ -1,6 +1,6 @@
 /**
- * A picture's editor: crop it to a shape, turn, flip and straighten it, set
- * its light and color, and lay a filter over it.
+ * A picture's editor: crop it, to an aspect ratio or a shape, turn, flip and
+ * straighten it, set its light and color, and lay a filter over it.
  *
  * The edits are a recipe kept apart from the picture, so a caller that keeps
  * them with the picture it started from opens the editor again where it was
@@ -31,6 +31,9 @@ import {
   DialogTitle,
 } from "@/ui/dialog";
 import { cn } from "@/ui/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { drawPreset, isOpenPresetShape, isPresetShape, type PresetShape } from "@/ui/preset-shapes";
+import { ShapeGallery, ShapeIcon } from "@/ui/shape-gallery";
 import { Slider } from "@/ui/slider";
 import { Switch } from "@/ui/switch";
 import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
@@ -57,6 +60,8 @@ export interface PhotoEdits {
   straighten: number;
   /** The part kept, of the picture turned and straightened. */
   crop: Crop;
+  /** The shape the part kept is cut to; none for all of it. */
+  shape: PresetShape | null;
   /** Each from -100 to 100; 0 leaves the picture as it was. */
   brightness: number;
   contrast: number;
@@ -74,6 +79,7 @@ export const NO_EDITS: PhotoEdits = {
   flipped: false,
   straighten: 0,
   crop: WHOLE,
+  shape: null,
   brightness: 0,
   contrast: 0,
   saturation: 0,
@@ -107,6 +113,11 @@ export const readEdits = (value: unknown): PhotoEdits => {
       w: numberIn(crop.w, SMALLEST, 1 - x, 1 - x),
       h: numberIn(crop.h, SMALLEST, 1 - y, 1 - y),
     },
+    // A rectangle is the crop itself.
+    shape:
+      isPresetShape(stored.shape) && !isOpenPresetShape(stored.shape) && stored.shape !== "rect"
+        ? stored.shape
+        : null,
     brightness: numberIn(stored.brightness, -100, 100, 0),
     contrast: numberIn(stored.contrast, -100, 100, 0),
     saturation: numberIn(stored.saturation, -100, 100, 0),
@@ -234,8 +245,27 @@ const paint = (canvas: HTMLCanvasElement, picture: Picture, edits: PhotoEdits, s
     picture.height
   );
   const m = colorOf(edits);
-  if (!m) return;
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  if (m) recolor(context, m);
+  if (edits.shape) {
+    // Everything outside the shape's filled paths is cleared.
+    const mask = document.createElement("canvas");
+    mask.width = canvas.width;
+    mask.height = canvas.height;
+    const masking = mask.getContext("2d");
+    if (!masking) throw new Error("No canvas to paint on.");
+    const drawn = drawPreset(edits.shape, canvas.width, canvas.height);
+    for (const path of drawn.paths) if (path.fill !== "none") masking.fill(new Path2D(path.d));
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "destination-in";
+    context.drawImage(mask, 0, 0);
+    context.globalCompositeOperation = "source-over";
+  }
+};
+
+/** Change the color of what `context` holds by matrix `m`. */
+const recolor = (context: CanvasRenderingContext2D, m: Matrix) => {
+  const { width, height } = context.canvas;
+  const pixels = context.getImageData(0, 0, width, height);
   const d = pixels.data;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
@@ -255,7 +285,8 @@ const MOST_PIXELS = 16_000_000;
 /** The longest side the editor works on while it shows the picture. */
 const PREVIEW_SIDE = 1600;
 
-/** Types a picture keeps when saved; anything else becomes a PNG. */
+/** Types a picture keeps when saved; anything else becomes a PNG. One cut to
+ *  a shape is a WebP, which keeps the part cut away clear in a few bytes. */
 const KEPT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** The picture at `src`, read from its own bytes so it can be painted from. */
@@ -286,13 +317,17 @@ const load = async (src: string) => {
 
 /** The picture the edits make, full size, named `name` with its type's
  *  extension. */
-const bake = async (picture: Picture, edits: PhotoEdits, type: string, name: string) => {
+export const bake = async (picture: Picture, edits: PhotoEdits, type: string, name: string) => {
   const frame = frameOf(picture, edits.turns);
   const area = edits.crop.w * frame.w * edits.crop.h * frame.h;
   const canvas = document.createElement("canvas");
   paint(canvas, picture, edits, Math.min(1, Math.sqrt(MOST_PIXELS / area)));
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, KEPT_TYPES.includes(type) ? type : "image/png", 0.92)
+    canvas.toBlob(
+      resolve,
+      edits.shape ? "image/webp" : KEPT_TYPES.includes(type) ? type : "image/png",
+      0.92
+    )
   );
   if (!blob) throw new Error("The picture could not be made.");
   // A browser that cannot write the type asked for writes a PNG instead.
@@ -334,14 +369,14 @@ const GRIP_CURSORS: Record<string, string> = {
 };
 
 /** The crop once `grip` is dragged by `dx` and `dy`, fractions of the
- *  picture. With a `shape` (its width over its height, in fractions) a corner
+ *  picture. With a `ratio` (its width over its height, in fractions) a corner
  *  is dragged and the opposite one stays. */
 export const reshape = (
   crop: Crop,
   grip: Grip,
   dx: number,
   dy: number,
-  shape: number | null
+  ratio: number | null
 ): Crop => {
   if (!grip.x && !grip.y) {
     return { ...crop, x: clamp(crop.x + dx, 0, 1 - crop.w), y: clamp(crop.y + dy, 0, 1 - crop.h) };
@@ -354,19 +389,19 @@ export const reshape = (
   if (grip.x > 0) right = clamp(right + dx, left + SMALLEST, 1);
   if (grip.y < 0) top = clamp(top + dy, 0, bottom - SMALLEST);
   if (grip.y > 0) bottom = clamp(bottom + dy, top + SMALLEST, 1);
-  if (shape === null) return { x: left, y: top, w: right - left, h: bottom - top };
+  if (ratio === null) return { x: left, y: top, w: right - left, h: bottom - top };
   const anchorX = grip.x < 0 ? crop.x + crop.w : crop.x;
   const anchorY = grip.y < 0 ? crop.y + crop.h : crop.y;
   const roomW = grip.x < 0 ? anchorX : 1 - anchorX;
   const roomH = grip.y < 0 ? anchorY : 1 - anchorY;
   // The way the pointer went furthest sets the size.
   const w = clamp(
-    Math.abs(dx) >= Math.abs(dy * shape) ? right - left : (bottom - top) * shape,
+    Math.abs(dx) >= Math.abs(dy * ratio) ? right - left : (bottom - top) * ratio,
     // Neither side smaller than the smallest crop.
-    SMALLEST * Math.max(1, shape),
-    Math.min(roomW, roomH * shape)
+    SMALLEST * Math.max(1, ratio),
+    Math.min(roomW, roomH * ratio)
   );
-  const h = w / shape;
+  const h = w / ratio;
   return { x: grip.x < 0 ? anchorX - w : anchorX, y: grip.y < 0 ? anchorY - h : anchorY, w, h };
 };
 
@@ -388,9 +423,9 @@ export const flipped = (edits: PhotoEdits): PhotoEdits => ({
   crop: { ...edits.crop, x: 1 - edits.crop.x - edits.crop.w },
 });
 
-/** The crop's shapes: none, the picture's own, and set ones, each the long
- *  side over the short, laid the way the picture lies. */
-const SHAPES = [
+/** The crop's aspect ratios: none, the picture's own, and set ones, each the
+ *  long side over the short, laid the way the picture lies. */
+const RATIOS = [
   ["free", null],
   ["original", null],
   ["square", 1],
@@ -398,7 +433,7 @@ const SHAPES = [
   ["4:3", 4 / 3],
   ["3:2", 3 / 2],
 ] as const;
-type Shape = (typeof SHAPES)[number][0];
+type Ratio = (typeof RATIOS)[number][0];
 
 const KEY_STEP = 0.01;
 
@@ -414,6 +449,9 @@ export interface PhotoEditorSave {
   /** Whether the picture it started from stays beside it, where the editor
    *  offers to let it go. */
   keepOriginal: boolean;
+  /** The saved picture's width over its height, where the edits changed its
+   *  proportions; none where it keeps those it had. */
+  ratio: number | null;
 }
 
 interface PhotoEditorProps {
@@ -426,6 +464,10 @@ interface PhotoEditorProps {
   /** Where the picture it started from is kept beside the edited one, as a
    *  page keeps it: whether it is kept now, and the switch to let it go. */
   keepOriginal?: boolean;
+  /** Offers Turn and Flip. A page's picture turns and flips on the page
+   *  instead, so its editor leaves them out; one turned and flipped here
+   *  before still is. */
+  turns?: boolean;
   /** Keep what was made; a failure leaves the editor open saying so. */
   onSave: (saved: PhotoEditorSave) => Promise<unknown>;
   onClose: () => void;
@@ -436,6 +478,7 @@ export const PhotoEditor = ({
   name,
   edits: startingEdits = null,
   keepOriginal: startingKeep,
+  turns = true,
   onSave,
   onClose,
 }: PhotoEditorProps) => {
@@ -451,7 +494,8 @@ export const PhotoEditor = ({
   const latest = useRef(start);
   const [keepOriginal, setKeepOriginal] = useState(startingKeep ?? true);
   const [tab, setTab] = useState<Tab>("crop");
-  const [shape, setShape] = useState<Shape>("free");
+  const [ratio, setRatio] = useState<Ratio>("free");
+  const [pickingShape, setPickingShape] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [picture, setPicture] = useState<Awaited<ReturnType<typeof load>> | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -509,8 +553,9 @@ export const PhotoEditor = ({
     if (next) restore(next, [...past, committed.current], after);
   };
 
+  // Being cropped, the whole picture shows, and the crop and its shape over it.
   const shown = useMemo(
-    () => (comparing ? NO_EDITS : tab === "crop" ? { ...edits, crop: WHOLE } : edits),
+    () => (comparing ? NO_EDITS : tab === "crop" ? { ...edits, crop: WHOLE, shape: null } : edits),
     [comparing, tab, edits]
   );
   const frame = picture ? frameOf(picture.preview, shown.turns) : null;
@@ -529,25 +574,25 @@ export const PhotoEditor = ({
     return () => cancelAnimationFrame(frameId);
   }, [picture, shown, fit]);
 
-  /** The crop's set shape as its width over its height in fractions of the
+  /** The crop's set ratio as its width over its height in fractions of the
    *  picture, laid the way the picture lies; none when it is free. */
-  const shapeOf = (chosen: Shape, turns: number): number | null => {
+  const ratioOf = (chosen: Ratio, turns: number): number | null => {
     if (!picture || chosen === "free") return null;
     if (chosen === "original") return 1;
     const whole = frameOf(picture.full, turns);
-    const long = SHAPES.find(([key]) => key === chosen)?.[1] ?? 1;
+    const long = RATIOS.find(([key]) => key === chosen)?.[1] ?? 1;
     const pixels = whole.w >= whole.h ? long : 1 / long;
     return (pixels * whole.h) / whole.w;
   };
-  const locked = shapeOf(shape, edits.turns);
+  const locked = ratioOf(ratio, edits.turns);
 
-  const pickShape = (chosen: Shape) => {
-    setShape(chosen);
-    const ratio = shapeOf(chosen, edits.turns);
-    if (ratio === null) return;
-    // The biggest crop of the shape, centered where the crop is.
-    const w = Math.min(1, ratio);
-    const h = w / ratio;
+  const pickRatio = (chosen: Ratio) => {
+    setRatio(chosen);
+    const set = ratioOf(chosen, edits.turns);
+    if (set === null) return;
+    // The biggest crop of the ratio, centered where the crop is.
+    const w = Math.min(1, set);
+    const h = w / set;
     const { crop } = edits;
     change({
       ...edits,
@@ -605,10 +650,17 @@ export const PhotoEditor = ({
     setFailed(null);
     try {
       const untouched = sameEdits(edits, NO_EDITS);
+      // Its proportions are its crop's, of the frame its turns give it.
+      const proportionsOf = ({ crop, turns }: PhotoEdits) => {
+        const frame = frameOf(picture.full, turns);
+        return (crop.w * frame.w) / (crop.h * frame.h);
+      };
+      const proportions = proportionsOf(edits);
       await onSave({
         edits,
         file: untouched ? null : await bake(picture.full, edits, picture.type, name),
         keepOriginal,
+        ratio: proportions === proportionsOf(start) ? null : proportions,
       });
       onClose();
     } catch {
@@ -698,6 +750,13 @@ export const PhotoEditor = ({
                       <span id={`${ids}-keys`} className="sr-only">
                         {t("photoEditor.cropKeys")}
                       </span>
+                      {edits.shape ? (
+                        <ShapeOverlay
+                          shape={edits.shape}
+                          width={crop.w * view.w}
+                          height={crop.h * view.h}
+                        />
+                      ) : null}
                       {/* Thirds, to frame by. */}
                       <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 border border-white/90">
                         {Array.from({ length: 9 }, (_, cell) => (
@@ -743,41 +802,62 @@ export const PhotoEditor = ({
                 type="single"
                 variant="outline"
                 size="sm"
-                value={shape}
-                onValueChange={(value) => value && pickShape(value as Shape)}
-                aria-label={t("photoEditor.shape")}
+                value={ratio}
+                onValueChange={(value) => value && pickRatio(value as Ratio)}
+                aria-label={t("photoEditor.aspectRatio")}
                 className="grid grid-cols-3"
               >
-                {SHAPES.map(([key]) => (
+                {RATIOS.map(([key]) => (
                   <ToggleGroupItem key={key} value={key}>
                     {key === "free" || key === "original" || key === "square"
-                      ? t(`photoEditor.shapes.${key}`)
+                      ? t(`photoEditor.aspectRatios.${key}`)
                       : key}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  disabled={!picture}
-                  onClick={() => change(turnedLeft(edits))}
-                >
-                  <RotateCcw aria-hidden />
-                  {t("photoEditor.turn")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  disabled={!picture}
-                  onClick={() => change(flipped(edits))}
-                >
-                  <FlipHorizontal2 aria-hidden />
-                  {t("photoEditor.flip")}
-                </Button>
-              </div>
+              <Popover open={pickingShape} onOpenChange={setPickingShape}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={!picture} className="justify-start">
+                    <ShapeIcon shape={edits.shape ?? "rect"} width={16} height={12} />
+                    {t("photoEditor.shapeNamed", {
+                      name: t(`presetShapes.names.${edits.shape ?? "rect"}`),
+                    })}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-80">
+                  <ShapeGallery
+                    value={edits.shape ?? "rect"}
+                    onPick={(picked) => {
+                      setPickingShape(false);
+                      change({ ...edits, shape: picked === "rect" ? null : picked });
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+              {turns ? (
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!picture}
+                    onClick={() => change(turnedLeft(edits))}
+                  >
+                    <RotateCcw aria-hidden />
+                    {t("photoEditor.turn")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!picture}
+                    onClick={() => change(flipped(edits))}
+                  >
+                    <FlipHorizontal2 aria-hidden />
+                    {t("photoEditor.flip")}
+                  </Button>
+                </div>
+              ) : null}
               <Setting
                 label={t("photoEditor.straighten")}
                 value={edits.straighten}
@@ -902,7 +982,7 @@ export const PhotoEditor = ({
               size="sm"
               disabled={sameEdits(edits, NO_EDITS)}
               onClick={() => {
-                setShape("free");
+                setRatio("free");
                 change(NO_EDITS);
               }}
             >
@@ -947,6 +1027,37 @@ const Setting = ({
     />
   </div>
 );
+
+/** The shape a crop is cut to, over the crop: what is cut away darkened, and
+ *  the shape's outline. */
+const ShapeOverlay = ({
+  shape,
+  width,
+  height,
+}: {
+  shape: PresetShape;
+  width: number;
+  height: number;
+}) => {
+  const mask = useId();
+  const { paths } = drawPreset(shape, width, height);
+  return (
+    <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      <mask id={mask}>
+        <rect width={width} height={height} fill="white" />
+        {paths.map((path, index) =>
+          path.fill === "none" ? null : <path key={index} d={path.d} fill="black" />
+        )}
+      </mask>
+      <rect width={width} height={height} fill="rgb(0 0 0 / 0.55)" mask={`url(#${mask})`} />
+      {paths.map((path, index) =>
+        path.stroke ? (
+          <path key={index} d={path.d} fill="none" stroke="white" strokeWidth={1.5} />
+        ) : null
+      )}
+    </svg>
+  );
+};
 
 /** A filter's sample: the picture as it is, with the filter laid over. */
 const FilterSample = ({ picture, edits }: { picture: Picture; edits: PhotoEdits }) => {

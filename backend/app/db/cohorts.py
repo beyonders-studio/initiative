@@ -136,7 +136,7 @@ def _build_makers(
 ) -> list[async_sessionmaker[AsyncSession]]:
     """A sessionmaker per cohort on ``url``. ``pool`` sizes each cohort's pool,
     ``DB_POOL_SIZE`` and ``DB_MAX_OVERFLOW`` unless it says otherwise."""
-    from app.db.session import instrument_engine, prepare_query_engine
+    from app.db.session import instrument_engine, pool_options, prepare_query_engine
 
     pool.setdefault("pool_size", settings.DB_POOL_SIZE)
     pool.setdefault("max_overflow", settings.DB_MAX_OVERFLOW)
@@ -147,7 +147,7 @@ def _build_makers(
             cohort_url(url, cohort) if divided else url,
             echo=False,
             hide_parameters=True,
-            pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+            **pool_options(),
             **pool,
         )
         instrument_engine(

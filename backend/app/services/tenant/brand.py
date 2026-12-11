@@ -76,13 +76,30 @@ def read(settings: GuildSetting) -> Brand:
     )
 
 
+async def _stored(session: AsyncSession) -> Brand:
+    """The brand, from its column alone, which is all of the settings row an
+    installed plug-in's exports may read."""
+    stored = (await session.exec(select(GuildSetting.brand))).first()
+    return read(GuildSetting(brand=stored or {}))
+
+
+async def font_files(session: AsyncSession) -> list[dict[str, str]]:
+    """The brand's uploaded fonts, each by its name and its stored file, for
+    an export to draw the text set in one."""
+    brand = await _stored(session)
+    files = {
+        key: font.name
+        for font in brand.fonts.values()
+        for key in upload_names([font.url])
+    }
+    return [{"name": name, "key": key} for key, name in files.items()]
+
+
 async def theme(session: AsyncSession) -> Theme:
     """The brand as a file's theme, which a file with none of its own is drawn
     in: each color it has not set its default, and each font it has not set
-    the app's own. Reads the brand column alone, which is all of the settings
-    row an installed plug-in's exports may read."""
-    stored = (await session.exec(select(GuildSetting.brand))).first()
-    brand = read(GuildSetting(brand=stored or {}))
+    the app's own."""
+    brand = await _stored(session)
     return Theme(
         name="Brand",
         colors=ThemeColors.model_validate(brand.colors),

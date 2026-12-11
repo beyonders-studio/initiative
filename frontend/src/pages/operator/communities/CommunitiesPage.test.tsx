@@ -198,8 +198,7 @@ const buildPluginState = (
 });
 
 vi.mock("@/api/generated/settings/settings", () => ({
-  createPlatformCommunityBillingServiceHandoff: (communityId: number, answer: unknown) =>
-    answer ? mintHandoff(communityId, answer) : mintHandoff(communityId),
+  createPlatformCommunityBillingServiceHandoff: (communityId: number) => mintHandoff(communityId),
   useListCommunityPluginSummaries: (communityId: number) =>
     pluginSummariesFail
       ? { data: undefined, isError: true }
@@ -252,12 +251,6 @@ vi.mock("@/hooks/useSettings", () => ({
   useSetCommunitySuspension: () => ({ mutate: setSuspension, isPending: false }),
   useCommunityNarrowings: () => ({ data: narrowings, isLoading: false }),
   useAgreeCommunityNarrowing: () => ({ mutate: agreeNarrowing, isPending: false }),
-}));
-
-vi.mock("@/hooks/useAccessGrants", () => ({
-  useBreakGlassRequirements: () => ({
-    data: { second_factor_required: true, totp_enrolled: true, passkey_enrolled: false },
-  }),
 }));
 
 vi.mock("@/hooks/useOperatorUsers", () => ({
@@ -814,33 +807,6 @@ describe("CommunitiesPage", () => {
 
       expect(screen.queryByLabelText("Status of GitHub")).toBeNull();
       expect(screen.getByRole("button", { name: "Suspend GitHub" })).toBeInTheDocument();
-    });
-  });
-
-  describe("the second factor", () => {
-    it("asks for it when the grant is new, then opens billing with the answer", async () => {
-      const location = { href: "" };
-      const tab = { opener: {} as unknown, location, close: vi.fn() };
-      const openSpy = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-      const refusal = Object.assign(new Error("factor"), {
-        isAxiosError: true,
-        response: { status: 401, data: { detail: "ACCESS_GRANT_SECOND_FACTOR_REQUIRED" } },
-      });
-      mintHandoff
-        .mockRejectedValueOnce(refusal)
-        .mockResolvedValueOnce({ handoff_token: "tok-2", expires_in_seconds: 60 });
-
-      const user = mounted();
-      await user.click(await screen.findByLabelText("Open billing for Capped Community"));
-      expect(tab.close).toHaveBeenCalled();
-
-      await user.type(await screen.findByLabelText("Your authenticator code"), "123 456");
-      await user.click(screen.getByRole("button", { name: "Open billing" }));
-
-      expect(mintHandoff).toHaveBeenLastCalledWith(7, { code: "123456" });
-      expect(location.href).toContain("support_handoff=tok-2");
-
-      openSpy.mockRestore();
     });
   });
 

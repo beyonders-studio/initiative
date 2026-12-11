@@ -119,6 +119,7 @@ Whenever Initiative tells somebody to get in touch, it names an address. You set
 | An email telling a community that staff have access | Support |
 | **Ask for help**, where **Support** isn't set up | Support |
 | `security.txt`, and the "This wasn't me" page | Security |
+| An email telling somebody their password, passkey, second factor, address or sign-in providers changed | Security |
 
 A kind left blank uses the general address. It never borrows another kind's, so a moderation question doesn't turn up in the support inbox wondering why it's there. With neither set, the notice says to contact whoever runs this server, which is true but not much help to somebody who doesn't know who that is.
 

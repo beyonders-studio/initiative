@@ -112,6 +112,45 @@ describe("notificationText — account notices", () => {
     );
   });
 
+  it("says why the daily database backup didn't happen", () => {
+    expect(
+      notificationText(
+        notice("database_backup_failed", { reason: "no_folder", folder: "/app/backups" }),
+        t
+      )
+    ).toBe('notifications.databaseBackupNoFolder({"folder":"/app/backups"})');
+    expect(
+      notificationText(
+        notice("database_backup_failed", { reason: "failed", error: "connection refused" }),
+        t
+      )
+    ).toBe('notifications.databaseBackupFailed({"error":"connection refused"})');
+    // A value that isn't text is left out rather than shown raw.
+    expect(notificationText(notice("database_backup_failed", { error: 42 }), t)).toBe(
+      'notifications.databaseBackupFailed({"error":""})'
+    );
+  });
+
+  it("says how much of a pool's limit is used, and leads to billing", () => {
+    expect(
+      notificationText(
+        notice("pool_usage", { limit: "storage", percent: 90, whole_deployment: false }),
+        t
+      )
+    ).toBe(
+      'notifications.poolUsageShared({"percent":90,"limit":"notifications.poolLimits.storage"})'
+    );
+    expect(
+      notificationText(
+        notice("pool_usage", { limit: "accounts", percent: 100, whole_deployment: true }),
+        t
+      )
+    ).toContain("notifications.poolUsageServer(");
+    expect(notificationLink(notice("pool_usage", { target_path: "/profile/billing" }))).toBe(
+      "/profile/billing"
+    );
+  });
+
   it("asks for no plan in the phone app, which may not sell", () => {
     const native = asPhoneThatMayNotSell();
     try {
@@ -415,6 +454,20 @@ describe("notificationText — a profile cleared by staff", () => {
     );
     expect(notificationLink(notice("profile_field_cleared", { target_path: "/profile" }))).toBe(
       "/profile"
+    );
+  });
+});
+
+describe("notificationText — a change to how the account signs in", () => {
+  it("names the change, still reads for one it doesn't know, and opens Security", () => {
+    expect(notificationText(notice("account_changed", { notice: "passkey.added" }), t)).toBe(
+      'notifications.accountChanged.passkey.added({"defaultValue":"notifications.accountChanged.other"})'
+    );
+    expect(notificationText(notice("account_changed", {}), t)).toBe(
+      'notifications.accountChanged.other({"defaultValue":"notifications.accountChanged.other"})'
+    );
+    expect(notificationLink(notice("account_changed", { target_path: "/profile/security" }))).toBe(
+      "/profile/security"
     );
   });
 });

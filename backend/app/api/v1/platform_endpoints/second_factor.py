@@ -26,9 +26,7 @@ from app.api.v1.platform_endpoints.held_changes import (
     held_response,
     hold_change,
 )
-from app.api.v1.platform_endpoints.password_recheck import (
-    require_password_or_recent_proof,
-)
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import (
     prove_second_factor,
     upgrade_session,
@@ -41,11 +39,9 @@ from app.core.security import has_usable_password
 from app.models.platform.account_change_hold import HeldChangeKind
 from app.schemas.platform.second_factor import (
     RecoveryCodes,
-    RecoveryCodesRegenerate,
     SecondFactorConfirm,
     SecondFactorDisable,
     SecondFactorEnrolment,
-    SecondFactorEnrolStart,
     SecondFactorStatus,
     SecondFactorStepUpAnswer,
 )
@@ -81,9 +77,6 @@ async def read_second_factor(
     """What the account holds. A started-but-unproved enrolment reads as not
     enrolled, because that is what the sign-in makes of it too."""
     offered = await auth_posture.login_method_allowed(system_session, LoginMethod.totp)
-    password_required = await auth_posture.password_confirms(
-        system_session, current_user
-    )
     factor = await totp_service.get_factor(system_session, user_id=current_user.id)
     enrolled = factor is not None and factor.confirmed_at is not None
     # An account that signs in without a password keeps a recovery set whether
@@ -99,14 +92,12 @@ async def read_second_factor(
     )
     if factor is None or factor.confirmed_at is None:
         return SecondFactorStatus(
-            password_required=password_required,
             offered=offered,
             passwordless=passwordless,
             recovery_codes_remaining=remaining,
         )
     return SecondFactorStatus(
         enrolled=True,
-        password_required=password_required,
         offered=offered,
         passwordless=passwordless,
         confirmed_at=_iso(factor.confirmed_at),
@@ -121,7 +112,6 @@ async def begin_second_factor(
     request: Request,
     current_user: FactorExemptUser,
     system_session: SystemSessionDep,
-    payload: SecondFactorEnrolStart,
     _first_party: str = FirstPartyOnly,
 ) -> SecondFactorEnrolment:
     """Mint a seed and hand it over, once.
@@ -139,9 +129,7 @@ async def begin_second_factor(
             status_code=status.HTTP_409_CONFLICT,
             detail=AuthMessages.TOTP_ALREADY_ENROLLED,
         )
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    await require_proof(request, system_session, current_user, mode=ProofMode.STAMP)
 
     # What the authenticator app shows under the issuer. The address the
     # person signs in with where there is one, so an account with two entries
@@ -231,20 +219,17 @@ async def disable_second_factor(
 ) -> HeldChangeOutcome | JSONResponse:
     """Remove the factor, its seed and its recovery codes.
 
-    Asks for the password — or, where the password is not asked for, a
-    recent sign-in — and for the factor itself: a live code, or one of the
-    recovery codes. Every other session goes with it; this one stays. Asked
-    for from somewhere the account does not yet know, it waits two days
-    (``202``).
+    Asks the person to prove it is them, and for the factor itself: a live
+    code, or one of the recovery codes. Every other session goes with it; this
+    one stays. Asked for from somewhere the account does not yet know, it
+    waits two days (``202``).
     """
     if not await totp_service.is_enrolled(system_session, user_id=current_user.id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=AuthMessages.TOTP_NOT_ENROLLED,
         )
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
     await prove_second_factor(
         system_session,
         user_id=current_user.id,
@@ -321,7 +306,6 @@ async def regenerate_recovery_codes(
     request: Request,
     current_user: CurrentUser,
     system_session: SystemSessionDep,
-    payload: RecoveryCodesRegenerate,
     _first_party: str = FirstPartyOnly,
 ) -> RecoveryCodes:
     """Retire the account's codes and hand over a fresh set, once.
@@ -338,9 +322,7 @@ async def regenerate_recovery_codes(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=AuthMessages.TOTP_NOT_ENROLLED,
         )
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
 
     codes = await totp_service.issue_recovery_codes(
         system_session, user_id=current_user.id

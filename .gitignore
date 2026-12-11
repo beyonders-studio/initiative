@@ -11,6 +11,7 @@
 .idea/
 *.log
 uploads/
+backups/
 .claude/scheduled_tasks.lock
 .claude/settings.local.json
 

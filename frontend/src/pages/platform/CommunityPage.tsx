@@ -482,9 +482,8 @@ export const CommunityPage = () => {
         />
       </SettingsRow>
 
-      {/* Who may arrive without an invite, and who may start a community
-          once here. Registration closes with community creation, so the two
-          sit together. */}
+      {/* Who may make an account without an invite, and who may start a
+          community once here. Each switch decides its own question. */}
       <div className="space-y-4">
         <h3 className="font-semibold text-sm">{t("community.joinAndCreateTitle")}</h3>
         <SettingsRow

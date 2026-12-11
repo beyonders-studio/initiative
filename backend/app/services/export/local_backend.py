@@ -1,12 +1,17 @@
-"""``LocalRenderBackend`` — typst-py in a thread pool.
+"""``LocalRenderBackend`` — typst-py in worker processes.
 
 The single-container FOSS renderer: compiles a ``.typ`` template with the
 item's data passed as ``sys.inputs`` (never interpolated into template
-source), inside ``run_in_executor`` — the PyO3 binding releases the GIL, so a
-heavy render doesn't stall the event loop. ``ignore_system_fonts=True`` pins
+source), in a worker process (``typst_pool``) that bounds how long a render
+takes, how much memory it uses and how many run at once, waited on inside
+``run_in_executor`` so a heavy render doesn't stall the event loop.
+``ignore_system_fonts=True`` pins
 rendering to a fixed set — the typst-wheel fonts plus the bundled ``fonts/``
-(Outfit, the web UI's typeface) via ``font_paths`` — so output matches the app
-and stays deterministic across images (no dependence on host fonts).
+(Outfit, the web UI's typeface, and the open stand-ins for the editor's other
+fonts) via ``font_paths`` — so output matches the app and stays deterministic
+across images (no dependence on host fonts). A document's item also names the
+community's uploaded brand fonts (``fonts``): a PDF draws them from a staged
+copy (``faces``), and a Word file embeds them, and Outfit.
 
 Non-PDF formats dispatch to lightweight renderers: the tabular module
 (csv/xlsx/md over columns/rows payloads, or a spreadsheet file's sparse
@@ -18,12 +23,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
+from functools import lru_cache
 from pathlib import Path
 
-import typst
-
-from app.services.export import lexical, spreadsheet, tabular
+from app.services.export import faces, lexical, spreadsheet, tabular, typst_pool
 from app.services.export.contract import (
     RenderedArtifact,
     RenderItem,
@@ -31,13 +36,17 @@ from app.services.export.contract import (
 )
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
-# Bundled fonts (Outfit) staged onto Typst's font search path so reports use
-# the same typeface as the web UI. Kept with ignore_system_fonts=True, so the
-# available set is exactly the typst-wheel fonts + these.
+# Bundled fonts (Outfit and the editor's stand-ins, fonts/README.md) staged
+# onto Typst's font search path so reports use the same typefaces as the web
+# UI. Kept with ignore_system_fonts=True, so the available set is exactly the
+# typst-wheel fonts + these.
 FONTS_DIR = Path(__file__).parent / "fonts"
 
+logger = logging.getLogger(__name__)
+
 # Template ids are internal identifiers, never user text — but the id does
-# reach the filesystem, so whitelist the alphabet anyway (no traversal).
+# reach the filesystem, so whitelist the alphabet anyway (no traversal). A
+# module the templates share starts with "_", so it is never one.
 _TEMPLATE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 _CONTENT_TYPES = {
@@ -105,6 +114,9 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else None
     )
     content_type = _CONTENT_TYPES[format]
+    if format in ("pdf", "docx") and "blocks" in item.data:
+        # A PDF draws a document's shapes, and a Word file names their presets.
+        lexical.draw_shapes(item.data["blocks"])
     # An overridden-format item names itself so the bundle entry carries the
     # right extension (the request-level fallback would use the wrong one).
     filename: str | None = item.filename or (
@@ -144,11 +156,24 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
         else:
             content = tabular.render_md(item)
     elif format == "docx":
-        content = lexical.render_docx(item.data, _blob_reader(req.guild_id))
+        content = lexical.render_docx(
+            item.data,
+            _blob_reader(req.guild_id),
+            fonts={
+                # The app's own, which few readers have.
+                "Outfit": {
+                    bold: (FONTS_DIR / f"Outfit-{cut}.ttf").read_bytes()
+                    for bold, cut in ((False, "Regular"), (True, "Bold"))
+                },
+                **_brand_fonts(req.guild_id, item),
+            },
+        )
     elif format == "ics":
         from app.services.tenant.ical_service import ical_from_export_dicts
 
-        content = ical_from_export_dicts(item.data.get("events") or [])
+        content = ical_from_export_dicts(
+            item.data.get("events") or [], name=item.data.get("name")
+        )
     elif format == "json":
         # The payload IS the artifact (e.g. a backup envelope); indent for a
         # human-inspectable file.
@@ -156,10 +181,12 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
     else:
         if template is None:  # resolve_template ran for the pdf path
             raise RuntimeError(f"no template resolved for {format} export")
-        if item.data.get("assets") or item.assets_inline:
-            content = _compile_with_assets(template, format, item, req.guild_id)
+        if item.data.get("assets") or item.assets_inline or item.data.get("fonts"):
+            content = _compile_with_assets(
+                template, format, item, req.guild_id, req.user_id
+            )
         else:
-            content = _compile(template, format, item)
+            content = _compile(template, format, item, req.guild_id, req.user_id)
     return RenderedArtifact(
         key=item.key, content_type=content_type, content=content, filename=filename
     )
@@ -168,13 +195,18 @@ def _render_item(req: RenderRequest, item: RenderItem) -> RenderedArtifact:
 def _blob_reader(guild_id: int):
     """Bytes-by-storage-key reader for renderers that embed uploads (asset
     images). Keys are derived by adapters from file rows under the caller's
-    RLS session — never from raw user input."""
+    RLS session — never from raw user input. A picture turned upright for
+    exports (``attachments.picture_copies``) is read in its place: Word sizes
+    a picture by its pixels and never turns it as its camera said to."""
     from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
 
     storage = get_guild_storage(guild_id)
 
     def read(key: str) -> bytes:
-        blob = storage.open_readable(str(key))
+        blob = storage.open_readable(
+            picture_copies(str(key))[0]
+        ) or storage.open_readable(str(key))
         if blob is None:
             raise FileNotFoundError(key)
         if blob.path is not None:
@@ -184,21 +216,47 @@ def _blob_reader(guild_id: int):
     return read
 
 
-def _compile(template: Path, format: str, item: RenderItem) -> bytes:
+@lru_cache(maxsize=8)
+def _brand_cuts(guild_id: int, key: str, name: str) -> dict[bool, bytes]:
+    """An uploaded brand font's cuts, decoded once per stored file: a font
+    replaced is a new file."""
+    return faces.font_cuts(_blob_reader(guild_id)(key), name)
+
+
+def _brand_fonts(guild_id: int, item: RenderItem) -> dict[str, dict[bool, bytes]]:
+    """The cuts of each brand font ``item`` names, by its brand name."""
+    fonts: dict[str, dict[bool, bytes]] = {}
+    for font in item.data.get("fonts") or []:
+        try:
+            fonts[font["name"]] = _brand_cuts(guild_id, font["key"], font["name"])
+        except Exception:
+            # Gone from storage, or not a font: its text keeps the app's own.
+            logger.warning(
+                "brand font %s not drawn in an export", font.get("key"), exc_info=True
+            )
+    return fonts
+
+
+def _compile(
+    template: Path, format: str, item: RenderItem, guild_id: int, user_id: int | None
+) -> bytes:
     # Data crosses into the template ONLY as a sys.inputs string: the
     # template decodes it with
     # json(bytes(sys.inputs.data)) — user text is data, never Typst markup.
-    return typst.compile(
+    return typst_pool.compile(
         str(template),
+        guild_id=guild_id,
+        user_id=user_id,
         format=format,
         sys_inputs={"data": json.dumps(item.data, ensure_ascii=False)},
         font_paths=[str(FONTS_DIR)],
         ignore_system_fonts=True,
+        package_path=str(TEMPLATES_DIR / "packages"),
     )
 
 
 def _compile_with_assets(
-    template: Path, format: str, item: RenderItem, guild_id: int
+    template: Path, format: str, item: RenderItem, guild_id: int, user_id: int | None
 ) -> bytes:
     """Compile with referenced images staged into the project root — Typst
     reads files only under its root, so a temp dir holds a copy of the template
@@ -214,8 +272,20 @@ def _compile_with_assets(
         root = Path(tmp)
         main = root / template.name
         shutil.copyfile(template, main)
+        # The modules a template imports (``_common.typ``) sit beside it.
+        for module in template.parent.glob("_*.typ"):
+            shutil.copyfile(module, root / module.name)
         assets_dir = root / "assets"
         assets_dir.mkdir()
+        # The brand's uploaded fonts, found by the name the text gives them.
+        brand_dir = root / "fonts"
+        brand_dir.mkdir()
+        for index, cut in enumerate(
+            cut
+            for cuts in _brand_fonts(guild_id, item).values()
+            for cut in cuts.values()
+        ):
+            (brand_dir / f"{index}.ttf").write_bytes(cut)
         staged: set[str] = set()
         for asset in item.data.get("assets") or []:
             try:
@@ -233,21 +303,33 @@ def _compile_with_assets(
             (assets_dir / name).write_bytes(blob)
             staged.add(name)
 
-        # Typst FAILS the compile on a missing image file, so any image block
-        # whose asset didn't stage degrades to its alt text.
-        # A callout and a column hold blocks of their own, so the walk goes
-        # into them too.
+        # Typst FAILS the compile on a missing image file, so any picture
+        # whose asset didn't stage degrades to its alt text: an image block,
+        # or a picture in a table cell's runs. A callout and a column hold
+        # blocks of their own, so the walk goes into them too.
+        def alt_run(picture: dict) -> dict | None:
+            if picture.get("asset") and picture["asset"] not in staged:
+                return {"text": picture.get("alt") or "[image]"}
+            return None
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
-                if (
-                    b.get("type") == "image"
-                    and b.get("asset")
-                    and b["asset"] not in staged
-                ):
+                if b.get("type") == "image" and (run := alt_run(b)):
+                    b = {"type": "paragraph", "runs": [run]}
+                elif b.get("type") == "table":
                     b = {
-                        "type": "paragraph",
-                        "runs": [{"text": b.get("alt") or "[image]"}],
+                        **b,
+                        "rows": [
+                            [
+                                [
+                                    ("picture" in r and alt_run(r["picture"])) or r
+                                    for r in cell
+                                ]
+                                for cell in row
+                            ]
+                            for row in b.get("rows") or []
+                        ],
                     }
                 elif b.get("type") == "callout":
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}
@@ -258,11 +340,14 @@ def _compile_with_assets(
 
         data = dict(item.data)
         data["blocks"] = degrade(data.get("blocks") or [])
-        return typst.compile(
+        return typst_pool.compile(
             str(main),
+            guild_id=guild_id,
+            user_id=user_id,
             root=str(root),
             format=format,
             sys_inputs={"data": json.dumps(data, ensure_ascii=False)},
-            font_paths=[str(FONTS_DIR)],
+            font_paths=[str(FONTS_DIR), str(brand_dir)],
             ignore_system_fonts=True,
+            package_path=str(TEMPLATES_DIR / "packages"),
         )

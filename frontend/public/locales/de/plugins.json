@@ -129,7 +129,19 @@
       "blocked": "Gesperrt",
       "expired": "Abgelaufen"
     },
-    "expired": "Diese Verbindung ist abgelaufen. Verbinde dich erneut, um sie weiter zu nutzen."
+    "expired": "Diese Verbindung ist abgelaufen. Verbinde dich erneut, um sie weiter zu nutzen.",
+    "borrow": {
+      "explainer": "Hier wird die Verbindung von {{name}} verwendet, daher gibt es nichts auszufüllen.",
+      "notInstalled": "Füge {{name}} zu dieser Community hinzu und verbinde es zuerst.",
+      "install": "{{name}} hinzufügen",
+      "notLent": "Diese Version von {{name}} teilt ihre Verbindung nicht. Aktualisiere sie und verbinde dann hier.",
+      "notAllowed": "Erlaube diesem Plug-in, {{name}} zu verwenden, um es zu verbinden.",
+      "allow": "Erlauben",
+      "notConnected": "Verbinde zuerst {{name}} und dann hier.",
+      "open": "{{name}} öffnen",
+      "changed": "{{name}} ist jetzt mit einem anderen Konto verbunden. Verbinde erneut, um es weiter zu verwenden.",
+      "connected": "Über {{name}} verbunden."
+    }
   },
   "installSettings": {
     "title": "Einstellungen",

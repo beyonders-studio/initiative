@@ -33,7 +33,7 @@ def _request(format: str = "pdf", **data) -> RenderRequest:
     payload.update(data)
     return RenderRequest(
         guild_id=1,
-        template_id="task-table",
+        template_id="data-table",
         format=format,
         batch=(RenderItem(key="tasks", data=payload),),
     )
@@ -76,8 +76,15 @@ async def test_empty_rows_renders():
 
 
 def test_template_id_is_whitelisted():
-    assert resolve_template("task-table").name == "task-table.typ"
-    for bad in ("../secrets", "task table", "no-such-template", "TASK-TABLE", ""):
+    assert resolve_template("data-table").name == "data-table.typ"
+    for bad in (
+        "../secrets",
+        "data table",
+        "no-such-template",
+        "DATA-TABLE",
+        "_common",
+        "",
+    ):
         with pytest.raises(UnknownTemplateError):
             resolve_template(bad)
 
@@ -206,7 +213,8 @@ async def test_xlsx_preserves_numeric_cells():
 
 async def test_file_template_interleaves_nested_lists():
     """A nested list must render directly beneath its parent item, not after
-    all siblings — and the parent numbering must continue past the detour."""
+    all siblings — and the parent numbering must continue past the detour, in
+    the format the list chose."""
     import io
 
     from pypdf import PdfReader
@@ -225,6 +233,7 @@ async def test_file_template_interleaves_nested_lists():
                             "type": "list",
                             "ordered": True,
                             "checklist": False,
+                            "number_format": "upper-alpha",
                             "items": [
                                 {"runs": [{"text": "ALPHA"}]},
                                 {
@@ -253,12 +262,14 @@ async def test_file_template_interleaves_nested_lists():
     assert text.index("ALPHA") < text.index("BRAVO")
     assert text.index("BRAVO") < text.index("NESTEDBRAVO")
     assert text.index("NESTEDBRAVO") < text.index("CHARLIE")
-    assert "3. CHARLIE" in text  # numbering survives the nested detour
+    # Numbering survives the nested detour, in the letters the list chose.
+    assert "C. CHARLIE" in text
 
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     """Typst fails a compile on a missing image file, so an asset gone from
-    storage must degrade its block to alt text — not fail the export."""
+    storage must degrade its block, or its picture in a table cell, to alt
+    text — not fail the export."""
     import io
 
     from pypdf import PdfReader
@@ -277,6 +288,12 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
                     "title": "T",
                     "blocks": [
                         {"type": "image", "asset": "gone.png", "alt": "GONEALT"},
+                        {
+                            "type": "table",
+                            "rows": [
+                                [[{"picture": {"asset": "gone.png", "alt": "CELLALT"}}]]
+                            ],
+                        },
                         {"type": "paragraph", "runs": [{"text": "AFTERWARDS"}]},
                     ],
                     "assets": [{"key": "gone.png", "name": "gone.png"}],
@@ -287,7 +304,114 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     artifacts = await LocalRenderBackend().render(request)
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     assert "GONEALT" in text  # degraded to alt text
+    assert "CELLALT" in text
     assert "AFTERWARDS" in text  # rest of the file survived
+
+
+def _in_a_table_cell(picture: dict) -> dict:
+    """``picture`` in a table's one cell, its column 100px wide."""
+    cell = {
+        "type": "tablecell",
+        "children": [{"type": "paragraph", "children": [picture]}],
+    }
+    row = {"type": "tablerow", "children": [cell]}
+    return {"type": "table", "colWidths": [100], "children": [row]}
+
+
+async def test_file_pdf_draws_a_formatted_picture():
+    """A picture bordered, see-through, shadowed, turned and flipped compiles
+    as its picture inside the SVG frame drawn around it, in a table cell
+    too."""
+    import io
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    look = {"outline": "#00ff00", "dash": "dash", "fillOpacity": 0.5}
+    turn = {"rotation": 45, "flipHorizontal": True}
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    *(
+                        {"type": "image", "src": "/uploads/1/pic.png", "$": state}
+                        for state in (look | {"shadow": True}, turn)
+                    ),
+                    _in_a_table_cell(
+                        {"type": "image", "src": "/uploads/1/pic.png", "$": look | turn}
+                    ),
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    assert blocks[0]["frame"] and blocks[1]["frame"] is None
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline={"pic.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 3
+
+
+async def test_file_pdf_stretches_only_an_unlocked_picture():
+    """Unlocked, a picture is drawn at the width and height it was given; a
+    locked one at its width, its height from its proportions, whatever
+    height it still keeps; one in a table cell no wider than the cell."""
+    import io
+    import re
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    sized = {"type": "image", "src": "/uploads/1/pic.png", "width": 200, "height": 50}
+    unlocked = sized | {"$": {"lockAspect": False}}
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [unlocked, sized, _in_a_table_cell(unlocked)],
+            }
+        },
+        guild_id=1,
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline={"pic.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    page = PdfReader(io.BytesIO(artifacts[0].content)).pages[0]
+    drawn = re.findall(
+        r"(\S+) 0 0 (\S+) \S+ \S+ cm\s*/\S+ Do", page.get_contents().get_data().decode()
+    )
+    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
+    # in the cell, as wide as its 100px less 6pt a side, at 4:1.
+    assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
 
 
 async def test_tabular_formats_skip_template_resolution():
@@ -398,13 +522,106 @@ async def test_report_pdf_embeds_outfit_font():
     assert "Outfit-Bold" in families
 
 
-async def test_file_pdf_draws_callouts_columns_and_merged_cells():
+async def test_document_pdf_draws_its_fonts_in_their_stand_ins():
+    """A document's theme fonts, a run's font and a table cell's are drawn
+    in the bundled fonts that stand in for them, with paragraphs in their own
+    spacing, a table cell's too; the page's band stays Outfit."""
+    import re
+
+    spacing = {"line": 2, "before": 16, "after": 8}
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={
+                    "title": "T",
+                    "brand": {"name": "Acme"},
+                    "theme": {
+                        "name": "Classic",
+                        "colors": {"primary": "#1f3a5f"},
+                        "fonts": {"heading": "Georgia", "body": "Times New Roman"},
+                    },
+                    "blocks": [
+                        {"type": "heading", "level": 2, "runs": [{"text": "H"}]},
+                        {
+                            "type": "paragraph",
+                            "runs": [{"text": "Body"}],
+                            "spacing": spacing,
+                        },
+                        {
+                            "type": "paragraph",
+                            "runs": [
+                                {"text": "Sans", "font": "Arial"},
+                                {"text": "Wide", "font": "Verdana"},
+                                {"text": "Humanist", "font": "Trebuchet MS"},
+                            ],
+                        },
+                        {
+                            "type": "list",
+                            "checklist": True,
+                            "items": [{"runs": [{"text": "Box"}], "spacing": spacing}],
+                        },
+                        {
+                            "type": "table",
+                            "rows": [
+                                [
+                                    [
+                                        {"text": "Cell"},
+                                        {"text": "\n", "paragraph": True},
+                                        {"text": "Spaced"},
+                                    ]
+                                ]
+                            ],
+                            "styles": [[{"fontFamily": "Courier New"}]],
+                            "cell_spacing": [[[{}, spacing]]],
+                        },
+                    ],
+                },
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    base_fonts = re.findall(rb"/BaseFont\s*/([A-Za-z0-9+\-]+)", artifacts[0].content)
+    families = {name.decode().split("+", 1)[-1].split("-")[0] for name in base_fonts}
+    assert {
+        "Gelasio",
+        "Tinos",
+        "Arimo",
+        "Cousine",
+        "DejaVuSans",
+        "FiraSans",
+        "Outfit",
+    } <= families
+
+
+async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
     """The two block shapes that nest — a callout holding blocks, a table
-    whose cells span — and a table whose cells are formatted compile, and
-    their words are all on the page."""
+    whose cells span — a table whose cells are formatted, and a shape in a
+    column compile, and their words are all on the page."""
     import io
 
     from pypdf import PdfReader
+
+    from app.services import editor_engine
+
+    monkeypatch.setattr(
+        editor_engine,
+        "draw_shapes",
+        lambda shapes: [
+            {
+                "shape": "star5",
+                "open": False,
+                "ink": "#FFFFFF",
+                "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "norm", "stroke": True}],
+                "markers": [],
+                "text": {"left": 0, "top": 0, "right": 120, "bottom": 80},
+                "bounds": {"x": -1, "y": -1, "width": 122, "height": 82},
+            }
+        ],
+    )
 
     request = RenderRequest(
         guild_id=1,
@@ -490,7 +707,41 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
                                         "runs": [{"text": "NARROWCOL"}],
                                     }
                                 ],
-                                [{"type": "paragraph", "runs": [{"text": "WIDECOL"}]}],
+                                [
+                                    {
+                                        "type": "paragraph",
+                                        "runs": [{"text": "WIDECOL"}],
+                                    },
+                                    {
+                                        "type": "shape",
+                                        "shape": "star5",
+                                        "width": 120,
+                                        "height": 80,
+                                        "fill": "#155dfc",
+                                        "outline": None,
+                                        # Turned, dashed and shadowed.
+                                        "outlineWidth": 1.5,
+                                        "dash": "dash",
+                                        "dashes": "6 4.5",
+                                        "rotation": 30,
+                                        "flipHorizontal": False,
+                                        "flipVertical": False,
+                                        "fillOpacity": 0.5,
+                                        "shadow": {
+                                            "x": 3,
+                                            "y": 3,
+                                            "blur": 4,
+                                            "opacity": 0.4,
+                                        },
+                                        "alt": "",
+                                        "blocks": [
+                                            {
+                                                "type": "paragraph",
+                                                "runs": [{"text": "SHAPEWORDS"}],
+                                            }
+                                        ],
+                                    },
+                                ],
                             ],
                         },
                     ],
@@ -501,7 +752,6 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
     artifacts = await LocalRenderBackend().render(request)
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     for word in (
-        "Warning",
         "CALLOUTBODY",
         "INNERTIP",
         "WIDEHEAD",
@@ -509,5 +759,235 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells():
         "RIGHTCELL",
         "HEADCELL",
         "STYLED",
+        "SHAPEWORDS",
     ):
         assert word in text
+
+
+async def test_brand_fonts_draw_in_a_pdf_and_embed_in_word(monkeypatch):
+    """A brand's uploaded font, a WOFF2 here, draws the PDF's text set in it
+    and is embedded in the Word file under its brand name, beside the app's
+    own Outfit; an upload that is not a font leaves its text in Outfit."""
+    import io
+    import re
+    import zipfile
+
+    from docx.oxml import parse_xml
+    from fontTools.ttLib import TTFont
+
+    from app.services.export import local_backend
+
+    upload = io.BytesIO()
+    font = TTFont(local_backend.FONTS_DIR / "Cousine-Regular.ttf")
+    font.flavor = "woff2"
+    font.save(upload)
+    blobs = {"brand-font-a.woff2": upload.getvalue(), "brand-font-b.ttf": b"no font"}
+    monkeypatch.setattr(
+        local_backend, "_blob_reader", lambda guild_id: blobs.__getitem__
+    )
+    data = {
+        "title": "T",
+        "blocks": [
+            {
+                "type": "paragraph",
+                "runs": [
+                    {"text": "Mono ", "font": "Acme Mono"},
+                    {"text": "App ", "font": "Outfit"},
+                    {"text": "Broken", "font": "Acme Broken"},
+                ],
+            }
+        ],
+        "fonts": [
+            {"name": "Acme Mono", "key": "brand-font-a.woff2"},
+            {"name": "Acme Broken", "key": "brand-font-b.ttf"},
+        ],
+    }
+    pdf, word = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(
+                RenderItem(key="pdf", data=data),
+                RenderItem(key="word", data=data, format="docx"),
+            ),
+        )
+    )
+    base_fonts = re.findall(rb"/BaseFont\s*/([A-Za-z0-9+\-]+)", pdf.content)
+    assert any(b"Cousine" in name for name in base_fonts)
+
+    package = zipfile.ZipFile(io.BytesIO(word.content))
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    table = parse_xml(package.read("word/fontTable.xml"))
+    embeds = {
+        entry.get(f"{{{ns['w']}}}name"): [e.tag.split("}")[1] for e in entry]
+        for entry in table.findall("w:font", ns)
+        if entry.find("w:embedRegular", ns) is not None
+    }
+    assert embeds == {
+        "Acme Mono": ["embedRegular"],
+        "Outfit": ["embedRegular", "embedBold"],
+    }
+    assert b"embedTrueTypeFonts" in package.read("word/settings.xml")
+    # Read back as Word does: the key's bytes in reverse undo the first 32.
+    rels = parse_xml(package.read("word/_rels/fontTable.xml.rels"))
+    targets = {rel.get("Id"): rel.get("Target") for rel in rels}
+    mono = table.find("w:font[@w:name='Acme Mono']/w:embedRegular", ns)
+    rid = mono.get(
+        "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    )
+    key = bytes.fromhex(mono.get(f"{{{ns['w']}}}fontKey").strip("{}").replace("-", ""))
+    data = package.read(f"word/{targets[rid]}")
+    font = bytes(b ^ key[::-1][i % 16] for i, b in enumerate(data[:32])) + data[32:]
+    assert TTFont(io.BytesIO(font))["name"].getDebugName(1) == "Acme Mono"
+
+
+def _wrapping(lines: int) -> RenderRequest:
+    """``lines`` short paragraphs, then a picture at the left edge with the
+    text beside it, and one behind the text."""
+    import io
+
+    from PIL import Image
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    pictures = {}
+    for name, color in (("beside.png", "red"), ("behind.png", "blue")):
+        picture = io.BytesIO()
+        Image.new("RGB", (200, 300), color).save(picture, format="PNG")
+        pictures[name] = picture.getvalue()
+
+    def paragraph(*children):
+        return {"type": "paragraph", "children": list(children)}
+
+    def text(words):
+        return {"type": "text", "text": words}
+
+    def wrapped(name, wrap):
+        src = f"/uploads/1/{name}"
+        return {"type": "image", "src": src, "width": 200, "$": {"wrap": wrap}}
+
+    words = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 12
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    *(paragraph(text(f"Line {n}")) for n in range(lines)),
+                    paragraph(
+                        wrapped("beside.png", {"mode": "left"}),
+                        text("BESIDE " + words),
+                    ),
+                    paragraph(text("AFTER")),
+                    paragraph(
+                        wrapped("behind.png", {"mode": "behind", "x": 20, "y": 0}),
+                        text("OVER"),
+                    ),
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    return RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline=pictures,
+            ),
+        ),
+    )
+
+
+async def test_file_pdf_wraps_text_with_the_vendored_package_alone():
+    """The wrap is drawn by the package under templates/packages, which
+    never loads another: Typst's package cache stays empty. The worker that
+    renders has no environment, so its cache is under the account's home."""
+    import io
+    import os
+    import pwd
+    from pathlib import Path
+
+    from pypdf import PdfReader
+
+    cache = Path(pwd.getpwuid(os.getuid()).pw_dir, ".cache", "typst", "packages")
+    if cache.exists():
+        pytest.skip("Typst's package cache is not empty to begin with")
+    artifacts = await LocalRenderBackend().render(_wrapping(0))
+    (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    text = page.extract_text()
+    assert text.index("BESIDE") < text.index("AFTER") < text.index("OVER")
+    assert len(page.images) == 2
+    assert not cache.exists()
+
+
+async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
+    import io
+
+    from pypdf import PdfReader
+
+    artifacts = await LocalRenderBackend().render(_wrapping(33))
+    first, second = PdfReader(io.BytesIO(artifacts[0].content)).pages
+    assert "Line 32" in first.extract_text()
+    assert "BESIDE" not in first.extract_text()
+    assert (len(first.images), len(second.images)) == (0, 2)
+    assert "BESIDE" in second.extract_text()
+
+
+async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):
+    """A photo kept with an upright copy goes into a Word file as that copy:
+    Word lays a picture out by its pixels and never turns it as its camera
+    said to. One without a copy goes in as it was sent."""
+    import io
+    import zipfile
+
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    storage = get_guild_storage(1)
+    for key, size in (
+        ("photo.jpg", (300, 100)),
+        (picture_copies("photo.jpg")[0], (100, 300)),
+        ("plain.jpg", (200, 100)),
+    ):
+        out = io.BytesIO()
+        Image.new("RGB", size).save(out, format="JPEG")
+        storage.write(key, out.getvalue())
+    blocks, assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    {"type": "image", "src": f"/uploads/1/{name}"}
+                    for name in ("photo.jpg", "plain.jpg")
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    data = {"title": "T", "blocks": blocks, "assets": assets}
+
+    [word] = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="word", data=data, format="docx"),),
+        )
+    )
+
+    package = zipfile.ZipFile(io.BytesIO(word.content))
+    sizes = {
+        Image.open(io.BytesIO(package.read(name))).size
+        for name in package.namelist()
+        if name.startswith("word/media/")
+    }
+    assert sizes == {(100, 300), (200, 100)}

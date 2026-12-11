@@ -76,7 +76,7 @@ A brand is three colors and two fonts that members find first wherever they pick
 
 Everything saves as soon as you pick it. Your colors then sit at the top of every color picker in the community, so the tags, statuses and text colors people choose can match. Your fonts sit at the top of the font menu in documents, wiki pages and spreadsheets. Text set in **Heading** follows the community's heading font, so if you change the font later, that text changes with it. The community home sets its name, headings and card titles in **Heading** and the rest of its text in **Body**. The rest of the app keeps each person's own theme.
 
-One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely.
+One file per font. A variable font carries all its weights in that one file; with any other kind, the browser draws bold and italic itself, which is passable rather than lovely. PDF and Word exports of documents and wiki pages use an uploaded font too, and a Word file carries it with it, so the text looks right on a computer that doesn't have the font.
 
 ## Pick your community's mail name
 
@@ -355,9 +355,8 @@ Only a superadmin can delete a community. If you only want out, [leave it](commu
 
 1. Open Community settings and select **Danger zone**.
 2. Select **Delete community**.
-3. Type your password in **Confirm your password**, if your account has one.
-4. Type the phrase it shows, `DELETE COMMUNITY` and the community's name in capitals.
-5. Select **Delete**.
+3. Type the phrase it shows, `DELETE COMMUNITY` and the community's name in capitals.
+4. Select **Delete**, and [prove it's you](../account/sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
 
 The community disappears for everyone in it straight away: initiatives, projects, tasks, files, members and settings. You get an email saying when it will be gone for good.
 

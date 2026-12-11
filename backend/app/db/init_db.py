@@ -66,7 +66,7 @@ async def init_owner() -> None:
             user_id=user.id,
             email=settings.FIRST_OWNER_EMAIL,
             source=addresses.SOURCE_SIGNUP,
-            verified=True,
+            proved_by=addresses.ProvedBy.HOLDER,
         )
         await dm_settings_service.seed_for_new_account(session, user_id=user.id)
         # Nobody signed in made this account, so it carries no actor.

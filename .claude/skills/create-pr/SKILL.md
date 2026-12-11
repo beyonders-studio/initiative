@@ -204,15 +204,15 @@ The CI workflow's jobs on this repo include **Backend Lint & Tests**,
      breaks what the last release's API took. Keep the old shape, or, if
      the break is intended, add the lines it printed to
      `backend/api-breaking-changes.md` and say why in the PR body.
-   - **Generated types**: if backend schemas changed, regenerate per
-     `CLAUDE.md` (Orval) and commit the output.
+   - **Generated types**: if backend schemas changed, run
+     `scripts/ci/check codegen` and commit the output.
 3. Other jobs may still be running — fix the one you have while they finish. If
    a second job fails while you're working, fold that fix into the same commit.
 4. Commit, push, and re-enter §4's loop.
 
 **Frontend Lint & Tests** and **Check Generated Types** report in a few
 minutes; **Backend Lint & Tests** is the long pole. Detect Changes picks its
-mode from the diff (CLAUDE.md, "Which backend tests a pull request runs"):
+mode from the diff (`backend/CLAUDE.md`, "Which backend tests a pull request runs"):
 - **every test** (the ~26-minute case) for a change test selection cannot see:
   under `backend/`, `alembic/`, `app/db/`, `app/testing/`,
   `app/core/capabilities.py`, `app/core/config.py`, `conftest.py`,

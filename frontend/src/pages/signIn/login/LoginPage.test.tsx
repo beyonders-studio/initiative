@@ -49,7 +49,7 @@ const mocks = vi.hoisted(() => ({
     return name === "NotAllowedError" ? "auth:login.passkeyCancelled" : "auth:login.passkeyFailed";
   }),
   /** Read on every render, so a test can say what the deployment offers. */
-  config: { passwordLoginEnabled: true, passkeyLoginEnabled: true },
+  config: { passwordLoginEnabled: true, passkeyLoginEnabled: true, mailEnabled: true },
   server: { isNativePlatform: false } as {
     isNativePlatform: boolean;
     isServerConfigured?: boolean;
@@ -192,7 +192,7 @@ const resetLoginMocks = () => {
   mocks.passkeysRunHere.mockReset().mockReturnValue(true);
   mocks.browserMayHoldOtherPasskeys.mockReset().mockReturnValue(false);
   mocks.browserOffersPasskeyAutofill.mockReset().mockResolvedValue(false);
-  mocks.config = { passwordLoginEnabled: true, passkeyLoginEnabled: true };
+  mocks.config = { passwordLoginEnabled: true, passkeyLoginEnabled: true, mailEnabled: true };
   mocks.server = { isNativePlatform: false };
   vi.mocked(Browser.open).mockClear();
   mocks.get.mockReset().mockResolvedValue({ data: { providers: [] } });
@@ -361,6 +361,42 @@ describe("LoginPage return path", () => {
   });
 });
 
+describe("LoginPage invite and recovery", () => {
+  beforeEach(resetLoginMocks);
+
+  it("carries the invite into a provider's sign-in, and comes back to it", async () => {
+    // The provider can make the account the invite is for; one that already
+    // existed comes back to the invite to accept it.
+    const user = userEvent.setup();
+    offering([corp]);
+    const departure = watchWhereItLeavesFor();
+    try {
+      renderLogin({ invite_code: "abc123" });
+
+      await user.click(await screen.findByRole("button", { name: /continue with corp/i }));
+
+      expect(departure.left()).toBe(
+        "/api/v1/auth/corp/login?next=%2Finvite%2Fabc123&invite=abc123"
+      );
+    } finally {
+      departure.restore();
+    }
+  });
+
+  it.each([
+    [true, /forgot password/i],
+    [false, /use a recovery code/i],
+  ])("with mail %s, leads to the way back in it can offer", async (mail, link) => {
+    mocks.config = { ...mocks.config, mailEnabled: mail };
+    renderLogin();
+
+    expect(await screen.findByRole("link", { name: link })).toHaveAttribute(
+      "href",
+      "/forgot-password"
+    );
+  });
+});
+
 describe("LoginPage passkey", () => {
   let consoleDebug: ReturnType<typeof vi.spyOn>;
 
@@ -384,7 +420,7 @@ describe("LoginPage passkey", () => {
     [
       "the deployment has withdrawn them",
       () => {
-        mocks.config = { passwordLoginEnabled: true, passkeyLoginEnabled: false };
+        mocks.config = { ...mocks.config, passwordLoginEnabled: true, passkeyLoginEnabled: false };
       },
     ],
     ["this browser cannot present one", () => mocks.passkeysRunHere.mockReturnValue(false)],
@@ -466,7 +502,7 @@ describe("LoginPage passkey", () => {
   });
 
   it("waits in no autofill where there is no address field to wait in", async () => {
-    mocks.config = { passwordLoginEnabled: false, passkeyLoginEnabled: true };
+    mocks.config = { ...mocks.config, passwordLoginEnabled: false, passkeyLoginEnabled: true };
     mocks.browserOffersPasskeyAutofill.mockResolvedValue(true);
     renderLogin();
 
@@ -476,7 +512,7 @@ describe("LoginPage passkey", () => {
   });
 
   it("says so where no way in is offered, rather than showing an empty card", async () => {
-    mocks.config = { passwordLoginEnabled: false, passkeyLoginEnabled: false };
+    mocks.config = { ...mocks.config, passwordLoginEnabled: false, passkeyLoginEnabled: false };
     renderLogin();
 
     expect(await screen.findByText(/offers no way to sign in/i)).toBeInTheDocument();

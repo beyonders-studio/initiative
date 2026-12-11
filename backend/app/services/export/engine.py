@@ -195,7 +195,9 @@ async def start_export(
             session, user=user, guild_id=guild_id, params=params, format=format
         )
         request = await apply_brand(request, session)
-        request = stamp_export(request, await name_here(session, user))
+        request = replace(
+            stamp_export(request, await name_here(session, user)), user_id=user.id
+        )
         stem = _bundle_stem(source, params.get("tz"))
         force_zip = getattr(adapter, "force_zip", False)
         if any(_is_stored(item, request) for item in request.batch):

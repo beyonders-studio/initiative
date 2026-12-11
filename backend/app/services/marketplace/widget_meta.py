@@ -90,7 +90,9 @@ def localized_text(raw: Any, max_length: int) -> dict[str, str] | None:
             continue
         if not isinstance(value, str):
             continue
-        text = value.strip()[:max_length]
+        # Trimmed again after the cut, so cleaning the result again gives it
+        # back unchanged: a stored version is compared with its republish.
+        text = value.strip()[:max_length].rstrip()
         if text:
             out[tag] = text
     return out or None

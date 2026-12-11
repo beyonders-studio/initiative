@@ -30,6 +30,8 @@ import { PluginConnectionsPanel } from "./PluginConnectionsPanel";
 const connect = vi.fn();
 const save = vi.fn();
 const disconnect = vi.fn();
+const borrowConnection = vi.fn();
+const setScopes = vi.fn();
 /** How the last save went. */
 let saved: { isError: boolean; error: unknown } = { isError: false, error: null };
 
@@ -38,6 +40,13 @@ vi.mock("@/hooks/useCommunityPluginDetail", async (importOriginal) => ({
   useConnectPlugin: () => ({ mutate: connect, isPending: false }),
   useUpdatePluginConfig: () => ({ mutate: save, isPending: false, ...saved }),
   useDisconnectPlugin: () => ({ mutate: disconnect, isPending: false }),
+  useBorrowConnection: () => ({ mutate: borrowConnection, isPending: false, isError: false }),
+  useCommunityPluginDetail: () => ({ data: { granted_scopes: ["projects:read"] } }),
+}));
+
+vi.mock("@/hooks/useCommunityPlugins", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useCommunityPlugins")>()),
+  useSetPluginScopes: () => ({ mutate: setScopes, isPending: false }),
 }));
 
 const opened = vi.fn();
@@ -60,6 +69,7 @@ const base: CommunityPluginConnectionRead = {
   platform: false,
   setup: null,
   summary_returns: [],
+  borrow: null,
 };
 
 /** The community's own credential, granted at the vendor rather than typed. */
@@ -83,6 +93,8 @@ const render = (connection: CommunityPluginConnectionRead, canManage = true) =>
   ));
 
 beforeEach(() => {
+  borrowConnection.mockReset();
+  setScopes.mockReset();
   connect.mockReset();
   save.mockReset();
   saved = { isError: false, error: null };
@@ -433,5 +445,76 @@ describe("what follows a community connection", () => {
     expect(await screen.findByText(/set this up/i)).toBeInTheDocument();
     expect(screen.queryByText("Synced")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sync the store" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a connection borrowed from another plug-in", () => {
+  /** Uses the store's own plug-in's connection: nothing typed, nothing run. */
+  const borrowed = (state: string): CommunityPluginConnectionRead => ({
+    ...base,
+    id: "store",
+    label: { en: "Store" },
+    fields: [{ key: "shop", type: "string", label: { en: "Shop" }, managed: true }],
+    borrow: {
+      plugin: "acme.shop",
+      name: "Shop",
+      connection: "store",
+      install_id: 8,
+      listing_uid: "TESTAPP0000031",
+      state,
+    },
+  });
+
+  it("sends the admin to add the other plug-in when the community has none", async () => {
+    render(borrowed("not_installed"));
+
+    expect(
+      await screen.findByText("Add Shop to this community and connect it first.")
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Add Shop" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/marketplace/acme.shop")
+    );
+    expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("allows the plug-in to use the other one, keeping what it was granted", async () => {
+    render(borrowed("not_allowed"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    expect(setScopes).toHaveBeenCalledWith(["projects:read", "plugins:acme.shop"]);
+  });
+
+  it("opens the other plug-in to connect it there first", async () => {
+    render(borrowed("not_connected"));
+
+    expect(await screen.findByRole("link", { name: "Open Shop" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("plugin=8")
+    );
+  });
+
+  it("connects with one button once the other plug-in lends, and again once it changed", async () => {
+    borrowConnection.mockImplementation((_id, options) =>
+      options.onSuccess({ connections: [{ ...borrowed("ready"), satisfied: true }] })
+    );
+    const success = vi.spyOn(toast, "success");
+    const { unmount } = render(borrowed("ready"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+
+    expect(borrowConnection).toHaveBeenCalledWith("store", expect.anything());
+    expect(success).toHaveBeenCalledWith("Connected through Shop.");
+    unmount();
+
+    render({ ...borrowed("changed"), satisfied: true });
+    expect(
+      await screen.findByText(
+        "Shop is connected to another account now. Connect again to keep using it."
+      )
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
   });
 });

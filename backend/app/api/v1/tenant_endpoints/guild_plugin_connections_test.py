@@ -60,6 +60,7 @@ from app.testing import (
     marketplace_uid,
     route_session_to_guild,
     sealed_vendor_values,
+    signed_in_headers,
 )
 
 
@@ -1215,12 +1216,8 @@ async def test_closing_an_account_or_deleting_the_guild_revokes_what_it_ends(
 
     response = await client.post(
         "/api/v1/me/delete-account",
-        headers=member.headers,
-        json={
-            "password": "testpassword123",
-            "action": "soft_delete",
-            "confirmation_text": "DELETE MY ACCOUNT",
-        },
+        headers=await signed_in_headers(session, member.user, proved_with=["pwd"]),
+        json={"action": "soft_delete", "confirmation_text": "DELETE MY ACCOUNT"},
     )
     assert response.status_code == 200, response.text
     assert {row.user_id for row in await _rows(session, seat.guild.id)} == {
@@ -1236,11 +1233,8 @@ async def test_closing_an_account_or_deleting_the_guild_revokes_what_it_ends(
     response = await client.request(
         "DELETE",
         f"/api/v1/communities/{seat.guild.id}",
-        headers=seat.headers,
-        json={
-            "password": "testpassword123",
-            "confirmation_text": f"DELETE COMMUNITY {seat.guild.name.upper()}",
-        },
+        headers=await signed_in_headers(session, seat.user, proved_with=["pwd"]),
+        json={"confirmation_text": f"DELETE COMMUNITY {seat.guild.name.upper()}"},
     )
     assert response.status_code == 204, response.text
     assert [i.reason for i in recorded_revocations] == ["guild_deleted"]

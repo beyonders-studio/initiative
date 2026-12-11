@@ -31,6 +31,7 @@ from app.models.platform.guild import (
     GuildMembership,
 )
 from app.models.platform.identity_ref import IdentityEntity, IdentityPurpose
+from app.models.platform.user import User
 from app.models.tenant.content_hold import ContentHold
 from app.models.tenant.guild_plugin_user_connection import GuildPluginUserConnection
 from app.services import email as email_service
@@ -47,9 +48,8 @@ from app.testing.factories import (
     create_plugin_user_connection,
     create_user,
     get_auth_headers,
+    signed_in_headers,
 )
-
-PASSWORD = "testpassword123"
 
 
 async def _seated_guild(session: AsyncSession, **overrides):
@@ -64,16 +64,13 @@ async def _seated_guild(session: AsyncSession, **overrides):
 
 
 async def _delete_via_danger_zone(
-    client: AsyncClient, *, guild: Guild, headers: dict[str, str]
+    client: AsyncClient, session: AsyncSession, *, guild: Guild, user: User
 ) -> None:
     response = await client.request(
         "DELETE",
         f"/api/v1/communities/{guild.id}",
-        headers=headers,
-        json={
-            "password": PASSWORD,
-            "confirmation_text": f"DELETE COMMUNITY {guild.name.upper()}",
-        },
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
+        json={"confirmation_text": f"DELETE COMMUNITY {guild.name.upper()}"},
     )
     assert response.status_code == 204, response.text
     # The deletion arms the community's plug-in hook timer once it commits, on
@@ -98,7 +95,7 @@ async def test_deleting_keeps_the_row_the_roster_and_the_content(
             session, user=await create_user(session), guild=guild
         )
 
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
     session.expunge_all()
     row = (await session.exec(select(Guild).where(Guild.id == guild.id))).one()
@@ -131,7 +128,7 @@ async def test_a_deleted_community_is_gone_for_its_admin_too(
     listed = await client.get("/api/v1/communities/", headers=headers)
     assert [g["id"] for g in listed.json()] == [guild.id]
 
-    await _delete_via_danger_zone(client, guild=guild, headers=headers)
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
     listed = await client.get("/api/v1/communities/", headers=headers)
     assert listed.json() == []
@@ -176,7 +173,7 @@ async def test_restore_brings_it_back_at_the_status_the_operator_names(
     # Two members, so the roster — and with it the seat — survives the delete
     # and the restore has nothing to ask about.
     await create_guild_membership(session, user=await create_user(session), guild=guild)
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
     response = await client.post(
         f"/api/v1/settings/communities/{guild.id}/restore",
@@ -222,9 +219,7 @@ async def test_billing_keeps_its_name_for_a_deleted_community_and_hears_both_way
     ref = await billing_ref(IdentityEntity.guild, guild.id)
 
     async with billing_manages_plans(session):
-        await _delete_via_danger_zone(
-            client, guild=guild, headers=get_auth_headers(admin)
-        )
+        await _delete_via_danger_zone(client, session, guild=guild, user=admin)
         assert await _billing_ref(guild.id) == ref
         assert await _lifecycle_changes(session, guild.id) == ["community.deleted"]
 
@@ -246,7 +241,7 @@ async def test_the_purge_is_what_drops_billings_name(
 ):
     admin, guild = await _seated_guild(session)
     await billing_ref(IdentityEntity.guild, guild.id)
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
     session.expunge_all()
     row = (await session.exec(select(Guild).where(Guild.id == guild.id))).one()
 
@@ -283,7 +278,7 @@ async def test_its_plugins_keep_their_names_until_the_purge_erases_them(
         sector_plugin="tests.purged",
     )
     await session.commit()
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
     assert await plugin_refs.resolve_plugin_ref(session, ref=member, guild_id=guild_id)
 
     session.expunge_all()
@@ -433,11 +428,9 @@ async def test_the_purge_waits_out_the_whole_window(
     from app.db.session import SystemSessionLocal
 
     admin, guild = await _seated_guild(session)
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
     other_admin, other = await _seated_guild(session)
-    await _delete_via_danger_zone(
-        client, guild=other, headers=get_auth_headers(other_admin)
-    )
+    await _delete_via_danger_zone(client, session, guild=other, user=other_admin)
     guild_id, other_id = guild.id, other.id
     session.expunge_all()
 
@@ -503,7 +496,7 @@ async def test_the_window_is_the_deployments_to_set(
     """One figure for the whole server, set by whoever runs it."""
     operator = await acting_user("owner")
     admin, guild = await _seated_guild(session)
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
     response = await client.put(
         "/api/v1/settings/community",
@@ -545,7 +538,7 @@ async def test_a_deployment_can_keep_deleted_communities_forever(
     """
     operator = await acting_user("owner")
     admin, guild = await _seated_guild(session)
-    await _delete_via_danger_zone(client, guild=guild, headers=get_auth_headers(admin))
+    await _delete_via_danger_zone(client, session, guild=guild, user=admin)
 
     response = await client.put(
         "/api/v1/settings/community",
@@ -854,7 +847,7 @@ async def test_the_hold_is_told_in_each_seats_language(
         user_id=seat.id,
         email="hold-en-2@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     guild = await create_guild(session, creator=seat)

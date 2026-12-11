@@ -36,6 +36,35 @@ class LoginProvidersResponse(SanitizedBaseModel):
     )
 
 
+class LinkedProvider(SanitizedBaseModel):
+    """A provider linked to the account, as My Settings → Security lists it."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    #: The link's id, what Disconnect names.
+    id: int
+    provider: LoginProviderEntry
+    last_used_at: datetime | None = None
+
+
+class SignInProvidersRead(SanitizedBaseModel):
+    """The account's provider links, and the providers Connect offers."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    linked: list[LinkedProvider]
+    available: list[LoginProviderEntry]
+
+
+class ProviderLinkTicket(SanitizedBaseModel):
+    """Opens one provider's sign-in for Connect, once: sent as ``link`` with the
+    client's ``code_challenge`` to the provider's ``login_url``."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    ticket: str
+
+
 class VerificationSendResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -88,6 +117,12 @@ class PasswordResetSubmit(SanitizedBaseModel):
     # so all policy failures surface with a flat error code from
     # ``PasswordMessages`` that ``errors.json`` can map.
     password: RawTextStr = Field(max_length=256)
+
+
+class PasswordStepUp(SanitizedBaseModel):
+    """The account's password, typed at the prompt to prove it is them."""
+
+    password: RawTextStr = Field(min_length=1, max_length=256)
 
 
 class NativeSignInRedeem(SanitizedBaseModel):

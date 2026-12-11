@@ -49,6 +49,7 @@ from app.core.tools import CHILD_KINDS, Tool
 from app.db.plugin_tools import tool_set
 from app.models.platform.access_grant import AccessGrant
 from app.models.platform.auth_provider import AuthProvider, AuthProviderKind
+from app.models.platform.billing import Pool
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.guild import CommunityRole, Guild, GuildMembership
 from app.models.platform.guild_administration import GuildAdministration
@@ -212,7 +213,7 @@ async def create_user(
         user_id=user.id,
         email=email_raw,
         source=addresses.SOURCE_SIGNUP,
-        verified=address_confirmed,
+        proved_by=addresses.ProvedBy.HOLDER if address_confirmed else None,
     )
     await dm_settings_service.seed_for_new_account(session, user_id=user.id)
     # The name this account's access tokens carry. Kept on the object because
@@ -650,12 +651,22 @@ def get_auth_headers(user: User) -> dict[str, str]:
 
 
 async def signed_in_headers(
-    session: AsyncSession, user: User, *, amr: list[str] | None = None
+    session: AsyncSession,
+    user: User,
+    *,
+    amr: list[str] | None = None,
+    proved_with: list[str] | None = None,
+    proved_at: datetime | None = None,
 ) -> dict[str, str]:
     """Authorization headers naming a real ``auth_sessions`` row, as a signed-in
     app's do — for what is tied to the sign-in behind a request, such as a
     registered push token. ``amr`` is how the sign-in was proved; a passkey's
-    (``["hwk"]``) makes a change to the account at once rather than holding it."""
+    (``["hwk"]``) makes a change to the account at once rather than holding it.
+
+    ``proved_with`` records a proof made at the prompt on the session, with
+    those ``amr`` values, at ``proved_at`` (now by default): what the actions
+    behind ``proof.require_proof`` ask for. ``["pwd"]`` is the password's,
+    ``["mfa", "otp"]`` an authenticator code's."""
     from app.services.auth import sessions as session_service
 
     user_id = user.id
@@ -663,6 +674,9 @@ async def signed_in_headers(
     issued = await session_service.create_session(
         session, user_id=user_id, amr=amr, satisfied_providers=[]
     )
+    if proved_with is not None:
+        issued.session.proved_with = proved_with
+        issued.session.proved_at = proved_at or issued.session.created_at
     session_id = issued.session.id
     await session.commit()
     return {
@@ -2324,6 +2338,27 @@ async def create_upload(
     return upload
 
 
+async def create_pool(
+    session: AsyncSession, *, guild_ids: Sequence[int] = (), **overrides: Any
+) -> Pool:
+    """Create a pool, as billing's ``pools/sync`` would, with no caps unless
+    given, and set each of ``guild_ids`` to draw on it."""
+    pool = Pool(
+        **{"ref": f"pool-{uuid.uuid4().hex[:12]}", "billing_version": 1, **overrides}
+    )
+    session.add(pool)
+    await session.flush()
+    for guild_id in guild_ids:
+        await session.exec(
+            update(GuildAdministration)
+            .where(col(GuildAdministration.guild_id) == guild_id)
+            .values(pool_id=pool.id)
+        )
+    await session.commit()
+    await session.refresh(pool)
+    return pool
+
+
 async def create_export_job(
     session: AsyncSession, guild: Guild, creator: User, **overrides: Any
 ) -> DataJob:
@@ -2335,7 +2370,7 @@ async def create_export_job(
         "created_by": creator.id,
         "created_by_kind": ActorKind.member,
         "source": "tasks",
-        "template_id": "task-table",
+        "template_id": "data-table",
         "format": "pdf",
     }
     job = DataJob(**{**defaults, **overrides})

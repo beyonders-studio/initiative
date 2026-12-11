@@ -147,6 +147,23 @@ One thing blocks deleting an account: holding a community's only superadmin seat
 
 Lowering a limit below what a community already uses blocks new uploads or members. It never removes a file or a member.
 
+### Limits communities share
+
+On a server whose plans come from a billing service, billing can also give a group of communities limits they share: storage, members and monthly AI credits. It can give the whole server the same three, and a limit on accounts in place of members. Each shared limit sits beside the community's own, so an upload, a join or an AI request has to fit both.
+
+| Shared limit | What counts against it |
+|---|---|
+| Storage | Everything the group's communities store, counted as their own storage limits count it. |
+| Members | Each person who belongs to any of the group's communities, once. Guests take no seat. Somebody already in one of them joins the others freely. |
+| Accounts, for the whole server | Every active account. Past it, a new account is refused, at registration and at single sign-on alike, and so is anything that makes an account active again: reactivating it, lifting its suspension, or restoring it from deletion, by you or by its holder signing in. |
+| Monthly AI credits | What the group's communities draw from their monthly allowances this month. A community draws its allowance only as far as its group's credits reach, then its extra credits. |
+
+A community in the trash counts against none of them.
+
+Billing sets these and you can't change them here. A server without billing has none, and neither does a community billing has put in no group.
+
+As a shared limit fills up, billing tells the people it names, in the bell and by email, at 75%, 90% and 100%. The whole server's limits go to staff who open billing from the operator dashboard. A group's go to whoever billing put in charge of it, who opens billing from **My Settings → Billing**.
+
 The sheet also lists **Who it counts as its own** for a community running its own sign-in, which is where you [agree its claim](single-sign-on.md#agreeing-a-communitys-claim).
 
 ### A community's status

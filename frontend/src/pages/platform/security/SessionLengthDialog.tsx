@@ -21,8 +21,8 @@ import type { RuleDialogProps } from "./ruleDialog";
 /**
  * How long somebody may stay signed in before signing in again, and how long
  * a session may sit untouched. Saved together, because they are two halves of
- * one answer and the server takes them in one write. Blank asks for no limit,
- * which is where a self-hosted deployment starts.
+ * one answer and the server takes them in one write. Blank leaves the
+ * server's default of thirty days.
  */
 export const SessionLengthDialog = ({
   settings,

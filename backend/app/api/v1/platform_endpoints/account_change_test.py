@@ -92,7 +92,7 @@ async def _address(
         user_id=user.id,
         email=email,
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
         now=datetime.now(UTC),
     )
@@ -197,7 +197,7 @@ async def test_a_link_holds_only_while_its_address_stands_on_the_same_proof(
         user_id=user.id,
         email="leaves@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     await session.commit()
@@ -323,7 +323,7 @@ async def test_undoing_a_primary_change_moves_it_back_unless_it_moved_again(
         user_id=user_id,
         email=f"idp-{user_id}@oidc.local",
         source=addresses.SOURCE_SYNTHETIC,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     kept.is_primary = False
@@ -336,8 +336,7 @@ async def test_undoing_a_primary_change_moves_it_back_unless_it_moved_again(
 
     held = await client.put(
         f"/api/v1/me/emails/{taker.id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     await email_outbox._run_pass(session, now=datetime.now(UTC))
@@ -413,7 +412,7 @@ async def test_undoing_a_removal_puts_the_address_back_over_the_later_ones(
         user_id=user_id,
         email=f"idp-{user_id}@oidc.local",
         source=addresses.SOURCE_SYNTHETIC,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
         now=datetime.now(UTC),
     )
@@ -428,8 +427,7 @@ async def test_undoing_a_removal_puts_the_address_back_over_the_later_ones(
 
     held = await client.post(
         f"/api/v1/me/emails/{older.id}/remove",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     await email_outbox._run_pass(session, now=datetime.now(UTC))
@@ -498,8 +496,7 @@ async def test_a_waiting_change_is_cancelled_from_an_older_address(
     newer = await _address(session, user, "moves-to@example.com")
     held = await client.put(
         f"/api/v1/me/emails/{newer.id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert held.status_code == 202, held.text
     mailed.clear()

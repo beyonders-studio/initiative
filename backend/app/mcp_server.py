@@ -309,6 +309,19 @@ _ROUTE_MAPS = [
 ]
 
 
+#: What a write to a thing with a body replies with: which thing it was, and the
+#: version its next edit sends. The body is what the caller just sent, and a
+#: long document handed back cost it twice.
+_BODY_WRITE_REPLY = ("id", "content_version")
+
+
+def _writes_a_body(route: HTTPRoute, schema: dict[str, Any] | None) -> bool:
+    """Whether the tool writes something whose read carries a body version."""
+    return route.method.upper() != "GET" and "content_version" in (
+        (schema or {}).get("properties") or {}
+    )
+
+
 class TrimResultMiddleware(Middleware):
     """Trim every tool result to what a caller acts on (see
     :func:`app.services.compact.trim`).
@@ -317,15 +330,21 @@ class TrimResultMiddleware(Middleware):
     route (and its RLS gates) have run — only removes fields from the payload;
     it never adds, changes or reorders anything. Which fields are free-form is
     read off each tool's response schema when the server is built (see
-    ``_free_form_keys``), so a new one is left alone by construction.
+    ``_free_form_keys``), so a new one is left alone by construction. A write
+    to a thing with a body (``body_writes``) keeps only ``_BODY_WRITE_REPLY``.
 
     Removing keys is possible because the tools publish no output schema (see
     ``_drop_output_schema``); against one, a missing key fails the client's
     validation.
     """
 
-    def __init__(self, free_form_keys: dict[str, frozenset[str]] | None = None):
+    def __init__(
+        self,
+        free_form_keys: dict[str, frozenset[str]] | None = None,
+        body_writes: frozenset[str] = frozenset(),
+    ):
         self._free_form_keys = free_form_keys or {}
+        self._body_writes = body_writes
 
     async def on_call_tool(
         self,
@@ -338,11 +357,15 @@ class TrimResultMiddleware(Middleware):
             # text); there's nothing to trim.
             return result
 
-        free_form = self._free_form_keys.get(context.message.name, frozenset())
+        name = context.message.name
+        structured = result.structured_content
+        if name in self._body_writes:
+            structured = {k: structured.get(k) for k in _BODY_WRITE_REPLY}
+        free_form = self._free_form_keys.get(name, frozenset())
         # The text block is serialized from the trimmed structure, so the two
         # always say the same thing.
         return ToolResult(
-            structured_content=trim(result.structured_content, free_form),
+            structured_content=trim(structured, free_form),
             meta=result.meta,
             is_error=result.is_error,
         )
@@ -821,6 +844,7 @@ def build_mcp_server(app: FastAPI) -> FastMCP:
     The app must already have its routers included so the RouteMap can see them.
     """
     free_form_keys: dict[str, frozenset[str]] = {}
+    body_writes: set[str] = set()
     page_sizes: dict[str, tuple[int, int]] = {}
     model_summaries = _model_summaries(app.openapi())
 
@@ -831,9 +855,13 @@ def build_mcp_server(app: FastAPI) -> FastMCP:
         _annotate(route, component)
         name = getattr(component, "name", None)
         if name is not None:
-            free_form_keys[name] = _free_form_keys(
-                getattr(component, "output_schema", None)
-            )
+            output_schema = getattr(component, "output_schema", None)
+            free_form_keys[name] = _free_form_keys(output_schema)
+            if _writes_a_body(route, output_schema):
+                body_writes.add(name)
+                component.description += (  # type: ignore[attr-defined]
+                    " Replies with only its `id` and `content_version`."
+                )
             bounds = _page_size_bounds(component)
             if bounds is not None:
                 page_sizes[name] = bounds
@@ -848,5 +876,5 @@ def build_mcp_server(app: FastAPI) -> FastMCP:
         httpx_client_kwargs={"event_hooks": {"request": [_forward_authorization]}},
     )
     server.add_middleware(ArgumentDefaultsMiddleware(_ARGUMENT_DEFAULTS, page_sizes))
-    server.add_middleware(TrimResultMiddleware(free_form_keys))
+    server.add_middleware(TrimResultMiddleware(free_form_keys, frozenset(body_writes)))
     return server

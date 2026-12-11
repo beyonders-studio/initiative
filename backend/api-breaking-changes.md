@@ -7,6 +7,138 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.83.0
+
+### A proof made at the prompt, in place of a password in the form
+
+The actions that asked for the current password, or for a second factor in
+their body, take neither. They refuse a session that has not proved it is the
+person with `403 RECENT_PROOF_REQUIRED` (`PROOF_FACTOR_REQUIRED` where only
+the account's own second factor answers), and the client proves it at the
+prompt: `POST /auth/step-up/password`, the passkey, authenticator and emailed
+code step-ups, or a provider sign-in begun with `reauth=true`. The account's
+record says what the prompt can offer in `password_confirms` and
+`sign_in_provider_ids` in place of `password_required` and
+`has_federated_identity`.
+
+- POST /api/v1/access-grants/break-glass/passkey api path removed without deprecation
+- POST /api/v1/auth/passkeys/{passkey_id}/remove removed the request body
+- POST /api/v1/auth/password/remove removed the request body
+- POST /api/v1/auth/recovery-codes/regenerate removed the request body
+- POST /api/v1/auth/register removed the required property `has_federated_identity` from the response with the `201` status
+- POST /api/v1/auth/register removed the required property `password_required` from the response with the `201` status
+- POST /api/v1/auth/totp/enroll removed the request body
+- GET /api/v1/me removed the required property `has_federated_identity` from the response with the `200` status
+- GET /api/v1/me removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/me removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/me removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/me/age-confirmation removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/me/age-confirmation removed the required property `password_required` from the response with the `200` status
+- PUT /api/v1/me/avatar removed the required property `has_federated_identity` from the response with the `200` status
+- PUT /api/v1/me/avatar removed the required property `password_required` from the response with the `200` status
+- GET /api/v1/me/emails removed the required property `password_required` from the response with the `200` status
+- PUT /api/v1/me/emails/{address_id}/primary removed the request body
+- POST /api/v1/me/emails/{address_id}/remove removed the request body
+- POST /api/v1/me/legal-acceptance removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/me/legal-acceptance removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/me/username removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/me/username removed the required property `password_required` from the response with the `200` status
+- GET /api/v1/operator/users removed the required property `items/items/has_federated_identity` from the response with the `200` status
+- GET /api/v1/operator/users removed the required property `items/items/password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/age-block removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/age-block removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/api-keys removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/api-keys removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/platform-role removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/platform-role removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/profile/{field} removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/profile/{field} removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/reactivate removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/reactivate removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/restore removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/restore removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sessions removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sessions removed the required property `password_required` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sign-in-lock removed the required property `has_federated_identity` from the response with the `200` status
+- DELETE /api/v1/operator/users/{user_id}/sign-in-lock removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/suspension removed the required property `has_federated_identity` from the response with the `200` status
+- POST /api/v1/operator/users/{user_id}/suspension removed the required property `password_required` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/username removed the required property `has_federated_identity` from the response with the `200` status
+- PATCH /api/v1/operator/users/{user_id}/username removed the required property `password_required` from the response with the `200` status
+- POST /api/v1/settings/communities/{community_id}/billing/service-handoff removed the request body
+
+### How full a shared limit is
+
+The bell has a new kind of line, `pool_usage`, which billing sends a person
+when communities they look after, or the whole server, have used most of a
+limit they share. A client draws a kind it does not know as a generic
+notification line.
+
+- GET /api/v1/notifications/ added the new `pool_usage` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `pool_usage` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `pool_usage` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `pool_usage` enum value to the `type` response property for the response status `200`
+
+### One way into billing
+
+The operator dashboard's four billing handoffs are one, `POST /api/v1/me/billing-handoff`,
+which carries the person's billing capabilities; the billing service opens the
+pages they allow. The Billing tab and My Settings › Billing call it.
+
+- POST /api/v1/settings/billing/contracts-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/control-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/directory-handoff api path removed without deprecation
+- POST /api/v1/settings/billing/insights-handoff api path removed without deprecation
+
+### The daily database backup's notice
+
+The bell has a new kind of line, `database_backup_failed`, which goes to the
+platform's owners when the daily database dump fails or has no folder. A
+client draws a kind it does not know as a generic notification line.
+
+- GET /api/v1/notifications/ added the new `database_backup_failed` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `database_backup_failed` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `database_backup_failed` enum value to the `type` response property for the response status `200`
+
+### Account changes in the bell
+
+The bell has a new kind of line, `account_changed`, which tells a person their
+password, passkey, second factor, address or sign-in providers changed, on a
+server that cannot send mail. A client draws a kind it does not know as a
+generic notification line.
+
+- GET /api/v1/notifications/ added the new `account_changed` enum value to the `notifications/items/type` response property for the response status `200`
+- GET /api/v1/notifications/{notification_id}/alert added the new `account_changed` enum value to the `notification/type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/read added the new `account_changed` enum value to the `type` response property for the response status `200`
+- POST /api/v1/notifications/{notification_id}/unread added the new `account_changed` enum value to the `type` response property for the response status `200`
+
+### Uploads are marked binary
+
+FastAPI 0.165.1 marks each uploaded file in a multipart body `format: binary`
+beside its `contentMediaType`. The request is sent as before.
+
+- POST /api/v1/announcements/operator/images the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/attachments/ the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/attachments/pasted the `file` request property `format` changed from `none` to `binary`
+- PUT /api/v1/c/{community_id}/brand/fonts/{role} the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/upload the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/{file_id}/spreadsheet/import the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/files/{file_id}/versions the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- PUT /api/v1/c/{community_id}/files/{file_id}/versions/{version_id}/thumbnail the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/atlassian/export the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/backup the `file/anyOf[subschema #1]/` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/imports/envelope/archive the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/c/{community_id}/marketplace/share the `images/items/` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/banner the `card` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/banner the `full` request property `format` changed from `none` to `binary`
+- PUT /api/v1/communities/{community_id}/icon the `icon` request property `format` changed from `none` to `binary`
+- POST /api/v1/marketplace/local/media the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/marketplace/registry/bundle the `file` request property `format` changed from `none` to `binary`
+- PUT /api/v1/me/avatar the `file` request property `format` changed from `none` to `binary`
+- POST /api/v1/me/tickets the `files/items/` request property `format` changed from `none` to `binary`
+- POST /api/v1/me/tickets/{task_id}/replies the `files/items/` request property `format` changed from `none` to `binary`
+
 ## After 0.82.0
 
 ### AI assistants sign in, and plug-ins sign in to the whole account

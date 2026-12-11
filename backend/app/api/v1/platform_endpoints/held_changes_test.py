@@ -28,15 +28,14 @@ async def _held_primary(
         user_id=user.id,
         email=f"spare-{email}",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
     spare_id = spare.id
     response = await client.put(
         f"/api/v1/me/emails/{spare_id}/primary",
-        json={"current_password": "testpassword123"},
-        headers=await signed_in_headers(session, user),
+        headers=await signed_in_headers(session, user, proved_with=["pwd"]),
     )
     assert response.status_code == 202, response.text
     return user, response.json()
@@ -100,7 +99,7 @@ async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
         user_id=user_id,
         email="lapsing@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -127,7 +126,7 @@ async def test_a_change_the_account_no_longer_allows_is_cancelled_when_due(
         user_id=other.id,
         email="taken@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()

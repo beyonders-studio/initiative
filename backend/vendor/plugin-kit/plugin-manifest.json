@@ -249,7 +249,7 @@
     },
     "widgets": {
       "type": "array",
-      "maxItems": 12,
+      "maxItems": 32,
       "items": {
         "$ref": "#/$defs/widget"
       }
@@ -804,12 +804,14 @@
         "type": {
           "enum": [
             "bool",
+            "date",
             "datetime",
             "int",
             "select",
             "string",
             "url"
-          ]
+          ],
+          "description": "What the value is: 'string' text; 'int' a whole number; 'bool' true or false; 'date' a calendar day, 'YYYY-MM-DD'; 'datetime' an ISO 8601 date and time with its offset; 'url' an address; 'select' one of 'options'. Two 'date' parameters can take a dashboard's dates: see a bundled dashboard tile's 'dates'."
         },
         "required": {
           "type": "boolean",
@@ -896,6 +898,7 @@
         "type": {
           "enum": [
             "bool",
+            "date",
             "datetime",
             "int",
             "string",
@@ -981,8 +984,39 @@
         "summary": {
           "$ref": "#/$defs/namespacedId",
           "description": "A read endpoint whose declared returns describe the connection, named as 'community_summary' names one and held to the same rules: a read, with returns, and no parameter somebody has to answer. Wherever Initiative shows the connection while it is connected, it reads the endpoint as the installation and draws each return under its label beneath the connection, as it draws the community summary's. It reads it again when the connection's setup is submitted."
+        },
+        "lend": {
+          "type": "boolean",
+          "default": false,
+          "description": "Static connections only. True: another plug-in of the same publisher (the public id before its first '.') may use this connection through a connection of its own that names it in 'borrow', once the community lets that plug-in call this one ('plugins:<this public id>'). It is handed this connection's access token and non-secret values, so it reaches whatever the credential reaches. The connection itself, its flow, its refreshing and its webhook routing stay this plug-in's."
+        },
+        "borrow": {
+          "$ref": "#/$defs/connectionBorrow",
+          "description": "Another plug-in's connection this one uses in place of a credential of its own."
         }
       }
+    },
+    "connectionBorrow": {
+      "type": "object",
+      "description": "Another plug-in's static connection that one of this plug-in's uses in place of a credential of its own. Container plug-ins only, on a static connection that declares no flow, token or health, whose fields are all managed and which sets 'after_connect'. The other plug-in is the same publisher's, its connection declares 'lend', and 'service.scopes' asks for 'plugins:<plugin>'. Connecting it sends the after_connect hook the lent connection's non-secret values and its access token, and stores what the hook answers along with the lent connection's values as they were. A token asked for it is the lent connection's, refreshed by Initiative, while the lent connection still holds those values. Once they change, the other plug-in is uninstalled or switched off, or the community stops letting this one call it, asking is refused until an admin connects it again.",
+      "required": [
+        "plugin",
+        "connection"
+      ],
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[\\-.0123456789_abcdefghijklmnopqrstuvwxyz]*\\.[\\-.0123456789_abcdefghijklmnopqrstuvwxyz]*$",
+          "description": "The lending plug-in's public id."
+        },
+        "connection": {
+          "$ref": "#/$defs/identifier",
+          "description": "The id of the connection it lends."
+        }
+      },
+      "additionalProperties": false
     },
     "connectionFlow": {
       "type": "object",
@@ -3679,8 +3713,53 @@
           "items": {
             "$ref": "#/$defs/bundledDashboardWidget"
           }
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 1,
+          "description": "What a reader of the dashboard may change for every tile that follows it, as a community's own dashboard holds it: for now a Date range. A service plug-in's tile follows it by its binding's 'dates', a tool plug-in's by a query naming in_date_range. What a reader picks is theirs; the dashboard only says where it starts.",
+          "items": {
+            "$ref": "#/$defs/bundledDashboardControl"
+          }
         }
       }
+    },
+    "bundledDashboardControl": {
+      "type": "object",
+      "required": [
+        "type",
+        "options"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "type": {
+          "const": "date_range"
+        },
+        "options": {
+          "type": "object",
+          "required": [
+            "range"
+          ],
+          "properties": {
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "The range it starts on, as Initiative spells one: 'last-30-days', 'next-8-weeks', 'this-month', 'previous-quarter', 'month-to-date', or 'YYYY-MM-DD..YYYY-MM-DD'. Initiative checks it when it publishes the dashboard."
+            },
+            "compare": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "What it starts compared with: 'none' (the default), 'previous-period', 'previous-year' or 'previous-year-weekday'. A range reaching past today is compared with nothing."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     "bundledDashboardWidget": {
       "type": "object",
@@ -3754,6 +3833,23 @@
                 ],
                 "maxLength": 2000
               }
+            },
+            "dates": {
+              "type": "object",
+              "description": "A service plug-in's tile only. Which two of its read endpoint's 'date' parameters take the first and the last day of the dashboard's Date range, so the tile follows the range a reader picks, as a query naming in_date_range does. Initiative fills them on each call; a tile without it never sees the range. Both name parameters the endpoint declares as 'date', and not the same one.",
+              "required": [
+                "first",
+                "last"
+              ],
+              "properties": {
+                "first": {
+                  "$ref": "#/$defs/identifier"
+                },
+                "last": {
+                  "$ref": "#/$defs/identifier"
+                }
+              },
+              "additionalProperties": false
             },
             "source": {
               "const": "query",

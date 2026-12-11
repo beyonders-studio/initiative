@@ -1,10 +1,11 @@
 /**
  * Turning two-factor on, off, and round again.
  *
- * The section's own job is small but easy to get subtly wrong: the password
- * step serves two errands and they must not be confused, "turn off" takes
- * either kind of code and has to send each as the kind it is, and an account
- * with no password is set up and turned off without being asked for one.
+ * The section's own job is small but easy to get subtly wrong: the dialog
+ * serves two errands and they must not be confused, and "turn off" takes
+ * either kind of code and has to send each as the kind it is. The proof each
+ * change needs is asked for by the server and made at the prompt, so nothing
+ * here asks for a password.
  */
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,14 +20,12 @@ import { TwoFactorSection } from "./TwoFactorSection";
 const notEnrolled = {
   enrolled: false,
   recovery_codes_remaining: 0,
-  password_required: true,
   offered: true,
 };
 /** No password at all, and not enrolled: the codes are still the way back. */
 const passwordless = {
   enrolled: false,
   recovery_codes_remaining: 7,
-  password_required: false,
   offered: true,
   passwordless: true,
 };
@@ -35,7 +34,6 @@ const enrolled = {
   confirmed_at: "2026-09-01T10:00:00Z",
   last_used_at: null,
   recovery_codes_remaining: 8,
-  password_required: true,
   offered: true,
 };
 
@@ -46,7 +44,7 @@ const serve = (status: object | Response = notEnrolled) => {
     (body: object) =>
     async ({ request }: { request: Request }) => {
       sent.push(
-        `${new URL(request.url).pathname.replace("/api/v1/auth/", "")} ${await request.text()}`
+        `${new URL(request.url).pathname.replace("/api/v1/auth/", "")} ${await request.text()}`.trim()
       );
       return HttpResponse.json(body);
     };
@@ -70,18 +68,16 @@ const serve = (status: object | Response = notEnrolled) => {
 };
 
 describe("TwoFactorSection", () => {
-  it("walks password, then scan, then the codes", async () => {
+  it("opens on the code to scan, then the codes", async () => {
     const user = userEvent.setup();
     const sent = serve();
     renderWithProviders(<TwoFactorSection />);
 
     await user.click(await screen.findByRole("button", { name: /set up/i }));
-    await user.type(await screen.findByLabelText(/current password/i), "a-password");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // The seed is offered as text as well as a QR, for a device that cannot scan.
     expect(await screen.findByText("SEEDSEEDSEED")).toBeInTheDocument();
-    expect(sent).toEqual(['totp/enroll {"current_password":"a-password"}']);
+    expect(sent).toEqual(["totp/enroll"]);
 
     await user.type(screen.getByLabelText(/code from your app/i), "123456");
     await user.click(screen.getByRole("button", { name: /turn on/i }));
@@ -91,8 +87,6 @@ describe("TwoFactorSection", () => {
   });
 
   it("shows what the account holds once it is on, and asks the regenerate endpoint, not the enrol one", async () => {
-    // The password step serves both errands; before it was told which, this
-    // button started a fresh enrolment.
     const user = userEvent.setup();
     const sent = serve(enrolled);
     renderWithProviders(<TwoFactorSection />);
@@ -101,11 +95,9 @@ describe("TwoFactorSection", () => {
     expect(screen.getByRole("button", { name: /turn off/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /new recovery codes/i }));
-    await user.type(await screen.findByLabelText(/current password/i), "a-password");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     expect(await screen.findByText("eeeee-fffff")).toBeInTheDocument();
-    expect(sent).toEqual(['recovery-codes/regenerate {"current_password":"a-password"}']);
+    expect(sent).toEqual(["recovery-codes/regenerate"]);
   });
 
   it.each([
@@ -124,13 +116,10 @@ describe("TwoFactorSection", () => {
     renderWithProviders(<TwoFactorSection />);
 
     await user.click(await screen.findByRole("button", { name: /turn off/i }));
-    await user.type(await screen.findByLabelText(/current password/i), "a-password");
-    await user.type(screen.getByLabelText(/recovery code/i), typed);
+    await user.type(await screen.findByLabelText(/recovery code/i), typed);
     await user.click(screen.getAllByRole("button", { name: /turn off/i }).at(-1) as HTMLElement);
 
-    await waitFor(() =>
-      expect(sent).toEqual([`totp/disable {"current_password":"a-password",${field}}`])
-    );
+    await waitFor(() => expect(sent).toEqual([`totp/disable {${field}}`]));
   });
 
   it.each([
@@ -155,34 +144,6 @@ describe("TwoFactorSection", () => {
     expect(screen.queryByRole("button", { name: /set up/i })).not.toBeInTheDocument();
   });
 
-  it("starts at the code to scan where the account holds no password", async () => {
-    // A recent sign-in answers for the missing password.
-    const user = userEvent.setup();
-    const sent = serve(passwordless);
-    renderWithProviders(<TwoFactorSection />);
-
-    await user.click(await screen.findByRole("button", { name: /set up/i }));
-
-    expect(await screen.findByText("SEEDSEEDSEED")).toBeInTheDocument();
-    expect(sent).toEqual(['totp/enroll {"current_password":null}']);
-    expect(screen.queryByLabelText(/current password/i)).not.toBeInTheDocument();
-  });
-
-  it("turns off without a password where the account holds none", async () => {
-    const user = userEvent.setup();
-    const sent = serve({ ...enrolled, password_required: false });
-    renderWithProviders(<TwoFactorSection />);
-
-    await user.click(await screen.findByRole("button", { name: /turn off/i }));
-    expect(screen.queryByLabelText(/current password/i)).not.toBeInTheDocument();
-    await user.type(await screen.findByLabelText(/recovery code/i), "123456");
-    await user.click(screen.getAllByRole("button", { name: /turn off/i }).at(-1) as HTMLElement);
-
-    await waitFor(() =>
-      expect(sent).toEqual(['totp/disable {"current_password":null,"code":"123456"}'])
-    );
-  });
-
   it("keeps the recovery codes on offer for an account with no password", async () => {
     // Not enrolled, so the block above says nothing about codes — and for this
     // account they are the way to set a password again.
@@ -197,9 +158,7 @@ describe("TwoFactorSection", () => {
 
     await user.click(screen.getByRole("button", { name: /new recovery codes/i }));
 
-    // Nothing to re-check, so no password step stands between the two.
     expect(await screen.findByText("eeeee-fffff")).toBeInTheDocument();
-    expect(sent).toEqual(['recovery-codes/regenerate {"current_password":null}']);
-    expect(screen.queryByLabelText(/current password/i)).not.toBeInTheDocument();
+    expect(sent).toEqual(["recovery-codes/regenerate"]);
   });
 });

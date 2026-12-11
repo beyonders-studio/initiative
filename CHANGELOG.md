@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-11
+
+### Added
+
+- **Find and replace in documents.** **Edit › Find and replace**, or Ctrl+F, highlights and counts every match, even a word split by formatting; Enter steps through them, and **Replace** or **Replace all** changes them, as suggestions while you're suggesting. Spreadsheets have it under **Edit** too, and people who can only read can still find.
+- **Shapes in documents.** **Insert › Shapes** or the toolbar's **Shapes** button adds lines, arrows, stars, callouts, flowchart shapes and more, found by name or from **Recent**. Drag its handles to size, turn or reshape it, double-click to type inside, and set its fill, outline and shadow from the bar under it or **Format**; Word files get Word's own shapes.
+- **Wrap text around pictures and shapes.** In documents, wiki pages and posts, **Text wrapping** on a picture's or shape's bar puts it at the left or right with text flowing around it, or behind or in front of the text. Drag it to move it; PDF and Word exports keep the layout.
+- **Line and paragraph spacing.** **Format → Line & paragraph spacing**, or its toolbar button, sets a paragraph's line spacing and the space before and after it, as in Word. Text pasted from Word or Google Docs keeps its spacing, and so do PDF and Word exports.
+
+  ![A document's Format menu open on Line & paragraph spacing, with 1.5 ticked and Remove space after paragraph offered](docs/images/releases/paragraph-spacing.webp)
+  ![The Custom spacing dialog with a paragraph's line spacing of 1.5, no space before and 16 after](docs/images/releases/paragraph-spacing-custom.webp)
+
+- **Table and list commands in documents.** **Format → Table** and a right-click sort a table by a column, move and evenly size its rows and columns, and more; Tab in the last cell adds a row. **Format → Bullets & numbering** picks how a numbered list counts, and **Ctrl+Shift+7**, **8** and **9** start lists.
+- **Format pictures.** A picture's **Format** panel sets its exact size, rotation, shadow, transparency and alt text, and **Picture border** draws a border around it; turn off **Lock aspect ratio** to stretch it. Its round handle turns it, so a document's **Edit picture** leaves out **Turn left** and **Flip**.
+- **Crop a picture to a shape.** **Crop** in a picture's **Edit picture** cuts it to a shape, such as an oval, a heart or a speech bubble, as well as to an aspect ratio.
+- **Connect a sign-in provider.** **My Settings › Security** lists the providers you can use, such as your work or school account: **Connect** adds one once you've proved it's you, and **Disconnect** takes one off unless it's your last way in.
+- **Sign-in providers for one community.** Somebody invited to a community can accept with any provider the invite page offers, and gets an account even from a provider that makes none for anybody else. Turn off a provider's **Show on the main sign-in page** to leave it to that community's invites and **Connect**.
+- **Daily database backups.** Initiative dumps its database once a day into `./backups` beside the compose file and keeps the newest 14, so backing up the server is copying `./backups` and `./uploads` elsewhere. A failed dump tells the platform's owners in the bell. **Server operators:** add `- ./backups:/app/backups` under the `initiative` service's `volumes`; until you do, Initiative takes no dumps and says so once. `DATABASE_BACKUPS_KEPT` sets how many are kept and `0` turns them off; with named database logins, the dump runs only once you set `DATABASE_URL_BACKUP`.
+- **Date ranges that look ahead.** A dashboard's **Date range** offers **Next 7 days**, **Next month** and more, and **This week**, **This month** and **This quarter** take in their coming days, for tasks due and events ahead. A range past today has no comparison. In the address and the API they're spelled `next-30-days`, `next-2-weeks`, `next-month` and `this-month`.
+- **One plug-in can use another's connection.** A plug-in that works with a service another plug-in already connects, such as a store, uses that connection instead of asking for keys; its settings say what's missing, and **Connect** checks the account. If the other plug-in is connected again later, this one stops until you connect it again. **Plug-in developers:** plug-in SDK 11.6 adds a connection's `lend`, and `borrow` on a container plug-in's connection, for plug-ins of the same publisher.
+- **Plug-in widgets follow the dashboard's dates.** A plug-in's widget can **Follow the dashboard's dates** when what it reads takes a first and a last day, and a plug-in's ready-made dashboard can arrive with a **Date range** already set. **Plug-in developers:** plug-in SDK 11.6 adds a read's `date` parameter and return, a tile's `binding.dates`, and a bundled dashboard's `controls`.
+- **Plug-ins can link two things.** A plug-in can attach a file to a task, or mark one item as part of, depending on or related to another, as you can from an item's links. **Plug-in developers:** `POST /relationships/` takes `relationships:write` and the write scope of each end's tool, and an end may not be a person.
+- **Communities can share limits.** On a server whose plans come from a billing service, billing can give a group of communities storage, members and monthly AI credits to share, on top of each one's own limits, and the whole server a limit on accounts; a person counts once across the group. Whoever looks after them is told at 75%, 90% and 100%, in the bell and by email. See Limits communities share in the server docs.
+- **Billing in My Settings.** On a server whose plans come from a billing service, billing can give someone who isn't platform staff a **Billing** tab in My Settings, to look after the communities it puts in their care.
+
+### Changed
+
+- **The Android app needs Android 8.0 or later.** A phone on Android 7 can't install this version or any after it.
+- **Sign-ins last 30 days.** Unless the server sets its own **Session length**, every browser, app and AI assistant asks you to sign in again after 30 days however much it's used, and an assistant also when the browser sign-in that connected it ends. Sessions open at the upgrade get 30 days from then. **Server operators:** set another length under **Settings › Platform › Security**.
+- **Prove it's you, any way you sign in.** Changing your password, addresses, passkeys or two-factor authentication, or deleting your account or a community, opens **Prove it's you** instead of a password field. It takes a passkey, your password, an authenticator or emailed code, or your work or school account, in the browser and the apps.
+- **Providers match accounts on listed domains.** A first sign-in through a provider reaches an existing account with the same address only when its domain is in the provider's **Email domains**; anybody else signs in as usual and connects the provider from **My Settings › Security**. Accounts already connected sign in as before. **Server operators:** every provider's list starts empty, so add the domains each one owns under **Settings › Platform › Authentication**.
+- **Providers choose whether they make accounts.** A provider's **Create accounts on first sign-in** starts off, **Let anyone sign up** covers only sign-up with a password, a passkey or an emailed code, and turning off community creation leaves sign-up alone. **Server operators:** where community creation was off, **Let anyone sign up** is turned off at upgrade, and where sign-up was closed, so is every provider's **Create accounts on first sign-in**, so nobody can sign up who couldn't before.
+- **Dashboard controls move under the name.** **Run dashboard as**, the Date range, the Date grouping and each filter sit, labelled, in the bar beside the dashboard's status and tags, leaving the space below for widgets.
+- **Password resets go to your primary address.** Whichever of your addresses you type, the reset goes only to your primary one, and only once it's confirmed.
+- **Account emails say who to write to.** They name the **Security** contact, or else the **General contact**, from **Settings → Platform → Intake → Who to contact**.
+- **One Billing button.** The operator dashboard's Billing tab opens the billing service with one button, and billing shows the pages your role holds there. **API:** the four `/settings/billing/*-handoff` routes are one, `POST /me/billing-handoff`.
+- **Shorter MCP answers to writes.** Over MCP, `create_file`, `update_file`, `create_wiki_page` and `update_wiki_page` answer with the item's `id` and `content_version`, not the whole document the assistant just sent.
+- **Faster pages on a quiet server.** When the server isn't busy, a request reuses the database connection that served last, which plans its reads several times faster. **Server operators:** if your Postgres sets `idle_session_timeout`, keep it above `DB_POOL_RECYCLE_SECONDS` or leave it unset, because connections the app rarely uses now sit idle longer.
+- **The bell asks the database less.** A page of notifications reads each task's or event's title once per community, not twice.
+
+### Fixed
+
+- **Repeating tasks keep their properties.** The next task of a series takes the property and project field values of the one you completed, as it already took its tags and assignees.
+- **Pasted pictures are uploaded.** A picture you paste or drop into a document, wiki page or post is stored with the community's uploads, like one from **Insert › Image**, so it shows in PDF and Word exports and doesn't swell the page. If it can't be stored, you're told.
+- **Passkey-only accounts can delete their community.** An account whose only way in is a passkey answers **Prove it's you** with it and can delete its community.
+- **Servers without email skip email steps.** On a server with no mail set up, the sign-in page links straight to the recovery-code form instead of **Forgot password?**, and notices about account changes arrive in the bell. **Email OTP** can be turned on before mail is set up, marked as needing email until it is.
+- **PDF exports stop at two minutes.** A PDF that takes longer, or more memory than the server gives one, stops with an error. A community and a person each have one PDF made at a time and one waiting; past that, you're asked to try again.
+- **PDFs look like the page.** Lists keep their spacing and nesting, checklists their boxes, and text its color, size, highlight and font, your community's fonts included; widgets print at text width in light colors. Headings become bookmarks, and a task's PDF lays out its fields, description, checklist and comments.
+- **Word and Markdown files match the page.** Word files keep links, list numbering, checklist boxes, callouts and your community's fonts, and a Markdown file opens as the same document. Excel headers are bold, filtered and sized to fit, calendar files carry the calendar's name, and file names keep their accents.
+- **Pictures stay in their table cells.** Word and PDF exports fit a picture in a table cell inside its cell. In **Suggesting**, a picture's caption stays as it is, like the rest of the picture; change it in **Editing**.
+- **Phone photos come out upright in Word.** A photo added to a document, wiki page, post, task or comment exports to Word the right way up. Pages load a large picture at the size they show it, so they open faster.
+- **Uploads stay quick in large communities.** Checking an upload against the storage limit takes the same time however much a community stores.
+
 ## [0.83.0] - 2026-12-07
 
 ### Added
@@ -56,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Access changes reach every server copy at once.** On a server running more than one copy, removing someone, changing their role or what's shared with them, ending a staff grant or signing out closes or narrows their open pages on every copy as soon as it's saved.
+- **Registry updates stop skipping plug-ins that didn't change.** A registry update no longer skips a plug-in, such as Hoard, Shopify or GitHub, with "This version is already on this server with different content" when its publisher changed nothing. A version this server stored before it could run it is read again in full, so a community upgrading to it gets all of it.
 - **The add button on a dashboard adds a widget.** On a dashboard you can edit, the round add button in the corner reads **Add widget** and opens the widget list, instead of offering a task or a file.
 - **Plug-in pages keep their corners.** On a plug-in's own page, such as Hoard or Automations, the round add and messages buttons stay out of the way, so they no longer cover the plug-in's controls. On a phone the menu bar stays, to get back out.
 - **Unresponsive mail servers don't stall email.** A send that gets no reply in 30 seconds is tried again later, so notification and sign-in emails keep going out.

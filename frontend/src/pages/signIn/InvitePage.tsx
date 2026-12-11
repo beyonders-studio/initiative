@@ -2,11 +2,15 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { acceptInvite, useGetInviteStatus } from "@/api/generated/communities/communities";
+import type { LoginProviderEntry } from "@/api/generated/initiativeAPI.schemas";
+import { ProviderMark } from "@/components/auth/ProviderMark";
 import { ServerChip } from "@/components/auth/ServerChoice";
 import { SignInFrame } from "@/components/auth/SignInFrame";
 import { useApiMutation } from "@/hooks/useApiMutation";
 import { useAuth } from "@/hooks/useAuth";
 import { useCommunities } from "@/hooks/useCommunities";
+import { useCommunityLoginProviders, useLoginProviders } from "@/hooks/useCommunityAuthPolicy";
+import { useProviderSignIn } from "@/hooks/useProviderSignIn";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { Button } from "@/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card";
@@ -18,7 +22,7 @@ export const InvitePage = () => {
   const normalizedCode = code.trim();
   const { user, refreshUser } = useAuth();
   const { refreshCommunities } = useCommunities();
-  const { t } = useTranslation(["communities", "common"]);
+  const { t } = useTranslation(["communities", "common", "auth"]);
   const inviteQuery = useGetInviteStatus(encodeURIComponent(normalizedCode), {
     // One code's status is never a placeholder for another's: the card and the
     // accept button describe the code in the URL.
@@ -45,6 +49,30 @@ export const InvitePage = () => {
   );
 
   const inviteValid = Boolean(status?.is_valid);
+
+  // The deployment's providers and the inviting community's own, each once: a
+  // sign-in through any of them can make the account this invite is for.
+  const signingIn = !user && inviteValid;
+  const deploymentProviders = useLoginProviders({ enabled: signingIn });
+  const communityProviders = useCommunityLoginProviders(status?.community_id ?? 0, {
+    enabled: signingIn && Boolean(status?.community_id),
+  });
+  const providers = [
+    ...(deploymentProviders.data?.providers ?? []),
+    ...(communityProviders.data?.providers ?? []),
+  ].filter(
+    (provider, index, all) =>
+      all.findIndex((other) => (other.id ?? other.slug) === (provider.id ?? provider.slug)) ===
+      index
+  );
+  const providerSignIn = useProviderSignIn();
+  // An account that already existed comes back here to accept; a new one
+  // joins and lands in the community.
+  const continueWith = (provider: LoginProviderEntry) =>
+    providerSignIn(provider.login_url, {
+      next: `/invite/${encodeURIComponent(normalizedCode)}`,
+      invite: normalizedCode,
+    });
   const inviteTitle = inviteValid
     ? t("invite.title", { communityName: status?.community_name ?? t("invite.thisCommunity") })
     : t("invite.titleDefault");
@@ -131,6 +159,21 @@ export const InvitePage = () => {
                     {accept.isPending ? t("invite.accepting") : t("invite.acceptInvite")}
                   </Button>
                 )}
+
+                {signingIn
+                  ? providers.map((provider) => (
+                      <Button
+                        key={provider.id ?? provider.slug}
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => void continueWith(provider)}
+                      >
+                        <ProviderMark icon={provider.icon} className="h-4 w-4" />
+                        {t("auth:login.continueWith", { provider: provider.display_name })}
+                      </Button>
+                    ))
+                  : null}
 
                 {!user ? (
                   <Link

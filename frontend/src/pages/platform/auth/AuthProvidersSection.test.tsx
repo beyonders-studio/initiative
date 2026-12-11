@@ -38,6 +38,8 @@ const platformRow: AuthProviderOwnerRead = {
   scopes: "openid email",
   role_claim_path: null,
   allow_jit: true,
+  listed: true,
+  email_domains: [],
   asserts_second_factor: false,
   icon: null,
   button_style: null,
@@ -235,6 +237,16 @@ describe("AuthProvidersSection", () => {
       fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "google" } });
       expect(screen.queryByText(/no leading or trailing dash/i)).not.toBeInTheDocument();
 
+      // Typed as one line, sent as the list the server checks.
+      fireEvent.change(screen.getByLabelText("Email domains"), {
+        target: { value: "acme.example, acme.org" },
+      });
+      // A new provider makes no accounts until the operator says it does.
+      expect(
+        screen.getByRole("switch", { name: "Create accounts on first sign-in" })
+      ).not.toBeChecked();
+      fireEvent.click(screen.getByRole("switch", { name: "Show on the main sign-in page" }));
+
       fireEvent.click(screen.getByRole("button", { name: "Connect provider" }));
 
       expect(createMutate).toHaveBeenCalledTimes(1);
@@ -246,7 +258,9 @@ describe("AuthProvidersSection", () => {
         client_id: "acme-client",
         client_secret: "acme-secret",
         enabled: true,
-        allow_jit: true,
+        allow_jit: false,
+        listed: false,
+        email_domains: ["acme.example", "acme.org"],
         icon: "google",
       });
     });
@@ -296,12 +310,17 @@ describe("AuthProvidersSection", () => {
     fireEvent.change(screen.getByLabelText("Display name"), {
       target: { value: "Corp Renamed" },
     });
+    fireEvent.change(screen.getByLabelText("Email domains"), {
+      target: { value: "corp.example corp.org" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(updateMutate).toHaveBeenCalledTimes(1);
     const call = updateMutate.mock.calls[0][0];
     expect(call.providerId).toBe(2);
     expect(call.data.display_name).toBe("Corp Renamed");
+    expect(call.data.email_domains).toEqual(["corp.example", "corp.org"]);
+    expect(call.data.listed).toBe(true);
     expect("client_secret" in call.data).toBe(false);
   });
 

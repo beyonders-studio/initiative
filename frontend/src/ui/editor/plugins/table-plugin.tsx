@@ -5,8 +5,79 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/button";
 import { DialogFooter } from "@/ui/dialog";
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { Field } from "@/ui/field";
 import { Input } from "@/ui/input";
+import { cn } from "@/ui/lib/utils";
+
+/** Word's grid: ten columns by eight rows. */
+const GRID_COLUMNS = 10;
+const GRID_ROWS = 8;
+
+const ARROW_STEPS: Record<string, [rows: number, columns: number]> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
+
+/**
+ * Insert › Table's grid, as Word and Google Docs draw it: the size under the
+ * pointer, or grown and shrunk with the arrow keys, inserted on a click or
+ * Enter. At the grid's edge an arrow does what it does in any menu.
+ */
+export function TableSizeGrid({ editor }: { editor: LexicalEditor }): JSX.Element {
+  const { t } = useTranslation("editor");
+  const [size, setSize] = useState({ rows: 1, columns: 1 });
+  const label = t("tableGrid.size", size);
+
+  return (
+    <DropdownMenuItem
+      aria-label={label}
+      className="flex-col items-start"
+      onSelect={() =>
+        editor.dispatchCommand(INSERT_TABLE_COMMAND, {
+          rows: String(size.rows),
+          columns: String(size.columns),
+        })
+      }
+      onKeyDown={(event) => {
+        const [down, across] = ARROW_STEPS[event.key] ?? [0, 0];
+        const rows = size.rows + down;
+        const columns = size.columns + across;
+        if (rows === size.rows && columns === size.columns) return;
+        if (rows < 1 || rows > GRID_ROWS || columns < 1 || columns > GRID_COLUMNS) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setSize({ rows, columns });
+      }}
+    >
+      <div
+        aria-hidden
+        className="grid gap-0.5"
+        style={{ gridTemplateColumns: `repeat(${GRID_COLUMNS}, 1rem)` }}
+      >
+        {Array.from({ length: GRID_ROWS * GRID_COLUMNS }, (_, index) => {
+          const rows = Math.floor(index / GRID_COLUMNS) + 1;
+          const columns = (index % GRID_COLUMNS) + 1;
+          return (
+            <div
+              key={index}
+              className={cn(
+                "size-4 rounded-sm border",
+                rows <= size.rows && columns <= size.columns
+                  ? "border-primary bg-primary/20"
+                  : "bg-background"
+              )}
+              onPointerEnter={() => setSize({ rows, columns })}
+            />
+          );
+        })}
+      </div>
+      <span className="text-muted-foreground text-xs">{label}</span>
+    </DropdownMenuItem>
+  );
+}
 
 export function InsertTableDialog({
   activeEditor,

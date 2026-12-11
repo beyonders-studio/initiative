@@ -13,17 +13,14 @@ You'll need an authenticator app. Google Authenticator, Microsoft Authenticator,
 ## Set up two-factor authentication
 
 1. Open **My Settings › Security**.
-2. Under **Two-factor authentication**, select **Set up two-factor authentication**.
-3. Type your **Current password** and select **Continue**.
-4. Scan the square code with your authenticator app.
-5. Type the six digits your app shows into **Code from your app**.
-6. Select **Turn on**.
-7. Save your recovery codes, with **Copy codes** or a pen and paper.
-8. Select **Done**.
+2. Under **Two-factor authentication**, select **Set up two-factor authentication**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you) if asked.
+3. Scan the square code with your authenticator app.
+4. Type the six digits your app shows into **Code from your app**.
+5. Select **Turn on**.
+6. Save your recovery codes, with **Copy codes** or a pen and paper.
+7. Select **Done**.
 
 Can't scan the square because you're on the desktop app, or your camera is cracked? Type the key under **Can't scan it? Enter this key instead:** into your app.
-
-No password on your account? Initiative skips step 3, as long as you signed in within the last 10 minutes; otherwise it asks you to [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you) first.
 
 !!! warning "Save those recovery codes"
     You get ten recovery codes, and they're the only way into your account if your phone is lost, broken or wiped. Keep them somewhere that isn't your phone: a password manager, a file on your laptop, or a piece of actual paper in an actual drawer. You won't be shown them again.
@@ -43,10 +40,9 @@ Each code works once. **My Settings › Security** shows how many you have left,
 Do this when you've used a few, or if you've ever been unsure where the old list ended up.
 
 1. Open **My Settings › Security**.
-2. Under **Two-factor authentication**, select **New recovery codes**.
-3. Type your **Current password** and select **Continue**.
-4. Save the new codes.
-5. Select **Done**.
+2. Under **Two-factor authentication**, select **New recovery codes**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
+3. Save the new codes.
+4. Select **Done**.
 
 The old codes stop working straight away.
 
@@ -54,9 +50,8 @@ The old codes stop working straight away.
 
 1. Open **My Settings › Security**.
 2. Under **Two-factor authentication**, select **Turn off**.
-3. Type your **Current password**.
-4. Type a code from your app, or a recovery code, into **Code from your app, or a recovery code**.
-5. Select **Turn off**.
+3. Type a code from your app, or a recovery code, into **Code from your app, or a recovery code**.
+4. Select **Turn off**, and [prove it's you](sign-in-and-security.md#when-initiative-asks-you-to-prove-its-you).
 
 Signing in stops asking for the code, your recovery codes are thrown away, and your other devices are signed out. If you're turning it off because something went wrong, that last part is the useful one. Turned off from a browser you signed in on recently, it [waits two days](sign-in-and-security.md#changes-that-wait) before it happens.
 

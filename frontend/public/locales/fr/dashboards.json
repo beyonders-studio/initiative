@@ -96,6 +96,10 @@
     "pluginParamPlaceholder": "Choisir…",
     "pluginParamNeedsSibling": "Choisissez d'abord la valeur ci-dessus.",
     "pluginParamListHint": "Séparez les valeurs par des virgules.",
+    "followDates": "Suivre la période du tableau de bord",
+    "followDatesHint": "La période du tableau de bord donne à cette lecture son premier et son dernier jour.",
+    "datesFirst": "Premier jour",
+    "datesLast": "Dernier jour",
     "all_property": "Aucune métadonnée ni propriété",
     "sqlHelp": "Un SELECT en lecture seule sur les données de cette communauté. Il s'exécute en votre nom et ne renvoie donc que ce que vous pouvez déjà voir. sheet('Budget', 'Sheet1!A1:D') lit une plage d'une feuille de calcul, et plugin('acme.shop', 'orders') lit les données d'un plug-in.",
     "summaryThing": "Affiche",
@@ -318,7 +322,6 @@
   },
   "controls": {
     "heading": "Contrôles du tableau de bord",
-    "bar": "Contrôles du tableau de bord",
     "updating": "Mise à jour des widgets",
     "timesIn": "Heures en {{zone}}",
     "settingsFor": "Réglages de {{control}}",
@@ -373,13 +376,22 @@
       "week-to-date": "Semaine en cours",
       "month-to-date": "Mois en cours",
       "quarter-to-date": "Trimestre en cours",
-      "year-to-date": "Année en cours"
+      "year-to-date": "Année en cours",
+      "this-week": "Toute cette semaine",
+      "this-month": "Tout ce mois-ci",
+      "this-quarter": "Tout ce trimestre",
+      "next-7-days": "7 prochains jours",
+      "next-30-days": "30 prochains jours",
+      "next-90-days": "90 prochains jours",
+      "next-week": "La semaine prochaine",
+      "next-month": "Le mois prochain"
     },
     "comparisons": {
       "none": "Aucune comparaison",
       "previous-period": "Période précédente",
       "previous-year": "Année précédente",
       "previous-year-weekday": "Année précédente, mêmes jours de la semaine"
-    }
+    },
+    "notCompared": "Pas de comparaison : ces dates vont au-delà d'aujourd'hui"
   }
 }

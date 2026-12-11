@@ -109,6 +109,7 @@ function buildDefaultAuth(): React.ComponentProps<typeof AuthContext.Provider>["
     stepUpWithFactor: vi.fn(),
     stepUpWithPasskey: vi.fn(),
     stepUpWithEmailCode: vi.fn(),
+    stepUpWithPassword: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn().mockResolvedValue(undefined),
     acceptUser: vi.fn(),

@@ -96,6 +96,10 @@
     "pluginParamPlaceholder": "Elige…",
     "pluginParamNeedsSibling": "Elige primero el valor de arriba.",
     "pluginParamListHint": "Separa los valores con comas.",
+    "followDates": "Seguir las fechas del panel",
+    "followDatesHint": "El rango de fechas del panel le da a esta lectura su primer y último día.",
+    "datesFirst": "Primer día",
+    "datesLast": "Último día",
     "all_property": "Sin metadatos ni propiedad",
     "sqlHelp": "Un SELECT de solo lectura sobre los datos de esta comunidad. Se ejecuta como tú, así que devuelve lo que ya puedes ver. sheet('Budget', 'Sheet1!A1:D') lee un rango de una hoja de cálculo, y plugin('acme.shop', 'orders') lee datos de un complemento.",
     "summaryThing": "Muestra",
@@ -318,7 +322,6 @@
   },
   "controls": {
     "heading": "Controles del panel",
-    "bar": "Controles del panel",
     "updating": "Actualizando los widgets",
     "timesIn": "Horas en {{zone}}",
     "settingsFor": "Configuración de {{control}}",
@@ -373,13 +376,22 @@
       "week-to-date": "Semana hasta hoy",
       "month-to-date": "Mes hasta hoy",
       "quarter-to-date": "Trimestre hasta hoy",
-      "year-to-date": "Año hasta hoy"
+      "year-to-date": "Año hasta hoy",
+      "this-week": "Esta semana",
+      "this-month": "Este mes",
+      "this-quarter": "Este trimestre",
+      "next-7-days": "Próximos 7 días",
+      "next-30-days": "Próximos 30 días",
+      "next-90-days": "Próximos 90 días",
+      "next-week": "La próxima semana",
+      "next-month": "El próximo mes"
     },
     "comparisons": {
       "none": "Sin comparación",
       "previous-period": "Periodo anterior",
       "previous-year": "Año anterior",
       "previous-year-weekday": "Año anterior, mismos días de la semana"
-    }
+    },
+    "notCompared": "Sin comparación: estas fechas van más allá de hoy"
   }
 }

@@ -4,7 +4,7 @@
 The json format is the self-contained backup the import endpoint consumes —
 its payload is the envelope verbatim. The report formats project the same
 envelope into the shared columns/rows payload: a formatted PDF via the
-``project-report`` template, or a task table via the tabular renderers.
+``data-table`` template, or a task table via the tabular renderers.
 Archived tasks stay in the backup (it must round-trip everything) but are
 excluded from the report formats, matching the on-screen list defaults — save
 the ones archived along with the project, which the list shows too.
@@ -85,7 +85,7 @@ class TaskFilters(BaseModel):
 
 class ProjectAdapter(ToolExportAdapter):
     tool = Tool.project
-    template_id = "project-report"
+    template_id = "data-table"
     content_filters: ClassVar[dict[str, type[BaseModel]]] = {"tasks": TaskFilters}
 
     async def count(

@@ -1,4 +1,3 @@
-import type { ExcludedProperties } from "@lexical/yjs";
 import type {
   DOMConversionMap,
   DOMConversionOutput,
@@ -15,6 +14,7 @@ import { $applyNodeReplacement, createEditor, DecoratorNode } from "lexical";
 import * as React from "react";
 import { type JSX, Suspense } from "react";
 
+import { $getFormat, drawWrap } from "@/ui/editor/nodes/format-state";
 import type { PhotoEdits } from "@/ui/photo-editor";
 
 const ImageComponent = React.lazy(() => import("@/ui/editor/editor-ui/image-component"));
@@ -117,6 +117,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
   static importJSON(serializedNode: SerializedImageNode): ImageNode {
     const { altText, height, width, maxWidth, caption, src, showCaption, original, edits } =
       serializedNode;
+    // Its format is node state (`format-state.ts`), read by `updateFromJSON`.
     const node = $createImageNode({
       altText,
       height,
@@ -126,7 +127,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
       width,
       original: typeof original === "string" ? original : undefined,
       edits,
-    });
+    }).updateFromJSON(serializedNode);
     // Handle legacy content that doesn't have caption
     if (caption?.editorState) {
       node.__captionState = JSON.stringify(caption.editorState);
@@ -189,6 +190,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
 
   exportJSON(): SerializedImageNode {
     return {
+      ...super.exportJSON(),
       altText: this.getAltText(),
       caption: this.__captionState
         ? { editorState: JSON.parse(this.__captionState) }
@@ -210,13 +212,27 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     writable.__height = height;
   }
 
+  /** Draw the same picture from another address, as once its bytes are stored. */
+  setSrc(src: string): void {
+    this.getWritable().__src = src;
+  }
+
   /** Show `src`, edited from `original` by `edits`; with no `original`,
-   *  nothing is kept to edit it again from. */
-  setPicture(src: string, original: string, edits: PhotoEdits | null): void {
+   *  nothing is kept to edit it again from. A `ratio`, the new width over
+   *  height, keeps its width and gives it their height. */
+  setPicture(src: string, original: string, edits: PhotoEdits | null, ratio?: number | null): void {
     const writable = this.getWritable();
     writable.__src = src;
     writable.__original = original;
     writable.__edits = original ? edits : null;
+    // Locked or not: a height kept from before would stretch the new picture.
+    if (ratio && typeof writable.__width === "number") {
+      writable.__height = Math.max(1, Math.round(writable.__width / ratio));
+    }
+  }
+
+  setAltText(altText: string): void {
+    this.getWritable().__altText = altText;
   }
 
   setShowCaption(showCaption: boolean): void {
@@ -242,10 +258,14 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
     if (className !== undefined) {
       span.className = className;
     }
+    this.updateDOM(this, span);
     return span;
   }
 
-  updateDOM(): false {
+  /** How text wraps around it is drawn on its own element. */
+  updateDOM(_prevNode: unknown, dom: HTMLElement): false {
+    const width = typeof this.__width === "number" ? this.__width : 0;
+    drawWrap(dom, $getFormat(this, "direct").wrap, width);
     return false;
   }
 
@@ -266,6 +286,8 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
           edits={this.__edits}
           altText={this.__altText}
           width={this.__width}
+          height={this.__height}
+          format={$getFormat(this, "direct")}
           nodeKey={this.getKey()}
           showCaption={this.__showCaption}
           caption={this.__caption}
@@ -313,10 +335,3 @@ export function $createImageNode({
 export function $isImageNode(node: LexicalNode | null | undefined): node is ImageNode {
   return node instanceof ImageNode;
 }
-
-/** Node properties collaboration does not carry: the caption's nested editor,
- *  which travels as `__captionState`. Given to every binding, in the browser
- *  and on the server, so both write the same document. */
-export const COLLAB_EXCLUDED_PROPERTIES: ExcludedProperties = new Map([
-  [ImageNode, new Set(["__caption"])],
-]);

@@ -149,12 +149,14 @@ COHORTS = 3
 STORE_KEY = "GK0123456789abcdef01234567"
 STORE_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-# The login roles every release since the bootstrap module creates for itself,
-# with the passwords CI gives them.
+# The login roles the bootstrap module creates for itself, with the passwords
+# CI gives them. A release from before the backup login reads nothing from
+# DATABASE_URL_BACKUP.
 LOGINS = {
     "DATABASE_URL": "app_provisioner",
     "DATABASE_URL_APP": "app_user",
     "DATABASE_URL_ADMIN": "app_admin",
+    "DATABASE_URL_BACKUP": "app_backup",
 }
 
 
@@ -208,7 +210,7 @@ def _floor() -> str:
 
 def _environment(server: str, *, one_url: bool) -> dict[str, str]:
     """The app's database settings for ``server``: the owner's URL alone, or
-    the three logins and the owner explicitly. Billing's settings come only
+    the logins and the owner explicitly. Billing's settings come only
     from ``--billing`` (:func:`_billing`), never from the caller's environment."""
     base = {
         k: v
@@ -1026,7 +1028,7 @@ def _boot(
             subprocess.run(["docker", "logs", name], check=False)
             _fail(f"{image} booted, but does not serve what it should", problems)
     finally:
-        _run(["docker", "stop", "--time", "30", name], cwd=REPO)
+        _run(["docker", "stop", "--timeout", "30", name], cwd=REPO)
         _run(["docker", "rm", name], cwd=REPO)
 
 
@@ -1128,9 +1130,13 @@ def main() -> None:
             # which its image does not ship.
             with tempfile.TemporaryDirectory(prefix="upgrade-from-release-") as scratch:
                 checkout = Path(scratch) / "release"
+                venv = f"{scratch}/venv"
+                # The release's own environment, for uv and the seed alike, in
+                # place of the one ``uv run`` started this script in.
                 release_env = {
                     **before_billing,
-                    "UV_PROJECT_ENVIRONMENT": f"{scratch}/venv",
+                    "UV_PROJECT_ENVIRONMENT": venv,
+                    "VIRTUAL_ENV": venv,
                 }
                 _run(
                     ["git", "worktree", "add", "--detach", str(checkout), tag], cwd=REPO
@@ -1141,9 +1147,7 @@ def main() -> None:
                         cwd=checkout / "backend",
                         env=release_env,
                     )
-                    _seed(
-                        checkout / "backend", f"{scratch}/venv/bin/python", release_env
-                    )
+                    _seed(checkout / "backend", f"{venv}/bin/python", release_env)
                 finally:
                     _run(
                         ["git", "worktree", "remove", "--force", str(checkout)],

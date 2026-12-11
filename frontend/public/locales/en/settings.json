@@ -7,6 +7,7 @@
       "interface": "Preferences",
       "notifications": "Notifications",
       "security": "Security",
+      "billing": "Billing",
       "trash": "Trash",
       "privacy": "Privacy"
     },
@@ -56,8 +57,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Current password",
-    "currentPasswordRequired": "Enter your current password to set a new one.",
     "newPasswordLabel": "New password",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Upload",
@@ -86,6 +85,8 @@
     "description": "Any confirmed address signs you in, and account mail reaches all of them.",
     "primary": "Primary",
     "unverified": "Unconfirmed",
+    "sendLink": "Send link",
+    "sendLinkLabel": "Send a link to confirm {{email}}",
     "makePrimary": "Make primary",
     "removeLabel": "Remove {{email}}",
     "primaryCannotBeRemoved": "Make another address primary first.",
@@ -102,14 +103,7 @@
     "primaryFailed": "The primary address could not be changed.",
     "removeDialogTitle": "Remove this address?",
     "removeDialogDescription": "<strong>{{email}}</strong> will stop signing you in and stop receiving your account mail.",
-    "removeConfirm": "Remove",
-    "passwordLabel": "Current password",
-    "addDialogTitle": "Add this address?",
-    "addDialogDescription": "We'll send a link to <strong>{{email}}</strong> to confirm it.",
-    "addConfirm": "Add",
-    "primaryDialogTitle": "Make this address primary?",
-    "primaryDialogDescription": "Password resets and sign-in codes will go to <strong>{{email}}</strong> first.",
-    "primaryConfirm": "Make primary"
+    "removeConfirm": "Remove"
   },
   "heldChange": {
     "title": "A change is waiting",
@@ -561,8 +555,6 @@
     "actionSerious": "This action is serious:",
     "deactivateConfirmDescription": "Your account will be deactivated. You will not be able to log in until whoever runs this server reactivates it. You will be removed from every community you belong to, and rejoining will require a fresh invite. Your name, email, and content remain intact.",
     "softDeleteConfirmDescription": "Your name, email, and avatar will be removed. You will not be able to log in. Comments, tasks, and other content you authored will remain visible as \"Deleted user\". This cannot be undone.",
-    "confirmPasswordLabel": "Confirm your password",
-    "enterPassword": "Enter your password",
     "deactivateAccount": "Deactivate Account",
     "deleteAccountButton": "Delete Account",
     "checking": "Checking…",
@@ -760,15 +752,17 @@
       },
       "email_otp": {
         "label": "Email OTP",
-        "help": "A one-time code sent to an address the account holds, typed back into the sign-in page. Every account with an address can use it, so it stays off until you turn it on."
+        "help": "A one-time code sent to an address the account holds, typed back into the sign-in page. Every account with an address can use it, so it stays off until you turn it on.",
+        "needsMail": "Needs email, which isn't set up yet. No code reaches anybody until it is.",
+        "setUpMail": "Set up email"
       }
     },
     "sessionLifetime": {
       "title": "Session length",
       "description": "The longest anybody may go before signing in again, however much they use the app. Separate from being signed out for not using it.",
       "label": "Hours",
-      "placeholder": "No limit",
-      "hint": "Leave blank for no limit. A figure shorter than the inactivity window becomes the only thing ending a session. Web sessions already open keep their original terms; phones are brought under a shortened limit straight away.",
+      "placeholder": "30 days",
+      "hint": "Leave blank for 30 days. A figure shorter than the inactivity window becomes the only thing ending a session. Sessions already open keep the end they were given when they signed in.",
       "saved": "Session limit saved.",
       "error": "We couldn't save the session limit.",
       "idleLabel": "Idle minutes",
@@ -1034,12 +1028,8 @@
       "submit": "Break glass",
       "activated": "Break-glass access activated",
       "error": "Unable to break glass",
-      "codeLabel": "Your authenticator code",
-      "codePlaceholder": "123456, or a recovery code",
-      "codeHelp": "Two-factor authentication is turned on for this server, so breaking glass asks you to prove it is you. An authenticator code, a recovery code or one of your passkeys will do.",
-      "codeNotEnrolled": "This account has no authenticator and no passkey. Set one up under Security, then break glass.",
-      "passkeySubmit": "Break glass with a passkey",
-      "passkeyPresenting": "Waiting for your passkey…"
+      "codeHelp": "Two-factor authentication is turned on for this server, so breaking glass asks you to prove it's you with an authenticator code, a recovery code or one of your passkeys.",
+      "codeNotEnrolled": "This account has no authenticator and no passkey. Set one up under Security, then break glass."
     },
     "queueTitle": "Approvals",
     "queueDescription": "Grant, deny, or revoke time-bound access requests.",
@@ -1332,12 +1322,7 @@
     "billing": {
       "noPlan": "No plan",
       "openLabel": "Open billing for {{name}}",
-      "openError": "Could not open the billing portal.",
-      "factor": {
-        "title": "Confirm it's you",
-        "description": "Opening billing for {{name}} issues you a billing grant. Enter a code from your authenticator app or a recovery code.",
-        "submit": "Open billing"
-      }
+      "openError": "Could not open the billing portal."
     },
     "sheet": {
       "open": "Manage",
@@ -1829,7 +1814,12 @@
     "clearSecret": "Remove the stored secret",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Create accounts on first sign-in",
-    "allowJitHelp": "When off, only existing accounts can sign in with this provider.",
+    "allowJitHelp": "On: anybody this provider signs in gets an account the first time, whatever Let anyone sign up says. Off: only existing accounts sign in with it, and people with an invite.",
+    "listedLabel": "Show on the main sign-in page",
+    "listedHelp": "Off: its button shows only on the sign-in links and invite pages of the communities that connect to it.",
+    "emailDomainsLabel": "Email domains",
+    "emailDomainsHelp": "This provider links people to existing accounts by email only for addresses on these domains. Only list domains whose addresses this provider controls, so its users can't set their own. Leave it empty for a provider where people choose their own address.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Its word counts for a second factor",
     "assertsSecondFactorHelp": "When this provider says it ran a second factor, a sign-in through it answers a requirement for one. Leave it off unless you know it reports that honestly — people signing in through it are then asked for a factor of their own.",
     "enabledLabel": "Enabled",
@@ -2026,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Guests stay {{count}} days at most.",
     "joinAndCreateTitle": "Who may join and create",
     "publicRegistrationLabel": "Let anyone sign up",
-    "publicRegistrationHelpText": "People can make an account without an invite. While community creation is off, only invited people can sign up.",
+    "publicRegistrationHelpText": "Somebody without an invite can make an account with a password, a passkey or an emailed code. Each identity provider decides for itself, with Create accounts on first sign-in. An invite gets through either way.",
     "publicRegistrationEnabledToast": "Anyone can sign up.",
-    "publicRegistrationDisabledToast": "Only invited people can sign up.",
+    "publicRegistrationDisabledToast": "Only invited people can make an account with a password, a passkey or an emailed code.",
     "communityCreationLabel": "Let anyone create a community",
-    "communityCreationHelpText": "When off, only people who manage communities on this server can create one, and only invited people can sign up.",
+    "communityCreationHelpText": "When off, only people who manage communities on this server can create one.",
     "communityCreationEnabledToast": "Anyone can create a community.",
     "communityCreationDisabledToast": "Only people who manage communities can create one.",
     "creationDailyLimitTitle": "Daily limit per account",
@@ -2148,8 +2138,6 @@
     "notSetUp": "Signing in doesn't ask for a code from an app.",
     "setUp": "Set up two-factor authentication",
     "setUpTitle": "Set up two-factor authentication",
-    "passwordPrompt": "Confirm your password to begin.",
-    "passwordLabel": "Current password",
     "continue": "Continue",
     "scanPrompt": "Scan this with your authenticator app, then enter the code it shows.",
     "cannotScan": "Can't scan it? Enter this key instead:",
@@ -2168,7 +2156,6 @@
     "codesLeft_other": "{{count}} recovery codes left",
     "regenerate": "New recovery codes",
     "regenerateTitle": "New recovery codes",
-    "regeneratePrompt": "Confirm your password. The codes you have now will stop working.",
     "turnOff": "Turn off",
     "turnOffTitle": "Turn off two-factor authentication",
     "turnOffPrompt": "Signing in will stop asking for a code from your app, and your recovery codes will be discarded. You'll be signed out on your other devices.",
@@ -2193,7 +2180,6 @@
     "addPrompt": "Give it a name you'll recognize later. Your browser asks for the rest.",
     "nameLabel": "Name",
     "namePlaceholder": "Laptop, phone, security key",
-    "passwordLabel": "Current password",
     "continue": "Continue",
     "prompting": "Follow your browser's prompt to finish.",
     "promptingHint": "Your browser or password manager is asking you to confirm. Nothing more to do here.",
@@ -2220,6 +2206,23 @@
     "limitReached": "This account holds as many passkeys as it can ({{limit}}). Remove one to add another.",
     "notOffered": "This site doesn't offer passkeys. The ones you have are kept.",
     "error": "That didn't work. Try again."
+  },
+  "signInProviders": {
+    "title": "Sign-in providers",
+    "description": "Accounts elsewhere that sign you in here.",
+    "lastUsed": "Last used {{date}}",
+    "neverUsed": "Not used yet.",
+    "connect": "Connect",
+    "connectLabel": "Connect {{provider}}",
+    "connected": "Connected. You can sign in with it now.",
+    "connectFailed": "That provider couldn't be connected. Try again.",
+    "disconnect": "Disconnect",
+    "disconnectLabel": "Disconnect {{provider}}",
+    "disconnectTitle": "Disconnect {{provider}}?",
+    "disconnectDescription": "{{provider}} will stop signing you in. You can connect it again whenever you like.",
+    "disconnecting": "Disconnecting…",
+    "disconnected": "Disconnected.",
+    "disconnectFailed": "That provider couldn't be disconnected. Try again."
   },
   "providerDefaults": {
     "title": "What a community inherits",
@@ -2313,44 +2316,22 @@
       "platformHelp": "your server has turned engagement ranking off for every community"
     }
   },
-  "billingInsights": {
-    "title": "Billing insights",
-    "description": "How the business is doing, across every community: revenue, subscribers and cancellations.",
-    "fromPaddle": "Revenue, recurring revenue, refunds, chargebacks and subscriber counts come straight from the payment processor, as it computed them.",
-    "fromBilling": "Communities by plan, trials, overdue payments and cancellations come from the billing service's own records.",
-    "noCommunity": "It opens no community and needs no access grant: nothing on the page names a community, a customer or a person.",
-    "open": "Open billing insights",
+  "billingPages": {
+    "title": "Billing",
+    "description": "The billing service's own pages. It opens the ones your role holds:",
+    "insights": "Insights: how the business is doing across every community, from the payment processor and billing's own records.",
+    "contracts": "Contracts: the enterprise customers invoiced by hand, their invoices, and a dedicated deployment's registration key file.",
+    "directory": "Directory: every account that pays, its communities and what comes next. Owners only.",
+    "control": "Control: where this server's plans are defined, what each allows and the prices that sell it. Owners only.",
+    "open": "Open billing",
     "opening": "Opening…",
-    "openError": "Billing insights could not be opened.",
+    "openError": "Billing could not be opened.",
     "notConfigured": "This deployment has no billing service to open, or no handoff signing key.",
-    "platformOnly": "Billing insights are for platform operators and owners."
+    "platformOnly": "Billing is for platform operators and owners."
   },
-  "billingContracts": {
-    "title": "Contracts",
-    "description": "The enterprise customers invoiced by hand, outside the payment processor.",
-    "invoices": "Each contract's terms, the invoices issued in QuickBooks, and when they were paid.",
-    "keys": "A dedicated deployment's registration key file, to commit to the packages repository for signing.",
-    "noCommunity": "It opens no community and needs no access grant. A community is put on a contract from its own billing operations console.",
-    "open": "Open contracts",
-    "openError": "The contracts console could not be opened."
-  },
-  "billingDirectory": {
-    "title": "Directory",
-    "description": "Every account that pays, in one list: the Paddle customers and the contracts.",
-    "lists": "Each account's communities, their plans and status, the next charge or invoice due, a dedicated deployment's key, and what reconciliation found.",
-    "readOnly": "Read-only. Act on an account from its community's billing consoles, under their own access grants.",
-    "ownersOnly": "Owners only: it names every paying customer at once.",
-    "open": "Open the directory",
-    "openError": "The directory could not be opened."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Where this server's plans are defined: what each plan allows, its words in each language, and the prices that sell it.",
-    "revisions": "Every change is saved as a new revision of the catalog, with who made it.",
-    "ownersOnly": "Owners only: it changes what every community is sold and allowed.",
-    "noCommunity": "It opens no community and needs no access grant.",
-    "open": "Open Control",
-    "openError": "Control could not be opened."
+  "myBilling": {
+    "title": "Billing",
+    "description": "The communities you look after: their plans, what they use, and changes you can ask for."
   },
   "customRoles": {
     "title": "Roles",

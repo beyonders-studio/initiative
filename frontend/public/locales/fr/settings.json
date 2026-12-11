@@ -7,6 +7,7 @@
       "interface": "Préférences",
       "notifications": "Notifications",
       "security": "Sécurité",
+      "billing": "Facturation",
       "trash": "Corbeille",
       "privacy": "Confidentialité"
     },
@@ -56,8 +57,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Mot de passe actuel",
-    "currentPasswordRequired": "Saisissez votre mot de passe actuel pour en définir un nouveau.",
     "newPasswordLabel": "Nouveau mot de passe",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Importer",
@@ -86,6 +85,8 @@
     "description": "Toute adresse confirmée vous connecte, et le courrier de votre compte arrive sur toutes.",
     "primary": "Principale",
     "unverified": "Non confirmée",
+    "sendLink": "Envoyer le lien",
+    "sendLinkLabel": "Envoyer un lien pour confirmer {{email}}",
     "makePrimary": "Définir comme principale",
     "removeLabel": "Retirer {{email}}",
     "primaryCannotBeRemoved": "Définissez d'abord une autre adresse principale.",
@@ -102,14 +103,7 @@
     "primaryFailed": "L'adresse principale n'a pas pu être changée.",
     "removeDialogTitle": "Retirer cette adresse ?",
     "removeDialogDescription": "<strong>{{email}}</strong> ne vous connectera plus et ne recevra plus le courrier de votre compte.",
-    "removeConfirm": "Retirer",
-    "passwordLabel": "Mot de passe actuel",
-    "addDialogTitle": "Ajouter cette adresse ?",
-    "addDialogDescription": "Nous enverrons un lien à <strong>{{email}}</strong> pour la confirmer.",
-    "addConfirm": "Ajouter",
-    "primaryDialogTitle": "Définir cette adresse comme principale ?",
-    "primaryDialogDescription": "Les réinitialisations de mot de passe et les codes de connexion iront d'abord à <strong>{{email}}</strong>.",
-    "primaryConfirm": "Définir comme principale"
+    "removeConfirm": "Retirer"
   },
   "heldChange": {
     "title": "Une modification est en attente",
@@ -557,8 +551,6 @@
     "eligible": "Votre compte peut être supprimé.",
     "eligibleDeactivate": "Votre compte est éligible à la désactivation.",
     "actionSerious": "Cette action est lourde de conséquences :",
-    "confirmPasswordLabel": "Confirmez votre mot de passe",
-    "enterPassword": "Saisissez votre mot de passe",
     "deactivateAccount": "Désactiver le compte",
     "deleteAccountButton": "Supprimer le compte",
     "checking": "Vérification…",
@@ -760,15 +752,17 @@
       },
       "email_otp": {
         "label": "OTP par e-mail",
-        "help": "Un code à usage unique envoyé à une adresse du compte, à saisir sur la page de connexion. Tout compte disposant d'une adresse peut l'utiliser : il reste désactivé jusqu'à ce que vous l'activiez."
+        "help": "Un code à usage unique envoyé à une adresse du compte, à saisir sur la page de connexion. Tout compte disposant d'une adresse peut l'utiliser : il reste désactivé jusqu'à ce que vous l'activiez.",
+        "needsMail": "Nécessite l'e-mail, qui n'est pas encore configuré. Aucun code n'atteint personne d'ici là.",
+        "setUpMail": "Configurer l'e-mail"
       }
     },
     "sessionLifetime": {
       "title": "Durée de session",
       "description": "Le temps maximal avant de devoir se reconnecter, quelle que soit l'utilisation de l'application. À distinguer de la déconnexion pour inactivité.",
       "label": "Heures",
-      "placeholder": "Aucune limite",
-      "hint": "Laissez vide pour n'imposer aucune limite. Une valeur inférieure à la fenêtre d'inactivité devient la seule chose qui met fin à une session. Les sessions web déjà ouvertes conservent leurs conditions d'origine ; les téléphones passent immédiatement sous une limite raccourcie.",
+      "placeholder": "30 jours",
+      "hint": "Laissez vide pour 30 jours. Une valeur inférieure à la fenêtre d'inactivité devient la seule chose qui met fin à une session. Les sessions déjà ouvertes gardent la fin qu'elles ont reçue à la connexion.",
       "saved": "Limite de session enregistrée.",
       "error": "Nous n'avons pas pu enregistrer la limite de session.",
       "idleLabel": "Minutes d'inactivité",
@@ -1034,12 +1028,8 @@
       "submit": "Accès d'urgence",
       "activated": "Accès d'urgence activé",
       "error": "Impossible d'activer l'accès d'urgence",
-      "codeLabel": "Votre code d'authentification",
-      "codePlaceholder": "123456, ou un code de récupération",
-      "codeHelp": "L'authentification à deux facteurs est activée sur ce serveur : l'accès d'urgence vous demande donc de prouver votre identité. Un code d'authentification, un code de récupération ou l'une de vos clés d'accès convient.",
-      "codeNotEnrolled": "Ce compte n'a ni application d'authentification ni clé d'accès. Configurez-en une dans Sécurité, puis utilisez l'accès d'urgence.",
-      "passkeySubmit": "Accès d'urgence avec une clé d'accès",
-      "passkeyPresenting": "En attente de votre clé d'accès…"
+      "codeHelp": "L'authentification à deux facteurs est activée sur ce serveur : l'accès d'urgence vous demande donc de prouver que c'est bien vous avec un code d'authentification, un code de récupération ou l'une de vos clés d'accès.",
+      "codeNotEnrolled": "Ce compte n'a ni application d'authentification ni clé d'accès. Configurez-en une dans Sécurité, puis utilisez l'accès d'urgence."
     },
     "queueTitle": "Approbations",
     "queueDescription": "Accordez, refusez ou révoquez les demandes d'accès temporaire.",
@@ -1409,12 +1399,7 @@
     "billing": {
       "noPlan": "Aucun forfait",
       "openLabel": "Ouvrir la facturation de {{name}}",
-      "openError": "Impossible d'ouvrir le portail de facturation.",
-      "factor": {
-        "title": "Confirmez votre identité",
-        "description": "Ouvrir la facturation de {{name}} vous accorde un accès à la facturation. Saisissez un code de votre application d'authentification ou un code de récupération.",
-        "submit": "Ouvrir la facturation"
-      }
+      "openError": "Impossible d'ouvrir le portail de facturation."
     },
     "sheet": {
       "open": "Gérer",
@@ -1829,7 +1814,12 @@
     "clearSecret": "Supprimer le secret enregistré",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Créer les comptes à la première connexion",
-    "allowJitHelp": "Si désactivé, seuls les comptes existants peuvent se connecter avec ce fournisseur.",
+    "allowJitHelp": "Activé : toute personne que ce fournisseur connecte obtient un compte la première fois, quoi que dise « Permettre à tout le monde de s'inscrire ». Désactivé : seuls les comptes existants s'y connectent, ainsi que les personnes invitées.",
+    "listedLabel": "Afficher sur la page de connexion principale",
+    "listedHelp": "Désactivé : son bouton n'apparaît que sur les liens de connexion et les pages d'invitation des communautés qui s'y connectent.",
+    "emailDomainsLabel": "Domaines e-mail",
+    "emailDomainsHelp": "Ce fournisseur relie les personnes aux comptes existants par e-mail uniquement pour les adresses de ces domaines. N'indiquez que des domaines dont ce fournisseur contrôle les adresses, afin que ses utilisateurs ne puissent pas définir la leur. Laissez vide pour un fournisseur où chacun choisit sa propre adresse.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Sa parole vaut second facteur",
     "assertsSecondFactorHelp": "Lorsque ce fournisseur indique avoir appliqué un second facteur, une connexion via celui-ci satisfait cette exigence. Laissez désactivé sauf si vous savez qu’il le signale fidèlement — les personnes qui passent par là devront alors fournir leur propre facteur.",
     "enabledLabel": "Activé",
@@ -2026,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Les invités restent {{count}} jours au plus.",
     "joinAndCreateTitle": "Qui peut rejoindre et créer",
     "publicRegistrationLabel": "Permettre à tout le monde de s'inscrire",
-    "publicRegistrationHelpText": "Chacun peut créer un compte sans invitation. Tant que la création de communautés est désactivée, seules les personnes invitées peuvent s'inscrire.",
+    "publicRegistrationHelpText": "Une personne sans invitation peut créer un compte avec un mot de passe, une clé d'accès ou un code par e-mail. Chaque fournisseur d'identité décide pour lui-même, avec « Créer les comptes à la première connexion ». Une invitation passe dans tous les cas.",
     "publicRegistrationEnabledToast": "Tout le monde peut s'inscrire.",
-    "publicRegistrationDisabledToast": "Seules les personnes invitées peuvent s'inscrire.",
+    "publicRegistrationDisabledToast": "Seules les personnes invitées peuvent créer un compte avec un mot de passe, une clé d'accès ou un code par e-mail.",
     "communityCreationLabel": "Permettre à tout le monde de créer une communauté",
-    "communityCreationHelpText": "Désactivé, seules les personnes qui gèrent les communautés de ce serveur peuvent en créer une, et seules les personnes invitées peuvent s'inscrire.",
+    "communityCreationHelpText": "Désactivé, seules les personnes qui gèrent les communautés de ce serveur peuvent en créer une.",
     "communityCreationEnabledToast": "Tout le monde peut créer une communauté.",
     "communityCreationDisabledToast": "Seules les personnes qui gèrent les communautés peuvent en créer une.",
     "creationDailyLimitTitle": "Limite quotidienne par compte",
@@ -2148,8 +2138,6 @@
     "notSetUp": "La connexion ne demande pas de code d'une application.",
     "setUp": "Configurer la double authentification",
     "setUpTitle": "Configurer la double authentification",
-    "passwordPrompt": "Confirmez votre mot de passe pour commencer.",
-    "passwordLabel": "Mot de passe actuel",
     "continue": "Continuer",
     "scanPrompt": "Scannez ceci avec votre application d'authentification, puis saisissez le code affiché.",
     "cannotScan": "Impossible de scanner ? Saisissez plutôt cette clé :",
@@ -2168,7 +2156,6 @@
     "codesLeft_other": "{{count}} codes de secours restants",
     "regenerate": "Nouveaux codes de secours",
     "regenerateTitle": "Nouveaux codes de secours",
-    "regeneratePrompt": "Confirmez votre mot de passe. Vos codes actuels cesseront de fonctionner.",
     "turnOff": "Désactiver",
     "turnOffTitle": "Désactiver la double authentification",
     "turnOffPrompt": "La connexion ne demandera plus de code de votre application, et vos codes de secours seront supprimés. Vous serez déconnecté sur vos autres appareils.",
@@ -2193,7 +2180,6 @@
     "addPrompt": "Donnez-lui un nom que vous reconnaîtrez plus tard. Votre navigateur s'occupe du reste.",
     "nameLabel": "Nom",
     "namePlaceholder": "Ordinateur, téléphone, clé de sécurité",
-    "passwordLabel": "Mot de passe actuel",
     "continue": "Continuer",
     "prompting": "Suivez l'invite de votre navigateur pour terminer.",
     "promptingHint": "Votre navigateur ou votre gestionnaire de mots de passe vous demande de confirmer. Rien d'autre à faire ici.",
@@ -2220,6 +2206,23 @@
     "limitReached": "Ce compte a autant de clés d'accès qu'il peut en avoir ({{limit}}). Supprimez-en une pour en ajouter une autre.",
     "notOffered": "Ce site ne propose pas de clés d'accès. Celles que vous avez sont conservées.",
     "error": "Cela n'a pas fonctionné. Réessayez."
+  },
+  "signInProviders": {
+    "title": "Fournisseurs de connexion",
+    "description": "Des comptes ailleurs qui vous connectent ici.",
+    "lastUsed": "Dernière utilisation le {{date}}",
+    "neverUsed": "Pas encore utilisé.",
+    "connect": "Connecter",
+    "connectLabel": "Connecter {{provider}}",
+    "connected": "Connecté. Vous pouvez maintenant vous connecter avec.",
+    "connectFailed": "Ce fournisseur n'a pas pu être connecté. Réessayez.",
+    "disconnect": "Déconnecter",
+    "disconnectLabel": "Déconnecter {{provider}}",
+    "disconnectTitle": "Déconnecter {{provider}} ?",
+    "disconnectDescription": "{{provider}} ne vous connectera plus. Vous pourrez le connecter à nouveau quand vous le souhaitez.",
+    "disconnecting": "Déconnexion…",
+    "disconnected": "Déconnecté.",
+    "disconnectFailed": "Ce fournisseur n'a pas pu être déconnecté. Réessayez."
   },
   "providerDefaults": {
     "title": "Ce dont hérite une communauté",
@@ -2313,44 +2316,22 @@
       "platformHelp": "votre serveur a désactivé le classement par engagement pour toutes les communautés"
     }
   },
-  "billingInsights": {
-    "title": "Indicateurs de facturation",
-    "description": "Où en est l’activité, sur toutes les communautés : chiffre d’affaires, abonnés et résiliations.",
-    "fromPaddle": "Le chiffre d’affaires, le revenu récurrent, les remboursements, les rétrofacturations et les abonnés viennent directement du prestataire de paiement, tels qu’il les a calculés.",
-    "fromBilling": "Les communautés par formule, les essais, les paiements en retard et les résiliations viennent des données propres du service de facturation.",
-    "noCommunity": "Cela n’ouvre aucune communauté et ne demande aucun accès : rien sur la page ne désigne une communauté, un client ou une personne.",
-    "open": "Ouvrir les indicateurs de facturation",
+  "billingPages": {
+    "title": "Facturation",
+    "description": "Les pages du service de facturation. Il ouvre celles que votre rôle permet :",
+    "insights": "Indicateurs : où en est l’activité sur toutes les communautés, d’après le prestataire de paiement et les registres de la facturation.",
+    "contracts": "Contrats : les clients entreprise facturés à la main, leurs factures et le fichier de clé d’enregistrement d’un déploiement dédié.",
+    "directory": "Annuaire : chaque compte payant, ses communautés et ce qui vient ensuite. Réservé aux propriétaires.",
+    "control": "Control : là où les forfaits de ce serveur sont définis, ce que chacun permet et les prix auxquels il est vendu. Réservé aux propriétaires.",
+    "open": "Ouvrir la facturation",
     "opening": "Ouverture…",
-    "openError": "Les indicateurs de facturation n’ont pas pu être ouverts.",
+    "openError": "La facturation n’a pas pu être ouverte.",
     "notConfigured": "Ce déploiement n’a pas de service de facturation ou pas de clé de signature pour le transfert.",
-    "platformOnly": "Les indicateurs de facturation sont réservés aux opérateurs et propriétaires de la plateforme."
+    "platformOnly": "La facturation est réservée aux opérateurs et propriétaires de la plateforme."
   },
-  "billingContracts": {
-    "title": "Contrats",
-    "description": "Les clients entreprise facturés à la main, hors du prestataire de paiement.",
-    "invoices": "Les conditions de chaque contrat, les factures émises dans QuickBooks et la date de leur paiement.",
-    "keys": "Le fichier de clé d'enregistrement d'un déploiement dédié, à committer dans le dépôt des paquets pour signature.",
-    "noCommunity": "Elle n'ouvre aucune communauté et ne demande aucun accès. Une communauté est rattachée à un contrat depuis sa propre console d'opérations de facturation.",
-    "open": "Ouvrir les contrats",
-    "openError": "La console des contrats n'a pas pu s'ouvrir."
-  },
-  "billingDirectory": {
-    "title": "Annuaire",
-    "description": "Chaque compte payant dans une seule liste : les clients Paddle et les contrats.",
-    "lists": "Les communautés de chaque compte, leurs plans et leur statut, le prochain prélèvement ou la prochaine facture due, la clé d'un déploiement dédié et ce que le rapprochement a trouvé.",
-    "readOnly": "En lecture seule. Agissez sur un compte depuis les consoles de facturation de sa communauté, avec leurs propres autorisations d'accès.",
-    "ownersOnly": "Réservé aux propriétaires : il nomme tous les clients payants à la fois.",
-    "open": "Ouvrir l'annuaire",
-    "openError": "Impossible d'ouvrir l'annuaire."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Là où les forfaits de ce serveur sont définis : ce que chaque forfait permet, ses textes dans chaque langue et les prix auxquels il est vendu.",
-    "revisions": "Chaque modification est enregistrée comme une nouvelle révision du catalogue, avec la personne qui l'a faite.",
-    "ownersOnly": "Réservé aux propriétaires : il change ce qui est vendu et permis à chaque communauté.",
-    "noCommunity": "Il n'ouvre aucune communauté et ne demande aucun accès.",
-    "open": "Ouvrir Control",
-    "openError": "Impossible d'ouvrir Control."
+  "myBilling": {
+    "title": "Facturation",
+    "description": "Les communautés dont vous vous occupez : leurs forfaits, ce qu’elles utilisent et les changements à demander."
   },
   "customRoles": {
     "title": "Rôles",

@@ -33,10 +33,8 @@ vi.mock("@/hooks/useAddresses", async (importOriginal) => ({
   useMakeAddressPrimary: () => ({ mutate: mocks.makePrimary, isPending: false }),
 }));
 
-const listing = (...items: UserEmailRead[]) => withPassword(true, ...items);
-
-const withPassword = (passwordRequired: boolean, ...items: UserEmailRead[]) => ({
-  data: { items, password_required: passwordRequired },
+const listing = (...items: UserEmailRead[]) => ({
+  data: { items },
   isLoading: false,
   isError: false,
   refetch: vi.fn(),
@@ -90,7 +88,23 @@ describe("AddressManager", () => {
 
     renderWithProviders(<AddressManager />);
 
-    expect(screen.getByLabelText(/proven@example\.com/)).toBeDisabled();
+    expect(screen.getByLabelText(/^remove proven@example\.com/i)).toBeDisabled();
+  });
+
+  it("sends the letter again to an unconfirmed address, the primary included", async () => {
+    // Taken while the server sent no mail: adding it again proves it.
+    const user = userEvent.setup();
+    mocks.list.mockReturnValue(
+      listing(
+        buildUserEmail({ email: "primary@example.com", verified: false }),
+        buildUserEmail({ email: "proven@example.com", verified: true, is_primary: false })
+      )
+    );
+    renderWithProviders(<AddressManager />);
+
+    await user.click(screen.getByRole("button", { name: /confirm primary@example\.com/i }));
+    expect(mocks.add).toHaveBeenCalledWith("primary@example.com");
+    expect(screen.queryByRole("button", { name: /confirm proven@example\.com/i })).toBeNull();
   });
 
   it("says so when the list could not be read, rather than showing none", () => {
@@ -109,51 +123,27 @@ describe("AddressManager", () => {
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
-  it("confirms a change with the current password where one is asked for", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<AddressManager />);
-
-    await user.type(screen.getByLabelText(/add an address/i), "new@example.com");
-    await user.click(screen.getByRole("button", { name: /^add$/i }));
-    expect(mocks.add).not.toHaveBeenCalled();
-
-    const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText(/current password/i), "hunter22");
-    await user.click(within(dialog).getByRole("button", { name: /^add$/i }));
-
-    expect(mocks.add).toHaveBeenCalledWith({
-      email: "new@example.com",
-      currentPassword: "hunter22",
-    });
-  });
-
-  it("asks for no password where the server does not", async () => {
+  it("adds and moves the primary straight away, and confirms a removal", async () => {
     const user = userEvent.setup();
     const spare = buildUserEmail({
       email: "spare@example.com",
       verified: true,
       is_primary: false,
     });
-    mocks.list.mockReturnValue(withPassword(false, buildUserEmail(), spare));
+    mocks.list.mockReturnValue(listing(buildUserEmail(), spare));
     renderWithProviders(<AddressManager />);
 
-    // Adding and moving the primary go straight through; a recent sign-in
-    // answers for them.
     await user.type(screen.getByLabelText(/add an address/i), "new@example.com");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
-    expect(mocks.add).toHaveBeenCalledWith({ email: "new@example.com", currentPassword: null });
+    expect(mocks.add).toHaveBeenCalledWith("new@example.com");
 
     await user.click(screen.getByRole("button", { name: /make primary/i }));
-    expect(mocks.makePrimary).toHaveBeenCalledWith({
-      addressId: spare.id,
-      currentPassword: null,
-    });
+    expect(mocks.makePrimary).toHaveBeenCalledWith(spare.id);
 
-    // Removing is still confirmed, without a password field.
     await user.click(screen.getByLabelText(/spare@example\.com/));
+    expect(mocks.remove).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).queryByLabelText(/current password/i)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /^remove$/i }));
-    expect(mocks.remove).toHaveBeenCalledWith({ addressId: spare.id, currentPassword: null });
+    expect(mocks.remove).toHaveBeenCalledWith(spare.id);
   });
 });

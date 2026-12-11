@@ -71,6 +71,7 @@ Edit `/etc/initiative/server.env` as root. It's read as `KEY=value` lines and ne
 | `BEHIND_PROXY` | `false` | `true` or `false` exactly. See below. |
 | `FORWARDED_ALLOW_IPS` | Unset | Only for a proxy reaching Initiative over a public address |
 | `UPLOADS_DIR` | `/var/lib/initiative/uploads` | Where files are kept |
+| `BACKUPS_DIR` | `/var/lib/initiative/backups` | Where the [daily database dump](backups-and-updates.md#the-database) goes |
 | `ENABLE_PUBLIC_REGISTRATION` | `false` | Whether anyone may sign up without an invite, read on the first start only |
 
 A missing required value, a port out of range, or a `BEHIND_PROXY` that isn't `true` or `false` stops the service with a message naming it. Every other setting in [Configuration](configuration.md) goes in the same file.

@@ -74,10 +74,6 @@ class ChallengePurpose(str, Enum):
     #: to what that session has proved. Like a registration the row names the
     #: account, because there already is one.
     passkey_step_up = "passkey_step_up"
-    #: A passkey is being presented to break glass. Its own purpose rather than
-    #: the step-up's: what it answers for is the request that spends it, not
-    #: the session, so one may not be taken for the other.
-    break_glass = "break_glass"
     #: A code has been sent to an address, and the page that asked for it is
     #: waiting for the code to be typed back. The row names the account when
     #: the address reaches one; where it reaches nobody the row still stands,
@@ -124,6 +120,13 @@ class ChallengePurpose(str, Enum):
     #: waiting for its starter to pick one. The row names who started it; the
     #: value is the sealed flow holding the accounts, spent by the pick.
     plugin_connection_choice = "plugin_connection_choice"
+    #: Connect in My Settings is sending its account to a provider. The row
+    #: names the account; the answer is the provider, so the ticket opens that
+    #: provider's sign-in once and no other.
+    provider_link = "provider_link"
+    #: A provider's answer to Connect, waiting for the account that asked. The
+    #: value is the sealed identity; the answer is the client's S256 challenge.
+    provider_link_code = "provider_link_code"
 
 
 @dataclass(frozen=True)

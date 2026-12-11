@@ -384,7 +384,8 @@
     }
   },
   "accountNotice": {
-    "notMe": "Ce n'était pas moi"
+    "notMe": "Ce n'était pas moi",
+    "contact": "Pour joindre la personne qui gère ce site, écrivez à {{contact}}."
   },
   "digest": {
     "hourly": {
@@ -521,6 +522,23 @@
     "title": "{{community}} est prête",
     "body": "<strong>{{community}}</strong> est configurée et prête pour ses membres. Quand vous le souhaitez, choisissez son forfait dans le portail de facturation.",
     "buttonLabel": "Choisir le forfait"
+  },
+  "poolUsage": {
+    "limits": {
+      "storage": "stockage",
+      "members": "places de membres",
+      "accounts": "comptes",
+      "credits": "crédits d’IA mensuels"
+    },
+    "shared": {
+      "subject": "Vos communautés ont utilisé {{percent}} % de leur limite de {{limit}}",
+      "body": "Les communautés dont vous vous occupez ont utilisé {{percent}} % de la limite de {{limit}} qu’elles partagent. Une fois atteinte, ce qui demande davantage est refusé jusqu’à ce qu’il y ait de la place. Les détails sont dans la facturation."
+    },
+    "server": {
+      "subject": "Ce serveur a utilisé {{percent}} % de sa limite de {{limit}}",
+      "body": "Les communautés de ce serveur ont utilisé {{percent}} % de sa limite de {{limit}}. Une fois atteinte, ce qui demande davantage est refusé jusqu’à ce qu’il y ait de la place. Les détails sont dans la facturation."
+    },
+    "buttonLabel": "Ouvrir la facturation"
   },
   "signInLocked": {
     "fallbackText": "Si c'était vous, il n'y a rien d'autre à faire. Sinon, quelqu'un connaît peut-être votre adresse e-mail. Votre mot de passe reste protégé, mais pensez à vous connecter avec une clé d'accès.",

@@ -1,13 +1,16 @@
 """Unit tests for the Lexical editor-state converters."""
 
 import io
+import json
 import zipfile
 
 from app.core.palette import PRESET_HEX
 from app.schemas.color import theme_hex
 from app.schemas.tenant.brand import Theme
+from app.services import editor_engine
 from app.services.export.lexical import (
     blocks_from_editor_state,
+    draw_shapes,
     editor_markdown,
     render_docx,
     render_markdown,
@@ -120,6 +123,51 @@ def test_parser_blocks_and_assets():
     items = blocks[4]["items"]
     assert items[0]["checked"] is True
     assert items[1]["children"][0]["items"][0]["runs"] == [{"text": "nested"}]
+
+
+def test_nested_list_belongs_to_the_item_above_it():
+    """Lexical keeps a nested list in a marker-less item of its own; it
+    exports under the item before it, not as an empty item."""
+    nested = {
+        "type": "list",
+        "listType": "bullet",
+        "children": [{"type": "listitem", "children": [_text("inner")]}],
+    }
+    state = _state(
+        [
+            {
+                "type": "list",
+                "listType": "bullet",
+                "children": [
+                    {"type": "listitem", "children": [_text("outer")]},
+                    {"type": "listitem", "children": [nested]},
+                    {"type": "listitem", "children": [_text("next")]},
+                ],
+            }
+        ]
+    )
+    [block], _ = blocks_from_editor_state(state, guild_id=GUILD)
+    outer, following = block["items"]
+    assert outer["runs"] == [{"text": "outer"}]
+    assert outer["children"][0]["items"][0]["runs"] == [{"text": "inner"}]
+    assert following["runs"] == [{"text": "next"}]
+
+
+def test_widget_picture_fills_the_text_width():
+    widget = {"type": "widget", "widget": {"id": "w1", "title": "Summary"}}
+    [block], assets = blocks_from_editor_state(
+        _state([widget]),
+        guild_id=GUILD,
+        pictures={"w1": f"/uploads/{GUILD}/widget.png"},
+    )
+    assert {
+        "type": "image",
+        "asset": "widget.png",
+        "alt": "Summary",
+        "fill": True,
+        "frame": None,
+    }.items() <= block.items()
+    assert assets == [{"key": "widget.png", "name": "widget.png"}]
 
 
 def test_markdown_zips_when_assets_present():
@@ -298,7 +346,8 @@ def test_image_resize_carried_and_honored_in_docx():
     import zlib
 
     import docx
-    from docx.shared import Inches
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt
 
     def make_png():
         def chunk(tag, data):
@@ -321,28 +370,116 @@ def test_image_resize_carried_and_honored_in_docx():
                 "altText": "sized",
                 "width": 192,  # 2 inches at 96 dpi
                 "height": 120,
+                "$": {
+                    "outline": "#ff0000",
+                    "dash": "dot",
+                    "rotation": 90,
+                    "flipHorizontal": True,
+                    "fillOpacity": 0.25,
+                    "shadow": True,
+                },
             },
             {
                 "type": "image",
                 "src": f"/uploads/{GUILD}/pic.png",
                 "altText": "untouched",
                 "width": "inherit",  # editor default: no resize stored
+                "height": 900,  # stored alone, as an imported page's may be
+            },
+            {
+                "type": "image",
+                "src": f"/uploads/{GUILD}/pic.png",
+                "altText": "stretched",
+                "width": 192,
+                "height": 48,
+                "$": {"lockAspect": False},
             },
         ]
     )
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[0]["width"] == 192  # width wins; stale height not carried
     assert "height" not in blocks[0]
-    assert "width" not in blocks[1]  # "inherit" ignored
+    # "inherit" and a lone height ignored, as the editor ignores them.
+    assert blocks[1].keys().isdisjoint({"width", "height"})
+    # Unlocked, it keeps both sides it was given.
+    assert (blocks[2]["width"], blocks[2]["height"]) == (192, 48)
 
     content = render_docx(
         {"title": "", "blocks": blocks, "assets": assets}, lambda key: make_png()
     )
     document = docx.Document(io.BytesIO(content))
     shapes = document.inline_shapes
-    assert len(shapes) == 2
-    assert shapes[0].width == Inches(2)  # resized: 192px / 96dpi
-    assert shapes[1].width == Inches(6)  # untouched: the default cap
+    assert len(shapes) == 3
+    # Resized: the editor's pixels at the scale of Word's 11pt text (16px).
+    assert (shapes[0].width, shapes[0].height) == (Pt(192 * 11 / 16),) * 2
+    assert shapes[1].width == Inches(6 * 0.8)  # untouched: 80% of the text width
+    assert (shapes[2].width, shapes[2].height) == (Pt(192 * 11 / 16), Pt(48 * 11 / 16))
+
+    # Formatted as the page draws it: named, turned, flipped, bordered,
+    # see-through and shadowed; the untouched one is none of these.
+    sized, untouched, _stretched = (shape._inline for shape in shapes)
+    assert sized.docPr.get("descr") == "sized"
+    assert sized.find(f".//{qn('a:xfrm')}").attrib == {"rot": "5400000", "flipH": "1"}
+    (line,) = sized.iter(qn("a:ln"))
+    assert line.find(qn("a:prstDash")).get("val") == "dot"
+    assert next(sized.iter(qn("a:alphaModFix"))).get("amt") == "25000"
+    assert next(sized.iter(qn("a:outerShdw"))) is not None
+    for tag in ("a:ln", "a:alphaModFix", "a:outerShdw"):
+        assert next(untouched.iter(qn(tag)), None) is None
+    assert untouched.find(f".//{qn('a:xfrm')}").attrib == {}
+
+
+def test_a_picture_in_a_table_cell_stays_in_the_cell():
+    """Kept among the cell's runs, its file among the assets, a picture is
+    drawn in its cell: in Word no wider than the cell holds, stretched as it
+    was unlocked and formatted as the page draws it."""
+    import docx
+    import pytest
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    from PIL import Image
+
+    picture = {
+        "type": "image",
+        "src": f"/uploads/{GUILD}/pic.png",
+        "altText": "cell",
+        "width": 192,
+        "height": 48,
+        "$": {"lockAspect": False, "rotation": 90, "outline": "#ff0000"},
+    }
+    words = [_text("before "), picture, _text(" after")]
+    cell = {"type": "tablecell", "children": [{"type": "paragraph", "children": words}]}
+    state = _state(
+        [
+            {
+                "type": "table",
+                "colWidths": [100, 300],
+                "children": [_row(cell, _cell(""))],
+            }
+        ]
+    )
+
+    (table,), assets = blocks_from_editor_state(state, guild_id=GUILD)
+    runs = table["rows"][0][0]
+    assert [run.get("text") for run in runs] == ["before ", None, " after"]
+    assert runs[1]["picture"]["asset"] == "pic.png"
+    assert assets == [{"key": "pic.png", "name": "pic.png"}]
+    assert "| before ![cell](</uploads/7/pic.png>) after |" in editor_markdown(state)
+
+    png = io.BytesIO()
+    Image.new("RGB", (4, 1), "red").save(png, format="PNG")
+    content = render_docx(
+        {"title": "", "blocks": [table], "assets": assets}, lambda key: png.getvalue()
+    )
+    document = docx.Document(io.BytesIO(content))
+    (shape,) = document.inline_shapes
+    (inline,) = document.tables[0].cell(0, 0)._tc.iter(qn("wp:inline"))
+    assert inline is shape._inline
+    # The 100px column at Word's 11pt a 16px, inside its 5.4pt a side.
+    assert shape.width == pytest.approx(Pt(100 * 11 / 16 - 10.8), abs=1)
+    assert shape.height == pytest.approx(shape.width / 4, abs=1)
+    assert inline.find(f".//{qn('a:xfrm')}").get("rot") == "5400000"
+    assert next(inline.iter(qn("a:ln")), None) is not None
 
 
 def test_docx_degrades_unreadable_image_to_alt_text():
@@ -525,10 +662,11 @@ def test_a_formatted_table_reaches_word():
     assert table.rows[0].cells[0].paragraphs[0].runs[0].bold
     cell = table.cell(1, 0)
     run = cell.paragraphs[0].runs[0]
+    # 18px at Word's 16px-to-11pt, in its whole half-points.
     assert (run.bold, str(run.font.color.rgb), run.font.size.pt) == (
         True,
         "123456",
-        13.5,
+        12.0,
     )
     assert cell.paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.CENTER
     assert cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER
@@ -536,7 +674,7 @@ def test_a_formatted_table_reaches_word():
     assert tc_pr.find(qn("w:shd")).get(qn("w:fill")) == "fff7cc"
     top = tc_pr.find(qn("w:tcBorders")).find(qn("w:top"))
     assert (top.get(qn("w:val")), top.get(qn("w:color"))) == ("dashed", "ff0000")
-    assert [round(column.width.pt) for column in table.columns] == [90, 60]
+    assert [round(column.width.pt) for column in table.columns] == [82, 55]
     assert table.cell(1, 1).paragraphs[0].runs[0].font.name is None
 
 
@@ -553,8 +691,8 @@ def test_text_set_in_a_colour_or_size_wins_over_its_cell_in_word():
     )
     runs = docx.Document(io.BytesIO(out)).tables[0].cell(0, 0).paragraphs[0].runs
     assert [(str(r.font.color.rgb), r.font.size.pt) for r in runs] == [
-        ("FF0000", 12.0),
-        ("0000FF", 13.5),
+        ("FF0000", 11.0),
+        ("0000FF", 12.0),
     ]
 
 
@@ -607,6 +745,103 @@ def test_a_chosen_font_reaches_word():
     assert runs[" plain"] is None
     assert runs["Heading"] == "Acme Grotesk"
     assert runs["Body"] == "Verdana"
+
+
+def test_a_paragraphs_spacing_reaches_word():
+    """A paragraph's line spacing and space before and after, kept as node
+    state, reach Word as a multiple and in points; a value no page could
+    hold is left out, and the paragraph keeps its style's."""
+    import docx
+
+    spaced = {"lineSpacing": 1.5, "spaceBefore": 16, "spaceAfter": 0}
+    state = _state(
+        [
+            {"type": "paragraph", "children": [_text("Spaced")], "$": spaced},
+            {
+                "type": "heading",
+                "tag": "h2",
+                "children": [_text("Heading")],
+                "$": {"spaceAfter": 32},
+            },
+            {
+                "type": "list",
+                "listType": "bullet",
+                "children": [
+                    {
+                        "type": "listitem",
+                        "children": [_text("Item")],
+                        "$": {"lineSpacing": 2},
+                    }
+                ],
+            },
+            {
+                "type": "paragraph",
+                "children": [_text("Odd")],
+                "$": {"lineSpacing": "2", "spaceBefore": -4, "spaceAfter": True},
+            },
+            {
+                "type": "paragraph",
+                "children": [
+                    _text("Above"),
+                    {"type": "image", "src": f"/uploads/{GUILD}/split.png"},
+                    _text("Below"),
+                ],
+                "$": spaced,
+            },
+            {
+                "type": "table",
+                "children": [
+                    {
+                        "type": "tablerow",
+                        "children": [
+                            {
+                                "type": "tablecell",
+                                "children": [
+                                    {"type": "paragraph", "children": []},
+                                    {"type": "paragraph", "children": [_text("One")]},
+                                    {
+                                        "type": "paragraph",
+                                        "children": [_text("Two")],
+                                        "$": {"spaceBefore": 8},
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            },
+        ]
+    )
+    blocks = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert blocks[0]["spacing"] == {"line": 1.5, "before": 16, "after": 0}
+    assert blocks[2]["items"][0]["spacing"] == {"line": 2}
+    assert "spacing" not in blocks[3]
+    # An image splits a paragraph: each piece keeps its line spacing, the
+    # first its space before and the last its space after.
+    above, _, below = blocks[4:7]
+    assert above["spacing"] == {"line": 1.5, "before": 16}
+    assert below["spacing"] == {"line": 1.5, "after": 0}
+    # A table cell's paragraphs keep theirs, the empty one before its words
+    # part of its first.
+    table = blocks[7]
+    assert table["cell_spacing"] == [[[{}, {"before": 8}]]]
+    assert [r["text"] for r in table["rows"][0][0]] == ["One", "\n", "Two"]
+
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    document = docx.Document(io.BytesIO(out))
+    formats = {
+        paragraph.text: paragraph.paragraph_format
+        for paragraph in document.paragraphs + document.tables[0].cell(0, 0).paragraphs
+    }
+    assert formats["One"].space_before is None
+    assert formats["Two"].space_before.pt == 5.5
+    assert formats["Spaced"].line_spacing == 1.5
+    assert formats["Spaced"].space_before.pt == 11
+    assert formats["Spaced"].space_after.pt == 0
+    assert formats["Heading"].space_after.pt == 22
+    assert formats["Item"].line_spacing == 2
+    assert formats["Odd"].line_spacing is None
+    assert formats["Odd"].space_before is None
 
 
 def test_a_presets_color_reaches_word_as_its_hex():
@@ -711,6 +946,93 @@ def test_markdown_writes_a_title_as_a_heading_and_a_subtitle_as_a_line():
     assert editor_markdown(state) == "# Big\n\nSmall"
 
 
+def _numbered(*words):
+    return {
+        "type": "list",
+        "listType": "number",
+        "children": [{"type": "listitem", "children": [_text(w)]} for w in words],
+    }
+
+
+def test_downloaded_markdown_reads_back_as_the_document():
+    """The file's name heads it unless the document opens with a title; a
+    list in a numbered item starts where the item's words do; words that look
+    like Markdown stay words; and a fence outlasts the backticks it holds."""
+    inner = {
+        "type": "list",
+        "listType": "bullet",
+        "children": [{"type": "listitem", "children": [_text("inner")]}],
+    }
+    state = _state(
+        [
+            {"type": "title", "children": [_text("Minutes")]},
+            {
+                "type": "list",
+                "listType": "number",
+                "children": [
+                    {"type": "listitem", "children": [_text("outer")]},
+                    {"type": "listitem", "children": [inner]},
+                ],
+            },
+            {"type": "paragraph", "children": [_text("1. not a list, *not* bold")]},
+            {"type": "code", "children": [_text("```")]},
+        ]
+    )
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    content, _, _ = render_markdown(
+        {"title": "minutes", "blocks": blocks}, lambda key: b""
+    )
+    assert content.decode().splitlines() == [
+        "# Minutes",
+        "",
+        "1. outer",
+        "   - inner",
+        "",
+        r"1\. not a list, \*not\* bold",
+        "",
+        "````",
+        "```",
+        "````",
+    ]
+
+
+def test_word_lists_count_from_one_box_their_checks_and_link_their_words():
+    import docx
+    from docx.oxml.ns import qn
+
+    link = {"type": "link", "url": "https://example.com", "children": [_text("site")]}
+    check = {"type": "listitem", "checked": True, "children": [_text("done")]}
+    state = _state(
+        [
+            _numbered("a", "b"),
+            {"type": "paragraph", "children": [link]},
+            {**_numbered("c"), "$": {"numberFormat": "lower-alpha"}},
+            {"type": "list", "listType": "check", "children": [check]},
+        ]
+    )
+    blocks, _ = blocks_from_editor_state(state, guild_id=GUILD)
+    assert blocks[2]["number_format"] == "lower-alpha"
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    document = docx.Document(io.BytesIO(out))
+    a, b, linked, c, done = document.paragraphs
+    # Each list its own count, so the second starts at one again.
+    counts = [p._p.pPr.numPr.numId.val for p in (a, b, c)]
+    assert counts[0] == counts[1] != counts[2]
+    # The second counts in the letters it chose; the first as its style does.
+    numbering = document.part.numbering_part.element
+    formats = [
+        [
+            f.get(qn("w:val"))
+            for f in numbering.xpath(f'./w:num[@w:numId="{count}"]//w:numFmt')
+        ]
+        for count in (counts[0], counts[2])
+    ]
+    assert formats == [[], ["lowerLetter"]]
+    target = linked._p.find(qn("w:hyperlink")).get(qn("r:id"))
+    assert document.part.rels[target].target_ref == "https://example.com"
+    assert (done.style.name, done.text) == ("List Paragraph", "☑ done")
+
+
 def test_a_table_cells_cell_style_reaches_word_in_the_theme():
     """Heading 1 as picked, then recolored: its look in the theme, without
     its name."""
@@ -809,13 +1131,17 @@ def test_an_embed_exports_as_a_callout_holding_its_name():
     assert content.decode().strip().splitlines() == ["> [!note]", "> Roll call"]
 
 
-def test_a_callout_in_word_is_its_label_then_its_blocks():
+def test_a_callout_in_word_is_a_panel_of_its_blocks_in_its_color():
     import docx
+    from docx.oxml.ns import qn
 
     blocks, _assets = blocks_from_editor_state(CALLOUT, guild_id=GUILD)
     out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
-    texts = [p.text for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
-    assert texts[:3] == ["Warning", "Careful", "one"]
+    shown = [p for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
+    assert [p.text for p in shown[:2]] == ["Careful", "one"]
+    # The warning's amber, as a pale wash.
+    shading = shown[0]._p.pPr.find(qn("w:shd"))
+    assert shading.get(qn("w:fill")) == "FBF1E6"
 
 
 COLUMNS = _state(
@@ -937,6 +1263,169 @@ def test_a_drawing_is_left_out_of_word():
     assert [text.strip() for text in texts] == ["before", "after"]
 
 
+SHAPE = _state(
+    [
+        {
+            "type": "paragraph",
+            "children": [
+                _text("before "),
+                {
+                    "type": "shape",
+                    "shape": "star5",
+                    "width": 120,
+                    "height": 80,
+                    "fill": "blue",
+                    "$": {
+                        "outline": "theme:primary",
+                        "outlineWidth": 3,
+                        "dash": "dash",
+                        "rotation": -30,
+                        "flipHorizontal": True,
+                        "fillOpacity": 0.5,
+                        "shadow": True,
+                        "adjustments": {"adj": 25000},
+                    },
+                    "textBody": {
+                        "editorState": _state(
+                            [{"type": "paragraph", "children": [_text("Hi")]}]
+                        )
+                    },
+                },
+                _text(" after"),
+            ],
+        }
+    ]
+)
+#: What the server's editor answers for the shape above.
+DRAWN = {
+    "shape": "star5",
+    "open": False,
+    "ink": "#FFFFFF",
+    "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "darken", "stroke": True}],
+    "markers": [],
+    "text": {"left": 30, "top": 20, "right": 90, "bottom": 60},
+    "bounds": {"x": -1.5, "y": -1.5, "width": 123, "height": 83},
+    "adjustments": {"adj": 25000},
+    "headEnd": None,
+    "tailEnd": {"type": "triangle", "width": "med", "length": "lg"},
+}
+
+
+def test_a_shape_exports_as_its_colors_and_words():
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD, theme=THEME)
+
+    assert [b["type"] for b in blocks] == ["paragraph", "shape", "paragraph"]
+    assert (blocks[1]["fill"], blocks[1]["outline"]) == (PRESET_HEX["blue"], "#1f4e79")
+    assert {
+        "outlineWidth": 3,
+        "dash": "dash",
+        "rotation": 330,
+        "flipHorizontal": True,
+        "flipVertical": False,
+        "fillOpacity": 0.5,
+        "shadow": {"x": 3, "y": 3, "blur": 4, "opacity": 0.4},
+    }.items() <= blocks[1].items()
+    assert editor_markdown(SHAPE) == "before \n\nHi\n\n after"
+
+
+def test_a_shape_reads_a_format_it_cannot_use_as_its_defaults():
+    kept = {"outlineWidth": -1, "dash": ["dash"], "rotation": "x", "fillOpacity": 2}
+    line = {"type": "shape", "shape": "line", "$": {**kept, "altText": "An arrow"}}
+    blocks, _assets = blocks_from_editor_state(
+        _state([{"type": "paragraph", "children": [line]}]), guild_id=GUILD
+    )
+
+    assert {key: blocks[0][key] for key in (*kept, "alt")} == {
+        "outlineWidth": 1.5,
+        "dash": "solid",
+        "rotation": 0,
+        "fillOpacity": 1,
+        "alt": "An arrow",
+    }
+    # With no words, its alt text stands in for it.
+    assert (
+        editor_markdown(_state([{"type": "paragraph", "children": [line]}]))
+        == "An arrow"
+    )
+
+
+def test_a_drawn_shape_is_an_svg_and_a_word_preset(monkeypatch):
+    import docx
+    from docx.oxml.ns import qn
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD, theme=THEME)
+    draw_shapes(blocks)
+
+    # The page's darker side: three fifths of the blue, half see-through,
+    # outlined dashed in the theme, with its shadow down and to the right.
+    svg = blocks[1]["svg"]
+    assert (
+        '<path d="M0 0L120 0L60 80Z" fill="#0d3897" fill-opacity="0.5" stroke="#1f4e79"'
+        ' stroke-width="3" stroke-linejoin="round" stroke-dasharray="12 9"/>'
+    ) in svg["data"]
+    assert '<g filter="url(#shadow)">' in svg["data"]
+    assert (svg["left"], svg["top"], svg["width"], svg["height"]) == (
+        -1.5,
+        -1.5,
+        130,
+        90,
+    )
+    body = docx.Document(
+        io.BytesIO(render_docx({"title": "", "blocks": blocks}, lambda key: b""))
+    ).element.body
+    (geometry,) = body.iter(qn("a:prstGeom"))
+    assert geometry.get("prst") == "star5"
+    assert [(gd.get("name"), gd.get("fmla")) for gd in geometry.iter(qn("a:gd"))] == [
+        ("adj", "val 25000")
+    ]
+    (frame,) = body.iter(qn("a:xfrm"))
+    assert (frame.get("rot"), frame.get("flipH"), frame.get("flipV")) == (
+        "19800000",
+        "1",
+        None,
+    )
+    # Its fill half see-through, its shadow two fifths.
+    assert [alpha.get("val") for alpha in body.iter(qn("a:alpha"))] == [
+        "50000",
+        "40000",
+    ]
+    (outline,) = body.iter(qn("a:ln"))
+    assert outline.get("w") == str(round(3 * 11 / 16 * 12_700))
+    assert outline.find(qn("a:prstDash")).get("val") == "dash"
+    assert outline.find(qn("a:tailEnd")).attrib == {
+        "type": "triangle",
+        "w": "med",
+        "len": "lg",
+    }
+    assert len(list(body.iter(qn("a:outerShdw")))) == 1
+    (words,) = body.iter(qn("w:txbxContent"))
+    assert [text.text for text in words.iter(qn("w:t"))] == ["Hi"]
+
+
+def test_a_shape_the_editor_cannot_draw_is_its_words(monkeypatch):
+    import docx
+
+    def refused(shapes):
+        raise editor_engine.EditorError("no build")
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", refused)
+    blocks, _assets = blocks_from_editor_state(SHAPE, guild_id=GUILD)
+    draw_shapes(blocks)
+
+    out = render_docx({"title": "", "blocks": blocks}, lambda key: b"")
+    texts = [p.text for p in docx.Document(io.BytesIO(out)).paragraphs if p.text]
+    assert [text.strip() for text in texts] == ["before", "Hi", "after"]
+
+
+def test_a_shape_in_a_table_cell_keeps_its_words_in_the_cell():
+    cell = {"type": "tablecell", "children": SHAPE["root"]["children"]}
+    state = _state([{"type": "table", "children": [_row(cell)]}])
+
+    (table,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
+    assert [run["text"] for run in table["rows"][0][0]] == ["before ", "Hi", " after"]
+
+
 def test_reading_order_keeps_callouts_and_reads_columns_in_line():
     assert editor_markdown(CALLOUT, reading=True).splitlines() == [
         "> [!warning]",
@@ -966,3 +1455,136 @@ def test_a_status_exports_as_its_word_set_apart():
     )
     (paragraph,) = blocks_from_editor_state(state, guild_id=GUILD)[0]
     assert paragraph["runs"][-1] == {"text": "IN PROGRESS", "bold": True}
+
+
+def _wrapped(kind: str, wrap: object) -> dict:
+    """A picture or a shape kept with ``wrap`` as how text wraps around it."""
+    node = (
+        {"type": "image", "src": f"/uploads/{GUILD}/{kind}.png", "width": 40}
+        if kind != "shape"
+        else {"type": "shape", "shape": "star5", "width": 120, "height": 80}
+    )
+    return {**node, "$": {"wrap": wrap}}
+
+
+WRAPPED = _state(
+    [
+        {
+            "type": "paragraph",
+            "children": [_wrapped("left", {"mode": "left"}), _text("beside")],
+        },
+        {"type": "heading", "tag": "h2", "children": [_text("heading")]},
+        {"type": "paragraph", "children": [_text("more")]},
+        {"type": "code", "children": [_text("below")]},
+        {
+            "type": "paragraph",
+            "children": [
+                _wrapped("shape", {"mode": "behind", "x": 20, "y": -8}),
+                _wrapped("front", {"mode": "front", "x": 0, "y": 0}),
+                _text("over"),
+            ],
+        },
+        # Only where its paragraph is at the top level, as on the page.
+        {
+            "type": "list",
+            "listType": "bullet",
+            "children": [
+                {
+                    "type": "listitem",
+                    "children": [_wrapped("listed", {"mode": "right"})],
+                }
+            ],
+        },
+        {
+            "type": "paragraph",
+            "children": [
+                {
+                    "type": "link",
+                    "url": "https://example.com",
+                    "children": [_wrapped("linked", {"mode": "right"})],
+                },
+                _wrapped("half", {"mode": "front", "x": 1.5, "y": 0}),
+                _wrapped("far", {"mode": "front", "x": 0, "y": 10_001}),
+            ],
+        },
+    ]
+)
+
+
+def test_text_wraps_only_around_a_top_level_picture_or_shape():
+    blocks, _assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
+
+    assert [(b["type"], b.get("wrap"), b.get("count")) for b in blocks] == [
+        ("image", {"mode": "left"}, 3),
+        ("paragraph", None, None),
+        ("heading", None, None),
+        ("paragraph", None, None),
+        ("code", None, None),
+        ("shape", {"mode": "behind", "x": 20, "y": -8}, None),
+        ("image", {"mode": "front", "x": 0, "y": 0}, None),
+        ("paragraph", None, None),
+        ("image", None, None),
+        ("list", None, None),
+        ("image", None, None),
+        ("image", None, None),
+        ("image", None, None),
+    ]
+    # Markdown has no layout: each is written where it sits.
+    in_line = json.loads(json.dumps(WRAPPED).replace('"wrap"', '"unknown"'))
+    assert editor_markdown(WRAPPED) == editor_markdown(in_line)
+
+
+def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
+    import docx
+    from docx.oxml.ns import qn
+    from PIL import Image
+
+    monkeypatch.setattr(editor_engine, "draw_shapes", lambda shapes: [dict(DRAWN)])
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    blocks, assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
+    draw_shapes(blocks)
+    out = render_docx(
+        {"title": "", "blocks": blocks[:8], "assets": assets[:2]},
+        lambda key: picture.getvalue(),
+    )
+    body = docx.Document(io.BytesIO(out)).element.body
+    paragraphs = [p for p in body.iter(qn("w:p")) if p.getparent() is body]
+    texts = ["".join(t.text for t in p.iter(qn("w:t"))) for p in paragraphs]
+
+    assert not list(body.iter(qn("wp:inline")))
+    left, behind, front = body.iter(qn("wp:anchor"))
+    # Each at the start of the paragraph after it, two in a row both there,
+    # in the schema's order.
+    for anchors, text in (([left], "beside"), ([behind, front], "over")):
+        holder = next(p for p in paragraphs if anchors[0] in p.iter())
+        assert texts[paragraphs.index(holder)] == text
+        runs = holder.findall(qn("w:r"))[: len(anchors)]
+        assert [run.find(f".//{qn('wp:anchor')}") for run in runs] == anchors
+    for anchor in (left, behind, front):
+        assert [child.tag.split("}")[1] for child in anchor][:6] == [
+            "simplePos",
+            "positionH",
+            "positionV",
+            "extent",
+            "wrapSquare" if anchor is left else "wrapNone",
+            "docPr",
+        ]
+    assert [a.get("behindDoc") for a in (left, behind, front)] == ["0", "1", "0"]
+    assert left.find(qn("wp:wrapSquare")).get("wrapText") == "bothSides"
+    assert left.find(qn("wp:positionH")).findtext(qn("wp:align")) == "left"
+    assert (left.get("distR"), left.get("distB")) == (
+        str(round(16 * 11 / 16 * 12_700)),
+    ) * 2
+    assert [
+        behind.find(qn(f"wp:position{axis}")).findtext(qn("wp:posOffset"))
+        for axis in "HV"
+    ] == [str(round(20 * 11 / 16 * 12_700)), str(round(-8 * 11 / 16 * 12_700))]
+    # What follows the last paragraph it holds starts below it.
+    breaks = [
+        (texts[paragraphs.index(p)], br.get(qn("w:type")), br.get(qn("w:clear")))
+        for p in paragraphs
+        for br in p.iter(qn("w:br"))
+    ]
+    assert breaks == [("more", "textWrapping", "all")]
+    assert texts[: texts.index("below") + 1] == ["beside", "heading", "more", "below"]

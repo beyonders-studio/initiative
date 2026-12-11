@@ -12,7 +12,7 @@ covers mentions, references, hashtags, emojis, keywords — all TextNode
 subclasses); unknown containers recurse into their children; embeds
 (YouTube/Tweet) degrade to a link; a reference embed (``![[ ]]``) to a note
 callout holding its name; a widget to the picture of it the exporting person
-took, or its title; anything else is dropped silently. A new editor node can
+took, the width of the text, or its title; anything else is dropped silently. A new editor node can
 never break an export, it just exports as its text.
 
 Images: only same-guild uploads (``/uploads/{community_id}/…``) are collected as
@@ -28,15 +28,19 @@ document's title, subtitle and headings from it.
 
 from __future__ import annotations
 
+import html
 import io
+import math
 import re
 import zipfile
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 from app.core.palette import PRESET_HEX
 from app.schemas.color import THEME_PREFIX, hex_on_white, theme_hex
 from app.schemas.tenant.brand import Theme
+from app.services import editor_engine
 from app.services.export.stamp import markdown_stamp, stamp_docx
 from app.services.platform.csv_export import safe_filename_component
 from app.services.tenant.files_spreadsheet import _normalize_style
@@ -69,6 +73,50 @@ _HEADER_ROW = 1
 # the editor copies a header cell with.
 _HEADER_LOOK = {"bold": True, "fill": "#f2f3f5"}
 
+#: A callout's color by its kind; the PDF and the Word file draw its panel in
+#: a pale tint of it.
+# How a numbered list's level can count, as the editor keeps it (CSS's
+# names), and as Word names it.
+_WORD_NUMBER_FORMATS = {
+    "decimal": "decimal",
+    "lower-alpha": "lowerLetter",
+    "upper-alpha": "upperLetter",
+    "lower-roman": "lowerRoman",
+    "upper-roman": "upperRoman",
+}
+
+#: The widest or tallest a shape is drawn, in px: far past any page.
+_SHAPE_SIDE_MAX = 10_000
+
+#: An outline's dashes, by the editor's names, as DrawingML names them, and
+#: their patterns in lengths of the outline's width: on, off.
+_DASHES = {"solid": "solid", "dash": "dash", "dot": "dot", "dash-dot": "dashDot"}
+_DASH_PATTERNS = {"solid": (), "dash": (4, 3), "dot": (1, 3), "dash-dot": (4, 3, 1, 3)}
+
+#: The one drop shadow, as the page draws it, in px: down and to the right,
+#: softly blurred (`format-state.ts`).
+_SHADOW = {"x": 3, "y": 3, "blur": 4, "opacity": 0.4}
+
+_CALLOUT_COLORS = {
+    "info": "#2563eb",
+    "note": "#64748b",
+    "tip": "#0d9488",
+    "success": "#16a34a",
+    "warning": "#d97706",
+    "error": "#dc2626",
+}
+
+
+def _callout(variant: str, blocks: list[dict], *, collapsed: bool = False) -> dict:
+    return {
+        "type": "callout",
+        "variant": variant,
+        "color": _CALLOUT_COLORS.get(variant, _CALLOUT_COLORS["note"]),
+        "collapsed": collapsed,
+        "blocks": blocks,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Parse: editor state -> blocks + referenced assets
 # ---------------------------------------------------------------------------
@@ -91,9 +139,22 @@ def blocks_from_editor_state(
     """
     parser = _Parser(guild_id, theme, pictures or {})
     root = (content or {}).get("root") or {}
-    parser.walk_children(root.get("children") or [])
+    for node in root.get("children") or []:
+        parser.block(node, top=True)
     parser.flush_paragraph()
-    return parser.blocks, list(parser.assets.values())
+    blocks = parser.blocks
+    # A picture or a shape at an edge holds what wraps around it: the rest of
+    # its paragraph, then paragraphs, headings and lists, up to any other
+    # kind of block.
+    for index, block in enumerate(blocks):
+        if (block.get("wrap") or {}).get("mode") in ("left", "right"):
+            count = 0
+            for after in blocks[index + 1 :]:
+                if after.get("type") not in ("paragraph", "heading", "list"):
+                    break
+                count += 1
+            block["count"] = count
+    return blocks, list(parser.assets.values())
 
 
 class _Parser:
@@ -108,17 +169,33 @@ class _Parser:
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
+        # The spacing of the paragraph being read, for the pieces an image
+        # splits it into.
+        self._splitting: dict = {}
 
     # -- inline ------------------------------------------------------------
 
-    def collect_runs(self, children: list, link: str | None = None) -> list[dict]:
+    def collect_runs(
+        self,
+        children: list,
+        link: str | None = None,
+        *,
+        cell: bool = False,
+        wraps: bool = False,
+    ) -> list[dict]:
+        """The runs of ``children``; ``cell`` while a table cell's, which holds
+        runs alone. ``wraps`` where they are a paragraph's or a heading's at
+        the top level, the one place text wraps around a picture or a shape in
+        them."""
         runs: list[dict] = []
         for node in children or []:
             ntype = node.get("type")
             if ntype in ("link", "autolink"):
                 runs.extend(
                     self.collect_runs(
-                        node.get("children") or [], link=node.get("url") or link
+                        node.get("children") or [],
+                        link=node.get("url") or link,
+                        cell=cell,
                     )
                 )
                 continue
@@ -131,24 +208,25 @@ class _Parser:
                 if label:
                     runs.append({"text": label.upper(), "bold": True})
                 continue
-            if ntype == "image":
-                # An inline image splits the paragraph: emit what we have,
-                # then the image as its own block.
-                self._pending_runs.extend(runs)
-                runs = []
-                self.flush_paragraph()
-                self.image_block(node)
+            if ntype == "shape" and cell:
+                # A shape in a table cell keeps its words there, a line each.
+                for index, para in enumerate(_shape_text(node)):
+                    if index:
+                        runs.append({"text": "\n"})
+                    runs.extend(self.collect_runs(para.get("children") or [], link))
                 continue
-            if ntype == "excalidraw":
-                # A drawing splits it the same way. Its scene travels as it
-                # is: markdown keeps it, and a format that cannot draw it
-                # leaves it out.
+            if ntype == "image" and cell:
+                # A picture in a table cell stays there, drawn in its run.
+                if picture := self.image_block(node):
+                    runs.append({"picture": picture})
+                continue
+            if ntype in ("image", "excalidraw", "shape"):
+                # A picture, a drawing or a shape in the text splits the
+                # paragraph: emit what we have, then it as its own block.
                 self._pending_runs.extend(runs)
                 runs = []
                 self.flush_paragraph()
-                self.blocks.append(
-                    {"type": "drawing", "data": str(node.get("data") or "")}
-                )
+                self.block(node, top=wraps)
                 continue
             text = node.get("text")
             if isinstance(text, str) and text:
@@ -190,13 +268,23 @@ class _Parser:
                 continue
             # Unknown node: recurse if it has children, else drop.
             if node.get("children"):
-                runs.extend(self.collect_runs(node["children"], link=link))
+                runs.extend(self.collect_runs(node["children"], link=link, cell=cell))
         return runs
 
     def flush_paragraph(self) -> None:
         if self._pending_runs:
-            self.blocks.append({"type": "paragraph", "runs": self._pending_runs})
+            # A piece an image split off: the paragraph's line spacing, and its
+            # space before on the first piece; the space after is the last's.
+            piece = {k: v for k, v in self._splitting.items() if k != "after"}
+            self.blocks.append(
+                {
+                    "type": "paragraph",
+                    "runs": self._pending_runs,
+                    **({"spacing": piece} if piece else {}),
+                }
+            )
             self._pending_runs = []
+        self._splitting.pop("before", None)
 
     # -- blocks ------------------------------------------------------------
 
@@ -204,24 +292,42 @@ class _Parser:
         for node in children or []:
             self.block(node)
 
-    def block(self, node: dict) -> None:
+    def block(self, node: dict, *, top: bool = False) -> None:
+        """``node`` as blocks; ``top`` where it is at the top level, or a
+        picture or a shape directly in a paragraph or a heading there."""
         ntype = node.get("type")
         children = node.get("children") or []
+        wrap = _wrap(node) if top else None
         if ntype == "paragraph":
-            runs = self.collect_runs(children)
+            self._splitting = _spacing(node).get("spacing", {})
+            runs = self.collect_runs(children, wraps=top)
             runs = self._pending_runs + runs
             self._pending_runs = []
+            spacing, self._splitting = self._splitting, {}
             if runs:
-                self.blocks.append({"type": "paragraph", "runs": runs})
+                self.blocks.append(
+                    {
+                        "type": "paragraph",
+                        "runs": runs,
+                        **({"spacing": spacing} if spacing else {}),
+                    }
+                )
         elif ntype == "heading":
             tag = str(node.get("tag") or "h1")
             level = int(tag[1]) if len(tag) == 2 and tag[1].isdigit() else 1
             self.blocks.append(
-                {"type": "heading", "level": level, "runs": self.collect_runs(children)}
+                {
+                    "type": "heading",
+                    "level": level,
+                    "runs": self.collect_runs(children, wraps=top),
+                    **_spacing(node),
+                }
             )
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
-            self.blocks.append({"type": ntype, "runs": self.collect_runs(children)})
+            self.blocks.append(
+                {"type": ntype, "runs": self.collect_runs(children), **_spacing(node)}
+            )
             self.flush_paragraph()
         elif ntype == "code":
             self.blocks.append(
@@ -240,12 +346,11 @@ class _Parser:
         elif ntype == "callout":
             self.flush_paragraph()
             self.blocks.append(
-                {
-                    "type": "callout",
-                    "variant": str(node.get("variant") or "note"),
-                    "collapsed": node.get("collapsed") is True,
-                    "blocks": self.nested(children),
-                }
+                _callout(
+                    str(node.get("variant") or "note"),
+                    self.nested(children),
+                    collapsed=node.get("collapsed") is True,
+                )
             )
         elif ntype == "reference-embed":
             # A thing shown in full. The export cannot read it live, so it keeps
@@ -254,11 +359,7 @@ class _Parser:
             name = str(node.get("text") or "")
             if name:
                 self.blocks.append(
-                    {
-                        "type": "callout",
-                        "variant": "note",
-                        "blocks": [{"type": "paragraph", "runs": [{"text": name}]}],
-                    }
+                    _callout("note", [{"type": "paragraph", "runs": [{"text": name}]}])
                 )
         elif ntype == "layout-container":
             self.flush_paragraph()
@@ -275,14 +376,43 @@ class _Parser:
                 }
             )
         elif ntype == "image":
-            self.image_block(node)
+            if picture := self.image_block(node, wrap=wrap):
+                self.blocks.append(picture)
+        elif ntype == "excalidraw":
+            # A drawing's scene travels as it is: markdown keeps it, and a
+            # format that cannot draw it leaves it out.
+            self.blocks.append({"type": "drawing", "data": str(node.get("data") or "")})
+        elif ntype == "shape":
+            # Its preset, its size in px, its colors as hex and its format;
+            # what is drawn of it is the server's editor's (`draw_shapes`),
+            # which reads its form and arrowheads as they are kept.
+            kept = node.get("$") if isinstance(node.get("$"), dict) else {}
+            self.blocks.append(
+                {
+                    "type": "shape",
+                    "shape": str(node.get("shape") or ""),
+                    "width": _shape_side(node.get("width")),
+                    "height": _shape_side(node.get("height")),
+                    "fill": self.hex(str(node.get("fill") or "")),
+                    **self.format(node),
+                    **{
+                        key: kept.get(key)
+                        for key in ("adjustments", "headEnd", "tailEnd")
+                    },
+                    "blocks": self.nested(_shape_text(node)),
+                    **({"wrap": wrap} if wrap else {}),
+                }
+            )
         elif ntype == "widget":
             self.flush_paragraph()
             widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
             title = str(widget.get("title") or node.get("text") or "")
             picture = self.pictures.get(str(widget.get("id") or ""))
-            if picture:
-                self.image_block({"src": picture, "altText": title})
+            if picture and (
+                # Taken at the width a page's text runs, so it fills it.
+                block := self.image_block({"src": picture, "altText": title}, fill=True)
+            ):
+                self.blocks.append(block)
             elif title:
                 self.blocks.append(
                     {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
@@ -319,18 +449,34 @@ class _Parser:
             inline = [
                 gc for gc in (child.get("children") or []) if gc.get("type") != "list"
             ]
-            item: dict[str, Any] = {"runs": self.collect_runs(inline)}
+            if nested and not inline and items:
+                # Lexical keeps a nested list in an item of its own, drawn
+                # without a marker under the item before it: it is that
+                # item's.
+                items[-1].setdefault("children", []).extend(
+                    self.list_block(n) for n in nested
+                )
+                continue
+            item: dict[str, Any] = {
+                "runs": self.collect_runs(inline),
+                **_spacing(child),
+            }
             if list_type == "check":
                 item["checked"] = bool(child.get("checked"))
             if nested:
                 item["children"] = [self.list_block(n) for n in nested]
             items.append(item)
-        return {
+        block: dict[str, Any] = {
             "type": "list",
             "ordered": list_type == "number",
             "checklist": list_type == "check",
             "items": items,
         }
+        # The way the level counts, where the list chose one.
+        number_format = (node.get("$") or {}).get("numberFormat")
+        if list_type == "number" and number_format in _WORD_NUMBER_FORMATS:
+            block["number_format"] = number_format
+        return block
 
     def table_block(self, node: dict) -> dict:
         """A table as rows of cells' runs.
@@ -340,12 +486,16 @@ class _Parser:
         the grid those spans sit in. A table whose cells are formatted carries
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
         by row; one with header rows at its top, ``header_rows``; one whose
-        columns were resized, ``col_widths`` in px. A table with none of these
-        carries none of them, and renders exactly as it always has.
+        columns were resized, ``col_widths`` in px; one whose paragraphs set
+        their spacing, ``cell_spacing``: each cell's paragraphs' spacing, row by
+        row, its paragraphs parted by a ``"paragraph"`` run where its runs show
+        them as a line break. A table with none of these carries none of them,
+        and renders exactly as it always has.
         """
         rows: list[list[list[dict]]] = []
         spans: list[list[list[int]]] = []
         styles: list[list[dict]] = []
+        spacing: list[list[list[dict]]] = []
         headers: list[bool] = []
         for row in node.get("children") or []:
             if row.get("type") != "tablerow":
@@ -353,16 +503,27 @@ class _Parser:
             cells: list[list[dict]] = []
             row_spans: list[list[int]] = []
             row_styles: list[dict] = []
+            row_spacing: list[list[dict]] = []
             header = True
             for cell in row.get("children") or []:
                 if cell.get("type") != "tablecell":
                     continue
                 cell_runs: list[dict] = []
+                # Each paragraph's spacing; the empty ones before the first
+                # words are part of its paragraph.
+                cell_spacing: list[dict] = [{}]
                 for para in cell.get("children") or []:
+                    own = _spacing(para).get("spacing", {})
                     if cell_runs:
-                        cell_runs.append({"text": "\n"})
-                    cell_runs.extend(self.collect_runs(para.get("children") or []))
+                        cell_runs.append({"text": "\n", "paragraph": True})
+                        cell_spacing.append(own)
+                    else:
+                        cell_spacing[0] = own
+                    cell_runs.extend(
+                        self.collect_runs(para.get("children") or [], cell=True)
+                    )
                 cells.append(cell_runs)
+                row_spacing.append(cell_spacing)
                 row_spans.append(
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
@@ -373,6 +534,7 @@ class _Parser:
                 rows.append(cells)
                 spans.append(row_spans)
                 styles.append(row_styles)
+                spacing.append(row_spacing)
                 headers.append(header)
         block: dict[str, Any] = {"type": "table", "rows": rows}
         if any(span != [1, 1] for row in spans for span in row):
@@ -380,6 +542,8 @@ class _Parser:
             block["width"] = _grid_width(spans)
         if any(style for row in styles for style in row):
             block["styles"] = styles
+        if any(own for row in spacing for cell in row for own in cell):
+            block["cell_spacing"] = spacing
         # The header rows at the top, none of whose cells reach below them.
         header_rows = 0
         while header_rows < len(headers) and headers[header_rows]:
@@ -447,7 +611,47 @@ class _Parser:
         theme; ``None`` for none."""
         return theme_hex(color or "", self.colors) or hex_on_white(color)
 
-    def image_block(self, node: dict) -> None:
+    def format(self, node: dict) -> dict:
+        """How a shape or a picture is formatted, as the editor keeps it
+        (node state, ``$``; `format-state.ts`), a default for each setting
+        missing or unusable: its outline as hex, its outline's width in px,
+        its dash and the SVG ``dashes`` that draw it, how far it is turned and
+        whether it is flipped, how solid its fill is, its ``shadow`` (the
+        page's, or ``None``), and its alt text."""
+        state = node.get("$") if isinstance(node.get("$"), dict) else {}
+
+        def number(key: str, default: float, usable: Callable[[float], bool]) -> float:
+            value = state.get(key)
+            is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            return (
+                float(value)
+                if is_number and math.isfinite(value) and usable(value)
+                else default
+            )
+
+        dash, alt = state.get("dash"), state.get("altText")
+        dash = dash if isinstance(dash, str) and dash in _DASHES else "solid"
+        weight = number("outlineWidth", 1.5, lambda value: 0 < value <= 100)
+        return {
+            "outline": self.hex(str(state.get("outline") or "")),
+            "outlineWidth": weight,
+            "dash": dash,
+            "dashes": " ".join(
+                f"{length * weight:g}" for length in _DASH_PATTERNS[dash]
+            ),
+            "rotation": number("rotation", 0.0, lambda _: True) % 360,
+            "flipHorizontal": state.get("flipHorizontal") is True,
+            "flipVertical": state.get("flipVertical") is True,
+            "fillOpacity": number("fillOpacity", 1.0, lambda value: 0 <= value <= 1),
+            "shadow": dict(_SHADOW) if state.get("shadow") is True else None,
+            "alt": alt if isinstance(alt, str) else "",
+        }
+
+    def image_block(
+        self, node: dict, *, fill: bool = False, wrap: dict | None = None
+    ) -> dict | None:
+        """``node``'s picture as a block, its upload among the assets;
+        ``None`` for one with no address."""
         src = str(node.get("src") or "")
         alt = str(node.get("altText") or "")
         prefix = f"/uploads/{self.guild_id}/"
@@ -469,12 +673,81 @@ class _Parser:
                         n += 1
                 existing = {"key": key, "name": name}
                 self.assets[key] = existing
-            block = {"type": "image", "asset": existing["name"], "alt": alt}
-            block.update(_image_size(node))
-            self.blocks.append(block)
-        elif src:
+            # Its format as a shape's, its alt text its own.
+            look = self.format(node)
+            block = {
+                "type": "image",
+                "asset": existing["name"],
+                **look,
+                "alt": alt,
+                "frame": _picture_frame(look),
+            }
+            block.update({"fill": True} if fill else _image_size(node))
+            if wrap:
+                block["wrap"] = wrap
+            return block
+        if src:
             # External (or cross-guild) image: never fetched — link only.
-            self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
+            return {"type": "image", "asset": None, "url": src, "alt": alt}
+        return None
+
+
+#: What a paragraph keeps of its spacing in its node state, by the key the
+#: export calls it: its line spacing, a multiple of a single line, and the
+#: space before and after it, in the editor's pixels. Each is taken only
+#: within what a page can hold, as the editor sets it.
+_SPACING = {
+    "lineSpacing": ("line", 0.5, 5),
+    "spaceBefore": ("before", 0, 400),
+    "spaceAfter": ("after", 0, 400),
+}
+
+
+def _whole(value: Any, low: int, high: int) -> bool:
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and float(value).is_integer()
+        and low <= value <= high
+    )
+
+
+def _wrap(node: dict) -> dict | None:
+    """How text wraps around a picture or a shape, as the editor keeps it
+    (node state, ``$``; `format-state.ts`, ``wrap``): ``{"mode": "left"}`` or
+    ``"right"``, at that edge with the text around it; or ``"behind"`` or
+    ``"front"`` of the text, whole px ``x`` from the column's left edge and
+    ``y`` from the top of its line. ``None``, in line, for anything else."""
+    state = node.get("$")
+    wrap = state.get("wrap") if isinstance(state, dict) else None
+    if not isinstance(wrap, dict):
+        return None
+    mode, x, y = wrap.get("mode"), wrap.get("x"), wrap.get("y")
+    if mode in ("left", "right"):
+        return {"mode": mode}
+    if (
+        mode in ("behind", "front")
+        and _whole(x, 0, 10_000)
+        and _whole(y, -10_000, 10_000)
+    ):
+        return {"mode": mode, "x": int(x), "y": int(y)}
+    return None
+
+
+def _spacing(node: dict) -> dict:
+    """A paragraph's own spacing, as ``{"spacing": {...}}``; nothing where it
+    sets none and keeps the look of its style."""
+    state = node.get("$")
+    if not isinstance(state, dict):
+        return {}
+    spacing = {
+        name: value
+        for key, (name, low, high) in _SPACING.items()
+        if isinstance(value := state.get(key), int | float)
+        and not isinstance(value, bool)
+        and low <= value <= high
+    }
+    return {"spacing": spacing} if spacing else {}
 
 
 def _style_color(value: str, colors: dict[str, str]) -> str | None:
@@ -577,19 +850,42 @@ def _grid(spans: list[list[list[int]]]) -> list[list[tuple[int, int] | None]]:
     return grid[: len(spans)]
 
 
+def _shape_side(value: Any) -> float:
+    """A shape's width or height in px as the editor keeps it, or the inch
+    it is put in at where it keeps none it could draw."""
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return float(value) if is_number and 0 < value <= _SHAPE_SIDE_MAX else 96.0
+
+
+def _shape_text(node: dict) -> list:
+    """The blocks of a shape's words, whose text is an editor state of its
+    own, as a picture's caption is."""
+    body = node.get("textBody")
+    state = body.get("editorState") if isinstance(body, dict) else None
+    root = state.get("root") if isinstance(state, dict) else None
+    return (root.get("children") or []) if isinstance(root, dict) else []
+
+
 def _image_size(node: dict) -> dict:
     """The editor stores a resize as width/height px on the node ("inherit"
-    when untouched). Width alone is carried — the renderers derive height
-    from the aspect ratio, so a stale stored height can't distort."""
-    for field in ("width", "height"):
-        value = node.get(field)
-        if (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and value > 0
-        ):
-            return {field: int(value)}
-    return {}
+    when untouched). A picture keeps its proportions unless it was unlocked
+    (``lockAspect`` false in its node state), so only then is its height
+    carried with its width; otherwise its width alone is, the renderers
+    deriving its height, as the editor does: a height stored alone or
+    stale can't distort it or widen it past its room."""
+    size = {
+        field: int(value)
+        for field in ("width", "height")
+        if isinstance(value := node.get(field), (int, float))
+        and not isinstance(value, bool)
+        and 1 <= value < 2**31
+    }
+    state = node.get("$")
+    if len(size) < 2 or not (
+        isinstance(state, dict) and state.get("lockAspect") is False
+    ):
+        size.pop("height", None)
+    return size
 
 
 def _code_text(children: list) -> str:
@@ -616,6 +912,280 @@ def _embed_url(node: dict) -> str | None:
 # Markdown
 # ---------------------------------------------------------------------------
 
+
+def draw_shapes(blocks: list[dict]) -> None:
+    """Draw each shape in ``blocks``, callouts' and columns' included, as the
+    page draws it, through the server's editor: the preset it is drawn as
+    (``shape``), whether it is ``open``, its ``paths`` and arrowhead
+    ``markers``, its ``text`` box, the ``ink`` its words are in, the form
+    (``adjustments``) and arrowheads it was drawn with, and the whole as
+    ``svg``: ``{"data", "left", "top", "width", "height"}``, in px from the
+    shape's corner, unturned. A shape the editor could not draw gets none of
+    these, and is written as its words. Blocks: for a renderer, off the event
+    loop."""
+    shapes = [block for block in _every_block(blocks) if block.get("type") == "shape"]
+    if not shapes:
+        return
+    keys = (
+        "shape",
+        "width",
+        "height",
+        "fill",
+        "outlineWidth",
+        "flipHorizontal",
+        "flipVertical",
+    )
+    try:
+        drawn = editor_engine.draw_shapes(
+            [
+                {
+                    key: shape.get(key)
+                    for key in (*keys, "adjustments", "headEnd", "tailEnd")
+                }
+                for shape in shapes
+            ]
+        )
+    except editor_engine.EditorError:
+        return
+    for shape, drawing in zip(shapes, drawn, strict=True):
+        shape.update(drawing)
+        shape["svg"] = _shape_svg(shape)
+
+
+def _every_block(blocks: list[dict]):
+    for block in blocks:
+        yield block
+        yield from _every_block(block.get("blocks") or [])
+        for column in block.get("columns") or []:
+            yield from _every_block(column)
+
+
+#: How the standard shades a path of a shape (a cube's sides): the share of
+#: the fill kept, mixed with white or black, as the page mixes it.
+_SHADES = {
+    "lighten": (0.6, 255),
+    "lightenLess": (0.8, 255),
+    "darken": (0.6, 0),
+    "darkenLess": (0.8, 0),
+}
+
+
+def _emu(px: float) -> int:
+    """``px`` on the page in Word's units, as the page's 16px is its 11pt."""
+    return round(px * _PX_TO_PT * 12_700)
+
+
+#: The space between a picture or a shape at an edge and the text beside and
+#: below it, in px, as the page leaves it.
+_WRAP_GAP = 16
+
+
+def _anchor(inline: Any, wrap: dict) -> Any:
+    """A Word drawing in line (``wp:inline``) as one out of the line, laid
+    out as ``wrap`` says: at the left or right of the column, the text
+    around it, or behind or in front of the text at ``x`` and ``y`` from the
+    column and its paragraph. Its parts keep the order ECMA-376 gives them
+    (``CT_Anchor``)."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+
+    mode = wrap["mode"]
+    gap = _emu(_WRAP_GAP)
+    if mode in ("left", "right"):
+        dist = {"L": gap if mode == "right" else 0, "R": gap if mode == "left" else 0}
+        dist_b = gap
+        across = f"<wp:align>{mode}</wp:align>"
+        down = "<wp:posOffset>0</wp:posOffset>"
+        how = '<wp:wrapSquare wrapText="bothSides"/>'
+    else:
+        dist, dist_b = {"L": 0, "R": 0}, 0
+        across = f"<wp:posOffset>{_emu(wrap['x'])}</wp:posOffset>"
+        down = f"<wp:posOffset>{_emu(wrap['y'])}</wp:posOffset>"
+        how = "<wp:wrapNone/>"
+    number = int(inline.find(qn("wp:docPr")).get("id") or 0)
+    anchor = parse_xml(
+        f'<wp:anchor {nsdecls("wp")} distT="0" distB="{dist_b}"'
+        f' distL="{dist["L"]}" distR="{dist["R"]}" simplePos="0"'
+        f' relativeHeight="{251_658_240 + number}"'
+        f' behindDoc="{1 if mode == "behind" else 0}" locked="0" layoutInCell="1"'
+        ' allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        f'<wp:positionH relativeFrom="column">{across}</wp:positionH>'
+        f'<wp:positionV relativeFrom="paragraph">{down}</wp:positionV>'
+        f"{how}</wp:anchor>"
+    )
+    wrapping = anchor[-1]
+    for part in ("wp:extent", "wp:effectExtent"):
+        if (found := inline.find(qn(part))) is not None:
+            wrapping.addprevious(found)
+    for part in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+        if (found := inline.find(qn(part))) is not None:
+            anchor.append(found)
+    return anchor
+
+
+def _solid_fill(color: str | None, opacity: float = 1) -> str:
+    """DrawingML's fill in ``color``, as solid as ``opacity``; none without."""
+    if not color:
+        return "<a:noFill/>"
+    alpha = f'<a:alpha val="{round(opacity * 100_000)}"/>' if opacity < 1 else ""
+    return (
+        f'<a:solidFill><a:srgbClr val="{color[1:]}">{alpha}</a:srgbClr></a:solidFill>'
+    )
+
+
+def _ln(block: dict, color: str | None, namespaces: str = "") -> str:
+    """DrawingML's outline: ``color`` at the block's outline width, dashed as
+    it is, with a line's arrowheads."""
+    ends = "".join(
+        f'<a:{end} type="{value["type"]}" w="{value["width"]}" len="{value["length"]}"/>'
+        for end in ("headEnd", "tailEnd")
+        if isinstance(value := block.get(end), dict)
+    )
+    dash = _DASHES[block["dash"]]
+    return (
+        f'<a:ln {namespaces} w="{_emu(block["outlineWidth"])}">{_solid_fill(color)}'
+        + (f'<a:prstDash val="{dash}"/>' if dash != "solid" else "")
+        + f"{ends}</a:ln>"
+    )
+
+
+def _shadow(block: dict, namespaces: str = "") -> str:
+    """DrawingML's drop shadow, as the page draws it, which turns with what
+    casts it; none without one."""
+    shadow = block["shadow"]
+    if not shadow:
+        return ""
+    distance = _emu(math.hypot(shadow["x"], shadow["y"]))
+    direction = math.degrees(math.atan2(shadow["y"], shadow["x"]))
+    return (
+        f'<a:effectLst {namespaces}><a:outerShdw blurRad="{_emu(shadow["blur"])}"'
+        f' dist="{distance}" dir="{round(direction * 60_000)}" algn="tl"'
+        ' rotWithShape="1"><a:srgbClr val="000000">'
+        f'<a:alpha val="{round(shadow["opacity"] * 100_000)}"/></a:srgbClr>'
+        "</a:outerShdw></a:effectLst>"
+    )
+
+
+def _turn(block: dict) -> dict[str, str]:
+    """DrawingML's ``a:xfrm`` attributes that turn and flip it as the block is."""
+    turn = {"rot": str(round(block["rotation"] * 60_000))} if block["rotation"] else {}
+    return (
+        turn
+        | ({"flipH": "1"} if block["flipHorizontal"] else {})
+        | ({"flipV": "1"} if block["flipVertical"] else {})
+    )
+
+
+def _xfrm(block: dict, cx: int, cy: int) -> str:
+    """DrawingML's frame ``cx`` by ``cy``, turned and flipped as the block is."""
+    turn = "".join(f' {name}="{value}"' for name, value in _turn(block).items())
+    return f'<a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+
+
+def _shadowed(shadow: dict, svg: str) -> str:
+    """SVG ``svg`` casting the page's ``shadow``."""
+    return (
+        '<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">'
+        f'<feDropShadow dx="{shadow["x"]}" dy="{shadow["y"]}"'
+        f' stdDeviation="{shadow["blur"] / 2}" flood-color="#000"'
+        f' flood-opacity="{shadow["opacity"]}"/></filter>'
+        f'<g filter="url(#shadow)">{svg}</g>'
+    )
+
+
+def _picture_frame(look: dict) -> dict | None:
+    """A picture's border, transparency and shadow as SVG around it, for the
+    PDF, whose template knows its size only once it has laid it out: the
+    picture is ``{href}``, ``{w}`` by ``{h}`` px, and ``inset``, ``right``
+    and ``bottom`` say how far past it the border and shadow reach. ``None``
+    for a picture drawn as it is."""
+    border, shadow = look["outline"], look["shadow"]
+    if not (border or shadow or look["fillOpacity"] < 1):
+        return None
+    half = look["outlineWidth"] / 2 if border else 0
+    svg = (
+        '<image href="{href}" width="{w}" height="{h}" preserveAspectRatio="none"'
+        f' opacity="{look["fillOpacity"]}"/>'
+    )
+    if shadow:
+        svg = _shadowed(shadow, svg)
+    if border:
+        dashes = f' stroke-dasharray="{look["dashes"]}"' if look["dashes"] else ""
+        svg += (
+            f'<rect width="{{w}}" height="{{h}}" fill="none" stroke="{border}"'
+            f' stroke-width="{look["outlineWidth"]:g}"{dashes}/>'
+        )
+    reach = (
+        (shadow["x"] + shadow["blur"], shadow["y"] + shadow["blur"])
+        if shadow
+        else (0, 0)
+    )
+    return {
+        "svg": svg,
+        "inset": half,
+        "right": max(half, reach[0]),
+        "bottom": max(half, reach[1]),
+    }
+
+
+def _shape_svg(shape: dict) -> dict:
+    """A drawn shape as the page's SVG: each path filled and outlined as its
+    format says, an open shape its outline alone, in the fill's color where
+    it has no outline, and a line's arrowheads. It reaches as far as all it
+    draws does, which a callout's pointer takes past the shape's box, and its
+    shadow further. Turning it is the page's."""
+    fill = None if shape["open"] else shape.get("fill")
+    stroke = shape.get("outline") or (shape.get("fill") if shape["open"] else None)
+    weight = shape["outlineWidth"]
+
+    def paint(mode: str) -> str:
+        if not fill or mode == "none":
+            return "none"
+        if mode not in _SHADES:
+            return fill
+        share, toward = _SHADES[mode]
+        return "#" + "".join(
+            f"{round(int(fill[i : i + 2], 16) * share + toward * (1 - share)):02x}"
+            for i in (1, 3, 5)
+        )
+
+    line = f' stroke-width="{weight:g}" stroke-linejoin="round"' + (
+        f' stroke-dasharray="{shape["dashes"]}"' if shape["dashes"] else ""
+    )
+    paths = "".join(
+        f'<path d="{html.escape(path["d"])}" fill="{paint(path["fill"])}"'
+        f' fill-opacity="{shape["fillOpacity"]}"'
+        f' stroke="{stroke if path["stroke"] and stroke else "none"}"{line}/>'
+        for path in shape["paths"]
+    ) + "".join(
+        f'<path d="{html.escape(marker["d"])}"'
+        + (
+            f' fill="{stroke}" stroke="none"/>'
+            if marker["paint"] == "fill"
+            else f' fill="none" stroke="{stroke}" stroke-width="{weight:g}"/>'
+        )
+        for marker in ((shape.get("markers") or []) if stroke else [])
+    )
+    box = shape["bounds"]
+    left, top = box["x"], box["y"]
+    right, bottom = left + box["width"], top + box["height"]
+    if shadow := shape["shadow"]:
+        paths = _shadowed(shadow, paths)
+        right += shadow["x"] + shadow["blur"]
+        bottom += shadow["y"] + shadow["blur"]
+    width, height = right - left, bottom - top
+    return {
+        "data": '<svg xmlns="http://www.w3.org/2000/svg"'
+        f' viewBox="{left} {top} {width} {height}" width="{width}" height="{height}">'
+        f"{paths}</svg>",
+        "left": left,
+        "top": top,
+        "width": width,
+        "height": height,
+    }
+
+
 #: No guild's uploads are this one's, so every picture keeps its own address
 #: rather than being rewritten as a file inside an export archive.
 _NO_ARCHIVE = -1
@@ -629,10 +1199,10 @@ def editor_markdown(content: Any, *, reading: bool = False) -> str:
     """
     blocks, _assets = blocks_from_editor_state(content, guild_id=_NO_ARCHIVE)
     if reading:
-        blocks = _in_line(blocks, callouts=False)
+        blocks = _in_line(blocks)
     if not blocks:
         return ""
-    return _markdown_text({"blocks": blocks}).strip()
+    return _markdown_text({"blocks": blocks}, escape=False).strip()
 
 
 def render_markdown(data: dict, read_blob: ReadBlob) -> tuple[bytes, str, str | None]:
@@ -660,31 +1230,43 @@ def render_markdown(data: dict, read_blob: ReadBlob) -> tuple[bytes, str, str | 
     return buffer.getvalue(), "application/zip", f"{stem}.zip"
 
 
-def _markdown_text(data: dict) -> str:
+def _page_title(data: dict) -> str:
+    """The name a file heads its page with, unless its body opens with a
+    title of its own."""
+    blocks = data.get("blocks") or []
+    if blocks and blocks[0].get("type") == "title":
+        return ""
+    return str(data.get("title") or "").strip()
+
+
+def _markdown_text(data: dict, *, escape: bool = True) -> str:
+    """The Markdown of a document, its words escaped where Markdown would
+    read them as its own marks, or with ``escape`` false written as they are,
+    for a caller whose words may hold Markdown of their own."""
     lines = markdown_stamp(data)
-    title = str(data.get("title") or "").strip()
+    title = _page_title(data)
     if title:
         lines.append(f"# {title}")
         lines.append("")
     for block in data.get("blocks") or []:
-        rendered = _md_block(block)
+        rendered = _md_block(block, escape=escape)
         if rendered:
             lines.extend(rendered)
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _md_block(block: dict, indent: str = "") -> list[str]:
+def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     btype = block.get("type")
     if btype == "heading":
         # Document title is H1; shift content headings down one level.
         level = min(int(block.get("level") or 1) + 1, 6)
-        return [f"{'#' * level} {_md_runs(block.get('runs') or [])}"]
+        return [f"{'#' * level} {_md_runs(block.get('runs') or [], escape=escape)}"]
     if btype == "title":
         # Markdown has no title but a heading; a subtitle is a line of its own.
-        return [f"# {_md_runs(block.get('runs') or [])}"]
+        return [f"# {_md_runs(block.get('runs') or [], escape=escape)}"]
     if btype == "quote":
-        return [f"> {_md_runs(block.get('runs') or [])}"]
+        return [f"> {_md_runs(block.get('runs') or [], escape=escape)}"]
     if btype == "callout":
         # Obsidian's callout, which GitHub reads as an alert. A folded one
         # carries Obsidian's fold marker; a page or a Word file shows it open.
@@ -693,7 +1275,9 @@ def _md_block(block: dict, indent: str = "") -> list[str]:
         for index, inner in enumerate(block.get("blocks") or []):
             if index:
                 lines.append(">")
-            lines.extend(f"> {line}" if line else ">" for line in _md_block(inner))
+            lines.extend(
+                f"> {line}" if line else ">" for line in _md_block(inner, escape=escape)
+            )
         return lines
     if btype == "columns":
         # Pandoc's fenced divs: plain markdown has no columns of its own.
@@ -705,19 +1289,27 @@ def _md_block(block: dict, indent: str = "") -> list[str]:
             for inner_index, inner in enumerate(column):
                 if inner_index:
                     lines.append("")
-                lines.extend(_md_block(inner))
+                lines.extend(_md_block(inner, escape=escape))
             lines.append(":::")
         lines.append("::::")
         return lines
     if btype == "code":
-        return [f"```{block.get('language') or ''}", block.get("text") or "", "```"]
+        return _md_fenced(block.get("language") or "", block.get("text") or "")
     if btype == "drawing":
-        # The editor's own form: the scene in a fence tagged ``excalidraw``,
-        # longer than any run of backticks inside it.
-        data = block.get("data") or ""
-        longest = max((len(run) for run in re.findall(r"`+", data)), default=0)
-        fence = "`" * max(3, longest + 1)
-        return [f"{fence}excalidraw", data, fence]
+        # The editor's own form: the scene in a fence tagged ``excalidraw``.
+        return _md_fenced("excalidraw", block.get("data") or "")
+    if btype == "shape":
+        # Markdown has no shapes: the words in one stand in for it, or with
+        # none, its alt text.
+        lines: list[str] = []
+        words = block.get("blocks") or []
+        if not words and block.get("alt"):
+            words = [{"type": "paragraph", "runs": [{"text": block["alt"]}]}]
+        for index, inner in enumerate(words):
+            if index:
+                lines.append("")
+            lines.extend(_md_block(inner, escape=escape))
+        return lines
     if btype == "hr":
         return ["---"]
     if btype == "pagebreak":
@@ -729,43 +1321,54 @@ def _md_block(block: dict, indent: str = "") -> list[str]:
             return [f"![{alt}](assets/{block['asset']})"]
         return [f"![{alt}](<{block.get('url') or ''}>)"]
     if btype == "list":
-        return _md_list(block, indent)
+        return _md_list(block, indent, escape=escape)
     if btype == "table":
-        return _md_table(block)
-    return [f"{indent}{_md_runs(block.get('runs') or [])}"]
+        return _md_table(block, escape=escape)
+    return [f"{indent}{_md_runs(block.get('runs') or [], escape=escape)}"]
 
 
-def _md_list(block: dict, indent: str = "") -> list[str]:
+def _md_fenced(info: str, text: str) -> list[str]:
+    """A fenced block, its fence longer than any run of backticks inside."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [f"{fence}{info}", text, fence]
+
+
+def _md_list(block: dict, indent: str = "", *, escape: bool) -> list[str]:
     lines: list[str] = []
     for index, item in enumerate(block.get("items") or [], start=1):
+        marker = f"{index}." if block.get("ordered") else "-"
+        box = ""
         if block.get("checklist"):
-            box = "x" if item.get("checked") else " "
-            marker = f"- [{box}]"
-        elif block.get("ordered"):
-            marker = f"{index}."
-        else:
-            marker = "-"
-        lines.append(f"{indent}{marker} {_md_runs(item.get('runs') or [])}")
+            box = "[x] " if item.get("checked") else "[ ] "
+        words = _md_runs(item.get("runs") or [], escape=escape)
+        lines.append(f"{indent}{marker} {box}{words}")
+        # A list inside an item starts where the item's words do.
         for nested in item.get("children") or []:
-            lines.extend(_md_list(nested, indent + "  "))
+            lines.extend(
+                _md_list(nested, indent + " " * (len(marker) + 1), escape=escape)
+            )
     return lines
 
 
-def _md_table(block: dict) -> list[str]:
+def _md_table(block: dict, *, escape: bool) -> list[str]:
     """A table, its header the table's own header row: markdown needs one, so
     a table without one is given an empty one rather than its first row."""
     rows = block.get("rows") or []
     if not rows:
         return []
     if block.get("spans"):
-        return _md_merged_table(block)
+        return _md_merged_table(block, escape=escape)
     width = max(len(r) for r in rows)
 
     def cells(row: list) -> str:
         padded = list(row) + [[]] * (width - len(row))
         # Escape pipes AFTER rendering (a raw | in cell text would split the
         # column); _md_escape would also mangle the link syntax just emitted.
-        rendered = (_md_runs(c).replace("\n", " ").replace("|", "\\|") for c in padded)
+        rendered = (
+            _md_runs(c, escape=escape).replace("\n", " ").replace("|", "\\|")
+            for c in padded
+        )
         return "| " + " | ".join(rendered) + " |"
 
     head = 1 if block.get("header_rows") else 0
@@ -778,7 +1381,7 @@ def _md_divider(width: int) -> str:
     return "|" + "|".join(" --- " for _ in range(width)) + "|"
 
 
-def _md_merged_table(block: dict) -> list[str]:
+def _md_merged_table(block: dict, *, escape: bool) -> list[str]:
     """A table with merged cells, in MultiMarkdown's table syntax.
 
     Plain markdown has no merged cell, so this uses the extension that does:
@@ -792,7 +1395,8 @@ def _md_merged_table(block: dict) -> list[str]:
     width = int(block.get("width") or 0)
 
     def text(r: int, c: int) -> str:
-        return _md_runs(rows[r][c]).replace("\n", " ").replace("|", "\\|").strip()
+        cell = _md_runs(rows[r][c], escape=escape)
+        return cell.replace("\n", " ").replace("|", "\\|").strip()
 
     head = bool(block.get("header_rows"))
     lines = [] if head else ["|" + " |" * width, _md_divider(width)]
@@ -822,9 +1426,26 @@ def _md_escape(text: str) -> str:
     return text.replace("|", "\\|").replace("[", "\\[").replace("]", "\\]")
 
 
-def _md_runs(runs: list[dict]) -> str:
+#: What Markdown reads as its own marks wherever they are…
+_MD_MARKS = re.compile(r"([\\`*_\[\]<~])")
+#: …and at a line's start, where these open a block (a heading, a quote, a
+#: list, a rule) rather than read as words.
+_MD_LINE_MARKS = re.compile(r"^(\s*)(?:([#>+=-])|(\d+)([.)])(?=\s|$))", re.MULTILINE)
+
+
+def _md_line_start(match: re.Match[str]) -> str:
+    indent, mark, number, dot = match.groups()
+    return f"{indent}\\{mark}" if mark else f"{indent}{number}\\{dot}"
+
+
+def _md_runs(runs: list[dict], *, escape: bool) -> str:
+    """Runs as Markdown, the words escaped where Markdown would read them as
+    its own marks unless ``escape`` is false."""
     parts: list[str] = []
     for run in runs or []:
+        if "picture" in run:
+            parts.extend(_md_block(run["picture"], escape=escape))
+            continue
         text = run.get("text") or ""
         if text == "\n":
             parts.append("  \n")
@@ -833,6 +1454,8 @@ def _md_runs(runs: list[dict]) -> str:
             # A backtick inside code needs the double-backtick spaced form.
             text = f"`` {text} ``" if "`" in text else f"`{text}`"
         else:
+            if escape:
+                text = _MD_MARKS.sub(r"\\\1", text)
             if run.get("bold") and run.get("italic"):
                 text = f"***{text}***"
             elif run.get("bold"):
@@ -844,7 +1467,8 @@ def _md_runs(runs: list[dict]) -> str:
         if run.get("link"):
             text = f"[{text}](<{run['link']}>)"
         parts.append(text)
-    return "".join(parts)
+    text = "".join(parts)
+    return _MD_LINE_MARKS.sub(_md_line_start, text) if escape else text
 
 
 # ---------------------------------------------------------------------------
@@ -863,9 +1487,13 @@ def _px(value: str) -> float | None:
     return None
 
 
-# CSS px to points, and the width of the default page's text in points.
-_PX_TO_PT = 0.75
-_PAGE_WIDTH_PT = 6.5 * 72
+# The editor's CSS pixel in a Word file: its 16px text is Word's 11pt Normal,
+# so whatever it sizes in pixels (a picture, a column, a run's font) keeps its
+# size beside the text.
+_PX_TO_PT = 11 / 16
+
+# The editor's link color.
+_LINK_COLOR = "2563EB"
 
 # The cell's text defaults a run takes where it sets none of its own.
 _TEXT_DEFAULTS = ("bold", "italic", "underline", "strike", "color", "fontSize")
@@ -892,25 +1520,106 @@ _DOCX_BORDER = {
 }
 
 
-def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
+def _tint(color: str, amount: float) -> str:
+    """``#rrggbb`` mixed toward white by ``amount``, as Word spells a color."""
+    channels = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    return "".join(f"{round(c + (255 - c) * amount):02X}" for c in channels)
+
+
+#: What Word's schema puts after a section's columns.
+_AFTER_COLUMNS = (
+    "w:formProt",
+    "w:vAlign",
+    "w:noEndnote",
+    "w:titlePg",
+    "w:textDirection",
+    "w:bidi",
+    "w:rtlGutter",
+    "w:docGrid",
+    "w:printerSettings",
+    "w:sectPrChange",
+)
+
+#: What python-docx sets on a paragraph that Word's schema puts after its
+#: borders and shading.
+_AFTER_SHADING = (
+    "w:tabs",
+    "w:spacing",
+    "w:ind",
+    "w:jc",
+    "w:outlineLvl",
+    "w:rPr",
+    "w:sectPr",
+)
+
+
+def _set_paragraph_look(
+    paragraph: Any, *, fill: str | None = None, rule: dict[str, str] | None = None
+) -> None:
+    """A paragraph's shading and its edges' lines (``{side: color}``), each
+    put where Word's schema orders it."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    ppr = paragraph._p.get_or_add_pPr()
+    if rule:
+        borders = OxmlElement("w:pBdr")
+        for side, color in rule.items():
+            line = OxmlElement(f"w:{side}")
+            for key, value in (("val", "single"), ("sz", "6"), ("space", "4")):
+                line.set(qn(f"w:{key}"), value)
+            line.set(qn("w:color"), color)
+            borders.append(line)
+        ppr.insert_element_before(borders, "w:shd", *_AFTER_SHADING)
+    if fill:
+        shading = OxmlElement("w:shd")
+        shading.set(qn("w:val"), "clear")
+        shading.set(qn("w:color"), "auto")
+        shading.set(qn("w:fill"), fill)
+        ppr.insert_element_before(shading, *_AFTER_SHADING)
+
+
+def render_docx(
+    data: dict, read_blob: ReadBlob, fonts: dict[str, dict[bool, bytes]] | None = None
+) -> bytes:
+    """A document as a Word file. ``fonts`` holds, by name, the regular and
+    bold cuts of the fonts a reader may not have (the app's own, a brand's
+    upload); those the file names are embedded in it."""
     import docx
     from docx.enum.table import WD_ALIGN_VERTICAL
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
-    from docx.shared import Inches, Pt, RGBColor
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Emu, Pt, RGBColor
+    from docx.text.paragraph import Paragraph
 
     document = docx.Document()
     theme = data.get("theme")
     if theme:
         _set_theme(document, theme)
     stamp_docx(document, data)
-    title = str(data.get("title") or "").strip()
+    document.core_properties.title = str(data.get("title") or "").strip()
+    title = _page_title(data)
     if title:
         document.add_heading(title, level=0)
+    section = document.sections[0]
+    # The width the page's text runs, which a picture is never wider than.
+    text_width = Emu(
+        int(section.page_width or 0)
+        - int(section.left_margin or 0)
+        - int(section.right_margin or 0)
+    )
+    body = document.element.body
+    numbering = document.part.numbering_part.element
 
-    def add_runs(paragraph, runs: list[dict]) -> None:
+    def add_runs(paragraph, runs: list[dict], room: Emu = text_width) -> None:
+        """``runs`` at the end of ``paragraph``, a picture among them no wider
+        than ``room``."""
         for run in runs or []:
+            if "picture" in run:
+                add_picture(paragraph, run["picture"], room)
+                continue
             text = run.get("text") or ""
             if text == "\n":
                 paragraph.add_run().add_break(WD_BREAK.LINE)
@@ -936,20 +1645,77 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 shade.set(qn("w:fill"), run["highlight"][1:].upper())
                 r._r.get_or_add_rPr().append(shade)
             if run.get("link"):
-                # python-docx has no first-class hyperlink on runs; keep the
-                # text and append the target so it survives visibly.
+                # The run moves into a hyperlink to its target, drawn as Word
+                # draws one: underlined, in the link color unless it has one.
                 r.underline = True
-                paragraph.add_run(f" ({run['link']})").font.size = Pt(8)
+                if not run.get("color"):
+                    r.font.color.rgb = RGBColor.from_string(_LINK_COLOR)
+                link = OxmlElement("w:hyperlink")
+                link.set(
+                    qn("r:id"),
+                    paragraph.part.relate_to(
+                        run["link"], RELATIONSHIP_TYPE.HYPERLINK, is_external=True
+                    ),
+                )
+                r._r.addprevious(link)
+                link.append(r._r)
+
+    def spaced(paragraph, block: dict):
+        """``paragraph`` in its block's own spacing, where it sets any: Word
+        keeps a line spacing as a multiple, as the editor does."""
+        spacing = block.get("spacing") or {}
+        fmt = paragraph.paragraph_format
+        if "line" in spacing:
+            fmt.line_spacing = spacing["line"]
+        if "before" in spacing:
+            fmt.space_before = Pt(spacing["before"] * _PX_TO_PT)
+        if "after" in spacing:
+            fmt.space_after = Pt(spacing["after"] * _PX_TO_PT)
+        return paragraph
+
+    def restarted(style: str, number_format: str | None) -> int:
+        """A new count of ``style``'s numbered list, from one, so each list
+        numbers its own items rather than going on from the last; in the
+        format the list chose, where it chose one."""
+        num_id = document.styles[style].element.pPr.numPr.numId.val
+        abstract = numbering.num_having_numId(num_id).abstractNumId.val
+        num = numbering.add_num(abstract)
+        override = num.add_lvlOverride(ilvl=0)
+        override.add_startOverride(1)
+        if number_format:
+            # The style's own level, its indents kept, counting another way.
+            (level,) = numbering.xpath(
+                f'./w:abstractNum[@w:abstractNumId="{abstract}"]/w:lvl[@w:ilvl="0"]'
+            )
+            level = deepcopy(level)
+            level.find(qn("w:numFmt")).set(
+                qn("w:val"), _WORD_NUMBER_FORMATS[number_format]
+            )
+            override.append(level)
+        return num.numId
 
     def add_list(block: dict, level: int = 0) -> None:
-        style = "List Number" if block.get("ordered") else "List Bullet"
-        # python-docx built-in list styles support levels 1-3 via suffixes.
-        if level:
-            style = f"{style} {min(level + 1, 3)}"
+        # Word's list styles go three deep.
+        depth = f" {min(level + 1, 3)}" if level else ""
+        style = ("List Number" if block.get("ordered") else "List Bullet") + depth
+        num_id = (
+            restarted(style, block.get("number_format"))
+            if block.get("ordered")
+            else None
+        )
         for item in block.get("items") or []:
-            paragraph = document.add_paragraph(style=style)
             if block.get("checklist"):
+                # A box in place of the bullet.
+                paragraph = document.add_paragraph(style="List Paragraph")
+                paragraph.paragraph_format.left_indent = Pt(18 * (level + 1))
                 paragraph.add_run("☑ " if item.get("checked") else "☐ ")
+            else:
+                paragraph = document.add_paragraph(style=style)
+            spaced(paragraph, item)
+            if num_id is not None:
+                num_pr = paragraph._p.get_or_add_pPr().get_or_add_numPr()
+                num_pr.get_or_add_ilvl().val = 0
+                num_pr.get_or_add_numId().val = num_id
             add_runs(paragraph, item.get("runs") or [])
             for nested in item.get("children") or []:
                 add_list(nested, level + 1)
@@ -965,7 +1731,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
         cols = OxmlElement("w:cols")
         if not widths:
             cols.set(qn("w:num"), "1")
-            sect_pr.append(cols)
+            sect_pr.insert_element_before(cols, *_AFTER_COLUMNS)
             return
         gap = 360  # twips: a quarter inch between columns
         # Lengths are EMUs; a twip is 635 of them.
@@ -981,7 +1747,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             col.set(qn("w:w"), str(max(1, int(usable * width / total))))
             col.set(qn("w:space"), str(gap))
             cols.append(col)
-        sect_pr.append(cols)
+        sect_pr.insert_element_before(cols, *_AFTER_COLUMNS)
 
     def add_columns(block: dict) -> None:
         """Columns as Word's own: a continuous section in as many columns as
@@ -1001,22 +1767,37 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                 document.add_paragraph().add_run().add_break(WD_BREAK.COLUMN)
         set_columns(document.add_section(WD_SECTION.CONTINUOUS), None)
 
-    def format_cell(cell, runs: list[dict], style: dict, width: float | None) -> None:
+    def format_cell(
+        cell,
+        runs: list[dict],
+        style: dict,
+        width: float | None,
+        spacing: list[dict] | None,
+    ) -> None:
         """A table cell's words, set in its text defaults where they set none
-        of their own, and its fill, borders, alignment and width."""
+        of their own, and its fill, borders, alignment and width. A cell whose
+        paragraphs set their spacing has them as Word's paragraphs, each in
+        its own. A picture in it is no wider than the cell holds."""
+        if width:
+            cell.width = Pt(width)
+        # Inside the 5.4pt Table Grid pads each side of a cell with, and a
+        # point at least, so a narrow column never gives a picture no size.
+        room = Emu(max((cell.width or text_width) - Pt(10.8), Pt(1)))
         defaults = {key: style[key] for key in _TEXT_DEFAULTS if key in style}
         if "fontFamily" in style:
             defaults["font"] = style["fontFamily"]
-        paragraph = cell.paragraphs[0]
-        add_runs(paragraph, [{**defaults, **run} for run in runs])
-        if style.get("align") in ("center", "right"):
-            paragraph.alignment = (
-                WD_ALIGN_PARAGRAPH.CENTER
-                if style["align"] == "center"
-                else WD_ALIGN_PARAGRAPH.RIGHT
-            )
-        if width:
-            cell.width = Pt(width)
+        for index, (piece, own) in enumerate(
+            zip(_paragraphs(runs) if spacing else [runs], spacing or [{}], strict=True)
+        ):
+            paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
+            add_runs(paragraph, [{**defaults, **run} for run in piece], room)
+            spaced(paragraph, {"spacing": own})
+            if style.get("align") in ("center", "right"):
+                paragraph.alignment = (
+                    WD_ALIGN_PARAGRAPH.CENTER
+                    if style["align"] == "center"
+                    else WD_ALIGN_PARAGRAPH.RIGHT
+                )
         tc_pr = cell._tc.get_or_add_tcPr()
         border = style.get("border") or {}
         if border:
@@ -1051,6 +1832,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             return
         spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
         styles = block.get("styles")
+        cell_spacing = block.get("cell_spacing")
         grid = _grid(spans)
         table = document.add_table(
             rows=len(grid), cols=max((len(line) for line in grid), default=1)
@@ -1059,7 +1841,7 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
         widths = block.get("col_widths")
         if widths:
             # px to points, narrowed to the page if the table is wider.
-            scale = _PX_TO_PT * min(1.0, _PAGE_WIDTH_PT / (sum(widths) * _PX_TO_PT))
+            scale = _PX_TO_PT * min(1.0, text_width.pt / (sum(widths) * _PX_TO_PT))
             widths = [w * scale for w in widths]
             table.autofit = False
             for column, width in zip(table.columns, widths, strict=False):
@@ -1084,25 +1866,153 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
                     rows[owner[0]][owner[1]],
                     styles[owner[0]][owner[1]] if styles else {},
                     sum(widths[c_idx : c_idx + colspan]) if widths else None,
+                    cell_spacing[owner[0]][owner[1]] if cell_spacing else None,
                 )
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
 
+    def add_picture(paragraph, block: dict, room: Emu) -> None:
+        """A picture at the end of ``paragraph``: a widget's fills ``room``,
+        the width it may take; another keeps the editor's size for it, no
+        wider. One from elsewhere is its alt text and its address."""
+        if not block.get("asset"):
+            paragraph.add_run(f"{block.get('alt') or ''} ({block.get('url') or ''})")
+            return
+        key = name_to_key.get(block["asset"])
+        if not key:
+            return
+        width_px = block.get("width")
+        height_px = block.get("height")
+        if block.get("fill"):
+            size = {"width": room}
+        elif width_px and height_px:
+            # Unlocked, both sides as they were given, shrunk alike to fit.
+            width, height = Pt(width_px * _PX_TO_PT), Pt(height_px * _PX_TO_PT)
+            scale = min(1, room / width, Pt(9 * 72) / height)
+            size = {
+                "width": Emu(int(width * scale)),
+                "height": Emu(int(height * scale)),
+            }
+        elif width_px:
+            size = {"width": min(Pt(width_px * _PX_TO_PT), room)}
+        else:
+            size = {"width": Emu(int(room * 0.8))}
+        run = paragraph.add_run()
+        try:
+            shape = run.add_picture(io.BytesIO(read_blob(key)), **size)
+        except Exception:
+            # Unreadable/unsupported image: degrade to alt text rather than
+            # failing the whole document.
+            run.text = block.get("alt") or "[image]"
+        else:
+            format_picture(shape._inline, block)
+
+    def format_picture(inline: Any, block: dict) -> None:
+        """A picture named by its alt text, turned, flipped, bordered,
+        see-through and shadowed as the page draws it."""
+        inline.docPr.set("descr", block.get("alt") or "")
+        properties = inline.find(f".//{qn('pic:spPr')}")
+        for name, value in _turn(block).items():
+            properties.find(qn("a:xfrm")).set(name, value)
+        if block.get("outline"):
+            properties.append(parse_xml(_ln(block, block["outline"], nsdecls("a"))))
+        if block.get("shadow"):
+            properties.append(parse_xml(_shadow(block, nsdecls("a"))))
+        if block.get("fillOpacity", 1) < 1:
+            properties.getparent().find(f".//{qn('a:blip')}").append(
+                parse_xml(
+                    f'<a:alphaModFix {nsdecls("a")} amt="{round(block["fillOpacity"] * 100_000)}"/>'
+                )
+            )
+
+    def add_shape(block: dict) -> None:
+        """A shape as Word's own: its preset in its form, which Word draws, at
+        its size but no wider than the text, filled, outlined, turned and
+        shadowed as the page draws it, its words centered in it, but for a
+        line, an arc or a bracket, which holds none. One the server's editor
+        could not draw is its words alone."""
+        if "paths" not in block:
+            for inner in block.get("blocks") or []:
+                add_block(inner)
+            return
+        width = Pt(block["width"] * _PX_TO_PT)
+        scale = min(1.0, text_width / width)
+        cx, cy = int(width * scale), int(Pt(block["height"] * _PX_TO_PT) * scale)
+        fill = None if block["open"] else block.get("fill")
+        line = block.get("outline") or (block.get("fill") if block["open"] else None)
+        words = [] if block["open"] else block.get("blocks") or []
+
+        form = "".join(
+            f'<a:gd name="{name}" fmla="val {round(value)}"/>'
+            for name, value in (block.get("adjustments") or {}).items()
+        )
+        # Its alt text names it where no words do.
+        alt = "" if words else block.get("alt") or ""
+        run = document.add_paragraph().add_run()
+        number = document.part.next_id
+        run._r.append(
+            parse_xml(
+                f"<w:drawing {nsdecls('w', 'wp', 'a')} xmlns:wps="
+                '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+                f'<wp:inline><wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:docPr id="{number}" name="Shape {number}"'
+                f' descr="{html.escape(alt)}"/>'
+                "<a:graphic><a:graphicData uri="
+                '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+                "<wps:wsp><wps:cNvSpPr/><wps:spPr>"
+                f"{_xfrm(block, cx, cy)}"
+                f'<a:prstGeom prst="{block["shape"]}"><a:avLst>{form}</a:avLst></a:prstGeom>'
+                f"{_solid_fill(fill, block['fillOpacity'])}{_ln(block, line)}{_shadow(block)}"
+                "</wps:spPr>"
+                + ("<wps:txbx><w:txbxContent/></wps:txbx>" if words else "")
+                + '<wps:bodyPr anchor="ctr"/></wps:wsp>'
+                "</a:graphicData></a:graphic></wp:inline></w:drawing>"
+            )
+        )
+        content = run._r.find(f".//{qn('w:txbxContent')}")
+        # Set as the page sets them: 14px, in the color that reads on the fill
+        # where the words have none of their own.
+        look = {"fontSize": 14, **({"color": block["ink"]} if block.get("ink") else {})}
+        for inner in words:
+            paragraph = Paragraph(OxmlElement("w:p"), run._parent)
+            content.append(paragraph._p)
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            add_runs(paragraph, [{**look, **each} for each in inner.get("runs") or []])
+
     def add_block(block: dict) -> None:
         btype = block.get("type")
         if btype == "heading":
-            document.add_heading(
-                _plain_text(block.get("runs") or []),
-                level=min(int(block.get("level") or 1), 9),
+            spaced(
+                document.add_heading(
+                    _plain_text(block.get("runs") or []),
+                    level=min(int(block.get("level") or 1), 9),
+                ),
+                block,
             )
         elif btype == "quote":
             add_runs(
-                document.add_paragraph(style="Intense Quote"), block.get("runs") or []
+                spaced(document.add_paragraph(style="Quote"), block),
+                block.get("runs") or [],
             )
+        elif btype == "callout":
+            # A panel like the editor's: its paragraphs shaded in a tint of its
+            # color and ruled in a deeper one, which Word joins into one box.
+            first = len(body) - 1  # what is added goes in before the sectPr
+            for inner in block.get("blocks") or []:
+                add_block(inner)
+            color = block.get("color") or _CALLOUT_COLORS["note"]
+            rule = dict.fromkeys(("top", "left", "bottom", "right"), _tint(color, 0.5))
+            for element in body[first:-1]:
+                if element.tag == qn("w:p"):
+                    _set_paragraph_look(
+                        Paragraph(element, document),
+                        fill=_tint(color, 0.9),
+                        rule=rule,
+                    )
         elif btype in ("title", "subtitle"):
             add_runs(
-                document.add_paragraph(style=btype.capitalize()),
+                spaced(document.add_paragraph(style=btype.capitalize()), block),
                 block.get("runs") or [],
             )
         elif btype == "code":
@@ -1110,51 +2020,142 @@ def render_docx(data: dict, read_blob: ReadBlob) -> bytes:
             code_run = paragraph.add_run(block.get("text") or "")
             code_run.font.name = "Consolas"
             code_run.font.size = Pt(9)
+            _set_paragraph_look(paragraph, fill="F5F5F5")
         elif btype == "hr":
-            separator = document.add_paragraph("· · ·")
-            separator.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            _set_paragraph_look(document.add_paragraph(), rule={"bottom": "CCCCCC"})
         elif btype == "pagebreak":
             document.add_page_break()
         elif btype == "list":
             add_list(block)
         elif btype == "table":
             add_table(block)
+        elif btype == "shape":
+            add_shape(block)
         elif btype == "image":
-            if block.get("asset"):
-                key = name_to_key.get(block["asset"])
-                if key:
-                    # Editor resize is CSS px; Word wants inches (96 dpi).
-                    # Cap at the ~6.5" content width of the default page.
-                    width_px = block.get("width")
-                    height_px = block.get("height")
-                    if width_px:
-                        size = {"width": Inches(min(width_px / 96, 6.5))}
-                    elif height_px:
-                        size = {"height": Inches(min(height_px / 96, 9))}
-                    else:
-                        size = {"width": Inches(6)}
-                    try:
-                        document.add_picture(io.BytesIO(read_blob(key)), **size)
-                    except Exception:
-                        # Unreadable/unsupported image: degrade to alt text
-                        # rather than failing the whole document.
-                        document.add_paragraph(block.get("alt") or "[image]")
-            else:
-                paragraph = document.add_paragraph(block.get("alt") or "")
-                paragraph.add_run(f" ({block.get('url') or ''})")
+            add_picture(document.add_paragraph(), block, text_width)
         else:  # paragraph
-            add_runs(document.add_paragraph(), block.get("runs") or [])
+            add_runs(spaced(document.add_paragraph(), block), block.get("runs") or [])
 
-    for top in data.get("blocks") or []:
+    # A picture or a shape out of the line sits at the start of the paragraph
+    # after it, its own (`waiting`) dropped, with any that waited there before
+    # it; at an edge, the last paragraph it holds ends with a break that starts
+    # what follows below it, as the page does.
+    waiting: Any = None
+    clear_at = -1
+    for index, top in enumerate(data.get("blocks") or []):
+        start = len(body) - 1  # what is added goes in before the sectPr
         if top.get("type") == "columns" and top.get("columns"):
             add_columns(top)
-            continue
-        for block in _in_line([top]):
-            add_block(block)
+        else:
+            for block in _in_line([top]):
+                add_block(block)
+        added = [element for element in body[start:-1] if element.tag == qn("w:p")]
+        if waiting is not None and added:
+            start = 0 if added[0].pPr is None else 1
+            for at, run in enumerate(waiting.findall(qn("w:r")), start):
+                added[0].insert(at, run)
+            waiting.getparent().remove(waiting)
+        waiting = None
+        wrap = top.get("wrap")
+        inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
+        if inline is not None:
+            inline.addprevious(_anchor(inline, wrap))
+            inline.getparent().remove(inline)
+            at_edge = wrap["mode"] in ("left", "right")
+            if not at_edge or top.get("count"):
+                waiting = added[-1]
+            if at_edge:
+                clear_at = index + int(top.get("count") or 0)
+        if index == clear_at and added:
+            added[-1].append(
+                parse_xml(
+                    f'<w:r {nsdecls("w")}><w:br w:type="textWrapping" w:clear="all"/></w:r>'
+                )
+            )
 
+    if fonts:
+        _embed_fonts(document, fonts)
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+#: What comes before ``w:embedTrueTypeFonts`` in Word's settings, whose
+#: children keep the schema's order.
+_SETTINGS_BEFORE_EMBED = (
+    "writeProtection",
+    "view",
+    "zoom",
+    "removePersonalInformation",
+    "removeDateAndTime",
+    "doNotDisplayPageBoundaries",
+    "displayBackgroundShape",
+    "printPostScriptOverText",
+    "printFractionalCharacterWidth",
+    "printFormsData",
+)
+
+
+def _embed_fonts(document: Any, fonts: dict[str, dict[bool, bytes]]) -> None:
+    """Embed the ``fonts`` the file names, as Word embeds a document's fonts:
+    each cut obfuscated with a key the font table holds, its first 32 bytes
+    XORed with the key's bytes in reverse (ECMA-376 Part 1, 17.8.1)."""
+    import uuid
+
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.opc.oxml import serialize_part_xml
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import qn
+
+    named = {
+        element.get(qn(attribute))
+        for root in (document.element, document.styles.element)
+        for element in root.iter(qn("w:rFonts"))
+        for attribute in ("w:ascii", "w:hAnsi")
+    }
+    used = {name: cuts for name, cuts in fonts.items() if name in named}
+    if not used:
+        return
+    table_part = document.part.part_related_by(RELATIONSHIP_TYPE.FONT_TABLE)
+    table = parse_xml(table_part.blob)
+    count = 0
+    for name, cuts in used.items():
+        entry = next(
+            (
+                f
+                for f in table.iterchildren(qn("w:font"))
+                if f.get(qn("w:name")) == name
+            ),
+            None,
+        )
+        if entry is None:
+            entry = OxmlElement("w:font")
+            entry.set(qn("w:name"), name)
+            table.append(entry)
+        # Regular before bold, as the schema orders them.
+        for bold, font in sorted(cuts.items()):
+            key = uuid.uuid4()
+            mask = key.bytes[::-1]
+            count += 1
+            part = Part(
+                PackURI(f"/word/fonts/font{count}.odttf"),
+                "application/vnd.openxmlformats-officedocument.obfuscatedFont",
+                bytes(b ^ mask[i % 16] for i, b in enumerate(font[:32])) + font[32:],
+                document.part.package,
+            )
+            embed = OxmlElement("w:embedBold" if bold else "w:embedRegular")
+            embed.set(qn("r:id"), table_part.relate_to(part, RELATIONSHIP_TYPE.FONT))
+            embed.set(qn("w:fontKey"), "{" + str(key).upper() + "}")
+            entry.append(embed)
+    table_part._blob = serialize_part_xml(table)
+    settings = document.settings.element
+    before = {qn(f"w:{tag}") for tag in _SETTINGS_BEFORE_EMBED}
+    settings.insert(
+        sum(1 for child in settings if child.tag in before),
+        OxmlElement("w:embedTrueTypeFonts"),
+    )
 
 
 def _set_theme(document: Any, theme: dict) -> None:
@@ -1181,29 +2182,33 @@ def _set_theme(document: Any, theme: dict) -> None:
         title.remove(rule)
 
 
-def _in_line(blocks: list[dict], *, callouts: bool = True) -> list[dict]:
-    """Blocks with each set of columns laid out one after another, drawings
-    left out and, with ``callouts``, each callout as its kind in a bold label
-    and then what it holds — for a renderer with no panel or grid of its own
-    to draw."""
+def _in_line(blocks: list[dict]) -> list[dict]:
+    """Blocks with each set of columns laid out one after another and
+    drawings left out, for a reader or a renderer with no grid of its own."""
     out: list[dict] = []
     for block in blocks:
         btype = block.get("type")
-        if btype == "callout" and callouts:
-            label = str(block.get("variant") or "note").capitalize()
-            out.append({"type": "quote", "runs": [{"text": label, "bold": True}]})
-            out.extend(_in_line(block.get("blocks") or []))
-        elif btype == "callout":
-            inner = _in_line(block.get("blocks") or [], callouts=False)
-            out.append({**block, "blocks": inner})
+        if btype == "callout":
+            out.append({**block, "blocks": _in_line(block.get("blocks") or [])})
         elif btype == "columns":
             for column in block.get("columns") or []:
-                out.extend(_in_line(column, callouts=callouts))
+                out.extend(_in_line(column))
         elif btype == "drawing":
             continue
         else:
             out.append(block)
     return out
+
+
+def _paragraphs(runs: list[dict]) -> list[list[dict]]:
+    """A table cell's runs, parted into its paragraphs."""
+    pieces: list[list[dict]] = [[]]
+    for run in runs:
+        if run.get("paragraph"):
+            pieces.append([])
+        else:
+            pieces[-1].append(run)
+    return pieces
 
 
 def _plain_text(runs: list[dict]) -> str:

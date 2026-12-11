@@ -1,4 +1,4 @@
-"""Comments, tags, initiatives and property definitions, called by an
+"""Comments, tags, links, initiatives and property definitions, called by an
 installed plug-in on the real-role client.
 
 Each test installs a plug-in the way a community does (``install_plugin``: placed in
@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlmodel import select
 
-from app.core.messages import PluginMessages
+from app.core.messages import PluginMessages, RelationshipMessages
 from app.core.relationships import RelationshipType
 from app.core.search import SearchEntityType
 from app.models.platform.guild import CommunityRole
@@ -287,6 +287,84 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
         )
     ).all()
     assert [edge.target_id for edge in edges] == [triaged.id]
+
+
+# ---------------------------------------------------------------------------
+# Links
+# ---------------------------------------------------------------------------
+
+
+async def test_links_two_items_under_the_scopes_it_holds(
+    client, session, acting_user, role_session
+):
+    """Making a link needs ``relationships:write`` and the write scope of each
+    end's tool, and records the plug-in as its author. An install names no
+    person on a link, and nothing outside the initiatives it is placed in."""
+    await lift_person_and_guild_ids(session)
+    full = ["relationships:write", "files:write", "projects:write"]
+    installed = await install_plugin(session, acting_user, role_session, granted=full)
+    guild_id = installed.guild.id
+    writing = install_headers(installed, full)
+    doc = await client.post(
+        guild_url(guild_id, "/files/"),
+        headers=writing,
+        json={"name": "Its doc", "initiative_id": installed.placed.id},
+    )
+    assert doc.status_code == 201, doc.text
+    project = await client.post(
+        guild_url(guild_id, "/projects/"),
+        headers=writing,
+        json={"name": "Its work", "initiative_id": installed.placed.id},
+    )
+    assert project.status_code == 201, project.text
+    task = await client.post(
+        guild_url(guild_id, "/tasks/"),
+        headers=writing,
+        json={"project_id": project.json()["id"], "title": "Its task"},
+    )
+    assert task.status_code == 201, task.text
+    doc_id, task_id = doc.json()["id"], task.json()["id"]
+
+    def link(scopes, target, relationship_type="attached"):
+        return client.post(
+            guild_url(guild_id, "/relationships/"),
+            headers=install_headers(installed, scopes),
+            json={
+                "source": {"type": "file", "id": doc_id},
+                "relationship_type": relationship_type,
+                "target": target,
+            },
+        )
+
+    on_task = {"type": "task", "id": task_id}
+    for scopes in (
+        ["files:write", "projects:write"],
+        ["relationships:write"],
+        ["relationships:write", "files:write"],
+    ):
+        refused = await link(scopes, on_task)
+        assert refused.status_code == 403, (scopes, refused.text)
+        assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED, scopes
+
+    person = await link(full, {"type": "user", "id": installed.seat.user.id})
+    assert person.status_code == 400, person.text
+
+    _, in_b = await _open_files(session, installed)
+    unplaced = await link(full, {"type": "file", "id": in_b.id})
+    assert unplaced.status_code == 404, unplaced.text
+    assert unplaced.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+
+    depends = await link(full, on_task, "depends_on")
+    assert depends.status_code == 201, depends.text
+
+    made = await link(full, on_task)
+    assert made.status_code == 201, made.text
+    assert made.json()["other"]["type"] == "task"
+    assert made.json()["other"]["id"] == task_id
+    await route_session_to_guild(session, guild_id)
+    edge = await session.get(EntityRelationship, made.json()["id"])
+    assert edge is not None and edge.created_by_kind == ActorKind.plugin
+    assert edge.relationship_type == RelationshipType.attached.value
 
 
 # ---------------------------------------------------------------------------

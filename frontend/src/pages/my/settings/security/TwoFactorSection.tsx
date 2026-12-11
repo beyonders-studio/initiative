@@ -37,18 +37,19 @@ import { WizardDialog } from "@/ui/wizard-dialog";
 /** Below this, the set is worth replacing before it runs out. */
 const LOW_ON_CODES = 3;
 
-type EnrolStep = "password" | "scan" | "codes";
-/** The password step serves two errands, and they part ways after it. */
+type EnrolStep = "scan" | "codes";
+/** The dialog serves two errands: setting the app up, and new codes. */
 type Errand = "enrol" | "regenerate";
 
 /**
  * Two-factor authentication, on the account's own security page.
  *
- * Three things happen here and each asks for the password again, because each
- * changes how the account is signed into. An account that holds no password —
- * provisioned through an identity provider, or signing in with a passkey — has
- * none to re-check, and the server is what says so; a recent sign-in answers
- * for it instead, so its setup starts at the code to scan.
+ * Three things happen here and each needs a proof that it is the person,
+ * because each changes how the account is signed into. The server refuses
+ * each request until the session holds one (`proof.require_proof`); the
+ * app's prompt (`SecondFactorStepUpDialog`) makes it, with whatever the
+ * account signs in with, and the request then goes again. So setup opens on
+ * the code to scan, and new codes open on the codes.
  *
  * Setup is offered to every account wherever the deployment offers the app:
  * the code answers a community's or the deployment's ask for a second factor
@@ -67,9 +68,8 @@ export const TwoFactorSection = () => {
     queryClient.invalidateQueries({ queryKey: getReadSecondFactorQueryKey() });
 
   const [enrolOpen, setEnrolOpen] = useState(false);
-  const { step, commit, reset } = useWizard<EnrolStep>("password");
+  const { step, commit, reset } = useWizard<EnrolStep>("scan");
   const [errand, setErrand] = useState<Errand>("enrol");
-  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [secret, setSecret] = useState<string | null>(null);
   const [uri, setUri] = useState<string | null>(null);
@@ -77,7 +77,6 @@ export const TwoFactorSection = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [offOpen, setOffOpen] = useState(false);
-  const [offPassword, setOffPassword] = useState("");
   const [offCode, setOffCode] = useState("");
 
   const closeEnrol = () => {
@@ -86,7 +85,6 @@ export const TwoFactorSection = () => {
     // dropping them on close is the point.
     reset();
     setErrand("enrol");
-    setPassword("");
     setCode("");
     setSecret(null);
     setUri(null);
@@ -101,8 +99,8 @@ export const TwoFactorSection = () => {
         setUri(data.otpauth_uri);
         commit("scan");
         setError(null);
-        // Opened here rather than on the click, for the account that is asked
-        // for no password: there is no step to show until the seed arrives.
+        // Opened here rather than on the click: there is no step to show
+        // until the seed arrives.
         setEnrolOpen(true);
       },
       onError: (err) => {
@@ -134,8 +132,8 @@ export const TwoFactorSection = () => {
         setCodes(data.codes);
         commit("codes");
         setError(null);
-        // Opened here rather than on the click, for the account that is asked
-        // for no password: there is no step to show until the codes arrive.
+        // Opened here rather than on the click: there is no step to show
+        // until the codes arrive.
         setEnrolOpen(true);
         void refreshStatus();
       },
@@ -153,7 +151,6 @@ export const TwoFactorSection = () => {
         if (result.held) announceHeld(result.held);
         else toast.success(t("twoFactor.turnedOff"));
         setOffOpen(false);
-        setOffPassword("");
         setOffCode("");
         void refreshStatus();
       },
@@ -161,35 +158,19 @@ export const TwoFactorSection = () => {
     },
   });
 
-  const submitPassword = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const body = { data: { current_password: password || null } };
-    if (errand === "regenerate") {
-      regenerate.mutate(body);
-      return;
-    }
-    begin.mutate(body);
-  };
-
   const submitCode = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     confirm.mutate({ data: { code: code.trim() } });
   };
 
+  // Turning it off takes a code from the app as well as the proof every
+  // change here needs, which the server asks for and the prompt makes.
   const submitDisable = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    disable.mutate({
-      data: {
-        current_password: offPassword || null,
-        ...classifySecondFactorAnswer(offCode),
-      },
-    });
+    disable.mutate({ data: classifySecondFactorAnswer(offCode) });
   };
 
   const enrolled = status.data?.enrolled ?? false;
-  // Asked for only where there is one to give. The server is what knows:
-  // an account can hold a federated identity and a password both.
-  const passwordRequired = status.data?.password_required ?? true;
   // Withdrawn by whoever runs the deployment. An enrolment already made is
   // left alone and simply stops being asked for, so this says that rather than
   // offering a setup the server would refuse.
@@ -199,41 +180,26 @@ export const TwoFactorSection = () => {
   // one again, so they are worth showing whether or not it is enrolled here.
   const passwordless = status.data?.passwordless ?? false;
 
-  // Re-issuing skips the authenticator app, and skips the password too where
-  // there is none to re-check.
-  const regenerateSteps: EnrolStep[] = passwordRequired ? ["password", "codes"] : ["codes"];
-  const enrolSteps: EnrolStep[] = passwordRequired
-    ? ["password", "scan", "codes"]
-    : ["scan", "codes"];
-  const walked: EnrolStep[] = errand === "regenerate" ? regenerateSteps : enrolSteps;
+  // Re-issuing skips the authenticator app: there is nothing new to scan.
+  const walked: EnrolStep[] = errand === "regenerate" ? ["codes"] : ["scan", "codes"];
 
+  // Setup asks the server for a seed. Without a proof on the session it is
+  // refused, the prompt asks for one, and the request goes again once it is
+  // made; the dialog opens on the seed it brings back.
   const startEnrol = () => {
     setErrand("enrol");
-    setPassword("");
     setError(null);
     reset();
-    if (!passwordRequired) {
-      // Nothing to re-check: a recent sign-in answers, and the dialog opens on
-      // the code to scan once it is here.
-      begin.mutate({ data: { current_password: null } });
-      return;
-    }
-    setEnrolOpen(true);
+    begin.mutate();
   };
 
+  // New codes are asked for the same way, behind the same proof.
   const startRegenerate = () => {
     setErrand("regenerate");
-    setPassword("");
     setError(null);
     reset();
     setCodes(null);
-    if (!passwordRequired) {
-      // Nothing to re-check, so nothing to ask: the dialog opens on the codes
-      // once they are here.
-      regenerate.mutate({ data: { current_password: null } });
-      return;
-    }
-    setEnrolOpen(true);
+    regenerate.mutate();
   };
 
   // The same two lines wherever the set is reported — enrolled, or passwordless
@@ -320,39 +286,11 @@ export const TwoFactorSection = () => {
               ? t("twoFactor.regenerateTitle")
               : t("twoFactor.setUpTitle")
         }
-        description={
-          step === "password"
-            ? errand === "regenerate"
-              ? t("twoFactor.regeneratePrompt")
-              : t("twoFactor.passwordPrompt")
-            : step === "scan"
-              ? t("twoFactor.scanPrompt")
-              : t("twoFactor.codesPrompt")
-        }
+        description={step === "scan" ? t("twoFactor.scanPrompt") : t("twoFactor.codesPrompt")}
         // Re-issuing codes skips the authenticator app: there is nothing new
-        // to scan, so it is two screens rather than three.
+        // to scan, so it is one screen rather than two.
         progress={{ current: walked.indexOf(step) + 1, total: walked.length }}
       >
-        {step === "password" ? (
-          <form className="space-y-4" onSubmit={submitPassword}>
-            <Field label={t("twoFactor.passwordLabel")}>
-              <Input
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
-            </Field>
-            {error ? <p className="text-destructive text-sm">{error}</p> : null}
-            <DialogFooter>
-              <Button type="submit" disabled={begin.isPending || regenerate.isPending}>
-                {t("twoFactor.continue")}
-              </Button>
-            </DialogFooter>
-          </form>
-        ) : null}
-
         {step === "scan" && uri && secret ? (
           <form className="space-y-4" onSubmit={submitCode}>
             {/* Always dark on white: a scanner wants contrast, not the page's
@@ -401,17 +339,6 @@ export const TwoFactorSection = () => {
             <DialogDescription>{t("twoFactor.turnOffPrompt")}</DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={submitDisable}>
-            {passwordRequired ? (
-              <Field label={t("twoFactor.passwordLabel")}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  value={offPassword}
-                  onChange={(event) => setOffPassword(event.target.value)}
-                  required
-                />
-              </Field>
-            ) : null}
             <Field label={t("twoFactor.codeOrRecoveryLabel")}>
               <Input
                 autoComplete="one-time-code"

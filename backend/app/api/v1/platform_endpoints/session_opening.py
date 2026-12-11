@@ -44,6 +44,7 @@ from app.api.v1.platform_endpoints.session_cookies import (
 from app.core import audit_context
 from app.core.audit_events import AuditEventType
 from app.core.config import install_id, is_device, settings
+from app.core.errors import CodedError
 from app.core.login_methods import LoginMethod
 from app.core.messages import AuthMessages, SettingsMessages
 from app.core.rate_limit import SIGN_IN_FAILURES
@@ -667,11 +668,16 @@ async def session_store(
     A sign-in *is* the session. If it cannot be written the request says so
     with a 503 rather than handing back a lesser credential. Anything the
     caller stages inside — an audit record, the revocation of
-    the session it replaces — commits with the session, or goes with it.
+    the session it replaces — commits with the session, or goes with it. A
+    refusal (a :class:`CodedError`, such as a full deployment turning back an
+    account whose deletion the sign-in would call off) is answered as itself.
     """
     try:
         yield
         await system_session.commit()
+    except CodedError:
+        await system_session.rollback()
+        raise
     except Exception as exc:
         await system_session.rollback()
         logger.exception("Could not open a session for user %s", user_id)
@@ -851,7 +857,6 @@ async def set_password(
     password: str | None,
     via: PasswordVia,
     response: Response | None = None,
-    password_proved: bool = False,
 ) -> None:
     """Set, change, reset or give up the account's password.
 
@@ -869,9 +874,9 @@ async def set_password(
 
     ``response``, where given, keeps this device signed in: a session is opened
     in place of the one the request is on, and both cookies are set on it. A
-    new password starts that session over: it claims the password where the
-    caller re-checked the one the account held (``password_proved``), and no
-    community's sign-in. Giving the password up leaves every other way in as it
+    new password starts that session over: it claims only what the person
+    proved at the prompt for this change (the proof it spent), and no
+    community's sign-in. Either way it keeps that proof. Giving the password up leaves every other way in as it
     was, so that session carries what the one it replaces had proved, which
     communities asking for a sign-in of their own it had satisfied, and each
     provider's own account of that. It joins the same commit, so a failure
@@ -924,7 +929,7 @@ async def set_password(
                     prior.provider_auth,
                 )
             else:
-                amr = ["pwd"] if password is not None and password_proved else []
+                amr = list(prior.proved_with or []) if prior is not None else []
                 providers, provider_auth = [], None
             # Minted at the ``token_version`` the revocation just bumped.
             issued = await issue_session(
@@ -944,6 +949,7 @@ async def set_password(
                 ),
             )
             if prior is not None:
+                session_service.carry_proof(issued.session, prior)
                 await session_service.follow_devices(
                     system_session, from_id=prior.id, to_id=issued.session.id
                 )
@@ -968,6 +974,7 @@ async def upgrade_session(
     add_providers: Sequence[int] = (),
     provider_auth: dict[str, Any] | None = None,
     audit_detail: dict[str, Any] | None = None,
+    proves: bool = True,
 ) -> Token:
     """Add what was just proved to the session already signed in.
 
@@ -991,13 +998,23 @@ async def upgrade_session(
     carries that, and only a browser also carries a refresh cookie. A
     credential that is not a session is refused — this upgrades one, and there
     is nothing else here to add to.
+
+    ``proves`` records the step-up as a proof made at the prompt
+    (``app.api.v1.platform_endpoints.proof``): when, and with what. A provider
+    sign-in that did not make the person authenticate again proves nothing
+    new, and the upgraded session keeps ``prior``'s proof as it was.
     """
     user_id, token_version = user.id, user.token_version
     if prior is None:
         prior = await live_session_of(
             system_session, session_id=require_session_row(request), user_id=user_id
         )
-    if prior is None:
+    if prior is not None:
+        # Read again and held until the replacement commits, as
+        # ``proof.require_proof`` holds it to spend a proof: the proof carried
+        # over is the one the session holds as it ends.
+        await system_session.refresh(prior, with_for_update=True)
+    if prior is None or prior.revoked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=AuthMessages.SESSION_REQUIRED,
@@ -1025,6 +1042,11 @@ async def upgrade_session(
             install=prior.install_id,
             replaces=prior.id,
         )
+        if proves:
+            issued.session.proved_at = issued.session.created_at
+            issued.session.proved_with = sorted(set(add_amr))
+        else:
+            session_service.carry_proof(issued.session, prior)
     issued.set_cookies(response)
     # The app keeps its own refresh token; a browser reads one from the cookie
     # set above and is handed nothing here.

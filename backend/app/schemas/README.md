@@ -23,4 +23,4 @@ schema describes per-guild content or shared/platform data.
   genuinely serve both stay at the root.
 - Class **names are unchanged** by this layout — moving a file does not change the
   generated OpenAPI/Orval output. After editing schema *content*, still regenerate
-  the frontend types (see root `CLAUDE.md` "Generated API Types").
+  the frontend types (see the root `AGENTS.md`, "Rules").

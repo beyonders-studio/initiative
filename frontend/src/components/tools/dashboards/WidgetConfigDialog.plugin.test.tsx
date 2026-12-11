@@ -94,7 +94,15 @@ const CATALOG = {
             },
           ],
         },
-        { id: REVENUE, cache_ttl_seconds: 0, params: [] },
+        {
+          id: REVENUE,
+          cache_ttl_seconds: 0,
+          params: [
+            { key: "from", type: "date", label: { en: "From" } },
+            { key: "to", type: "date", label: { en: "To" } },
+            { key: "region", type: "string", label: { en: "Region" } },
+          ],
+        },
       ],
     },
   ],
@@ -140,12 +148,13 @@ beforeEach(() => {
   readWidgetMeta.mockResolvedValue({ name: { en: "Summary" } });
 });
 
-const mount = (which: DefinitionWidget = widget) =>
+const mount = (which: DefinitionWidget = widget, subject?: string) =>
   renderWithProviders(
     <WidgetConfigDialog
       widget={which}
       catalog={{ widgets: [], presets: [] }}
       initiativeId={7}
+      subject={subject}
       open
       onOpenChange={() => {}}
       onSave={onSave}
@@ -355,5 +364,82 @@ describe("a value's declared type", () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].binding.params.floors).toEqual([1, 2]);
+  });
+});
+
+describe("following the dashboard's dates", () => {
+  const dated: DefinitionWidget = {
+    ...widget,
+    binding: {
+      source: "plugin",
+      plugin_uid: PLUGIN_UID,
+      endpoint_id: REVENUE,
+      params: { from: "2026-01-01", region: "west" },
+    },
+  };
+
+  it("gives the Date range's days to two date parameters, which it then asks nothing", async () => {
+    serve();
+    const user = userEvent.setup();
+    mount(dated, "dashboard:5");
+
+    await user.click(await screen.findByRole("switch", { name: /follow the dashboard's dates/i }));
+    expect(screen.queryByLabelText(/^from$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^to$/i)).not.toBeInTheDocument();
+
+    // Giving the first day the other's parameter swaps the two.
+    await user.click(screen.getByRole("combobox", { name: /first day/i }));
+    await user.click(await screen.findByRole("option", { name: "To" }));
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    const saved = onSave.mock.calls[0][0].binding;
+    expect(saved.dates).toEqual({ first: "to", last: "from" });
+    expect(saved.params).toEqual({ region: "west" });
+  });
+
+  it("previews with the days the dashboard shows now, as the placed tile reads", async () => {
+    serve();
+    const read: URL[] = [];
+    server.use(
+      communityHttp.get("/widget-data/:reference", () =>
+        HttpResponse.json({
+          widgets: {},
+          controls: { range: "next-30-days", first: "2026-12-08", last: "2027-01-07" },
+        })
+      ),
+      communityHttp.get("/plugins/:pluginId/endpoints/:endpointId", ({ request }) => {
+        read.push(new URL(request.url));
+        return HttpResponse.json({ rows: [], values: {}, fetched_at: "", cached: false });
+      })
+    );
+    mount(
+      {
+        ...dated,
+        binding: {
+          ...dated.binding,
+          params: { region: "west" },
+          dates: { first: "from", last: "to" },
+        },
+      },
+      "dashboard:5"
+    );
+
+    await waitFor(() => expect(read.length).toBeGreaterThan(0));
+    // Asked once, with the days, rather than first without them.
+    expect(read).toHaveLength(1);
+    expect(JSON.parse(read[0].searchParams.get("params") ?? "{}")).toEqual({
+      region: "west",
+      from: "2026-12-08",
+      to: "2027-01-07",
+    });
+  });
+
+  it("is not offered off a dashboard, which has no dates to follow", async () => {
+    serve();
+    mount(dated);
+
+    expect(await screen.findByLabelText(/^from$/i)).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 });

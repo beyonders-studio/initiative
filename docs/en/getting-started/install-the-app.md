@@ -49,7 +49,7 @@ Other browsers keep Initiative in a tab, which works just as well and looks less
 
 ## Install the Android app
 
-The Android app installs without an app store, and runs on Android 7.0 or later.
+The Android app installs without an app store, and runs on Android 8.0 or later.
 
 1. On your phone, open your server's Download page.
 2. Tap **Download for Android**.

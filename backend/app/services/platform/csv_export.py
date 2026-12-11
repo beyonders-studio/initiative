@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from numbers import Number
 
@@ -53,8 +54,11 @@ def build_csv(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> bytes
 
 
 def safe_filename_component(value: str) -> str:
-    """Reduce a string to characters that are safe to embed in a download filename."""
-    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("_")
+    """Reduce a string to characters that are safe to embed in a download
+    filename: letters and digits in any script, ``.``, ``-`` and ``_``."""
+    # Composed first, so an accent typed as its own mark stays on its letter.
+    cleaned = re.sub(r"[^\w.-]+", "_", unicodedata.normalize("NFC", value))
+    cleaned = cleaned.strip("_")
     return cleaned or "export"
 
 

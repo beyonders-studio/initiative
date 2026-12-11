@@ -1,4 +1,5 @@
-"""Statement timing on the engines, and the tools a commit created."""
+"""Statement timing on the engines, how their pools hand out connections, and
+the tools a commit created."""
 
 from __future__ import annotations
 
@@ -9,8 +10,20 @@ from prometheus_client import REGISTRY
 from sqlalchemy import text
 
 from app.core import audit_context, metrics
+from app.core.config import settings
+from app.db import cohorts
 from app.db import session as db_session
 from app.testing import create_guild, create_initiative, create_project, create_user
+
+#: The pooled engines this module built when it was imported. The test harness
+#: swaps each for the worker's own once a test starts, so they are read here,
+#: while the suite is collected.
+_ENGINES_BUILT_ON_IMPORT = (
+    db_session.engine,
+    db_session.system_engine,
+    db_session.provisioning_engine,
+    db_session.query_engine,
+)
 
 
 @pytest.fixture
@@ -114,3 +127,53 @@ async def test_a_tool_is_counted_once_its_creation_commits(session):
     await session.rollback()
 
     assert _tools_created("project") == before + 1
+
+
+@pytest.fixture
+def unwatched_pools(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Engines built here are disposed at teardown; keep them out of the pool
+    # report, which would otherwise read them under the app's own labels.
+    monkeypatch.setattr(metrics, "_watched_engines", {})
+
+
+@pytest.mark.usefixtures("unwatched_pools")
+async def test_a_pool_hands_out_the_connection_returned_last() -> None:
+    """The connection that just served has its communities' catalog read; the
+    one idle longest usually has not (``session.pool_options``)."""
+    url = db_session.engine.url.render_as_string(hide_password=False)
+    engines = [m.kw["bind"] for m in cohorts._build_makers(url, "request")]
+    backend = text("SELECT pg_backend_pid()")
+    try:
+        async with engines[0].connect() as earlier, engines[0].connect() as later:
+            first = (await earlier.execute(backend)).scalar_one()
+            second = (await later.execute(backend)).scalar_one()
+        # ``later`` went back to the pool first, ``earlier`` last.
+        async with engines[0].connect() as following:
+            assert (await following.execute(backend)).scalar_one() == first
+        assert first != second
+    finally:
+        for engine in engines:
+            await engine.dispose()
+
+
+@pytest.mark.usefixtures("unwatched_pools")
+async def test_every_pool_hands_out_last_returned_and_retires_by_age() -> None:
+    # SQLAlchemy has no public reader for either setting, so this reads the
+    # pool's own; the test above shows what the first one does.
+    url = "postgresql+asyncpg://app_user:pw@db:5432/initiative"
+    built = [
+        m.kw["bind"]
+        for m in (
+            *cohorts._build_makers(url, "request"),
+            *cohorts._build_makers(
+                url, "query", pool_size=db_session.QUERY_POOL_SIZE, max_overflow=0
+            ),
+        )
+    ]
+    try:
+        for engine in (*_ENGINES_BUILT_ON_IMPORT, *built):
+            assert engine.pool._pool.use_lifo, engine.url
+            assert engine.pool._recycle == settings.DB_POOL_RECYCLE_SECONDS, engine.url
+    finally:
+        for engine in built:
+            await engine.dispose()

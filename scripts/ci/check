@@ -83,7 +83,7 @@ print(ScriptDirectory.from_config(Config('alembic.ini')).get_base())
   ((collapsed)) && echo "$collapsed merged revisions collapsed into the baseline $baseline."
   if ((${#unnamed[@]})); then
     error "Edited, renamed or removed a merged migration: ${unnamed[*]}"
-    echo "Add a new revision instead (AGENTS.md, \"Never edit a migration\")."
+    echo "Add a new revision instead (.claude/skills/add-or-change-tables/SKILL.md, \"When a merged revision was edited\")."
     return 1
   fi
   [[ -z "$edited" ]] && echo "No merged migration edited."

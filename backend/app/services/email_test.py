@@ -9,10 +9,15 @@ from dataclasses import replace
 from datetime import UTC
 from email.message import EmailMessage
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlmodel import select
 
 from app.core.email_i18n import email_t
+from app.models.platform.email_outbox import EmailOutboxItem
+from app.models.platform.notice_outbox import NoticeOutboxItem
+from app.models.platform.notification import NotificationType
 from app.services import email as email_service
 from app.services.auth import addresses
 from app.testing import create_user
@@ -317,3 +322,52 @@ def test_a_relay_that_stops_answering_fails_the_send_in_time(monkeypatch, secure
     assert not worker.is_alive(), "the send was still waiting on a silent relay"
     assert time.monotonic() - started < 10
     assert raised and isinstance(raised[0], OSError)
+
+
+async def test_an_account_notice_without_mail_reaches_the_bell(session, monkeypatch):
+    """With no mail server, the letter becomes a bell notice naming it and
+    opening Security, and nothing waits in the mail queue."""
+    monkeypatch.setattr(
+        email_service, "email_configured", AsyncMock(return_value=False)
+    )
+    user = await create_user(session, email="no-mail@example.com")
+    await email_service.announce_password_changed(session, user)
+
+    [notice] = (
+        await session.exec(
+            select(NoticeOutboxItem).where(NoticeOutboxItem.user_id == user.id)
+        )
+    ).all()
+    assert notice.type == NotificationType.account_changed
+    assert notice.data == {
+        "notice": "passwordChanged",
+        "target_path": "/profile/security",
+    }
+    letters = await session.exec(
+        select(EmailOutboxItem).where(EmailOutboxItem.user_id == user.id)
+    )
+    assert letters.all() == []
+
+
+async def test_an_account_notice_names_who_to_write_to(session, monkeypatch):
+    """Where the deployment names somebody to contact about security, a notice
+    of a change to the account says to write to them."""
+    from app.services.platform import app_settings as app_settings_service
+    from app.services.platform import email_outbox
+
+    monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
+    row = await app_settings_service.get_app_settings(session)
+    row.intake_general_contact = "security@example.com"
+    session.add(row)
+    await session.commit()
+    letters = []
+
+    async def _capture(user_, pieces, **kwargs):
+        letters.append(pieces)
+
+    monkeypatch.setattr(email_outbox, "enqueue_account_letter", _capture)
+    user = await create_user(session)
+    await email_service.announce_password_changed(session, user)
+
+    [letter] = letters
+    assert "write to security@example.com" in letter.body

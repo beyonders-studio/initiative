@@ -275,10 +275,6 @@ async def create(
     )
     if (live or 0) >= MAX_LIVE_PER_PERSON:
         raise _refuse(status.HTTP_429_TOO_MANY_REQUESTS, ResumableMessages.TOO_MANY)
-    if purpose.stored:
-        await attachments.enforce_storage_quota(
-            session, guild_id=guild_id, incoming_bytes=length
-        )
 
     upload_id = secrets.token_urlsafe(16)
     key = f"{STAGING_PREFIX}{upload_id}"
@@ -303,6 +299,12 @@ async def create(
         upload.completed_at = now
     session.add(upload)
     try:
+        # Checked once the store has begun it, so the quota's locks cover
+        # the commit alone.
+        if purpose.stored:
+            await attachments.enforce_storage_quota(
+                session, guild_id=guild_id, incoming_bytes=length
+            )
         await session.commit()
     except Exception:
         await asyncio.to_thread(storage.drop_parts, key, state)

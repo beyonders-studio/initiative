@@ -46,6 +46,7 @@ import { StatusMessage } from "@/ui/status-message";
 import { PasskeysSection } from "./PasskeysSection";
 import { PasswordSection } from "./PasswordSection";
 import { SignedInSection } from "./SignedInSection";
+import { SignInProvidersSection } from "./SignInProvidersSection";
 import { TwoFactorSection } from "./TwoFactorSection";
 
 const computeStatus = (key: ApiKeyMetadata) => {
@@ -249,6 +250,8 @@ export const SecurityPage = () => {
           <PasskeysSection />
         </SettingsSection>
       ) : null}
+
+      <SignInProvidersSection />
 
       {showTwoFactor ? (
         <SettingsSection title={t("twoFactor.title")} description={t("twoFactor.description")}>

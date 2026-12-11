@@ -187,6 +187,32 @@ async def test_publishing_the_plugin_publishes_its_dashboards(session):
         "state": "open",
     }
 
+    # A tile following the dashboard's dates keeps them, beside the Date range
+    # it follows, which is published with the range it starts on.
+    manifest = _plugin_manifest(version="1.2.0")
+    manifest["definition"]["endpoints"][0]["params"] = [
+        {"key": key, "type": "date", "label": {"en": key}} for key in ("from", "to")
+    ]
+    manifest["definition"]["features"].append("dashboards")
+    dated = _dashboard(
+        controls=[{"type": "date_range", "options": {"range": "next-8-weeks"}}]
+    )
+    dated["widgets"][0]["binding"]["dates"] = {"first": "from", "last": "to"}
+    manifest["definition"]["dashboards"] = [dated]
+    await service.upsert_listing(session, manifest, source="operator")
+    await session.commit()
+    dashboard = await _by_uid(session, DASH_UID)
+    version = await service.get_listing_version(session, dashboard.latest_version_id)
+    canvas = version.definition["definition"]
+    assert canvas["controls"] == [
+        {
+            "id": "c1",
+            "type": "date_range",
+            "options": {"range": "next-8-weeks", "compare": "none"},
+        }
+    ]
+    assert canvas["widgets"][0]["binding"]["dates"] == {"first": "from", "last": "to"}
+
     # A plug-in with no icon of its own leaves its dashboards the app's mark.
     iconless = _plugin_manifest([entry], version="1.1.0")
     del iconless["avatar_url"]

@@ -96,6 +96,10 @@
     "pluginParamPlaceholder": "Wählen…",
     "pluginParamNeedsSibling": "Wähle zuerst den Wert darüber.",
     "pluginParamListHint": "Werte durch Kommas trennen.",
+    "followDates": "Dem Zeitraum des Dashboards folgen",
+    "followDatesHint": "Der Zeitraum des Dashboards gibt dieser Abfrage ihren ersten und letzten Tag.",
+    "datesFirst": "Erster Tag",
+    "datesLast": "Letzter Tag",
     "all_property": "Keine Metadaten oder Eigenschaft",
     "sqlHelp": "Ein reines Lese-SELECT über die Daten dieser Community. Es läuft unter deinem Konto und liefert daher nur, was du ohnehin sehen kannst. sheet('Budget', 'Sheet1!A1:D') liest einen Bereich einer Tabelle, und plugin('acme.shop', 'orders') liest Daten aus einem Plug-in.",
     "summaryThing": "Zeigt",
@@ -318,7 +322,6 @@
   },
   "controls": {
     "heading": "Dashboard-Steuerelemente",
-    "bar": "Dashboard-Steuerelemente",
     "updating": "Widgets werden aktualisiert",
     "timesIn": "Zeiten in {{zone}}",
     "settingsFor": "Einstellungen für {{control}}",
@@ -373,13 +376,22 @@
       "week-to-date": "Diese Woche bis heute",
       "month-to-date": "Dieser Monat bis heute",
       "quarter-to-date": "Dieses Quartal bis heute",
-      "year-to-date": "Dieses Jahr bis heute"
+      "year-to-date": "Dieses Jahr bis heute",
+      "this-week": "Diese Woche",
+      "this-month": "Dieser Monat",
+      "this-quarter": "Dieses Quartal",
+      "next-7-days": "Nächste 7 Tage",
+      "next-30-days": "Nächste 30 Tage",
+      "next-90-days": "Nächste 90 Tage",
+      "next-week": "Nächste Woche",
+      "next-month": "Nächster Monat"
     },
     "comparisons": {
       "none": "Kein Vergleich",
       "previous-period": "Vorheriger Zeitraum",
       "previous-year": "Vorjahr",
       "previous-year-weekday": "Vorjahr, gleiche Wochentage"
-    }
+    },
+    "notCompared": "Kein Vergleich: Dieser Zeitraum reicht über heute hinaus"
   }
 }

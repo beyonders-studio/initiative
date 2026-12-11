@@ -24,10 +24,15 @@ from app.services.auth import addresses, held_changes
 from app.testing.factories import create_user, get_auth_headers, signed_in_headers
 
 #: What ``create_user`` hashes, and so what every change here is confirmed with.
-PASSWORD = "testpassword123"
 #: A sign-in proved with a passkey, whose changes are made at once.
 PASSKEY = ["hwk"]
-CONFIRM = {"current_password": PASSWORD}
+
+
+async def _proved(
+    session: AsyncSession, user, *, amr: list[str] | None = None
+) -> dict[str, str]:
+    """Headers naming a session that proved it is the account at the prompt."""
+    return await signed_in_headers(session, user, amr=amr, proved_with=["pwd"])
 
 
 async def _enable_smtp(session: AsyncSession) -> None:
@@ -86,7 +91,7 @@ async def test_a_minted_address_is_not_shown_and_the_primary_moves_off_it(
         user_id=user.id,
         email=f"idp-{user.id}@oidc.local",
         source=addresses.SOURCE_SYNTHETIC,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     await session.commit()
@@ -110,8 +115,7 @@ async def test_a_minted_address_is_not_shown_and_the_primary_moves_off_it(
 
     moved = await client.put(
         f"/api/v1/me/emails/{proved['id']}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
+        headers=await _proved(session, user, amr=PASSKEY),
     )
     assert moved.status_code == 200, moved.text
     assert moved.json()["is_primary"] is True
@@ -137,7 +141,7 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
             user_id=full.id,
             email=f"held-{n}@example.com",
             source=addresses.SOURCE_ADDED,
-            verified=False,
+            proved_by=None,
             is_primary=False,
         )
     await session.commit()
@@ -151,13 +155,13 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 
     taken = await client.post(
         "/api/v1/me/emails",
-        json={"email": "taken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(full),
+        json={"email": "taken@example.com"},
+        headers=await _proved(session, full),
     )
     free = await client.post(
         "/api/v1/me/emails",
-        json={"email": "nobody-has-this@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(full),
+        json={"email": "nobody-has-this@example.com"},
+        headers=await _proved(session, full),
     )
     assert taken.status_code == free.status_code == 400
     assert taken.json() == free.json()
@@ -165,13 +169,13 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 
     taken = await client.post(
         "/api/v1/me/emails",
-        json={"email": "taken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(asker),
+        json={"email": "taken@example.com"},
+        headers=await _proved(session, asker),
     )
     free = await client.post(
         "/api/v1/me/emails",
-        json={"email": "untaken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(asker),
+        json={"email": "untaken@example.com"},
+        headers=await _proved(session, asker),
     )
     assert taken.status_code == free.status_code
     assert taken.json() == free.json()
@@ -208,8 +212,8 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 
     again = await client.post(
         "/api/v1/me/emails",
-        json={"email": "untaken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(asker),
+        json={"email": "untaken@example.com"},
+        headers=await _proved(session, asker),
     )
     assert again.status_code == 202
     held = [
@@ -219,8 +223,8 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 
     theirs = await client.post(
         "/api/v1/me/emails",
-        json={"email": "untaken@example.com", "current_password": PASSWORD},
-        headers=get_auth_headers(holder),
+        json={"email": "untaken@example.com"},
+        headers=await _proved(session, holder),
     )
     assert theirs.status_code == 202
     assert "untaken@example.com" in {i["email"] for i in await _listing(client, holder)}
@@ -250,7 +254,7 @@ async def test_adding_an_address_says_nothing_of_who_holds_it_and_proving_it_set
 async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told(
     client: AsyncClient, session: AsyncSession
 ):
-    """Changing the addresses asks for the password, and an address on
+    """Changing the addresses asks for a proof, and an address on
     another account is not found. The primary moves only to a proven address,
     exactly one at a time, and the account is told; asking for the primary it
     already has tells nobody anything. A removed proved address is told as
@@ -265,7 +269,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         user_id=user.id,
         email="unproven@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=False,
+        proved_by=None,
         is_primary=False,
     )
     spare = addresses.record_address(
@@ -273,7 +277,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         user_id=user.id,
         email="spare@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
@@ -283,35 +287,27 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
         for i in await _listing(client, user)
         if i["email"] == "first@example.com"
     )
-    headers = get_auth_headers(user)
+    headers = await signed_in_headers(session, user)
 
-    listed = await client.get("/api/v1/me/emails", headers=headers)
-    assert listed.json()["password_required"] is True
     for response in (
         await client.post(
             "/api/v1/me/emails",
             json={"email": "confirm-new@example.com"},
             headers=headers,
         ),
-        await client.put(
-            f"/api/v1/me/emails/{spare_id}/primary", json={}, headers=headers
-        ),
-        await client.post(
-            f"/api/v1/me/emails/{spare_id}/remove", json={}, headers=headers
-        ),
+        await client.put(f"/api/v1/me/emails/{spare_id}/primary", headers=headers),
+        await client.post(f"/api/v1/me/emails/{spare_id}/remove", headers=headers),
     ):
-        assert response.status_code == 400, response.text
-        assert response.json()["detail"] == "USER_CURRENT_PASSWORD_REQUIRED"
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
 
     for response in (
         await client.post(
             f"/api/v1/me/emails/{first_id}/remove",
-            json=CONFIRM,
             headers=get_auth_headers(stranger),
         ),
         await client.put(
             f"/api/v1/me/emails/{first_id}/primary",
-            json=CONFIRM,
             headers=get_auth_headers(stranger),
         ),
     ):
@@ -328,8 +324,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
 
     refused = await client.put(
         f"/api/v1/me/emails/{unproven_id}/primary",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
+        headers=await _proved(session, user, amr=PASSKEY),
     )
     assert refused.status_code == 400
     assert refused.json()["detail"] == "ADDRESS_NOT_VERIFIED"
@@ -337,8 +332,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
     for _ in range(2):
         moved = await client.put(
             f"/api/v1/me/emails/{spare_id}/primary",
-            json=CONFIRM,
-            headers=await signed_in_headers(session, user, amr=PASSKEY),
+            headers=await _proved(session, user, amr=PASSKEY),
         )
         assert moved.status_code == 200, moved.text
         assert moved.json()["is_primary"] is True
@@ -350,8 +344,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
     for address_id in (unproven_id, first_id):
         gone = await client.post(
             f"/api/v1/me/emails/{address_id}/remove",
-            json=CONFIRM,
-            headers=await signed_in_headers(session, user, amr=PASSKEY),
+            headers=await _proved(session, user, amr=PASSKEY),
         )
         assert gone.status_code == 200, gone.text
     # The removal goes to the address it took as well as to the one the
@@ -364,8 +357,7 @@ async def test_the_addresses_change_as_their_rules_allow_and_the_account_is_told
     # The spare is now the only proven address, so it stays.
     refused = await client.post(
         f"/api/v1/me/emails/{spare_id}/remove",
-        json=CONFIRM,
-        headers=await signed_in_headers(session, user, amr=PASSKEY),
+        headers=await _proved(session, user, amr=PASSKEY),
     )
     assert refused.status_code == 400
     assert refused.json()["detail"] == "PRIMARY_ADDRESS"
@@ -383,16 +375,15 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
         user_id=user.id,
         email="later-primary@example.com",
         source=addresses.SOURCE_ADDED,
-        verified=True,
+        proved_by=addresses.ProvedBy.HOLDER,
         is_primary=False,
     )
     await session.commit()
     spare_id = spare.id
-    headers = await signed_in_headers(session, user)
     monkeypatch.setattr(email_service, "email_configured", AsyncMock(return_value=True))
 
     held = await client.put(
-        f"/api/v1/me/emails/{spare_id}/primary", json=CONFIRM, headers=headers
+        f"/api/v1/me/emails/{spare_id}/primary", headers=await _proved(session, user)
     )
     assert held.status_code == 202, held.text
     assert held.json()["kind"] == "primary"
@@ -402,7 +393,7 @@ async def test_a_primary_move_from_a_new_sign_in_waits_until_it_is_due(
     assert undo == "hold"
 
     second = await client.post(
-        f"/api/v1/me/emails/{spare_id}/remove", json=CONFIRM, headers=headers
+        f"/api/v1/me/emails/{spare_id}/remove", headers=await _proved(session, user)
     )
     assert second.status_code == 409, second.text
     assert second.json()["detail"] == "ACCOUNT_CHANGE_PENDING"

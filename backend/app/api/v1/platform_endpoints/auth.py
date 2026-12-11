@@ -43,6 +43,7 @@ from app.api.v1.platform_endpoints.session_opening import (
     SECOND_FACTOR_PURPOSES,
     current_session_row,
     first_leg_of,
+    live_session_of,
     open_session,
     prove_password,
     prove_second_factor,
@@ -58,10 +59,10 @@ from app.core.audit_events import AuditEventType
 from app.core.config import API_V1_STR, install_id, is_device, settings
 from app.core.encryption import (
     SALT_EMAIL,
-    SALT_OIDC_CLIENT_SECRET,
     decrypt_field,
     normalize_email,
 )
+from app.core.errors import CodedError
 from app.core.identify import identify
 from app.core.login_methods import LoginMethod
 from app.core.messages import (
@@ -90,7 +91,6 @@ from app.db import session as db_session
 from app.db.request_context import Platform
 from app.db.session import set_rls_context
 from app.models.platform.auth_provider import AuthProvider
-from app.models.platform.auth_provider_secret import AuthProviderSecret
 from app.models.platform.auth_session import AuthSession
 from app.models.platform.guild import CommunityRole, Guild
 from app.models.platform.user import (
@@ -151,28 +151,20 @@ from app.services.auth.identity import (
     link_identity,
     resolve_oidc_identity,
     set_identity_refresh_token,
+    speaks_for,
 )
-from app.services.auth.oidc.discovery import OidcDiscovery
 from app.services.auth.oidc.flow_state import FlowStateError, decode_flow_state
-from app.services.auth.oidc.jwks import JwksResolver
-from app.services.auth.oidc.provider import (
-    OidcClientConfig,
-    OidcFlowError,
-    OidcProvider,
-)
+from app.services.auth.oidc.provider import OidcFlowError
 from app.services.auth.platform_provider import (
     PLATFORM_OIDC_SLUG,
     get_platform_provider,
     is_login_ready,
 )
-from app.services.auth.provider_registry import (
-    frontend_callback_url,
-    provider_callback_url,
-)
+from app.services.auth.provider_registry import frontend_callback_url
 from app.services.content_sockets import sockets as content_sockets
 from app.services.oidc_sync import extract_claim_values, sync_oidc_assignments
 from app.services.platform import app_settings as app_settings_service
-from app.services.platform import auth_posture, provider_placement, user_tokens
+from app.services.platform import auth_posture, pools, provider_placement, user_tokens
 from app.services.platform import dm_settings as dm_settings_service
 from app.services.platform import guilds as guilds_service
 from app.services.platform import legal as legal_service
@@ -184,11 +176,6 @@ router = APIRouter()
 
 
 logger = logging.getLogger(__name__)
-
-# Shared across requests so provider discovery + JWKS caching work; the
-# per-request OidcProvider is just configuration composed around them.
-_oidc_discovery = OidcDiscovery()
-_oidc_jwks = JwksResolver()
 
 
 def _refresh_rejected(detail: str) -> JSONResponse:
@@ -326,8 +313,8 @@ async def _registration_gate(
     invite = (invite or "").strip() or None
 
     # Registration is closed without an invite that can still be redeemed when
-    # public registration or guild creation is off. The very first account
-    # bootstraps the deployment and is always allowed.
+    # public registration is off. The very first account bootstraps the
+    # deployment and is always allowed.
     if (
         not is_first_user
         and not await app_settings_service.registration_open(session)
@@ -422,6 +409,12 @@ async def _register_account(
             check_captcha=check_captcha,
         )
 
+        if not await pools.account_room(session):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=AuthMessages.ACCOUNT_LIMIT_REACHED,
+            )
+
         if normalized_invite:
             user_role = UserRole.member
         else:
@@ -486,9 +479,16 @@ async def _register_account(
             user_id=user.id,
             email=normalized_email,
             source=addresses.SOURCE_SIGNUP,
-            verified=address_confirmed,
+            proved_by=(
+                addresses.ProvedBy.HOLDER
+                if address_proved
+                else addresses.ProvedBy.NOBODY
+                if address_confirmed
+                else None
+            ),
         )
         await session.flush()
+        await addresses.settle_claims(session, address)
         # The verification letter proves this row, so it is named by id.
         address_id = address.id
         # The date of birth, kept encrypted beside the answer it gave, in the
@@ -1103,6 +1103,7 @@ async def redeem_native_sign_in(
     response: Response,
     system_session: SystemSessionDep,
     payload: NativeSignInRedeem,
+    current_user: Annotated[User | None, Depends(get_current_user_optional)] = None,
 ) -> Token:
     """Open the session a sign-in in the phone's browser earned.
 
@@ -1110,6 +1111,10 @@ async def redeem_native_sign_in(
     began the sign-in with, and is given an access token and a refresh token to
     keep. The session carries what the sign-in proved, satisfied providers
     included.
+
+    A sign-in begun to prove it is the person again (``reauth``) is redeemed
+    on the session the app is on, when that session is the same person's: it
+    is upgraded with the proof, as a step-up on the web is.
     """
     handoff = await native_handoff.redeem(
         system_session, code=payload.code, code_verifier=payload.code_verifier
@@ -1122,6 +1127,41 @@ async def redeem_native_sign_in(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=AuthMessages.NOT_AUTHENTICATED,
+        )
+    prior = (
+        await live_session_of(
+            system_session, session_id=current_session_row(request), user_id=user.id
+        )
+        if handoff.proves and current_user is not None and current_user.id == user.id
+        else None
+    )
+    if handoff.proves and prior is None:
+        # A proof is made for the session that asked for it, by its own person.
+        await system_session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=OidcMessages.PROOF_ACCOUNT_MISMATCH,
+        )
+    if prior is not None:
+        # This provider's entry is replaced by what it just asserted; every
+        # other provider's stays.
+        fresh = handoff.provider_auth or {}
+        replaced = {str(pid) for pid in handoff.satisfied_providers}
+        kept = {
+            key: value
+            for key, value in (prior.provider_auth or {}).items()
+            if key not in replaced
+        }
+        return await upgrade_session(
+            request,
+            response,
+            system_session,
+            user=user,
+            add_amr=handoff.amr,
+            prior=prior,
+            add_providers=handoff.satisfied_providers,
+            provider_auth=kept | fresh,
+            audit_detail={"method": handoff.method, "native": True, "step_up": True},
         )
     return await open_session(
         request,
@@ -1136,15 +1176,6 @@ async def redeem_native_sign_in(
         device_name=handoff.device_name,
         device=True,
     )
-
-
-def _provider_state_key(row: AuthProvider) -> str:
-    """The identity a login-flow state binds to.
-
-    One sign-in, so one key: the provider's slug. A community is not a party
-    to the flow — it applies what it said about the provider afterwards.
-    """
-    return row.slug
 
 
 # Carries a validated SPA return path from /auth/{slug}/login to the web
@@ -1220,36 +1251,7 @@ async def _resolve_login_provider(
     return row
 
 
-async def _build_row_oidc_provider(
-    system_session: AsyncSession, row: AuthProvider
-) -> OidcProvider:
-    """The relying-party client for one provider row — the single builder for
-    every slug. The platform row is reconciled from ``app_settings`` (config
-    AND secret) by ``_resolve_login_provider`` before it gets here, so the
-    registry row is always the client's source of truth. The secret comes from
-    the app_admin-only companion table; ``None`` (public / PKCE-only client)
-    is valid. Tests monkeypatch this builder to point flows at a fake IdP."""
-    secret_row = await system_session.get(AuthProviderSecret, row.id)
-    client_secret = (
-        decrypt_field(secret_row.client_secret_encrypted, SALT_OIDC_CLIENT_SECRET)
-        if secret_row and secret_row.client_secret_encrypted
-        else None
-    )
-    return OidcProvider(
-        OidcClientConfig(
-            issuer=row.issuer,
-            client_id=row.client_id,
-            redirect_uri=provider_callback_url(row.slug),
-            client_secret=client_secret,
-            scopes=row.scopes or "openid",
-            provider_slug=_provider_state_key(row),
-        ),
-        discovery=_oidc_discovery,
-        jwks=_oidc_jwks,
-    )
-
-
-def _login_entry(row: AuthProvider) -> LoginProviderEntry:
+def login_entry(row: AuthProvider) -> LoginProviderEntry:
     """One way in, as the sign-in page needs it.
 
     One address per provider, whichever page offers it: a community's page
@@ -1279,12 +1281,15 @@ async def list_login_providers(
     with no SSO configured. Strictly read-only: the platform entry, like every
     other, is its registry row (the source of truth) — no write path is
     reachable from here. Registry rows are read on the system engine
-    (``auth_providers`` carries no request-path grant)."""
+    (``auth_providers`` carries no request-path grant).
+
+    A provider the operator keeps off this page (``listed``) still signs
+    people in: its community's sign-in page leads to it."""
     if not await auth_posture.login_method_allowed(system_session, LoginMethod.sso):
         return LoginProvidersResponse(providers=[])
     entries: list[LoginProviderEntry] = []
     platform_row = await _active_platform_provider(system_session)
-    if platform_row is not None:
+    if platform_row is not None and platform_row.listed:
         entries.append(
             LoginProviderEntry(
                 id=platform_row.id,
@@ -1303,6 +1308,7 @@ async def list_login_providers(
             .where(
                 AuthProvider.slug != PLATFORM_OIDC_SLUG,
                 AuthProvider.enabled.is_(True),
+                AuthProvider.listed.is_(True),
                 AuthProvider.kind == "oidc",
                 AuthProvider.issuer.is_not(None),
                 AuthProvider.client_id.is_not(None),
@@ -1312,7 +1318,7 @@ async def list_login_providers(
     ).all()
     # is_login_ready re-checks the same predicates and stays the single
     # authority (it also guards empty strings, which SQL NULL checks miss).
-    entries.extend(_login_entry(row) for row in rows if is_login_ready(row))
+    entries.extend(login_entry(row) for row in rows if is_login_ready(row))
     return LoginProvidersResponse(providers=entries)
 
 
@@ -1324,19 +1330,29 @@ async def _begin_provider_login(
     device_name: str,
     next_path: str,
     app_challenge: str = "",
+    reauth: bool = False,
+    invite_code: str = "",
+    link_user_id: int = 0,
 ) -> RedirectResponse:
     """Begin the relying-party flow for a resolved provider row.
 
     ``next_path`` is an optional SPA path to return to after the web callback
     (e.g. the guild page a step-up started from). Only a validated relative
     path is accepted; it rides a short-lived cookie to the callback, which
-    passes it to the SPA's ``/oidc/callback`` page as a query param."""
-    provider = await _build_row_oidc_provider(system_session, provider_row)
+    passes it to the SPA's ``/oidc/callback`` page as a query param.
+
+    ``reauth`` begins it as a proof (``proof.require_proof``): the provider
+    authenticates the person afresh. ``link_user_id`` begins it for Connect,
+    on any client, ending in a link code bound to ``app_challenge``."""
+    provider = await provider_registry.build_oidc_provider(system_session, provider_row)
     try:
         begun = await provider.begin(
             mobile=mobile,
             device_name=device_name if mobile else "",
-            app_challenge=app_challenge if mobile else "",
+            app_challenge=app_challenge if mobile or link_user_id else "",
+            reauth=reauth,
+            invite_code=invite_code,
+            link_user_id=link_user_id,
         )
     except OidcFlowError as exc:
         logger.error("OIDC login could not start: %s (%s)", exc.code, exc)
@@ -1388,7 +1404,7 @@ async def list_community_login_providers(
     rows = await guild_connections.connected_providers(
         system_session, guild_id=guild_id
     )
-    entries = [_login_entry(row) for row in rows if is_login_ready(row)]
+    entries = [login_entry(row) for row in rows if is_login_ready(row)]
     guild_name = None
     if entries:
         guild = await system_session.get(Guild, guild_id)
@@ -1407,16 +1423,32 @@ async def provider_login(
     device_name: str = Query(default="Mobile Device"),
     next_path: str = Query(default="", alias="next"),
     code_challenge: str = Query(default=""),
+    reauth: bool = Query(default=False),
+    invite: str = Query(default="", max_length=guilds_service.INVITE_CODE_MAX_LENGTH),
+    link: str = Query(default="", max_length=128),
 ) -> RedirectResponse:
     """Begin the relying-party flow for one operator-global provider. The
     platform provider's slug is ``oidc``, so the pre-generalization
     ``/auth/oidc/login`` URL is this same route.
 
     The app sends ``code_challenge`` (S256) and gets back a one-time code bound
-    to it; see :mod:`app.services.auth.native_handoff`."""
+    to it; see :mod:`app.services.auth.native_handoff`. ``reauth`` begins it
+    to prove it is the person again rather than to sign in. ``invite`` rides
+    the round trip, so the sign-in can make the account the invite is for.
+    ``link`` is a ticket from Connect in My Settings: the sign-in ends in a
+    link code bound to ``code_challenge`` rather than a session."""
     if code_challenge and not native_handoff.is_challenge(code_challenge):
         return _error_redirect(mobile, "invalid_state")
     provider_row = await _resolve_login_provider(system_session, provider_slug)
+    link_user_id = 0
+    if link:
+        spent = await native_handoff.spend_ticket(
+            system_session, ticket=link, provider_id=provider_row.id
+        )
+        await system_session.commit()
+        if spent is None or not code_challenge:
+            return _error_redirect(mobile, "invalid_state")
+        link_user_id = spent
     return await _begin_provider_login(
         system_session,
         provider_row,
@@ -1424,6 +1456,9 @@ async def provider_login(
         device_name=device_name,
         next_path=next_path,
         app_challenge=code_challenge,
+        reauth=reauth,
+        invite_code=invite.strip(),
+        link_user_id=link_user_id,
     )
 
 
@@ -1464,7 +1499,7 @@ async def _complete_provider_login(
         request.cookies.get(OIDC_FLOW_COOKIE, ""), _state_digest(state)
     ):
         return _error_redirect(is_mobile, "invalid_state")
-    provider = await _build_row_oidc_provider(system_session, provider_row)
+    provider = await provider_registry.build_oidc_provider(system_session, provider_row)
     try:
         completion = await provider.complete(code=code or "", state=state or "")
     except OidcFlowError as exc:
@@ -1502,25 +1537,64 @@ async def _complete_provider_login(
         if isinstance(email_claim, str) and email_claim.strip()
         else None
     )
-    # Trust the IdP's ``email_verified`` claim only as an explicit ``true``; a
-    # missing/false claim is treated as unverified (some IdPs omit it entirely).
-    email_verified = claims.get("email_verified") is True
+    # The provider proves an address only on a domain the operator listed for
+    # it, and only by an explicit ``email_verified: true`` (some IdPs omit it).
+    email_proved = (
+        email is not None
+        and claims.get("email_verified") is True
+        and await speaks_for(system_session, provider_id=provider_row.id, email=email)
+    )
+    if completion.link_user_id:
+        # Begun from Connect: no account is resolved, made or signed into
+        # here. The identity goes back as a code that only the account that
+        # asked, holding the client's verifier, redeems.
+        code = await native_handoff.issue_link(
+            system_session,
+            app_challenge=completion.app_challenge,
+            link=native_handoff.Link(
+                user_id=completion.link_user_id,
+                provider_id=provider_row.id,
+                subject=completion.subject,
+                email_verified=email_proved,
+            ),
+        )
+        await system_session.commit()
+        target = MOBILE_CALLBACK_URI if is_mobile else frontend_callback_url()
+        link_response = RedirectResponse(f"{target}?{urlencode({'link_code': code})}")
+        link_response.delete_cookie(key=OIDC_NEXT_COOKIE, path=REFRESH_COOKIE_PATH)
+        link_response.delete_cookie(key=OIDC_FLOW_COOKIE, path=REFRESH_COOKIE_PATH)
+        return link_response
     picture_claim = claims.get("picture")
     avatar_url = (
         picture_claim if isinstance(picture_claim, str) and picture_claim else None
     )
+    # An invite makes its account through any provider, as at the password
+    # door. One bound to an address counts where this provider proves it.
+    invited = False
+    if completion.invite_code:
+        try:
+            bound = await guilds_service.invite_awaiting_address(
+                system_session, code=completion.invite_code, email=email or ""
+            )
+            invited = bound is None or email_proved
+        except guilds_service.GuildInviteError:
+            # The invite page says why, where the sign-in lands.
+            invited = False
 
     resolution = await resolve_oidc_identity(
         system_session,
         provider=provider_row,
         subject=completion.subject,
         email=email,
-        email_verified=email_verified,
+        email_proved=email_proved,
+        invited=invited,
         avatar_url=avatar_url,
     )
 
+    if resolution.outcome is ResolutionOutcome.ACCOUNT_LIMIT_REACHED:
+        return _error_redirect(is_mobile, AuthMessages.ACCOUNT_LIMIT_REACHED)
     if resolution.user is None:
-        # JIT_DISABLED / REGISTRATION_DISABLED: unknown user, provisioning off.
+        # JIT_DISABLED: unknown user, and no account may be made.
         return _error_redirect(is_mobile, OidcMessages.REGISTRATION_DISABLED)
     user = resolution.user
 
@@ -1535,18 +1609,26 @@ async def _complete_provider_login(
     if not may_sign_in(user):
         return _error_redirect(is_mobile, OidcMessages.ACCOUNT_INACTIVE)
 
-    if resolution.outcome is ResolutionOutcome.EMAIL_UNVERIFIED:
-        # An unlinked local account matched by an email the IdP has not
-        # verified: refused, protecting pre-registered accounts.
-        logger.warning(
-            "OIDC login refused: email_verified not asserted for existing "
-            "account (user_id=%s)",
-            user.id,
-        )
-        return _error_redirect(is_mobile, OidcMessages.EMAIL_UNVERIFIED)
-
     identity = resolution.identity
     matched = resolution.outcome is ResolutionOutcome.EMAIL_MATCH
+    # Linking by email: a provider that does not prove the address links
+    # nothing, and one that does links an account whose address was proved
+    # already only where the account holds no authenticator app, which a
+    # sign-in through a provider would otherwise pass. An address the account
+    # never proved is proved by this sign-in below, as an emailed code proves
+    # it, and the account starts from that proof.
+    if resolution.outcome is ResolutionOutcome.EMAIL_UNPROVED or (
+        matched
+        and email is not None
+        and await addresses.is_settled(system_session, email)
+        and await totp_service.is_enrolled(system_session, user_id=user.id)
+    ):
+        logger.warning(
+            "OIDC login refused: provider %s may not link account %s by email",
+            provider_row.id,
+            user.id,
+        )
+        return _error_redirect(is_mobile, OidcMessages.EMAIL_LINK_NOT_TRUSTED)
     # Set where this sign-in proves an address the person added themselves.
     proved_at = datetime.now(UTC)
     proved_address: str | None = None
@@ -1561,7 +1643,7 @@ async def _complete_provider_login(
             user_id=user.id,
             email=email,
             source=addresses.SOURCE_OIDC,
-            verified=email_verified and not matched,
+            verified=email_proved and not matched,
             provider_id=provider_row.id,
             now=proved_at,
         )
@@ -1587,15 +1669,19 @@ async def _complete_provider_login(
         # emailed code is the first proof. The proof, the retirement and the
         # link land in one commit.
         if row is not None and row.id is not None:
-            await addresses.prove_at_sign_in(
-                system_session, user=user, address_id=row.id, now=proved_at
+            await addresses.prove(
+                system_session,
+                user_id=user.id,
+                address_id=row.id,
+                by=addresses.ProvedBy.ARRIVING,
+                now=proved_at,
             )
         identity = await link_identity(
             system_session,
             user=user,
             provider=provider_row,
             subject=completion.subject,
-            email_verified=email_verified,
+            email_verified=email_proved,
         )
     if row is not None and await addresses.proved_a_new_way_in(
         system_session, row, at=proved_at
@@ -1619,6 +1705,14 @@ async def _complete_provider_login(
         identity.last_synced_at = datetime.now(UTC)
         system_session.add(identity)
     system_session.add(user)
+    # A new account joins the community it was invited to, and lands there. One
+    # that existed already accepts on the invite page, as after a password
+    # sign-in.
+    joined = (
+        await _join_invite(system_session, user=user, code=completion.invite_code)
+        if invited and resolution.outcome is ResolutionOutcome.PROVISIONED
+        else None
+    )
     await system_session.commit()
     await system_session.refresh(user)
     if matched:
@@ -1710,7 +1804,11 @@ async def _complete_provider_login(
     # guild page it interrupted): the login route stored a validated SPA
     # path in the short-lived cookie; re-validate before echoing it, and
     # clear the cookie either way.
-    next_path = request.cookies.get(OIDC_NEXT_COOKIE, "")
+    next_path = (
+        f"/c/{joined.id}"
+        if joined is not None
+        else request.cookies.get(OIDC_NEXT_COOKIE, "")
+    )
     frontend_uri = frontend_callback_url()
     if is_safe_next_path(next_path):
         frontend_uri = f"{frontend_uri}?{urlencode({'next': next_path})}"
@@ -1749,6 +1847,7 @@ async def _complete_provider_login(
                     provider_auth=record_for_provider(
                         None, provider_id=provider_id, assurance=assurance
                     ),
+                    proves=completion.reauth,
                 ),
             )
             await system_session.commit()
@@ -1772,6 +1871,8 @@ async def _complete_provider_login(
         )
         if prior is not None and prior.user_id != user_id:
             prior = None
+    if completion.reauth and prior is None:
+        return _error_redirect(False, OidcMessages.PROOF_ACCOUNT_MISMATCH)
     provider_auth = record_for_provider(
         prior.provider_auth if prior is not None else None,
         provider_id=provider_id,
@@ -1814,11 +1915,16 @@ async def _complete_provider_login(
                 add_providers=satisfied,
                 provider_auth=provider_auth,
                 audit_detail=audit_detail,
+                proves=completion.reauth,
             )
-    except HTTPException:
+    except HTTPException as exc:
         # The provider authenticated them; we could not record it. Back to the
         # app with a code rather than a credential that cannot renew.
+        if exc.detail == AuthMessages.SESSION_REQUIRED:
+            return _error_redirect(is_mobile, OidcMessages.SESSION_ENDED)
         return _error_redirect(is_mobile, OidcMessages.SESSION_STORE_UNAVAILABLE)
+    except CodedError as refused:
+        return _error_redirect(is_mobile, refused.code)
     return oidc_response
 
 
@@ -1875,10 +1981,11 @@ async def confirm_verification(
     if record.user_email_id is not None:
         proved_at = datetime.now(UTC)
         try:
-            row = await addresses.verify_for_user(
+            row = await addresses.prove(
                 system_session,
                 user_id=user.id,
                 address_id=record.user_email_id,
+                by=addresses.ProvedBy.HOLDER,
                 now=proved_at,
             )
         except addresses.AddressError:
@@ -1899,9 +2006,7 @@ async def confirm_verification(
     record.consumed_at = datetime.now(UTC)
     system_session.add(record)
     if record.invite_id is not None:
-        await _join_awaited_invite(
-            system_session, invite_id=record.invite_id, user=user
-        )
+        await _join_invite(system_session, invite_id=record.invite_id, user=user)
     await system_session.commit()
     if proved_address is not None:
         await email_service.announce_address_change(
@@ -1920,19 +2025,24 @@ async def confirm_verification(
     return VerificationSendResponse(status="verified")
 
 
-async def _join_awaited_invite(
-    session: AsyncSession, *, invite_id: int, user: User
-) -> None:
-    """Join the guild a sign-up's invite was waiting on its address for.
+async def _join_invite(
+    session: AsyncSession,
+    *,
+    user: User,
+    invite_id: int | None = None,
+    code: str | None = None,
+) -> Guild | None:
+    """Join the guild a new account's invite names: the one its sign-up waited
+    on its address for, or the one it signed up through a provider with.
 
-    The address is proved whether or not this goes through: an invite that
-    expired, filled up or was withdrawn in the meantime joins nothing, and the
-    person can be sent another.
+    The account stands whether or not this goes through: an invite that
+    expired, filled up or was withdrawn in the meantime joins nothing, the
+    invite page says why, and the person can be sent another.
     """
     try:
         async with session.begin_nested():
-            await guilds_service.redeem_invite_for_user(
-                session, invite_id=invite_id, user=user
+            return await guilds_service.redeem_invite_for_user(
+                session, invite_id=invite_id, code=code, user=user
             )
     except (
         guilds_service.GuildInviteError,
@@ -1940,9 +2050,8 @@ async def _join_awaited_invite(
         guilds_service.GuestsDisabledError,
         guilds_service.AgeConfirmationRequiredError,
     ) as exc:
-        logger.info(
-            "Invite %s not joined on confirming user %s: %s", invite_id, user.id, exc
-        )
+        logger.info("Invite not joined by user %s: %s", user.id, exc)
+        return None
 
 
 async def _post_reset_letter(user_id: int, token: str) -> None:
@@ -1989,10 +2098,14 @@ async def request_password_reset(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=AuthMessages.RATE_LIMITED,
         )
-    # Held, not necessarily confirmed: an account that never confirmed the
-    # address it signed up with is exactly the one a reset has to reach.
-    user = await addresses.account_holding(system_session, payload.email)
-    if user is not None and user.status == UserStatus.active:
+    # Any of the account's addresses finds it. The letter goes to its primary
+    # address alone, and only where that address is confirmed.
+    user = await addresses.find_user_by_address(system_session, payload.email)
+    if (
+        user is not None
+        and user.status == UserStatus.active
+        and await addresses.confirmed_primary(system_session, user_id=user.id)
+    ):
         token = await user_tokens.create_token(
             system_session,
             user_id=user.id,

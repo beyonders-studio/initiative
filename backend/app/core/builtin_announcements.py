@@ -375,4 +375,39 @@ BUILTIN_ANNOUNCEMENTS: tuple[BuiltinAnnouncement, ...] = (
             ),
         ),
     ),
+    BuiltinAnnouncement(
+        slug="0-84-provider-email-domains",
+        title="Sign-in providers link by email only on domains you list",
+        category=AnnouncementCategory.breaking,
+        published_at=datetime(2026, 12, 9, tzinfo=UTC),
+        # For operators whose providers linked by email before. A fresh install
+        # starts with the lists and has nothing that changed.
+        audience_accounts=AnnouncementAudienceAccounts.existing,
+        only_upgrading_from_below="0.84.0",
+        min_platform_role=UserRole.owner,
+        sections=(
+            AnnouncementSection(
+                heading="What changed",
+                body=(
+                    "A sign-in provider joins an existing account by email only "
+                    "for addresses on the domains you list for it, under its "
+                    "new **Email domains**. The lists start empty, so for now "
+                    "no provider does.\n\n"
+                    "Somebody whose address already has an account is asked to "
+                    "sign in the way they usually do, then connect the provider "
+                    "under **My Settings → Security**."
+                ),
+            ),
+            AnnouncementSection(
+                heading="What to do",
+                body=(
+                    "Under **Settings → Platform → Authentication**, list for "
+                    "each provider the domains whose addresses it controls, "
+                    "such as your Google Workspace or Okta domains. Leave the "
+                    "list empty for a provider where people choose their own "
+                    "address."
+                ),
+            ),
+        ),
+    ),
 )

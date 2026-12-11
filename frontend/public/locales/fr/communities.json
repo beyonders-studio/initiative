@@ -108,8 +108,6 @@
     "deleteCommunity": "Supprimer la communauté",
     "deleteConfirmTitle": "Supprimer la communauté ?",
     "deleteConfirmDescription": "Supprimer <bold>{{name}}</bold> la fait disparaître pour tout le monde : initiatives, projets, tâches, fichiers, membres, invitations et paramètres partent avec elle. Vous ne pouvez pas revenir en arrière vous-même — seul l'opérateur de la plateforme peut la restaurer, et seulement pendant un temps limité.",
-    "deleteConfirmPasswordLabel": "Confirmez votre mot de passe",
-    "deleteConfirmPasswordPlaceholder": "Votre mot de passe",
     "deleteConfirmLabel": "Tapez <bold>{{phrase}}</bold> pour confirmer :",
     "unableToDelete": "Impossible de supprimer la communauté.",
     "retentionDaysLabel": "Jours",
@@ -377,6 +375,16 @@
     "communityPauseReminderInApp": "Le forfait de {{community}} est en pause, elle est donc en lecture seule. Elle sera mise en attente le {{date}}.",
     "communityWelcome": "{{community}} est prête. Configurez son forfait pour commencer.",
     "communityWelcomeInApp": "{{community}} est prête.",
+    "databaseBackupFailed": "La sauvegarde quotidienne de la base de données a échoué : {{error}}",
+    "poolUsageShared": "Vos communautés ont utilisé {{percent}} % de leur limite de {{limit}}",
+    "poolUsageServer": "Ce serveur a utilisé {{percent}} % de sa limite de {{limit}}",
+    "poolLimits": {
+      "storage": "stockage",
+      "members": "places de membres",
+      "accounts": "comptes",
+      "credits": "crédits d’IA mensuels"
+    },
+    "databaseBackupNoFolder": "La sauvegarde quotidienne de la base de données ne se fait pas : {{folder}} n'existe pas. Avec Docker Compose, ajoutez « - ./backups:/app/backups » aux volumes du service initiative.",
     "ticketReplied": "L'équipe a répondu à votre ticket « {{subject}} »",
     "ticketWaiting": "Votre ticket « {{subject}} » attend votre réponse",
     "ticketClosed": "Votre ticket « {{subject}} » a été clôturé",
@@ -458,6 +466,36 @@
       "custom_status": "Votre ligne de statut a été effacée par un modérateur.",
       "decorations": "Les décorations de votre profil ont été retirées par un modérateur.",
       "other": "Une partie de votre profil a été effacée par un modérateur."
+    },
+    "accountChanged": {
+      "secondFactor": {
+        "enabled": "L'authentification à deux facteurs est activée",
+        "disabled": "L'authentification à deux facteurs est désactivée",
+        "disableHeld": "L'authentification à deux facteurs va être désactivée",
+        "recoveryRegenerated": "De nouveaux codes de secours ont été créés pour votre compte"
+      },
+      "passwordRemoved": "Votre mot de passe a été supprimé",
+      "passwordChanged": "Votre mot de passe a été modifié",
+      "passkey": {
+        "added": "Une clé d'accès a été ajoutée à votre compte",
+        "removed": "Une clé d'accès a été retirée de votre compte",
+        "removalHeld": "Votre dernière clé d'accès va être retirée"
+      },
+      "address": {
+        "proved": "Une adresse a été ajoutée à votre compte",
+        "primary": "Votre adresse e-mail principale a changé",
+        "removed": "Une adresse a été retirée de votre compte",
+        "primaryHeld": "Votre adresse e-mail principale va changer",
+        "removalHeld": "Une adresse va être retirée de votre compte"
+      },
+      "signInLocked": {
+        "locked": "La connexion par mot de passe est suspendue sur votre compte",
+        "lockedHours": "La connexion par mot de passe est suspendue sur votre compte"
+      },
+      "identity": {
+        "linked": "Une nouvelle façon de vous connecter à votre compte"
+      },
+      "other": "Quelque chose a changé dans votre façon de vous connecter"
     },
     "itemSent": "{{sender}} vous a envoyé {{title}}.",
     "itemSentUnnamed": "{{sender}} vous a envoyé quelque chose dont vous pouvez demander l’accès.",

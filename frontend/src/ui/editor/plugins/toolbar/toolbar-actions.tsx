@@ -19,16 +19,34 @@ import {
   $isQuoteNode,
 } from "@lexical/rich-text";
 import { $patchStyleText, $setBlocksType } from "@lexical/selection";
-import { $isTableSelection } from "@lexical/table";
+import {
+  $computeTableMapSkipCellCheck,
+  $deleteTableColumnAtSelection,
+  $deleteTableRowAtSelection,
+  $insertTableColumnAtSelection,
+  $insertTableRowAtSelection,
+  $isSimpleTable,
+  $isTableSelection,
+  $mergeCells,
+  $moveTableColumn,
+  $moveTableRow,
+  $setTableColumnIsHeader,
+  $setTableRowIsHeader,
+  $unmergeCell,
+  TableCellHeaderStates,
+} from "@lexical/table";
 import {
   $findMatchingParent,
   $getNearestBlockElementAncestorOrThrow,
   IS_APPLE,
   mergeRegister,
 } from "@lexical/utils";
+import type { TFunction } from "i18next";
 import {
   $createParagraphNode,
+  $getNodeByKey,
   $getSelection,
+  $isNodeSelection,
   $isRangeSelection,
   $isRootOrShadowRoot,
   $isTextNode,
@@ -40,6 +58,7 @@ import {
   FORMAT_TEXT_COMMAND,
   INDENT_CONTENT_COMMAND,
   type LexicalEditor,
+  type NodeKey,
   OUTDENT_CONTENT_COMMAND,
   REDO_COMMAND,
   type TextFormatType,
@@ -47,34 +66,74 @@ import {
 } from "lexical";
 import {
   AlignCenterIcon,
+  AlignHorizontalDistributeCenterIcon,
   AlignJustifyIcon,
   AlignLeftIcon,
   AlignRightIcon,
+  AlignVerticalDistributeCenterIcon,
+  ArrowDownAZIcon,
+  ArrowDownIcon,
+  ArrowDownToLine,
+  ArrowDownZAIcon,
+  ArrowLeftIcon,
+  ArrowLeftToLine,
+  ArrowRightIcon,
+  ArrowRightToLine,
+  ArrowUpIcon,
+  ArrowUpToLine,
   BoldIcon,
   Columns3Icon,
   ImageIcon,
   IndentDecreaseIcon,
   IndentIncreaseIcon,
   ItalicIcon,
+  type LucideIcon,
+  MergeIcon,
+  PanelLeftIcon,
+  PanelTopIcon,
   PenTool,
   ScissorsIcon,
+  ShapesIcon,
+  SplitIcon,
   StrikethroughIcon,
   SubscriptIcon,
   SuperscriptIcon,
   TableIcon,
   Tag,
+  Trash2Icon,
   UnderlineIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { DropdownMenuItem } from "@/ui/dropdown-menu";
 import { useToolbarContext } from "@/ui/editor/context/toolbar-context";
 import type { ShowModal } from "@/ui/editor/editor-hooks/use-modal";
 import { useUpdateToolbarHandler } from "@/ui/editor/editor-hooks/use-update-toolbar";
+import { WrapIcon } from "@/ui/editor/editor-ui/format-controls";
 import { INSERT_CALLOUT_COMMAND } from "@/ui/editor/extensions/callout-extension";
 import { INSERT_EXCALIDRAW_COMMAND } from "@/ui/editor/extensions/excalidraw-extension";
 import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
+import {
+  $selectedList,
+  $setNumberFormat,
+  LIST_SHORTCUT_KEYS,
+  NUMBER_FORMATS,
+} from "@/ui/editor/extensions/list-extension";
+import {
+  $selectedTextBlocks,
+  $setSpacing,
+} from "@/ui/editor/extensions/paragraph-spacing-extension";
 import { INSERT_STATUS_COMMAND } from "@/ui/editor/extensions/status-extension";
+import {
+  $distributeColumns,
+  $distributeRows,
+  $selectedTable,
+  $sortTable,
+} from "@/ui/editor/extensions/table-commands-extension";
+import { $canWrap, $getFormat, $setWrap, WRAP_MODES } from "@/ui/editor/nodes/format-state";
+import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $createSubtitleNode,
   $createTitleNode,
@@ -84,8 +143,9 @@ import { CalloutIcon } from "@/ui/editor/plugins/callout-icon";
 import { EmbedConfigs } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
 import { InsertLayoutDialog } from "@/ui/editor/plugins/layout-plugin";
 import { MERMAID_LANGUAGE } from "@/ui/editor/plugins/mermaid-preview-plugin";
-import { InsertTableDialog } from "@/ui/editor/plugins/table-plugin";
+import { InsertTableDialog, TableSizeGrid } from "@/ui/editor/plugins/table-plugin";
 import { useBlockTypeToBlockName } from "@/ui/editor/plugins/toolbar/block-format/block-format-data";
+import { InsertShapeGallery, takesShapes } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
 import { getSelectedNode } from "@/ui/editor/utils/get-selected-node";
 import { isPresetColor } from "@/ui/lib/colors";
 import { sanitizeUrl } from "@/ui/lib/safeUrl";
@@ -106,6 +166,10 @@ export interface EditorAction {
   title?: string;
   /** Its keyboard shortcut alone, for a menu entry's end. */
   shortcut?: string;
+  /** What a menu shows beside it, in place of running it. */
+  submenu?: ReactNode;
+  /** Shown but not to be chosen here. */
+  disabled?: boolean;
 }
 
 /** A picker in the row drawn flat, like the buttons beside it. */
@@ -118,8 +182,11 @@ export const shortcutOf = (key: string) => `${IS_APPLE ? "⌘" : "Ctrl+"}${key}`
 /** A name with its shortcut, as a tooltip spells it. */
 export const withShortcut = (label: string, key: string) => `${label} (${shortcutOf(key)})`;
 
+/** A shortcut on the modifier with Shift: ⇧⌘7 on a Mac, Ctrl+Shift+7 elsewhere. */
+const shiftShortcutOf = (key: string) => (IS_APPLE ? `⇧⌘${key}` : `Ctrl+Shift+${key}`);
+
 export const UNDO_SHORTCUT = shortcutOf("Z");
-export const REDO_SHORTCUT = IS_APPLE ? "⇧⌘Z" : "Ctrl+Y";
+export const REDO_SHORTCUT = IS_APPLE ? shiftShortcutOf("Z") : "Ctrl+Y";
 
 /** Something the host adds to the toolbar's Insert menu, done in the editor
  *  the selection is in. */
@@ -219,12 +286,43 @@ export const useBlockFormatActions = (types: readonly BlockFormatType[]): Editor
     }
   };
 
-  return types.map((type) => ({
-    id: type,
-    label: names[type].label,
-    icon: names[type].icon,
-    active: blockType === type,
-    run: () => apply(type),
+  return types.map((type) => {
+    const key = (LIST_SHORTCUT_KEYS as Partial<Record<string, string>>)[type];
+    return {
+      id: type,
+      label: names[type].label,
+      title: key ? `${names[type].label} (${shiftShortcutOf(key)})` : undefined,
+      shortcut: key ? shiftShortcutOf(key) : undefined,
+      icon: names[type].icon,
+      active: blockType === type,
+      run: () => apply(type),
+    };
+  });
+};
+
+/** How the numbered list the caret is in can count, with the way it counts
+ *  now, which is the theme's for its depth until one is chosen. */
+export const useNumberFormatActions = (): EditorAction[] => {
+  const { activeEditor, blockType } = useToolbarContext();
+  const { t } = useTranslation("editor");
+  const [current, setCurrent] = useState<string | null>(null);
+  useUpdateToolbarHandler(() => {
+    const list = $selectedList();
+    const dom = list?.getListType() === "number" && activeEditor.getElementByKey(list.getKey());
+    setCurrent(dom ? getComputedStyle(dom).listStyleType : null);
+  });
+
+  if (blockType !== "number") return [];
+  return NUMBER_FORMATS.map((format) => ({
+    id: format,
+    label: t(`numberFormats.${format}`),
+    icon: null,
+    active: current === format,
+    run: () =>
+      activeEditor.update(() => {
+        const list = $selectedList();
+        if (list) $setNumberFormat(list, format);
+      }),
   }));
 };
 
@@ -291,7 +389,8 @@ export const useSubSuperActions = (): EditorAction[] => {
   ];
 };
 
-/** Strip every style and format from the selection, back to plain body text. */
+/** Strip every style and format from the selection, its paragraphs' spacing
+ *  included, back to plain body text. */
 export const useClearFormatting = () => {
   const { activeEditor } = useToolbarContext();
 
@@ -306,6 +405,15 @@ export const useClearFormatting = () => {
       const extractedNodes = selection.extract();
 
       if (anchor.key === focus.key && anchor.offset === focus.offset) return;
+
+      // Every paragraph it touches, an empty one between them included.
+      for (const block of $selectedTextBlocks()) {
+        $setSpacing(block, {
+          lineSpacing: undefined,
+          spaceBefore: undefined,
+          spaceAfter: undefined,
+        });
+      }
 
       nodes.forEach((node, index) => {
         // Split the first and last node at the selection so unselected text
@@ -413,14 +521,23 @@ export const useBlockInsertActions = ({
       run: () => insertImage(activeEditor, showModal),
     });
   }
+  const insertTableDialog = () =>
+    showModal(t("insertTable"), (onClose) => (
+      <InsertTableDialog activeEditor={activeEditor} onClose={onClose} />
+    ));
   actions.push({
     id: "table",
     label: t("table"),
     icon: <TableIcon className="size-4" />,
-    run: () =>
-      showModal(t("insertTable"), (onClose) => (
-        <InsertTableDialog activeEditor={activeEditor} onClose={onClose} />
-      )),
+    run: insertTableDialog,
+    // A grid to pick the size on, then any size at all: Word's and Google
+    // Docs' Insert › Table.
+    submenu: (
+      <>
+        <TableSizeGrid editor={activeEditor} />
+        <DropdownMenuItem onSelect={insertTableDialog}>{t("tableGrid.custom")}</DropdownMenuItem>
+      </>
+    ),
   });
 
   if (rich) {
@@ -436,6 +553,20 @@ export const useBlockInsertActions = ({
       icon: <PenTool className="size-4" />,
       run: () => activeEditor.dispatchCommand(INSERT_EXCALIDRAW_COMMAND, undefined),
     });
+    if (takesShapes(activeEditor)) {
+      actions.push({
+        id: "shapes",
+        label: t("shapes"),
+        icon: <ShapesIcon className="size-4" />,
+        // Only ever a gallery to pick from, as Insert › Table is a grid.
+        run: () => undefined,
+        // Picked, the shape is in the text: focus going back there closes
+        // the menu.
+        submenu: (
+          <InsertShapeGallery editor={activeEditor} onInserted={() => activeEditor.focus()} />
+        ),
+      });
+    }
     actions.push({
       id: "callout",
       label: t("callout"),
@@ -625,3 +756,239 @@ export const useApplyFontSize = () => {
     [activeEditor]
   );
 };
+
+/** The table's commands by group, in the order every menu shows them. Each
+ *  is also its words' key under `tableCommands`. */
+export const TABLE_ACTION_GROUPS = [
+  ["insertRowsAbove", "insertRowsBelow", "insertColumnsLeft", "insertColumnsRight"],
+  ["deleteRows", "deleteColumns", "deleteTable"],
+  ["mergeCells", "unmergeCells"],
+  ["headerRow", "headerColumn"],
+  ["sortAscending", "sortDescending"],
+  ["distributeRows", "distributeColumns"],
+  ["moveRowUp", "moveRowDown", "moveColumnLeft", "moveColumnRight"],
+] as const;
+
+type TableActionId = (typeof TABLE_ACTION_GROUPS)[number][number];
+type SelectedTable = NonNullable<ReturnType<typeof $selectedTable>>;
+
+/**
+ * What can be done to the table the selection is in, by group, for as many
+ * rows and columns as it covers; null outside a table. Each runs on the
+ * selection as it is when chosen, and a command that cannot apply is left
+ * out: merging one cell, moving the first row up, or sorting and moving in a
+ * table whose merged cells a reorder would tear.
+ */
+export function $tableActions(
+  editor: LexicalEditor,
+  t: TFunction<"editor">
+): EditorAction[][] | null {
+  const selected = $selectedTable();
+  if (!selected) return null;
+  const { table, first, spans, top, left, bottom, right } = selected;
+  const [map] = $computeTableMapSkipCellCheck(table, null, null);
+  const rows = bottom - top + 1;
+  const columns = right - left + 1;
+  const simple = $isSimpleTable(table);
+  const headerRow = first.hasHeaderState(TableCellHeaderStates.ROW);
+  const headerColumn = first.hasHeaderState(TableCellHeaderStates.COLUMN);
+  const onTable = (act: (now: SelectedTable) => void) => () =>
+    editor.update(() => {
+      const now = $selectedTable();
+      if (now) act(now);
+    });
+  const times = (count: number, act: () => void) => () =>
+    editor.update(() => {
+      for (let i = 0; i < count; i++) act();
+    });
+
+  const all: Record<
+    TableActionId,
+    { Icon: LucideIcon; run: () => void; count?: number; active?: boolean; shown?: boolean }
+  > = {
+    insertRowsAbove: {
+      Icon: ArrowUpToLine,
+      count: rows,
+      run: times(rows, () => $insertTableRowAtSelection(false)),
+    },
+    insertRowsBelow: {
+      Icon: ArrowDownToLine,
+      count: rows,
+      run: times(rows, () => $insertTableRowAtSelection(true)),
+    },
+    insertColumnsLeft: {
+      Icon: ArrowLeftToLine,
+      count: columns,
+      run: times(columns, () => $insertTableColumnAtSelection(false)),
+    },
+    insertColumnsRight: {
+      Icon: ArrowRightToLine,
+      count: columns,
+      run: times(columns, () => $insertTableColumnAtSelection(true)),
+    },
+    deleteRows: { Icon: Trash2Icon, count: rows, run: times(1, $deleteTableRowAtSelection) },
+    deleteColumns: {
+      Icon: Trash2Icon,
+      count: columns,
+      run: times(1, $deleteTableColumnAtSelection),
+    },
+    deleteTable: { Icon: Trash2Icon, run: onTable(({ table }) => table.remove()) },
+    mergeCells: {
+      Icon: MergeIcon,
+      shown: spans.length > 1,
+      run: onTable(({ spans }) => $mergeCells(spans.map((span) => span.cell))),
+    },
+    unmergeCells: {
+      Icon: SplitIcon,
+      shown: spans.length === 1 && (first.getColSpan() > 1 || first.getRowSpan() > 1),
+      run: times(1, $unmergeCell),
+    },
+    headerRow: {
+      Icon: PanelTopIcon,
+      active: headerRow,
+      run: onTable(({ table, top, bottom }) => {
+        for (let row = top; row <= bottom; row++) $setTableRowIsHeader(table, row, !headerRow);
+      }),
+    },
+    headerColumn: {
+      Icon: PanelLeftIcon,
+      active: headerColumn,
+      run: onTable(({ table, left, right }) => {
+        for (let column = left; column <= right; column++) {
+          $setTableColumnIsHeader(table, column, !headerColumn);
+        }
+      }),
+    },
+    sortAscending: {
+      Icon: ArrowDownAZIcon,
+      shown: simple,
+      run: onTable(({ table, left }) => $sortTable(table, left, false)),
+    },
+    sortDescending: {
+      Icon: ArrowDownZAIcon,
+      shown: simple,
+      run: onTable(({ table, left }) => $sortTable(table, left, true)),
+    },
+    // Within one row or column, the whole table, as a word processor does.
+    distributeRows: {
+      Icon: AlignVerticalDistributeCenterIcon,
+      run: onTable(({ table, top, bottom }) =>
+        $distributeRows(editor, table, bottom > top ? top : 0, bottom > top ? bottom : Infinity)
+      ),
+    },
+    distributeColumns: {
+      Icon: AlignHorizontalDistributeCenterIcon,
+      run: onTable(({ table, left, right }) =>
+        $distributeColumns(editor, table, right > left ? left : 0, right > left ? right : Infinity)
+      ),
+    },
+    // The selected rows or columns move as one block, past the one beside it.
+    moveRowUp: {
+      Icon: ArrowUpIcon,
+      shown: simple && top > 0,
+      run: onTable(({ table, top, bottom }) => $moveTableRow(table, top - 1, bottom)),
+    },
+    moveRowDown: {
+      Icon: ArrowDownIcon,
+      shown: simple && bottom < map.length - 1,
+      run: onTable(({ table, top, bottom }) => $moveTableRow(table, bottom + 1, top)),
+    },
+    moveColumnLeft: {
+      Icon: ArrowLeftIcon,
+      shown: simple && left > 0,
+      run: onTable(({ table, left, right }) => $moveTableColumn(table, left - 1, right)),
+    },
+    moveColumnRight: {
+      Icon: ArrowRightIcon,
+      shown: simple && right < (map[0]?.length ?? 0) - 1,
+      run: onTable(({ table, left, right }) => $moveTableColumn(table, right + 1, left)),
+    },
+  };
+
+  return TABLE_ACTION_GROUPS.map((ids) =>
+    ids
+      .filter((id) => all[id].shown !== false)
+      .map((id) => {
+        const { Icon, run, count, active } = all[id];
+        return {
+          id,
+          label: t(`tableCommands.${id}`, { count }),
+          icon: <Icon className="size-4" />,
+          active,
+          run,
+        };
+      })
+  ).filter((group) => group.length > 0);
+}
+
+/** What the menus would show of some actions, to tell when it changes. */
+const shownOf = (actions: EditorAction[] | EditorAction[][] | null) =>
+  JSON.stringify(
+    actions?.map((group) =>
+      [group].flat().map(({ id, label, active, disabled }) => [id, label, active, disabled])
+    )
+  );
+
+/** What `$read` offers, kept up as the selection moves. */
+function useSelectionActions<Actions extends EditorAction[] | EditorAction[][]>(
+  $read: (editor: LexicalEditor, t: TFunction<"editor">) => Actions | null
+): Actions | null {
+  const [editor] = useLexicalComposerContext();
+  const { t } = useTranslation("editor");
+  const [actions, setActions] = useState<Actions | null>(null);
+
+  useEffect(() => {
+    const read = () => {
+      const next = editor.read(() => $read(editor, t));
+      // Kept while the menus would show the same, so typing draws nothing
+      // new.
+      setActions((prev) => (shownOf(prev) === shownOf(next) ? prev : next));
+    };
+    read();
+    return editor.registerUpdateListener(read);
+  }, [editor, t, $read]);
+
+  return actions;
+}
+
+/** {@link $tableActions}, kept up as the selection moves. */
+export const useTableActions = () => useSelectionActions($tableActions);
+
+/** How text wraps around a picture or a shape, the one with `key` or else
+ *  the one selected alone: one choice per layout, the one in force active,
+ *  all of them disabled where it can only be in line. */
+export function $wrapActions(
+  editor: LexicalEditor,
+  t: TFunction<"editor">,
+  key?: NodeKey | null
+): EditorAction[] | null {
+  const node = $wrapped(key);
+  if (!node) return null;
+  const now = $getFormat(node).wrap?.mode ?? "inline";
+  const disabled = !$canWrap(node);
+  return WRAP_MODES.map((mode) => ({
+    id: mode,
+    label: t(`wrap.${mode}`),
+    icon: <WrapIcon mode={mode} />,
+    active: mode === now,
+    disabled,
+    // Found again as it runs: the menu bar keeps actions that show the same
+    // while the selection moves to another picture or shape.
+    run: () =>
+      editor.update(() => {
+        const latest = $wrapped(key);
+        if (latest) $setWrap(editor, latest, mode);
+      }),
+  }));
+}
+
+/** The picture or the shape with `key`, else the one selected alone. */
+function $wrapped(key?: NodeKey | null) {
+  const selection = $getSelection();
+  const picked = $isNodeSelection(selection) ? selection.getNodes() : [];
+  const node = key ? $getNodeByKey(key) : picked.length === 1 ? picked[0] : null;
+  return $isImageNode(node) || $isShapeNode(node) ? node : null;
+}
+
+/** {@link $wrapActions} for what is selected, kept up as it changes. */
+export const useWrapActions = () => useSelectionActions($wrapActions);

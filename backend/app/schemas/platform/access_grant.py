@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from typing import Any
 
 from pydantic import (
     AliasChoices,
@@ -71,24 +70,7 @@ class AccessGrantCreate(SanitizedBaseModel):
         return asked
 
 
-class SecondFactorAnswer(SanitizedBaseModel):
-    """The account's own second factor, presented with a self-issued grant.
-
-    Asked for when the account holds one, or the deployment requires one of
-    its rung. Any of the three answers is accepted: a code from the
-    authenticator, one of the recovery codes, or an assertion from one of the
-    account's passkeys — begun at
-    ``POST /access-grants/break-glass/passkey`` so the challenge it answers
-    belongs to this request.
-    """
-
-    code: str | None = Field(default=None, max_length=64)
-    recovery_code: str | None = Field(default=None, max_length=64)
-    #: ``AuthenticationResponseJSON`` — the assertion as the browser returned it.
-    passkey: dict[str, Any] | None = None
-
-
-class BreakGlassCreate(SecondFactorAnswer):
+class BreakGlassCreate(SanitizedBaseModel):
     """A self-approved, time-bound break-glass grant to one guild.
 
     Issued by a ``data.bypass`` holder who needs emergency access without
@@ -96,7 +78,9 @@ class BreakGlassCreate(SecondFactorAnswer):
     issues write access to the community's content **and** a settings grant at
     ``superadmin``, because that is what an emergency is for. Somebody who
     wants less asks for less through the ordinary request flow. The window is
-    short and capped server-side — re-issue to extend.
+    short and capped server-side — re-issue to extend. The account's own
+    second factor is proved at the prompt first, where it is asked for
+    (``access_grants.require_grant_factor``).
     """
 
     community_id: int

@@ -60,6 +60,8 @@ class LockNamespace(IntEnum):
     DEMO_POOL = 0x44454D4F504F4F4C
     #: Giving tool plug-ins' kinds their codes, one registration at a time.
     PLUGIN_KIND_CODES = 0x504B494E44434F44
+    #: The daily database dump (``app.services.platform.database_backups``).
+    DATABASE_BACKUP = 0x44424241434B5550
 
     # -- keyed by a guild ---------------------------------------------------
     #: Provisioning a guild's schema; key 0 orders the shared trigger functions.
@@ -150,6 +152,18 @@ class LockNamespace(IntEnum):
     #: both, for the short transaction that takes it (``community_hooks``).
     #: Never held across a send.
     PLUGIN_HOOK_SEND = _tag(b"PHSN")
+    #: Queueing one account's alert about a pool, so a key is told once.
+    POOL_NOTICE = _tag(b"PNOT")
+
+    # -- keyed by a pool ----------------------------------------------------
+    #: Admitting an upload under the pool's ``max_storage_bytes``.
+    POOL_STORAGE = _tag(b"PSTO")
+    #: Admitting a member, or an account, under the pool's ``max_users``.
+    POOL_USERS = _tag(b"PUSR")
+    #: Drawing on the pool's ``monthly_credits``, or reading what is left of
+    #: them. Taken in the database, by ``public.pool_credits_left``
+    #: (20261209_0657), which spells the value.
+    POOL_CREDITS = _tag(b"PCRD")
 
 
 def _text_key(text: str) -> int:

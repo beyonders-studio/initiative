@@ -6,6 +6,14 @@ import "@fontsource/cousine/400.css";
 import "@fontsource/cousine/400-italic.css";
 import "@fontsource/cousine/700.css";
 import "@fontsource/cousine/700-italic.css";
+import "@fontsource/dejavu-sans/400.css";
+import "@fontsource/dejavu-sans/400-italic.css";
+import "@fontsource/dejavu-sans/700.css";
+import "@fontsource/dejavu-sans/700-italic.css";
+import "@fontsource/fira-sans/400.css";
+import "@fontsource/fira-sans/400-italic.css";
+import "@fontsource/fira-sans/700.css";
+import "@fontsource/fira-sans/700-italic.css";
 import "@fontsource-variable/gelasio/wght.css";
 import "@fontsource-variable/gelasio/wght-italic.css";
 import "@fontsource/tinos/400.css";
@@ -29,17 +37,19 @@ export interface Font {
  * The typefaces documents and spreadsheets offer besides the app's own.
  *
  * Each is drawn by the device's own copy where it has one, as Windows, macOS
- * and iOS do. Elsewhere four are drawn by an open font the app ships with the
- * same letter widths, so a line breaks in the same place on every device;
- * Trebuchet MS and Verdana have no such font and take the device's sans-serif.
+ * and iOS do. Elsewhere an open font the app ships draws it, with the same
+ * letter widths, so a line breaks in the same place on every device: for
+ * Trebuchet MS and Verdana, which have no such font, the nearest (a line of
+ * Fira Sans or DejaVu Sans is within 1% of theirs). PDF exports draw the
+ * same ones (backend/app/services/export/fonts/README.md).
  */
 export const FONTS: readonly Font[] = [
   { name: "Arial", family: 'Arial, "Arimo Variable", sans-serif' },
   { name: "Courier New", family: '"Courier New", Cousine, monospace' },
   { name: "Georgia", family: 'Georgia, "Gelasio Variable", serif' },
   { name: "Times New Roman", family: '"Times New Roman", Tinos, serif' },
-  { name: "Trebuchet MS", family: '"Trebuchet MS", sans-serif' },
-  { name: "Verdana", family: "Verdana, sans-serif" },
+  { name: "Trebuchet MS", family: '"Trebuchet MS", "Fira Sans", sans-serif' },
+  { name: "Verdana", family: 'Verdana, "DejaVu Sans", sans-serif' },
 ];
 
 /** The font a `font-family` value names first, unquoted: `Arial` for

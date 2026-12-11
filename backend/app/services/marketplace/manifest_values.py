@@ -57,6 +57,7 @@ __all__ = [
     "is_identifier",
     "is_metadata_key",
     "is_unique_setting_value",
+    "publisher_of",
     "require_list",
     "require_mapping",
     "utf8_bytes",
@@ -254,6 +255,11 @@ def check_public_id(value: Any, *, what: str) -> str:
     if "." not in value:
         fail(f"{what} must be '<publisher>.<slug>'")
     return value
+
+
+def publisher_of(public_id: str) -> str:
+    """The publisher a ``<publisher>.<slug>`` identifier names."""
+    return public_id.partition(".")[0]
 
 
 def check_uid(value: Any, *, what: str) -> str:

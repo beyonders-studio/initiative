@@ -21,10 +21,12 @@ import {
   PASTE_COMMAND,
 } from "lexical";
 import {
+  Check,
   Clipboard,
   ClipboardType,
   Copy,
   Link2Off,
+  ScanText,
   Scissors,
   SpellCheck,
   Trash2,
@@ -33,6 +35,16 @@ import type { JSX } from "react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { EDIT_ALT_TEXT_COMMAND } from "@/ui/editor/editor-ui/format-controls";
+import { WRAP_MODES } from "@/ui/editor/nodes/format-state";
+import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
+import {
+  $tableActions,
+  $wrapActions,
+  type EditorAction,
+  TABLE_ACTION_GROUPS,
+} from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import {
   checkWord,
   getSuggestions,
@@ -84,6 +96,9 @@ function getWordAtCursor(): WordAtCursor | null {
 // Maximum number of spell suggestions to show
 const MAX_SUGGESTIONS = 5;
 
+/** What has alt text to edit: a picture or a shape. */
+const $hasAltText = (node: LexicalNode) => $isImageNode(node) || $isShapeNode(node);
+
 export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
   const { t } = useTranslation("editor");
@@ -97,6 +112,15 @@ export function ContextMenuPlugin(): JSX.Element {
   // A right-click on an inline decorator (a chip or mention) leaves the
   // selection where it was, so remember which one the menu was opened on.
   const decoratorKeyRef = useRef<NodeKey | null>(null);
+
+  // The commands of the table the menu opens in, by id, read as it opens. A
+  // header switch, which this menu cannot show ticked, stays in the table's
+  // own menus.
+  const tableActionsRef = useRef(new Map<string, EditorAction>());
+
+  // How text wraps around the picture or shape the menu opens on, read as
+  // it opens.
+  const wrapActionsRef = useRef(new Map<string, EditorAction>());
 
   // Initialize spell checker on mount
   useEffect(() => {
@@ -132,6 +156,18 @@ export function ContextMenuPlugin(): JSX.Element {
         updateSpellData();
         const node = event.target instanceof Node ? $getNearestNodeFromDOMNode(event.target) : null;
         decoratorKeyRef.current = $isDecoratorNode(node) ? node.getKey() : null;
+        tableActionsRef.current = new Map(
+          ($tableActions(editor, t) ?? [])
+            .flat()
+            .filter((action) => action.active === undefined)
+            .map((action) => [action.id, action])
+        );
+        wrapActionsRef.current = new Map(
+          (decoratorKeyRef.current
+            ? ($wrapActions(editor, t, decoratorKeyRef.current) ?? [])
+            : []
+          ).map((action) => [action.id, action])
+        );
       });
     };
 
@@ -140,7 +176,7 @@ export function ContextMenuPlugin(): JSX.Element {
     return () => {
       rootElement.removeEventListener("contextmenu", handler, true);
     };
-  }, [editor, updateSpellData]);
+  }, [editor, updateSpellData, t]);
 
   // Store spell option refs for title mutation
   const spellOptionsRef = useRef<NodeContextMenuOption[]>([]);
@@ -289,6 +325,19 @@ export function ContextMenuPlugin(): JSX.Element {
         disabled: false,
         icon: <ClipboardType className="h-4 w-4" />,
       }),
+      new NodeContextMenuSeparator({ $showOn: $hasAltText }),
+      new NodeContextMenuOption(t("contextMenu.editAltText"), {
+        $onSelect: () => {
+          const key = decoratorKeyRef.current;
+          // After the click: the menu hands focus back as it closes, which the
+          // alt text field would lose, and the node is selected before its
+          // panel opens.
+          if (key) setTimeout(() => editor.dispatchCommand(EDIT_ALT_TEXT_COMMAND, key));
+        },
+        $showOn: $hasAltText,
+        disabled: false,
+        icon: <ScanText className="h-4 w-4" />,
+      }),
       new NodeContextMenuSeparator(),
       new NodeContextMenuOption(t("contextMenu.deleteNode"), {
         $onSelect: () => {
@@ -317,7 +366,60 @@ export function ContextMenuPlugin(): JSX.Element {
       }),
     ];
 
-    return [...spellItems, ...baseItems];
+    // Each table command keeps a place, shown with its words when the table
+    // offers it.
+    const tableItems = TABLE_ACTION_GROUPS.flatMap((ids) => [
+      new NodeContextMenuSeparator({
+        $showOn: () => ids.some((id) => tableActionsRef.current.has(id)),
+      }),
+      ...ids.map((id) => {
+        const option: NodeContextMenuOption = new NodeContextMenuOption(id, {
+          $onSelect: () => tableActionsRef.current.get(id)?.run(),
+          $showOn: () => {
+            const action = tableActionsRef.current.get(id);
+            if (!action) return false;
+            option.title = action.label;
+            option.icon = action.icon as JSX.Element;
+            return true;
+          },
+          disabled: false,
+        });
+        return option;
+      }),
+    ]);
+
+    // The layouts, the one in force ticked; where it can only be in line,
+    // greyed out below the reason.
+    const wrapping = () => [...wrapActionsRef.current.values()];
+    const wrapItems = [
+      new NodeContextMenuSeparator({ $showOn: () => wrapping().length > 0 }),
+      new NodeContextMenuOption(t("wrap.nested"), {
+        $onSelect: () => {},
+        $showOn: () => wrapping().some((action) => action.disabled),
+        disabled: true,
+      }),
+      ...WRAP_MODES.map((mode) => {
+        const option: NodeContextMenuOption = new NodeContextMenuOption(mode, {
+          $onSelect: () => wrapActionsRef.current.get(mode)?.run(),
+          $showOn: () => {
+            const action = wrapActionsRef.current.get(mode);
+            if (!action) return false;
+            option.title = action.label;
+            option.icon = action.active ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              (action.icon as JSX.Element)
+            );
+            option.disabled = Boolean(action.disabled);
+            return true;
+          },
+          disabled: false,
+        });
+        return option;
+      }),
+    ];
+
+    return [...spellItems, ...baseItems, ...tableItems, ...wrapItems];
   }, [editor, t]);
 
   return (

@@ -39,10 +39,11 @@ import math
 import re
 import string
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date
 from typing import Any
 
 from app.core.currencies import CURRENCY_CODES
-from app.core.plugin_scopes import ALL_SCOPES, is_known_scope
+from app.core.plugin_scopes import ALL_SCOPES, is_known_scope, plugin_scope
 from app.models.platform.plugin_service_registration import PluginAvailability
 from app.services.marketplace import contract, expressions, plugin_api
 from app.services.marketplace.manifest_values import (
@@ -61,6 +62,7 @@ from app.services.marketplace.manifest_values import (
     check_url,
     clean_text,
     fail,
+    publisher_of,
     require_list,
     require_mapping,
     utf8_bytes,
@@ -438,6 +440,9 @@ MAX_DASHBOARD_WIDGETS = contract.cap("dashboardWidgets")
 MAX_DASHBOARD_GRID_COLUMNS = contract.cap("dashboardGridColumns")
 MAX_DASHBOARD_BINDING_PARAMS = contract.cap("dashboardBindingParams")
 MAX_DASHBOARD_WIDGET_OPTIONS = contract.cap("dashboardWidgetOptions")
+#: A bundled dashboard's controls: for now its one Date range.
+MAX_DASHBOARD_CONTROLS = contract.cap("dashboardControls")
+MAX_CONTROL_PICK_LENGTH = contract.cap("controlPickLength")
 MAX_DASHBOARD_QUERY_LENGTH = contract.cap("dashboardQueryLength")
 #: A tool plug-in's tile reads its data with a query.
 QUERY_SOURCE = "query"
@@ -1322,12 +1327,13 @@ def _connection(
     }
 
     flow_raw = connection.get("flow")
+    borrow_raw = connection.get("borrow")
     if flow_raw is None:
         if scope == "interactive":
             # A member's own account is authorized at the vendor; there is
             # nothing for them to type.
             fail(f"{what}: an interactive connection declares a flow")
-        if not fields:
+        if not fields and borrow_raw is None:
             # Nothing for the admin to supply, so nothing this connection could be.
             fail(f"{what}: a static connection must declare at least one field")
     else:
@@ -1412,7 +1418,94 @@ def _connection(
         cleaned["health"] = _health(
             connection["health"], what=f"{what} health", auth_header=auth_header
         )
+    lend = connection.get("lend", False)
+    if not isinstance(lend, bool):
+        fail(f"{what}: lend is true or false")
+    if lend:
+        if scope != "static":
+            fail(f"{what}: a lent connection is static: the community's own credential")
+        cleaned["lend"] = True
+    if borrow_raw is not None:
+        cleaned["borrow"] = _borrow(
+            borrow_raw, connection, cleaned, what=what, declarative=declarative
+        )
     return cleaned
+
+
+def _borrow(
+    raw: Any,
+    connection: dict[str, Any],
+    cleaned: dict[str, Any],
+    *,
+    what: str,
+    declarative: bool,
+) -> dict[str, str]:
+    """Another plug-in's connection this one uses in place of a credential of
+    its own: nothing of its own to type, run or check at the vendor, and its
+    values only what its after_connect answers. Who lends it is checked
+    against the plug-in's own public id and scopes once those are read
+    (:func:`_check_borrowed`)."""
+    borrow = require_mapping(raw, f"{what} borrow")
+    if declarative:
+        fail(
+            f"{what}: a declarative plug-in's calls are made with its own "
+            "connections: only a container plug-in borrows one"
+        )
+    if cleaned["scope"] != "static":
+        fail(f"{what}: a borrowed connection is static: the community's own")
+    for key in ("flow", "token", "health"):
+        if connection.get(key) is not None:
+            fail(
+                f"{what}: a borrowed connection has no {key} of its own: the lent "
+                "connection is made and kept by the plug-in that lends it"
+            )
+    if cleaned.get("lend"):
+        fail(f"{what}: a borrowed connection is not lent again")
+    if any(field.get("managed") is not True for field in cleaned["fields"]):
+        fail(
+            f"{what}: a borrowed connection holds only the managed values its "
+            "after_connect hook answers"
+        )
+    if cleaned.get("after_connect") is not True:
+        fail(
+            f"{what}: a borrowed connection sets after_connect, which checks the "
+            "account it is lent"
+        )
+    return {
+        "plugin": check_public_id(borrow.get("plugin"), what=f"{what} borrow.plugin"),
+        "connection": check_identifier(
+            borrow.get("connection"), what=f"{what} borrow.connection"
+        ),
+    }
+
+
+def _check_borrowed(
+    connections: list[dict[str, Any]], *, public_id: str, scopes: list[str]
+) -> None:
+    """Each borrowed connection names another plug-in of the same publisher,
+    which the plug-in asks to call: the grant a community gives it is what
+    lets it borrow."""
+    for connection in connections:
+        borrow = connection.get("borrow")
+        if borrow is None:
+            continue
+        what = f"connection {connection['id']!r}"
+        lender = borrow["plugin"]
+        if lender == public_id:
+            fail(
+                f"{what}: a plug-in borrows another plug-in's connection, not one "
+                "of its own"
+            )
+        if publisher_of(lender) != publisher_of(public_id):
+            fail(
+                f"{what}: only a plug-in of the same publisher "
+                f"({publisher_of(public_id)!r}) lends its connection"
+            )
+        if plugin_scope(lender) not in scopes:
+            fail(
+                f"{what}: the service's scopes ask for {plugin_scope(lender)!r}, "
+                "which lets the community allow the borrowing"
+            )
 
 
 def _drawn_from(value: Any, *, what: str, chars: frozenset[str], limit: int) -> str:
@@ -2737,12 +2830,18 @@ def _bundled_dashboard(
             fail(f"{what}: two widgets share the id {widget['id']!r}")
         seen.add(widget["id"])
 
+    controls = _bundled_controls(entry.get("controls"), seen, what=what)
+    if not controls and any("dates" in widget["binding"] for widget in widgets):
+        fail(f"{what}: a tile follows the dashboard's dates only beside a Date range")
+
     cleaned: dict[str, Any] = {
         "uid": uid,
         "public_id": public_id,
         "name": name,
         "widgets": widgets,
     }
+    if controls:
+        cleaned["controls"] = controls
     if description is not None:
         cleaned["description"] = description
 
@@ -2759,10 +2858,71 @@ def _bundled_dashboard(
     return cleaned
 
 
+def _bundled_controls(raw: Any, seen: set[str], *, what: str) -> list[dict[str, Any]]:
+    """A bundled dashboard's controls, as a dashboard stores them: its Date
+    range, with the range it starts on and what that is compared with. The
+    spellings are the dashboard tool's (``app.services.query.controls``), and
+    it checks the derived definition again on its own terms."""
+    # Here rather than at the top: the query package reaches back to this
+    # module through the field registry.
+    from app.services.query.controls import (
+        COMPARISONS,
+        DATE_RANGE_CONTROL,
+        PickError,
+        parse_compare,
+        parse_range,
+    )
+
+    controls = []
+    for index, entry in enumerate(
+        require_list(raw, f"{what} controls", MAX_DASHBOARD_CONTROLS)
+    ):
+        control = require_mapping(entry, f"{what} control")
+        if control.get("type") != DATE_RANGE_CONTROL:
+            fail(f"{what}: a control is a {DATE_RANGE_CONTROL!r}")
+        options = require_mapping(control.get("options"), f"{what} control options")
+        spelled, compare = options.get("range"), options.get("compare", "none")
+        if (
+            not isinstance(spelled, str)
+            or not isinstance(compare, str)
+            or not 0 < len(spelled) <= MAX_CONTROL_PICK_LENGTH
+            or not 0 < len(compare) <= MAX_CONTROL_PICK_LENGTH
+        ):
+            fail(f"{what}: a Date range names its range, and a comparison if any")
+        try:
+            parse_compare(compare, parse_range(spelled, date.today()))
+        except PickError:
+            fail(
+                f"{what}: {spelled!r} compared with {compare!r} is no Date range; "
+                f"a comparison is one of {list(COMPARISONS)} or days"
+            )
+        control_id = check_identifier(
+            control.get("id") or f"c{index + 1}", what=f"{what} control id"
+        )
+        if control_id in seen:
+            fail(f"{what}: a control and a widget share the id {control_id!r}")
+        seen.add(control_id)
+        controls.append(
+            {
+                "id": control_id,
+                "type": DATE_RANGE_CONTROL,
+                "options": {"range": spelled, "compare": compare},
+            }
+        )
+    return controls
+
+
 def _bundled_dashboard_widget(
-    raw: Any, *, widget_ids: set[str], readable_ids: set[str], what: str
+    raw: Any,
+    *,
+    widget_ids: set[str],
+    readable_ids: set[str],
+    endpoints: Mapping[str, Mapping[str, Any]],
+    what: str,
 ) -> dict[str, Any]:
-    """One tile, naming one of this plug-in's widgets and one of its sources."""
+    """One tile, naming one of this plug-in's widgets and one of its sources,
+    and which two of that source's ``date`` parameters take the dashboard's
+    dates, if it follows them."""
     widget = require_mapping(raw, f"{what} widget")
     widget_type = check_identifier(widget.get("type"), what=f"{what} widget type")
     if widget_type not in widget_ids:
@@ -2777,6 +2937,26 @@ def _bundled_dashboard_widget(
     params = binding.get("params")
     if params is not None:
         bound["params"] = _bundled_binding_params(params, what=what)
+    dates = binding.get("dates")
+    if dates is not None:
+        dates = require_mapping(dates, f"{what} widget binding dates")
+        # Each takes one day, so a parameter holding a list of them is not one.
+        declared = {
+            param["key"]
+            for param in endpoints[endpoint_id].get("params") or ()
+            if param.get("type") == "date" and not param.get("list")
+        }
+        wrong = (
+            f"{what}: a tile's dates name two of {endpoint_id!r}'s 'date' "
+            "parameters, its first day's and its last's"
+        )
+        if set(dates) != {"first", "last"}:
+            fail(wrong)
+        first = check_identifier(dates["first"], what=f"{what} first day")
+        last = check_identifier(dates["last"], what=f"{what} last day")
+        if first == last or not {first, last} <= declared:
+            fail(wrong)
+        bound["dates"] = {"first": first, "last": last}
 
     cleaned: dict[str, Any] = {
         # Defaulted from the widget it draws, so a publisher who ships one tile
@@ -3880,6 +4060,11 @@ def normalize_service_plugin_definition(
         if connection["id"] in connection_ids:
             fail(f"service plug-in: two connections share the id {connection['id']!r}")
         connection_ids.add(connection["id"])
+    _check_borrowed(
+        connections,
+        public_id=plugin_public_id,
+        scopes=list((service or {}).get("scopes") or []),
+    )
     webhooks = _webhooks(
         body.get("webhooks"),
         vendor_keys=vendor_keys,
@@ -4084,7 +4269,11 @@ def normalize_service_plugin_definition(
     dashboards = bundled_dashboards(
         body.get("dashboards"),
         lambda widget, what: _bundled_dashboard_widget(
-            widget, widget_ids=widget_ids, readable_ids=readable_ids, what=what
+            widget,
+            widget_ids=widget_ids,
+            readable_ids=readable_ids,
+            endpoints=by_id,
+            what=what,
         ),
         plugin_public_id=plugin_public_id,
         what="service plug-in",

@@ -43,12 +43,14 @@ from app.api.v1.platform_endpoints import (
     plugin_platform,
     plugin_services,
     plugin_sign_in,
+    proof,
     provider_placement,
     push,
     recurrence,
     second_factor,
     sessions,
     settings,
+    sign_in_providers,
     tickets,
     user_view_preferences,
     users,
@@ -170,6 +172,7 @@ api_router.include_router(passkeys.router, prefix="/auth", tags=["auth"])
 api_router.include_router(passwordless.router, prefix="/auth", tags=["auth"])
 api_router.include_router(account_change.router, prefix="/auth", tags=["auth"])
 api_router.include_router(email_otp.router, prefix="/auth", tags=["auth"])
+api_router.include_router(proof.router, prefix="/auth", tags=["auth"])
 api_router.include_router(sessions.router, prefix="/auth", tags=["auth"])
 api_router.include_router(operator.router, prefix="/operator", tags=["operator"])
 api_router.include_router(guilds.router, prefix="/communities", tags=["communities"])
@@ -516,4 +519,5 @@ api_router.include_router(me_router)
 # router included without one cannot carry an empty path.
 api_router.include_router(users.me_router, prefix="/me", tags=["users"])
 api_router.include_router(held_changes.me_router, prefix="/me", tags=["users"])
+api_router.include_router(sign_in_providers.me_router, prefix="/me", tags=["users"])
 api_router.include_router(home_layouts.me_router, prefix="/me", tags=["home-layouts"])

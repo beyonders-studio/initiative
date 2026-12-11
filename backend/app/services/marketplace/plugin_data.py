@@ -58,7 +58,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx2
@@ -366,6 +366,16 @@ def _coerce_scalar(field_spec: Mapping[str, Any], value: Any) -> str:
             datetime.fromisoformat(text)
         except ValueError as exc:
             raise PluginDataError(PluginDataMessages.INVALID_PARAMS, 400) from exc
+        return text
+
+    if field_type == "date":
+        # A calendar day as YYYY-MM-DD, and in no other form.
+        try:
+            day = date.fromisoformat(text)
+        except ValueError as exc:
+            raise PluginDataError(PluginDataMessages.INVALID_PARAMS, 400) from exc
+        if day.isoformat() != text:
+            raise PluginDataError(PluginDataMessages.INVALID_PARAMS, 400)
         return text
 
     if field_type == "url":

@@ -134,7 +134,7 @@ async def _account(session: AsyncSession, email: str, name: str, **fields) -> Us
             email=email,
             source=addresses.SOURCE_SIGNUP,
             # The address is proved: it signs them in and takes their mail.
-            verified=True,
+            proved_by=addresses.ProvedBy.HOLDER,
         )
     await dm_settings.seed_for_new_account(session, user_id=user.id)
     await session.flush()

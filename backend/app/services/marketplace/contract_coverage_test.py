@@ -177,6 +177,7 @@ def maximal_manifest() -> dict:
                     },
                 },
                 "access_hint": {"api": "Acme API", "scopes": ["read"]},
+                "lend": True,
             },
             {
                 "id": "other",
@@ -189,6 +190,21 @@ def maximal_manifest() -> dict:
                 # What follows connecting it: a setup, and how it stands.
                 "setup": {"label": {"en": "Set it up"}},
                 "summary": READ_ENDPOINT,
+            },
+            {
+                "id": "repos",
+                "scope": "static",
+                "label": {"en": "Repositories"},
+                "fields": [
+                    {
+                        "key": "owner",
+                        "type": "string",
+                        "label": {"en": "Owner"},
+                        "managed": True,
+                    }
+                ],
+                "after_connect": True,
+                "borrow": {"plugin": "acme.github", "connection": "app"},
             },
         ],
         "webhooks": {
@@ -252,6 +268,10 @@ def maximal_manifest() -> dict:
                         "type": "string",
                         "label": {"en": "Scope"},
                     },
+                    # The days a dashboard's Date range fills, by a tile's
+                    # dates.
+                    {"key": "from", "type": "date", "label": {"en": "From"}},
+                    {"key": "to", "type": "date", "label": {"en": "To"}},
                 ],
                 "actors": ["member", "installation"],
                 "requires": {"all_of": ["vendor"]},
@@ -405,6 +425,13 @@ def maximal_manifest() -> dict:
                 "name": "Board",
                 "description": "A ready-made arrangement",
                 "layout": {"columns": 6},
+                "controls": [
+                    {
+                        "id": "c1",
+                        "type": "date_range",
+                        "options": {"range": "next-30-days", "compare": "none"},
+                    }
+                ],
                 "widgets": [
                     {
                         "id": "w1",
@@ -414,6 +441,7 @@ def maximal_manifest() -> dict:
                         "binding": {
                             "endpoint_id": READ_ENDPOINT,
                             "params": {"choice": "a"},
+                            "dates": {"first": "from", "last": "to"},
                         },
                     }
                 ],
@@ -994,7 +1022,7 @@ def nodes(published, declarative, tool) -> list[tuple[str, dict]]:
 def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, dict]]:
     """Each contract object beside the published node that should carry it,
     measured across the manifests where no one alone carries every field."""
-    connection, other = published["connections"]
+    connection, other, borrowed = published["connections"]
     read, written, _emitted = published["endpoints"]
     widget = published["widgets"][0]
     dashboard = published["dashboards"][0]
@@ -1050,7 +1078,8 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
         ("layoutDetailField", page_field),
         ("layoutDetailFieldProps", page_field["props"]),
         ("layoutOwnPart", page_stack["children"][0]),
-        ("connection", {**connection, **other, **workspace}),
+        ("connection", {**connection, **other, **borrowed, **workspace}),
+        ("connectionBorrow", borrowed["borrow"]),
         ("connectionField", connection["fields"][0]),
         ("connectionFlow", connection["flow"]),
         ("connectionToken", connection["token"]),
@@ -1088,6 +1117,7 @@ def _nodes(published: dict, declarative: dict, tool: dict) -> list[tuple[str, di
         ("widget", widget),
         ("page", published["pages"][0]),
         ("bundledDashboard", dashboard),
+        ("bundledDashboardControl", dashboard["controls"][0]),
         # A service plug-in's tile names an endpoint, a tool plug-in's is a
         # built-in widget with options, drawing a query.
         (

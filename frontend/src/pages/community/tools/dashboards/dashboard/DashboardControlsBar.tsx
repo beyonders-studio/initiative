@@ -1,5 +1,5 @@
 /**
- * The row above a dashboard's grid: whose access it runs as, and its
+ * A dashboard's part of its tool chest: whose access it runs as, and its
  * controls, in the order they were added. Each changes every widget below
  * it at once, so they sit together and look alike.
  *
@@ -23,11 +23,8 @@ import {
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
 import { controlName } from "@/components/tools/dashboards/DashboardControls";
-import {
-  fieldLabel,
-  useFilterOptions,
-  ValueControl,
-} from "@/components/tools/dashboards/FilterBuilder";
+import { useFilterOptions, ValueControl } from "@/components/tools/dashboards/FilterBuilder";
+import { ToolChestSegment } from "@/components/tools/ToolChest";
 import { useSetDashboardViewMode } from "@/hooks/useDashboards";
 import { useFieldCatalog } from "@/hooks/useFieldCatalog";
 import { useCanvasData } from "@/hooks/useSqlQuery";
@@ -76,61 +73,51 @@ export function DashboardControlsBar({
   const pick: Pick = (patch) =>
     void navigate({ to: ".", search: (old: Record<string, unknown>) => ({ ...old, ...patch }) });
 
-  const initiativeMode = dashboard.view_mode === DashboardViewMode.initiative;
-  const setsRunAs = canEdit && dashboard.initiative_id !== null;
-  if (!controls.length && !initiativeMode && !setsRunAs) return null;
-
   return (
-    <div className="relative space-y-1">
-      <div
-        role="toolbar"
-        aria-label={t("controls.bar")}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <RunAs dashboard={dashboard} setsRunAs={setsRunAs} />
-        {controls.map((control) => (
-          <div key={control.id} className="flex items-center gap-0.5">
-            {control.type === "date_range" ? (
-              <DateRangeControl control={control} answered={canvas.data ?? null} pick={pick} />
-            ) : control.type === "date_grouping" ? (
-              <DateGroupingControl
-                control={control}
-                grain={picks.grain ?? canvas.data?.grain ?? control.options.grain}
-                pick={pick}
-              />
-            ) : (
-              <FilterControl
-                control={control}
-                initiativeId={dashboard.initiative_id}
-                picks={picks}
-                pick={pick}
-              />
-            )}
-            {canEdit && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground"
-                aria-label={t("controls.settingsFor", { control: controlName(control, t) })}
-                onClick={() => onSettings(control.id)}
-              >
-                <Settings2 className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        ))}
-      </div>
+    <>
+      <RunAs dashboard={dashboard} setsRunAs={canEdit && dashboard.initiative_id !== null} />
+      {controls.map((control) => (
+        <ToolChestSegment key={control.id} label={controlName(control, t)}>
+          {control.type === "date_range" ? (
+            <DateRangeControl control={control} answered={canvas.data ?? null} pick={pick} />
+          ) : control.type === "date_grouping" ? (
+            <DateGroupingControl
+              control={control}
+              grain={picks.grain ?? canvas.data?.grain ?? control.options.grain}
+              pick={pick}
+            />
+          ) : (
+            <FilterControl
+              control={control}
+              initiativeId={dashboard.initiative_id}
+              picks={picks}
+              pick={pick}
+            />
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground"
+              aria-label={t("controls.settingsFor", { control: controlName(control, t) })}
+              onClick={() => onSettings(control.id)}
+            >
+              <Settings2 className="h-4 w-4" />
+            </Button>
+          )}
+        </ToolChestSegment>
+      ))}
       {/* The tiles keep what they drew until the new answer is in: this says
           one is on its way. */}
       {canvas.isPlaceholderData && canvas.isFetching && (
-        <div
-          role="status"
-          aria-label={t("controls.updating")}
-          className="h-0.5 w-full animate-pulse rounded bg-primary/60"
-        />
+        <ToolChestSegment>
+          <span role="status" className="text-muted-foreground text-xs">
+            {t("controls.updating")}
+          </span>
+        </ToolChestSegment>
       )}
-    </div>
+    </>
   );
 }
 
@@ -148,15 +135,17 @@ function RunAs({ dashboard, setsRunAs }: { dashboard: DashboardRead; setsRunAs: 
   if (!setsRunAs) {
     if (!initiativeMode) return null;
     return (
-      <p className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-        <Eye className="h-3.5 w-3.5" aria-hidden />
-        {t("viewMode.notice")}
+      <ToolChestSegment>
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+          <Eye className="h-3.5 w-3.5" aria-hidden />
+          {t("viewMode.notice")}
+        </span>
         {zone}
-      </p>
+      </ToolChestSegment>
     );
   }
   return (
-    <div className="flex items-center gap-2">
+    <ToolChestSegment label={t("viewMode.label")}>
       <Select
         value={dashboard.view_mode}
         onValueChange={(next) => setMode.mutate(next as DashboardViewMode)}
@@ -177,7 +166,7 @@ function RunAs({ dashboard, setsRunAs }: { dashboard: DashboardRead; setsRunAs: 
         </SelectContent>
       </Select>
       {zone}
-    </div>
+    </ToolChestSegment>
   );
 }
 
@@ -227,32 +216,43 @@ function DateRangeControl({
           if (spelled) pick({ range: spelled });
         }}
       />
-      <Label htmlFor={compareId} className="sr-only">
-        {t("controls.compare")}
-      </Label>
-      <DateRangeField
-        id={compareId}
-        required
-        value={daysOf(answered?.compare_first, answered?.compare_last)}
-        presets={COMPARE_PRESETS.map((key) => ({ key, label: t(`controls.comparisons.${key}`) }))}
-        preset={comparePreset}
-        // A comparison reads as the days it came to, which is what tells
-        // "the previous period" of one range from another's.
-        label={
-          compare === "none"
-            ? t("controls.comparisons.none")
-            : answered?.compare_first
-              ? undefined
-              : comparePreset
-                ? t(`controls.comparisons.${comparePreset}`)
-                : compare
-        }
-        onPreset={(key) => pick({ compare: key })}
-        onChange={(next) => {
-          const spelled = spelledDays(next);
-          if (spelled) pick({ compare: spelled });
-        }}
-      />
+      {answered?.comparable === false ? (
+        // Nothing has happened in the days ahead yet, so the server sets
+        // them beside nothing.
+        <span className="text-muted-foreground text-sm">{t("controls.notCompared")}</span>
+      ) : (
+        <>
+          <Label htmlFor={compareId} className="sr-only">
+            {t("controls.compare")}
+          </Label>
+          <DateRangeField
+            id={compareId}
+            required
+            value={daysOf(answered?.compare_first, answered?.compare_last)}
+            presets={COMPARE_PRESETS.map((key) => ({
+              key,
+              label: t(`controls.comparisons.${key}`),
+            }))}
+            preset={comparePreset}
+            // A comparison reads as the days it came to, which is what tells
+            // "the previous period" of one range from another's.
+            label={
+              compare === "none"
+                ? t("controls.comparisons.none")
+                : answered?.compare_first
+                  ? undefined
+                  : comparePreset
+                    ? t(`controls.comparisons.${comparePreset}`)
+                    : compare
+            }
+            onPreset={(key) => pick({ compare: key })}
+            onChange={(next) => {
+              const spelled = spelledDays(next);
+              if (spelled) pick({ compare: spelled });
+            }}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -311,22 +311,19 @@ function FilterControl({
     pick({ filter: filter.length ? filter : undefined });
   };
   return (
-    <div className="flex items-center gap-2">
-      <span className="shrink-0 text-muted-foreground text-sm">{fieldLabel(field, t)}</span>
-      <div className="w-56">
-        <ValueControl
-          leaf={{
-            field,
-            op: "in_",
-            value: spec.kind === "select" ? picked : picked.map(Number),
-          }}
-          fields={[{ ...spec, multiple: true }]}
-          options={options}
-          me={false}
-          placeholder={t("controls.all")}
-          onChange={set}
-        />
-      </div>
+    <div className="w-56">
+      <ValueControl
+        leaf={{
+          field,
+          op: "in_",
+          value: spec.kind === "select" ? picked : picked.map(Number),
+        }}
+        fields={[{ ...spec, multiple: true }]}
+        options={options}
+        me={false}
+        placeholder={t("controls.all")}
+        onChange={set}
+      />
     </div>
   );
 }

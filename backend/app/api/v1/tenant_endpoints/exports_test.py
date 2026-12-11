@@ -47,11 +47,13 @@ from app.models.tenant.task import TaskPriority, TaskStatusCategory
 from app.services import data_jobs
 from app.services import storage as storage_module
 from app.services.export import limits as export_limits
+from app.services.export import typst_pool
 from app.services.export import worker as export_worker
 from app.services.guild_sweeps import Scope, each_guild
 from app.services.platform import rules
 from app.services.storage import get_guild_storage
 from app.services.tenant import ical_service
+from app.services.worker_pool import PoolError
 from app.testing import (
     create_resource_grant,
     drain_notices,
@@ -675,8 +677,10 @@ async def test_a_task_export_carries_what_its_view_shows(
     )
     assert resp.status_code == 200, resp.text
     page = " ".join(_pdf_pages(resp)[0].split())
-    assert page.index("Effort: Large") < page.index("Description")
-    assert page.index("Description") < page.index("Status:")
+    # Each field is its label, then its value; the description is a section
+    # of its own between them, in the order asked for.
+    assert page.index("Effort Large") < page.index("Description")
+    assert page.index("Description") < page.index("Status")
     assert "Pair with @Ada" in page and "](" not in page
 
     boss = await create_task(
@@ -756,6 +760,35 @@ async def test_a_task_export_carries_what_its_view_shows(
         client, a, "tasks", format="md", group_by="tag_ids", conditions=tagged
     )
     assert (resp.status_code, resp.json()["detail"]) == (400, "EXPORT_TOO_LARGE")
+
+
+async def test_a_pdf_render_the_workers_stop_refuses_an_export_and_fails_a_job(
+    client: AsyncClient, acting_user, session, monkeypatch
+):
+    """A PDF rendered in the request and one rendered by a job both go to the
+    PDF workers: the first takes its turn as its community and its member,
+    the job's as nobody, the job path bounding it. A render they stop refuses
+    the export, or fails the job, with EXPORT_RENDER_FAILED."""
+    asked: list[frozenset] = []
+
+    class _Stopping:
+        def ask(self, request: dict, holders: frozenset) -> dict:
+            asked.append(holders)
+            raise PoolError("timeout after 120000 milliseconds")
+
+    monkeypatch.setattr(typst_pool, "_the_pool", _Stopping)
+    a = await _actor_with_tasks(acting_user, session)
+    resp = await _export(client, a, "tasks", format="pdf")
+    assert (resp.status_code, resp.json()["detail"]) == (503, "EXPORT_RENDER_FAILED")
+
+    monkeypatch.setattr(export_limits, "EXPORT_INLINE_MAX_ROWS", 0)
+    resp = await _export(client, a, "tasks", format="pdf")
+    assert resp.status_code == 202
+    await _run_worker()
+    body = await _job(client, a, resp.json()["id"])
+    assert (body["status"], body["error"]) == ("failed", "EXPORT_RENDER_FAILED")
+    member = frozenset({("community", a.guild.id), ("user", a.user.id)})
+    assert asked == [member, frozenset()]
 
 
 async def test_a_large_export_is_a_job_only_its_creator_downloads(

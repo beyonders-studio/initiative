@@ -56,12 +56,11 @@ const serve = (
 ) => {
   const sent: string[] = [];
   const record = async (request: Request) =>
-    sent.push(`${new URL(request.url).pathname} ${await request.text()}`);
+    sent.push(`${new URL(request.url).pathname} ${await request.text()}`.trim());
   server.use(
     http.get("/api/v1/auth/passkeys", () =>
       HttpResponse.json({
         passkeys,
-        password_required: true,
         limit: 10,
         site_supported: true,
         offered: true,
@@ -88,22 +87,21 @@ const serve = (
   return sent;
 };
 
-const BEGIN =
-  '/api/v1/auth/passkeys/register/begin {"current_password":"a-password","name":"Phone"}';
+const BEGIN = '/api/v1/auth/passkeys/register/begin {"name":"Phone"}';
 
-/** Open the add dialog, name the passkey, give the password, and go on. */
+/** Open the add dialog, name the passkey, and go on. */
 const add = async (user: ReturnType<typeof userEvent.setup>, name = "Phone") => {
   await user.click(await screen.findByRole("button", { name: /add a passkey/i }));
   await user.type(await screen.findByLabelText(/^name$/i), name);
-  await user.type(screen.getByLabelText(/current password/i), "a-password");
   await user.click(screen.getByRole("button", { name: /continue/i }));
 };
 
-/** Ask to remove the one passkey, and confirm with the password. */
+/** Ask to remove the one passkey, and confirm. */
 const removeIt = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await screen.findByRole("button", { name: /remove/i }));
-  await user.type(await screen.findByLabelText(/current password/i), "a-password");
-  await user.click(screen.getAllByRole("button", { name: /remove/i }).at(-1) as HTMLElement);
+  await user.click(
+    (await screen.findAllByRole("button", { name: /remove/i })).at(-1) as HTMLElement
+  );
 };
 
 describe("PasskeysSection", () => {
@@ -186,16 +184,14 @@ describe("PasskeysSection", () => {
     expect(await screen.findByText(line)).toBeInTheDocument();
   });
 
-  it("asks for the password before taking a way in away", async () => {
+  it("confirms before taking a way in away", async () => {
     const user = userEvent.setup();
     const sent = serve();
     renderWithProviders(<PasskeysSection />);
 
     await removeIt(user);
 
-    await waitFor(() =>
-      expect(sent).toEqual(['/api/v1/auth/passkeys/pk-1/remove {"current_password":"a-password"}'])
-    );
+    await waitFor(() => expect(sent).toEqual(["/api/v1/auth/passkeys/pk-1/remove"]));
   });
 
   it("says so when the passkey is the account's only way in", async () => {

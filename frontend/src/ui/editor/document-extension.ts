@@ -18,11 +18,14 @@ import { CheckListExtension, ListExtension } from "@lexical/list";
 import { OverflowNode } from "@lexical/overflow";
 import { RichTextExtension } from "@lexical/rich-text";
 import { TableCellNode, TableNode, TableRowNode } from "@lexical/table";
+import type { ExcludedProperties } from "@lexical/yjs";
 import {
   type AnyLexicalExtension,
   configExtension,
   defineExtension,
   type InitialEditorStateType,
+  type Klass,
+  type LexicalNode,
 } from "lexical";
 
 import { CalloutExtension } from "@/ui/editor/extensions/callout-extension";
@@ -33,13 +36,18 @@ import { ImagesExtension } from "@/ui/editor/extensions/images-extension";
 import { KeywordsExtension } from "@/ui/editor/extensions/keywords-extension";
 import { LayoutExtension } from "@/ui/editor/extensions/layout-extension";
 import { LinkSanitizeExtension } from "@/ui/editor/extensions/link-sanitize-extension";
-import { ListMaxIndentLevelExtension } from "@/ui/editor/extensions/list-max-indent-level-extension";
+import { DocumentListExtension } from "@/ui/editor/extensions/list-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { ParagraphSpacingExtension } from "@/ui/editor/extensions/paragraph-spacing-extension";
+import { ShapesExtension } from "@/ui/editor/extensions/shapes-extension";
 import { StatusExtension } from "@/ui/editor/extensions/status-extension";
 import { TableCellFormatExtension } from "@/ui/editor/extensions/table-cell-format-extension";
+import { TableCommandsExtension } from "@/ui/editor/extensions/table-commands-extension";
 import { TitleExtension } from "@/ui/editor/extensions/title-extension";
 import { TweetNode } from "@/ui/editor/nodes/embeds/tweet-node";
 import { YouTubeNode } from "@/ui/editor/nodes/embeds/youtube-node";
+import { ImageNode } from "@/ui/editor/nodes/image-node";
+import { ShapeNode } from "@/ui/editor/nodes/shape-node";
 import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { editorTheme } from "@/ui/editor/themes/editor-theme";
 import { validateUrl } from "@/ui/editor/utils/url";
@@ -56,6 +64,18 @@ const AUTO_LINK_MATCHERS = [
   ),
   createLinkMatcherWithRegExp(EMAIL_REGEX, (text) => `mailto:${text}`),
 ];
+
+/** Node properties collaboration does not carry: the nested editors of a
+ *  picture's caption and a shape's text, which travel as their state. Given
+ *  to every binding, in the browser and on the server, so both write the
+ *  same document. */
+export const COLLAB_EXCLUDED_PROPERTIES: ExcludedProperties = new Map<
+  Klass<LexicalNode>,
+  Set<string>
+>([
+  [ImageNode, new Set(["__caption"])],
+  [ShapeNode, new Set(["__textBody"])],
+]);
 
 export interface DocumentExtensionOptions {
   /** Yjs owns history and the initial content when a document is shared. */
@@ -120,10 +140,13 @@ export function documentExtension({
       LayoutExtension,
       CalloutExtension,
       ExcalidrawExtension,
+      ShapesExtension,
       StatusExtension,
       TableCellFormatExtension,
+      ParagraphSpacingExtension,
+      TableCommandsExtension,
       HeadingAnchorExtension,
-      ListMaxIndentLevelExtension,
+      DocumentListExtension,
       MarkdownShortcutsExtension,
       SuggestionsExtension,
       ...(extension ? [extension] : []),

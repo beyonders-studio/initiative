@@ -12,6 +12,7 @@
  */
 
 import { type CellValue, keyOf, parseKey } from "@/lib/spreadsheet/coords";
+import { parseCellInput } from "@/lib/spreadsheet/csv";
 import type { CellFmt, RowFmt } from "@/lib/spreadsheet/styles";
 import { collator } from "@/ui/lib/intl";
 
@@ -65,10 +66,31 @@ interface SortSheetOptions {
 }
 
 /**
+ * The positions of ``values`` in sorted order. Blanks sink either way, and
+ * equal values (blanks too) keep their order.
+ */
+const sortedOrder = (
+  values: readonly (CellValue | undefined)[],
+  direction: SortDirection
+): number[] =>
+  values
+    .map((value, index) => ({ value, index }))
+    .sort((a, b) => {
+      const aBlank = isBlank(a.value);
+      const bBlank = isBlank(b.value);
+      if (aBlank && bBlank) return a.index - b.index;
+      if (aBlank) return 1;
+      if (bBlank) return -1;
+      const base = compareValues(a.value as CellValue, b.value as CellValue);
+      if (base !== 0) return direction === "asc" ? base : -base;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.index);
+
+/**
  * The rows of a sheet sorted by one column: the band from ``startRow`` to
  * the last row holding any data or formatting, as the positions they hold
- * now, in their new order. ``null`` when the sort changes nothing. Equal
- * values (and blanks, which always sink) keep their order.
+ * now, in their new order. ``null`` when the sort changes nothing.
  */
 export const sortSheetByColumn = (
   cells: ReadonlyMap<string, CellValue>,
@@ -87,20 +109,17 @@ export const sortSheetByColumn = (
   for (const key of Object.keys(rowFmt)) maxRow = Math.max(maxRow, Number(key));
   if (maxRow < startRow) return null;
 
-  const decorated = [];
-  for (let r = startRow; r <= maxRow; r++) {
-    decorated.push({ row: r, value: cells.get(keyOf(r, column)) });
-  }
-  decorated.sort((a, b) => {
-    const aBlank = isBlank(a.value);
-    const bBlank = isBlank(b.value);
-    if (aBlank && bBlank) return a.row - b.row;
-    if (aBlank) return 1; // blanks always last
-    if (bBlank) return -1;
-    const base = compareValues(a.value as CellValue, b.value as CellValue);
-    if (base !== 0) return direction === "asc" ? base : -base;
-    return a.row - b.row; // stable tie-break
-  });
-  const order = decorated.map((entry) => entry.row);
-  return order.some((row, i) => row !== startRow + i) ? order : null;
+  const values = Array.from({ length: maxRow - startRow + 1 }, (_, i) =>
+    cells.get(keyOf(startRow + i, column))
+  );
+  const order = sortedOrder(values, direction);
+  return order.some((index, i) => index !== i) ? order.map((index) => startRow + index) : null;
 };
+
+/** The order a document table's column sorts in, its cells' text read as if
+ *  typed into a sheet: the kit's `sortCells`. */
+export const sortCellTexts = (texts: readonly string[], descending: boolean): number[] =>
+  sortedOrder(
+    texts.map((text) => parseCellInput(text).value),
+    descending ? "desc" : "asc"
+  );

@@ -63,16 +63,10 @@ vi.mock("@simplewebauthn/browser", async (importOriginal) => ({
   browserSupportsWebAuthn: () => true,
 }));
 
-vi.mock("@/api/generated/access-grants/access-grants", () => ({
-  beginBreakGlassPasskey: () =>
-    Promise.resolve({ options: { challenge: "b", rpId: "example.com" } }),
-}));
-
 import { setStoredServerUrl } from "@/lib/serverStorage";
 
 import {
   appRunsPasskeys,
-  assertForBreakGlass,
   describePasskeyPromptError,
   passkeysRunHere,
   signInWithPasskey,
@@ -157,10 +151,9 @@ describe("a ceremony in the app", () => {
     });
   });
 
-  it("makes an account and answers break-glass through the plug-in too", async () => {
+  it("makes an account through the plug-in too", async () => {
     mocks.createPasskey.mockResolvedValue({ id: "new" });
     mocks.finishPasskeySignUp.mockResolvedValue({ access_token: "t" });
-    mocks.getPasskey.mockResolvedValue({ id: "cred" });
 
     await signUpWithPasskey({ email: "a@example.com" } as never);
     expect(mocks.createPasskey).toHaveBeenCalledWith({ challenge: "s", rp: { id: "example.com" } });
@@ -175,9 +168,6 @@ describe("a ceremony in the app", () => {
         .replace(/\//g, "_")
         .replace(/=+$/, "")
     );
-
-    await expect(assertForBreakGlass()).resolves.toEqual({ id: "cred" });
-    expect(mocks.getPasskey).toHaveBeenCalledWith({ challenge: "b", rpId: "example.com" });
   });
 
   it("sends a server the phone refused to the browser, and only that server", async () => {

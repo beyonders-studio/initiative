@@ -1,15 +1,14 @@
 """Resolve a verified external identity to an Initiative user.
 
 The step after :meth:`OidcProvider.complete`: given a provider row and the
-verified ``(subject, email, email_verified)``, find — or, where allowed,
-create — the user. Identity is keyed on **(provider, subject)** via
+verified ``(subject, email)``, find — or, where allowed, create — the user. Identity is keyed on **(provider, subject)** via
 ``federated_identities``; email is never a join key, only a hint that an
 unlinked local account exists.
 
 This module is mechanism, not policy: every path returns an
 :class:`IdentityResolution` outcome and the caller (the login endpoint)
 decides what each outcome means for the request. In particular
-``EMAIL_MATCH`` — a verified email matching an existing, unlinked account —
+``EMAIL_MATCH`` — a proved email matching an existing, unlinked account —
 performs **no write**; whether that becomes an automatic link or an explicit
 confirmation flow is the caller's decision, made where the UX lives.
 ``link_identity`` is the one mechanism for creating the link.
@@ -29,7 +28,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import false, not_, or_
+from sqlalchemy import and_, false, not_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -40,6 +39,7 @@ from app.core.login_methods import LoginMethod
 from app.core.security import ARGON2_HASH_PREFIX
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.models.platform.auth_provider import AuthProvider
+from app.models.platform.auth_provider_domain import AuthProviderDomain
 from app.models.platform.federated_identity import FederatedIdentity
 from app.models.platform.federated_identity_secret import FederatedIdentitySecret
 from app.models.platform.user import User, UserRole, UserStatus
@@ -49,7 +49,7 @@ from app.services import audit as audit_service
 from app.services.auth import addresses
 from app.services.auth.platform_provider import can_serve_login_clause
 from app.services.platform import dm_settings as dm_settings_service
-from app.services.platform import rules
+from app.services.platform import pools, rules
 from app.services.platform import usernames as username_service
 
 logger = logging.getLogger(__name__)
@@ -60,10 +60,11 @@ class ResolutionOutcome(str, Enum):
 
     LINKED = "linked"  # (provider, subject) matched an existing link
     PROVISIONED = "provisioned"  # no user existed; JIT-created and linked
-    EMAIL_MATCH = "email_match"  # verified email matches an UNLINKED account
-    EMAIL_UNVERIFIED = "email_unverified"  # matching account, email not asserted
-    JIT_DISABLED = "jit_disabled"  # unknown user; provider forbids JIT
-    REGISTRATION_DISABLED = "registration_disabled"  # unknown user; instance closed
+    EMAIL_MATCH = "email_match"  # proved email matches an UNLINKED account
+    EMAIL_UNPROVED = "email_unproved"  # matching account, address not proved
+    JIT_DISABLED = "jit_disabled"  # unknown user; no account may be made
+    #: Unknown user; the deployment has all the accounts it may have.
+    ACCOUNT_LIMIT_REACHED = "account_limit_reached"
 
 
 @dataclass(frozen=True)
@@ -79,26 +80,25 @@ async def resolve_oidc_identity(
     provider: AuthProvider,
     subject: str,
     email: str | None,
-    email_verified: bool,
+    email_proved: bool,
+    invited: bool = False,
     avatar_url: str | None = None,
 ) -> IdentityResolution:
     """Resolve ``(provider, subject)`` to a user.
 
     ``email`` is the IdP-asserted address (``None`` when the IdP returns no
     email claim — a synthetic ``{subject}@oidc.local`` address is used for
-    provisioning, mirroring the existing flow). Account-status checks (active,
-    deactivated) stay with the caller, as they do today.
+    provisioning, mirroring the existing flow). ``email_proved`` is whether
+    this provider proves it: verified, on a domain it speaks for
+    (:func:`speaks_for`). Account-status checks (active, deactivated)
+    stay with the caller.
 
-    JIT provisioning: operator-global providers require the instance's
-    registration to be open (an unaffiliated self-registration channel);
-    guild-scoped providers JIT under ``allow_jit`` **and** the guild having
-    sign-in enabled (the operator entitlement toggle) — the guild admin
-    configured the IdP, authentication there is the invitation, and the caller
-    lands the new user in that guild (capacity-enforced) rather than leaving an
-    unaffiliated account. Turning the guild toggle off stops NEW accounts here
-    while existing linked identities keep resolving to ``LINKED`` above.
+    An identity nobody holds gets an account only where the operator turned
+    on the provider's ``allow_jit`` (off until they do), where the sign-in
+    carries an invite that can still be redeemed (``invited``), or where no
+    account exists yet. Otherwise it is refused (``JIT_DISABLED``).
     """
-    identity = await _find_identity(session, provider_id=provider.id, subject=subject)
+    identity = await find_identity(session, provider_id=provider.id, subject=subject)
     if identity is not None:
         user = (
             await session.exec(select(User).where(User.id == identity.user_id))
@@ -113,7 +113,7 @@ async def resolve_oidc_identity(
             )
             return IdentityResolution(outcome=ResolutionOutcome.JIT_DISABLED)
         identity.last_login_at = datetime.now(UTC)
-        identity.email_verified = email_verified
+        identity.email_verified = email_proved
         session.add(identity)
         await session.commit()
         await session.refresh(identity)
@@ -123,42 +123,47 @@ async def resolve_oidc_identity(
 
     # No link. A real asserted email may match an existing local account —
     # surface it, but never write: linking an email-matched account is the
-    # caller's policy decision, and only a verified address may match an
-    # existing account (an unverified match is refused outright).
+    # caller's policy decision, and only an address this provider proves may
+    # match one.
     if email:
         existing = await addresses.account_holding(session, email)
         if existing is not None:
-            if not email_verified:
-                logger.warning(
-                    "OIDC login: unverified email matches existing account "
-                    "(user_id=%s, provider=%s)",
-                    existing.id,
-                    provider.slug,
-                )
-                return IdentityResolution(
-                    outcome=ResolutionOutcome.EMAIL_UNVERIFIED, user=existing
-                )
             return IdentityResolution(
-                outcome=ResolutionOutcome.EMAIL_MATCH, user=existing
+                outcome=(
+                    ResolutionOutcome.EMAIL_MATCH
+                    if email_proved
+                    else ResolutionOutcome.EMAIL_UNPROVED
+                ),
+                user=existing,
             )
 
-    # Unknown user: JIT-provision if the provider allows it. A sign-in on the
-    # deployment additionally requires open registration. There is one
-    # sign-in, so there is one answer: a community does not decide whether
-    # somebody may hold an account here, only whether an arrival is one of its
-    # own. Existing linked identities (LINKED, above) are untouched either way.
-    if not provider.allow_jit:
+    # Unknown user. There is one sign-in, so there is one answer: a community
+    # does not decide whether somebody may hold an account here, only whether
+    # an arrival is one of its own.
+    if not (provider.allow_jit or invited) and await any_account_exists(session):
         return IdentityResolution(outcome=ResolutionOutcome.JIT_DISABLED)
-    if not await _registration_open(session):
-        return IdentityResolution(outcome=ResolutionOutcome.REGISTRATION_DISABLED)
+    if not await pools.account_room(session):
+        return IdentityResolution(outcome=ResolutionOutcome.ACCOUNT_LIMIT_REACHED)
     return await _provision(
         session,
         provider=provider,
         subject=subject,
         email=email,
-        email_verified=email_verified,
+        email_proved=email_proved,
         avatar_url=avatar_url,
     )
+
+
+async def speaks_for(session: AsyncSession, *, provider_id: int, email: str) -> bool:
+    """Whether the operator listed ``email``'s domain for this provider, so the
+    provider's ``email_verified`` proves the address."""
+    domain = normalize_email(email).rpartition("@")[2]
+    listed = await session.exec(
+        select(AuthProviderDomain.provider_id).where(
+            AuthProviderDomain.domain == domain
+        )
+    )
+    return listed.first() == provider_id
 
 
 async def link_identity(
@@ -205,17 +210,19 @@ async def set_identity_refresh_token(
     session.add(secret)
 
 
-async def has_federated_identity(session: AsyncSession, *, user_id: int) -> bool:
-    """Whether the user has any linked external identity — the "SSO account"
-    signal the password-confirmation gates and the profile UI read."""
-    row = (
-        await session.exec(
-            select(FederatedIdentity.id)
-            .where(FederatedIdentity.user_id == user_id)
-            .limit(1)
-        )
-    ).first()
-    return row is not None
+async def linked_provider_ids(session: AsyncSession, *, user_id: int) -> list[int]:
+    """The providers this account holds an identity link to, by registry id.
+
+    Read from the account's own links, which the request path may read; which
+    of them can answer a login now is the sign-in page's provider list.
+    """
+    rows = await session.exec(
+        select(FederatedIdentity.provider_id)
+        .where(FederatedIdentity.user_id == user_id)
+        .distinct()
+        .order_by(FederatedIdentity.provider_id)
+    )
+    return list(rows.all())
 
 
 async def sole_credential_user_count(
@@ -313,18 +320,21 @@ def _holds_login_ready_identity_clause():
 
 
 def _holds_an_address_clause():
-    """Accounts holding an address a one-time code could be sent to.
-
-    Any address, confirmed or not: a code sent to an unconfirmed one proves it
-    on arrival, so both are ways in. This is the only credential an account
-    does not have to do anything to acquire. A synthetic placeholder is not a
-    mailbox, so it is not one.
+    """Accounts holding an address a one-time code is sent to: the rows
+    ``addresses.account_holding`` finds, a proven address or the primary one an
+    account signed up with and has still to confirm, which the code proves on
+    arrival. An address a provider brought and nobody proved opens nothing, and
+    a synthetic placeholder is not a mailbox.
     """
     return (
         select(UserEmail.id)
         .where(
             UserEmail.user_id == User.id,
             UserEmail.source != addresses.SOURCE_SYNTHETIC,
+            or_(
+                UserEmail.verified_at.is_not(None),
+                and_(UserEmail.is_primary, UserEmail.source != addresses.SOURCE_OIDC),
+            ),
         )
         .exists()
     )
@@ -391,13 +401,29 @@ async def stranded_between(
     return (await session.exec(query)).one()
 
 
-async def _permitted_methods(session: AsyncSession) -> frozenset[LoginMethod]:
-    """Which ways in this deployment permits.
+async def permitted_methods(session: AsyncSession) -> frozenset[LoginMethod]:
+    """Which ways in this deployment permits as it stands: the rule
+    ``login_methods``, less the emailed code while no mail can be sent.
 
-    Read from the rules here rather than through ``auth_posture``, which is
-    the module that answers this everywhere else and reads this one.
+    Read from the rules here rather than through ``auth_posture``, which
+    answers it everywhere else by asking this.
     """
-    return (await rules.platform_values(session))["login_methods"]
+    return await usable_methods(
+        session, (await rules.platform_values(session))["login_methods"]
+    )
+
+
+async def usable_methods(
+    session: AsyncSession, methods: frozenset[LoginMethod]
+) -> frozenset[LoginMethod]:
+    """``methods`` less the emailed code while no mail can be sent: a way in
+    counts only where it can be used."""
+    if LoginMethod.email_otp in methods:
+        from app.services import email as email_service
+
+        if not await email_service.email_configured(session):
+            return methods - {LoginMethod.email_otp}
+    return methods
 
 
 async def ways_in(session: AsyncSession, *, user_id: int) -> frozenset[LoginMethod]:
@@ -417,7 +443,7 @@ async def ways_in(session: AsyncSession, *, user_id: int) -> frozenset[LoginMeth
     settings row is read once and the credentials in one query, so a caller
     weighing a change reads one consistent posture rather than three.
     """
-    permitted = await _permitted_methods(session)
+    permitted = await permitted_methods(session)
     candidates = [method for method in _HELD_CLAUSES if method in permitted]
     if not candidates:
         return frozenset()
@@ -431,9 +457,17 @@ async def ways_in(session: AsyncSession, *, user_id: int) -> frozenset[LoginMeth
     )
 
 
+async def _hold_account(session: AsyncSession, user_id: int) -> None:
+    """Hold the account's row for the rest of the transaction, so two removals
+    of a way in take turns and the second reads what the first left."""
+    await session.exec(select(User.id).where(User.id == user_id).with_for_update())
+
+
 async def passkey_is_last_way_in(session: AsyncSession, *, user_id: int) -> bool:
     """Whether the account's one passkey is all that signs it in: nothing else
-    in :func:`ways_in`, and no second passkey."""
+    in :func:`ways_in`, and no second passkey. Holds the account until the
+    transaction ends (:func:`_hold_account`)."""
+    await _hold_account(session, user_id)
     if await ways_in(session, user_id=user_id) - {LoginMethod.passkey}:
         return False
     held = (
@@ -446,22 +480,51 @@ async def passkey_is_last_way_in(session: AsyncSession, *, user_id: int) -> bool
     return held == 1
 
 
+async def identity_is_last_way_in(
+    session: AsyncSession, *, user_id: int, identity_id: int
+) -> bool:
+    """Whether this identity link is all that signs the account in: nothing
+    else in :func:`ways_in`, and no other link a provider could answer for.
+    Holds the account until the transaction ends (:func:`_hold_account`)."""
+    await _hold_account(session, user_id)
+    if await ways_in(session, user_id=user_id) - {LoginMethod.sso}:
+        return False
+    others = (
+        await session.exec(
+            select(func.count())
+            .select_from(FederatedIdentity)
+            .join(AuthProvider, AuthProvider.id == FederatedIdentity.provider_id)
+            .where(
+                FederatedIdentity.user_id == user_id,
+                FederatedIdentity.id != identity_id,
+                can_serve_login_clause(),
+            )
+        )
+    ).one()
+    return others == 0
+
+
+async def unlink_identity(session: AsyncSession, identity: FederatedIdentity) -> None:
+    """Remove one identity link and its stored refresh token. Stages only."""
+    secret = await session.get(FederatedIdentitySecret, identity.id)
+    if secret is not None:
+        await session.delete(secret)
+    await session.delete(identity)
+
+
 async def delete_user_identities(session: AsyncSession, *, user_id: int) -> None:
-    """Remove every identity link (and, via cascade, its stored refresh token)
-    for a user — the anonymize/delete-account cleanup. Stages only."""
+    """Remove every identity link (and its stored refresh token) for a user —
+    the anonymize/delete-account cleanup. Stages only."""
     identities = (
         await session.exec(
             select(FederatedIdentity).where(FederatedIdentity.user_id == user_id)
         )
     ).all()
     for identity in identities:
-        secret = await session.get(FederatedIdentitySecret, identity.id)
-        if secret is not None:
-            await session.delete(secret)
-        await session.delete(identity)
+        await unlink_identity(session, identity)
 
 
-async def _find_identity(
+async def find_identity(
     session: AsyncSession, *, provider_id: int, subject: str
 ) -> FederatedIdentity | None:
     return (
@@ -488,16 +551,6 @@ async def any_account_exists(session: AsyncSession) -> bool:
     return (await session.exec(probe)).first() is not None
 
 
-async def _registration_open(session: AsyncSession) -> bool:
-    """Mirrors the existing OIDC flow's gate: a closed instance still admits
-    the very first user (fresh-install bootstrap)."""
-    from app.services.platform import app_settings as app_settings_service
-
-    if await app_settings_service.registration_open(session):
-        return True
-    return not await any_account_exists(session)
-
-
 class _AddressTaken(Exception):
     """Another account already holds the asserted address, proven.
 
@@ -512,18 +565,16 @@ async def _provision(
     provider: AuthProvider,
     subject: str,
     email: str | None,
-    email_verified: bool,
+    email_proved: bool,
     avatar_url: str | None,
 ) -> IdentityResolution:
     # No email claim: a synthetic address keyed off the IdP-controlled subject,
-    # as in the existing flow. It is not a mailbox, so it is never marked
-    # verified.
-    if email:
-        normalized = normalize_email(email)
-        verified = email_verified
-    else:
-        normalized = f"{subject}@oidc.local"
-        verified = False
+    # as in the existing flow. It is not a mailbox, so it is never proved. An
+    # address the provider does not speak for is a claim that opens nothing:
+    # the account is the provider's subject, and whoever proves the address
+    # holds it.
+    normalized = normalize_email(email) if email else f"{subject}@oidc.local"
+    proved_by = addresses.ProvedBy.HOLDER if email and email_proved else None
 
     if email:
         # One provisioning at a time per address, for as long as this
@@ -563,18 +614,18 @@ async def _provision(
             await session.flush()
             if user.id is None:  # populated by flush; guard also narrows the type
                 raise RuntimeError("user id not assigned after flush")
-            addresses.record_address(
+            address = addresses.record_address(
                 session,
                 user_id=user.id,
                 email=normalized,
                 source=(addresses.SOURCE_OIDC if email else addresses.SOURCE_SYNTHETIC),
-                verified=verified,
+                proved_by=proved_by,
             )
             identity = FederatedIdentity(
                 user_id=user.id,
                 provider_id=provider.id,
                 subject=subject,
-                email_verified=verified,
+                email_verified=proved_by is addresses.ProvedBy.HOLDER,
                 last_login_at=datetime.now(UTC),
             )
             session.add(identity)
@@ -589,6 +640,7 @@ async def _provision(
                 holder = await addresses.account_holding(session, email)
                 if holder is not None and holder.id != user.id:
                     raise _AddressTaken
+            await addresses.settle_claims(session, address)
         # Outside the savepoint, and before the commit: a lost race raises out
         # of the block above and never reaches this, so there is no row for an
         # account that was discarded.
@@ -614,7 +666,7 @@ async def _provision(
         # whatever the winner left — the two unique constraints give two races:
         # (a) (provider, subject) — a double-submit of the *same* login. The
         #     winner's link is ours to use.
-        winner = await _find_identity(session, provider_id=provider.id, subject=subject)
+        winner = await find_identity(session, provider_id=provider.id, subject=subject)
         if winner is not None:
             user = (
                 await session.exec(select(User).where(User.id == winner.user_id))
@@ -626,7 +678,7 @@ async def _provision(
         # (b) the address — a *different* subject with the same email (a
         #     second provider, or the IdP issuing a new subject) got there first.
         #     That is now an existing, unlinked account matched by email: the same
-        #     EMAIL_MATCH / EMAIL_UNVERIFIED decision a non-raced login makes,
+        #     EMAIL_MATCH / EMAIL_UNPROVED decision a non-raced login makes,
         #     never a silent link. Only a real asserted email can collide here —
         #     the synthetic {subject}@oidc.local address is subject-unique, so its
         #     only race is (a).
@@ -635,8 +687,8 @@ async def _provision(
             if matched is not None:
                 outcome = (
                     ResolutionOutcome.EMAIL_MATCH
-                    if email_verified
-                    else ResolutionOutcome.EMAIL_UNVERIFIED
+                    if email_proved
+                    else ResolutionOutcome.EMAIL_UNPROVED
                 )
                 return IdentityResolution(outcome=outcome, user=matched)
         raise

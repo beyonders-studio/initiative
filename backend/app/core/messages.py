@@ -91,6 +91,8 @@ class AuthMessages:
     #: which part.
     AUTH_RULE_SELF_UNSATISFIED = "AUTH_RULE_SELF_UNSATISFIED"
     EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED"
+    #: The deployment has all the accounts it may have.
+    ACCOUNT_LIMIT_REACHED = "ACCOUNT_LIMIT_REACHED"
     REGISTRATION_REQUIRES_INVITE = "REGISTRATION_REQUIRES_INVITE"
     UNABLE_TO_CREATE_USER = "UNABLE_TO_CREATE_USER"
     REGISTRATION_INVITE_OR_COMMUNITY = "REGISTRATION_INVITE_OR_COMMUNITY"
@@ -110,9 +112,12 @@ class AuthMessages:
     #: than through a standing credential (an API key, a plug-in acting on
     #: someone's behalf).
     SESSION_REQUIRED = "SESSION_REQUIRED"
-    #: The account holds no password to re-check, and the session is not fresh
-    #: enough to stand in for one.
+    #: The action needs the person to prove it is them at the prompt, and the
+    #: session holds no proof that answers it (``proof.require_proof``).
     RECENT_PROOF_REQUIRED = "RECENT_PROOF_REQUIRED"
+    #: The same, where only the account's own second factor answers: a
+    #: passkey, an authenticator code or a recovery code.
+    PROOF_FACTOR_REQUIRED = "PROOF_FACTOR_REQUIRED"
     #: The password was right and the account holds a second factor, so the
     #: sign-in is not finished. Answered with the challenge to present it
     #: against.
@@ -126,8 +131,6 @@ class AuthMessages:
     TOTP_CHALLENGE_INVALID = "TOTP_CHALLENGE_INVALID"
     #: The handle and code presented together are not a waiting sign-in.
     EMAIL_OTP_INVALID = "EMAIL_OTP_INVALID"
-    #: A code was asked for while the deployment cannot send mail.
-    EMAIL_OTP_CANNOT_SEND = "EMAIL_OTP_CANNOT_SEND"
     #: An address has been sent as many letters as it may be in this window.
     RATE_LIMITED = "RATE_LIMITED"
     #: A code confirming the session was asked for, and the account has proved
@@ -271,6 +274,9 @@ class GuildMessages:
     COMMUNITY_RESTORE_STATUS_SET_BY_BILLING = "COMMUNITY_RESTORE_STATUS_SET_BY_BILLING"
     COMMUNITY_MEMBERSHIP_MISSING = "COMMUNITY_MEMBERSHIP_MISSING"
     COMMUNITY_USER_LIMIT_REACHED = "COMMUNITY_USER_LIMIT_REACHED"
+    #: The communities this one shares people with have all the people they
+    #: may have, and the person joining is in none of them.
+    POOL_USER_LIMIT_REACHED = "COMMUNITY_POOL_USER_LIMIT_REACHED"
     COMMUNITY_GUEST_LIMIT_REACHED = "COMMUNITY_GUEST_LIMIT_REACHED"
     COMMUNITY_GUESTS_DISABLED = "COMMUNITY_GUESTS_DISABLED"
     NOT_A_GUEST = "NOT_A_GUEST"
@@ -349,7 +355,6 @@ class GuildMessages:
     INVITE_INVALID = "INVITE_INVALID"
     INVITE_EXPIRED = "INVITE_EXPIRED"
     INVITE_USED = "INVITE_USED"
-    INVALID_PASSWORD = "COMMUNITY_INVALID_PASSWORD"
     CONFIRMATION_MISMATCH = "COMMUNITY_CONFIRMATION_MISMATCH"
 
 
@@ -520,9 +525,21 @@ class OidcMessages:
     OIDC_NOT_ENABLED = "OIDC_NOT_ENABLED"
     OIDC_METADATA_INCOMPLETE = "OIDC_METADATA_INCOMPLETE"
     REGISTRATION_DISABLED = "OIDC_REGISTRATION_DISABLED"
-    EMAIL_UNVERIFIED = "OIDC_EMAIL_UNVERIFIED"
+    #: An existing account holds the address, and this provider may not link
+    #: it: the provider does not speak for the address's domain, or the
+    #: account holds an authenticator app.
+    EMAIL_LINK_NOT_TRUSTED = "OIDC_EMAIL_LINK_NOT_TRUSTED"
     ACCOUNT_INACTIVE = "OIDC_ACCOUNT_INACTIVE"
     SESSION_STORE_UNAVAILABLE = "OIDC_SESSION_STORE_UNAVAILABLE"
+    #: A proof made at the provider by another account, or for no session.
+    PROOF_ACCOUNT_MISMATCH = "OIDC_PROOF_ACCOUNT_MISMATCH"
+    #: Connect reached an identity another account already holds.
+    IDENTITY_LINKED_ELSEWHERE = "OIDC_IDENTITY_LINKED_ELSEWHERE"
+    #: Disconnecting this provider would leave the account no way in.
+    IDENTITY_IS_LAST_METHOD = "OIDC_IDENTITY_IS_LAST_METHOD"
+    #: The session a step-up was adding to ended while the person was at the
+    #: provider.
+    SESSION_ENDED = "OIDC_SESSION_ENDED"
 
 
 class AddressMessages:
@@ -544,6 +561,8 @@ class AddressMessages:
 class AuthProviderMessages:
     NOT_FOUND = "AUTH_PROVIDER_NOT_FOUND"
     SLUG_TAKEN = "AUTH_PROVIDER_SLUG_TAKEN"
+    #: Another provider already speaks for one of the email domains listed.
+    DOMAIN_TAKEN = "AUTH_PROVIDER_DOMAIN_TAKEN"
     IN_USE = "AUTH_PROVIDER_IN_USE"
     #: Nothing answered at the address, or what answered was not reachable.
     DISCOVERY_UNREACHABLE = "AUTH_PROVIDER_DISCOVERY_UNREACHABLE"
@@ -618,6 +637,8 @@ class AttachmentMessages:
     INVALID_IMAGE = "ATTACHMENT_INVALID_IMAGE"
     TOO_LARGE = "ATTACHMENT_TOO_LARGE"
     STORAGE_QUOTA_EXCEEDED = "ATTACHMENT_STORAGE_QUOTA_EXCEEDED"
+    #: The storage this community shares with others is full.
+    POOL_STORAGE_FULL = "ATTACHMENT_POOL_STORAGE_FULL"
 
 
 class ResumableMessages:
@@ -752,8 +773,6 @@ class SettingsMessages:
     #: Withdrawing the last method that could answer the deployment's own
     #: second-factor requirement, while that requirement stands.
     LOGIN_METHODS_FACTOR_REQUIRED = "SETTINGS_LOGIN_METHODS_FACTOR_REQUIRED"
-    #: Permitting the emailed code while the deployment cannot send mail.
-    LOGIN_METHODS_NO_EMAIL = "SETTINGS_LOGIN_METHODS_NO_EMAIL"
 
     # Object storage
     STORAGE_BACKFILL_RUNNING = "SETTINGS_STORAGE_BACKFILL_RUNNING"
@@ -967,13 +986,10 @@ class AccessGrantMessages:
     # Break-glass (self-approved, data.bypass holders): a live grant for this
     # guild already exists, so there's nothing to self-issue.
     ALREADY_LIVE = "ACCESS_GRANT_ALREADY_LIVE"
-    # Break-glass carries the account's own second factor once any data.bypass
+    # Break-glass asks for the account's own second factor once any data.bypass
     # holder has one. ENROLMENT_REQUIRED is the refusal for a holder who has
     # not set one up, whose way on is their own Security page.
-    SECOND_FACTOR_REQUIRED = "ACCESS_GRANT_SECOND_FACTOR_REQUIRED"
     SECOND_FACTOR_ENROLMENT_REQUIRED = "ACCESS_GRANT_SECOND_FACTOR_ENROLMENT_REQUIRED"
-    # The assertion presented against a break-glass request did not answer.
-    PASSKEY_INVALID = "ACCESS_GRANT_PASSKEY_INVALID"
 
 
 class PasswordMessages:
@@ -984,7 +1000,6 @@ class PasswordMessages:
 class UserMessages:
     #: The change would leave the platform with nobody who can configure it.
     CANNOT_REMOVE_LAST_OWNER = "USER_CANNOT_REMOVE_LAST_OWNER"
-    INVALID_PASSWORD = "USER_INVALID_PASSWORD"
     CONFIRMATION_MISMATCH = "USER_CONFIRMATION_MISMATCH"
     API_KEY_NOT_FOUND = "USER_API_KEY_NOT_FOUND"
     API_KEY_READ_ONLY = "USER_API_KEY_READ_ONLY"
@@ -1018,7 +1033,6 @@ class UserMessages:
     SIGN_IN_NOT_LOCKED = "USER_SIGN_IN_NOT_LOCKED"
     #: Asked to revoke an account's API keys when none of them still work.
     NO_LIVE_API_KEYS = "USER_NO_LIVE_API_KEYS"
-    CURRENT_PASSWORD_REQUIRED = "USER_CURRENT_PASSWORD_REQUIRED"
     CURRENT_PASSWORD_INCORRECT = "USER_CURRENT_PASSWORD_INCORRECT"
     #: A new password was sent beside a field other than the current password.
     PASSWORD_CHANGED_ALONE = "USER_PASSWORD_CHANGED_ALONE"
@@ -1648,6 +1662,10 @@ class GuildPluginMessages:
     CONNECTION_HELD_BY_PLATFORM = "COMMUNITY_PLUGIN_CONNECTION_HELD_BY_PLATFORM"
     #: A connection the plug-in checks is saved on its own, not beside others.
     CONNECTION_CHECKED_ALONE = "COMMUNITY_PLUGIN_CONNECTION_CHECKED_ALONE"
+    #: The connection is borrowed from another plug-in that cannot lend it
+    #: now: not installed or switched off, a version that does not lend it,
+    #: not allowed to be called by this one, or its connection not made.
+    CONNECTION_NOT_LENT = "COMMUNITY_PLUGIN_CONNECTION_NOT_LENT"
     #: The connection declares no setup, or is not the community's own.
     SETUP_NOT_FOUND = "COMMUNITY_PLUGIN_SETUP_NOT_FOUND"
     #: A connection's setup follows its being made, and it is not.
@@ -1985,6 +2003,10 @@ class PluginChannelMessages:
     #: The connection holds no token: never completed, or one whose flow keeps
     #: none and declares no token of its own.
     CONNECTION_NO_TOKEN = "PLUGIN_CHANNEL_CONNECTION_NO_TOKEN"
+    #: A borrowed connection whose lender cannot lend it now, or whose lent
+    #: connection holds other values than it was connected with: an admin
+    #: connects it again.
+    CONNECTION_NOT_LENT = "PLUGIN_CHANNEL_CONNECTION_NOT_LENT"
     #: The vendor did not answer with a token.
     TOKEN_UNAVAILABLE = "PLUGIN_CHANNEL_TOKEN_UNAVAILABLE"
 
@@ -2138,6 +2160,13 @@ class BillingMessages:
     #: now: the community is erasing the plug-in's data, or is being purged.
     #: Asking again once an erase has finished is answered.
     PLUGIN_REF_REFUSED = "BILLING_PLUGIN_REF_REFUSED"
+    #: A community sync names a pool this deployment does not hold.
+    POOL_NOT_FOUND = "BILLING_POOL_NOT_FOUND"
+    #: A pool sync makes a second pool the whole deployment's.
+    POOL_DEPLOYMENT_TAKEN = "BILLING_POOL_DEPLOYMENT_TAKEN"
+    #: A people sync or a pool notice names a person billing holds no
+    #: reference for here.
+    USER_NOT_FOUND = "BILLING_USER_NOT_FOUND"
     #: A batch item refused because it couldn't be applied; the rest of the
     #: batch is answered on its own.
     ITEM_FAILED = "BILLING_ITEM_FAILED"

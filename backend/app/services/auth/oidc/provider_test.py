@@ -1,4 +1,4 @@
-"""Tests for the composed OIDC relying-party flow (begin/complete).
+"""Tests for the composed OIDC relying-party flow (begin/complete/refresh).
 
 A fake IdP (discovery + JWKS + token endpoint) runs behind an
 ``httpx2.MockTransport``, so the full begin → callback → verified-claims path is
@@ -237,3 +237,103 @@ async def test_fetch_userinfo_reads_the_advertised_endpoint_with_the_bearer():
     with pytest.raises(OidcFlowError) as err:
         await _provider(idp).fetch_userinfo("expired")
     assert err.value.code == "userinfo_failed"
+
+
+async def test_refresh_redeems_the_token_and_verifies_the_id_token():
+    """The refresh grant is posted as this client, and the id_token that comes
+    back is checked as a sign-in's is, less the nonce. One that does not hold
+    is reported beside the rotated token rather than raised."""
+    idp = FakeIdp()
+    tokens = {"access_token": "at-2", "refresh_token": "rt-2"}
+    idp.token_response = httpx2.Response(
+        200, json={**tokens, "id_token": _mint_id_token(nonce="sign-in-nonce")}
+    )
+    refreshed = await _provider(idp).refresh("rt-1")
+    assert refreshed.claims is not None
+    assert refreshed.claims["sub"] == "idp-subject-1"
+    assert (refreshed.access_token, refreshed.refresh_token) == ("at-2", "rt-2")
+    assert refreshed.rejected is None
+    assert idp.token_request_form == {
+        "grant_type": "refresh_token",
+        "refresh_token": "rt-1",
+        "client_id": CLIENT_ID,
+        "client_secret": "s3cret",
+    }
+
+    # The provider may send no id_token on a refresh.
+    idp = FakeIdp()
+    idp.token_response = httpx2.Response(200, json=tokens)
+    refreshed = await _provider(idp).refresh("rt-1")
+    assert (refreshed.claims, refreshed.rejected) == (None, None)
+
+    for mint, reason in (
+        ({"iss": "https://elsewhere.example.com"}, "id_token_rejected"),
+        ({"aud": "another-client"}, "id_token_rejected"),
+        ({"priv": OTHER_KEY}, "id_token_rejected"),
+        ({"kid": "not-in-jwks"}, "id_token_unverifiable"),
+    ):
+        idp = FakeIdp()
+        id_token = _mint_id_token(nonce="sign-in-nonce", **mint)
+        idp.token_response = httpx2.Response(200, json={**tokens, "id_token": id_token})
+        refreshed = await _provider(idp).refresh("rt-1")
+        assert (refreshed.claims, refreshed.rejected) == (None, reason), mint
+        assert refreshed.refresh_token == "rt-2"
+
+
+async def test_a_refresh_the_provider_refuses_says_so():
+    """A refused grant is told apart from a request that failed, so the caller
+    knows to drop the token."""
+    for response, reason in (
+        (
+            httpx2.Response(400, json={"error": "invalid_grant"}),
+            "refresh_token_refused",
+        ),
+        (
+            httpx2.Response(401, json={"error": "invalid_client"}),
+            "refresh_token_refused",
+        ),
+        (httpx2.Response(503), "token_request_failed"),
+        (httpx2.Response(200, json={"refresh_token": "rt-2"}), "token_request_failed"),
+    ):
+        idp = FakeIdp()
+        idp.token_response = response
+        with pytest.raises(OidcFlowError) as err:
+            await _provider(idp).refresh("rt-1")
+        assert err.value.code == reason, response.status_code
+
+
+async def test_a_flow_begun_as_a_proof_asks_for_and_holds_a_fresh_sign_in():
+    """Begun as a proof, the provider is asked to authenticate the person
+    afresh, and only an ``auth_time`` inside the flow's own lifetime is taken
+    as one."""
+    import time
+
+    idp = FakeIdp()
+    provider = _provider(idp)
+    plain = parse_qs(urlsplit((await provider.begin()).authorization_url).query)
+    assert "max_age" not in plain
+    assert "prompt" not in plain
+
+    now = int(time.time())
+    for auth_time, held in ((now, True), (now - 3600, False), (None, False)):
+        idp = FakeIdp()
+        provider = _provider(idp)
+        begun = await provider.begin(reauth=True)
+        params = parse_qs(urlsplit(begun.authorization_url).query)
+        assert params["max_age"] == ["0"]
+        assert params["prompt"] == ["login"]
+        idp.token_response = httpx2.Response(
+            200,
+            json={
+                "id_token": _mint_id_token(
+                    nonce=decode_flow_state(begun.state).nonce, auth_time=auth_time
+                )
+            },
+        )
+        if held:
+            done = await provider.complete(code="c", state=begun.state)
+            assert done.reauth is True
+        else:
+            with pytest.raises(OidcFlowError) as err:
+                await provider.complete(code="c", state=begun.state)
+            assert err.value.code == "reauth_not_fresh", auth_time

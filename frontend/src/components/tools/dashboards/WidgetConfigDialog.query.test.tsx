@@ -39,13 +39,18 @@ const FIELD = (name: string, type: string, kind = "text") => ({
 /** Every request the two tabs make, counted so a test can say what was asked. */
 const asked = { build: 0, describe: 0 };
 
-/** The last description the builder sent, so a test can read what was clicked. */
-const described: { build: Record<string, unknown> | null } = { build: null };
+/** The last description the builder sent, so a test can read what was clicked,
+ *  and every one it sent. */
+const described: { build: Record<string, unknown> | null; builds: Record<string, unknown>[] } = {
+  build: null,
+  builds: [],
+};
 
 const serve = () => {
   asked.build = 0;
   asked.describe = 0;
   described.build = null;
+  described.builds = [];
   server.use(
     communityHttp.get("/query/vocabulary", () => HttpResponse.json(VOCABULARY)),
     communityHttp.get("/fields/:dataset", ({ params }) =>
@@ -65,6 +70,7 @@ const serve = () => {
     communityHttp.post("/query/build", async ({ request }) => {
       asked.build += 1;
       described.build = (await request.json()) as Record<string, unknown>;
+      described.builds.push(described.build);
       return HttpResponse.json({
         sql: BUILT_SQL,
         columns: [],
@@ -494,12 +500,15 @@ describe("what a new statement leaves out", () => {
     withDefaults();
     mount(widget({ source: "query" }));
 
+    // Described once before the catalog arrives and again once its defaults
+    // seed the filters. jsdom's XHR goes over Node's http, which the mock
+    // server meets at the socket, so the two can reach it in either order.
     await waitFor(() => {
-      const where = described.build?.where as { field: string }[] | undefined;
-      expect(where?.map((condition) => condition.field)).toEqual([
-        "archived_at",
-        "project.is_template",
-      ]);
+      expect(
+        described.builds.map((body) =>
+          (body.where as { field: string }[]).map((condition) => condition.field)
+        )
+      ).toContainEqual(["archived_at", "project.is_template"]);
     });
   });
 

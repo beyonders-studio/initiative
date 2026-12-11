@@ -61,6 +61,9 @@ class NotificationType(str, Enum):
     profile_field_cleared = "profile_field_cleared"
     account_suspended = "account_suspended"
     account_unsuspended = "account_unsuspended"
+    #: A way into the account changed, on a server that sends no mail: the
+    #: account notice its letter would have carried. ``notice`` names which.
+    account_changed = "account_changed"
     #: A community this account holds the seat of was put on hold. Written once,
     #: on the way in, naming whom to contact.
     community_on_hold = "community_on_hold"
@@ -77,6 +80,13 @@ class NotificationType(str, Enum):
     #: A community made for this account, by them or by staff on their behalf.
     #: Written once, where billing sets plans, inviting them to set up its plan.
     community_welcome = "community_welcome"
+    #: To a person billing names: the communities a pool shares out, or the
+    #: whole server, have used ``percent`` of one of its limits. Sent by
+    #: billing (``app.services.platform.pools.queue_usage_notice``).
+    pool_usage = "pool_usage"
+    #: To the platform's owners: the daily database dump failed, or its folder
+    #: is not there. Once per run of failures (``database_backups``).
+    database_backup_failed = "database_backup_failed"
     #: An announcement the recipient was shown and dismissed. Written read, once
     #: per announcement, naming its key and title; opening it shows the notice
     #: again.

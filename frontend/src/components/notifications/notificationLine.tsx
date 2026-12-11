@@ -530,6 +530,13 @@ export const notificationText = (
         defaultValue: t("notifications.profileCleared.other"),
       });
     }
+    // Said in the bell where no mail could say it.
+    case "account_changed": {
+      const notice = typeof data.notice === "string" ? data.notice : "other";
+      return t(`notifications.accountChanged.${notice}`, {
+        defaultValue: t("notifications.accountChanged.other"),
+      });
+    }
     case "account_suspended":
       return typeof data.reason === "string" && data.reason.trim()
         ? t("notifications.accountSuspendedWithReason", { reason: data.reason.trim() })
@@ -652,6 +659,22 @@ export const notificationText = (
         !sellsHere() ? "notifications.communityWelcomeInApp" : "notifications.communityWelcome",
         { community: typeof data.community === "string" ? data.community : "" }
       );
+    case "pool_usage":
+      return t(
+        data.whole_deployment ? "notifications.poolUsageServer" : "notifications.poolUsageShared",
+        {
+          percent: typeof data.percent === "number" ? data.percent : 0,
+          limit: t(`notifications.poolLimits.${String(data.limit)}`),
+        }
+      );
+    case "database_backup_failed":
+      return data.reason === "no_folder"
+        ? t("notifications.databaseBackupNoFolder", {
+            folder: typeof data.folder === "string" ? data.folder : "",
+          })
+        : t("notifications.databaseBackupFailed", {
+            error: typeof data.error === "string" ? data.error : "",
+          });
     default:
       return t("notifications.defaultNotification");
   }

@@ -64,11 +64,13 @@ export interface CellFormatControlProps {
 /** One popover per related group of controls, named by its icon and tooltip,
  *  so a toolbar stays a short row instead of a long horizontal scroll. In a
  *  file it opens over the page, so it sets the file's theme to draw the
- *  theme's colors and fonts. */
+ *  theme's colors and fonts. `outlined`, it is drawn as the outlined buttons
+ *  over a picture are, at their height. */
 export const GroupPopover = ({
   icon,
   label,
   disabled,
+  outlined = false,
   className,
   onOpenChange,
   children,
@@ -76,6 +78,7 @@ export const GroupPopover = ({
   icon: ReactNode;
   label: string;
   disabled?: boolean;
+  outlined?: boolean;
   className?: string;
   onOpenChange?: (open: boolean) => void;
   children: ReactNode;
@@ -87,9 +90,9 @@ export const GroupPopover = ({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
+          variant={outlined ? "outline" : "ghost"}
           disabled={disabled}
-          className="h-8 gap-0.5 px-1.5"
+          className={cn("h-8 gap-0.5 px-1.5", outlined && "h-7")}
           aria-label={label}
           title={label}
         >

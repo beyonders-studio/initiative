@@ -220,13 +220,26 @@ def _heading(text: str, depth: int) -> dict[str, Any]:
     }
 
 
+def _below(node: Any, levels: int) -> Any:
+    """``node`` with each heading in it moved ``levels`` further down."""
+    if not isinstance(node, dict):
+        return node
+    if node.get("type") == "heading":
+        tag = str(node.get("tag") or "h1")
+        level = int(tag[1]) if len(tag) == 2 and tag[1].isdigit() else 1
+        node = {**node, "tag": f"h{min(level + levels, 6)}"}
+    if isinstance(node.get("children"), list):
+        node = {**node, "children": [_below(c, levels) for c in node["children"]]}
+    return node
+
+
 def _page_state(page: WikiPage, depth: int) -> dict[str, Any]:
     """One page as an editor state: its title as a heading at its depth, then
-    its body."""
+    its body, whose headings sit under that title."""
     children: list[Any] = [_heading(page.title, depth)]
     root = (page.content or {}).get("root")
     if isinstance(root, dict):
-        children.extend(root.get("children") or [])
+        children.extend(_below(c, depth + 1) for c in root.get("children") or [])
     return {"root": {"type": "root", "version": 1, "children": children}}
 
 

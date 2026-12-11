@@ -112,7 +112,7 @@ def _owner_settings(**overrides) -> Settings:
     )
 
 
-def test_owner_url_alone_derives_the_three_logins():
+def test_owner_url_alone_derives_every_login():
     settings = _owner_settings()
 
     assert settings.database_logins_derived is True
@@ -152,6 +152,8 @@ def test_three_login_urls_are_used_as_given():
     assert settings.DATABASE_URL == "postgresql+asyncpg://prov:pw@localhost/app"
     assert settings.DATABASE_URL_APP == "postgresql+asyncpg://app:app@localhost/app"
     assert settings.DATABASE_URL_BOOTSTRAP is None
+    # Named logins keep a backup login only where one is given.
+    assert settings.DATABASE_URL_BACKUP == ""
 
 
 def test_database_login_reads_the_url_and_falls_back_to_the_canonical_name():
@@ -174,8 +176,9 @@ def test_a_half_or_mixed_set_of_login_urls_is_refused():
         assert "pw-7Qz" not in str(exc_info.value)
         assert "input_value" not in str(exc_info.value)
 
-    with pytest.raises(ValidationError, match="so remove DATABASE_URL_BOOTSTRAP"):
-        _owner_settings(DATABASE_URL_BOOTSTRAP=OWNER_URL)
+    for stray in ("DATABASE_URL_BOOTSTRAP", "DATABASE_URL_BACKUP"):
+        with pytest.raises(ValidationError, match=f"so remove {stray}"):
+            _owner_settings(**{stray: OWNER_URL})
 
 
 def test_query_url_takes_the_request_login():

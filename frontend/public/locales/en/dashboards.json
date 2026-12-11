@@ -96,6 +96,10 @@
     "pluginParamPlaceholder": "Choose…",
     "pluginParamNeedsSibling": "Choose the value above first.",
     "pluginParamListHint": "Separate values with commas.",
+    "followDates": "Follow the dashboard's dates",
+    "followDatesHint": "The dashboard's Date range gives this read its first and last day.",
+    "datesFirst": "First day",
+    "datesLast": "Last day",
     "all_property": "No metadata or property",
     "sqlHelp": "A read-only SELECT over this community's data. It runs as you, so it returns what you can already see. sheet('Budget', 'Sheet1!A1:D') reads a range of a spreadsheet, and plugin('acme.shop', 'orders') reads data from a plug-in.",
     "summaryThing": "Shows",
@@ -318,7 +322,6 @@
   },
   "controls": {
     "heading": "Dashboard controls",
-    "bar": "Dashboard controls",
     "updating": "Updating the widgets",
     "timesIn": "Times in {{zone}}",
     "settingsFor": "Settings for {{control}}",
@@ -373,13 +376,22 @@
       "week-to-date": "Week to date",
       "month-to-date": "Month to date",
       "quarter-to-date": "Quarter to date",
-      "year-to-date": "Year to date"
+      "year-to-date": "Year to date",
+      "this-week": "This week",
+      "this-month": "This month",
+      "this-quarter": "This quarter",
+      "next-7-days": "Next 7 days",
+      "next-30-days": "Next 30 days",
+      "next-90-days": "Next 90 days",
+      "next-week": "Next week",
+      "next-month": "Next month"
     },
     "comparisons": {
       "none": "No comparison",
       "previous-period": "Previous period",
       "previous-year": "Previous year",
       "previous-year-weekday": "Previous year, same weekdays"
-    }
+    },
+    "notCompared": "Not compared: these dates reach past today"
   }
 }

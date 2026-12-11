@@ -36,9 +36,7 @@ from app.api.v1.platform_endpoints.held_changes import (
     held_response,
     hold_change,
 )
-from app.api.v1.platform_endpoints.password_recheck import (
-    require_password_or_recent_proof,
-)
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.api.v1.platform_endpoints.session_opening import (
     open_session,
     record_sign_in_failure,
@@ -62,7 +60,6 @@ from app.schemas.platform.passkey import (
     PasskeyRegisterFinish,
     PasskeyRegisterStart,
     PasskeyRegistrationOptions,
-    PasskeyRemove,
     PasskeyRename,
     PasskeySignInFinish,
     PasskeySignInStart,
@@ -130,9 +127,6 @@ async def list_passkeys(
     rows = await passkey_service.list_for_user(system_session, user_id=current_user.id)
     return PasskeyList(
         passkeys=[_read(row) for row in rows],
-        password_required=await auth_posture.password_confirms(
-            system_session, current_user
-        ),
         limit=passkey_service.MAX_PASSKEYS_PER_USER,
         site_supported=passkey_service.site_refusal() is None,
         offered=await auth_posture.login_method_allowed(session, LoginMethod.passkey),
@@ -159,9 +153,7 @@ async def begin_passkey_registration(
     The one stored is the one finish carries.
     """
     await require_passkeys_allowed(session)
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    await require_proof(request, system_session, current_user, mode=ProofMode.STAMP)
 
     # What the credential manager lists the account under. The address the
     # person signs in with where there is one, so two entries for the same
@@ -299,29 +291,31 @@ async def remove_passkey(
     passkey_id: uuid.UUID,
     current_user: CurrentUser,
     system_session: SystemSessionDep,
-    payload: PasskeyRemove,
     _first_party: str = FirstPartyOnly,
 ) -> HeldChangeOutcome | JSONResponse:
-    """Forget the credential. The password is asked for again, as it is for a
-    password change, because a way in is being taken away. The account's last
-    passkey, removed from somewhere the account does not yet know, waits two
-    days (``202``)."""
-    await require_password_or_recent_proof(
-        request, system_session, current_user, payload.current_password
-    )
+    """Forget the credential, once the person proves it is them, because a way
+    in is being taken away. The account's last passkey, removed from somewhere
+    the account does not yet know, waits two days (``202``)."""
 
     # A credential is allowed to go while something else still opens a session
     # — another passkey, a password, a provider the deployment answers for.
     # Where it is the whole of that, it stays. A deployment that has withdrawn
     # passkeys leaves such an account with nothing at all, which is the same
     # answer.
-    if await identity_service.passkey_is_last_way_in(
-        system_session, user_id=current_user.id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=AuthMessages.PASSKEY_IS_LAST_METHOD,
-        )
+    async def refuse_the_last() -> None:
+        if await identity_service.passkey_is_last_way_in(
+            system_session, user_id=current_user.id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=AuthMessages.PASSKEY_IS_LAST_METHOD,
+            )
+
+    await refuse_the_last()
+    await require_proof(request, system_session, current_user, mode=ProofMode.ONCE)
+    # The proof committed, letting the account go; asked again under its hold,
+    # which keeps it until the passkey is gone or the change is held.
+    await refuse_the_last()
 
     existing = await system_session.get(UserPasskey, passkey_id)
     if (

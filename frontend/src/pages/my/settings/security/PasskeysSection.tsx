@@ -95,7 +95,6 @@ export const PasskeysSection = () => {
   const [addOpen, setAddOpen] = useState(false);
   const { step, go, back, reset } = useWizard<AddStep>("details");
   const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const [renameTarget, setRenameTarget] = useState<PasskeyRead | null>(null);
@@ -103,13 +102,9 @@ export const PasskeysSection = () => {
   const [renameError, setRenameError] = useState<string | null>(null);
 
   const [removeTarget, setRemoveTarget] = useState<PasskeyRead | null>(null);
-  const [removePassword, setRemovePassword] = useState("");
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const passkeys = list.data?.passkeys ?? [];
-  // The server is what knows whether there is a password to re-check. Asking
-  // is the safe guess while the answer is still on its way.
-  const passwordRequired = list.data?.password_required ?? true;
   const limit = list.data?.limit ?? 0;
   const atLimit = limit > 0 && passkeys.length >= limit;
   // Whether the deployment itself can carry a passkey. Two answers, and either
@@ -135,7 +130,6 @@ export const PasskeysSection = () => {
     setAddOpen(false);
     reset();
     setName("");
-    setPassword("");
     setError(null);
   };
 
@@ -193,7 +187,6 @@ export const PasskeysSection = () => {
         else toast.success(t("passkeys.removed"));
         void refresh();
         setRemoveTarget(null);
-        setRemovePassword("");
       },
       onError: (err) => setRemoveError(getErrorMessage(err, "settings:passkeys.error")),
     },
@@ -202,7 +195,6 @@ export const PasskeysSection = () => {
   const openAdd = () => {
     reset();
     setName("");
-    setPassword("");
     setError(null);
     setAddOpen(true);
   };
@@ -218,8 +210,10 @@ export const PasskeysSection = () => {
       return;
     }
     // The name travels with both halves: the server needs it to refuse early,
-    // and again to store what the browser sends back.
-    begin.mutate({ data: { current_password: password || null, name: trimmed } });
+    // and again to store what the browser sends back. Adding a passkey and
+    // removing one both need a proof that it is the person: the server
+    // refuses the request without one, and the prompt makes it.
+    begin.mutate({ data: { name: trimmed } });
   };
 
   const submitRename = (event: FormEvent<HTMLFormElement>) => {
@@ -231,10 +225,7 @@ export const PasskeysSection = () => {
   const submitRemove = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!removeTarget) return;
-    remove.mutate({
-      passkeyId: removeTarget.id,
-      data: { current_password: removePassword || null },
-    });
+    remove.mutate({ passkeyId: removeTarget.id });
   };
 
   // A full set is the first thing to say, on a phone as much as anywhere:
@@ -312,7 +303,6 @@ export const PasskeysSection = () => {
                       size="sm"
                       onClick={() => {
                         setRemoveError(null);
-                        setRemovePassword("");
                         setRemoveTarget(passkey);
                       }}
                     >
@@ -357,17 +347,6 @@ export const PasskeysSection = () => {
                 required
               />
             </Field>
-            {passwordRequired ? (
-              <Field label={t("passkeys.passwordLabel")}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </Field>
-            ) : null}
             {error ? <p className="text-destructive text-sm">{error}</p> : null}
             <DialogFooter>
               <Button type="submit" disabled={begin.isPending || !name.trim()}>
@@ -428,17 +407,6 @@ export const PasskeysSection = () => {
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={submitRemove}>
-            {passwordRequired ? (
-              <Field label={t("passkeys.passwordLabel")}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  value={removePassword}
-                  onChange={(event) => setRemovePassword(event.target.value)}
-                  required
-                />
-              </Field>
-            ) : null}
             {removeError ? <p className="text-destructive text-sm">{removeError}</p> : null}
             <DialogFooter
               submitLabel={t("passkeys.remove")}

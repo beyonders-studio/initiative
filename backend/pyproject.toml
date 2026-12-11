@@ -6,7 +6,7 @@ authors = [{ name = "Jordan", email = "jordan@morels.me" }]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.136.1,<0.166",
-    "uvicorn[standard]>=0.41.0,<0.55",
+    "uvicorn[standard]>=0.41.0,<0.56",
     "sqlmodel>=0.0.38,<0.0.51",
     "sqlalchemy>=2.1,<3",
     "greenlet>=3.0",                     # SQLAlchemy async; its own marker skips macOS arm64, so require explicitly
@@ -59,6 +59,8 @@ dependencies = [
     "aiosmtpd>=1.4.6,<2",                # the inbound mail listener (app/services/inbound_email.py)
     "authheaders>=0.16,<1",              # DKIM, SPF and DMARC of received mail
     "pyspf>=2.0.14,<3",                  # SPF, for authheaders
+    "fonttools[woff]>=4.69,<5",          # brand fonts in exports, from WOFF/WOFF2 (app/services/export/faces.py)
+    "brotli>=1.2.1,<2",                  # WOFF2 decoded within a bound, for fontTools
 ]
 
 [dependency-groups]
@@ -78,7 +80,7 @@ dev = [
 package = false
 
 [tool.ruff.per-file-target-version]
-# A merged revision is never edited (AGENTS.md), so ruff formats every revision
+# A merged revision is never edited (scripts/ci/check migrations), so ruff formats every revision
 # as the 3.12 code the older ones were written as, which 3.14 runs all the same.
 "alembic/versions/*.py" = "py312"
 
@@ -154,7 +156,7 @@ include = ["app/models/**"]
 invalid-assignment = "ignore"
 
 [[tool.ty.overrides]]
-# A merged revision is never edited (AGENTS.md, "Never edit a migration"), so
+# A merged revision is never edited (scripts/ci/check migrations), so
 # a deprecation ty learns of later stays where the revision froze it.
 include = ["alembic/versions/**"]
 

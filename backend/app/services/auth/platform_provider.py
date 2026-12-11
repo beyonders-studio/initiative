@@ -132,7 +132,6 @@ async def _create_platform_row(session: AsyncSession, **fields) -> AuthProvider:
     provider = AuthProvider(
         slug=PLATFORM_OIDC_SLUG,
         kind=AuthProviderKind.oidc.value,
-        allow_jit=True,  # the platform flow JIT-provisions unknown users
         **fields,
     )
     try:

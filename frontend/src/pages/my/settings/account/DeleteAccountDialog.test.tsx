@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildUser } from "@/__tests__/factories";
 import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import type { DeletionEligibilityResponse } from "@/api/generated/initiativeAPI.schemas";
@@ -19,7 +18,6 @@ const renderDialog = () =>
       open={true}
       onOpenChange={vi.fn()}
       onSuccess={vi.fn()}
-      user={buildUser({ password_required: false })}
       initialAction="soft_delete"
     />
   );

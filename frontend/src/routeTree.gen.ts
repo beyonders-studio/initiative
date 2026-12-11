@@ -49,6 +49,7 @@ import { Route as ServerRequiredAuthenticatedMyTicketsIndexRouteImport } from '.
 import { Route as ServerRequiredAuthenticatedMyTicketsTaskIdRouteImport } from './routes/_serverRequired/_authenticated/my-tickets.$taskId'
 import { Route as ServerRequiredAuthenticatedProfileIndexRouteImport } from './routes/_serverRequired/_authenticated/profile/index'
 import { Route as ServerRequiredAuthenticatedProfileAccountRouteImport } from './routes/_serverRequired/_authenticated/profile/account'
+import { Route as ServerRequiredAuthenticatedProfileBillingRouteImport } from './routes/_serverRequired/_authenticated/profile/billing'
 import { Route as ServerRequiredAuthenticatedProfileDangerRouteImport } from './routes/_serverRequired/_authenticated/profile/danger'
 import { Route as ServerRequiredAuthenticatedProfileInterfaceRouteImport } from './routes/_serverRequired/_authenticated/profile/interface'
 import { Route as ServerRequiredAuthenticatedProfileNotificationsRouteImport } from './routes/_serverRequired/_authenticated/profile/notifications'
@@ -441,6 +442,12 @@ const ServerRequiredAuthenticatedProfileAccountRoute =
   ServerRequiredAuthenticatedProfileAccountRouteImport.update({
     id: '/account',
     path: '/account',
+    getParentRoute: () => ServerRequiredAuthenticatedProfileRoute,
+  } as any)
+const ServerRequiredAuthenticatedProfileBillingRoute =
+  ServerRequiredAuthenticatedProfileBillingRouteImport.update({
+    id: '/billing',
+    path: '/billing',
     getParentRoute: () => ServerRequiredAuthenticatedProfileRoute,
   } as any)
 const ServerRequiredAuthenticatedProfileDangerRoute =
@@ -1795,6 +1802,7 @@ export interface FileRoutesByFullPath {
   '/c/$communityId': typeof ServerRequiredAuthenticatedCCommunityIdRouteWithChildren
   '/my-tickets/$taskId': typeof ServerRequiredAuthenticatedMyTicketsTaskIdRoute
   '/profile/account': typeof ServerRequiredAuthenticatedProfileAccountRoute
+  '/profile/billing': typeof ServerRequiredAuthenticatedProfileBillingRoute
   '/profile/danger': typeof ServerRequiredAuthenticatedProfileDangerRoute
   '/profile/interface': typeof ServerRequiredAuthenticatedProfileInterfaceRoute
   '/profile/notifications': typeof ServerRequiredAuthenticatedProfileNotificationsRoute
@@ -1999,6 +2007,7 @@ export interface FileRoutesByTo {
   '/whats-new': typeof ServerRequiredWhatsNewIndexRoute
   '/my-tickets/$taskId': typeof ServerRequiredAuthenticatedMyTicketsTaskIdRoute
   '/profile/account': typeof ServerRequiredAuthenticatedProfileAccountRoute
+  '/profile/billing': typeof ServerRequiredAuthenticatedProfileBillingRoute
   '/profile/danger': typeof ServerRequiredAuthenticatedProfileDangerRoute
   '/profile/interface': typeof ServerRequiredAuthenticatedProfileInterfaceRoute
   '/profile/notifications': typeof ServerRequiredAuthenticatedProfileNotificationsRoute
@@ -2190,6 +2199,7 @@ export interface FileRoutesById {
   '/_serverRequired/_authenticated/c/$communityId': typeof ServerRequiredAuthenticatedCCommunityIdRouteWithChildren
   '/_serverRequired/_authenticated/my-tickets/$taskId': typeof ServerRequiredAuthenticatedMyTicketsTaskIdRoute
   '/_serverRequired/_authenticated/profile/account': typeof ServerRequiredAuthenticatedProfileAccountRoute
+  '/_serverRequired/_authenticated/profile/billing': typeof ServerRequiredAuthenticatedProfileBillingRoute
   '/_serverRequired/_authenticated/profile/danger': typeof ServerRequiredAuthenticatedProfileDangerRoute
   '/_serverRequired/_authenticated/profile/interface': typeof ServerRequiredAuthenticatedProfileInterfaceRoute
   '/_serverRequired/_authenticated/profile/notifications': typeof ServerRequiredAuthenticatedProfileNotificationsRoute
@@ -2398,6 +2408,7 @@ export interface FileRouteTypes {
     | '/c/$communityId'
     | '/my-tickets/$taskId'
     | '/profile/account'
+    | '/profile/billing'
     | '/profile/danger'
     | '/profile/interface'
     | '/profile/notifications'
@@ -2602,6 +2613,7 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/my-tickets/$taskId'
     | '/profile/account'
+    | '/profile/billing'
     | '/profile/danger'
     | '/profile/interface'
     | '/profile/notifications'
@@ -2792,6 +2804,7 @@ export interface FileRouteTypes {
     | '/_serverRequired/_authenticated/c/$communityId'
     | '/_serverRequired/_authenticated/my-tickets/$taskId'
     | '/_serverRequired/_authenticated/profile/account'
+    | '/_serverRequired/_authenticated/profile/billing'
     | '/_serverRequired/_authenticated/profile/danger'
     | '/_serverRequired/_authenticated/profile/interface'
     | '/_serverRequired/_authenticated/profile/notifications'
@@ -3247,6 +3260,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/profile/account'
       preLoaderRoute: typeof ServerRequiredAuthenticatedProfileAccountRouteImport
+      parentRoute: typeof ServerRequiredAuthenticatedProfileRoute
+    }
+    '/_serverRequired/_authenticated/profile/billing': {
+      id: '/_serverRequired/_authenticated/profile/billing'
+      path: '/billing'
+      fullPath: '/profile/billing'
+      preLoaderRoute: typeof ServerRequiredAuthenticatedProfileBillingRouteImport
       parentRoute: typeof ServerRequiredAuthenticatedProfileRoute
     }
     '/_serverRequired/_authenticated/profile/danger': {
@@ -4416,6 +4436,7 @@ declare module '@tanstack/react-router' {
 
 interface ServerRequiredAuthenticatedProfileRouteChildren {
   ServerRequiredAuthenticatedProfileAccountRoute: typeof ServerRequiredAuthenticatedProfileAccountRoute
+  ServerRequiredAuthenticatedProfileBillingRoute: typeof ServerRequiredAuthenticatedProfileBillingRoute
   ServerRequiredAuthenticatedProfileDangerRoute: typeof ServerRequiredAuthenticatedProfileDangerRoute
   ServerRequiredAuthenticatedProfileInterfaceRoute: typeof ServerRequiredAuthenticatedProfileInterfaceRoute
   ServerRequiredAuthenticatedProfileNotificationsRoute: typeof ServerRequiredAuthenticatedProfileNotificationsRoute
@@ -4429,6 +4450,8 @@ const ServerRequiredAuthenticatedProfileRouteChildren: ServerRequiredAuthenticat
   {
     ServerRequiredAuthenticatedProfileAccountRoute:
       ServerRequiredAuthenticatedProfileAccountRoute,
+    ServerRequiredAuthenticatedProfileBillingRoute:
+      ServerRequiredAuthenticatedProfileBillingRoute,
     ServerRequiredAuthenticatedProfileDangerRoute:
       ServerRequiredAuthenticatedProfileDangerRoute,
     ServerRequiredAuthenticatedProfileInterfaceRoute:

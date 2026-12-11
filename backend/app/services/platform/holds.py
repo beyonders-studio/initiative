@@ -230,6 +230,7 @@ async def _stamp(
     hold: ContentHold,
 ) -> None:
     from app.models.tenant.upload import Upload
+    from app.services.tenant.attachments import with_copies
 
     now = hold.placed_at
     for table, ids in covered.items():
@@ -242,7 +243,8 @@ async def _stamp(
     if names:
         await session.exec(
             update(Upload)
-            .where(ids_in(Upload.filename, names))
+            # A held picture's copies are held with it: each is its likeness.
+            .where(ids_in(Upload.filename, with_copies(names)))
             .where(Upload.held_at.is_(None))  # type: ignore[union-attr]
             .values(held_at=now, hold_id=hold.id)
             .execution_options(synchronize_session=False)

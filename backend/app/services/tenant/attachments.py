@@ -61,10 +61,30 @@ PASTED_IMAGE_PREFIX = "pasted-"
 #: address, as a link in a document might, never releases it.
 BRAND_FONT_PREFIX = "brand-font-"
 
-#: What the stored name of a thumbnail the app made starts with. A thumbnail
-#: is made again whenever it is wanted, so it counts toward no storage limit
-#: and no backup carries it.
+#: What the stored name of a picture the app drew starts with: a thumbnail, or
+#: a copy of an uploaded picture (:func:`picture_copies`). Each is drawn again
+#: from the file it was drawn from whenever it is wanted, so it counts toward
+#: no storage limit, no backup carries it, and the upload scanner is not sent
+#: it.
 THUMBNAIL_PREFIX = "thumbnail-"
+
+
+def picture_copies(filename: str) -> tuple[str, str]:
+    """The stored names of the two copies the app may draw of an uploaded
+    picture (``thumbnails.keep_copies``): upright, for exports, and
+    display-size, for pages. Derived from the picture's own name, so nothing
+    else records them; a picture without one is shown or exported as sent."""
+    stem, suffix = Path(filename).stem, Path(filename).suffix
+    return (
+        f"{THUMBNAIL_PREFIX}{stem}-upright{suffix}",
+        f"{THUMBNAIL_PREFIX}{stem}.webp",
+    )
+
+
+def with_copies(filenames: Iterable[str]) -> set[str]:
+    """These stored names, and those of the copies drawn of each."""
+    return {kept for name in filenames for kept in (name, *picture_copies(name))}
+
 
 #: An upload's address inside markdown: ``/uploads/{community_id}/{filename}``,
 #: optionally behind an origin.
@@ -87,7 +107,8 @@ class FileTooLargeError(Exception):
 
 
 class StorageQuotaExceededError(CodedError):
-    """Raised when a write would push a guild over its ``max_storage_bytes``.
+    """Raised when a write would push a guild over its ``max_storage_bytes``,
+    or a pool it draws on over the pool's (``POOL_STORAGE_FULL``).
 
     Answered by the API wherever it is raised, because saving content can copy
     the files it shows (``claim_uploads``), and every save goes through that.
@@ -95,8 +116,8 @@ class StorageQuotaExceededError(CodedError):
 
     status_code = 507
 
-    def __init__(self) -> None:
-        super().__init__(AttachmentMessages.STORAGE_QUOTA_EXCEEDED)
+    def __init__(self, code: str = AttachmentMessages.STORAGE_QUOTA_EXCEEDED) -> None:
+        super().__init__(code)
 
 
 async def read_upload_bounded(file: UploadFile, max_size: int) -> bytes:
@@ -300,8 +321,8 @@ async def _still_shown(
 
 
 async def drop_upload_rows(session, filenames: set[str]) -> set[str]:
-    """Delete these ``uploads`` rows of the routed guild; returns the names
-    that had one."""
+    """Delete these ``uploads`` rows of the routed guild, with the copies drawn
+    of each (:func:`picture_copies`); returns the names that had one."""
     from sqlalchemy import delete as sa_delete
 
     from app.models.tenant.upload import Upload
@@ -310,7 +331,7 @@ async def drop_upload_rows(session, filenames: set[str]) -> set[str]:
         return set()
     result = await session.exec(
         sa_delete(Upload)
-        .where(ids_in(Upload.filename, filenames))
+        .where(ids_in(Upload.filename, with_copies(filenames)))
         # A held upload stays, whatever stops showing it (app.db.holds).
         .where(Upload.held_at.is_(None))  # type: ignore[union-attr]
         .returning(Upload.filename)
@@ -404,14 +425,14 @@ async def release_pasted_images(
     )
 
 
-async def discard_pasted_image(session, filename: str, *, user_id: int) -> str | None:
+async def discard_pasted_image(session, filename: str, *, user_id: int) -> set[str]:
     """Delete a picture its uploader pasted and then did not save.
 
     Only a pasted picture (see :data:`PASTED_IMAGE_PREFIX`), only one the
     asking person uploaded, and only while nothing saved shows it — so a page
     discarding what it pasted cannot take a picture that did get saved, or
-    anybody else's. Returns the stored name when it was deleted, for the caller
-    to remove the blob after its commit; ``None`` when it stays.
+    anybody else's. Returns the stored names deleted, the picture's and its
+    copies', for the caller to remove after its commit; none when it stays.
     """
     from sqlmodel import select
 
@@ -419,7 +440,7 @@ async def discard_pasted_image(session, filename: str, *, user_id: int) -> str |
 
     name = Path(filename).name
     if name != filename or not name.startswith(PASTED_IMAGE_PREFIX):
-        return None
+        return set()
     upload = (
         await session.exec(
             select(Upload).where(
@@ -430,9 +451,8 @@ async def discard_pasted_image(session, filename: str, *, user_id: int) -> str |
         )
     ).first()
     if upload is None or await _still_shown(session, name, leaving={}):
-        return None
-    await drop_upload_rows(session, {name})
-    return name
+        return set()
+    return await drop_upload_rows(session, {name})
 
 
 async def release_unclaimed_pasted_images(session, *, now: datetime) -> set[str]:
@@ -523,8 +543,8 @@ async def copy_uploads(
     copy. ``created_by`` None keeps each file's own uploader on its copy.
 
     Only files this session reads are copied — anything else stays as it was
-    written. The copies count against the storage quota, checked for all of
-    them before a byte is written. Caller commits.
+    written. The copies count against the storage quota, checked once they
+    are all written. Caller commits.
     """
     from sqlmodel import select
 
@@ -533,18 +553,19 @@ async def copy_uploads(
     by_name = {Path(u).name: u for u in (normalize_upload_url(u) for u in urls) if u}
     if not by_name:
         return {}
-    sources = (
-        await session.exec(select(Upload).where(Upload.filename.in_(by_name)))  # type: ignore[attr-defined]
-    ).all()
+    found = {
+        upload.filename: upload
+        for upload in await session.exec(
+            select(Upload).where(ids_in(Upload.filename, with_copies(by_name)))
+        )
+    }
+    sources = [found[name] for name in by_name if name in found]
     if not sources:
         return {}
-    await enforce_storage_quota(
-        session,
-        guild_id=guild_id,
-        incoming_bytes=sum(source.size_bytes or 0 for source in sources),
-    )
     storage = get_guild_storage(guild_id)
     copies: dict[str, str] = {}
+    written = (await _noted(session))[1].setdefault(guild_id, [])
+    incoming = 0
     for source in sources:
         name = new_upload_filename(
             Path(source.filename).suffix,
@@ -553,22 +574,33 @@ async def copy_uploads(
         if not await asyncio.to_thread(storage.copy, source.filename, name):
             logger.error("Failed to copy upload %s -> %s", source.filename, name)
             continue
-        session.add(
-            Upload(
-                filename=name,
-                created_by=source.created_by if created_by is None else created_by,
-                created_by_kind=source.created_by_kind
-                if created_by is None
-                else ActorKind.member,
-                size_bytes=source.size_bytes,
-                content_type=source.content_type,
-                content_hash=source.content_hash,
-                initiative_id=initiative_id,
-                claimed_at=datetime.now(UTC),
+        kept = [(source, name)]
+        # The copies drawn of a picture go with it, named after the new one; one
+        # that fails to copy leaves the new one shown as it was sent.
+        for drawn, to in zip(picture_copies(source.filename), picture_copies(name)):
+            if drawn in found and await asyncio.to_thread(storage.copy, drawn, to):
+                kept.append((found[drawn], to))
+        for row, to in kept:
+            written.append(to)
+            if not to.startswith(THUMBNAIL_PREFIX):
+                incoming += row.size_bytes or 0
+            session.add(
+                Upload(
+                    filename=to,
+                    created_by=row.created_by if created_by is None else created_by,
+                    created_by_kind=row.created_by_kind
+                    if created_by is None
+                    else ActorKind.member,
+                    size_bytes=row.size_bytes,
+                    content_type=row.content_type,
+                    content_hash=row.content_hash,
+                    initiative_id=initiative_id,
+                    claimed_at=datetime.now(UTC),
+                )
             )
-        )
         copies[by_name[source.filename]] = f"{UPLOADS_URL_PREFIX}{guild_id}/{name}"
     if copies:
+        await enforce_storage_quota(session, guild_id=guild_id, incoming_bytes=incoming)
         billing_changes.storage_moved(session, guild_id)
     return copies
 
@@ -680,7 +712,12 @@ async def claim_uploads(
         upload.filename: upload
         for upload in await session.exec(
             select(Upload)
-            .where(ids_in(Upload.filename, {n for *_, s in showing for n in s}))
+            .where(
+                ids_in(
+                    Upload.filename,
+                    with_copies(n for *_, s in showing for n in s),
+                )
+            )
             .execution_options(populate_existing=True)
         )
     }
@@ -696,8 +733,11 @@ async def claim_uploads(
                     upload.created_by_kind == ActorKind.member
                     and upload.created_by in uploaded_by
                 ):
-                    upload.initiative_id = initiative_id
-                    upload.claimed_at = now
+                    # The copies drawn of it are read by whoever reads it.
+                    for claimed in (name, *picture_copies(name)):
+                        if claimed in uploads:
+                            uploads[claimed].initiative_id = initiative_id
+                            uploads[claimed].claimed_at = now
             elif upload.initiative_id != initiative_id:
                 wanted.setdefault(initiative_id, set()).add(url)
     await session.flush()
@@ -999,8 +1039,9 @@ async def store_upload(
 
     Every upload a person or an import brings into a guild is stored here.
     The ``uploads`` row is what the serve route requires and what the storage
-    quota is summed from; the caller owns naming, validation, the quota check
-    and the commit. ``initiative_id`` is the initiative a file written together
+    quota is summed from; the caller owns naming, validation, the quota check,
+    made after this and taking the file back if it refuses, and the commit.
+    ``initiative_id`` is the initiative a file written together
     with what shows it is kept for; without it the file waits to be claimed
     (:func:`claim_uploads`).
 
@@ -1029,6 +1070,7 @@ async def store_upload(
         await asyncio.to_thread(
             storage.write, filename, data, content_type=content_type
         )
+    (await _noted(session))[1].setdefault(guild_id, []).append(filename)
     return record_upload(
         session,
         guild_id=guild_id,
@@ -1078,78 +1120,109 @@ def record_upload(
 
 
 async def get_guild_storage_usage(guild_id: int) -> int:
-    """Total stored blob bytes for the guild — ``SUM(uploads.size_bytes)`` over
-    every upload it stores but the thumbnails the app made
-    (:data:`THUMBNAIL_PREFIX`), plus the declared length of every file still
-    arriving to be kept (``pending_uploads`` of a stored purpose), read on
-    :func:`guild_wide`."""
-    from sqlalchemy import func
-    from sqlmodel import col, select
+    """Total stored blob bytes for the guild: every upload it stores but the
+    thumbnails the app made (:data:`THUMBNAIL_PREFIX`), plus the declared
+    length of every file still arriving to be kept (``pending_uploads`` of a
+    stored purpose), as its own tables' trigger keeps the count
+    (``app.db.community_usage``). Read on :func:`guild_wide`."""
+    async with guild_wide(guild_id) as session:
+        return await _stored(session, guild_id)
 
-    from app.models.tenant.pending_upload import PendingUpload
-    from app.models.tenant.upload import Upload
-    from app.services.resumable import STORED_PURPOSES
+
+async def _stored(session, guild_id: int) -> int:
+    """What the guild stores, read on ``session``."""
+    from sqlmodel import select
+
+    from app.models.platform.guild_administration import GuildAdministration
 
     stored = (
-        select(func.coalesce(func.sum(Upload.size_bytes), 0))
-        .where(~col(Upload.filename).startswith(THUMBNAIL_PREFIX))
-        .scalar_subquery()
-    )
-    arriving = (
-        select(func.coalesce(func.sum(PendingUpload.length), 0))
-        .where(col(PendingUpload.purpose).in_(STORED_PURPOSES))
-        .scalar_subquery()
-    )
-    async with guild_wide(guild_id) as session:
-        return int((await session.exec(select(stored + arriving))).one())
-
-
-async def _storage_limit(guild_id: int) -> int | None:
-    """The community's ``max_storage_bytes`` rule, ``None`` for no limit. A
-    setting of the community rather than of whoever is writing, so it is read
-    on :func:`guild_wide`, as the usage it is compared with is."""
-    from app.services.platform import rules
-
-    async with guild_wide(guild_id) as session:
-        return await rules.community_value(session, guild_id, "max_storage_bytes")
+        await session.exec(
+            select(GuildAdministration.storage_bytes).where(
+                GuildAdministration.guild_id == guild_id
+            )
+        )
+    ).one_or_none()
+    return int(stored or 0)
 
 
 async def storage_left(guild_id: int) -> int | None:
-    """What the guild's ``max_storage_bytes`` still allows, or ``None`` when it
-    has no limit. A reading for planning, not a reservation: the write that
-    follows still goes through :func:`enforce_storage_quota`."""
-    limit = await _storage_limit(guild_id)
-    if limit is None:
-        return None
-    return max(0, limit - await get_guild_storage_usage(guild_id))
+    """What the guild's ``max_storage_bytes`` and the pools it draws on still
+    allow, or ``None`` when none has a limit. A reading for planning, not a
+    reservation: the write that follows still goes through
+    :func:`enforce_storage_quota`."""
+    from app.services.platform import pools, rules
+
+    async with guild_wide(guild_id) as community:
+        limit = await rules.community_value(community, guild_id, "max_storage_bytes")
+        left = (
+            None
+            if limit is None
+            else max(0, limit - await _stored(community, guild_id))
+        )
+    shared = await pools.storage_left(guild_id)
+    return left if shared is None else shared if left is None else min(left, shared)
 
 
 async def enforce_storage_quota(session, *, guild_id: int, incoming_bytes: int) -> None:
-    """Reject an upload that would exceed the guild's ``max_storage_bytes``.
+    """Refuse the files a transaction has written when they take the guild past
+    its ``max_storage_bytes``, or a pool it draws on past the pool's.
 
-    NULL / absent limit means unlimited (the default), so this is a no-op until a
-    quota is set on the guild. The limit is :func:`_storage_limit` and the
-    usage :func:`get_guild_storage_usage`, every upload the guild stores, both
-    read for the community whoever is writing.
+    Called once the transaction's files are written, just before it commits:
+    the locks it takes are held until then, so they cover its rows and its
+    commit, not the writes, the upload scan or a whole import. NULL / absent
+    limit means unlimited (the default). The limit, a setting of the
+    community rather than of whoever is writing, and the usage
+    (:func:`get_guild_storage_usage`) are read on :func:`guild_wide`.
 
-    Must be called within the SAME transaction that then inserts the ``uploads``
-    row and commits. When a limit is set, it takes a transaction-scoped advisory
-    lock keyed on the guild before reading usage, so the check and the insert that
-    follows cannot interleave with a concurrent upload — without it, two uploads
-    to a near-full guild could each read the pre-upload usage and collectively
-    exceed the limit (a TOCTOU race). The lock releases on commit/rollback;
-    uploads to other guilds are unaffected.
+    When a limit is set, it takes a transaction-scoped advisory lock keyed on
+    the guild before reading usage, so two uploads to a near-full guild cannot
+    each read the usage before the other's and together exceed the limit. The
+    lock is waited for holding none of the system's connections, and releases
+    on commit/rollback; uploads to other guilds are unaffected. Then the pools
+    the guild draws on, each under a lock of its own
+    (``app.services.platform.pools``).
+
+    The usage is read on another session, which sees none of this
+    transaction's uploads until it commits, so what this check let in earlier
+    in the transaction counts with ``incoming_bytes``.
+
+    A refusal ends the transaction, which whoever holds it rolls back, so the
+    files it wrote for the guild through :func:`store_upload` and
+    :func:`copy_uploads` are deleted here: no row will name them.
     """
-    limit = await _storage_limit(guild_id)
-    if limit is None:
-        return
-    # Serialize concurrent uploads for this guild for the remainder of the
-    # transaction so the usage check + the row insert that follows are atomic
-    # w.r.t. other uploads to the same guild.
-    await advisory_lock(session, LockNamespace.STORAGE_QUOTA, guild_id)
-    usage = await get_guild_storage_usage(guild_id)
-    if usage + incoming_bytes > limit:
-        raise StorageQuotaExceededError()
+    from app.services.platform import pools, rules
+
+    admitted, written = await _noted(session)
+    incoming = admitted.get(guild_id, 0) + incoming_bytes
+    try:
+        async with guild_wide(guild_id) as community:
+            limit = await rules.community_value(
+                community, guild_id, "max_storage_bytes"
+            )
+        if limit is not None:
+            await advisory_lock(session, LockNamespace.STORAGE_QUOTA, guild_id)
+            if await get_guild_storage_usage(guild_id) + incoming > limit:
+                raise StorageQuotaExceededError()
+        await pools.assert_pool_storage(
+            session, guild_id=guild_id, incoming_bytes=incoming
+        )
+    except StorageQuotaExceededError:
+        await asyncio.to_thread(delete_blobs, guild_id, written.pop(guild_id, ()))
+        raise
+    admitted[guild_id] = incoming
+
+
+async def _noted(session) -> tuple[dict[int, int], dict[int, list[str]]]:
+    """What :func:`enforce_storage_quota` let into each guild in the session's
+    transaction, and the files written there in it. The transaction is begun
+    here if it has not begun, so a note belongs to the one its rows are
+    written in, and is forgotten as that one ends."""
+    await session.connection()
+    current = session.sync_session.get_transaction()
+    held = session.info.get("storage_noted")
+    if held is None or held[0] is not current:
+        held = session.info["storage_noted"] = (current, {}, {})
+    return held[1], held[2]
 
 
 #: How far into a file the SVG root element may sit — past a byte-order mark, an

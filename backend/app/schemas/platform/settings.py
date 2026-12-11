@@ -9,7 +9,11 @@ from app.core.rules import (
     MAX_GUILD_RETENTION_DAYS,
     MIN_GUILD_RETENTION_DAYS,
 )
-from app.core.user_input_validators import validate_provider_slug
+from app.core.user_input_validators import (
+    EMAIL_DOMAINS_MAX,
+    validate_email_domains,
+    validate_provider_slug,
+)
 from app.models.platform.user_dm_settings import DmPolicy
 from app.schemas.base import RawTextStr, SanitizedBaseModel, reject_null
 from app.schemas.color import HexColorStr
@@ -30,11 +34,14 @@ class AuthProviderOwnerRead(SanitizedBaseModel):
     scopes: str | None = None
     role_claim_path: str | None = None
     allow_jit: bool
+    #: Whether the main sign-in page shows it.
+    listed: bool = True
+    #: The email domains it speaks for: only on these does its
+    #: ``email_verified`` prove an address.
+    email_domains: list[str] = []
     #: Whether this provider's own account of a sign-in may answer a
     #: request for a second factor.
     asserts_second_factor: bool = False
-    #: Whether communities may connect to this provider. Off keeps one
-    #: registered for a single customer out of everybody else's picker.
     icon: str | None = None
     button_style: str | None = None
     # Whether a client secret is stored (write-only; its value is never read
@@ -70,7 +77,9 @@ class AuthProviderCreate(SanitizedBaseModel):
     client_secret: RawTextStr | None = None  # None = public / PKCE-only
     scopes: str | None = Field(default="openid email profile", max_length=512)
     role_claim_path: str | None = Field(default=None, max_length=256)
-    allow_jit: bool = True
+    allow_jit: bool = False
+    listed: bool = True
+    email_domains: list[str] = Field(default_factory=list, max_length=EMAIL_DOMAINS_MAX)
     asserts_second_factor: bool = False
     icon: str | None = Field(default=None, max_length=64)
     button_style: str | None = Field(default=None, max_length=64)
@@ -79,6 +88,11 @@ class AuthProviderCreate(SanitizedBaseModel):
     @classmethod
     def _slug_shape(cls, value: str) -> str:
         return validate_provider_slug(value)
+
+    @field_validator("email_domains")
+    @classmethod
+    def _domains(cls, value: list[str]) -> list[str]:
+        return validate_email_domains(value)
 
     @field_validator("issuer")
     @classmethod
@@ -99,6 +113,9 @@ class AuthProviderUpdate(SanitizedBaseModel):
     scopes: str | None = Field(default=None, max_length=512)
     role_claim_path: str | None = Field(default=None, max_length=256)
     allow_jit: bool | None = None
+    listed: bool | None = None
+    #: Absent keeps the list; a list replaces it.
+    email_domains: list[str] | None = Field(default=None, max_length=EMAIL_DOMAINS_MAX)
     asserts_second_factor: bool | None = None
     icon: str | None = Field(default=None, max_length=64)
     button_style: str | None = Field(default=None, max_length=64)
@@ -111,6 +128,8 @@ class AuthProviderUpdate(SanitizedBaseModel):
         "client_id",
         "enabled",
         "allow_jit",
+        "listed",
+        "email_domains",
         "asserts_second_factor",
     )
 
@@ -118,6 +137,11 @@ class AuthProviderUpdate(SanitizedBaseModel):
     @classmethod
     def _issuer_https(cls, value: str | None) -> str | None:
         return _validate_https_issuer(value) if value is not None else value
+
+    @field_validator("email_domains")
+    @classmethod
+    def _domains(cls, value: list[str] | None) -> list[str] | None:
+        return validate_email_domains(value) if value is not None else value
 
 
 class AuthProviderDiscoverRequest(SanitizedBaseModel):
@@ -564,8 +588,8 @@ class PlatformAuthSettingsResponse(SanitizedBaseModel):
     #: which methods count.
     factor_methods_permitted: bool = True
     #: How long somebody may stay signed in before signing in again, in hours.
-    #: ``None`` asks for no limit, which is the default. A community held to
-    #: the compliance standard overrides it downwards for its own members.
+    #: ``None`` leaves the default, thirty days. A community held to the
+    #: compliance standard overrides it downwards for its own members.
     session_max_hours: int | None = None
     #: How long a session may be left alone before it lapses, in minutes.
     #: ``None`` leaves the deployment's configured refresh window. A community
@@ -601,11 +625,11 @@ class PlatformAuthSettingsUpdate(SanitizedBaseModel):
     #: present a factor — the app on a phone, a personal API key — works again
     #: once its owner holds one.
     second_factor_requirement: SecondFactorRequirement | None = None
-    #: The absolute limit on staying signed in, in hours. Sent as ``null``, no
-    #: limit. It has to be longer than the idle window to mean anything: set
-    #: shorter, it is the only thing ending a session — which is a fair thing
-    #: to ask for, and the reason the field is free rather than a list of
-    #: blessed figures.
+    #: The absolute limit on staying signed in, in hours. Sent as ``null``, the
+    #: default of thirty days. It has to be longer than the idle window to mean
+    #: anything: set shorter, it is the only thing ending a session — which is
+    #: a fair thing to ask for, and the reason the field is free rather than a
+    #: list of blessed figures.
     session_max_hours: int | None = Field(default=None, ge=1, le=87600)
     #: The idle window, in minutes. Sent as ``null``, no limit of its own,
     #: which leaves ``AUTH_REFRESH_TTL_DAYS``. Floored at a minute — anything

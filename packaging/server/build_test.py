@@ -182,6 +182,13 @@ class ListenerTest(unittest.TestCase):
             args[args.index("--env-file") + 1], "/etc/initiative/server.env"
         )
 
+    def test_backups_go_where_the_package_made_their_folder(self) -> None:
+        self.assertEqual(
+            self.launch.defaults(self.config),
+            {"BACKUPS_DIR": "/var/lib/initiative/backups"},
+        )
+        self.assertEqual(self.launch.defaults({"BACKUPS_DIR": "/srv/dumps"}), {})
+
     def test_trusts_the_proxies_the_image_trusts(self) -> None:
         start = (build.REPO / "backend/start.sh").read_text()
         self.assertIn(f"FORWARDED_ALLOW_IPS:-{self.launch.LOCAL_NETWORKS}}}", start)

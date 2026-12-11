@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
+
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  bake,
   colorOf,
   flipped,
   NO_EDITS,
@@ -70,7 +73,53 @@ describe("a picture's edits", () => {
     expect(g).toBeCloseTo(b);
 
     expect(
-      readEdits({ turns: 9, crop: { x: 2, w: "wide" }, brightness: Number.NaN, filter: "x" })
+      readEdits({
+        turns: 9,
+        crop: { x: 2, w: "wide" },
+        brightness: Number.NaN,
+        filter: "x",
+        shape: "line",
+      })
     ).toEqual(near({ ...NO_EDITS, turns: 3, crop: { x: 0.95, y: 0, w: 0.05, h: 1 } }));
+    // A shape the gallery offers is kept; a rectangle is the crop itself.
+    expect(readEdits({ shape: "heart" }).shape).toBe("heart");
+    expect(readEdits({ shape: "rect" }).shape).toBeNull();
+  });
+
+  it("save a picture cut to a shape clear outside it, as a WebP where the browser writes one", async () => {
+    // jsdom paints with @napi-rs/canvas, which has the Path2D jsdom leaves out.
+    const fromJsdom = createRequire(createRequire(import.meta.url).resolve("jsdom"));
+    vi.stubGlobal("Path2D", fromJsdom("@napi-rs/canvas").Path2D);
+    const image = document.createElement("canvas");
+    image.width = 40;
+    image.height = 40;
+    const paper = image.getContext("2d") as CanvasRenderingContext2D;
+    paper.fillStyle = "red";
+    paper.fillRect(0, 0, 40, 40);
+    // A browser that cannot write WebP writes a PNG.
+    let painted: HTMLCanvasElement | null = null;
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      done: BlobCallback
+    ) {
+      painted = this;
+      done(new Blob(["png"], { type: "image/png" }));
+    });
+
+    const file = await bake(
+      { image, width: 40, height: 40 },
+      { ...NO_EDITS, shape: "ellipse" },
+      "image/jpeg",
+      "holiday.jpg"
+    );
+
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), "image/webp", 0.92);
+    expect(file.name).toBe("holiday.png");
+    const pixels = (painted as HTMLCanvasElement | null)
+      ?.getContext("2d")
+      ?.getImageData(0, 0, 40, 40).data;
+    const alpha = (x: number, y: number) => pixels?.[(y * 40 + x) * 4 + 3];
+    expect(alpha(20, 20)).toBe(255);
+    expect(alpha(1, 1)).toBe(0);
   });
 });

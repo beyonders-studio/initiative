@@ -683,21 +683,44 @@ def test_a_plugin_endpoint_is_read_like_a_dataset_once_it_answers():
 
     rows = PluginRows.from_rows(
         _ORDERS,
-        (("status", "string"), ("total", "int"), ("at", "datetime"), ("ok", "bool")),
+        (
+            ("status", "string"),
+            ("total", "int"),
+            ("at", "datetime"),
+            ("ok", "bool"),
+            ("on", "date"),
+        ),
         [
-            {"status": "open", "total": 4, "at": "2026-11-01T10:00:00Z", "ok": True},
-            {"status": "shut", "total": "four", "at": "soon", "ok": "yes"},
+            {
+                "status": "open",
+                "total": 4,
+                "at": "2026-11-01T10:00:00Z",
+                "ok": True,
+                "on": "2026-11-01",
+            },
+            {"status": "shut", "total": "four", "at": "soon", "ok": "yes", "on": ""},
+            {"status": "shut", "on": "2026-02-30"},
+            {"status": "shut", "on": "20261101"},
         ],
     )
     read = resolve(sql, {_ORDERS: rows})
     assert read.unread == ()
     assert (
-        "json_to_recordset($1) AS o(c1 text, c2 numeric, c3 timestamptz, c4 boolean)"
-        in read.sql
+        "json_to_recordset($1) AS o(c1 text, c2 numeric, c3 timestamptz, c4 boolean, "
+        "c5 date)" in read.sql
     )
+    nothing = {"c2": None, "c3": None, "c4": None, "c5": None}
     assert json.loads(read.parameters[-1]) == [
-        {"c1": "open", "c2": 4, "c3": "2026-11-01T10:00:00Z", "c4": True},
-        {"c1": "shut", "c2": None, "c3": None, "c4": None},
+        {
+            "c1": "open",
+            "c2": 4,
+            "c3": "2026-11-01T10:00:00Z",
+            "c4": True,
+            "c5": "2026-11-01",
+        },
+        {"c1": "shut", **nothing},
+        {"c1": "shut", **nothing},
+        {"c1": "shut", **nothing},
     ]
 
     offenders = [

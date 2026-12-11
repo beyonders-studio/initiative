@@ -22,13 +22,16 @@ import { Input } from "@/ui/input";
  * has no password to reset and may be on a deployment that sends no mail at
  * all, so the other way is a recovery code: it sets a password rather than
  * opening a session, and that password is what signs the account in next.
+ * Where the server sends no mail, the recovery code is the only way, so the
+ * card opens on it.
  */
 export const ForgotPasswordPage = () => {
   // ``errors`` comes along so a server code — a code that did not match, a
   // password the policy refuses — is localized without a mid-submit load.
   const { t } = useTranslation(["auth", "common", "errors"]);
-  const { passwordLoginEnabled } = useAppConfig();
-  const [mode, setMode] = useState<"reset" | "recover">("reset");
+  const { passwordLoginEnabled, mailEnabled } = useAppConfig();
+  const [chosenMode, setMode] = useState<"reset" | "recover">("reset");
+  const mode = mailEnabled ? chosenMode : "recover";
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const request = useApiMutation(
@@ -169,13 +172,15 @@ export const ForgotPasswordPage = () => {
                     : t("forgotPassword.recoverSubmit")}
                 </Button>
                 {error ? <p className="text-destructive text-sm">{error}</p> : null}
-                <button
-                  type="button"
-                  className="text-primary text-sm underline-offset-4 hover:underline"
-                  onClick={() => switchMode("reset")}
-                >
-                  {t("forgotPassword.backToReset")}
-                </button>
+                {mailEnabled ? (
+                  <button
+                    type="button"
+                    className="text-primary text-sm underline-offset-4 hover:underline"
+                    onClick={() => switchMode("reset")}
+                  >
+                    {t("forgotPassword.backToReset")}
+                  </button>
+                ) : null}
               </form>
             )}
           </CardContent>

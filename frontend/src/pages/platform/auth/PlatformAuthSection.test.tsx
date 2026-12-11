@@ -1,8 +1,10 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
+import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders } from "@/__tests__/helpers/render";
+import { server } from "@/__tests__/helpers/msw-server";
+import { renderPage, renderWithProviders } from "@/__tests__/helpers/render";
 import type {
   PlatformAuthSettingsResponse,
   PlatformAuthSettingsUpdate,
@@ -103,6 +105,29 @@ describe("PlatformAuthSection", () => {
       expect(
         screen.getByText(/2 communities require a sign-in through a provider of their own/)
       ).toBeInTheDocument();
+    });
+
+    it("says the emailed code needs mail where there is none, and still lets it on", async () => {
+      server.use(
+        http.get("/api/v1/config", () =>
+          HttpResponse.json({ login_methods: ["password", "sso"], mail: false })
+        )
+      );
+      settings.methods.push({
+        method: "email_otp",
+        enabled: false,
+        primary: true,
+        answers_factor: false,
+        would_strand: 0,
+      });
+      renderPage(PlatformAuthSection, { initialRoute: "/settings/platform/auth" });
+
+      expect(await screen.findByRole("link", { name: "Set up email" })).toHaveAttribute(
+        "href",
+        "/settings/platform/email"
+      );
+      fireEvent.click(screen.getByLabelText("Email OTP"));
+      expect(methodsMutate).toHaveBeenCalledWith({ methods: ["password", "sso", "email_otp"] });
     });
 
     it("will not let the last way in be withdrawn", () => {

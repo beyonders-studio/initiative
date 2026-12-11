@@ -10,6 +10,11 @@ The code is the sign-in's outcome sealed under :data:`SALT_NATIVE_HANDOFF`, and
 it is recorded as an ``auth_challenges`` row answered by the app's challenge, so
 it is spent once, counts its attempts, expires in :data:`CODE_TTL` and goes
 when the account's password or factors change.
+
+Connect in My Settings ends the same way on every client, web included: a
+ticket the signed-in account asked for opens one provider's sign-in, and the
+callback hands back a link code bound to the client's challenge, which only
+that account redeems.
 """
 
 from __future__ import annotations
@@ -60,6 +65,9 @@ class Handoff:
     device_name: str
     satisfied_providers: list[int] = field(default_factory=list)
     provider_auth: dict[str, Any] | None = None
+    #: The provider authenticated the person afresh to prove it is them, so
+    #: the code may be redeemed against the app's session as a proof.
+    proves: bool = False
 
 
 async def issue(
@@ -104,3 +112,84 @@ async def redeem(
     except InvalidToken, UnicodeDecodeError, ValueError:
         return None
     return Handoff(**data)
+
+
+@dataclass(frozen=True)
+class Link:
+    """A provider identity on its way to the account that asked to connect it."""
+
+    user_id: int
+    provider_id: int
+    subject: str
+    #: Whether the provider proved the address it asserted (``speaks_for``).
+    email_verified: bool
+
+
+async def issue_ticket(
+    system_session: AsyncSession, *, user_id: int, provider_id: int
+) -> str:
+    """A single-use ticket that opens ``provider_id``'s sign-in as a link for
+    ``user_id``. The caller commits."""
+    issued = await challenge_service.create(
+        system_session,
+        user_id=user_id,
+        purpose=challenge_service.ChallengePurpose.provider_link,
+        answer=str(provider_id),
+        ttl=CODE_TTL,
+    )
+    return issued.value
+
+
+async def spend_ticket(
+    system_session: AsyncSession, *, ticket: str, provider_id: int
+) -> int | None:
+    """The account a ticket was issued to, spending it, when it is live and
+    for ``provider_id``. The caller commits either way."""
+    challenge = await challenge_service.claim_attempt(
+        system_session,
+        value=ticket,
+        purposes=[challenge_service.ChallengePurpose.provider_link],
+    )
+    if challenge is None:
+        return None
+    answered = challenge_service.answered_by(
+        challenge, value=ticket, answer=str(provider_id)
+    )
+    spent = await challenge_service.consume(system_session, challenge)
+    return challenge.user_id if answered and spent else None
+
+
+async def issue_link(
+    system_session: AsyncSession, *, link: Link, app_challenge: str
+) -> str:
+    """Seal the identity into a code bound to ``app_challenge``. The caller commits."""
+    code = encrypt_field(json.dumps(asdict(link)), SALT_NATIVE_HANDOFF)
+    await challenge_service.create(
+        system_session,
+        user_id=link.user_id,
+        purpose=challenge_service.ChallengePurpose.provider_link_code,
+        value=code,
+        answer=app_challenge,
+        ttl=CODE_TTL,
+    )
+    return code
+
+
+async def redeem_link(
+    system_session: AsyncSession, *, code: str, code_verifier: str, user_id: int
+) -> Link | None:
+    """The identity a link code carries, spending it, when ``code_verifier``
+    answers it and ``user_id`` is the account it was issued to. The caller
+    commits."""
+    if not await challenge_service.spend_answered(
+        system_session,
+        value=code,
+        purpose=challenge_service.ChallengePurpose.provider_link_code,
+        user_id=user_id,
+        answer=s256(code_verifier),
+    ):
+        return None
+    try:
+        return Link(**json.loads(decrypt_field(code, SALT_NATIVE_HANDOFF)))
+    except InvalidToken, UnicodeDecodeError, ValueError, TypeError:
+        return None

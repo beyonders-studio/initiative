@@ -7,6 +7,7 @@
       "interface": "Präferenzen",
       "notifications": "Benachrichtigungen",
       "security": "Sicherheit",
+      "billing": "Abrechnung",
       "trash": "Papierkorb",
       "privacy": "Privatsphäre"
     },
@@ -56,8 +57,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Aktuelles Passwort",
-    "currentPasswordRequired": "Gib dein aktuelles Passwort ein, um ein neues festzulegen.",
     "newPasswordLabel": "Neues Passwort",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Hochladen",
@@ -86,6 +85,8 @@
     "description": "Mit jeder bestätigten Adresse melden Sie sich an, und Ihre Kontopost geht an alle.",
     "primary": "Hauptadresse",
     "unverified": "Nicht bestätigt",
+    "sendLink": "Link senden",
+    "sendLinkLabel": "Link zur Bestätigung von {{email}} senden",
     "makePrimary": "Als Hauptadresse festlegen",
     "removeLabel": "{{email}} entfernen",
     "primaryCannotBeRemoved": "Legen Sie zuerst eine andere Adresse als Hauptadresse fest.",
@@ -102,14 +103,7 @@
     "primaryFailed": "Die Hauptadresse konnte nicht geändert werden.",
     "removeDialogTitle": "Diese Adresse entfernen?",
     "removeDialogDescription": "Mit <strong>{{email}}</strong> melden Sie sich nicht mehr an, und Ihre Kontopost geht nicht mehr dorthin.",
-    "removeConfirm": "Entfernen",
-    "passwordLabel": "Aktuelles Passwort",
-    "addDialogTitle": "Diese Adresse hinzufügen?",
-    "addDialogDescription": "Wir senden einen Link an <strong>{{email}}</strong>, um sie zu bestätigen.",
-    "addConfirm": "Hinzufügen",
-    "primaryDialogTitle": "Diese Adresse als Hauptadresse festlegen?",
-    "primaryDialogDescription": "Passwort-Zurücksetzungen und Anmeldecodes gehen zuerst an <strong>{{email}}</strong>.",
-    "primaryConfirm": "Als Hauptadresse festlegen"
+    "removeConfirm": "Entfernen"
   },
   "heldChange": {
     "title": "Eine Änderung steht aus",
@@ -561,8 +555,6 @@
     "actionSerious": "Diese Aktion ist schwerwiegend:",
     "deactivateConfirmDescription": "Dein Konto wird deaktiviert. Du kannst dich nicht anmelden, bis die Person, die diesen Server betreibt, es wieder aktiviert. Du wirst aus jeder Community entfernt, der du angehörst, und ein erneuter Beitritt erfordert eine neue Einladung. Dein Name, deine E-Mail und deine Inhalte bleiben erhalten.",
     "softDeleteConfirmDescription": "Dein Name, deine E-Mail und dein Avatar werden entfernt. Du kannst dich nicht mehr anmelden. Von dir verfasste Kommentare, Aufgaben und andere Inhalte bleiben als „Gelöschter Benutzer“ sichtbar. Dies kann nicht rückgängig gemacht werden.",
-    "confirmPasswordLabel": "Bestätige dein Passwort",
-    "enterPassword": "Gib dein Passwort ein",
     "deactivateAccount": "Konto deaktivieren",
     "deleteAccountButton": "Konto löschen",
     "checking": "Wird geprüft…",
@@ -760,15 +752,17 @@
       },
       "email_otp": {
         "label": "E-Mail-OTP",
-        "help": "Ein Einmalcode an eine Adresse des Kontos, der auf der Anmeldeseite eingegeben wird. Jedes Konto mit einer Adresse kann ihn nutzen, deshalb bleibt er aus, bis du ihn einschaltest."
+        "help": "Ein Einmalcode an eine Adresse des Kontos, der auf der Anmeldeseite eingegeben wird. Jedes Konto mit einer Adresse kann ihn nutzen, deshalb bleibt er aus, bis du ihn einschaltest.",
+        "needsMail": "Braucht E-Mail, die noch nicht eingerichtet ist. Bis dahin erreicht kein Code jemanden.",
+        "setUpMail": "E-Mail einrichten"
       }
     },
     "sessionLifetime": {
       "title": "Sitzungsdauer",
       "description": "Die längste Zeit, die jemand ohne erneute Anmeldung auskommt, unabhängig von der Nutzung. Unabhängig davon, bei Nichtnutzung abgemeldet zu werden.",
       "label": "Stunden",
-      "placeholder": "Kein Limit",
-      "hint": "Leer lassen für kein Limit. Ein Wert unterhalb des Inaktivitätsfensters wird zum einzigen, was eine Sitzung beendet. Bereits offene Web-Sitzungen behalten ihre ursprünglichen Bedingungen; Telefone unterliegen einem verkürzten Limit sofort.",
+      "placeholder": "30 Tage",
+      "hint": "Leer lassen für 30 Tage. Ein Wert unterhalb des Inaktivitätsfensters wird zum einzigen, was eine Sitzung beendet. Bereits offene Sitzungen behalten das Ende, das sie bei der Anmeldung erhalten haben.",
       "saved": "Sitzungslimit gespeichert.",
       "error": "Das Sitzungslimit konnte nicht gespeichert werden.",
       "idleLabel": "Leerlauf (Minuten)",
@@ -1034,12 +1028,8 @@
       "submit": "Notfallzugriff",
       "activated": "Notfallzugriff aktiviert",
       "error": "Notfallzugriff nicht möglich",
-      "codeLabel": "Dein Authenticator-Code",
-      "codePlaceholder": "123456 oder ein Wiederherstellungscode",
-      "codeHelp": "Auf diesem Server ist die Zwei-Faktor-Authentifizierung aktiviert, daher musst du beim Notzugriff nachweisen, dass du es bist. Ein Authenticator-Code, ein Wiederherstellungscode oder einer deiner Passkeys genügt.",
-      "codeNotEnrolled": "Für dieses Konto sind weder ein Authenticator noch ein Passkey eingerichtet. Richte unter Sicherheit eines davon ein und nutze dann den Notzugriff.",
-      "passkeySubmit": "Notzugriff mit Passkey",
-      "passkeyPresenting": "Warten auf deinen Passkey …"
+      "codeHelp": "Auf diesem Server ist die Zwei-Faktor-Authentifizierung aktiviert. Beim Notfallzugriff bestätigst du deshalb mit einem Authenticator-Code, einem Wiederherstellungscode oder einem deiner Passkeys, dass du es bist.",
+      "codeNotEnrolled": "Für dieses Konto sind weder ein Authenticator noch ein Passkey eingerichtet. Richte unter Sicherheit eines davon ein und nutze dann den Notzugriff."
     },
     "queueTitle": "Genehmigungen",
     "queueDescription": "Gewähre, verweigere oder widerrufe zeitlich begrenzte Zugriffsanfragen.",
@@ -1409,12 +1399,7 @@
     "billing": {
       "noPlan": "Kein Tarif",
       "openLabel": "Abrechnung für {{name}} öffnen",
-      "openError": "Das Abrechnungsportal konnte nicht geöffnet werden.",
-      "factor": {
-        "title": "Bestätige, dass du es bist",
-        "description": "Wenn du die Abrechnung für {{name}} öffnest, erhältst du eine Abrechnungsfreigabe. Gib einen Code aus deiner Authenticator-App oder einen Wiederherstellungscode ein.",
-        "submit": "Abrechnung öffnen"
-      }
+      "openError": "Das Abrechnungsportal konnte nicht geöffnet werden."
     },
     "sheet": {
       "open": "Verwalten",
@@ -1829,7 +1814,12 @@
     "clearSecret": "Gespeichertes Secret entfernen",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Konten bei erster Anmeldung erstellen",
-    "allowJitHelp": "Wenn deaktiviert, können sich nur bestehende Konten mit diesem Anbieter anmelden.",
+    "allowJitHelp": "An: Wen dieser Anbieter anmeldet, bekommt beim ersten Mal ein Konto, egal was „Jedem die Registrierung erlauben“ sagt. Aus: Nur bestehende Konten melden sich damit an, und Personen mit einer Einladung.",
+    "listedLabel": "Auf der Hauptanmeldeseite zeigen",
+    "listedHelp": "Aus: Seine Schaltfläche erscheint nur auf den Anmeldelinks und Einladungsseiten der Communities, die mit ihm verbunden sind.",
+    "emailDomainsLabel": "E-Mail-Domains",
+    "emailDomainsHelp": "Dieser Anbieter verknüpft Personen per E-Mail nur bei Adressen auf diesen Domains mit bestehenden Konten. Nenne nur Domains, deren Adressen dieser Anbieter kontrolliert, damit seine Nutzer sie nicht selbst festlegen können. Lass das Feld leer bei einem Anbieter, bei dem Personen ihre Adresse selbst wählen.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Seine Aussage zählt als zweiter Faktor",
     "assertsSecondFactorHelp": "Wenn dieser Anbieter meldet, einen zweiten Faktor geprüft zu haben, erfüllt eine Anmeldung über ihn eine entsprechende Anforderung. Lassen Sie dies aus, sofern Sie nicht wissen, dass er dies zuverlässig meldet — Anmeldende werden dann nach einem eigenen Faktor gefragt.",
     "enabledLabel": "Aktiviert",
@@ -2026,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Gäste bleiben höchstens {{count}} Tage.",
     "joinAndCreateTitle": "Wer beitreten und erstellen darf",
     "publicRegistrationLabel": "Jedem die Registrierung erlauben",
-    "publicRegistrationHelpText": "Personen können ohne Einladung ein Konto anlegen. Solange das Erstellen von Communities aus ist, können sich nur Eingeladene registrieren.",
+    "publicRegistrationHelpText": "Personen ohne Einladung können ein Konto mit Passwort, Passkey oder einem Code per E-Mail anlegen. Jeder Identitätsanbieter entscheidet selbst, mit „Konten bei erster Anmeldung erstellen“. Eine Einladung kommt in jedem Fall durch.",
     "publicRegistrationEnabledToast": "Jeder kann sich registrieren.",
-    "publicRegistrationDisabledToast": "Nur Eingeladene können sich registrieren.",
+    "publicRegistrationDisabledToast": "Nur Eingeladene können ein Konto mit Passwort, Passkey oder einem Code per E-Mail anlegen.",
     "communityCreationLabel": "Jedem das Erstellen von Communities erlauben",
-    "communityCreationHelpText": "Wenn aus, können nur Personen, die auf diesem Server Communities verwalten, eine erstellen, und nur Eingeladene können sich registrieren.",
+    "communityCreationHelpText": "Wenn aus, können nur Personen, die auf diesem Server Communities verwalten, eine erstellen.",
     "communityCreationEnabledToast": "Jeder kann eine Community erstellen.",
     "communityCreationDisabledToast": "Nur Personen, die Communities verwalten, können eine erstellen.",
     "creationDailyLimitTitle": "Tageslimit pro Konto",
@@ -2148,8 +2138,6 @@
     "notSetUp": "Bei der Anmeldung wird kein Code aus einer App abgefragt.",
     "setUp": "Zwei-Faktor-Authentifizierung einrichten",
     "setUpTitle": "Zwei-Faktor-Authentifizierung einrichten",
-    "passwordPrompt": "Bestätige zum Start dein Passwort.",
-    "passwordLabel": "Aktuelles Passwort",
     "continue": "Weiter",
     "scanPrompt": "Scanne dies mit deiner Authenticator-App und gib dann den angezeigten Code ein.",
     "cannotScan": "Kannst du nicht scannen? Gib stattdessen diesen Schlüssel ein:",
@@ -2168,7 +2156,6 @@
     "codesLeft_other": "Noch {{count}} Wiederherstellungscodes",
     "regenerate": "Neue Wiederherstellungscodes",
     "regenerateTitle": "Neue Wiederherstellungscodes",
-    "regeneratePrompt": "Bestätige dein Passwort. Deine jetzigen Codes werden ungültig.",
     "turnOff": "Deaktivieren",
     "turnOffTitle": "Zwei-Faktor-Authentifizierung deaktivieren",
     "turnOffPrompt": "Bei der Anmeldung wird dann kein Code aus deiner App mehr abgefragt, und deine Wiederherstellungscodes werden verworfen. Auf deinen anderen Geräten wirst du abgemeldet.",
@@ -2193,7 +2180,6 @@
     "addPrompt": "Gib ihm einen Namen, den du später wiedererkennst. Um den Rest kümmert sich dein Browser.",
     "nameLabel": "Name",
     "namePlaceholder": "Laptop, Telefon, Sicherheitsschlüssel",
-    "passwordLabel": "Aktuelles Passwort",
     "continue": "Weiter",
     "prompting": "Folge der Abfrage deines Browsers, um fertig zu werden.",
     "promptingHint": "Dein Browser oder Passwort-Manager bittet dich um Bestätigung. Hier ist nichts weiter zu tun.",
@@ -2220,6 +2206,23 @@
     "limitReached": "Dieses Konto hat so viele Passkeys, wie es haben kann ({{limit}}). Entferne einen, um einen neuen hinzuzufügen.",
     "notOffered": "Diese Seite bietet keine Passkeys an. Die vorhandenen bleiben erhalten.",
     "error": "Das hat nicht geklappt. Versuche es erneut."
+  },
+  "signInProviders": {
+    "title": "Anmeldeanbieter",
+    "description": "Konten anderswo, mit denen du dich hier anmeldest.",
+    "lastUsed": "Zuletzt verwendet {{date}}",
+    "neverUsed": "Noch nicht verwendet.",
+    "connect": "Verbinden",
+    "connectLabel": "{{provider}} verbinden",
+    "connected": "Verbunden. Du kannst dich jetzt damit anmelden.",
+    "connectFailed": "Dieser Anbieter konnte nicht verbunden werden. Versuche es erneut.",
+    "disconnect": "Trennen",
+    "disconnectLabel": "{{provider}} trennen",
+    "disconnectTitle": "{{provider}} trennen?",
+    "disconnectDescription": "{{provider}} meldet dich dann nicht mehr an. Du kannst ihn jederzeit wieder verbinden.",
+    "disconnecting": "Wird getrennt…",
+    "disconnected": "Getrennt.",
+    "disconnectFailed": "Dieser Anbieter konnte nicht getrennt werden. Versuche es erneut."
   },
   "providerDefaults": {
     "title": "Was eine Community erbt",
@@ -2313,44 +2316,22 @@
       "platformHelp": "dein Server hat die Ordnung nach Beteiligung für alle Communities ausgeschaltet"
     }
   },
-  "billingInsights": {
-    "title": "Abrechnungskennzahlen",
-    "description": "Wie das Geschäft über alle Communities läuft: Umsatz, Abonnenten und Kündigungen.",
-    "fromPaddle": "Umsatz, wiederkehrender Umsatz, Erstattungen, Rückbuchungen und Abonnentenzahlen kommen direkt vom Zahlungsanbieter, so wie er sie berechnet hat.",
-    "fromBilling": "Communities nach Tarif, Testphasen, überfällige Zahlungen und Kündigungen kommen aus den eigenen Daten der Abrechnung.",
-    "noCommunity": "Es öffnet keine Community und braucht keine Zugriffsfreigabe: Nichts auf der Seite nennt eine Community, einen Kunden oder eine Person.",
-    "open": "Abrechnungskennzahlen öffnen",
+  "billingPages": {
+    "title": "Abrechnung",
+    "description": "Die eigenen Seiten des Abrechnungsdienstes. Er öffnet die, die Ihre Rolle erlaubt:",
+    "insights": "Kennzahlen: wie das Geschäft über alle Communities läuft, vom Zahlungsanbieter und aus den eigenen Aufzeichnungen der Abrechnung.",
+    "contracts": "Verträge: die von Hand abgerechneten Unternehmenskunden, ihre Rechnungen und die Registrierungsschlüsseldatei einer eigenen Installation.",
+    "directory": "Verzeichnis: jedes zahlende Konto, seine Communities und was als Nächstes ansteht. Nur für Eigentümer.",
+    "control": "Control: wo die Tarife dieses Servers festgelegt werden, was jeder erlaubt und die Preise, zu denen er verkauft wird. Nur für Eigentümer.",
+    "open": "Abrechnung öffnen",
     "opening": "Wird geöffnet…",
-    "openError": "Die Abrechnungskennzahlen konnten nicht geöffnet werden.",
+    "openError": "Die Abrechnung konnte nicht geöffnet werden.",
     "notConfigured": "Diese Installation hat keinen Abrechnungsdienst oder keinen Signaturschlüssel für die Übergabe.",
-    "platformOnly": "Abrechnungskennzahlen sind für Plattformbetreiber und Eigentümer."
+    "platformOnly": "Die Abrechnung ist für Plattform-Operatoren und -Eigentümer."
   },
-  "billingContracts": {
-    "title": "Verträge",
-    "description": "Die Unternehmenskunden, die von Hand abgerechnet werden, außerhalb des Zahlungsanbieters.",
-    "invoices": "Die Bedingungen jedes Vertrags, die in QuickBooks ausgestellten Rechnungen und wann sie bezahlt wurden.",
-    "keys": "Die Registrierungsschlüsseldatei einer eigenen Installation, zum Committen ins Paket-Repository zum Signieren.",
-    "noCommunity": "Sie öffnet keine Community und braucht keine Zugriffsfreigabe. Eine Community kommt über ihre eigene Abrechnungs-Operator-Konsole auf einen Vertrag.",
-    "open": "Verträge öffnen",
-    "openError": "Die Vertragskonsole konnte nicht geöffnet werden."
-  },
-  "billingDirectory": {
-    "title": "Verzeichnis",
-    "description": "Jedes zahlende Konto in einer Liste: die Paddle-Kunden und die Verträge.",
-    "lists": "Die Communities jedes Kontos, ihre Pläne und ihr Status, die nächste Abbuchung oder fällige Rechnung, der Schlüssel einer eigenen Bereitstellung und was der Abgleich gefunden hat.",
-    "readOnly": "Nur zum Lesen. Handeln Sie über die Abrechnungskonsolen der Community, mit deren eigenen Zugriffsfreigaben.",
-    "ownersOnly": "Nur für Eigentümer: Es nennt alle zahlenden Kunden auf einmal.",
-    "open": "Verzeichnis öffnen",
-    "openError": "Das Verzeichnis konnte nicht geöffnet werden."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Hier werden die Tarife dieses Servers festgelegt: was jeder Tarif erlaubt, seine Texte in jeder Sprache und die Preise, zu denen er verkauft wird.",
-    "revisions": "Jede Änderung wird als neue Revision des Katalogs gespeichert, mit der Person, die sie vorgenommen hat.",
-    "ownersOnly": "Nur für Eigentümer: Es ändert, was jeder Community verkauft und erlaubt wird.",
-    "noCommunity": "Es öffnet keine Community und braucht keine Zugriffsfreigabe.",
-    "open": "Control öffnen",
-    "openError": "Control konnte nicht geöffnet werden."
+  "myBilling": {
+    "title": "Abrechnung",
+    "description": "Die Communities, die Sie betreuen: ihre Tarife, was sie nutzen, und Änderungen, die Sie anfragen können."
   },
   "customRoles": {
     "title": "Rollen",

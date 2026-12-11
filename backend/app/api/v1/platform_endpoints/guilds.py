@@ -39,9 +39,7 @@ from app.api.deps import (
     raise_for_guild_access,
     require_surface,
 )
-from app.api.v1.platform_endpoints.password_recheck import (
-    require_password_or_recent_proof,
-)
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core import auth_context
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import Capability, user_has_capability
@@ -1392,20 +1390,6 @@ async def delete_community(
     # that is told about it and that a restore needs (``guild_has_seat``).
     guild = await guilds_service.get_guild(session, guild_id=guild_id)
 
-    # Re-check the password, where the account holds one to re-check — the
-    # same gate the account-deletion endpoint asks. An account that signs in
-    # another way has none to supply, and answers with a recent sign-in and the
-    # phrase. 400 not 401 so the SPA's axios interceptor doesn't treat a wrong
-    # password as a session expiry and force-log-out the user
-    # mid-confirmation.
-    await require_password_or_recent_proof(
-        http_request,
-        system_session,
-        current_user,
-        request.password,
-        detail=GuildMessages.INVALID_PASSWORD,
-    )
-
     # The whole phrase is uppercased, including the name, so casing on
     # the guild name can't trip up the confirmation.
     expected = f"DELETE COMMUNITY {guild.name.upper()}"
@@ -1414,6 +1398,9 @@ async def delete_community(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=GuildMessages.CONFIRMATION_MISMATCH,
         )
+
+    # After the phrase, so a typo in it does not spend the proof.
+    await require_proof(http_request, system_session, current_user, mode=ProofMode.ONCE)
 
     # End the guild's plug-in access. The guild has withdrawn its authorization, so
     # each plug-in is told to let go now rather than at the end of the retention

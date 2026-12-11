@@ -166,11 +166,6 @@ async def send_sign_in_code(
     await captcha_service.verify_or_raise(
         payload.captcha_token, remote_ip=audit_context.client_ip()
     )
-    if not await email_service.email_configured(system_session):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=AuthMessages.EMAIL_OTP_CANNOT_SEND,
-        )
 
     address = normalize_email(payload.email)
     if not await MAIL_SENDS.take(address):
@@ -183,7 +178,7 @@ async def send_sign_in_code(
     # from here exactly like an address nobody holds.
     recipient = user if user is not None and may_sign_in(user) else None
     row = (
-        await addresses.row_for(system_session, address)
+        await addresses.row_for(system_session, address, user_id=recipient.id)
         if recipient is not None
         else None
     )
@@ -295,8 +290,11 @@ async def verify_sign_in_code(
     # Arriving at the address is what proves it, so an address the account had
     # never proved is proved now — and what the account held before that goes.
     if challenge.user_email_id is not None:
-        await addresses.prove_at_sign_in(
-            system_session, user=user, address_id=challenge.user_email_id
+        await addresses.prove(
+            system_session,
+            user_id=user.id,
+            address_id=challenge.user_email_id,
+            by=addresses.ProvedBy.ARRIVING,
         )
         row = await system_session.get(UserEmail, challenge.user_email_id)
         if row is not None:
@@ -415,11 +413,6 @@ async def send_step_up_code(
     await require_login_method(session, LoginMethod.email_otp)
     # What the answer would be added to, asked for before a letter goes out.
     require_session_row(request)
-    if not await email_service.email_configured(system_session):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=AuthMessages.EMAIL_OTP_CANNOT_SEND,
-        )
     proved = await addresses.proved_only(system_session, user_id=current_user.id)
     if not proved:
         raise HTTPException(

@@ -14,9 +14,8 @@ ownership, mirroring the ``/operator/*`` endpoints.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlmodel.ext.asyncio.session import AsyncSession
-from webauthn.helpers import bytes_to_base64url
 
 from app.api.deps import (
     SystemSessionDep,
@@ -24,11 +23,11 @@ from app.api.deps import (
     get_current_active_user,
     require_capability,
 )
-from app.api.v1.platform_endpoints.session_opening import prove_second_factor
+from app.api.v1.platform_endpoints.proof import ProofMode, require_proof
 from app.core.audit_events import AuditEventType
 from app.core.capabilities import Capability
 from app.core.clock import utcnow
-from app.core.messages import AccessGrantMessages, AuthMessages
+from app.core.messages import AccessGrantMessages
 from app.db.query import build_paginated_response
 from app.models.platform.access_grant import (
     AccessGrant,
@@ -49,11 +48,8 @@ from app.schemas.platform.access_grant import (
     BreakGlassRequirements,
     GrantCaseList,
     GrantCaseRead,
-    SecondFactorAnswer,
 )
-from app.schemas.platform.passkey import PasskeyAuthenticationOptions
 from app.services import audit as audit_service
-from app.services.auth import challenges as challenge_service
 from app.services.auth import passkeys as passkey_service
 from app.services.auth import totp as totp_service
 from app.services.content_sockets import sockets as content_sockets
@@ -248,94 +244,28 @@ async def create_access_request(
     return read
 
 
-_BREAK_GLASS_PURPOSES = (challenge_service.ChallengePurpose.break_glass,)
-
-
-async def _answers_with_a_passkey(
-    session: AsyncSession, *, actor: User, credential: dict
-) -> bool:
-    """Whether the assertion in this request answers for this account.
-
-    The challenge it is held against was issued to the account by the begin
-    route below and is spent here, so what it proves belongs to this request
-    rather than to the session the request was made on — the same rule the
-    code follows.
-    """
-    presented = await passkey_service.present_against_challenge(
-        session,
-        user_id=actor.id,
-        credential=credential,
-        purposes=_BREAK_GLASS_PURPOSES,
-    )
-    if isinstance(presented, passkey_service.PresentationRefused):
-        if not presented.keep:
-            await session.rollback()
-        return False
-    return True
-
-
-async def check_second_factor(
-    session: AsyncSession, *, actor: User, answer: SecondFactorAnswer, during: str
+async def require_grant_factor(
+    request: Request, session: AsyncSession, *, actor: User
 ) -> None:
     """Take the account's own factor before a grant is self-issued.
 
-    ``during`` names the errand in the audit line a refused answer writes.
-
-    Asked for the way turning the factor off asks: against the request rather
-    than against what the session remembers, so what answers is presented at
-    the moment the grant is issued. Three things answer — a code from the
-    authenticator, a recovery code, or one of the account's passkeys. The
-    recovery code is there because an operator whose phone is gone is exactly
-    who needs to reach a community; the passkey, because a holder who signs in
-    with one has no reason to keep an authenticator app as well. A code is
-    taken by :func:`prove_second_factor`, as it is at a sign-in, so the
-    account's lock and its count of wrong answers hold here too.
+    Proved at the prompt and spent by the grant it was made for
+    (``proof.require_proof`` with ``factor_only``): a passkey, a code from the
+    authenticator or a recovery code, made then, and not a password, an
+    emailed code or a provider. The recovery code is there because an operator
+    whose phone is gone is exactly who needs to reach a community.
     """
     if not await service.demands_second_factor(session, actor=actor):
         return
-
-    # Read once: a refused assertion may put the transaction back, and the row
-    # this came from is not this function's to re-read afterwards.
-    actor_id = actor.id
-
     if not (
-        await totp_service.is_enrolled(session, user_id=actor_id)
-        or await passkey_service.count_for_user(session, user_id=actor_id)
+        await totp_service.is_enrolled(session, user_id=actor.id)
+        or await passkey_service.count_for_user(session, user_id=actor.id)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=AccessGrantMessages.SECOND_FACTOR_ENROLMENT_REQUIRED,
         )
-
-    if answer.passkey is not None:
-        if not await _answers_with_a_passkey(
-            session, actor=actor, credential=answer.passkey
-        ):
-            await audit_service.record(
-                session,
-                event_type=AuditEventType.AUTH_SECOND_FACTOR_FAILED,
-                actor_user_id=actor_id,
-                detail={"method": "passkey", "during": during},
-            )
-            await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=AccessGrantMessages.PASSKEY_INVALID,
-            )
-        return
-    if not (answer.code or answer.recovery_code):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=AccessGrantMessages.SECOND_FACTOR_REQUIRED,
-        )
-    await prove_second_factor(
-        session,
-        user_id=actor_id,
-        code=answer.code,
-        recovery_code=answer.recovery_code,
-        during=during,
-        signed_in=True,
-    )
+    await require_proof(request, session, actor, mode=ProofMode.ONCE, factor_only=True)
 
 
 @router.get("/break-glass", response_model=BreakGlassRequirements)
@@ -359,40 +289,11 @@ async def break_glass_requirements(
     )
 
 
-@router.post("/break-glass/passkey", response_model=PasskeyAuthenticationOptions)
-async def begin_break_glass_passkey(
-    session: SystemSessionDep,
-    current_user: BreakGlassDep,
-) -> PasskeyAuthenticationOptions:
-    """Options for answering a break-glass request with one of this account's
-    passkeys.
-
-    The challenge is bound to the account and to this purpose, and the request
-    that carries the assertion spends it. Presenting a key here adds nothing to
-    the session it was made on: what it answers for is the grant.
-    """
-    credentials = await passkey_service.list_for_user(session, user_id=current_user.id)
-    if not credentials:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=AuthMessages.PASSKEY_NOT_FOUND,
-        )
-
-    ceremony = passkey_service.begin_authentication(credentials=credentials)
-    await challenge_service.create(
-        session,
-        user_id=current_user.id,
-        purpose=challenge_service.ChallengePurpose.break_glass,
-        value=bytes_to_base64url(ceremony.challenge),
-    )
-    await session.commit()
-    return PasskeyAuthenticationOptions(options=ceremony.options)
-
-
 @router.post(
     "/break-glass", response_model=AccessGrantRead, status_code=status.HTTP_201_CREATED
 )
 async def break_glass_access(
+    request: Request,
     payload: BreakGlassCreate,
     session: SystemSessionDep,
     current_user: BreakGlassDep,
@@ -412,9 +313,7 @@ async def break_glass_access(
     content grant is returned, being the one the caller routes in under; both
     are in the list.
     """
-    await check_second_factor(
-        session, actor=current_user, answer=payload, during="break_glass"
-    )
+    await require_grant_factor(request, session, actor=current_user)
     notice = await _check_case(
         current_user,
         payload.case_task_id,

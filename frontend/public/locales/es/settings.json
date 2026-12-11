@@ -7,6 +7,7 @@
       "interface": "Preferencias",
       "notifications": "Notificaciones",
       "security": "Seguridad",
+      "billing": "Facturación",
       "trash": "Papelera",
       "privacy": "Privacidad"
     },
@@ -56,8 +57,6 @@
     }
   },
   "profile": {
-    "currentPasswordLabel": "Contraseña actual",
-    "currentPasswordRequired": "Introduce tu contraseña actual para establecer una nueva.",
     "newPasswordLabel": "Nueva contraseña",
     "avatarLabel": "Avatar",
     "avatarUploadTab": "Subir",
@@ -86,6 +85,8 @@
     "description": "Cualquier dirección confirmada te permite entrar, y el correo de tu cuenta llega a todas.",
     "primary": "Principal",
     "unverified": "Sin confirmar",
+    "sendLink": "Enviar enlace",
+    "sendLinkLabel": "Enviar un enlace para confirmar {{email}}",
     "makePrimary": "Hacer principal",
     "removeLabel": "Quitar {{email}}",
     "primaryCannotBeRemoved": "Haz principal otra dirección primero.",
@@ -102,14 +103,7 @@
     "primaryFailed": "No se pudo cambiar la dirección principal.",
     "removeDialogTitle": "¿Quitar esta dirección?",
     "removeDialogDescription": "<strong>{{email}}</strong> dejará de servir para entrar y de recibir el correo de tu cuenta.",
-    "removeConfirm": "Quitar",
-    "passwordLabel": "Contraseña actual",
-    "addDialogTitle": "¿Añadir esta dirección?",
-    "addDialogDescription": "Enviaremos un enlace a <strong>{{email}}</strong> para confirmarla.",
-    "addConfirm": "Añadir",
-    "primaryDialogTitle": "¿Hacer principal esta dirección?",
-    "primaryDialogDescription": "Los restablecimientos de contraseña y los códigos de inicio de sesión irán primero a <strong>{{email}}</strong>.",
-    "primaryConfirm": "Hacer principal"
+    "removeConfirm": "Quitar"
   },
   "heldChange": {
     "title": "Hay un cambio pendiente",
@@ -557,8 +551,6 @@
     "eligible": "Tu cuenta es elegible para eliminación.",
     "eligibleDeactivate": "Tu cuenta es elegible para desactivación.",
     "actionSerious": "Esta acción es seria:",
-    "confirmPasswordLabel": "Confirma tu contraseña",
-    "enterPassword": "Ingresa tu contraseña",
     "deactivateAccount": "Desactivar cuenta",
     "deleteAccountButton": "Eliminar cuenta",
     "checking": "Verificando…",
@@ -760,15 +752,17 @@
       },
       "email_otp": {
         "label": "OTP por correo",
-        "help": "Un código de un solo uso enviado a una dirección de la cuenta, que se escribe en la página de inicio de sesión. Cualquier cuenta con una dirección puede usarlo, así que permanece desactivado hasta que lo actives."
+        "help": "Un código de un solo uso enviado a una dirección de la cuenta, que se escribe en la página de inicio de sesión. Cualquier cuenta con una dirección puede usarlo, así que permanece desactivado hasta que lo actives.",
+        "needsMail": "Necesita correo, que aún no está configurado. Ningún código llega a nadie hasta entonces.",
+        "setUpMail": "Configurar el correo"
       }
     },
     "sessionLifetime": {
       "title": "Duración de la sesión",
       "description": "El máximo que alguien puede pasar sin volver a iniciar sesión, por mucho que use la aplicación. Distinto de cerrar la sesión por no usarla.",
       "label": "Horas",
-      "placeholder": "Sin límite",
-      "hint": "Déjalo en blanco para no poner límite. Una cifra menor que la ventana de inactividad pasa a ser lo único que cierra una sesión. Las sesiones web ya abiertas mantienen sus condiciones originales; los teléfonos pasan a un límite más corto de inmediato.",
+      "placeholder": "30 días",
+      "hint": "Déjalo en blanco para 30 días. Una cifra menor que la ventana de inactividad pasa a ser lo único que cierra una sesión. Las sesiones ya abiertas mantienen el final que recibieron al iniciar sesión.",
       "saved": "Límite de sesión guardado.",
       "error": "No hemos podido guardar el límite de sesión.",
       "idleLabel": "Minutos de inactividad",
@@ -1034,12 +1028,8 @@
       "submit": "Acceso de emergencia",
       "activated": "Acceso de emergencia activado",
       "error": "No se pudo activar el acceso de emergencia",
-      "codeLabel": "Tu código de autenticación",
-      "codePlaceholder": "123456, o un código de recuperación",
-      "codeHelp": "La verificación en dos pasos está activada en este servidor, así que el acceso de emergencia te pide demostrar que eres tú. Sirve un código de autenticación, un código de recuperación o una de tus claves de acceso.",
-      "codeNotEnrolled": "Esta cuenta no tiene aplicación de autenticación ni clave de acceso. Configura una en Seguridad y luego usa el acceso de emergencia.",
-      "passkeySubmit": "Acceso de emergencia con clave de acceso",
-      "passkeyPresenting": "Esperando tu clave de acceso…"
+      "codeHelp": "La autenticación en dos pasos está activada en este servidor, así que el acceso de emergencia te pedirá que demuestres que eres tú con un código de autenticación, un código de recuperación o una de tus claves de acceso.",
+      "codeNotEnrolled": "Esta cuenta no tiene aplicación de autenticación ni clave de acceso. Configura una en Seguridad y luego usa el acceso de emergencia."
     },
     "queueTitle": "Aprobaciones",
     "queueDescription": "Concede, deniega o revoca solicitudes de acceso temporal.",
@@ -1409,12 +1399,7 @@
     "billing": {
       "noPlan": "Sin plan",
       "openLabel": "Abrir la facturación de {{name}}",
-      "openError": "No se pudo abrir el portal de facturación.",
-      "factor": {
-        "title": "Confirma que eres tú",
-        "description": "Al abrir la facturación de {{name}} recibes un permiso de facturación. Introduce un código de tu aplicación de autenticación o un código de recuperación.",
-        "submit": "Abrir facturación"
-      }
+      "openError": "No se pudo abrir el portal de facturación."
     },
     "sheet": {
       "open": "Gestionar",
@@ -1829,7 +1814,12 @@
     "clearSecret": "Eliminar el secreto almacenado",
     "scopesLabel": "Scopes",
     "allowJitLabel": "Crear cuentas en el primer inicio de sesión",
-    "allowJitHelp": "Si está desactivado, solo las cuentas existentes pueden iniciar sesión con este proveedor.",
+    "allowJitHelp": "Activado: quien inicie sesión con este proveedor obtiene una cuenta la primera vez, diga lo que diga «Permitir que cualquiera se registre». Desactivado: solo inician sesión con él las cuentas existentes y las personas con una invitación.",
+    "listedLabel": "Mostrar en la página principal de inicio de sesión",
+    "listedHelp": "Desactivado: su botón solo aparece en los enlaces de inicio de sesión y las páginas de invitación de las comunidades que se conectan a él.",
+    "emailDomainsLabel": "Dominios de correo",
+    "emailDomainsHelp": "Este proveedor vincula a las personas con cuentas existentes por correo solo para direcciones de estos dominios. Indica solo dominios cuyas direcciones controle este proveedor, para que sus usuarios no puedan poner la suya. Déjalo vacío para un proveedor en el que cada persona elige su propia dirección.",
+    "emailDomainsPlaceholder": "example.com, example.org",
     "assertsSecondFactorLabel": "Su palabra cuenta como segundo factor",
     "assertsSecondFactorHelp": "Cuando este proveedor indica que ejecutó un segundo factor, un inicio de sesión a través de él satisface ese requisito. Déjelo desactivado salvo que sepa que lo informa de forma fiable: a quienes entren por ahí se les pedirá un factor propio.",
     "enabledLabel": "Activado",
@@ -2026,11 +2016,11 @@
     "maxGuestDaysSaved_other": "Los invitados se quedan {{count}} días como máximo.",
     "joinAndCreateTitle": "Quién puede unirse y crear",
     "publicRegistrationLabel": "Permitir que cualquiera se registre",
-    "publicRegistrationHelpText": "Las personas pueden crear una cuenta sin invitación. Mientras la creación de comunidades esté desactivada, solo pueden registrarse las personas invitadas.",
+    "publicRegistrationHelpText": "Quien no tenga invitación puede crear una cuenta con contraseña, clave de acceso o un código por correo. Cada proveedor de identidad decide por sí mismo, con «Crear cuentas en el primer inicio de sesión». Una invitación entra de todos modos.",
     "publicRegistrationEnabledToast": "Cualquiera puede registrarse.",
-    "publicRegistrationDisabledToast": "Solo las personas invitadas pueden registrarse.",
+    "publicRegistrationDisabledToast": "Solo quien tenga invitación puede crear una cuenta con contraseña, clave de acceso o un código por correo.",
     "communityCreationLabel": "Permitir que cualquiera cree una comunidad",
-    "communityCreationHelpText": "Si está desactivado, solo quienes gestionan comunidades en este servidor pueden crear una, y solo las personas invitadas pueden registrarse.",
+    "communityCreationHelpText": "Si está desactivado, solo quienes gestionan comunidades en este servidor pueden crear una.",
     "communityCreationEnabledToast": "Cualquiera puede crear una comunidad.",
     "communityCreationDisabledToast": "Solo quienes gestionan comunidades pueden crear una.",
     "creationDailyLimitTitle": "Límite diario por cuenta",
@@ -2148,8 +2138,6 @@
     "notSetUp": "Al iniciar sesión no se pide un código de una aplicación.",
     "setUp": "Configurar la verificación en dos pasos",
     "setUpTitle": "Configurar la verificación en dos pasos",
-    "passwordPrompt": "Confirma tu contraseña para empezar.",
-    "passwordLabel": "Contraseña actual",
     "continue": "Continuar",
     "scanPrompt": "Escanea esto con tu aplicación de autenticación e introduce el código que muestre.",
     "cannotScan": "¿No puedes escanearlo? Introduce esta clave:",
@@ -2168,7 +2156,6 @@
     "codesLeft_other": "Quedan {{count}} códigos de recuperación",
     "regenerate": "Nuevos códigos de recuperación",
     "regenerateTitle": "Nuevos códigos de recuperación",
-    "regeneratePrompt": "Confirma tu contraseña. Los códigos que tienes ahora dejarán de servir.",
     "turnOff": "Desactivar",
     "turnOffTitle": "Desactivar la verificación en dos pasos",
     "turnOffPrompt": "Al iniciar sesión dejará de pedirse un código de tu aplicación y se descartarán tus códigos de recuperación. Se cerrará tu sesión en los demás dispositivos.",
@@ -2193,7 +2180,6 @@
     "addPrompt": "Ponle un nombre que reconozcas después. Del resto se encarga tu navegador.",
     "nameLabel": "Nombre",
     "namePlaceholder": "Portátil, teléfono, llave de seguridad",
-    "passwordLabel": "Contraseña actual",
     "continue": "Continuar",
     "prompting": "Sigue las indicaciones de tu navegador para terminar.",
     "promptingHint": "Tu navegador o tu gestor de contraseñas te está pidiendo confirmación. Aquí no hay nada más que hacer.",
@@ -2220,6 +2206,23 @@
     "limitReached": "Esta cuenta tiene todas las claves de acceso que puede tener ({{limit}}). Quita una para añadir otra.",
     "notOffered": "Este sitio no ofrece claves de acceso. Las que ya tienes se conservan.",
     "error": "No ha funcionado. Inténtalo de nuevo."
+  },
+  "signInProviders": {
+    "title": "Proveedores de inicio de sesión",
+    "description": "Cuentas de otros sitios con las que inicias sesión aquí.",
+    "lastUsed": "Usado por última vez el {{date}}",
+    "neverUsed": "Aún sin usar.",
+    "connect": "Conectar",
+    "connectLabel": "Conectar {{provider}}",
+    "connected": "Conectado. Ya puedes iniciar sesión con él.",
+    "connectFailed": "No se pudo conectar ese proveedor. Inténtalo de nuevo.",
+    "disconnect": "Desconectar",
+    "disconnectLabel": "Desconectar {{provider}}",
+    "disconnectTitle": "¿Desconectar {{provider}}?",
+    "disconnectDescription": "{{provider}} dejará de iniciar tu sesión. Puedes volver a conectarlo cuando quieras.",
+    "disconnecting": "Desconectando…",
+    "disconnected": "Desconectado.",
+    "disconnectFailed": "No se pudo desconectar ese proveedor. Inténtalo de nuevo."
   },
   "providerDefaults": {
     "title": "Lo que hereda una comunidad",
@@ -2313,44 +2316,22 @@
       "platformHelp": "tu servidor ha desactivado el orden por participación en todas las comunidades"
     }
   },
-  "billingInsights": {
-    "title": "Métricas de facturación",
-    "description": "Cómo va el negocio en todas las comunidades: ingresos, suscriptores y cancelaciones.",
-    "fromPaddle": "Los ingresos, ingresos recurrentes, reembolsos, contracargos y suscriptores vienen directamente del procesador de pagos, tal como los calculó.",
-    "fromBilling": "Las comunidades por plan, pruebas, pagos atrasados y cancelaciones vienen de los registros propios del servicio de facturación.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un permiso de acceso: nada en la página identifica a una comunidad, un cliente o una persona.",
-    "open": "Abrir métricas de facturación",
+  "billingPages": {
+    "title": "Facturación",
+    "description": "Las páginas propias del servicio de facturación. Abre las que tu rol permite:",
+    "insights": "Métricas: cómo va el negocio en todas las comunidades, desde el procesador de pagos y los registros propios de facturación.",
+    "contracts": "Contratos: los clientes empresa facturados a mano, sus facturas y el archivo de clave de registro de un despliegue dedicado.",
+    "directory": "Directorio: cada cuenta que paga, sus comunidades y lo que viene después. Solo para propietarios.",
+    "control": "Control: donde se definen los planes de este servidor, lo que permite cada uno y los precios a los que se vende. Solo para propietarios.",
+    "open": "Abrir facturación",
     "opening": "Abriendo…",
-    "openError": "No se pudieron abrir las métricas de facturación.",
+    "openError": "No se pudo abrir la facturación.",
     "notConfigured": "Esta instalación no tiene servicio de facturación o clave de firma para la transferencia.",
-    "platformOnly": "Las métricas de facturación son para operadores y propietarios de la plataforma."
+    "platformOnly": "La facturación es para operadores y propietarios de la plataforma."
   },
-  "billingContracts": {
-    "title": "Contratos",
-    "description": "Los clientes empresa que se facturan a mano, fuera del procesador de pagos.",
-    "invoices": "Las condiciones de cada contrato, las facturas emitidas en QuickBooks y cuándo se pagaron.",
-    "keys": "El archivo de clave de registro de un despliegue dedicado, para subirlo al repositorio de paquetes y firmarlo.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un acceso. Una comunidad se pone en un contrato desde su propia consola de operaciones de facturación.",
-    "open": "Abrir contratos",
-    "openError": "No se pudo abrir la consola de contratos."
-  },
-  "billingDirectory": {
-    "title": "Directorio",
-    "description": "Cada cuenta que paga, en una sola lista: los clientes de Paddle y los contratos.",
-    "lists": "Las comunidades de cada cuenta, sus planes y estado, el próximo cargo o factura pendiente, la clave de un despliegue dedicado y lo que encontró la conciliación.",
-    "readOnly": "Solo lectura. Actúa sobre una cuenta desde las consolas de facturación de su comunidad, con sus propios permisos de acceso.",
-    "ownersOnly": "Solo para propietarios: nombra a todos los clientes que pagan a la vez.",
-    "open": "Abrir el directorio",
-    "openError": "No se pudo abrir el directorio."
-  },
-  "billingControl": {
-    "title": "Control",
-    "description": "Donde se definen los planes de este servidor: lo que permite cada plan, sus textos en cada idioma y los precios a los que se vende.",
-    "revisions": "Cada cambio se guarda como una nueva revisión del catálogo, con quién lo hizo.",
-    "ownersOnly": "Solo para propietarios: cambia lo que se vende y se permite a cada comunidad.",
-    "noCommunity": "No abre ninguna comunidad ni necesita un acceso.",
-    "open": "Abrir Control",
-    "openError": "No se pudo abrir Control."
+  "myBilling": {
+    "title": "Facturación",
+    "description": "Las comunidades que tienes a cargo: sus planes, lo que usan y los cambios que puedes pedir."
   },
   "customRoles": {
     "title": "Roles",

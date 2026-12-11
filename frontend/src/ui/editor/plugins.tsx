@@ -3,6 +3,8 @@ import { TabIndentationPlugin } from "@lexical/react/LexicalTabIndentationPlugin
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
 import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
+import { IS_APPLE } from "@lexical/utils";
+import { COMMAND_PRIORITY_EDITOR, KEY_DOWN_COMMAND } from "lexical";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +26,7 @@ import { AutoEmbedPlugin } from "@/ui/editor/plugins/embeds/auto-embed-plugin";
 import { TwitterPlugin } from "@/ui/editor/plugins/embeds/twitter-plugin";
 import { YouTubePlugin } from "@/ui/editor/plugins/embeds/youtube-plugin";
 import { EmojiPickerPlugin } from "@/ui/editor/plugins/emoji-picker-plugin";
+import { FindReplacePlugin } from "@/ui/editor/plugins/find-replace-plugin";
 import { FloatingLinkEditorPlugin } from "@/ui/editor/plugins/floating-link-editor-plugin";
 import { FloatingTextFormatToolbarPlugin } from "@/ui/editor/plugins/floating-text-format-plugin";
 import { MermaidPreviewPlugin } from "@/ui/editor/plugins/mermaid-preview-plugin";
@@ -64,6 +67,8 @@ import { HistoryToolbarPlugin } from "@/ui/editor/plugins/toolbar/history-toolba
 import { LinkToolbarPlugin } from "@/ui/editor/plugins/toolbar/link-toolbar-plugin";
 import { ListToolbarPlugin } from "@/ui/editor/plugins/toolbar/list-toolbar-plugin";
 import { MenuBarPlugin } from "@/ui/editor/plugins/toolbar/menu-bar-plugin";
+import { ShapesToolbarPlugin } from "@/ui/editor/plugins/toolbar/shapes-toolbar-plugin";
+import { SpacingToolbarPlugin } from "@/ui/editor/plugins/toolbar/spacing-toolbar-plugin";
 import type { InsertAction } from "@/ui/editor/plugins/toolbar/toolbar-actions";
 import { ToolbarPlugin } from "@/ui/editor/plugins/toolbar/toolbar-plugin";
 import {
@@ -172,8 +177,10 @@ function DocumentToolbar({
         panelOnly: !rich,
         node: <ElementFormatToolbarPlugin />,
       },
+      ...(rich ? [{ id: "spacing", node: <SpacingToolbarPlugin /> }] : []),
       { id: "lists", node: <ListToolbarPlugin indent={!rich} /> }
     );
+    if (rich) items.push({ id: "shapes", startsGroup: true, node: <ShapesToolbarPlugin /> });
     if (!rich) {
       items.push(
         {
@@ -287,6 +294,28 @@ export function Plugins({
     if (!editing) setDictating(false);
   }, [editing]);
   const withMenus = rich && (showToolbar || menus !== undefined);
+  // How many times find has been asked for since it opened, 0 while it is
+  // closed: each ask takes focus back to its query.
+  const [findAsked, setFindAsked] = useState(0);
+  const openFind = () => setFindAsked((asked) => asked + 1);
+  // Ctrl+F, and Word's Ctrl+H, where the menus offer find. A Mac's Ctrl+H
+  // deletes backwards, and its Cmd+H hides the app.
+  useEffect(() => {
+    if (!withMenus) return;
+    return editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event) => {
+        const key = event.key.toLowerCase();
+        const mod = IS_APPLE ? event.metaKey : event.ctrlKey;
+        if (!mod || event.altKey || event.shiftKey) return false;
+        if (key !== "f" && !(key === "h" && !IS_APPLE)) return false;
+        event.preventDefault();
+        setFindAsked((asked) => asked + 1);
+        return true;
+      },
+      COMMAND_PRIORITY_EDITOR
+    );
+  }, [editor, withMenus]);
 
   // Enforce read-only mode. Viewing reads the document as it stands, so it
   // takes no writing either.
@@ -378,9 +407,17 @@ export function Plugins({
               suggestable={suggestions !== null}
               dictating={dictating}
               onDictatingChange={setDictating}
+              onFind={openFind}
             />
           ) : null}
           {toolbarRow(blockType)}
+          {withMenus && findAsked > 0 ? (
+            <FindReplacePlugin
+              canReplace={!readOnly && mode !== "viewing"}
+              focusKey={findAsked}
+              onClose={() => setFindAsked(0)}
+            />
+          ) : null}
         </div>
       )}
     </ToolbarPlugin>

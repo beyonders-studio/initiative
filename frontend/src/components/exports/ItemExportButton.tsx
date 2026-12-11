@@ -98,7 +98,7 @@ export function useWidgetPictures(
 ): WidgetPictures | undefined {
   const communityId = useActiveCommunityId();
   return tool === Tool.file && item?.file_type === FileType.lexical
-    ? () => pictureWidgets(communityId, item.content)
+    ? (format) => pictureWidgets(communityId, item.content, format)
     : undefined;
 }
 

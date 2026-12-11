@@ -130,10 +130,9 @@ class AuthSession(SQLModel, table=True):
     # the app alone (``expires_at``, which every rotation pushes forward).
     #
     # Stamped once when the sign-in happens and carried through every rotation
-    # unchanged, so renewing costs no extra read. NULL means the deployment
-    # asked for no limit.
-    chain_expires_at: datetime | None = Field(
-        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    # unchanged, so renewing costs no extra read.
+    chain_expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False)
     )
     revoked_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
@@ -165,5 +164,18 @@ class AuthSession(SQLModel, table=True):
     #: of another (a step-up, a replacement). Its own chain starts afresh, so
     #: this is what still says how long the person has been signed in here.
     continues_since: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    #: When the person last proved it was them at the prompt: a step-up, never
+    #: a sign-in. ``proved_with`` is the ``amr`` that proof added, and
+    #: ``proof_spent_at`` when an action that takes a proof once spent it
+    #: (``app.api.v1.platform_endpoints.proof``). Carried across every renewal.
+    proved_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    proved_with: list[str] | None = Field(
+        default=None, sa_column=Column(ARRAY(Text), nullable=True)
+    )
+    proof_spent_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
