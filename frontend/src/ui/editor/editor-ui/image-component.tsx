@@ -231,7 +231,7 @@ export default function ImageComponent({
   const locked = format.lockAspect !== false;
   const drawnHeight = locked ? "inherit" : height;
   // The caption is the node's `captionState`, and the caption editor shows it.
-  useNestedEditorState(caption, captionState, (next) => {
+  useNestedEditorState(caption, captionState, editingMode, (next) => {
     const node = $getNodeByKey(nodeKey);
     if ($isImageNode(node) && node.getCaptionState() !== next) node.setCaptionState(next);
   });
@@ -494,11 +494,13 @@ export default function ImageComponent({
   // it. What comes out is the page's own picture: whatever the picture came
   // from, an upload or a file in Files, stays as it is.
   const editedFrom = original || src;
-  const saveEdits = async ({ edits: next, file, keepOriginal }: PhotoEditorSave) => {
+  const saveEdits = async ({ edits: next, file, keepOriginal, ratio }: PhotoEditorSave) => {
     const shown = file && upload ? await upload(file) : editedFrom;
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
-      if ($isImageNode(node)) node.setPicture(shown, file && keepOriginal ? editedFrom : "", next);
+      if ($isImageNode(node)) {
+        node.setPicture(shown, file && keepOriginal ? editedFrom : "", next, ratio);
+      }
     });
     if (featured?.url === src && images.canBeFeatured(shown)) featured.set(shown);
   };
@@ -582,6 +584,7 @@ export default function ImageComponent({
             <LexicalNestedComposer
               initialEditor={caption}
               initialNodes={[RootNode, TextNode, ParagraphNode]}
+              skipEditableListener
             >
               <AutoFocusPlugin />
               <HistoryPlugin />

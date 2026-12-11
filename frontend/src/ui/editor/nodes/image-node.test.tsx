@@ -188,6 +188,43 @@ describe("an image caption", () => {
     await waitFor(() => expect(captionOf(saved.at(-1))).toContain("After"));
   });
 
+  it("is written only while editing, as a shape's words are", async () => {
+    // A suggestion carries the document's own words, not a caption's.
+    const user = userEvent.setup();
+    const state = imageWithCaption("Before");
+    state.root.children[0].children.push({
+      type: "shape",
+      version: 1,
+      shape: "rect",
+      width: 96,
+      height: 96,
+      fill: "red",
+      textBody: { editorState: captionText("In a shape") },
+    } as unknown as (typeof state.root.children)[0]["children"][0]);
+    const { container } = renderPage(() => (
+      <Editor
+        editorSerializedState={state as unknown as SerializedEditorState}
+        suggestions={{ by: 1, canSuggest: true, mode: "suggesting", onModeChange: vi.fn() }}
+      />
+    ));
+    const { document, caption } = await editorsIn(container);
+    const words = () => container.querySelector('[aria-label="Shape text"]');
+
+    await waitFor(() => {
+      expect(caption).toHaveAttribute("contenteditable", "false");
+      expect(words()).toHaveAttribute("contenteditable", "false");
+    });
+    expect(document).toHaveAttribute("contenteditable", "true");
+
+    await user.click(screen.getByRole("button", { name: "Mode: Suggesting" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Editing/ }));
+
+    await waitFor(() => {
+      expect(caption).toHaveAttribute("contenteditable", "true");
+      expect(words()).toHaveAttribute("contenteditable", "true");
+    });
+  });
+
   it("shows a caption written elsewhere, as collaboration delivers it", async () => {
     const { container } = renderPage(() => (
       <Editor
@@ -417,6 +454,70 @@ describe("an image", () => {
       expect(savedImage()).toMatchObject({ width: 300, height: 50, $: { lockAspect: false } })
     );
     expect(picture.style.height).toBe("50px");
+  });
+
+  it("keeps its width through an edit that changes its proportions, its height theirs", async () => {
+    // A 4:1 crop of a square picture, stretched to 200 by 40; the photo
+    // editor reads the square one's bytes.
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload: (() => void) | null = null;
+        naturalWidth = 100;
+        naturalHeight = 100;
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+        decode = () => Promise.resolve();
+      }
+    );
+    vi.stubGlobal("fetch", async () => new Response(new Blob(["png"], { type: "image/png" })));
+    const user = userEvent.setup();
+    const saved: SerializedEditorState[] = [];
+    const state = pictures("picture");
+    Object.assign(state.root.children[0].children[0], {
+      src: "/uploads/cropped.png",
+      original: "/uploads/picture.png",
+      edits: { ...NO_EDITS, crop: { x: 0, y: 0, w: 1, h: 0.25 } },
+      width: 200,
+      height: 40,
+      $: { lockAspect: false },
+    });
+    const { container } = renderPage(() => (
+      <Editor
+        showToolbar={false}
+        editorSerializedState={state as unknown as SerializedEditorState}
+        onSerializedChange={(next) => saved.push(next)}
+        extension={defineExtension({
+          name: "@test/upload",
+          dependencies: [configExtension(ImagesExtension, { useUpload: () => vi.fn() })],
+        })}
+      />
+    ));
+    const document = await waitFor(() => {
+      expect(container.querySelector('img[alt="picture"]')).not.toBeNull();
+      return container.querySelector<Editable>('[data-lexical-editor="true"]') as Editable;
+    });
+    document.__lexicalEditor.update(() => {
+      const selection = $createNodeSelection();
+      selection.add($getRoot().getFirstDescendant()?.getKey() ?? "");
+      $setSelection(selection);
+    });
+
+    // Back to the whole square picture.
+    await user.click(await screen.findByRole("button", { name: "Edit picture" }));
+    await user.click(await screen.findByRole("button", { name: "Reset" }));
+    const save = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    await waitFor(() =>
+      expect(imageIn(saved.at(-1))).toMatchObject({
+        src: "/uploads/picture.png",
+        width: 200,
+        height: 200,
+      })
+    );
   });
 
   it("pages through the document's pictures in the order they are read", async () => {

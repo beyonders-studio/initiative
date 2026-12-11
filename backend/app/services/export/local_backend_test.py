@@ -268,7 +268,8 @@ async def test_file_template_interleaves_nested_lists():
 
 async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     """Typst fails a compile on a missing image file, so an asset gone from
-    storage must degrade its block to alt text — not fail the export."""
+    storage must degrade its block, or its picture in a table cell, to alt
+    text — not fail the export."""
     import io
 
     from pypdf import PdfReader
@@ -287,6 +288,12 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
                     "title": "T",
                     "blocks": [
                         {"type": "image", "asset": "gone.png", "alt": "GONEALT"},
+                        {
+                            "type": "table",
+                            "rows": [
+                                [[{"picture": {"asset": "gone.png", "alt": "CELLALT"}}]]
+                            ],
+                        },
                         {"type": "paragraph", "runs": [{"text": "AFTERWARDS"}]},
                     ],
                     "assets": [{"key": "gone.png", "name": "gone.png"}],
@@ -297,12 +304,24 @@ async def test_file_pdf_degrades_missing_asset(monkeypatch, tmp_path):
     artifacts = await LocalRenderBackend().render(request)
     text = PdfReader(io.BytesIO(artifacts[0].content)).pages[0].extract_text()
     assert "GONEALT" in text  # degraded to alt text
+    assert "CELLALT" in text
     assert "AFTERWARDS" in text  # rest of the file survived
+
+
+def _in_a_table_cell(picture: dict) -> dict:
+    """``picture`` in a table's one cell, its column 100px wide."""
+    cell = {
+        "type": "tablecell",
+        "children": [{"type": "paragraph", "children": [picture]}],
+    }
+    row = {"type": "tablerow", "children": [cell]}
+    return {"type": "table", "colWidths": [100], "children": [row]}
 
 
 async def test_file_pdf_draws_a_formatted_picture():
     """A picture bordered, see-through, shadowed, turned and flipped compiles
-    as its picture inside the SVG frame drawn around it."""
+    as its picture inside the SVG frame drawn around it, in a table cell
+    too."""
     import io
 
     from PIL import Image
@@ -319,8 +338,13 @@ async def test_file_pdf_draws_a_formatted_picture():
             "root": {
                 "type": "root",
                 "children": [
-                    {"type": "image", "src": "/uploads/1/pic.png", "$": state}
-                    for state in (look | {"shadow": True}, turn)
+                    *(
+                        {"type": "image", "src": "/uploads/1/pic.png", "$": state}
+                        for state in (look | {"shadow": True}, turn)
+                    ),
+                    _in_a_table_cell(
+                        {"type": "image", "src": "/uploads/1/pic.png", "$": look | turn}
+                    ),
                 ],
             }
         },
@@ -340,13 +364,13 @@ async def test_file_pdf_draws_a_formatted_picture():
         ),
     )
     artifacts = await LocalRenderBackend().render(request)
-    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 2
+    assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 3
 
 
 async def test_file_pdf_stretches_only_an_unlocked_picture():
     """Unlocked, a picture is drawn at the width and height it was given; a
     locked one at its width, its height from its proportions, whatever
-    height it still keeps."""
+    height it still keeps; one in a table cell no wider than the cell."""
     import io
     import re
 
@@ -358,11 +382,12 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     picture = io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
     sized = {"type": "image", "src": "/uploads/1/pic.png", "width": 200, "height": 50}
+    unlocked = sized | {"$": {"lockAspect": False}}
     blocks, _assets = blocks_from_editor_state(
         {
             "root": {
                 "type": "root",
-                "children": [sized | {"$": {"lockAspect": False}}, sized],
+                "children": [unlocked, sized, _in_a_table_cell(unlocked)],
             }
         },
         guild_id=1,
@@ -384,8 +409,9 @@ async def test_file_pdf_stretches_only_an_unlocked_picture():
     drawn = re.findall(
         r"(\S+) 0 0 (\S+) \S+ \S+ cm\s*/\S+ Do", page.get_contents().get_data().decode()
     )
-    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1.
-    assert drawn == [("125", "31.25"), ("125", "62.5")]
+    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1;
+    # in the cell, as wide as its 100px less 6pt a side, at 4:1.
+    assert drawn == [("125", "31.25"), ("125", "62.5"), ("50.5", "12.625")]
 
 
 async def test_tabular_formats_skip_template_resolution():

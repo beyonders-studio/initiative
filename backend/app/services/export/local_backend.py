@@ -303,21 +303,33 @@ def _compile_with_assets(
             (assets_dir / name).write_bytes(blob)
             staged.add(name)
 
-        # Typst FAILS the compile on a missing image file, so any image block
-        # whose asset didn't stage degrades to its alt text.
-        # A callout and a column hold blocks of their own, so the walk goes
-        # into them too.
+        # Typst FAILS the compile on a missing image file, so any picture
+        # whose asset didn't stage degrades to its alt text: an image block,
+        # or a picture in a table cell's runs. A callout and a column hold
+        # blocks of their own, so the walk goes into them too.
+        def alt_run(picture: dict) -> dict | None:
+            if picture.get("asset") and picture["asset"] not in staged:
+                return {"text": picture.get("alt") or "[image]"}
+            return None
+
         def degrade(blocks: list) -> list:
             out = []
             for b in blocks:
-                if (
-                    b.get("type") == "image"
-                    and b.get("asset")
-                    and b["asset"] not in staged
-                ):
+                if b.get("type") == "image" and (run := alt_run(b)):
+                    b = {"type": "paragraph", "runs": [run]}
+                elif b.get("type") == "table":
                     b = {
-                        "type": "paragraph",
-                        "runs": [{"text": b.get("alt") or "[image]"}],
+                        **b,
+                        "rows": [
+                            [
+                                [
+                                    ("picture" in r and alt_run(r["picture"])) or r
+                                    for r in cell
+                                ]
+                                for cell in row
+                            ]
+                            for row in b.get("rows") or []
+                        ],
                     }
                 elif b.get("type") == "callout":
                     b = {**b, "blocks": degrade(b.get("blocks") or [])}

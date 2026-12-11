@@ -384,6 +384,7 @@ def test_image_resize_carried_and_honored_in_docx():
                 "src": f"/uploads/{GUILD}/pic.png",
                 "altText": "untouched",
                 "width": "inherit",  # editor default: no resize stored
+                "height": 900,  # stored alone, as an imported page's may be
             },
             {
                 "type": "image",
@@ -398,7 +399,8 @@ def test_image_resize_carried_and_honored_in_docx():
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[0]["width"] == 192  # width wins; stale height not carried
     assert "height" not in blocks[0]
-    assert "width" not in blocks[1]  # "inherit" ignored
+    # "inherit" and a lone height ignored, as the editor ignores them.
+    assert blocks[1].keys().isdisjoint({"width", "height"})
     # Unlocked, it keeps both sides it was given.
     assert (blocks[2]["width"], blocks[2]["height"]) == (192, 48)
 
@@ -425,6 +427,59 @@ def test_image_resize_carried_and_honored_in_docx():
     for tag in ("a:ln", "a:alphaModFix", "a:outerShdw"):
         assert next(untouched.iter(qn(tag)), None) is None
     assert untouched.find(f".//{qn('a:xfrm')}").attrib == {}
+
+
+def test_a_picture_in_a_table_cell_stays_in_the_cell():
+    """Kept among the cell's runs, its file among the assets, a picture is
+    drawn in its cell: in Word no wider than the cell holds, stretched as it
+    was unlocked and formatted as the page draws it."""
+    import docx
+    import pytest
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    from PIL import Image
+
+    picture = {
+        "type": "image",
+        "src": f"/uploads/{GUILD}/pic.png",
+        "altText": "cell",
+        "width": 192,
+        "height": 48,
+        "$": {"lockAspect": False, "rotation": 90, "outline": "#ff0000"},
+    }
+    words = [_text("before "), picture, _text(" after")]
+    cell = {"type": "tablecell", "children": [{"type": "paragraph", "children": words}]}
+    state = _state(
+        [
+            {
+                "type": "table",
+                "colWidths": [100, 300],
+                "children": [_row(cell, _cell(""))],
+            }
+        ]
+    )
+
+    (table,), assets = blocks_from_editor_state(state, guild_id=GUILD)
+    runs = table["rows"][0][0]
+    assert [run.get("text") for run in runs] == ["before ", None, " after"]
+    assert runs[1]["picture"]["asset"] == "pic.png"
+    assert assets == [{"key": "pic.png", "name": "pic.png"}]
+    assert "| before ![cell](</uploads/7/pic.png>) after |" in editor_markdown(state)
+
+    png = io.BytesIO()
+    Image.new("RGB", (4, 1), "red").save(png, format="PNG")
+    content = render_docx(
+        {"title": "", "blocks": [table], "assets": assets}, lambda key: png.getvalue()
+    )
+    document = docx.Document(io.BytesIO(content))
+    (shape,) = document.inline_shapes
+    (inline,) = document.tables[0].cell(0, 0)._tc.iter(qn("wp:inline"))
+    assert inline is shape._inline
+    # The 100px column at Word's 11pt a 16px, inside its 5.4pt a side.
+    assert shape.width == pytest.approx(Pt(100 * 11 / 16 - 10.8), abs=1)
+    assert shape.height == pytest.approx(shape.width / 4, abs=1)
+    assert inline.find(f".//{qn('a:xfrm')}").get("rot") == "5400000"
+    assert next(inline.iter(qn("a:ln")), None) is not None
 
 
 def test_docx_degrades_unreadable_image_to_alt_text():

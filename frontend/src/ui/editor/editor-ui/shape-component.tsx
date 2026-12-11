@@ -211,7 +211,7 @@ export default function ShapeComponent({
     }
   }, [open, textBody, textBodyState]);
 
-  useNestedEditorState(textBody, textBodyState, (next) => {
+  useNestedEditorState(textBody, textBodyState, editing, (next) => {
     const node = $getNodeByKey(nodeKey);
     if ($isShapeNode(node) && node.getTextBodyState() !== next) node.setTextBodyState(next);
   });
@@ -412,6 +412,7 @@ export default function ShapeComponent({
               <LexicalNestedComposer
                 initialEditor={textBody}
                 initialNodes={[RootNode, TextNode, ParagraphNode]}
+                skipEditableListener
               >
                 <HistoryPlugin />
                 <RichTextPlugin

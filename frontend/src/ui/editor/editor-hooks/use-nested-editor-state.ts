@@ -13,10 +13,16 @@ const FROM_NODE = "nested-from-node";
  * it: one written elsewhere (another collaborator, a node made by
  * collaboration) arrives as a new `state`, and what is typed is handed to
  * `$write`, inside an update of the node's editor.
+ *
+ * It is written in only while `editing`: a suggestion carries the document's
+ * own words, so a caption or a shape's text is read-only while suggesting, as
+ * it is while viewing. Its composer leaves this to the hook
+ * (`skipEditableListener`), which would otherwise follow the document's.
  */
 export function useNestedEditorState(
   nested: LexicalEditor,
   state: string,
+  editing: boolean,
   $write: (state: string) => void
 ): void {
   const [editor] = useLexicalComposerContext();
@@ -24,6 +30,8 @@ export function useNestedEditorState(
   // The state last shown or written from here, so the echo of an edit is not
   // shown again over what has been typed since.
   const shownRef = useRef<string | null>(null);
+
+  useEffect(() => nested.setEditable(editing), [nested, editing]);
 
   useEffect(() => {
     if (state === shownRef.current) return;
