@@ -318,14 +318,6 @@ async def _store_attachments(
     inline: dict[str, str] = {}
     if not kept:
         return links, inline
-    try:
-        await enforce_storage_quota(
-            session,
-            guild_id=guild_id,
-            incoming_bytes=sum(len(data) for _part, data, *_rest in kept),
-        )
-    except StorageQuotaExceededError:
-        raise Refused(FULL)
     await storage_config.ensure_storage_config_fresh(session)
     for part, data, name, content_type, extension in kept:
         url = await store_upload(
@@ -343,6 +335,14 @@ async def _store_attachments(
             shown = name.replace("[", "(").replace("]", ")")
             image = "!" if content_type.startswith("image/") else ""
             links.append(f"{image}[{shown}]({url})")
+    try:
+        await enforce_storage_quota(
+            session,
+            guild_id=guild_id,
+            incoming_bytes=sum(len(data) for _part, data, *_rest in kept),
+        )
+    except StorageQuotaExceededError:
+        raise Refused(FULL)
     return links, inline
 
 

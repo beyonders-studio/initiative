@@ -469,9 +469,6 @@ async def _store_file(
             initiative_id=initiative_id,
         )
     else:
-        await attachments_service.enforce_storage_quota(
-            session, guild_id=guild_id, incoming_bytes=size
-        )
         file_url = await attachments_service.store_upload(
             session,
             guild_id=guild_id,
@@ -479,6 +476,9 @@ async def _store_file(
             data=contents,
             content_type=mime_type,
             initiative_id=initiative_id,
+        )
+        await attachments_service.enforce_storage_quota(
+            session, guild_id=guild_id, incoming_bytes=size
         )
     return {
         "file_url": file_url,

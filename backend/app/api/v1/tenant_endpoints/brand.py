@@ -109,9 +109,6 @@ async def set_community_brand_font(
         raise _font_invalid()
     if spec_of(type_of_media(content_type)).kind is not FileKind.font:
         raise _font_invalid()
-    await enforce_storage_quota(
-        session, guild_id=guild_id, incoming_bytes=len(contents)
-    )
     await storage_config.ensure_storage_config_fresh(session)
     font.url = await store_upload(
         session,
@@ -119,6 +116,9 @@ async def set_community_brand_font(
         filename=new_upload_filename(extension, prefix=BRAND_FONT_PREFIX),
         data=contents,
         content_type=content_type,
+    )
+    await enforce_storage_quota(
+        session, guild_id=guild_id, incoming_bytes=len(contents)
     )
     settings = await brand_service.settings_row(session, lock=True)
     brand = brand_service.read(settings)

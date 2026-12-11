@@ -139,12 +139,6 @@ async def copy_assets_in(
             if found is not None:
                 kept[path] = found
 
-    await enforce_storage_quota(
-        session,
-        guild_id=guild_id,
-        incoming_bytes=sum(len(data) for data, _ in kept.values()),
-    )
-
     to_url: dict[str, str] = {}
     for path, (data, content_type) in kept.items():
         key = new_upload_filename(_EXTENSIONS.get(content_type, ""))
@@ -158,5 +152,10 @@ async def copy_assets_in(
             created_by_kind=ActorKind.member,
             initiative_id=initiative_id,
         )
+    await enforce_storage_quota(
+        session,
+        guild_id=guild_id,
+        incoming_bytes=sum(len(data) for data, _ in kept.values()),
+    )
     await session.flush()
     return _replace_strings(envelope, to_url)
