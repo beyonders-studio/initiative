@@ -188,6 +188,43 @@ describe("an image caption", () => {
     await waitFor(() => expect(captionOf(saved.at(-1))).toContain("After"));
   });
 
+  it("is written only while editing, as a shape's words are", async () => {
+    // A suggestion carries the document's own words, not a caption's.
+    const user = userEvent.setup();
+    const state = imageWithCaption("Before");
+    state.root.children[0].children.push({
+      type: "shape",
+      version: 1,
+      shape: "rect",
+      width: 96,
+      height: 96,
+      fill: "red",
+      textBody: { editorState: captionText("In a shape") },
+    } as unknown as (typeof state.root.children)[0]["children"][0]);
+    const { container } = renderPage(() => (
+      <Editor
+        editorSerializedState={state as unknown as SerializedEditorState}
+        suggestions={{ by: 1, canSuggest: true, mode: "suggesting", onModeChange: vi.fn() }}
+      />
+    ));
+    const { document, caption } = await editorsIn(container);
+    const words = () => container.querySelector('[aria-label="Shape text"]');
+
+    await waitFor(() => {
+      expect(caption).toHaveAttribute("contenteditable", "false");
+      expect(words()).toHaveAttribute("contenteditable", "false");
+    });
+    expect(document).toHaveAttribute("contenteditable", "true");
+
+    await user.click(screen.getByRole("button", { name: "Mode: Suggesting" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Editing/ }));
+
+    await waitFor(() => {
+      expect(caption).toHaveAttribute("contenteditable", "true");
+      expect(words()).toHaveAttribute("contenteditable", "true");
+    });
+  });
+
   it("shows a caption written elsewhere, as collaboration delivers it", async () => {
     const { container } = renderPage(() => (
       <Editor
