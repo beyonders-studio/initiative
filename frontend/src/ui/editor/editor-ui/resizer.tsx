@@ -15,20 +15,31 @@ const Direction = {
 };
 
 /** The eight handles that resize what `elementRef` holds while it is
- *  selected: a corner keeps its proportions, a side moves one edge. Never
- *  smaller than `minSize` px, nor wider than the editor. */
+ *  selected: a corner keeps its proportions, a side moves one edge, or keeps
+ *  them too where `lockAspect` says. Never smaller than `minSize` px, nor
+ *  wider than the editor. With `onRotate`, a ninth above turns it. */
 export function Resizer({
   onResizeStart,
   onResizeEnd,
   elementRef,
   editor,
   minSize,
+  lockAspect = false,
+  rotation = 0,
+  onRotate,
 }: {
   editor: LexicalEditor;
   elementRef: { current: null | HTMLElement };
   onResizeEnd: (width: number, height: number) => void;
   onResizeStart: () => void;
   minSize: number;
+  lockAspect?: boolean;
+  /** How far it is turned, clockwise in degrees: a handle is dragged along
+   *  its turned side. */
+  rotation?: number;
+  /** Told each angle as the turning handle is dragged, in whole degrees or,
+   *  with Shift, steps of 15°; `done` with the last. */
+  onRotate?: (rotation: number, done: boolean) => void;
 }): JSX.Element {
   const controlWrapperRef = useRef<HTMLDivElement>(null);
   const userSelect = useRef({
@@ -107,7 +118,8 @@ export function Resizer({
 
     if (element !== null && controlWrapper !== null) {
       event.preventDefault();
-      const { width, height } = element.getBoundingClientRect();
+      // Its own size: a turned box's bounds are wider.
+      const { offsetWidth: width, offsetHeight: height } = element;
       const zoom = calculateZoomLevel(element);
       const positioning = positioningRef.current;
       positioning.startWidth = width;
@@ -140,35 +152,32 @@ export function Resizer({
 
     if (element !== null && positioning.isResizing) {
       const zoom = calculateZoomLevel(element);
-      // Corner cursor
-      if (isHorizontal && isVertical) {
-        let diff = Math.floor(positioning.startX - event.clientX / zoom);
-        diff = positioning.direction & Direction.east ? -diff : diff;
-
-        const width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
-
-        const height = width / positioning.ratio;
-        element.style.width = `${width}px`;
-        element.style.height = `${height}px`;
-        positioning.currentHeight = height;
-        positioning.currentWidth = width;
-      } else if (isVertical) {
-        let diff = Math.floor(positioning.startY - event.clientY / zoom);
-        diff = positioning.direction & Direction.south ? -diff : diff;
-
-        const height = clamp(positioning.startHeight + diff, minSize, maxHeightContainer);
-
-        element.style.height = `${height}px`;
-        positioning.currentHeight = height;
+      // How far it is dragged, along its own sides.
+      const turn = (rotation * Math.PI) / 180;
+      const x = event.clientX / zoom - positioning.startX;
+      const y = event.clientY / zoom - positioning.startY;
+      const across = Math.floor(x * Math.cos(turn) + y * Math.sin(turn));
+      const down = Math.floor(y * Math.cos(turn) - x * Math.sin(turn));
+      let width = positioning.startWidth;
+      let height = positioning.startHeight;
+      if (isVertical && !isHorizontal) {
+        const diff = positioning.direction & Direction.south ? down : -down;
+        // Locked, the width the height gives stays inside the editor too.
+        const most = lockAspect
+          ? Math.min(maxHeightContainer, maxWidthContainer / positioning.ratio)
+          : maxHeightContainer;
+        height = clamp(positioning.startHeight + diff, minSize, most);
+        if (lockAspect) width = height * positioning.ratio;
       } else {
-        let diff = Math.floor(positioning.startX - event.clientX / zoom);
-        diff = positioning.direction & Direction.east ? -diff : diff;
-
-        const width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
-
-        element.style.width = `${width}px`;
-        positioning.currentWidth = width;
+        const diff = positioning.direction & Direction.east ? across : -across;
+        width = clamp(positioning.startWidth + diff, minSize, maxWidthContainer);
+        // A corner keeps its proportions.
+        if (isVertical || lockAspect) height = width / positioning.ratio;
       }
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      positioning.currentHeight = height;
+      positioning.currentWidth = width;
     }
   };
   const handlePointerUp = () => {
@@ -196,8 +205,39 @@ export function Resizer({
       document.removeEventListener("pointerup", handlePointerUp);
     }
   };
+  const handleTurnDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const element = elementRef.current;
+    if (!editor.isEditable() || element === null || !onRotate) return;
+    event.preventDefault();
+    // Turned about its middle, which turning leaves where it is.
+    const box = element.getBoundingClientRect();
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    let angle = rotation;
+    const onMove = (move: PointerEvent) => {
+      // The handle is above the middle: there, it is not turned.
+      const degrees =
+        (Math.atan2(move.clientY - middle.y, move.clientX - middle.x) * 180) / Math.PI + 90;
+      const step = move.shiftKey ? 15 : 1;
+      angle = (((Math.round(degrees / step) * step) % 360) + 360) % 360;
+      onRotate(angle, false);
+    };
+    const onUp = () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      onRotate(angle, true);
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+  };
+
   return (
     <div ref={controlWrapperRef}>
+      {onRotate ? (
+        <div
+          className="absolute -top-8 left-1/2 size-3 -translate-x-1/2 cursor-grab rounded-full border-2 border-primary bg-background"
+          onPointerDown={handleTurnDown}
+        />
+      ) : null}
       <div
         className="absolute -top-2.5 left-1/2 h-2 w-2 -translate-x-1/2 cursor-ns-resize bg-primary"
         onPointerDown={(event) => {

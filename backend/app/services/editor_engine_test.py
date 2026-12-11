@@ -417,12 +417,27 @@ def test_a_workbooks_formulas_read_as_the_grid_shows_them():
 
 
 def test_shapes_are_drawn_as_the_page_draws_them():
-    """A name the page does not know draws as a rectangle; a line is open,
-    with no text color; the words on a light fill are dark."""
+    """A name the page does not know draws as a rectangle, a form it does not
+    have left out; a line is open, with no text color, its arrowheads drawn
+    and given back; the words on a light fill are dark."""
     rect, line = editor_engine.draw_shapes(
         [
-            {"shape": "nonsense", "width": 100, "height": 50, "fill": "#ffffff"},
-            {"shape": "line", "width": 100, "height": 50, "fill": "#ffffff"},
+            {
+                "shape": "nonsense",
+                "width": 100,
+                "height": 50,
+                "fill": "#ffffff",
+                "adjustments": {"adj": 5000},
+                "tailEnd": {"type": "triangle"},
+            },
+            {
+                "shape": "line",
+                "width": 100,
+                "height": 50,
+                "fill": "#ffffff",
+                "outlineWidth": 2,
+                "tailEnd": {"type": "triangle", "width": "lg"},
+            },
         ]
     )
 
@@ -431,6 +446,13 @@ def test_shapes_are_drawn_as_the_page_draws_them():
         "open": False,
         "ink": "#0F172A",
         "paths": [{"d": "M0 0L100 0L100 50L0 50Z", "fill": "norm", "stroke": True}],
+        "markers": [],
         "text": {"left": 0, "top": 0, "right": 100, "bottom": 50},
+        "bounds": {"x": -0.75, "y": -0.75, "width": 101.5, "height": 51.5},
+        "adjustments": {},
+        "headEnd": None,
+        "tailEnd": None,
     }
     assert (line["shape"], line["open"], line["ink"]) == ("line", True, None)
+    assert line["tailEnd"] == {"type": "triangle", "width": "lg", "length": "med"}
+    assert [marker["paint"] for marker in line["markers"]] == ["fill"]

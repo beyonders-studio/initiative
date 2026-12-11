@@ -387,5 +387,39 @@
     "heightHint": "Drag to change its height. Double-click to fit it to what it holds."
   },
   "editPicture": "Edit picture",
-  "pictureNotAdded": "The picture couldn't be added. Try again."
+  "pictureNotAdded": "The picture couldn't be added. Try again.",
+  "outlineColor": "Color",
+  "outlineWeight": "Weight",
+  "outlinePoints": "{{points}} pt",
+  "outlineDashes": "Dashes",
+  "dashes": {
+    "solid": "Solid",
+    "dash": "Dash",
+    "dot": "Dot",
+    "dash-dot": "Dash dot"
+  },
+  "arrowStart": "Start arrow",
+  "arrowEnd": "End arrow",
+  "lineEnds": {
+    "none": "No arrow",
+    "triangle": "Arrow",
+    "arrow": "Open arrow",
+    "stealth": "Stealth arrow",
+    "diamond": "Diamond arrow",
+    "oval": "Oval arrow"
+  },
+  "adjustShape": "Adjust shape",
+  "formatPanel": {
+    "size": "Size",
+    "width": "Width",
+    "height": "Height",
+    "lockAspect": "Lock aspect ratio",
+    "rotation": "Rotation",
+    "flipHorizontal": "Flip horizontal",
+    "flipVertical": "Flip vertical",
+    "fillTransparency": "Fill transparency",
+    "shadow": "Shadow",
+    "altText": "Alt text",
+    "altTextHint": "Describe it for someone who can’t see it"
+  }
 }

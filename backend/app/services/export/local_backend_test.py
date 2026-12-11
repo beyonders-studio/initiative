@@ -502,7 +502,9 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                 "open": False,
                 "ink": "#FFFFFF",
                 "paths": [{"d": "M0 0L120 0L60 80Z", "fill": "norm", "stroke": True}],
+                "markers": [],
                 "text": {"left": 0, "top": 0, "right": 120, "bottom": 80},
+                "bounds": {"x": -1, "y": -1, "width": 122, "height": 82},
             }
         ],
     )
@@ -603,6 +605,15 @@ async def test_file_pdf_draws_callouts_columns_and_merged_cells(monkeypatch):
                                         "height": 80,
                                         "fill": "#155dfc",
                                         "outline": None,
+                                        # Turned, dashed and shadowed.
+                                        "outlineWidth": 1.5,
+                                        "dash": "dash",
+                                        "rotation": 30,
+                                        "flipHorizontal": False,
+                                        "flipVertical": False,
+                                        "fillOpacity": 0.5,
+                                        "shadow": True,
+                                        "alt": "",
                                         "blocks": [
                                             {
                                                 "type": "paragraph",

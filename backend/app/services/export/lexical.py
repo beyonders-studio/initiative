@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import html
 import io
+import math
 import re
 import zipfile
 from collections.abc import Callable
@@ -86,6 +87,15 @@ _WORD_NUMBER_FORMATS = {
 
 #: The widest or tallest a shape is drawn, in px: far past any page.
 _SHAPE_SIDE_MAX = 10_000
+
+#: An outline's dashes, by the editor's names, as DrawingML names them, and
+#: their patterns in lengths of the outline's width: on, off.
+_DASHES = {"solid": "solid", "dash": "dash", "dot": "dot", "dash-dot": "dashDot"}
+_DASH_PATTERNS = {"solid": (), "dash": (4, 3), "dot": (1, 3), "dash-dot": (4, 3, 1, 3)}
+
+#: The one drop shadow, as the page draws it, in px: down and to the right,
+#: softly blurred (`format-state.ts`).
+_SHADOW = {"x": 3, "y": 3, "blur": 4, "opacity": 0.4}
 
 _CALLOUT_COLORS = {
     "info": "#2563eb",
@@ -344,8 +354,10 @@ class _Parser:
             # format that cannot draw it leaves it out.
             self.blocks.append({"type": "drawing", "data": str(node.get("data") or "")})
         elif ntype == "shape":
-            # Its preset, its size in px and its colors as hex; what is drawn
-            # of it is the server's editor's (`draw_shapes`).
+            # Its preset, its size in px, its colors as hex and its format;
+            # what is drawn of it is the server's editor's (`draw_shapes`),
+            # which reads its form and arrowheads as they are kept.
+            kept = node.get("$") if isinstance(node.get("$"), dict) else {}
             self.blocks.append(
                 {
                     "type": "shape",
@@ -353,7 +365,11 @@ class _Parser:
                     "width": _shape_side(node.get("width")),
                     "height": _shape_side(node.get("height")),
                     "fill": self.hex(str(node.get("fill") or "")),
-                    "outline": self.hex(str(node.get("outline") or "")),
+                    **self.format(node),
+                    **{
+                        key: kept.get(key)
+                        for key in ("adjustments", "headEnd", "tailEnd")
+                    },
                     "blocks": self.nested(_shape_text(node)),
                 }
             )
@@ -562,6 +578,36 @@ class _Parser:
         """A kept color as hex on white, a theme color in the document's
         theme; ``None`` for none."""
         return theme_hex(color or "", self.colors) or hex_on_white(color)
+
+    def format(self, node: dict) -> dict:
+        """How a shape or a picture is formatted, as the editor keeps it
+        (node state, ``$``; `format-state.ts`), a default for each setting
+        missing or unusable: its outline as hex, its outline's width in px
+        and its dash, how far it is turned and whether it is flipped, how
+        solid its fill is, whether it has a shadow, and its alt text."""
+        state = node.get("$") if isinstance(node.get("$"), dict) else {}
+
+        def number(key: str, default: float, usable: Callable[[float], bool]) -> float:
+            value = state.get(key)
+            is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            return (
+                float(value)
+                if is_number and math.isfinite(value) and usable(value)
+                else default
+            )
+
+        dash, alt = state.get("dash"), state.get("altText")
+        return {
+            "outline": self.hex(str(state.get("outline") or "")),
+            "outlineWidth": number("outlineWidth", 1.5, lambda value: 0 < value <= 100),
+            "dash": dash if isinstance(dash, str) and dash in _DASHES else "solid",
+            "rotation": number("rotation", 0.0, lambda _: True) % 360,
+            "flipHorizontal": state.get("flipHorizontal") is True,
+            "flipVertical": state.get("flipVertical") is True,
+            "fillOpacity": number("fillOpacity", 1.0, lambda value: 0 <= value <= 1),
+            "shadow": state.get("shadow") is True,
+            "alt": alt if isinstance(alt, str) else "",
+        }
 
     def image_block(self, node: dict, *, fill: bool = False) -> None:
         src = str(node.get("src") or "")
@@ -779,18 +825,32 @@ def _embed_url(node: dict) -> str | None:
 def draw_shapes(blocks: list[dict]) -> None:
     """Draw each shape in ``blocks``, callouts' and columns' included, as the
     page draws it, through the server's editor: the preset it is drawn as
-    (``shape``), whether it is ``open``, its ``paths``, its ``text`` box, the
-    ``ink`` its words are in, and the whole as ``svg``: ``{"data", "left",
-    "top", "width", "height"}``, in px from the shape's corner. A shape the editor
-    could not draw gets none of these, and is written as its words. Blocks:
-    for a renderer, off the event loop."""
+    (``shape``), whether it is ``open``, its ``paths`` and arrowhead
+    ``markers``, its ``text`` box, the ``ink`` its words are in, the form
+    (``adjustments``) and arrowheads it was drawn with, and the whole as
+    ``svg``: ``{"data", "left", "top", "width", "height"}``, in px from the
+    shape's corner, unturned. A shape the editor could not draw gets none of
+    these, and is written as its words. Blocks: for a renderer, off the event
+    loop."""
     shapes = [block for block in _every_block(blocks) if block.get("type") == "shape"]
     if not shapes:
         return
+    keys = (
+        "shape",
+        "width",
+        "height",
+        "fill",
+        "outlineWidth",
+        "flipHorizontal",
+        "flipVertical",
+    )
     try:
         drawn = editor_engine.draw_shapes(
             [
-                {key: shape[key] for key in ("shape", "width", "height", "fill")}
+                {
+                    key: shape.get(key)
+                    for key in (*keys, "adjustments", "headEnd", "tailEnd")
+                }
                 for shape in shapes
             ]
         )
@@ -819,13 +879,72 @@ _SHADES = {
 }
 
 
+def _emu(px: float) -> int:
+    """``px`` on the page in Word's units, as the page's 16px is its 11pt."""
+    return round(px * _PX_TO_PT * 12_700)
+
+
+def _solid_fill(color: str | None, opacity: float = 1) -> str:
+    """DrawingML's fill in ``color``, as solid as ``opacity``; none without."""
+    if not color:
+        return "<a:noFill/>"
+    alpha = f'<a:alpha val="{round(opacity * 100_000)}"/>' if opacity < 1 else ""
+    return (
+        f'<a:solidFill><a:srgbClr val="{color[1:]}">{alpha}</a:srgbClr></a:solidFill>'
+    )
+
+
+def _ln(block: dict, color: str | None) -> str:
+    """DrawingML's outline: ``color`` at the block's outline width, dashed as
+    it is, with a line's arrowheads."""
+    ends = "".join(
+        f'<a:{end} type="{value["type"]}" w="{value["width"]}" len="{value["length"]}"/>'
+        for end in ("headEnd", "tailEnd")
+        if isinstance(value := block.get(end), dict)
+    )
+    dash = _DASHES[block["dash"]]
+    return (
+        f'<a:ln w="{_emu(block["outlineWidth"])}">{_solid_fill(color)}'
+        + (f'<a:prstDash val="{dash}"/>' if dash != "solid" else "")
+        + f"{ends}</a:ln>"
+    )
+
+
+def _shadow(block: dict) -> str:
+    """DrawingML's drop shadow, as the page draws it, which turns with what
+    casts it; none without one."""
+    if not block["shadow"]:
+        return ""
+    distance = _emu(math.hypot(_SHADOW["x"], _SHADOW["y"]))
+    direction = math.degrees(math.atan2(_SHADOW["y"], _SHADOW["x"]))
+    return (
+        f'<a:effectLst><a:outerShdw blurRad="{_emu(_SHADOW["blur"])}"'
+        f' dist="{distance}" dir="{round(direction * 60_000)}" algn="tl"'
+        ' rotWithShape="1"><a:srgbClr val="000000">'
+        f'<a:alpha val="{round(_SHADOW["opacity"] * 100_000)}"/></a:srgbClr>'
+        "</a:outerShdw></a:effectLst>"
+    )
+
+
+def _xfrm(block: dict, cx: int, cy: int) -> str:
+    """DrawingML's frame ``cx`` by ``cy``, turned and flipped as the block is."""
+    turn = (
+        (f' rot="{round(block["rotation"] * 60_000)}"' if block["rotation"] else "")
+        + (' flipH="1"' if block["flipHorizontal"] else "")
+        + (' flipV="1"' if block["flipVertical"] else "")
+    )
+    return f'<a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+
+
 def _shape_svg(shape: dict) -> dict:
-    """A drawn shape as the page's SVG: each path filled and outlined 1.5px
-    wide; an open shape its outline alone, in the fill's color where it has
-    no outline. It reaches as far as the paths do, which a callout's pointer
-    takes past the shape's box, and a pixel further to hold the outline."""
+    """A drawn shape as the page's SVG: each path filled and outlined as its
+    format says, an open shape its outline alone, in the fill's color where
+    it has no outline, and a line's arrowheads. It reaches as far as all it
+    draws does, which a callout's pointer takes past the shape's box, and its
+    shadow further. Turning it is the page's."""
     fill = None if shape["open"] else shape.get("fill")
     stroke = shape.get("outline") or (shape.get("fill") if shape["open"] else None)
+    weight = shape["outlineWidth"]
 
     def paint(mode: str) -> str:
         if not fill or mode == "none":
@@ -838,22 +957,38 @@ def _shape_svg(shape: dict) -> dict:
             for i in (1, 3, 5)
         )
 
+    dashes = " ".join(str(length * weight) for length in _DASH_PATTERNS[shape["dash"]])
+    line = f' stroke-width="{weight}" stroke-linejoin="round"' + (
+        f' stroke-dasharray="{dashes}"' if dashes else ""
+    )
     paths = "".join(
         f'<path d="{html.escape(path["d"])}" fill="{paint(path["fill"])}"'
-        f' stroke="{stroke if path["stroke"] and stroke else "none"}"'
-        ' stroke-width="1.5" stroke-linejoin="round"/>'
+        f' fill-opacity="{shape["fillOpacity"]}"'
+        f' stroke="{stroke if path["stroke"] and stroke else "none"}"{line}/>'
         for path in shape["paths"]
+    ) + "".join(
+        f'<path d="{html.escape(marker["d"])}"'
+        + (
+            f' fill="{stroke}" stroke="none"/>'
+            if marker["paint"] == "fill"
+            else f' fill="none" stroke="{stroke}" stroke-width="{weight}"/>'
+        )
+        for marker in ((shape.get("markers") or []) if stroke else [])
     )
-    # Every path's points, its curves' control points with them, in x, y pairs.
-    points = [
-        float(number)
-        for path in shape["paths"]
-        for number in re.findall(r"-?\d+(?:\.\d+)?", path["d"])
-    ]
-    xs = [*points[0::2], 0, shape["width"]]
-    ys = [*points[1::2], 0, shape["height"]]
-    left, top = min(xs) - 1, min(ys) - 1
-    width, height = max(xs) + 1 - left, max(ys) + 1 - top
+    box = shape["bounds"]
+    left, top = box["x"], box["y"]
+    right, bottom = left + box["width"], top + box["height"]
+    if shape["shadow"]:
+        paths = (
+            '<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">'
+            f'<feDropShadow dx="{_SHADOW["x"]}" dy="{_SHADOW["y"]}"'
+            f' stdDeviation="{_SHADOW["blur"] / 2}" flood-color="#000"'
+            f' flood-opacity="{_SHADOW["opacity"]}"/></filter>'
+            f'<g filter="url(#shadow)">{paths}</g>'
+        )
+        right += _SHADOW["x"] + _SHADOW["blur"]
+        bottom += _SHADOW["y"] + _SHADOW["blur"]
+    width, height = right - left, bottom - top
     return {
         "data": '<svg xmlns="http://www.w3.org/2000/svg"'
         f' viewBox="{left} {top} {width} {height}" width="{width}" height="{height}">'
@@ -978,9 +1113,13 @@ def _md_block(block: dict, indent: str = "", *, escape: bool) -> list[str]:
         # The editor's own form: the scene in a fence tagged ``excalidraw``.
         return _md_fenced("excalidraw", block.get("data") or "")
     if btype == "shape":
-        # Markdown has no shapes: the words in one stand in for it.
+        # Markdown has no shapes: the words in one stand in for it, or with
+        # none, its alt text.
         lines: list[str] = []
-        for index, inner in enumerate(block.get("blocks") or []):
+        words = block.get("blocks") or []
+        if not words and block.get("alt"):
+            words = [{"type": "paragraph", "runs": [{"text": block["alt"]}]}]
+        for index, inner in enumerate(words):
             if index:
                 lines.append("")
             lines.extend(_md_block(inner, escape=escape))
@@ -1537,11 +1676,11 @@ def render_docx(
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
 
     def add_shape(block: dict) -> None:
-        """A shape as Word's own: its preset, which Word draws, at its size
-        but no wider than the text, filled and outlined as the page draws it,
-        its words centered in it, but for a line, an arc or a bracket, which
-        holds none. One the server's editor could not draw is its words
-        alone."""
+        """A shape as Word's own: its preset in its form, which Word draws, at
+        its size but no wider than the text, filled, outlined, turned and
+        shadowed as the page draws it, its words centered in it, but for a
+        line, an arc or a bracket, which holds none. One the server's editor
+        could not draw is its words alone."""
         if "paths" not in block:
             for inner in block.get("blocks") or []:
                 add_block(inner)
@@ -1553,13 +1692,12 @@ def render_docx(
         line = block.get("outline") or (block.get("fill") if block["open"] else None)
         words = [] if block["open"] else block.get("blocks") or []
 
-        def paint(color: str | None) -> str:
-            return (
-                f'<a:solidFill><a:srgbClr val="{color[1:]}"/></a:solidFill>'
-                if color
-                else "<a:noFill/>"
-            )
-
+        form = "".join(
+            f'<a:gd name="{name}" fmla="val {round(value)}"/>'
+            for name, value in (block.get("adjustments") or {}).items()
+        )
+        # Its alt text names it where no words do.
+        alt = "" if words else block.get("alt") or ""
         run = document.add_paragraph().add_run()
         number = document.part.next_id
         run._r.append(
@@ -1567,13 +1705,14 @@ def render_docx(
                 f"<w:drawing {nsdecls('w', 'wp', 'a')} xmlns:wps="
                 '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
                 f'<wp:inline><wp:extent cx="{cx}" cy="{cy}"/>'
-                f'<wp:docPr id="{number}" name="Shape {number}"/>'
+                f'<wp:docPr id="{number}" name="Shape {number}"'
+                f' descr="{html.escape(alt)}"/>'
                 "<a:graphic><a:graphicData uri="
                 '"http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
                 "<wps:wsp><wps:cNvSpPr/><wps:spPr>"
-                f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
-                f'<a:prstGeom prst="{block["shape"]}"><a:avLst/></a:prstGeom>'
-                f'{paint(fill)}<a:ln w="{int(Pt(1.5 * _PX_TO_PT))}">{paint(line)}</a:ln>'
+                f"{_xfrm(block, cx, cy)}"
+                f'<a:prstGeom prst="{block["shape"]}"><a:avLst>{form}</a:avLst></a:prstGeom>'
+                f"{_solid_fill(fill, block['fillOpacity'])}{_ln(block, line)}{_shadow(block)}"
                 "</wps:spPr>"
                 + ("<wps:txbx><w:txbxContent/></wps:txbx>" if words else "")
                 + '<wps:bodyPr anchor="ctr"/></wps:wsp>'

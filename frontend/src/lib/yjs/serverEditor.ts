@@ -51,6 +51,7 @@ import { readRange } from "@/lib/spreadsheet/range";
 import { renderContent, sheetsRoot, writeWorkbook } from "@/lib/spreadsheet/workbookDoc";
 import { COLLAB_EXCLUDED_PROPERTIES, documentExtension } from "@/ui/editor/document-extension";
 import { MarkdownShortcutsExtension } from "@/ui/editor/extensions/markdown-shortcuts-extension";
+import { readFormat } from "@/ui/editor/nodes/format-state";
 import {
   holdsSuggestions,
   type SerializedNode,
@@ -59,7 +60,13 @@ import {
 } from "@/ui/editor/suggestions/settled";
 import { setHost } from "@/ui/host";
 import { getContrastingTextColor } from "@/ui/lib/contrast";
-import { drawPreset, isOpenPresetShape, isPresetShape } from "@/ui/preset-shapes";
+import {
+  drawPreset,
+  formOf,
+  isLinePresetShape,
+  isOpenPresetShape,
+  isPresetShape,
+} from "@/ui/preset-shapes";
 
 setHost(kitRecords);
 
@@ -496,10 +503,12 @@ function sheetValues(content: string, only: number | null): string {
 
 /**
  * Document shapes drawn as the page draws them (`ui/preset-shapes.ts`), for an
- * export: `[{shape, width, height, fill}]`, the fill as hex or null, answered
- * in order with the preset drawn (a rectangle for a name the page does not
- * know), whether it is open, its paths, its text's box, and the text color
- * that reads on its fill (null for an open shape or none).
+ * export: `[{shape, width, height, fill, ...format}]`, the fill as hex or null
+ * and the format as the node keeps it (`format-state.ts`), answered in order
+ * with the preset drawn (a rectangle for a name the page does not know),
+ * whether it is open, its paths, arrowheads, text box and bounds, the text
+ * color that reads on its fill (null for an open shape or none), and the
+ * form and arrowheads it was drawn with, those it could not use left out.
  */
 function drawShapes(json: string): string {
   const shapes = JSON.parse(json) as Array<{
@@ -509,14 +518,22 @@ function drawShapes(json: string): string {
     fill: string | null;
   }>;
   return JSON.stringify(
-    shapes.map(({ shape, width, height, fill }) => {
+    shapes.map(({ shape, width, height, fill, ...stored }) => {
       const preset = isPresetShape(shape) ? shape : "rect";
       const open = isOpenPresetShape(preset);
+      const format = readFormat(stored);
+      const line = isLinePresetShape(preset);
       return {
         shape: preset,
         open,
         ink: (!open && getContrastingTextColor(fill)) || null,
-        ...drawPreset(preset, width, height),
+        ...drawPreset(preset, width, height, {
+          ...format,
+          strokeWidth: format.outlineWidth,
+        }),
+        adjustments: formOf(preset, format.adjustments),
+        headEnd: line ? format.headEnd : null,
+        tailEnd: line ? format.tailEnd : null,
       };
     })
   );
