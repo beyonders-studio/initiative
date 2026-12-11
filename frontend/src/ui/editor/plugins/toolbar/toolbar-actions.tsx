@@ -962,11 +962,8 @@ export function $wrapActions(
   t: TFunction<"editor">,
   key?: NodeKey | null
 ): EditorAction[] | null {
-  const selection = $getSelection();
-  const picked = $isNodeSelection(selection) ? selection.getNodes() : [];
-  const node = key ? $getNodeByKey(key) : picked.length === 1 ? picked[0] : null;
-  if (!$isImageNode(node) && !$isShapeNode(node)) return null;
-  const nodeKey = node.getKey();
+  const node = $wrapped(key);
+  if (!node) return null;
   const now = $getFormat(node).wrap?.mode ?? "inline";
   const disabled = !$canWrap(node);
   return WRAP_MODES.map((mode) => ({
@@ -975,12 +972,22 @@ export function $wrapActions(
     icon: <WrapIcon mode={mode} />,
     active: mode === now,
     disabled,
+    // Found again as it runs: the menu bar keeps actions that show the same
+    // while the selection moves to another picture or shape.
     run: () =>
       editor.update(() => {
-        const latest = $getNodeByKey(nodeKey);
+        const latest = $wrapped(key);
         if (latest) $setWrap(editor, latest, mode);
       }),
   }));
+}
+
+/** The picture or the shape with `key`, else the one selected alone. */
+function $wrapped(key?: NodeKey | null) {
+  const selection = $getSelection();
+  const picked = $isNodeSelection(selection) ? selection.getNodes() : [];
+  const node = key ? $getNodeByKey(key) : picked.length === 1 ? picked[0] : null;
+  return $isImageNode(node) || $isShapeNode(node) ? node : null;
 }
 
 /** {@link $wrapActions} for what is selected, kept up as it changes. */

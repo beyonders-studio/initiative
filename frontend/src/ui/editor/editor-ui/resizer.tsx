@@ -281,6 +281,7 @@ export function Resizer({
       const end = () => {
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", end);
         unwatch();
         own.style.pointerEvents = "";
         own.style.opacity = "";
@@ -290,6 +291,8 @@ export function Resizer({
       };
       document.addEventListener("pointermove", onMove);
       document.addEventListener("pointerup", onUp);
+      // A gesture the browser takes over (a scroll, say) moves nothing.
+      document.addEventListener("pointercancel", end);
       stop = end;
     };
 

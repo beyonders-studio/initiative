@@ -110,7 +110,7 @@ afterEach(() => {
 
 describe("moving a picture or a shape", () => {
   it("in line, puts it where the caret is under the pointer, keeping it whole", async () => {
-    const { root, shape, blocks, formatOf } = await selectedStar(
+    const { root, editor, shape, blocks, formatOf } = await selectedStar(
       documentOf(paragraph(text("Hello world"), star({})))
     );
     const words = root.querySelector("[data-lexical-text]")?.firstChild as Text;
@@ -122,6 +122,19 @@ describe("moving a picture or a shape", () => {
         return range;
       },
     });
+
+    // A gesture the browser takes over ends where it was, moving nothing.
+    fireEvent.pointerDown(shape, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: 40, clientY: 2 });
+    fireEvent.pointerCancel(document);
+    fireEvent.pointerUp(document, { clientX: 40, clientY: 2 });
+    expect(shape.closest('[style*="translate"]')).toBeNull();
+    expect(
+      editor.read(() => {
+        const first = $getRoot().getFirstChild();
+        return $isElementNode(first) ? first.getChildren().map((node) => node.getType()) : [];
+      })
+    ).toEqual(["text", "shape"]);
 
     drag(shape, { clientX: 40, clientY: 2 });
 

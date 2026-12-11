@@ -1997,9 +1997,10 @@ def render_docx(
             add_runs(spaced(document.add_paragraph(), block), block.get("runs") or [])
 
     # A picture or a shape out of the line sits at the start of the paragraph
-    # after it (`waiting`); at an edge, the last paragraph it holds ends with a
-    # break that starts what follows below it, as the page does.
-    waiting: tuple[Any, Any] | None = None
+    # after it, its own (`waiting`) dropped, with any that waited there before
+    # it; at an edge, the last paragraph it holds ends with a break that starts
+    # what follows below it, as the page does.
+    waiting: Any = None
     clear_at = -1
     for index, top in enumerate(data.get("blocks") or []):
         start = len(body) - 1  # what is added goes in before the sectPr
@@ -2009,20 +2010,20 @@ def render_docx(
             for block in _in_line([top]):
                 add_block(block)
         added = [element for element in body[start:-1] if element.tag == qn("w:p")]
-        if waiting and added:
-            own, run = waiting
-            added[0].insert(0 if added[0].pPr is None else 1, run)
-            own.getparent().remove(own)
+        if waiting is not None and added:
+            start = 0 if added[0].pPr is None else 1
+            for at, run in enumerate(waiting.findall(qn("w:r")), start):
+                added[0].insert(at, run)
+            waiting.getparent().remove(waiting)
         waiting = None
         wrap = top.get("wrap")
         inline = added[-1].find(f".//{qn('wp:inline')}") if wrap and added else None
         if inline is not None:
             inline.addprevious(_anchor(inline, wrap))
             inline.getparent().remove(inline)
-            run = added[-1].find(qn("w:r"))
             at_edge = wrap["mode"] in ("left", "right")
             if not at_edge or top.get("count"):
-                waiting = (added[-1], run)
+                waiting = added[-1]
             if at_edge:
                 clear_at = index + int(top.get("count") or 0)
         if index == clear_at and added:

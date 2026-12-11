@@ -1414,6 +1414,7 @@ WRAPPED = _state(
             "type": "paragraph",
             "children": [
                 _wrapped("shape", {"mode": "behind", "x": 20, "y": -8}),
+                _wrapped("front", {"mode": "front", "x": 0, "y": 0}),
                 _text("over"),
             ],
         },
@@ -1454,6 +1455,7 @@ def test_text_wraps_only_around_a_top_level_picture_or_shape():
         ("paragraph", None, None),
         ("code", None, None),
         ("shape", {"mode": "behind", "x": 20, "y": -8}, None),
+        ("image", {"mode": "front", "x": 0, "y": 0}, None),
         ("paragraph", None, None),
         ("image", None, None),
         ("list", None, None),
@@ -1477,7 +1479,7 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     blocks, assets = blocks_from_editor_state(WRAPPED, guild_id=GUILD)
     draw_shapes(blocks)
     out = render_docx(
-        {"title": "", "blocks": blocks[:7], "assets": assets[:1]},
+        {"title": "", "blocks": blocks[:8], "assets": assets[:2]},
         lambda key: picture.getvalue(),
     )
     body = docx.Document(io.BytesIO(out)).element.body
@@ -1485,12 +1487,15 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
     texts = ["".join(t.text for t in p.iter(qn("w:t"))) for p in paragraphs]
 
     assert not list(body.iter(qn("wp:inline")))
-    left, behind = body.iter(qn("wp:anchor"))
-    # Each at the start of the paragraph after it, in the schema's order.
-    for anchor, text in ((left, "beside"), (behind, "over")):
-        holder = next(p for p in paragraphs if anchor in p.iter())
+    left, behind, front = body.iter(qn("wp:anchor"))
+    # Each at the start of the paragraph after it, two in a row both there,
+    # in the schema's order.
+    for anchors, text in (([left], "beside"), ([behind, front], "over")):
+        holder = next(p for p in paragraphs if anchors[0] in p.iter())
         assert texts[paragraphs.index(holder)] == text
-        assert holder.find(qn("w:r")).find(f".//{qn('wp:anchor')}") is anchor
+        runs = holder.findall(qn("w:r"))[: len(anchors)]
+        assert [run.find(f".//{qn('wp:anchor')}") for run in runs] == anchors
+    for anchor in (left, behind, front):
         assert [child.tag.split("}")[1] for child in anchor][:6] == [
             "simplePos",
             "positionH",
@@ -1499,7 +1504,7 @@ def test_word_lays_a_wrapped_picture_or_shape_out_of_the_line(monkeypatch):
             "wrapSquare" if anchor is left else "wrapNone",
             "docPr",
         ]
-    assert (left.get("behindDoc"), behind.get("behindDoc")) == ("0", "1")
+    assert [a.get("behindDoc") for a in (left, behind, front)] == ["0", "1", "0"]
     assert left.find(qn("wp:wrapSquare")).get("wrapText") == "bothSides"
     assert left.find(qn("wp:positionH")).findtext(qn("wp:align")) == "left"
     assert (left.get("distR"), left.get("distB")) == (
