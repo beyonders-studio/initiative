@@ -34,7 +34,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.capabilities import (
     Capability,
-    roles_with_capability,
+    holds,
     standing_capabilities,
 )
 from app.core.errors import CodedError
@@ -266,11 +266,10 @@ async def apply_pool_sync(
 async def billing_owners() -> list[int]:
     """Every active account holding ``billing.control``: who hears of the
     whole server's pool, whom billing can't name."""
-    roles = list(roles_with_capability(Capability.BILLING_CONTROL))
     async with cohorts.system_session(None) as system:
         rows = await system.exec(
             select(User.id)
-            .where(col(User.role).in_(roles), User.status == UserStatus.active)
+            .where(holds(Capability.BILLING_CONTROL))
             .order_by(col(User.id))
         )
         return list(rows.all())

@@ -27,8 +27,8 @@ from app.core.capabilities import (
     ROLE_MAX_GRANT_MINUTES,
     Capability,
     capabilities_for,
+    holds,
     may_hold_grant,
-    roles_with_capability,
 )
 from app.core.clock import utcnow
 from app.core.email_i18n import translate
@@ -135,12 +135,7 @@ async def _event_notification_data(session: AsyncSession, grant: AccessGrant) ->
 
 async def _approvers(session: AsyncSession) -> list[User]:
     """Active users who can approve access requests (for notification fan-out)."""
-    roles = list(roles_with_capability(Capability.ACCESS_APPROVE))
-    if not roles:
-        return []
-    result = await session.exec(
-        select(User).where(User.role.in_(roles), User.status == UserStatus.active)
-    )
+    result = await session.exec(select(User).where(holds(Capability.ACCESS_APPROVE)))
     return list(result.all())
 
 

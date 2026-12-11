@@ -25,13 +25,13 @@ from typing import cast
 from sqlalchemy import and_, make_url
 from sqlmodel import delete, select
 
-from app.core.capabilities import Capability, roles_with_capability
+from app.core.capabilities import Capability, holds
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.db import session as db_session
 from app.db.advisory_locks import LockNamespace, advisory_lock, advisory_unlock
 from app.models.platform.notification import Notification, NotificationType
-from app.models.platform.user import User, UserStatus
+from app.models.platform.user import User
 from app.services.platform import notice_outbox, notification_stream
 
 logger = logging.getLogger(__name__)
@@ -127,10 +127,7 @@ def _prune(folder: Path, kept: int) -> None:
 
 def _owners():
     """The platform's owners, who are told."""
-    return select(User.id).where(
-        User.role.in_(roles_with_capability(Capability.CONFIG_MANAGE)),
-        User.status == UserStatus.active,
-    )
+    return select(User.id).where(holds(Capability.CONFIG_MANAGE))
 
 
 def _told():
