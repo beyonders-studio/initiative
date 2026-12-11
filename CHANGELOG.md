@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Repeating tasks keep their properties.** The next task of a series takes the property and project field values of the one you completed, as it already took its tags and assignees.
 - **Pasted pictures are uploaded.** A picture you paste or drop into a document, wiki page or post is stored with the community's uploads, like one from **Insert › Image**, so it shows in PDF and Word exports and doesn't swell the page. If it can't be stored, you're told.
 - **Passkey-only accounts can delete their community.** An account whose only way in is a passkey answers **Prove it's you** with it and can delete its community.
 - **Servers without email skip email steps.** On a server with no mail set up, the sign-in page links straight to the recovery-code form instead of **Forgot password?**, and notices about account changes arrive in the bell. **Email OTP** can be turned on before mail is set up, marked as needing email until it is.
