@@ -9,7 +9,14 @@ import { renderPage } from "@/__tests__/helpers/render";
 import type { BillingConfig } from "@/api/generated/initiativeAPI.schemas";
 import { catalogUrl, portalPricingUrl } from "@/hooks/useBillingCatalog";
 import { CLOUD_ORIGIN } from "@/lib/cloud";
-import { androidApkUrl, DOCS_URL, desktopInstallerUrl, docsUrl, REPO_URL } from "@/lib/links";
+import {
+  androidApkUrl,
+  DEMO_URL,
+  DOCS_URL,
+  desktopInstallerUrl,
+  docsUrl,
+  REPO_URL,
+} from "@/lib/links";
 import { TOOLS, toolCamelPlural } from "@/lib/tools";
 
 import intake from "../../../public/locales/en/intake.json";
@@ -96,12 +103,12 @@ const stubConfig = (billing: BillingConfig | null, extra: Record<string, unknown
     })
   );
 
-const stubBootstrap = (publicRegistrationEnabled: boolean) =>
+const stubBootstrap = (publicRegistrationEnabled: boolean, demo = false) =>
   http.get("/api/v1/auth/bootstrap", () =>
     HttpResponse.json({
       has_users: true,
       public_registration_enabled: publicRegistrationEnabled,
-      demo: false,
+      demo,
     })
   );
 
@@ -256,26 +263,28 @@ describe("WelcomePage", () => {
     });
   });
 
-  it("offers Suggestions on Initiative Cloud, and not on a server of somebody's own", async () => {
+  it("offers Suggestions and the demo on Initiative Cloud, and neither on a server of somebody's own", async () => {
     const cloud = renderPage(WelcomePage, {
       ...signedOut,
       server: { getServerOrigin: () => CLOUD_ORIGIN },
     });
     const suggestions = await screen.findAllByRole("link", { name: landing.nav.suggestions });
     expect(suggestions[0]).toHaveAttribute("href", "/suggestions");
-    // The phone's menu offers it too.
+    expect(screen.getByRole("link", { name: landing.nav.demo })).toHaveAttribute("href", DEMO_URL);
+    // The phone's menu offers them too.
     fireEvent.click(screen.getByRole("button", { name: landing.nav.menu }));
-    expect(
-      within(screen.getAllByRole("navigation", { name: landing.nav.mainAria })[1]).getByRole(
-        "link",
-        { name: landing.nav.suggestions }
-      )
-    ).toHaveAttribute("href", "/suggestions");
+    const menu = within(screen.getAllByRole("navigation", { name: landing.nav.mainAria })[1]);
+    expect(menu.getByRole("link", { name: landing.nav.suggestions })).toHaveAttribute(
+      "href",
+      "/suggestions"
+    );
+    expect(menu.getByRole("link", { name: landing.nav.demo })).toHaveAttribute("href", DEMO_URL);
     cloud.unmount();
 
     renderHome();
     await screen.findByRole("heading", { level: 1, name: HEADING });
     expect(screen.queryByRole("link", { name: landing.nav.suggestions })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: landing.nav.demo })).not.toBeInTheDocument();
   });
 
   it("brings a category's community to the front of the deck", async () => {
@@ -322,6 +331,28 @@ describe("DownloadPage", () => {
       );
     }
     expect(screen.getByRole("region", { name: landing.download.phone.title })).toBeInTheDocument();
+    // The demo is Initiative Cloud's to offer.
+    expect(
+      within(hero).queryByRole("link", { name: landing.download.demo })
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the demo beside the download on Initiative Cloud and on the demo server", async () => {
+    const demoLink = async () =>
+      within(await screen.findByRole("region", { name: /Download Initiative/ })).findByRole(
+        "link",
+        { name: landing.download.demo }
+      );
+    const cloud = renderPage(DownloadPage, {
+      ...signedOut,
+      server: { getServerOrigin: () => CLOUD_ORIGIN },
+    });
+    expect(await demoLink()).toHaveAttribute("href", DEMO_URL);
+    cloud.unmount();
+
+    server.use(stubBootstrap(true, true));
+    renderDownload();
+    expect(await demoLink()).toHaveAttribute("href", DEMO_URL);
   });
 
   it("promises push notifications only where the server sends them", async () => {

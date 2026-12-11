@@ -1,6 +1,7 @@
 /**
  * Getting Initiative onto a device: one big button for the visitor's own
- * device, then every computer and phone below it.
+ * device, with the demo beside it where it's offered, then every computer and
+ * phone below it.
  *
  * Android gets a real file: the APK attached to the release the server's
  * native floor names, which is the newest one that runs this server's web
@@ -16,6 +17,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useGetFcmConfig } from "@/api/generated/settings/settings";
 import {
   androidApkUrl,
+  DEMO_URL,
   desktopInstallerUrl,
   docsUrl,
   OBTAINIUM_URL,
@@ -42,6 +44,10 @@ const DESKTOP_BUTTON = {
 
 /** The hero's button, white on the dark band. */
 const HERO_BUTTON = "h-14 bg-white px-7 text-base text-slate-950 hover:bg-slate-100";
+
+/** The hero's second button, outlined on the dark band. */
+const HERO_OUTLINE =
+  "h-14 border-white/30 bg-white/5 px-7 text-base text-white hover:bg-white/10 hover:text-white";
 
 type ButtonLook = { className?: string; variant?: "default" | "outline" };
 
@@ -161,7 +167,7 @@ const Device = ({
 
 export const DownloadPage = () => {
   const { t } = useTranslation("landing");
-  const { config } = useFrontDoor();
+  const { config, offersDemo } = useFrontDoor();
   usePageMeta(t("meta.downloadTitle"), t("meta.downloadDescription"));
   // The Android app only gets push where this server has it switched on.
   const fcm = useGetFcmConfig(undefined, { query: { staleTime: 300_000 } });
@@ -185,7 +191,7 @@ export const DownloadPage = () => {
               <span className="text-amber-400">{t("download.titleHighlight")}</span>
             </h1>
             <p className="mt-4 text-lg text-slate-300 sm:text-xl">{t("download.description")}</p>
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
               {platform === "android" ? (
                 <ApkButton minNativeVersion={minNativeVersion} className={HERO_BUTTON}>
                   <Download className="h-5 w-5" aria-hidden="true" />
@@ -203,6 +209,11 @@ export const DownloadPage = () => {
                   {t(desktopOs ? DESKTOP_BUTTON[desktopOs] : "download.desktopButton")}
                 </DesktopButton>
               )}
+              {offersDemo ? (
+                <Button size="lg" variant="outline" className={HERO_OUTLINE} asChild>
+                  <a href={DEMO_URL}>{t("download.demo")}</a>
+                </Button>
+              ) : null}
             </div>
           </div>
           <Screens />

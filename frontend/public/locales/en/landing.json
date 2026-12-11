@@ -4,6 +4,7 @@
     "download": "Download",
     "pricing": "Pricing",
     "suggestions": "Suggestions",
+    "demo": "Try the demo",
     "docs": "Docs",
     "signIn": "Sign in",
     "signUp": "Sign up",
@@ -270,6 +271,7 @@
     "linuxButton": "Download for Linux",
     "desktopButton": "Download for your computer",
     "releases": "See every release",
+    "demo": "Try the demo",
     "os": {
       "windows": "Windows",
       "mac": "Mac",
