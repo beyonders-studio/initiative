@@ -101,6 +101,7 @@ function LazyImage({
   imageRef,
   src,
   width,
+  height,
   look,
   onError,
 }: {
@@ -109,6 +110,7 @@ function LazyImage({
   imageRef: { current: null | HTMLImageElement };
   src: string;
   width: "inherit" | number;
+  height: "inherit" | number;
   look?: CSSProperties;
   onError: () => void;
 }): JSX.Element {
@@ -121,7 +123,7 @@ function LazyImage({
       ref={imageRef}
       style={{
         width,
-        height: "auto",
+        height: height === "inherit" ? "auto" : height,
         ...look,
       }}
       onError={onError}
@@ -156,6 +158,7 @@ export default function ImageComponent({
   altText,
   nodeKey,
   width,
+  height,
   format: stored,
   resizable,
   showCaption,
@@ -174,6 +177,7 @@ export default function ImageComponent({
   showCaption: boolean;
   src: string;
   width: "inherit" | number;
+  height: "inherit" | number;
   captionsEnabled: boolean;
 }): JSX.Element {
   const images = useExtensionDependency(ImagesExtension).config;
@@ -218,6 +222,10 @@ export default function ImageComponent({
   // What a turn or a slider shows before it is let go and kept.
   const [preview, setPreview] = useState<Partial<Format> | null>(null);
   const format = preview ? { ...stored, ...preview } : stored;
+  // A picture keeps its proportions until it is unlocked; only then is the
+  // height it was given drawn.
+  const locked = format.lockAspect !== false;
+  const drawnHeight = locked ? "inherit" : height;
   // The caption is the node's `captionState`, and the caption editor shows it.
   useNestedEditorState(caption, captionState, (next) => {
     const node = $getNodeByKey(nodeKey);
@@ -401,12 +409,16 @@ export default function ImageComponent({
   };
 
   // Its size as the Format panel shows it: the width it was given, or the
-  // one it is drawn at, and the height its proportions give that.
+  // one it is drawn at, and the height it was given unlocked or else the one
+  // its proportions give that.
   const shown = imageRef.current;
   const shownWidth = typeof width === "number" ? width : (shown?.offsetWidth ?? 0);
-  const shownHeight = shown?.naturalWidth
-    ? Math.round((shownWidth * shown.naturalHeight) / shown.naturalWidth)
-    : (shown?.offsetHeight ?? 0);
+  const shownHeight =
+    typeof drawnHeight === "number"
+      ? drawnHeight
+      : shown?.naturalWidth
+        ? Math.round((shownWidth * shown.naturalHeight) / shown.naturalWidth)
+        : (shown?.offsetHeight ?? 0);
   const onFormat: FormatChange = (
     { width: across, height: down, altText: named, ...patch },
     commit = true
@@ -419,7 +431,9 @@ export default function ImageComponent({
     editor.update(() => {
       const node = $getNodeByKey(nodeKey);
       if (!$isImageNode(node)) return;
-      if (across !== undefined || down !== undefined) {
+      // Unlocked, it keeps the size it shows, not a height kept from before
+      // it was cropped.
+      if (across !== undefined || down !== undefined || patch.lockAspect === false) {
         node.setWidthAndHeight(Math.round(across ?? shownWidth), Math.round(down ?? shownHeight));
       }
       if (named !== undefined) node.setAltText(named);
@@ -441,6 +455,7 @@ export default function ImageComponent({
         altText={altText}
         imageRef={imageRef}
         width={width}
+        height={drawnHeight}
         look={{ opacity: format.fillOpacity, filter: shadowCss(format.shadow) }}
         onError={() => setIsLoadError(true)}
       />
@@ -540,7 +555,7 @@ export default function ImageComponent({
               editor={editor}
               elementRef={imageRef}
               minSize={100}
-              lockAspect
+              lockAspect={locked}
               rotation={format.rotation}
               onRotate={(rotation, done) => onFormat({ rotation }, done)}
               onResizeStart={onResizeStart}
@@ -631,9 +646,7 @@ export default function ImageComponent({
         <FormatPanel
           open={formatting}
           onOpenChange={setFormatting}
-          // A picture always keeps its proportions on the page.
-          format={{ ...format, altText, lockAspect: true }}
-          proportional
+          format={{ ...format, altText, lockAspect: locked }}
           width={shownWidth}
           height={shownHeight}
           transparencyLabel={t("formatPanel.transparency")}
