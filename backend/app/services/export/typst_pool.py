@@ -4,11 +4,12 @@ never in the server's own.
 
 A render has a time limit and a memory bound, and a server process runs a
 render for each export job it can run at once (``EXPORT_RENDER_SLOTS``) and
-one more for exports rendered in a request. Of those, a community and a member
-each have one render at a time on a server process and one more waiting its
-turn; another is refused. A job's renders are bounded by the job path's own
-limits instead. The pool starts on the first render, a worker keeps its fonts
-loaded between renders, and one idle for ``_IDLE_SECONDS`` exits.
+one more for exports rendered in a request. An export rendered in a request
+takes its turn as its community and its member: each has one render at a time
+on a server process and one more waiting, no more wait than the process runs
+at once, and another is refused. A job's renders are bounded by the job path's
+own limits instead. The pool starts on the first render, a worker keeps its
+fonts loaded between renders, and one idle for ``_IDLE_SECONDS`` exits.
 """
 
 from __future__ import annotations
@@ -73,8 +74,9 @@ def compile(input: str, *, guild_id: int, user_id: int | None, **options: Any) -
     for a worker only.
 
     A render stopped at its time limit or memory bound, one that found no
-    worker free in time, or one whose community or member already has another
-    waiting raises ``ExportError`` with ``EXPORT_RENDER_FAILED``.
+    worker free in time, or one that came while its community or member had
+    another waiting, or while as many waited as the pool has workers, raises
+    ``ExportError`` with ``EXPORT_RENDER_FAILED``.
     """
     holders = (
         frozenset()

@@ -857,17 +857,21 @@ def _shape_text(node: dict) -> list:
 
 def _image_size(node: dict) -> dict:
     """The editor stores a resize as width/height px on the node ("inherit"
-    when untouched). Width alone is carried — the renderers derive height
-    from the aspect ratio, so a stale stored height can't distort."""
-    for field in ("width", "height"):
-        value = node.get(field)
-        if (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and value > 0
-        ):
-            return {field: int(value)}
-    return {}
+    when untouched). A picture keeps its proportions unless it was unlocked
+    (``lockAspect`` false in its node state), so only then is its height
+    carried with its width; otherwise the first alone is, the renderers
+    deriving the other, so a stale stored height can't distort it."""
+    size = {
+        field: int(value)
+        for field in ("width", "height")
+        if isinstance(value := node.get(field), (int, float))
+        and not isinstance(value, bool)
+        and 1 <= value < 2**31
+    }
+    state = node.get("$")
+    if len(size) == 2 and isinstance(state, dict) and state.get("lockAspect") is False:
+        return size
+    return dict(list(size.items())[:1])
 
 
 def _code_text(children: list) -> str:
@@ -1976,6 +1980,18 @@ def render_docx(
                     height_px = block.get("height")
                     if block.get("fill"):
                         size = {"width": text_width}
+                    elif width_px and height_px:
+                        # Unlocked, both sides as they were given, shrunk
+                        # alike to fit the page.
+                        width, height = (
+                            Pt(width_px * _PX_TO_PT),
+                            Pt(height_px * _PX_TO_PT),
+                        )
+                        scale = min(1, text_width / width, Pt(9 * 72) / height)
+                        size = {
+                            "width": Emu(int(width * scale)),
+                            "height": Emu(int(height * scale)),
+                        }
                     elif width_px:
                         size = {"width": min(Pt(width_px * _PX_TO_PT), text_width)}
                     elif height_px:

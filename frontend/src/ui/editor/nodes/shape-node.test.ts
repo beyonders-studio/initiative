@@ -109,7 +109,7 @@ describe("a shape in a document", () => {
       fillOpacity: 1,
       shadow: false,
       altText: "",
-      lockAspect: false,
+      lockAspect: null,
       wrap: null,
     });
   });

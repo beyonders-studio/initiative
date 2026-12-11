@@ -281,6 +281,7 @@ export class ImageNode extends DecoratorNode<JSX.Element> {
           edits={this.__edits}
           altText={this.__altText}
           width={this.__width}
+          height={this.__height}
           format={$getFormat(this, "direct")}
           nodeKey={this.getKey()}
           showCaption={this.__showCaption}

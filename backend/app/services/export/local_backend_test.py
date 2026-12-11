@@ -343,6 +343,51 @@ async def test_file_pdf_draws_a_formatted_picture():
     assert len(PdfReader(io.BytesIO(artifacts[0].content)).pages[0].images) == 2
 
 
+async def test_file_pdf_stretches_only_an_unlocked_picture():
+    """Unlocked, a picture is drawn at the width and height it was given; a
+    locked one at its width, its height from its proportions, whatever
+    height it still keeps."""
+    import io
+    import re
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.export.lexical import blocks_from_editor_state
+
+    picture = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
+    sized = {"type": "image", "src": "/uploads/1/pic.png", "width": 200, "height": 50}
+    blocks, _assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [sized | {"$": {"lockAspect": False}}, sized],
+            }
+        },
+        guild_id=1,
+    )
+    request = RenderRequest(
+        guild_id=1,
+        template_id="document",
+        format="pdf",
+        batch=(
+            RenderItem(
+                key="doc",
+                data={"title": "T", "blocks": blocks},
+                assets_inline={"pic.png": picture.getvalue()},
+            ),
+        ),
+    )
+    artifacts = await LocalRenderBackend().render(request)
+    page = PdfReader(io.BytesIO(artifacts[0].content)).pages[0]
+    drawn = re.findall(
+        r"(\S+) 0 0 (\S+) \S+ \S+ cm\s*/\S+ Do", page.get_contents().get_data().decode()
+    )
+    # 200 by 50 px at the page's 0.625 pt a px; locked, the picture's 2:1.
+    assert drawn == [("125", "31.25"), ("125", "62.5")]
+
+
 async def test_tabular_formats_skip_template_resolution():
     """A csv/xlsx render must not require a .typ template — the payload's
     columns/rows are the whole input."""

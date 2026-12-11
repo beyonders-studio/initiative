@@ -482,7 +482,7 @@ export default function ShapeComponent({
             nodeKey={nodeKey}
             elementRef={shapeRef}
             minSize={16}
-            lockAspect={format.lockAspect}
+            lockAspect={format.lockAspect === true}
             rotation={format.rotation}
             onRotate={(rotation, done) => onFormat({ rotation }, done)}
             onResizeStart={() => setIsResizing(true)}

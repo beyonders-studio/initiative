@@ -390,6 +390,10 @@
       let hpx = b.at("height", default: none)
       let size = if b.at("fill", default: false) {
         (width: 100%)
+      } else if wpx != none and hpx != none {
+        // Unlocked, both sides as they were given, shrunk alike to fit.
+        let s = calc.min(1, 470pt / (wpx * px), 680pt / (hpx * px))
+        (width: wpx * px * s, height: hpx * px * s, fit: "stretch")
       } else if wpx != none {
         (width: calc.min(wpx * px, 470pt))
       } else if hpx != none {

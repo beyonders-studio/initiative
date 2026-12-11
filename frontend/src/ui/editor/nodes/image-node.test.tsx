@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   $createNodeSelection,
   $createParagraphNode,
@@ -106,6 +107,12 @@ const pictures = (...names: string[]) => ({
 });
 
 type Editable = HTMLElement & { __lexicalEditor: LexicalEditor };
+
+/** The first paragraph's picture in `state`, as it was saved. */
+const imageIn = (state: SerializedEditorState | undefined) => {
+  const paragraph = state?.root.children[0] as { children: Record<string, unknown>[] } | undefined;
+  return paragraph?.children[0] ?? {};
+};
 
 const editorsIn = async (container: HTMLElement) =>
   waitFor(() => {
@@ -353,12 +360,7 @@ describe("an image", () => {
         const image = $isElementNode(paragraph) ? paragraph.getFirstChild() : null;
         if ($isImageNode(image)) image.setPicture(src, original, turned);
       });
-    const savedImage = () => {
-      const paragraph = saved.at(-1)?.root.children[0] as
-        | { children: Record<string, unknown>[] }
-        | undefined;
-      return paragraph?.children[0] ?? {};
-    };
+    const savedImage = () => imageIn(saved.at(-1));
 
     edit("/uploads/edited.png", "/uploads/picture.png");
     await waitFor(() => expect(savedImage().src).toBe("/uploads/edited.png"));
@@ -368,6 +370,53 @@ describe("an image", () => {
     await waitFor(() => expect(savedImage().src).toBe("/uploads/kept-alone.png"));
     expect(savedImage()).not.toHaveProperty("original");
     expect(savedImage()).not.toHaveProperty("edits");
+  });
+
+  it("keeps its proportions until it is unlocked, then is sized a side at a time", async () => {
+    const user = userEvent.setup();
+    const saved: SerializedEditorState[] = [];
+    const state = pictures("picture");
+    Object.assign(state.root.children[0].children[0], { width: 200, height: 100 });
+    const { container } = renderPage(() => (
+      <Editor
+        showToolbar={false}
+        editorSerializedState={state as unknown as SerializedEditorState}
+        onSerializedChange={(next) => saved.push(next)}
+      />
+    ));
+    const picture = await waitFor(() => {
+      const image = container.querySelector<HTMLImageElement>('img[alt="picture"]');
+      expect(image).not.toBeNull();
+      return image as HTMLImageElement;
+    });
+    // Cropped 4:1 since it was sized 2:1.
+    Object.defineProperties(picture, {
+      naturalWidth: { value: 400 },
+      naturalHeight: { value: 100 },
+    });
+    const document = container.querySelector<Editable>('[data-lexical-editor="true"]') as Editable;
+    document.__lexicalEditor.update(() => {
+      const selection = $createNodeSelection();
+      selection.add($getRoot().getFirstDescendant()?.getKey() ?? "");
+      $setSelection(selection);
+    });
+    const savedImage = () => imageIn(saved.at(-1));
+
+    await user.click(await screen.findByRole("button", { name: "Format" }));
+    const lock = await screen.findByRole("button", { name: "Lock aspect ratio" });
+    expect(lock).toHaveAttribute("aria-pressed", "true");
+    expect(picture.style.height).toBe("auto");
+    // Unlocked, it keeps the size it shows; then its width changes alone.
+    await user.click(lock);
+    await waitFor(() => expect(lock).toHaveAttribute("aria-pressed", "false"));
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    await user.clear(width);
+    await user.type(width, "300{Enter}");
+
+    await waitFor(() =>
+      expect(savedImage()).toMatchObject({ width: 300, height: 50, $: { lockAspect: false } })
+    );
+    expect(picture.style.height).toBe("50px");
   });
 
   it("pages through the document's pictures in the order they are read", async () => {

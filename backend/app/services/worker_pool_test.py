@@ -30,6 +30,13 @@ def _running(pool: Pool) -> list[int]:
     return [w.process.pid for w in pool._idle if w.process.poll() is None]
 
 
+def _until_waiting(pool: Pool, count: int) -> None:
+    for _ in range(100):
+        if len(pool._waiting) == count:
+            return
+        time.sleep(0.01)
+
+
 def test_nothing_runs_until_the_first_evaluation_and_shutdown_stops_it():
     pool = _pool()
     assert pool._live == 0
@@ -88,12 +95,26 @@ def test_a_holder_has_one_worker_and_one_request_waiting():
     # answered as the holder's worker comes back.
     with ThreadPoolExecutor(1) as thread:
         waiting = thread.submit(pool.ask, {"expression": "3"}, frozenset({"a"}))
-        for _ in range(100):
-            if "a" in pool._waiting:
-                break
-            time.sleep(0.01)
+        _until_waiting(pool, 1)
         with pytest.raises(PoolError, match="has a request waiting"):
             pool.ask({"expression": "4"}, frozenset({"a"}))
         pool._release(held, frozenset({"a"}))
         assert waiting.result() == {"value": 3}
+
+    # With every worker answering, as many holders wait as there are workers
+    # and a further one is refused at once; a request with none waits instead.
+    held = [pool._take(time.monotonic() + 1, frozenset({h}))[0] for h in "ab"]
+    with ThreadPoolExecutor(2) as threads:
+        waiting = [
+            threads.submit(pool.ask, {"expression": n}, frozenset({h}))
+            for n, h in (("5", "c"), ("6", "d"))
+        ]
+        _until_waiting(pool, 2)
+        with pytest.raises(PoolError, match="as many requests wait"):
+            pool.ask({"expression": "7"}, frozenset({"e"}))
+        with pytest.raises(PoolError, match="no worker came free in time"):
+            pool._take(time.monotonic() + 0.05, frozenset())
+        for worker, h in zip(held, "ab", strict=True):
+            pool._release(worker, frozenset({h}))
+        assert [w.result()["value"] for w in waiting] == [5, 6]
     pool.shutdown()
