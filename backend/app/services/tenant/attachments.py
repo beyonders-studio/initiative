@@ -582,7 +582,8 @@ async def copy_uploads(
                 kept.append((found[drawn], to))
         for row, to in kept:
             written.append(to)
-            incoming += row.size_bytes or 0
+            if not to.startswith(THUMBNAIL_PREFIX):
+                incoming += row.size_bytes or 0
             session.add(
                 Upload(
                     filename=to,
