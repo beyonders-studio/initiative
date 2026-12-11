@@ -144,16 +144,12 @@ async def list_marketplace_listings(
         page_size=page_size,
     )
     # One query for the page's versions rather than one per card.
-    versions = await catalog_service.get_listing_versions(
-        session, [listing.latest_version_id for listing in listings]
-    )
+    versions = await catalog_service.served_versions(session, listings)
     gated = await plugin_entitlements.gated_listings(guild_context.guild_id, listings)
     return MarketplaceListingPage(
         **build_paginated_response(
             [
-                serialize_listing_summary(
-                    listing, versions.get(listing.latest_version_id)
-                ).model_copy(
+                serialize_listing_summary(listing, versions.get(listing.id)).model_copy(
                     update={
                         "unavailable": _unavailable(
                             guild_context.guild_id, listing.uid, gated
@@ -204,8 +200,11 @@ async def _detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=MarketplaceMessages.LISTING_NOT_FOUND,
         )
+    # The page describes the version an install takes: for a plug-in's
+    # service, the release it runs, not a newer one its listing published.
+    version = await catalog_service.served_version(session, listing)
     guild_id = routed_guild_id(session)
-    summary = serialize_listing_summary(listing, latest)
+    summary = serialize_listing_summary(listing, version)
     summary.unavailable = _unavailable(
         guild_id,
         listing.uid,
@@ -216,7 +215,7 @@ async def _detail(
         and summary.unavailable.reason == ListingUnavailableReason.entitlement_required
     ):
         summary.unavailable.offer = await _offer(guild_id, listing.uid, locale)
-    definition = dict(latest.definition) if latest else {}
+    definition = dict(version.definition) if version else {}
     # What the install dialog asks the seat about, from the version it would
     # install and the registration's ceiling. Empty for anything not a plug-in.
     requested: list[str] = []
@@ -254,10 +253,10 @@ async def _detail(
         long_description=listing.long_description,
         # A preview of what installing would produce. The install path re-reads
         # the catalog itself, so this is display data, not an input.
-        definition=dict(latest.definition) if latest else None,
+        definition=dict(version.definition) if version else None,
         example=(
-            listing_example(TOOL_LISTING_KINDS[listing.kind], listing.uid, latest)
-            if latest is not None and listing.kind in TOOL_LISTING_KINDS
+            listing_example(TOOL_LISTING_KINDS[listing.kind], listing.uid, version)
+            if version is not None and listing.kind in TOOL_LISTING_KINDS
             else None
         ),
     )

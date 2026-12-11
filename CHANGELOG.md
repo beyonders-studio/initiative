@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A plug-in is held to the release it runs.** **Plug-in services** shows the release each plug-in's service runs, and **Update to** the newer one its listing has published until the service runs it. Communities are offered only the release that runs, and a plug-in whose service doesn't say which release it is, or runs one this server doesn't hold, isn't live. **Plug-in developers:** a plug-in names its release in `/.well-known/initiative-plugin.json` from plug-in SDK 11.7; a plug-in built with an earlier SDK stops until it is rebuilt.
 - **The Android app needs Android 8.0 or later.** A phone on Android 7 can't install this version or any after it.
 - **Sign-ins last 30 days.** Unless the server sets its own **Session length**, every browser, app and AI assistant asks you to sign in again after 30 days however much it's used, and an assistant also when the browser sign-in that connected it ends. Sessions open at the upgrade get 30 days from then. **Server operators:** set another length under **Settings › Platform › Security**.
 - **Prove it's you, any way you sign in.** Changing your password, addresses, passkeys or two-factor authentication, or deleting your account or a community, opens **Prove it's you** instead of a password field. It takes a passkey, your password, an authenticator or emailed code, or your work or school account, in the browser and the apps.

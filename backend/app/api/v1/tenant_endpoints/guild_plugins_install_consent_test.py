@@ -11,7 +11,7 @@ from httpx2 import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.messages import GuildMessages, GuildPluginMessages, MarketplaceMessages
+from app.core.messages import GuildMessages, GuildPluginMessages
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.testing import (
@@ -20,6 +20,7 @@ from app.testing import (
     create_plugin_service_registration,
     marketplace_uid,
     route_session_to_guild,
+    run_release,
 )
 
 SERVICE_ID = "tests.consentco"
@@ -87,15 +88,27 @@ async def _installs(session: AsyncSession, guild_id: int) -> list[GuildPlugin]:
 async def test_the_install_dialogs_answers_land_with_the_install_or_nothing_does(
     client: AsyncClient, acting_user, session: AsyncSession, listing
 ):
-    """The listing says what the dialog asks. Granted scopes and placements
+    """The listing says what the dialog asks, from the release its service
+    runs rather than a newer one published. Granted scopes and placements
     land with the install; a scope not requested or above the ceiling, or an
     unknown initiative, is 422 and leaves no install. Only the seat installs."""
     a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    # Published, asking for tags:read too, but not rolled out to the service.
+    await create_marketplace_listing(
+        session,
+        uid=SERVICE_UID,
+        public_id=SERVICE_ID,
+        kind="plugin",
+        name="ConsentCo",
+        version="1.1.0",
+        definition=_wider(),
+    )
     detail = await client.get(
         a.g(f"/marketplace/listings/by-uid/{SERVICE_UID}"), headers=a.headers
     )
     assert detail.status_code == 200, detail.text
     body = detail.json()
+    assert body["latest_version"]["version"] == "1.0.0"
     assert body["requested_scopes"] == [
         "projects:read",
         "projects:write",
@@ -103,6 +116,11 @@ async def test_the_install_dialogs_answers_land_with_the_install_or_nothing_does
     ]
     assert body["grantable_scopes"] == ["projects:read", "comments:read"]
     assert body["has_initiative_surfaces"] is True
+    shelf = await client.get(
+        a.g("/marketplace/listings"), params={"kind": "plugin"}, headers=a.headers
+    )
+    [card] = [item for item in shelf.json()["items"] if item["uid"] == SERVICE_UID]
+    assert card["latest_version"]["version"] == "1.0.0"
 
     for answer, code in (
         ({"granted_scopes": ["tags:read"]}, GuildPluginMessages.SCOPE_NOT_REQUESTED),
@@ -379,8 +397,9 @@ def _wider(*, surfaces: bool = False) -> dict:
 async def test_the_detail_says_what_the_version_asks_for_or_why_it_cannot_run(
     client: AsyncClient, acting_user, session: AsyncSession, listing
 ):
-    """A newer version's added scopes and surfaces are its pending update; a
-    version needing a plug-in API not served here is refused, with why."""
+    """A newer version its service runs is its pending update, with the scopes
+    and surfaces it adds; one its service does not run yet, such as a version
+    needing a plug-in API not served here, is neither offered nor refused."""
     a = await acting_user(guild_role=CommunityRole.superadmin)
     response = await _install(client, a, granted_scopes=["projects:read"])
     assert response.status_code == 201, response.text
@@ -394,6 +413,7 @@ async def test_the_detail_says_what_the_version_asks_for_or_why_it_cannot_run(
         version="1.1.0",
         definition=_wider(surfaces=True),
     )
+    await run_release(session, SERVICE_ID, "1.1.0")
 
     read = (await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)).json()
 
@@ -424,11 +444,8 @@ async def test_the_detail_says_what_the_version_asks_for_or_why_it_cannot_run(
     )
     read = (await client.get(a.g(f"/plugins/{plugin_id}"), headers=a.headers)).json()
 
-    assert (read["update_version"], read["pending_update"]) == (None, None)
-    assert read["update_refused"] == {
-        "version": "1.2.0",
-        "reason": MarketplaceMessages.LISTING_PLUGIN_API_INCOMPATIBLE,
-    }
+    assert read["update_version"] == "1.1.0"
+    assert read["update_refused"] is None
 
 
 async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
@@ -454,6 +471,7 @@ async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
         version="1.1.0",
         definition=_wider(),
     )
+    await run_release(session, SERVICE_ID, "1.1.0")
     upgrade = a.g(f"/plugins/{ids[a.guild.id]}/upgrade")
 
     response = await client.post(upgrade, headers=a.headers)

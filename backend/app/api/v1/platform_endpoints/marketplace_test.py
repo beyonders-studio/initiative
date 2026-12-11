@@ -251,7 +251,8 @@ class TestUploadingAListingFile:
         [registration] = services.json()["items"]
         assert registration["public_id"] == "ours.tracker"
         assert registration["listing_uid"] == manifest["uid"]
-        assert registration["version"] == manifest["version"]
+        # Its service has not said yet which release it runs.
+        assert registration["version"] is None
         assert registration["name"] == manifest["name"]
         # Uploaded by this deployment, so not built by Initiative.
         assert registration["first_party"] is False

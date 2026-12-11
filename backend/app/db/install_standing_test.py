@@ -768,6 +768,8 @@ async def test_the_install_floor_reads_only_what_its_standing_needs(session):
                 "kind",
                 # Which communities it reaches.
                 "availability",
+                # Whether its service runs a release this deployment holds.
+                "running_version_id",
             },
         ),
         # Whether the registration's publisher is on.

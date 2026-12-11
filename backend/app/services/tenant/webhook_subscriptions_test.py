@@ -562,7 +562,6 @@ async def test_a_declarative_plugins_event_reaches_a_subscriber_as_a_containers_
     from app.models.platform.plugin_service_registration import RegistrationKind
     from app.models.tenant.guild_plugin import GuildPlugin
     from app.schemas.tenant.webhook_subscription import WebhookSubscriptionCreate
-    from app.services.marketplace.registration_lookup import invalidate_registrations
     from app.services.tenant import outbox_poller as poller
     from app.services.tenant import plugin_hooks
     from app.services.tenant.webhook_subscriptions import create_install_subscription
@@ -570,6 +569,7 @@ async def test_a_declarative_plugins_event_reaches_a_subscriber_as_a_containers_
         create_guild_plugin,
         create_marketplace_listing,
         create_plugin_service_registration,
+        run_release,
         sealed_vendor_values,
     )
     from app.testing.fake_vendor import FakeVendor, declarative_github
@@ -651,7 +651,8 @@ async def test_a_declarative_plugins_event_reaches_a_subscriber_as_a_containers_
     registration.kind = RegistrationKind.CONTAINER
     session.add(registration)
     await session.commit()
-    invalidate_registrations()
+    # Its service says which release it runs.
+    await run_release(session, public_id)
     await route_session_to_guild(session, install.guild.id)
     row = (
         await session.exec(select(GuildPlugin).where(GuildPlugin.id == emitter.id))

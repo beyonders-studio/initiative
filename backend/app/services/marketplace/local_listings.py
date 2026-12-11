@@ -258,9 +258,7 @@ async def approve_version(
     listing.updated_at = datetime.now(UTC)
     session.add(listing)
     await session.flush()
-    await vendor_values_service.sync_required_for_listing(
-        session, listing.uid, row.definition
-    )
+    await vendor_values_service.sync_required_for_listing(session, listing.uid)
     return listing
 
 
