@@ -96,6 +96,30 @@ You can also paste a picture, or drag one onto the page. Then:
 
 A picture from **Files** goes in as the file is right now. Upload a newer version of the logo tomorrow and this page keeps today's, which is usually what you want for the minutes. Pictures in a document belong to its initiative, and anyone who can read the document sees them, whoever the original file is shared with.
 
+## Wrap text around a picture or shape
+
+A picture or shape starts in line, sitting in the text like one very large letter. Move it to the edge and the paragraph flows around it, or put it behind or in front of the words. That's the diagram beside the paragraph about it, or the arrow pointing at the one sentence everybody skips. This works in documents, wiki pages and posts.
+
+1. Select the picture or shape.
+2. Select **Text wrapping** on the bar that appears with it.
+3. Pick a layout.
+
+The same choice is under **Format** › **Text wrapping** in the menu bar, and in the menu you get by right-clicking it.
+
+| Layout | What the text does |
+|---|---|
+| **In line with text** | Stops beside it and goes on below it, as it does for a new one |
+| **Wrap text, on the left** | Flows down its right side, with the picture at the left edge |
+| **Wrap text, on the right** | Flows down its left side, with the picture at the right edge |
+| **Behind text** | Runs over it, as if it weren't there |
+| **In front of text** | Runs under it, so it can hide a few words |
+
+To move one, select it and drag it. In line, it goes where you let go in the text. At an edge, it goes to the start of the paragraph or heading you drop it on, and to the edge on the side you dropped it. Behind or in front, it stays exactly where you drop it, and ++ctrl++ (++cmd++ on a Mac) with an arrow key nudges it a pixel at a time (++shift++ makes that ten). **Format** gives its exact place too, as **From the left** and **From the line**.
+
+Text wraps only around a picture or shape in a plain paragraph or heading. One in a list, a table, a quote, a callout or a column stays in line, and **Text wrapping** is greyed out there with the reason. On a narrow screen, like a phone, everything sits in line so the words have room, and goes back to its layout on a wider one.
+
+PDF and Word exports keep the layout. Markdown has no way to say it, so there the picture sits where it was in the text.
+
 ## Add a drawing
 
 A drawing is a small whiteboard inside the page.
