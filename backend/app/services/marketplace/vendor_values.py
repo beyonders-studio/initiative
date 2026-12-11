@@ -19,9 +19,9 @@ A secret leaves this module in one direction only: decrypted for the flow that
 uses it (:func:`load_vendor_values`). The operator's form is told which fields
 hold a value, and sees the plain value of a non-secret one.
 
-``vendor_required`` is kept in step with the listing's latest manifest here,
-and the database computes ``vendor_ready`` from it, which is part of whether a
-registration is live.
+``vendor_required`` is kept in step with the manifest the registration is held
+to here, and the database computes ``vendor_ready`` from it, which is part of
+whether a registration is live.
 """
 
 from __future__ import annotations
@@ -137,11 +137,15 @@ async def sync_required(session: AsyncSession, row: PluginServiceRegistration) -
     until it is; publishing the listing brings it in line
     (:func:`sync_required_for_listing`).
     """
+    # The definition is read through the registration's row in the database,
+    # so what the caller changed on it (its running release, its kind, its
+    # listing) is written first: the session does not autoflush.
+    session.add(row)
+    await session.flush()
     definitions = await listing_definitions(session, [row.listing_uid])
     wanted = required_keys(definitions.get(row.listing_uid or ""))
     if list(row.vendor_required or []) != wanted:
         row.vendor_required = wanted
-        session.add(row)
 
 
 async def sync_required_for_listing(session: AsyncSession, listing_uid: str) -> None:

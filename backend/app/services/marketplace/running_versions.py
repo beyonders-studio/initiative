@@ -10,8 +10,8 @@ read from every placed container, and the registration keeps what it said
 (``running_version_id``), while this deployment holds it and can run it.
 
 That version is all the service is held to: the registration is live only
-while it is set (``registration_live_sql``), an install of it is pinned to it
-(:func:`~app.services.marketplace.catalog.resolve_installable_version`), and
+while it is set (``registration_live_sql``), a community is shown, asked about
+and pinned to it (:func:`~app.services.marketplace.catalog.served_versions`), and
 the manifest read for the registration is its (``served_version_id``), never a
 newer one its listing has published. A service that cannot be read keeps what
 it said last, since a restart is not a release. One that answers for another
@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.core.clock import utcnow
 from app.db import session as db_session
 from app.models.platform.marketplace import (
     MarketplaceListing,
@@ -183,7 +184,8 @@ async def read_running_versions() -> None:
                 "" if held is not None else ", which this deployment does not run",
             )
             row.running_version, row.running_version_id = version, held
-            session.add(row)
+            # The catalog watch arms the updates of its installs from this.
+            row.updated_at = utcnow()
             # What the operator must supply is the running release's to say.
             await vendor_values_service.sync_required(session, row)
             moved = True

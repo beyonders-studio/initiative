@@ -52,15 +52,19 @@ def _serving(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
     monkeypatch.setattr(running_versions, "read_key_set", read)
 
 
-async def _running(session: AsyncSession) -> tuple[str | None, int | None]:
+async def _row(session: AsyncSession) -> PluginServiceRegistration:
     session.expire_all()
-    row = (
+    return (
         await session.exec(
             select(PluginServiceRegistration).where(
                 PluginServiceRegistration.public_id == PUBLIC_ID
             )
         )
     ).one()
+
+
+async def _running(session: AsyncSession) -> tuple[str | None, int | None]:
+    row = await _row(session)
     return row.running_version, row.running_version_id
 
 
@@ -69,7 +73,29 @@ async def _live() -> bool:
 
 
 async def test_a_service_is_held_to_the_release_it_runs(session, monkeypatch):
-    await _listing(session, "1.0.0", "1.1.0")
+    await _listing(session, "1.0.0")
+    # 1.1.0 asks the operator for a vendor value 1.0.0 does not.
+    await create_marketplace_listing(
+        session,
+        uid=UID,
+        public_id=PUBLIC_ID,
+        kind="plugin",
+        version="1.1.0",
+        definition={
+            **service_plugin_definition(PUBLIC_ID),
+            "vendor": {
+                "label": {"en": "Tracker client"},
+                "fields": [
+                    {
+                        "key": "client_id",
+                        "type": "string",
+                        "required": True,
+                        "label": {"en": "Client id"},
+                    }
+                ],
+            },
+        },
+    )
     await create_plugin_service_registration(
         session, public_id=PUBLIC_ID, listing_uid=UID, running_version_id=None
     )
@@ -87,6 +113,17 @@ async def test_a_service_is_held_to_the_release_it_runs(session, monkeypatch):
     listing = await catalog.get_listing_by_uid(session, UID)
     installable = await catalog.resolve_installable_version(session, listing)
     assert installable is not None and installable.version == "1.0.0"
+
+    stamped = (await _row(session)).updated_at
+    _serving(monkeypatch, {"public_id": PUBLIC_ID, "version": "1.1.0"})
+    await running_versions.read_running_versions()
+
+    row = await _row(session)
+    # Rolled out, it is held to what 1.1.0 asks of the operator...
+    assert row.vendor_required == ["client_id"]
+    assert not await _live()
+    # ...and the catalog watch arms its installs' updates from the change.
+    assert row.updated_at > stamped
 
 
 async def test_a_release_this_deployment_does_not_hold_runs_nothing(

@@ -88,15 +88,27 @@ async def _installs(session: AsyncSession, guild_id: int) -> list[GuildPlugin]:
 async def test_the_install_dialogs_answers_land_with_the_install_or_nothing_does(
     client: AsyncClient, acting_user, session: AsyncSession, listing
 ):
-    """The listing says what the dialog asks. Granted scopes and placements
+    """The listing says what the dialog asks, from the release its service
+    runs rather than a newer one published. Granted scopes and placements
     land with the install; a scope not requested or above the ceiling, or an
     unknown initiative, is 422 and leaves no install. Only the seat installs."""
     a = await acting_user(guild_role=CommunityRole.superadmin, initiative=True)
+    # Published, asking for tags:read too, but not rolled out to the service.
+    await create_marketplace_listing(
+        session,
+        uid=SERVICE_UID,
+        public_id=SERVICE_ID,
+        kind="plugin",
+        name="ConsentCo",
+        version="1.1.0",
+        definition=_wider(),
+    )
     detail = await client.get(
         a.g(f"/marketplace/listings/by-uid/{SERVICE_UID}"), headers=a.headers
     )
     assert detail.status_code == 200, detail.text
     body = detail.json()
+    assert body["latest_version"]["version"] == "1.0.0"
     assert body["requested_scopes"] == [
         "projects:read",
         "projects:write",
@@ -104,6 +116,11 @@ async def test_the_install_dialogs_answers_land_with_the_install_or_nothing_does
     ]
     assert body["grantable_scopes"] == ["projects:read", "comments:read"]
     assert body["has_initiative_surfaces"] is True
+    shelf = await client.get(
+        a.g("/marketplace/listings"), params={"kind": "plugin"}, headers=a.headers
+    )
+    [card] = [item for item in shelf.json()["items"] if item["uid"] == SERVICE_UID]
+    assert card["latest_version"]["version"] == "1.0.0"
 
     for answer, code in (
         ({"granted_scopes": ["tags:read"]}, GuildPluginMessages.SCOPE_NOT_REQUESTED),

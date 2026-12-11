@@ -167,6 +167,8 @@ class MarketplaceListingSummary(SanitizedBaseModel):
     images: list[str] = []
     installs_count: int = 0
     available: bool = True
+    #: The version an install takes (``catalog.served_versions``): for a
+    #: plug-in's service, the release it runs.
     latest_version: MarketplaceVersionRead | None = None
     #: False when nothing about this listing can be installed on this build —
     #: withdrawn, or its only versions need a newer app.
@@ -174,7 +176,7 @@ class MarketplaceListingSummary(SanitizedBaseModel):
     #: Set when the asking community cannot install it yet, and why. Absent on
     #: every surface that is not asked from a community.
     unavailable: ListingUnavailable | None = None
-    #: Its latest version declares itself beta: the owner picks the
+    #: That version declares itself beta: the owner picks the
     #: communities that may use it.
     beta: bool = False
     #: Its package terms sell it: a community installs it once it holds an
@@ -182,7 +184,7 @@ class MarketplaceListingSummary(SanitizedBaseModel):
     paid: bool = False
     #: Its package terms make it part of every community, at no extra cost.
     included: bool = False
-    #: For a plug-in: how it shows up, read off its latest version — the tag
+    #: For a plug-in: how it shows up, read off that version — the tag
     #: on its card. Absent for every other kind.
     plugin_tag: PluginTag | None = None
     updated_at: datetime
@@ -194,7 +196,7 @@ class MarketplaceListingDetail(MarketplaceListingSummary):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     long_description: str | None = None
-    #: The reference definition at the latest version — the preview the detail
+    #: The reference definition at that version — the preview the detail
     #: page renders. Installing does not send this back; the server re-reads the
     #: catalog, so nothing a client holds decides what gets stored.
     definition: dict[str, Any] | None = None
@@ -206,7 +208,7 @@ class MarketplaceListingDetail(MarketplaceListingSummary):
     #: supplied their own, always present, and never installable. Display
     #: data, like the definition above.
     example: dict[str, Any] | None = None
-    #: For a plug-in: the scopes its latest version asks a community to grant,
+    #: For a plug-in: the scopes that version asks a community to grant,
     #: in vocabulary order. Using a plug-in the community does not have is left
     #: out. Empty for every other kind.
     requested_scopes: list[str] = []

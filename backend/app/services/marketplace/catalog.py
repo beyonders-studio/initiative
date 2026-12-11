@@ -84,6 +84,7 @@ __all__ = [
     "published_uids",
     "resolve_installable_version",
     "served_version",
+    "served_versions",
     "upsert_listing",
     "version_is_compatible",
     "version_runs_here",
@@ -426,21 +427,43 @@ async def get_listing_versions(
     return {version.id: version for version in rows if version.id is not None}
 
 
+async def served_versions(
+    session: AsyncSession, listings: Sequence[MarketplaceListing]
+) -> dict[int, MarketplaceListingVersion]:
+    """The version of each of ``listings`` this deployment serves, by listing
+    id, in one statement: for a plug-in whose service runs a release of its
+    own, that release while this deployment holds it and none otherwise
+    (:mod:`~app.services.marketplace.running_versions`); for anything else, its
+    latest. What a community is shown, asked to consent to, and installs."""
+    wanted: dict[int, int | None] = {}
+    for listing in listings:
+        assert listing.id is not None
+        registration = (
+            await registration_lookup.listing_registration(listing.uid)
+            if listing.kind == "plugin"
+            else None
+        )
+        wanted[listing.id] = (
+            registration.running_version_id
+            if registration is not None and registration.container
+            else listing.latest_version_id
+        )
+    versions = await get_listing_versions(session, list(wanted.values()))
+    return {
+        listing_id: version
+        for listing_id, version_id in wanted.items()
+        if version_id is not None
+        and (version := versions.get(version_id)) is not None
+        and version.listing_id == listing_id
+    }
+
+
 async def served_version(
     session: AsyncSession, listing: MarketplaceListing
 ) -> MarketplaceListingVersion | None:
-    """The version of ``listing`` this deployment serves: for a plug-in whose
-    service runs a release of its own, that release while this deployment holds
-    it and none otherwise (:mod:`~app.services.marketplace.running_versions`);
-    for anything else, its latest."""
-    if listing.kind == "plugin":
-        registration = await registration_lookup.listing_registration(listing.uid)
-        if registration is not None and registration.container:
-            running = await get_listing_version(
-                session, registration.running_version_id
-            )
-            return running if running and running.listing_id == listing.id else None
-    return await get_listing_version(session, listing.latest_version_id)
+    """The version of ``listing`` this deployment serves (:func:`served_versions`)."""
+    assert listing.id is not None
+    return (await served_versions(session, [listing])).get(listing.id)
 
 
 async def resolve_installable_version(
