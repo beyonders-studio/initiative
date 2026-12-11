@@ -24,8 +24,9 @@ export interface ImagesConfig {
   /** Asks for a picture and puts it in with `INSERT_IMAGE_COMMAND`. The toolbar
    *  and the `/` menu offer a picture only when there is one. */
   insert: ((editor: LexicalEditor, showModal: ShowModal) => void) | null;
-  /** The address a stored picture is drawn from. */
-  resolveSrc: (src: string) => string;
+  /** The address a stored picture is drawn from; at `display` size, the
+   *  copy a page draws where the host keeps one. */
+  resolveSrc: (src: string, size?: "display") => string;
   /** Whether a picture may become the document's featured image, where the
    *  page offers one (`FeaturedImageProvider`). */
   canBeFeatured: (src: string) => boolean;

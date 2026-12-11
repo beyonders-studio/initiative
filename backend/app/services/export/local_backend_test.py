@@ -831,22 +831,26 @@ def _wrapping(lines: int) -> RenderRequest:
     )
 
 
-async def test_file_pdf_wraps_text_with_the_vendored_package_alone(
-    monkeypatch, tmp_path
-):
+async def test_file_pdf_wraps_text_with_the_vendored_package_alone():
     """The wrap is drawn by the package under templates/packages, which
-    never loads another: the package cache stays empty."""
+    never loads another: Typst's package cache stays empty. The worker that
+    renders has no environment, so its cache is under the account's home."""
     import io
+    import os
+    import pwd
+    from pathlib import Path
 
     from pypdf import PdfReader
 
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    cache = Path(pwd.getpwuid(os.getuid()).pw_dir, ".cache", "typst", "packages")
+    if cache.exists():
+        pytest.skip("Typst's package cache is not empty to begin with")
     artifacts = await LocalRenderBackend().render(_wrapping(0))
     (page,) = PdfReader(io.BytesIO(artifacts[0].content)).pages
     text = page.extract_text()
     assert text.index("BESIDE") < text.index("AFTER") < text.index("OVER")
     assert len(page.images) == 2
-    assert list(tmp_path.iterdir()) == []
+    assert not cache.exists()
 
 
 async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
@@ -860,3 +864,59 @@ async def test_file_pdf_starts_a_wrap_on_the_next_page_when_it_lacks_room():
     assert "BESIDE" not in first.extract_text()
     assert (len(first.images), len(second.images)) == (0, 2)
     assert "BESIDE" in second.extract_text()
+
+
+async def test_word_embeds_the_copy_of_a_photo_turned_upright(monkeypatch, tmp_path):
+    """A photo kept with an upright copy goes into a Word file as that copy:
+    Word lays a picture out by its pixels and never turns it as its camera
+    said to. One without a copy goes in as it was sent."""
+    import io
+    import zipfile
+
+    from PIL import Image
+
+    from app.core.config import settings
+    from app.services.export.lexical import blocks_from_editor_state
+    from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
+
+    monkeypatch.setattr(settings, "UPLOADS_DIR", str(tmp_path))
+    storage = get_guild_storage(1)
+    for key, size in (
+        ("photo.jpg", (300, 100)),
+        (picture_copies("photo.jpg")[0], (100, 300)),
+        ("plain.jpg", (200, 100)),
+    ):
+        out = io.BytesIO()
+        Image.new("RGB", size).save(out, format="JPEG")
+        storage.write(key, out.getvalue())
+    blocks, assets = blocks_from_editor_state(
+        {
+            "root": {
+                "type": "root",
+                "children": [
+                    {"type": "image", "src": f"/uploads/1/{name}"}
+                    for name in ("photo.jpg", "plain.jpg")
+                ],
+            }
+        },
+        guild_id=1,
+    )
+    data = {"title": "T", "blocks": blocks, "assets": assets}
+
+    [word] = await LocalRenderBackend().render(
+        RenderRequest(
+            guild_id=1,
+            template_id="document",
+            format="pdf",
+            batch=(RenderItem(key="word", data=data, format="docx"),),
+        )
+    )
+
+    package = zipfile.ZipFile(io.BytesIO(word.content))
+    sizes = {
+        Image.open(io.BytesIO(package.read(name))).size
+        for name in package.namelist()
+        if name.startswith("word/media/")
+    }
+    assert sizes == {(100, 300), (200, 100)}

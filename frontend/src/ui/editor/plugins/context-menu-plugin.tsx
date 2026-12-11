@@ -26,6 +26,7 @@ import {
   ClipboardType,
   Copy,
   Link2Off,
+  ScanText,
   Scissors,
   SpellCheck,
   Trash2,
@@ -34,7 +35,10 @@ import type { JSX } from "react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { EDIT_ALT_TEXT_COMMAND } from "@/ui/editor/editor-ui/format-controls";
 import { WRAP_MODES } from "@/ui/editor/nodes/format-state";
+import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { $isShapeNode } from "@/ui/editor/nodes/shape-node";
 import {
   $tableActions,
   $wrapActions,
@@ -91,6 +95,9 @@ function getWordAtCursor(): WordAtCursor | null {
 
 // Maximum number of spell suggestions to show
 const MAX_SUGGESTIONS = 5;
+
+/** What has alt text to edit: a picture or a shape. */
+const $hasAltText = (node: LexicalNode) => $isImageNode(node) || $isShapeNode(node);
 
 export function ContextMenuPlugin(): JSX.Element {
   const [editor] = useLexicalComposerContext();
@@ -317,6 +324,19 @@ export function ContextMenuPlugin(): JSX.Element {
         },
         disabled: false,
         icon: <ClipboardType className="h-4 w-4" />,
+      }),
+      new NodeContextMenuSeparator({ $showOn: $hasAltText }),
+      new NodeContextMenuOption(t("contextMenu.editAltText"), {
+        $onSelect: () => {
+          const key = decoratorKeyRef.current;
+          // After the click: the menu hands focus back as it closes, which the
+          // alt text field would lose, and the node is selected before its
+          // panel opens.
+          if (key) setTimeout(() => editor.dispatchCommand(EDIT_ALT_TEXT_COMMAND, key));
+        },
+        $showOn: $hasAltText,
+        disabled: false,
+        icon: <ScanText className="h-4 w-4" />,
       }),
       new NodeContextMenuSeparator(),
       new NodeContextMenuOption(t("contextMenu.deleteNode"), {

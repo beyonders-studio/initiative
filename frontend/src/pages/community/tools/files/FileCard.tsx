@@ -49,7 +49,7 @@ export const FileCard = ({ file }: { file: FileSummary }) => {
         <div className="relative aspect-4/3 overflow-hidden border-b bg-muted sm:aspect-square">
           {picture ? (
             <LazyImage
-              src={resolveUploadUrl(picture)}
+              src={resolveUploadUrl(picture, "display")}
               alt=""
               className="h-full w-full"
               imgClassName="transition duration-300 group-hover:scale-105"

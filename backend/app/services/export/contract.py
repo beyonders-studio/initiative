@@ -61,6 +61,11 @@ class RenderRequest:
     #: them, and its artifact is served only to someone who still reaches
     #: every one.
     initiative_ids: frozenset[int] = frozenset()
+    #: The member an export rendered in a request is for: a member, like a
+    #: community, has one such PDF render at a time on a server process
+    #: (``typst_pool``). A job's render leaves it unset: the job path's own
+    #: limits bound it.
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)

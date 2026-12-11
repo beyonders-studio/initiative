@@ -70,7 +70,7 @@ const CollectionFileTileInner = ({
     >
       {picture ? (
         <LazyImage
-          src={resolveUploadUrl(picture)}
+          src={resolveUploadUrl(picture, "display")}
           alt={file.name}
           aspectRatio={ratio}
           className={cn("h-full w-full", selecting && !selected && "opacity-90")}

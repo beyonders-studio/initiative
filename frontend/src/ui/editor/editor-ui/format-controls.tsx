@@ -1,5 +1,14 @@
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import {
+  $createNodeSelection,
+  $setSelection,
+  COMMAND_PRIORITY_LOW,
+  createCommand,
+  type LexicalCommand,
+  type NodeKey,
+} from "lexical";
 import { FlipHorizontal2, FlipVertical2, LockIcon, SquareIcon, UnlockIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorTrigger, GroupPopover } from "@/ui/cell-format-controls";
@@ -28,6 +37,35 @@ export type FormatChange = (
   patch: Partial<Format & { width: number; height: number }>,
   commit?: boolean
 ) => void;
+
+/** Asks the picture or shape with this key for its alt text, as the
+ *  right-click menu's Edit Alt Text does. */
+export const EDIT_ALT_TEXT_COMMAND: LexicalCommand<NodeKey> =
+  createCommand("EDIT_ALT_TEXT_COMMAND");
+
+/** Selects the picture or shape `nodeKey` and calls `open`, to open its
+ *  Format panel at its alt text, when `EDIT_ALT_TEXT_COMMAND` asks for it. */
+export function useEditAltText(nodeKey: NodeKey, open: () => void) {
+  const [editor] = useLexicalComposerContext();
+  const onAsked = useEffectEvent(open);
+  useEffect(
+    () =>
+      editor.registerCommand(
+        EDIT_ALT_TEXT_COMMAND,
+        (key) => {
+          if (key !== nodeKey) return false;
+          // Its panel is for it while it is the one selected.
+          const selection = $createNodeSelection();
+          selection.add(nodeKey);
+          $setSelection(selection);
+          onAsked();
+          return true;
+        },
+        COMMAND_PRIORITY_LOW
+      ),
+    [editor, nodeKey]
+  );
+}
 
 /** A line as long as an option, `width` px wide, dashed as `dash` is. Its
  *  toggle leaves it this size (`[&_svg]:size-auto`) rather than an icon's. */
@@ -330,7 +368,8 @@ export function FormatPanel({
   onWrap,
   onChange,
 }: {
-  open: boolean;
+  /** Whether it shows; `"altText"` shows it with its alt text in focus. */
+  open: boolean | "altText";
   onOpenChange: (open: boolean) => void;
   format: Format;
   width: number;
@@ -353,14 +392,16 @@ export function FormatPanel({
   const layered = wrap && "x" in wrap ? wrap : null;
   const size = (side: "width" | "height", value: number) => {
     const ratio = width / height;
+    // Each side stays at least 1 px, however thin the other makes it.
+    const other = (length: number) => Math.max(1, Math.round(length));
     onChange(
       side === "width"
-        ? { width: value, ...(format.lockAspect ? { height: Math.round(value / ratio) } : {}) }
-        : { height: value, ...(format.lockAspect ? { width: Math.round(value * ratio) } : {}) }
+        ? { width: value, ...(format.lockAspect ? { height: other(value / ratio) } : {}) }
+        : { height: value, ...(format.lockAspect ? { width: other(value * ratio) } : {}) }
     );
   };
   return (
-    <Sheet modal={false} open={open} onOpenChange={onOpenChange}>
+    <Sheet modal={false} open={Boolean(open)} onOpenChange={onOpenChange}>
       <SheetContent
         aria-describedby={undefined}
         className="flex flex-col gap-5 overflow-y-auto"
@@ -480,6 +521,7 @@ export function FormatPanel({
           </label>
           <Textarea
             id={`${ids}-alt`}
+            autoFocus={open === "altText"}
             placeholder={t("formatPanel.altTextHint")}
             value={altText ?? format.altText}
             onChange={(event) => setAltText(event.target.value)}

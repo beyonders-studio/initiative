@@ -4,6 +4,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { LexicalNestedComposer } from "@lexical/react/LexicalNestedComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -37,6 +38,7 @@ import {
   FormatPanel,
   GroupHeading,
   OutlinePopover,
+  useEditAltText,
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
 import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
@@ -53,6 +55,7 @@ import {
   type WrapMode,
 } from "@/ui/editor/nodes/format-state";
 import { $isShapeNode, type ShapeNode } from "@/ui/editor/nodes/shape-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss, colorInk } from "@/ui/lib/colors";
 import { isThemeColor, themeHex } from "@/ui/lib/theme-colors";
 import { cn } from "@/ui/lib/utils";
@@ -165,12 +168,16 @@ export default function ShapeComponent({
   const { t } = useTranslation("editor");
   const [editor] = useLexicalComposerContext();
   const isEditable = useLexicalEditable();
+  // A suggestion carries words, not shapes: a shape changes only while editing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const editing = isEditable && mode === "editing";
   const fileTheme = useFileTheme();
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
   const [writing, setWriting] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [formatting, setFormatting] = useState(false);
+  const [formatting, setFormatting] = useState<boolean | "altText">(false);
+  useEditAltText(nodeKey, () => setFormatting("altText"));
   // What a drag or a slider shows before it is let go and kept.
   const [preview, setPreview] = useState<Partial<Format> | null>(null);
   const format = preview ? { ...stored, ...preview } : stored;
@@ -256,9 +263,8 @@ export default function ShapeComponent({
       const selection = $getSelection();
       if (!isSelected || !$isNodeSelection(selection)) return false;
       event.preventDefault();
-      for (const node of selection.getNodes()) {
-        if ($isShapeNode(node)) node.remove();
-      }
+      // Everything selected with it goes too: a picture Shift-selected beside it.
+      selection.deleteNodes();
       return true;
     };
     return mergeRegister(
@@ -309,15 +315,15 @@ export default function ShapeComponent({
   const ink = fillCss
     ? colorInk(isThemeColor(fill) && fileTheme ? themeHex(fill, fileTheme.theme) : fill)
     : undefined;
-  const selected = isEditable && isSelected && !writing;
+  const selected = editing && isSelected && !writing;
   const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
   const canWrap = editor.getEditorState().read(() => {
     const node = $getNodeByKey(nodeKey);
     return node !== null && $canWrap(node);
   });
   const onWrap = (mode: WrapMode) => change((node) => $setWrap(editor, node, mode));
-  // Its panel is for it while it is the one selected.
-  if (formatting && !isSelected) setFormatting(false);
+  // Its panel is for it while it is the one selected, and edited.
+  if (formatting && !(editing && isSelected)) setFormatting(false);
 
   return (
     <span
@@ -331,7 +337,7 @@ export default function ShapeComponent({
           ref={shapeRef}
           className={cn("relative block", selected && "ring-2 ring-primary ring-offset-2")}
           style={{ width, height }}
-          onDoubleClick={isEditable ? write : undefined}
+          onDoubleClick={editing ? write : undefined}
           {...(words
             ? { role: "group", "aria-label": words }
             : format.altText

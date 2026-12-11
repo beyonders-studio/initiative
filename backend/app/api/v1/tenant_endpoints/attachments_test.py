@@ -4,6 +4,7 @@ import io
 from datetime import UTC
 
 from httpx2 import AsyncClient
+from PIL import ExifTags, Image
 from starlette.datastructures import UploadFile
 
 from app.models.platform.guild import CommunityRole
@@ -30,8 +31,9 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
     """The stored name and type come from the bytes, not from what the client
     called the file — so the name a serve request reads back describes it.
     Bytes no detector recognizes are refused, an image past the limit is
-    refused having read only one byte past it, and a pasted picture is named
-    as pasted."""
+    refused having read only one byte past it, as is one whose header names
+    more pixels than a decoder takes, and a pasted picture is named as
+    pasted."""
     from app.services.tenant.attachments import PASTED_IMAGE_PREFIX
 
     a = await acting_user(guild_role=CommunityRole.admin)
@@ -56,6 +58,12 @@ async def test_an_upload_is_stored_as_what_its_bytes_are(
     assert response.status_code == 413
     assert response.json()["detail"] == "ATTACHMENT_TOO_LARGE"
     assert requested == [MAX_IMAGE_BYTES + 1]
+
+    # Its header says 10,000 by 10,000; nothing decodes it to find out.
+    huge = TINY_PNG[:16] + (10_000).to_bytes(4, "big") * 2 + TINY_PNG[24:]
+    response = await upload("huge.png", huge, "image/png")
+    assert response.status_code == 413
+    assert response.json()["detail"] == "IMAGE_TOO_LARGE"
 
     program = b"MZ\x90\x00this is a program, not a picture"
     response = await upload("payload.png", program, "image/png")
@@ -113,11 +121,11 @@ def test_an_svg_is_known_by_its_root_element():
 # ---------------------------------------------------------------------------
 
 
-async def _paste(client: AsyncClient, a) -> str:
+async def _paste(client: AsyncClient, a, picture: bytes = TINY_PNG) -> str:
     response = await client.post(
         a.g("/attachments/pasted"),
         headers=a.headers,
-        files={"file": ("pasted.png", io.BytesIO(TINY_PNG), "image/png")},
+        files={"file": ("pasted.png", io.BytesIO(picture), "image/png")},
     )
     assert response.status_code == 201, response.text
     return response.json()["url"]
@@ -231,6 +239,81 @@ async def test_a_pasted_picture_goes_once_no_description_or_comment_shows_it(
     session.expunge_all()
     await _set_description(client, a, task.id, "Never mind")
     assert not await _stored(session, guild_id, url)
+
+
+def _turned_photo() -> bytes:
+    """A wide JPEG whose camera recorded that it is to be turned upright,
+    rather than turning it."""
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    out = io.BytesIO()
+    Image.new("RGB", (3000, 1000), (200, 40, 40)).save(out, format="JPEG", exif=exif)
+    return out.getvalue()
+
+
+async def test_a_photo_is_kept_as_sent_beside_its_upright_and_display_copies(
+    client: AsyncClient, session, acting_user
+):
+    """A photo taken turned is stored byte for byte as sent, beside an
+    upright copy and a display-size one, which ``?size=display`` serves; a
+    small picture has none and serves itself. Whoever reads a picture reads
+    its copies, a copy of it for another initiative takes copies of them,
+    and discarding it deletes them."""
+    from pathlib import Path
+
+    from app.services.storage import get_guild_storage
+    from app.services.tenant.attachments import picture_copies
+    from app.testing import create_initiative, create_project, create_task
+
+    a = await acting_user(
+        guild_role=CommunityRole.member, initiative=True, project=True
+    )
+    peer = await acting_user(
+        guild_role=CommunityRole.member,
+        guild=a.guild,
+        initiative=a.initiative,
+        initiative_role="member",
+    )
+    sent = _turned_photo()
+    url = await _paste(client, a, sent)
+
+    name = Path(url).name
+    upright, display = picture_copies(name)
+    kept = {u.filename: u.content_type for u in await _uploads(session, a.guild.id)}
+    assert kept == {name: "image/jpeg", upright: "image/jpeg", display: "image/webp"}
+    storage = get_guild_storage(a.guild.id)
+    assert storage.resolve_readable(name).read_bytes() == sent
+    with Image.open(storage.resolve_readable(upright)) as turned:
+        assert turned.size == (1000, 3000)
+    assert (await client.get(url, headers=a.headers)).content == sent
+    shown = await client.get(f"{url}?size=display", headers=a.headers)
+    assert shown.headers["content-type"] == "image/webp"
+    assert shown.content == storage.resolve_readable(display).read_bytes()
+    small = await _paste(client, a)
+    served = await client.get(f"{small}?size=display", headers=a.headers)
+    assert served.content == TINY_PNG
+
+    assert await _status(client, peer, f"{url}?size=display") == 404
+    task = await create_task(session, a.project)
+    elsewhere = await create_initiative(session, a.guild, a.user)
+    there = await create_task(session, await create_project(session, elsewhere, a.user))
+    await session.commit()
+    await _set_description(client, a, task.id, f"![shot]({url})")
+    shown = await client.get(f"{url}?size=display", headers=peer.headers)
+    assert shown.headers["content-type"] == "image/webp"
+
+    await _set_description(client, a, there.id, f"![shot]({url})")
+    response = await client.get(a.g(f"/tasks/{there.id}"), headers=a.headers)
+    copy = Path(response.json()["description"].removeprefix("![shot](")[:-1]).name
+    kept = {u.filename: u.initiative_id for u in await _uploads(session, a.guild.id)}
+    assert {n: kept.get(n) for n in (copy, *picture_copies(copy))} == dict.fromkeys(
+        (copy, *picture_copies(copy)), elsewhere.id
+    )
+
+    unsaved = await _paste(client, a, sent)
+    await _discard(client, a, unsaved)
+    gone = (Path(unsaved).name, *picture_copies(Path(unsaved).name))
+    assert not [n for n in gone if await _stored(session, a.guild.id, n)]
 
 
 def _lexical(*urls: str) -> dict:

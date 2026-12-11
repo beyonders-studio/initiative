@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { SerializedEditorState } from "lexical";
 import { describe, expect, it } from "vitest";
 
@@ -51,6 +51,21 @@ const CHIP_STATE = {
         children: [
           { ...STATE.root.children[0].children[0], text: "Hi " },
           { type: "smart-chip", version: 1, chipKind: "task:due", entityId: 1, text: "Friday" },
+        ],
+      },
+    ],
+  },
+};
+
+/** A shape alone in one paragraph. */
+const SHAPE_STATE = {
+  root: {
+    ...STATE.root,
+    children: [
+      {
+        ...STATE.root.children[0],
+        children: [
+          { type: "shape", version: 1, shape: "star5", width: 96, height: 96, fill: "red" },
         ],
       },
     ],
@@ -119,5 +134,22 @@ describe("the editor's right-click menu", () => {
       expect(document.querySelector("[data-lexical-decorator]")).toBeNull();
     });
     expect(document.querySelector("[contenteditable]")?.textContent).toContain("Hi");
+  });
+
+  it("opens the Format panel of the shape it was opened on at its alt text", async () => {
+    renderPage(() => (
+      <Editor editorSerializedState={SHAPE_STATE as unknown as SerializedEditorState} />
+    ));
+
+    const drawn = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>("[data-lexical-decorator] svg");
+      if (!element) throw new Error("the shape has not rendered");
+      return element;
+    });
+    fireEvent.contextMenu(drawn);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit Alt Text" }));
+
+    const altText = await screen.findByRole("textbox", { name: "Alt text" });
+    await waitFor(() => expect(altText).toHaveFocus());
   });
 });

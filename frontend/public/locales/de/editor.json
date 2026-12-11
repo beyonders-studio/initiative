@@ -325,6 +325,7 @@
     "copy": "Kopieren",
     "paste": "Einfügen",
     "pasteAsPlainText": "Als reinen Text einfügen",
+    "editAltText": "Alternativtext bearbeiten",
     "deleteNode": "Block löschen",
     "pasteNotAllowed": "Einfügen aus der Zwischenablage ist nicht erlaubt."
   },

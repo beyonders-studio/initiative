@@ -61,10 +61,30 @@ PASTED_IMAGE_PREFIX = "pasted-"
 #: address, as a link in a document might, never releases it.
 BRAND_FONT_PREFIX = "brand-font-"
 
-#: What the stored name of a thumbnail the app made starts with. A thumbnail
-#: is made again whenever it is wanted, so it counts toward no storage limit
-#: and no backup carries it.
+#: What the stored name of a picture the app drew starts with: a thumbnail, or
+#: a copy of an uploaded picture (:func:`picture_copies`). Each is drawn again
+#: from the file it was drawn from whenever it is wanted, so it counts toward
+#: no storage limit, no backup carries it, and the upload scanner is not sent
+#: it.
 THUMBNAIL_PREFIX = "thumbnail-"
+
+
+def picture_copies(filename: str) -> tuple[str, str]:
+    """The stored names of the two copies the app may draw of an uploaded
+    picture (``thumbnails.keep_copies``): upright, for exports, and
+    display-size, for pages. Derived from the picture's own name, so nothing
+    else records them; a picture without one is shown or exported as sent."""
+    stem, suffix = Path(filename).stem, Path(filename).suffix
+    return (
+        f"{THUMBNAIL_PREFIX}{stem}-upright{suffix}",
+        f"{THUMBNAIL_PREFIX}{stem}.webp",
+    )
+
+
+def with_copies(filenames: Iterable[str]) -> set[str]:
+    """These stored names, and those of the copies drawn of each."""
+    return {kept for name in filenames for kept in (name, *picture_copies(name))}
+
 
 #: An upload's address inside markdown: ``/uploads/{community_id}/{filename}``,
 #: optionally behind an origin.
@@ -301,8 +321,8 @@ async def _still_shown(
 
 
 async def drop_upload_rows(session, filenames: set[str]) -> set[str]:
-    """Delete these ``uploads`` rows of the routed guild; returns the names
-    that had one."""
+    """Delete these ``uploads`` rows of the routed guild, with the copies drawn
+    of each (:func:`picture_copies`); returns the names that had one."""
     from sqlalchemy import delete as sa_delete
 
     from app.models.tenant.upload import Upload
@@ -311,7 +331,7 @@ async def drop_upload_rows(session, filenames: set[str]) -> set[str]:
         return set()
     result = await session.exec(
         sa_delete(Upload)
-        .where(ids_in(Upload.filename, filenames))
+        .where(ids_in(Upload.filename, with_copies(filenames)))
         # A held upload stays, whatever stops showing it (app.db.holds).
         .where(Upload.held_at.is_(None))  # type: ignore[union-attr]
         .returning(Upload.filename)
@@ -405,14 +425,14 @@ async def release_pasted_images(
     )
 
 
-async def discard_pasted_image(session, filename: str, *, user_id: int) -> str | None:
+async def discard_pasted_image(session, filename: str, *, user_id: int) -> set[str]:
     """Delete a picture its uploader pasted and then did not save.
 
     Only a pasted picture (see :data:`PASTED_IMAGE_PREFIX`), only one the
     asking person uploaded, and only while nothing saved shows it — so a page
     discarding what it pasted cannot take a picture that did get saved, or
-    anybody else's. Returns the stored name when it was deleted, for the caller
-    to remove the blob after its commit; ``None`` when it stays.
+    anybody else's. Returns the stored names deleted, the picture's and its
+    copies', for the caller to remove after its commit; none when it stays.
     """
     from sqlmodel import select
 
@@ -420,7 +440,7 @@ async def discard_pasted_image(session, filename: str, *, user_id: int) -> str |
 
     name = Path(filename).name
     if name != filename or not name.startswith(PASTED_IMAGE_PREFIX):
-        return None
+        return set()
     upload = (
         await session.exec(
             select(Upload).where(
@@ -431,9 +451,8 @@ async def discard_pasted_image(session, filename: str, *, user_id: int) -> str |
         )
     ).first()
     if upload is None or await _still_shown(session, name, leaving={}):
-        return None
-    await drop_upload_rows(session, {name})
-    return name
+        return set()
+    return await drop_upload_rows(session, {name})
 
 
 async def release_unclaimed_pasted_images(session, *, now: datetime) -> set[str]:
@@ -534,9 +553,13 @@ async def copy_uploads(
     by_name = {Path(u).name: u for u in (normalize_upload_url(u) for u in urls) if u}
     if not by_name:
         return {}
-    sources = (
-        await session.exec(select(Upload).where(Upload.filename.in_(by_name)))  # type: ignore[attr-defined]
-    ).all()
+    found = {
+        upload.filename: upload
+        for upload in await session.exec(
+            select(Upload).where(ids_in(Upload.filename, with_copies(by_name)))
+        )
+    }
+    sources = [found[name] for name in by_name if name in found]
     if not sources:
         return {}
     await enforce_storage_quota(
@@ -554,20 +577,27 @@ async def copy_uploads(
         if not await asyncio.to_thread(storage.copy, source.filename, name):
             logger.error("Failed to copy upload %s -> %s", source.filename, name)
             continue
-        session.add(
-            Upload(
-                filename=name,
-                created_by=source.created_by if created_by is None else created_by,
-                created_by_kind=source.created_by_kind
-                if created_by is None
-                else ActorKind.member,
-                size_bytes=source.size_bytes,
-                content_type=source.content_type,
-                content_hash=source.content_hash,
-                initiative_id=initiative_id,
-                claimed_at=datetime.now(UTC),
+        kept = [(source, name)]
+        # The copies drawn of a picture go with it, named after the new one; one
+        # that fails to copy leaves the new one shown as it was sent.
+        for drawn, to in zip(picture_copies(source.filename), picture_copies(name)):
+            if drawn in found and await asyncio.to_thread(storage.copy, drawn, to):
+                kept.append((found[drawn], to))
+        for row, to in kept:
+            session.add(
+                Upload(
+                    filename=to,
+                    created_by=row.created_by if created_by is None else created_by,
+                    created_by_kind=row.created_by_kind
+                    if created_by is None
+                    else ActorKind.member,
+                    size_bytes=row.size_bytes,
+                    content_type=row.content_type,
+                    content_hash=row.content_hash,
+                    initiative_id=initiative_id,
+                    claimed_at=datetime.now(UTC),
+                )
             )
-        )
         copies[by_name[source.filename]] = f"{UPLOADS_URL_PREFIX}{guild_id}/{name}"
     if copies:
         billing_changes.storage_moved(session, guild_id)
@@ -681,7 +711,12 @@ async def claim_uploads(
         upload.filename: upload
         for upload in await session.exec(
             select(Upload)
-            .where(ids_in(Upload.filename, {n for *_, s in showing for n in s}))
+            .where(
+                ids_in(
+                    Upload.filename,
+                    with_copies(n for *_, s in showing for n in s),
+                )
+            )
             .execution_options(populate_existing=True)
         )
     }
@@ -697,8 +732,11 @@ async def claim_uploads(
                     upload.created_by_kind == ActorKind.member
                     and upload.created_by in uploaded_by
                 ):
-                    upload.initiative_id = initiative_id
-                    upload.claimed_at = now
+                    # The copies drawn of it are read by whoever reads it.
+                    for claimed in (name, *picture_copies(name)):
+                        if claimed in uploads:
+                            uploads[claimed].initiative_id = initiative_id
+                            uploads[claimed].claimed_at = now
             elif upload.initiative_id != initiative_id:
                 wanted.setdefault(initiative_id, set()).add(url)
     await session.flush()

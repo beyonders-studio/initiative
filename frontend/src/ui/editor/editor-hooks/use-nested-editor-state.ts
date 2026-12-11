@@ -1,5 +1,5 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import type { LexicalEditor } from "lexical";
+import { $createParagraphNode, $getRoot, type LexicalEditor } from "lexical";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 /** Tags the nested editor's update that shows the node's state, so it is not
@@ -26,20 +26,27 @@ export function useNestedEditorState(
   const shownRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!state || state === shownRef.current) return;
+    if (state === shownRef.current) return;
     shownRef.current = state;
     if (state === JSON.stringify(nested.getEditorState().toJSON())) return;
-    let next: ReturnType<LexicalEditor["parseEditorState"]>;
+    let next: ReturnType<LexicalEditor["parseEditorState"]> | null = null;
     try {
-      next = nested.parseEditorState(state);
+      next = state ? nested.parseEditorState(state) : null;
     } catch {
       // Written by something other than this editor, with nodes it does not
       // have: it shows nothing rather than the page failing.
       return;
     }
-    // A text nobody wrote is stored as a root with nothing in it, which
-    // Lexical refuses as a state. The nested editor starts out showing that.
-    if (next.isEmpty()) return;
+    // A text nobody wrote is stored as nothing, or as a root with nothing in
+    // it, which Lexical refuses as a state. The nested editor starts out
+    // showing that; one undone back to it shows an empty paragraph, not the
+    // words it had.
+    if (!next || next.isEmpty()) {
+      if (!nested.getEditorState().isEmpty()) {
+        nested.update(() => $getRoot().clear().append($createParagraphNode()), { tag: FROM_NODE });
+      }
+      return;
+    }
     nested.setEditorState(next, { tag: FROM_NODE });
   }, [nested, state]);
 

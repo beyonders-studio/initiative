@@ -176,18 +176,26 @@ class _Parser:
     # -- inline ------------------------------------------------------------
 
     def collect_runs(
-        self, children: list, link: str | None = None, *, wraps: bool = False
+        self,
+        children: list,
+        link: str | None = None,
+        *,
+        cell: bool = False,
+        wraps: bool = False,
     ) -> list[dict]:
-        """The runs of ``children``. ``wraps`` where they are a paragraph's or
-        a heading's at the top level, the one place text wraps around a
-        picture or a shape in them."""
+        """The runs of ``children``; ``cell`` while a table cell's, which holds
+        runs alone. ``wraps`` where they are a paragraph's or a heading's at
+        the top level, the one place text wraps around a picture or a shape in
+        them."""
         runs: list[dict] = []
         for node in children or []:
             ntype = node.get("type")
             if ntype in ("link", "autolink"):
                 runs.extend(
                     self.collect_runs(
-                        node.get("children") or [], link=node.get("url") or link
+                        node.get("children") or [],
+                        link=node.get("url") or link,
+                        cell=cell,
                     )
                 )
                 continue
@@ -199,6 +207,13 @@ class _Parser:
                 label = str(node.get("text") or "").strip()
                 if label:
                     runs.append({"text": label.upper(), "bold": True})
+                continue
+            if ntype == "shape" and cell:
+                # A shape in a table cell keeps its words there, a line each.
+                for index, para in enumerate(_shape_text(node)):
+                    if index:
+                        runs.append({"text": "\n"})
+                    runs.extend(self.collect_runs(para.get("children") or [], link))
                 continue
             if ntype in ("image", "excalidraw", "shape"):
                 # A picture, a drawing or a shape in the text splits the
@@ -248,7 +263,7 @@ class _Parser:
                 continue
             # Unknown node: recurse if it has children, else drop.
             if node.get("children"):
-                runs.extend(self.collect_runs(node["children"], link=link))
+                runs.extend(self.collect_runs(node["children"], link=link, cell=cell))
         return runs
 
     def flush_paragraph(self) -> None:
@@ -364,11 +379,7 @@ class _Parser:
         elif ntype == "shape":
             # Its preset, its size in px, its colors as hex and its format;
             # what is drawn of it is the server's editor's (`draw_shapes`),
-            # which reads its form and arrowheads as they are kept. Its text is
-            # an editor state of its own, as a picture's caption is.
-            body = node.get("textBody")
-            state = body.get("editorState") if isinstance(body, dict) else None
-            root = state.get("root") if isinstance(state, dict) else None
+            # which reads its form and arrowheads as they are kept.
             kept = node.get("$") if isinstance(node.get("$"), dict) else {}
             self.blocks.append(
                 {
@@ -382,9 +393,7 @@ class _Parser:
                         key: kept.get(key)
                         for key in ("adjustments", "headEnd", "tailEnd")
                     },
-                    "blocks": self.nested(
-                        (root.get("children") or []) if isinstance(root, dict) else []
-                    ),
+                    "blocks": self.nested(_shape_text(node)),
                     **({"wrap": wrap} if wrap else {}),
                 }
             )
@@ -502,7 +511,9 @@ class _Parser:
                         cell_spacing.append(own)
                     else:
                         cell_spacing[0] = own
-                    cell_runs.extend(self.collect_runs(para.get("children") or []))
+                    cell_runs.extend(
+                        self.collect_runs(para.get("children") or [], cell=True)
+                    )
                 cells.append(cell_runs)
                 row_spacing.append(cell_spacing)
                 row_spans.append(
@@ -833,6 +844,15 @@ def _shape_side(value: Any) -> float:
     it is put in at where it keeps none it could draw."""
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
     return float(value) if is_number and 0 < value <= _SHAPE_SIDE_MAX else 96.0
+
+
+def _shape_text(node: dict) -> list:
+    """The blocks of a shape's words, whose text is an editor state of its
+    own, as a picture's caption is."""
+    body = node.get("textBody")
+    state = body.get("editorState") if isinstance(body, dict) else None
+    root = state.get("root") if isinstance(state, dict) else None
+    return (root.get("children") or []) if isinstance(root, dict) else []
 
 
 def _image_size(node: dict) -> dict:

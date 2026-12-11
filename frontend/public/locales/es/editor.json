@@ -325,6 +325,7 @@
     "copy": "Copiar",
     "paste": "Pegar",
     "pasteAsPlainText": "Pegar como texto sin formato",
+    "editAltText": "Editar texto alternativo",
     "deleteNode": "Eliminar bloque",
     "pasteNotAllowed": "No se permite pegar desde el portapapeles."
   },

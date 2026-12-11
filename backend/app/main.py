@@ -2,7 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exception_handlers import (
@@ -265,8 +265,9 @@ async def lifespan(app: FastAPI):
 
         await post_commit.settle_all()
         # The expression evaluators of declarative plug-ins, the document
-        # editor and the image worker, if any started.
+        # editor, the image, workbook and PDF workers, if any started.
         from app.services import editor_engine
+        from app.services.export import typst_pool
         from app.services.marketplace import expressions
         from app.services.tenant import spreadsheet_import, thumbnails
 
@@ -274,6 +275,7 @@ async def lifespan(app: FastAPI):
         editor_engine.shutdown()
         thumbnails.shutdown()
         spreadsheet_import.shutdown()
+        typst_pool.shutdown()
 
 
 # docs_url is left None: the default route would inherit the app-wide CSP and
@@ -615,9 +617,11 @@ async def serve_upload_file(
     filename: str,
     current_user: Annotated[User, Depends(get_upload_user)],
     session: SessionDep,
+    size: Literal["display"] | None = None,
 ) -> Response:
     """Serve an uploaded file — requires authentication and an Upload row in
-    the path-addressed guild."""
+    the path-addressed guild. ``size=display`` serves the copy of a picture
+    drawn for pages (``attachments.picture_copies``), where it has one."""
     from pathlib import Path as FilePath
 
     from sqlalchemy import text
@@ -629,6 +633,7 @@ async def serve_upload_file(
         get_guild_storage,
         requested_range,
     )
+    from app.services.tenant.attachments import picture_copies
 
     # Media is referenced by pages inside a guild, and ``<img>``/iframe can't
     # send headers, so the guild rides in the URL (and a cookie is per-browser,
@@ -643,14 +648,24 @@ async def serve_upload_file(
             raise HTTPException(status_code=404) from exc
         raise_for_guild_access(exc)
     fname = FilePath(filename).name
-    hit = (
-        await session.exec(
-            text("SELECT content_type FROM uploads WHERE filename = :fn LIMIT 1"),
-            params={"fn": fname},
-        )
-    ).first()
-    if hit is None:
+    # A copy's name is derived here from the file's own, never taken from the
+    # request, and the file's own row is what admits the reader to either.
+    names = [fname, *([picture_copies(fname)[1]] if size == "display" else [])]
+    found = dict(
+        (
+            await session.exec(
+                text(
+                    "SELECT filename, content_type FROM uploads"
+                    " WHERE filename = ANY(:names)"
+                ),
+                params={"names": names},
+            )
+        ).all()
+    )
+    if fname not in found:
         raise HTTPException(status_code=404)
+    if names[-1] in found:
+        filename = names[-1]
 
     # Storage is touched only after authorization passes. open_readable returns
     # None for a missing/traversal key -> 404 (same fail-closed shape as before).
@@ -675,7 +690,7 @@ async def serve_upload_file(
     # What the file is, as the server recorded it when it was written — so a
     # local blob and an S3 one describe themselves the same way, rather than
     # each backend answering from what it happens to have.
-    stored_type = hit[0]
+    stored_type = found[FilePath(filename).name]
     if stored_type not in INLINE_UPLOAD_TYPES:
         headers["Content-Disposition"] = "attachment"
         headers["Content-Security-Policy"] = USER_CONTENT_CSP

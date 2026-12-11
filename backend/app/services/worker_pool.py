@@ -1,12 +1,15 @@
 """A small pool of worker processes (:mod:`worker_host`), each running one
-handler module: JSONata evaluation (:mod:`jsonata_worker`) or the document
-editor (:mod:`editor_worker`).
+handler module: JSONata evaluation (:mod:`jsonata_worker`), the document
+editor (:mod:`editor_worker`) or a PDF export (:mod:`typst_worker`).
 
 Each worker answers one request at a time. A worker still busy past a
 request's deadline is stopped and replaced, which is what bounds work a
-handler cannot interrupt on its own. Nothing starts until the first request;
-a worker left idle exits by itself, and :meth:`Pool.shutdown` stops the rest.
-A worker whose parent goes away reads the end of its input and exits.
+handler cannot interrupt on its own. A request may name who it is for (its
+holders, such as a community and a member): each holds one worker at a time
+and has one request at most waiting for another, and a request past that is
+refused at once. Nothing starts until the first request; a worker left idle exits by
+itself, and :meth:`Pool.shutdown` stops the rest. A worker whose parent goes
+away reads the end of its input and exits.
 
 Calls block, and are made from a thread (``asyncio.to_thread``), so one pool
 serves every event loop in the process.
@@ -22,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Hashable
 from pathlib import Path
 from typing import Any
 
@@ -42,11 +46,13 @@ class _Overran(Exception):
 class _Worker:
     def __init__(self, arguments: list[str]) -> None:
         # ``-I``: the standard library and installed packages only, so the
-        # worker imports nothing of the application.
+        # worker imports nothing of the application; and no environment, so
+        # it holds none of the application's settings or secrets.
         self.process = subprocess.Popen(
             [sys.executable, "-I", str(HOST), *arguments],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
+            env={},
         )
         assert self.process.stdin is not None and self.process.stdout is not None
         self.stdin = self.process.stdin.fileno()
@@ -110,61 +116,90 @@ class Pool:
         self._idle: list[_Worker] = []
         self._live = 0
         self._closed = False
+        #: The holders of the workers answering now, and of the requests
+        #: waiting for one.
+        self._holding: set[Hashable] = set()
+        self._waiting: set[Hashable] = set()
 
-    def _take(self, deadline: float) -> tuple[_Worker, bool]:
-        """A worker, and whether it was waiting idle (and so may have exited)."""
+    def _take(
+        self, deadline: float, holders: frozenset[Hashable]
+    ) -> tuple[_Worker, bool]:
+        """A worker, once one is free and none of ``holders`` holds another,
+        and whether it was waiting idle (and so may have exited). A request
+        that would wait while another of one of its holders is waiting is
+        refused at once, so a holder keeps at most one waiting."""
         with self._lock:
-            while not self._idle and self._live >= self._size:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise PoolError("no worker came free in time")
-                self._lock.wait(remaining)
+            queued = False
+            try:
+                while (
+                    not self._idle and self._live >= self._size
+                ) or not self._holding.isdisjoint(holders):
+                    if not queued:
+                        if not self._waiting.isdisjoint(holders):
+                            raise PoolError("one of its holders has a request waiting")
+                        self._waiting |= holders
+                        queued = True
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise PoolError("no worker came free in time")
+                    self._lock.wait(remaining)
+            finally:
+                if queued:
+                    self._waiting -= holders
+            self._holding |= holders
             if self._idle:
                 return self._idle.pop(), True
             self._live += 1
         try:
             return _Worker(self._arguments), False
         except BaseException:
-            self._release(None)
+            self._release(None, holders)
             raise
 
-    def _release(self, worker: _Worker | None) -> None:
+    def _release(self, worker: _Worker | None, holders: frozenset[Hashable]) -> None:
         with self._lock:
+            self._holding -= holders
             if worker is not None and not self._closed:
                 self._idle.append(worker)
             else:
                 self._live -= 1
-            self._lock.notify()
+            # Every waiter looks again: one may be waiting for a worker,
+            # another for one of these holders.
+            self._lock.notify_all()
         if worker is not None and self._closed:
             worker.stop()
 
-    def ask(self, request: dict[str, Any]) -> dict[str, Any]:
-        """One request's answer. Raises :class:`PoolError` when there is none."""
+    def ask(
+        self, request: dict[str, Any], holders: frozenset[Hashable] = frozenset()
+    ) -> dict[str, Any]:
+        """One request's answer. Raises :class:`PoolError` when there is none.
+        It waits while one of its ``holders`` holds another worker, unless one
+        of them has a request waiting already."""
         data = json.dumps(request, ensure_ascii=False).encode("utf-8")
         waited = time.monotonic() + self._budget
         for _ in range(2):
-            worker, was_idle = self._take(waited)
+            worker, was_idle = self._take(waited, holders)
             try:
                 reply = worker.call(data, time.monotonic() + self._budget)
             except _Overran:
                 worker.stop()
-                self._release(None)
+                self._release(None, holders)
                 raise PoolError(f"timeout after {self._time_ms} milliseconds") from None
             except BaseException:
                 worker.stop()
-                self._release(None)
+                self._release(None, holders)
                 raise
             if reply is not None:
                 answered = json.loads(reply)
                 if answered.get("replace"):
                     # It ran out of memory, and exits.
                     worker.stop()
-                    self._release(None)
+                    self._release(None, holders)
                 else:
-                    self._release(worker)
+                    self._release(worker, holders)
                 return answered
             worker.stop()
-            self._release(None)
+            self._release(None, holders)
             if not was_idle:
                 break
             # It exited for being idle as it was handed this request: once more

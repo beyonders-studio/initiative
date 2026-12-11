@@ -5,6 +5,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { LexicalNestedComposer } from "@lexical/react/LexicalNestedComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { useExtensionDependency } from "@lexical/react/useExtensionComponent";
+import { useExtensionSignalValue } from "@lexical/react/useExtensionSignalValue";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -49,6 +50,7 @@ import {
   type FormatChange,
   FormatPanel,
   OutlinePopover,
+  useEditAltText,
   WrapPopover,
 } from "@/ui/editor/editor-ui/format-controls";
 import { pressedOn, Resizer } from "@/ui/editor/editor-ui/resizer";
@@ -64,6 +66,7 @@ import {
   type WrapMode,
 } from "@/ui/editor/nodes/format-state";
 import { $isImageNode } from "@/ui/editor/nodes/image-node";
+import { SuggestionsExtension } from "@/ui/editor/suggestions/suggestions-extension";
 import { colorCss } from "@/ui/lib/colors";
 import { cn } from "@/ui/lib/utils";
 import { useImageLightbox } from "@/ui/lightbox";
@@ -178,7 +181,7 @@ export default function ImageComponent({
   captionsEnabled: boolean;
 }): JSX.Element {
   const images = useExtensionDependency(ImagesExtension).config;
-  const resolvedSrc = images.resolveSrc(src);
+  const resolvedSrc = images.resolveSrc(src, "display");
   const imageRef = useRef<null | HTMLImageElement>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
@@ -189,6 +192,10 @@ export default function ImageComponent({
   const activeEditorRef = useRef<LexicalEditor | null>(null);
   const [isLoadError, setIsLoadError] = useState<boolean>(false);
   const isEditable = useLexicalEditable();
+  // A suggestion carries words, not pictures: a picture changes only while
+  // editing.
+  const mode = useExtensionSignalValue(SuggestionsExtension, "mode");
+  const editingMode = isEditable && mode === "editing";
   const { t } = useTranslation(["editor", "ui"]);
   // A picture opens full size, paging with the others in the document. Being
   // read, a click opens it; being written, a click selects it to resize, so it
@@ -199,9 +206,9 @@ export default function ImageComponent({
   useEffect(
     () =>
       lightbox && lightboxTarget && !isLoadError
-        ? lightbox.register(lightboxTarget, { src: resolvedSrc, alt: altText })
+        ? lightbox.register(lightboxTarget, { src: images.resolveSrc(src), alt: altText })
         : undefined,
-    [lightbox, lightboxTarget, isLoadError, resolvedSrc, altText]
+    [lightbox, lightboxTarget, isLoadError, images, src, altText]
   );
   const openFullSize = () => {
     if (lightboxTarget) lightbox?.open(lightboxTarget);
@@ -210,7 +217,8 @@ export default function ImageComponent({
   const featured = useFeaturedImage();
   const upload = images.useUpload();
   const [editing, setEditing] = useState(false);
-  const [formatting, setFormatting] = useState(false);
+  const [formatting, setFormatting] = useState<boolean | "altText">(false);
+  useEditAltText(nodeKey, () => setFormatting("altText"));
   // What a turn or a slider shows before it is let go and kept.
   const [preview, setPreview] = useState<Partial<Format> | null>(null);
   const format = preview ? { ...stored, ...preview } : stored;
@@ -432,7 +440,7 @@ export default function ImageComponent({
       if (node) $setWrap(editor, node, mode);
     });
   // Its panel is for it while it is the one selected.
-  if (formatting && !isSelected) setFormatting(false);
+  if (formatting && !(editingMode && isSelected)) setFormatting(false);
   // Flipped, see-through and shadowed as its format says, its border drawn
   // over its edge; turning is its box's, below.
   const picture = (className: string) => (
@@ -539,7 +547,7 @@ export default function ImageComponent({
               }`
             )
           )}
-          {resizable && $isNodeSelection(selection) && isFocused ? (
+          {resizable && $isNodeSelection(selection) && isFocused && editingMode ? (
             <Resizer
               editor={editor}
               nodeKey={nodeKey}
@@ -583,7 +591,7 @@ export default function ImageComponent({
               {offersFeatured && featuredFits ? featuredButton(true) : null}
             </div>
             <div className="pointer-events-auto flex shrink-0 gap-1">
-              {upload && !isLoadError ? (
+              {editingMode && upload && !isLoadError ? (
                 <Button
                   type="button"
                   size="icon"
@@ -609,29 +617,33 @@ export default function ImageComponent({
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               ) : null}
-              <OutlinePopover
-                label={t("pictureBorder")}
-                format={format}
-                outlined
-                onChange={onFormat}
-              />
-              <WrapPopover
-                value={format.wrap?.mode ?? "inline"}
-                canWrap={canWrap}
-                outlined
-                onChange={onWrap}
-              />
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="size-7"
-                aria-label={t("format")}
-                title={t("format")}
-                onClick={() => setFormatting(true)}
-              >
-                <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
-              </Button>
+              {editingMode ? (
+                <>
+                  <OutlinePopover
+                    label={t("pictureBorder")}
+                    format={format}
+                    outlined
+                    onChange={onFormat}
+                  />
+                  <WrapPopover
+                    value={format.wrap?.mode ?? "inline"}
+                    canWrap={canWrap}
+                    outlined
+                    onChange={onWrap}
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="size-7"
+                    aria-label={t("format")}
+                    title={t("format")}
+                    onClick={() => setFormatting(true)}
+                  >
+                    <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                </>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -663,6 +675,7 @@ export default function ImageComponent({
         {resizable &&
           $isNodeSelection(selection) &&
           isFocused &&
+          editingMode &&
           !showCaption &&
           !isLoadError &&
           captionsEnabled && (

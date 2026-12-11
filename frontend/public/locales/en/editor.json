@@ -325,6 +325,7 @@
     "copy": "Copy",
     "paste": "Paste",
     "pasteAsPlainText": "Paste as Plain Text",
+    "editAltText": "Edit Alt Text",
     "deleteNode": "Delete Node",
     "pasteNotAllowed": "Not allowed to paste from clipboard."
   },
