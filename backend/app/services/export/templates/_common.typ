@@ -151,9 +151,78 @@
   if checked { align(center + horizon, text(size: 0.7em, weight: "bold", fill: white, "✓")) },
 )
 
+// A picture as the page formats it: its border, transparency and shadow are
+// the SVG `frame` the export writes around it (`_picture_frame`), placed once
+// the picture is laid out and its size known; it is turned and flipped
+// inside its own box, which keeps its place.
+#let picture(b, path, size, alt) = {
+  let plain = image(path, ..size, alt: alt)
+  let frame = b.at("frame", default: none)
+  let drawn = if frame == none { plain } else {
+    layout(region => {
+      let laid = measure(plain, width: region.width)
+      let (w, h) = (laid.width / px, laid.height / px)
+      let (width, height) = (w + frame.inset + frame.right, h + frame.inset + frame.bottom)
+      let svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='"
+          + str(-frame.inset) + " " + str(-frame.inset) + " " + str(width) + " " + str(height)
+          + "' width='" + str(width) + "' height='" + str(height) + "'>"
+          + frame.svg.replace("{href}", path).replace("{w}", str(w)).replace("{h}", str(h))
+          + "</svg>"
+      )
+      block(width: laid.width, height: laid.height, place(
+        dx: -frame.inset * px,
+        dy: -frame.inset * px,
+        image(bytes(svg), format: "svg", width: width * px, height: height * px, alt: alt),
+      ))
+    })
+  }
+  let (turn, across, down) = (
+    b.at("rotation", default: 0),
+    b.at("flipHorizontal", default: false),
+    b.at("flipVertical", default: false),
+  )
+  if turn == 0 and not across and not down {
+    drawn
+  } else {
+    let flip(on) = if on { -100% } else { 100% }
+    block(rotate(turn * 1deg, scale(x: flip(across), y: flip(down), drawn)))
+  }
+}
+
+// A picture block, no wider than `room`: a widget's was taken at the width
+// that prints its words the size the page's are when it fills the text's
+// width; another keeps the editor's resize, and an untouched one 80%.
+#let render_picture(b, room) = {
+  let asset = b.at("asset", default: none)
+  let alt = b.at("alt", default: none)
+  if asset == none {
+    let url = b.at("url", default: "")
+    return link(url)[#b.at("alt", default: url)]
+  }
+  let wpx = b.at("width", default: none)
+  let hpx = b.at("height", default: none)
+  let size = if b.at("fill", default: false) {
+    (width: 100%)
+  } else if wpx != none and hpx != none {
+    // Unlocked, both sides as they were given, shrunk alike to fit.
+    let s = calc.min(1, room / (wpx * px), 680pt / (hpx * px))
+    (width: wpx * px * s, height: hpx * px * s, fit: "stretch")
+  } else if wpx != none {
+    (width: calc.min(wpx * px, room))
+  } else if hpx != none {
+    (height: calc.min(hpx * px, 680pt))
+  } else {
+    (width: 80%)
+  }
+  picture(b, "assets/" + asset, size, alt)
+}
+
 #let render_runs(runs) = {
   runs
     .map(r => {
+      // A picture in a table cell, as wide as the cell holds at most.
+      if "picture" in r { return layout(region => render_picture(r.picture, region.width)) }
       let t = r.at("text", default: "")
       // A "\n" run is a hard break (Lexical linebreak nodes); rendering it as
       // text would collapse to a space.
@@ -272,45 +341,6 @@
   )
 }
 
-// A picture as the page formats it: its border, transparency and shadow are
-// the SVG `frame` the export writes around it (`_picture_frame`), placed once
-// the picture is laid out and its size known; it is turned and flipped
-// inside its own box, which keeps its place.
-#let picture(b, path, size, alt) = {
-  let plain = image(path, ..size, alt: alt)
-  let frame = b.at("frame", default: none)
-  let drawn = if frame == none { plain } else {
-    layout(region => {
-      let laid = measure(plain, width: region.width)
-      let (w, h) = (laid.width / px, laid.height / px)
-      let (width, height) = (w + frame.inset + frame.right, h + frame.inset + frame.bottom)
-      let svg = (
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='"
-          + str(-frame.inset) + " " + str(-frame.inset) + " " + str(width) + " " + str(height)
-          + "' width='" + str(width) + "' height='" + str(height) + "'>"
-          + frame.svg.replace("{href}", path).replace("{w}", str(w)).replace("{h}", str(h))
-          + "</svg>"
-      )
-      block(width: laid.width, height: laid.height, place(
-        dx: -frame.inset * px,
-        dy: -frame.inset * px,
-        image(bytes(svg), format: "svg", width: width * px, height: height * px, alt: alt),
-      ))
-    })
-  }
-  let (turn, across, down) = (
-    b.at("rotation", default: 0),
-    b.at("flipHorizontal", default: false),
-    b.at("flipVertical", default: false),
-  )
-  if turn == 0 and not across and not down {
-    drawn
-  } else {
-    let flip(on) = if on { -100% } else { 100% }
-    block(rotate(turn * 1deg, scale(x: flip(across), y: flip(down), drawn)))
-  }
-}
-
 // One block of a document. `theme` is the document's: its title, subtitle
 // and first two heading levels are drawn in its colors, and its title and
 // headings in its heading font (its body font is the page's, set by the
@@ -379,33 +409,7 @@
   } else if btype == "list" {
     render_list(b, color: theme_color("primary"))
   } else if btype == "image" {
-    let asset = b.at("asset", default: none)
-    let alt = b.at("alt", default: none)
-    if asset != none {
-      // A widget's picture was taken at the width that prints its words the
-      // size the page's are when it fills the text's width.
-      // Other images honor the editor's resize, clamped to the text width;
-      // untouched images keep the 80% default.
-      let wpx = b.at("width", default: none)
-      let hpx = b.at("height", default: none)
-      let size = if b.at("fill", default: false) {
-        (width: 100%)
-      } else if wpx != none and hpx != none {
-        // Unlocked, both sides as they were given, shrunk alike to fit.
-        let s = calc.min(1, 470pt / (wpx * px), 680pt / (hpx * px))
-        (width: wpx * px * s, height: hpx * px * s, fit: "stretch")
-      } else if wpx != none {
-        (width: calc.min(wpx * px, 470pt))
-      } else if hpx != none {
-        (height: calc.min(hpx * px, 680pt))
-      } else {
-        (width: 80%)
-      }
-      picture(b, "assets/" + asset, size, alt)
-    } else {
-      let url = b.at("url", default: "")
-      link(url)[#b.at("alt", default: url)]
-    }
+    render_picture(b, 470pt)
   } else if btype == "table" {
     let rows = b.at("rows", default: ())
     if rows.len() > 0 {

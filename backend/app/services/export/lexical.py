@@ -215,6 +215,11 @@ class _Parser:
                         runs.append({"text": "\n"})
                     runs.extend(self.collect_runs(para.get("children") or [], link))
                 continue
+            if ntype == "image" and cell:
+                # A picture in a table cell stays there, drawn in its run.
+                if picture := self.image_block(node):
+                    runs.append({"picture": picture})
+                continue
             if ntype in ("image", "excalidraw", "shape"):
                 # A picture, a drawing or a shape in the text splits the
                 # paragraph: emit what we have, then it as its own block.
@@ -371,7 +376,8 @@ class _Parser:
                 }
             )
         elif ntype == "image":
-            self.image_block(node, wrap=wrap)
+            if picture := self.image_block(node, wrap=wrap):
+                self.blocks.append(picture)
         elif ntype == "excalidraw":
             # A drawing's scene travels as it is: markdown keeps it, and a
             # format that cannot draw it leaves it out.
@@ -402,9 +408,11 @@ class _Parser:
             widget = node.get("widget") if isinstance(node.get("widget"), dict) else {}
             title = str(widget.get("title") or node.get("text") or "")
             picture = self.pictures.get(str(widget.get("id") or ""))
-            if picture:
+            if picture and (
                 # Taken at the width a page's text runs, so it fills it.
-                self.image_block({"src": picture, "altText": title}, fill=True)
+                block := self.image_block({"src": picture, "altText": title}, fill=True)
+            ):
+                self.blocks.append(block)
             elif title:
                 self.blocks.append(
                     {"type": "paragraph", "runs": [{"text": title, "bold": True}]}
@@ -641,7 +649,9 @@ class _Parser:
 
     def image_block(
         self, node: dict, *, fill: bool = False, wrap: dict | None = None
-    ) -> None:
+    ) -> dict | None:
+        """``node``'s picture as a block, its upload among the assets;
+        ``None`` for one with no address."""
         src = str(node.get("src") or "")
         alt = str(node.get("altText") or "")
         prefix = f"/uploads/{self.guild_id}/"
@@ -675,10 +685,11 @@ class _Parser:
             block.update({"fill": True} if fill else _image_size(node))
             if wrap:
                 block["wrap"] = wrap
-            self.blocks.append(block)
-        elif src:
+            return block
+        if src:
             # External (or cross-guild) image: never fetched — link only.
-            self.blocks.append({"type": "image", "asset": None, "url": src, "alt": alt})
+            return {"type": "image", "asset": None, "url": src, "alt": alt}
+        return None
 
 
 #: What a paragraph keeps of its spacing in its node state, by the key the
@@ -1429,6 +1440,9 @@ def _md_runs(runs: list[dict], *, escape: bool) -> str:
     its own marks unless ``escape`` is false."""
     parts: list[str] = []
     for run in runs or []:
+        if "picture" in run:
+            parts.extend(_md_block(run["picture"], escape=escape))
+            continue
         text = run.get("text") or ""
         if text == "\n":
             parts.append("  \n")
@@ -1596,8 +1610,13 @@ def render_docx(
     body = document.element.body
     numbering = document.part.numbering_part.element
 
-    def add_runs(paragraph, runs: list[dict]) -> None:
+    def add_runs(paragraph, runs: list[dict], room: Emu = text_width) -> None:
+        """``runs`` at the end of ``paragraph``, a picture among them no wider
+        than ``room``."""
         for run in runs or []:
+            if "picture" in run:
+                add_picture(paragraph, run["picture"], room)
+                continue
             text = run.get("text") or ""
             if text == "\n":
                 paragraph.add_run().add_break(WD_BREAK.LINE)
@@ -1755,7 +1774,12 @@ def render_docx(
         """A table cell's words, set in its text defaults where they set none
         of their own, and its fill, borders, alignment and width. A cell whose
         paragraphs set their spacing has them as Word's paragraphs, each in
-        its own."""
+        its own. A picture in it is no wider than the cell holds."""
+        if width:
+            cell.width = Pt(width)
+        # Inside the 5.4pt Table Grid pads each side of a cell with, and a
+        # point at least, so a narrow column never gives a picture no size.
+        room = Emu(max((cell.width or text_width) - Pt(10.8), Pt(1)))
         defaults = {key: style[key] for key in _TEXT_DEFAULTS if key in style}
         if "fontFamily" in style:
             defaults["font"] = style["fontFamily"]
@@ -1763,7 +1787,7 @@ def render_docx(
             zip(_paragraphs(runs) if spacing else [runs], spacing or [{}], strict=True)
         ):
             paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
-            add_runs(paragraph, [{**defaults, **run} for run in piece])
+            add_runs(paragraph, [{**defaults, **run} for run in piece], room)
             spaced(paragraph, {"spacing": own})
             if style.get("align") in ("center", "right"):
                 paragraph.alignment = (
@@ -1771,8 +1795,6 @@ def render_docx(
                     if style["align"] == "center"
                     else WD_ALIGN_PARAGRAPH.RIGHT
                 )
-        if width:
-            cell.width = Pt(width)
         tc_pr = cell._tc.get_or_add_tcPr()
         border = style.get("border") or {}
         if border:
@@ -1846,6 +1868,44 @@ def render_docx(
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:
             row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+
+    def add_picture(paragraph, block: dict, room: Emu) -> None:
+        """A picture at the end of ``paragraph``: a widget's fills ``room``,
+        the width it may take; another keeps the editor's size for it, no
+        wider. One from elsewhere is its alt text and its address."""
+        if not block.get("asset"):
+            paragraph.add_run(f"{block.get('alt') or ''} ({block.get('url') or ''})")
+            return
+        key = name_to_key.get(block["asset"])
+        if not key:
+            return
+        width_px = block.get("width")
+        height_px = block.get("height")
+        if block.get("fill"):
+            size = {"width": room}
+        elif width_px and height_px:
+            # Unlocked, both sides as they were given, shrunk alike to fit.
+            width, height = Pt(width_px * _PX_TO_PT), Pt(height_px * _PX_TO_PT)
+            scale = min(1, room / width, Pt(9 * 72) / height)
+            size = {
+                "width": Emu(int(width * scale)),
+                "height": Emu(int(height * scale)),
+            }
+        elif width_px:
+            size = {"width": min(Pt(width_px * _PX_TO_PT), room)}
+        elif height_px:
+            size = {"height": Pt(min(height_px * _PX_TO_PT, 9 * 72))}
+        else:
+            size = {"width": Emu(int(room * 0.8))}
+        run = paragraph.add_run()
+        try:
+            shape = run.add_picture(io.BytesIO(read_blob(key)), **size)
+        except Exception:
+            # Unreadable/unsupported image: degrade to alt text rather than
+            # failing the whole document.
+            run.text = block.get("alt") or "[image]"
+        else:
+            format_picture(shape._inline, block)
 
     def format_picture(inline: Any, block: dict) -> None:
         """A picture named by its alt text, turned, flipped, bordered,
@@ -1971,44 +2031,7 @@ def render_docx(
         elif btype == "shape":
             add_shape(block)
         elif btype == "image":
-            if block.get("asset"):
-                key = name_to_key.get(block["asset"])
-                if key:
-                    # A widget's picture fills the text's width; another
-                    # keeps the editor's size for it, no wider than the text.
-                    width_px = block.get("width")
-                    height_px = block.get("height")
-                    if block.get("fill"):
-                        size = {"width": text_width}
-                    elif width_px and height_px:
-                        # Unlocked, both sides as they were given, shrunk
-                        # alike to fit the page.
-                        width, height = (
-                            Pt(width_px * _PX_TO_PT),
-                            Pt(height_px * _PX_TO_PT),
-                        )
-                        scale = min(1, text_width / width, Pt(9 * 72) / height)
-                        size = {
-                            "width": Emu(int(width * scale)),
-                            "height": Emu(int(height * scale)),
-                        }
-                    elif width_px:
-                        size = {"width": min(Pt(width_px * _PX_TO_PT), text_width)}
-                    elif height_px:
-                        size = {"height": Pt(min(height_px * _PX_TO_PT, 9 * 72))}
-                    else:
-                        size = {"width": Emu(int(text_width * 0.8))}
-                    try:
-                        shape = document.add_picture(io.BytesIO(read_blob(key)), **size)
-                    except Exception:
-                        # Unreadable/unsupported image: degrade to alt text
-                        # rather than failing the whole document.
-                        document.add_paragraph(block.get("alt") or "[image]")
-                    else:
-                        format_picture(shape._inline, block)
-            else:
-                paragraph = document.add_paragraph(block.get("alt") or "")
-                paragraph.add_run(f" ({block.get('url') or ''})")
+            add_picture(document.add_paragraph(), block, text_width)
         else:  # paragraph
             add_runs(spaced(document.add_paragraph(), block), block.get("runs") or [])
 
