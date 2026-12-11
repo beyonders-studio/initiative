@@ -384,26 +384,37 @@ def test_image_resize_carried_and_honored_in_docx():
                 "altText": "untouched",
                 "width": "inherit",  # editor default: no resize stored
             },
+            {
+                "type": "image",
+                "src": f"/uploads/{GUILD}/pic.png",
+                "altText": "stretched",
+                "width": 192,
+                "height": 48,
+                "$": {"lockAspect": False},
+            },
         ]
     )
     blocks, assets = blocks_from_editor_state(state, guild_id=GUILD)
     assert blocks[0]["width"] == 192  # width wins; stale height not carried
     assert "height" not in blocks[0]
     assert "width" not in blocks[1]  # "inherit" ignored
+    # Unlocked, it keeps both sides it was given.
+    assert (blocks[2]["width"], blocks[2]["height"]) == (192, 48)
 
     content = render_docx(
         {"title": "", "blocks": blocks, "assets": assets}, lambda key: make_png()
     )
     document = docx.Document(io.BytesIO(content))
     shapes = document.inline_shapes
-    assert len(shapes) == 2
+    assert len(shapes) == 3
     # Resized: the editor's pixels at the scale of Word's 11pt text (16px).
-    assert shapes[0].width == Pt(192 * 11 / 16)
+    assert (shapes[0].width, shapes[0].height) == (Pt(192 * 11 / 16),) * 2
     assert shapes[1].width == Inches(6 * 0.8)  # untouched: 80% of the text width
+    assert (shapes[2].width, shapes[2].height) == (Pt(192 * 11 / 16), Pt(48 * 11 / 16))
 
     # Formatted as the page draws it: named, turned, flipped, bordered,
     # see-through and shadowed; the untouched one is none of these.
-    sized, untouched = (shape._inline for shape in shapes)
+    sized, untouched, _stretched = (shape._inline for shape in shapes)
     assert sized.docPr.get("descr") == "sized"
     assert sized.find(f".//{qn('a:xfrm')}").attrib == {"rot": "5400000", "flipH": "1"}
     (line,) = sized.iter(qn("a:ln"))

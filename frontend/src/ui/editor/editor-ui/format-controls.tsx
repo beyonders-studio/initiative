@@ -251,7 +251,6 @@ export function FormatPanel({
   width,
   height,
   transparencyLabel,
-  proportional = false,
   onChange,
 }: {
   /** Whether it shows; `"altText"` shows it with its alt text in focus. */
@@ -262,8 +261,6 @@ export function FormatPanel({
   height: number;
   /** What its transparency is called: a shape's fill's, or a picture's. */
   transparencyLabel: string;
-  /** It always keeps its proportions, its lock on for good. */
-  proportional?: boolean;
   onChange: FormatChange;
 }) {
   const { t } = useTranslation("editor");
@@ -309,8 +306,7 @@ export function FormatPanel({
             <Toggle
               aria-label={t("formatPanel.lockAspect")}
               title={t("formatPanel.lockAspect")}
-              pressed={format.lockAspect}
-              disabled={proportional}
+              pressed={format.lockAspect === true}
               onPressedChange={(lockAspect) => onChange({ lockAspect })}
             >
               {format.lockAspect ? <LockIcon /> : <UnlockIcon />}

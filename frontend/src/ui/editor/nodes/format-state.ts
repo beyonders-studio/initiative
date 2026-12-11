@@ -83,8 +83,9 @@ const FORMAT = {
   shadow: (value: unknown) => value === true,
   /** What it shows, for someone who cannot see it. */
   altText: (value: unknown) => (typeof value === "string" ? value : ""),
-  /** Resizing keeps its proportions. */
-  lockAspect: (value: unknown) => value === true,
+  /** Resizing keeps its proportions. Left unset, a shape's are free and a
+   *  picture's kept, so only a change from that is written. */
+  lockAspect: (value: unknown) => (typeof value === "boolean" ? value : null),
 };
 
 export type Format = { [Key in keyof typeof FORMAT]: ReturnType<(typeof FORMAT)[Key]> };
