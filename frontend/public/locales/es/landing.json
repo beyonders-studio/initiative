@@ -4,6 +4,7 @@
     "download": "Descargar",
     "pricing": "Precios",
     "suggestions": "Sugerencias",
+    "demo": "Prueba la demo",
     "docs": "Documentación",
     "signIn": "Iniciar sesión",
     "signUp": "Registrarse",
@@ -270,6 +271,7 @@
     "linuxButton": "Descargar para Linux",
     "desktopButton": "Descargar para tu ordenador",
     "releases": "Ver todas las versiones",
+    "demo": "Prueba la demo",
     "os": {
       "windows": "Windows",
       "mac": "Mac",
