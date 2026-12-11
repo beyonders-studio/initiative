@@ -1,8 +1,10 @@
 """The daily database dump.
 
-Once a day ``pg_dumpall`` runs as the backup login, gzipped into BACKUPS_DIR,
-where the newest DATABASE_BACKUPS_KEPT are kept. What is left to the operator
-is copying that folder off the machine.
+Once a day the backup login dumps the server's roles, without their
+passwords, and then the app's own database, into one gzip in BACKUPS_DIR,
+where the newest DATABASE_BACKUPS_KEPT are kept. Other databases on the
+server are not the app's to copy. What is left to the operator is copying
+that folder off the machine.
 
 A dump that fails, or a folder that is not there, is told to the platform's
 owners once. A dump that works takes that notice back, so the next failure is
@@ -22,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
-from sqlalchemy import and_, make_url
+from sqlalchemy import Connection, and_, make_url
 from sqlmodel import delete, select
 
 from app.core.capabilities import Capability, holds
@@ -54,12 +56,12 @@ _SSL_MODES = frozenset(
 
 
 class DumpFailed(Exception):
-    """``pg_dumpall`` stopped; the message is what it said."""
+    """``pg_dumpall`` or ``pg_dump`` stopped; the message is what it said."""
 
 
 def _libpq_env(url: str) -> dict[str, str]:
-    """The backup login's URL as the environment ``pg_dumpall`` reads, and
-    nothing of the app's own: the child sees no other secret."""
+    """The backup login's URL as the environment the dump's clients read, and
+    nothing of the app's own: the children see no other secret."""
     login = make_url(url)
     query = {key: str(value) for key, value in login.query.items()}
     env = {
@@ -78,33 +80,47 @@ def _libpq_env(url: str) -> dict[str, str]:
 
 def _dump(folder: Path, url: str, now: datetime) -> Path:
     """Write one dump through gzip to a hidden name, readable by its owner
-    only, and give it its real name once ``pg_dumpall`` has finished."""
+    only, and give it its real name once both clients have finished.
+
+    The roles first, which the database's grants name, and then the database,
+    made afresh where it is restored. The logins' passwords are left out:
+    the app sets them again as it starts."""
     final = folder / f"{PREFIX}{now:%Y-%m-%dT%H%M%SZ}{SUFFIX}"
     partial = folder / f".{final.name}.partial"
+    database = make_url(url).database
     descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with (
             tempfile.TemporaryFile() as errors,
             os.fdopen(descriptor, "wb") as raw,
             gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6) as out,
-            subprocess.Popen(
+        ):
+            for command in (
                 [
                     "pg_dumpall",
+                    "--roles-only",
+                    "--no-role-passwords",
+                    f"--database={database}",
+                ],
+                [
+                    "pg_dump",
+                    "--create",
                     # Rather than wait behind a migration holding a table.
                     "--lock-wait-timeout=600s",
-                    f"--database={make_url(url).database}",
+                    f"--dbname={database}",
                 ],
-                stdout=subprocess.PIPE,
-                stderr=errors,
-                env=_libpq_env(url),
-            ) as process,
-        ):
-            assert process.stdout is not None
-            shutil.copyfileobj(process.stdout, out)
-            if process.wait():
-                errors.seek(0)
-                said = errors.read().decode(errors="replace").strip()
-                raise DumpFailed(said[-_ERROR_CHARS:] or f"exit {process.returncode}")
+            ):
+                with subprocess.Popen(
+                    command, stdout=subprocess.PIPE, stderr=errors, env=_libpq_env(url)
+                ) as process:
+                    assert process.stdout is not None
+                    shutil.copyfileobj(process.stdout, out)
+                    if process.wait():
+                        errors.seek(0)
+                        said = errors.read().decode(errors="replace").strip()
+                        raise DumpFailed(
+                            said[-_ERROR_CHARS:] or f"exit {process.returncode}"
+                        )
         partial.rename(final)
     finally:
         partial.unlink(missing_ok=True)
@@ -192,6 +208,9 @@ async def run_database_backup() -> None:
             now = utcnow()
             if marker.exists() and now - _mtime(marker) < DUE_AFTER:
                 return
+            # The lock is held as long as the dump runs, on a connection taken
+            # out of the engine's pool, so the pool keeps its full size.
+            await conn.run_sync(Connection.detach)
             try:
                 marker.touch()
                 # Under the lock no dump is being written, so these were cut short.

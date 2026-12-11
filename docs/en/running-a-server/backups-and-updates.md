@@ -20,9 +20,9 @@ On a [native package](native-packages.md), the dumps are in `/var/lib/initiative
 
 ### The database
 
-Initiative dumps its own database once a day and keeps the newest 14. The first dump is taken within an hour of starting. Each one is a gzipped `pg_dumpall` named for when it was taken, in UTC, such as `initiative-2026-11-07T030412Z.sql.gz`, and only the user Initiative runs as can read it.
+Initiative dumps its own database once a day and keeps the newest 14. The first dump is taken within an hour of starting. Each one is a gzipped SQL file named for when it was taken, in UTC, such as `initiative-2026-11-07T030412Z.sql.gz`, and only the user Initiative runs as can read it.
 
-`pg_dumpall` copies the whole PostgreSQL server into one file: the database, and the logins and per-community roles Initiative grants it to. It takes a consistent snapshot while Initiative runs, so there's no need to stop anything. The file holds the logins' password hashes, so keep it as safe as `SECRET_KEY`.
+A dump holds the server's roles, the logins and per-community roles Initiative grants its database to, and then that one database. Other databases on the same PostgreSQL server aren't in it. It takes a consistent snapshot while Initiative runs, so there's no need to stop anything. It leaves out the roles' passwords: Initiative sets its logins' passwords again when it starts. It still holds everything people wrote, so keep it as safe as `SECRET_KEY`.
 
 | Variable | Accepted values | Default | What it does |
 |---|---|---|---|
@@ -47,14 +47,16 @@ When a dump fails, the platform's owners get one bell notice carrying PostgreSQL
 | A table another statement holds | The dump waits up to 10 minutes for it, then fails. A migration that changes a table waits for a dump in progress. |
 | A dump cut short | It's written under a hidden name ending `.partial` and renamed when finished, so a half-written dump is never one of the 14. The next attempt deletes it. |
 | The login | `app_backup`, which reads every table and writes none. With one `DATABASE_URL`, Initiative makes it at every start, its password derived from `SECRET_KEY`. |
-| The client | The image carries PostgreSQL 18's `pg_dumpall`. It has to be the server's major version or newer, so it dumps 16, 17 and 18. |
+| The client | The image carries PostgreSQL 18's `pg_dump` and `pg_dumpall`. They have to be the server's major version or newer, so they dump 16, 17 and 18. |
 
-On a [native package](native-packages.md), the package makes `/var/lib/initiative/backups`, owned by the `initiative` account with mode `0750`, and depends on the system's PostgreSQL client: PostgreSQL 18's on Alpine, and Debian 13's own, which is 17. To dump an 18 server from Debian, install `postgresql-client-18` from the [PostgreSQL apt repository](https://www.postgresql.org/download/linux/debian/); Debian runs the newest client installed. Give Initiative a PostgreSQL server of its own: on a server shared with other apps, `pg_dumpall` copies their databases too.
+On a [native package](native-packages.md), the package makes `/var/lib/initiative/backups`, owned by the `initiative` account with mode `0750`, and depends on the system's PostgreSQL client: PostgreSQL 18's on Alpine, and Debian 13's own, which is 17. To dump an 18 server from Debian, install `postgresql-client-18` from the [PostgreSQL apt repository](https://www.postgresql.org/download/linux/debian/); Debian runs the newest client installed.
 
-For a dump right now, say before an update, run this from the folder with your compose file, with the user the compose file uses (`initiative`, unless you set `POSTGRES_USER`). It lands beside the compose file rather than in `./backups`, so the daily dumps never count it among their 14:
+For a dump right now, say before an update, run this from the folder with your compose file, with the user and database the compose file uses (`initiative`, unless you set `POSTGRES_USER` or `POSTGRES_DB`). It takes what a daily dump takes, and lands beside the compose file rather than in `./backups`, so the daily dumps never count it among their 14:
 
 ```bash
-docker compose exec -T db pg_dumpall -U initiative | gzip > initiative-$(date +%F).sql.gz
+{ docker compose exec -T db pg_dumpall -U initiative --roles-only --no-role-passwords
+  docker compose exec -T db pg_dump -U initiative --create initiative
+} | gzip > initiative-$(date +%F).sql.gz
 ```
 
 ### Uploads
@@ -80,16 +82,12 @@ Restore a backup once, on another machine or a VM, so you know it works before t
 2. Put the database back, roles and all:
 
     ```bash
-    docker compose exec -T db psql -U initiative -d postgres < initiative-2026-11-07.sql
-    ```
-
-    For one of the daily dumps, unzip it on the way in:
-
-    ```bash
     gunzip -c backups/initiative-2026-11-07T030412Z.sql.gz | docker compose exec -T db psql -U initiative -d postgres
     ```
 
-    It says role `initiative` and database `initiative` already exist, which is fine: the compose file made both when the database first started. It also sets the `initiative` login's password back to the one in the backup, which is why the restore wants the same `.env`.
+    For a dump you took yourself, give its name instead, such as `initiative-2026-11-07.sql.gz`.
+
+    It says role `initiative` and database `initiative` already exist, which is fine: the compose file made both when the database first started, with the password in `.env`, which is why the restore wants the same `.env`.
 
 3. Put the uploads back beside the compose file:
 

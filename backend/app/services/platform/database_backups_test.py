@@ -38,7 +38,6 @@ async def test_a_run_of_failures_is_told_once(session, tmp_path, monkeypatch):
     folder = tmp_path / "backups"
     tools = tmp_path / "bin"
     tools.mkdir()
-    pg_dumpall = tools / "pg_dumpall"
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.setattr(settings, "BACKUPS_DIR", str(folder))
     monkeypatch.setattr(settings, "DATABASE_BACKUPS_KEPT", 2)
@@ -51,8 +50,9 @@ async def test_a_run_of_failures_is_told_once(session, tmp_path, monkeypatch):
     monkeypatch.setattr(database_backups, "utcnow", lambda: day[0])
 
     def answers(script: str) -> None:
-        pg_dumpall.write_text(f"#!/bin/sh\n{script}\n")
-        pg_dumpall.chmod(0o755)
+        for client in ("pg_dumpall", "pg_dump"):
+            (tools / client).write_text(f"#!/bin/sh\n{script}\n")
+            (tools / client).chmod(0o755)
 
     async def a_day_passes() -> list[dict]:
         day[0] += timedelta(days=1)
@@ -77,15 +77,21 @@ async def test_a_run_of_failures_is_told_once(session, tmp_path, monkeypatch):
     shutil.rmtree(folder)
     assert len(await a_day_passes()) == 1
 
-    # A dump that works takes the notice back.
+    # A dump that works takes the notice back. It holds the roles, without
+    # their passwords, and then the app's own database.
     folder.mkdir()
-    answers('echo "-- dumped as $PGUSER"')
+    answers('echo "-- $(basename "$0") as $PGUSER $*"')
     for _ in range(3):
         assert await a_day_passes() == []
     dumps = database_backups._dumps(folder)
     assert len(dumps) == 2
     assert stat.S_IMODE(dumps[-1].stat().st_mode) == 0o600
-    assert gzip.decompress(dumps[-1].read_bytes()) == b"-- dumped as app_backup\n"
+    assert gzip.decompress(dumps[-1].read_bytes()).decode() == (
+        "-- pg_dumpall as app_backup --roles-only --no-role-passwords"
+        " --database=initiative\n"
+        "-- pg_dump as app_backup --create --lock-wait-timeout=600s"
+        " --dbname=initiative\n"
+    )
 
     # So a mount lost after that is told again.
     shutil.rmtree(folder)
