@@ -102,9 +102,9 @@ def test_a_holder_has_one_worker_and_one_request_waiting():
         assert waiting.result() == {"value": 3}
 
     # With every worker answering, as many holders wait as there are workers
-    # and a further one is refused at once; a request with none still waits.
+    # and a further one is refused at once; a request with none waits instead.
     held = [pool._take(time.monotonic() + 1, frozenset({h}))[0] for h in "ab"]
-    with ThreadPoolExecutor(3) as threads:
+    with ThreadPoolExecutor(2) as threads:
         waiting = [
             threads.submit(pool.ask, {"expression": n}, frozenset({h}))
             for n, h in (("5", "c"), ("6", "d"))
@@ -112,8 +112,9 @@ def test_a_holder_has_one_worker_and_one_request_waiting():
         _until_waiting(pool, 2)
         with pytest.raises(PoolError, match="as many requests wait"):
             pool.ask({"expression": "7"}, frozenset({"e"}))
-        waiting.append(threads.submit(pool.ask, {"expression": "8"}))
+        with pytest.raises(PoolError, match="no worker came free in time"):
+            pool._take(time.monotonic() + 0.05, frozenset())
         for worker, h in zip(held, "ab", strict=True):
             pool._release(worker, frozenset({h}))
-        assert [w.result()["value"] for w in waiting] == [5, 6, 8]
+        assert [w.result()["value"] for w in waiting] == [5, 6]
     pool.shutdown()
