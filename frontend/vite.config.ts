@@ -111,7 +111,7 @@ const emojibasePlugin = () => ({
 // The worker lands beside the other WebAssembly workers, because pdf.js 6
 // decodes JBIG2, CCITT fax and JPEG 2000 images in WebAssembly (all three were
 // plain JavaScript in 5.x) and so needs the policy the backend applies to
-// `assets/workers/` — see `_WASM_WORKER_ASSET_PREFIXES` in backend/app/main.py.
+// `assets/workers/` — see `_WASM_WORKER_ASSET_PREFIXES` in backend/app/core/static_files.py.
 //
 // The WebAssembly modules themselves are fetched by the worker at runtime from
 // the `wasmUrl` API option. Without them a scanned or faxed PDF — the common
@@ -290,7 +290,7 @@ export default defineConfig({
     // Worker bundles land in their own directory so a served response can be
     // matched by path. The backend keys the WebAssembly workers' policy off
     // `assets/workers/sandbox.worker-` and `assets/workers/ratchet.worker-` —
-    // see `_WASM_WORKER_ASSET_PREFIXES` in backend/app/main.py, which is pinned
+    // see `_WASM_WORKER_ASSET_PREFIXES` in backend/app/core/static_files.py, which is pinned
     // by tests on both sides.
     rolldownOptions: {
       output: {
