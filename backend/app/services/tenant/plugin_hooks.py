@@ -14,8 +14,9 @@ the vendor. :func:`receive` takes each delivery through four steps:
    is answered 202 and nothing is stored.
 3. For each matched install, read as the version it is pinned to, the delivery
    is queued in its community (``plugin_hook_deliveries``) by the vendor's
-   delivery id and the SHA-256 of its body, with the body and the vendor's
-   ``x-`` headers; a delivery whose id or body is already there, or one the
+   delivery id and a SHA-256 of its body and of the headers that version's
+   ``events`` and ``status`` read, with the body and the vendor's ``x-``
+   headers; a delivery whose id or digest is already there, or one the
    install has had in the last 24 hours, is left as it is.
    The write arms the community's delivery sweep, and the vendor is answered
    202. Whether the install is on is the install row's answer, read here,
@@ -28,7 +29,7 @@ the vendor. :func:`receive` takes each delivery through four steps:
    event goes to the outbox as a container's emission does, and the state to
    the install's configuration state. Work that may succeed if tried again
    waits, a little longer each time; a mapping that cannot succeed is logged.
-   Either way the id and the body's digest stay remembered for 24 hours.
+   Either way the id and the digest stay remembered for 24 hours.
 
 Each matched install is also checked under the secret the version it is
 pinned to names, before it is queued: the vendor value, or its routed
@@ -47,6 +48,7 @@ delivery maps is written to the platform's connection.
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import hmac
 import json
@@ -78,6 +80,7 @@ from app.models.tenant.plugin_hook_delivery import (
 from app.services.marketplace import (
     community_hooks,
     declarative,
+    expressions,
     platform_connections,
     plugin_installs,
     registration_lookup,
@@ -194,6 +197,37 @@ def _vendor_headers(headers: Mapping[str, str], signature: str) -> dict[str, str
         and not name.startswith("x-forwarded-")
         and name not in {"x-real-ip", signature.lower()}
     }
+
+
+@functools.lru_cache(maxsize=1024)
+def _headers_read(expression: str) -> frozenset[str] | None:
+    """The headers one of a version's checked expressions reads, or ``None``
+    when it reads them by a computed name."""
+    read = expressions.root_reads(expressions.parse(expression), "headers")
+    return None if read is None else frozenset(name.lower() for name in read)
+
+
+def _digest(
+    webhooks: Mapping[str, Any], headers: Mapping[str, str], body: bytes
+) -> bytes:
+    """What a delivery is taken once by: the SHA-256 of its body, and of the
+    headers its ``events`` and ``status`` read beside it, so one body a vendor
+    sends under two topics in a header is two deliveries. A container's
+    delivery, or one read by an expression that names a header by a computed
+    name, is taken by its body alone."""
+    read: set[str] = set()
+    for row in [*(webhooks.get("events") or []), *(webhooks.get("status") or [])]:
+        for key in ("when", "map", "write"):
+            if row.get(key) is None:
+                continue
+            names = _headers_read(row[key])
+            if names is None:
+                return hashlib.sha256(body).digest()
+            read |= names
+    if not read:
+        return hashlib.sha256(body).digest()
+    named = json.dumps({name: headers.get(name) for name in sorted(read)})
+    return hashlib.sha256(hashlib.sha256(body).digest() + named.encode()).digest()
 
 
 async def _current(registration: RegistrationSnapshot) -> dict[str, Any]:
@@ -327,16 +361,15 @@ async def _queue(
     *,
     headers: Mapping[str, str],
     body: bytes,
-    body_digest: bytes,
     vendor: Mapping[str, str],
 ) -> bool:
     """Queue a delivery for an install it is owed to: as it is pinned, the
     install is on, the registration's, routes by the value the delivery was
     found by, and the secret its pinned version names verifies it, one of
-    ``vendor`` or its routed connection's own. One whose id or body is
-    already there, or that the install has had, is left as it is. Whether it
-    was owed. One system session routed into the community, whose write arms
-    the delivery sweep."""
+    ``vendor`` or its routed connection's own. One whose id or digest
+    (:func:`_digest`) is already there, or that the install has had, is left
+    as it is. Whether it was owed. One system session routed into the
+    community, whose write arms the delivery sweep."""
     async with cohorts.system_session(install.guild_id) as session:
         await set_rls_context(session, SystemGuild(install.guild_id))
         plugin = (
@@ -386,7 +419,7 @@ async def _queue(
                 expires_at=now + DELIVERY_TTL,
                 received_at=now,
                 body=body,
-                body_digest=body_digest,
+                body_digest=_digest(pinned, headers, body),
                 headers=_vendor_headers(headers, str(pinned["verify"]["header"])),
                 route=install.route,
             )
@@ -821,7 +854,6 @@ async def receive(public_id: str, headers: Mapping[str, str], body: bytes) -> in
         metrics.plugin_hook_deliveries.labels(outcome="unroutable").inc()
         return 202
 
-    body_digest = hashlib.sha256(body).digest()
     owed = [
         await _queue(
             install,
@@ -829,7 +861,6 @@ async def receive(public_id: str, headers: Mapping[str, str], body: bytes) -> in
             delivery_id,
             headers=headers,
             body=body,
-            body_digest=body_digest,
             vendor=vendor,
         )
         for install in installs
