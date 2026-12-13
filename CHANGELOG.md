@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Connecting a store from Shopify offers only your communities.** The page the Initiative app's Connect button opens lists the communities you're a superadmin of, and no longer offers to start a new one.
 
+### Removed
+
+- **Pausing sales (server operators).** `BILLING_SALES_PAUSED`, which hid every plan, upgrade and pricing page while billing kept managing plans, is gone, with the front page's form for requesting a paid plan that came with it. Where `BILLING_URL` is set, plans and upgrades show; unset it to hide them.
+
 ### Fixed
 
 - **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
