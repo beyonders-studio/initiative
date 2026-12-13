@@ -7,6 +7,16 @@ message the check printed, under a `## After <release>` heading naming the
 release it breaks from. Once the next release ships, its entries no longer
 matter and can be deleted.
 
+## After 0.84.0
+
+### No more paused sales, nor plan requests
+
+`BILLING_SALES_PAUSED` is gone, and with it the front page's form for asking
+for a paid plan, which only took requests while sales were paused. `/config`'s
+`billing` no longer carries `sales_paused` or `takes_plan_requests`.
+
+- POST /api/v1/plan-requests api path removed without deprecation
+
 ## After 0.83.0
 
 ### A proof made at the prompt, in place of a password in the form

@@ -3,11 +3,9 @@
  * are on, asked once and shared: whether somebody may make an account here,
  * whether plans may be shown at all, and whether it links to the demo.
  *
- * Plans show only where a billing portal is configured, sales are not paused
- * and this device may sell: always on the web and the desktop app, and in a
- * phone app only where its store allows a link to a web purchase
- * (`@/lib/storeSelling`). While sales are paused, the front
- * page takes requests for a paid plan instead, where the server says it can.
+ * Plans show only where a billing portal is configured and this device may
+ * sell: always on the web and the desktop app, and in a phone app only where
+ * its store allows a link to a web purchase (`@/lib/storeSelling`).
  */
 
 import { useBootstrapStatus } from "@/api/generated/auth/auth";
@@ -31,11 +29,7 @@ export const useFrontDoor = () => {
   const offersDemo = onCloud || bootstrap.data?.demo === true;
 
   const sellsHere = useStoreSellingAnswer();
-  const sellsPlans = billing != null && !billing.sales_paused && sellsHere === true;
-  // The paused-sales note and its request form speak of paid plans, so they follow
-  // the device's answer as the plans do.
-  const salesPaused = billing?.sales_paused === true && sellsHere === true;
-  const takesPlanRequests = salesPaused && billing?.takes_plan_requests === true;
+  const sellsPlans = billing != null && sellsHere === true;
   const catalog = useBillingCatalog(sellsPlans ? billing?.url : undefined);
   // The header offers Pricing only once there is a price book to show.
   const showsPricing = sellsPlans && catalog.data != null && !catalog.isError;
@@ -50,8 +44,6 @@ export const useFrontDoor = () => {
     onCloud,
     offersDemo,
     sellsPlans,
-    salesPaused,
-    takesPlanRequests,
     catalog,
     showsPricing,
   };
