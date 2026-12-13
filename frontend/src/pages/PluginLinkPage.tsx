@@ -7,8 +7,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ui/
 
 /**
  * A vendor's link to connect a plug-in, as Shopify's opens from a store's
- * admin, outside any community: the person chooses one they run, or starts
- * one, and goes on there (`ConnectLinkPage`) with the link's settings.
+ * admin, outside any community: the person chooses one they run and goes on
+ * there (`ConnectLinkPage`) with the link's settings. It connects what they
+ * already use, so it starts no community.
  */
 export const PluginLinkPage = () => {
   const { t } = useTranslation("plugins");
@@ -28,7 +29,6 @@ export const PluginLinkPage = () => {
         <CardContent className="space-y-3">
           <ChooseCommunity
             label={(community) => t("link.connectIn", { community })}
-            startLabel={t("link.startCommunity")}
             askAnAdmin={t("link.askAnAdmin")}
             onChoose={(communityId) =>
               navigate({

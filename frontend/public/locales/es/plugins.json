@@ -461,7 +461,6 @@
     "title": "Conectar un complemento",
     "choose": "Elige la comunidad a la que conectarlo. Puedes conectarlo donde seas superadministrador.",
     "connectIn": "Conectarlo a {{community}}",
-    "startCommunity": "Crear una comunidad para él",
     "askAnAdmin": "Todavía no eres superadministrador de ninguna comunidad aquí. Pide a uno que lo conecte.",
     "notTheSeat": "Solo un superadministrador de {{community}} puede conectar esto.",
     "unavailable": "Este enlace no se puede abrir ahora. Vuelve a intentarlo en un momento.",

@@ -461,7 +461,6 @@
     "title": "Connect a plug-in",
     "choose": "Choose the community to connect it to. You can connect it where you're a superadmin.",
     "connectIn": "Connect it to {{community}}",
-    "startCommunity": "Start a community for it",
     "askAnAdmin": "You aren't a superadmin of a community here yet. Ask one to connect it.",
     "notTheSeat": "Only a superadmin of {{community}} can connect this.",
     "unavailable": "This link can't be opened right now. Try again in a moment.",
