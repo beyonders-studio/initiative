@@ -243,7 +243,7 @@
   "connected": {
     "connected": {
       "title": "Connected",
-      "body": "Your account is linked. Initiative recorded it, so the plug-in's tiles will start answering for you."
+      "body": "Initiative saved the connection, and the plug-in can use it now."
     },
     "refused": {
       "title": "Not connected",
