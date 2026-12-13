@@ -1,16 +1,29 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createTestQueryClient } from "@/__tests__/helpers/render";
 import { EventThemeProvider } from "@/hooks/useEventTheme";
-import { removeItem } from "@/lib/storage";
+import { removeItem, setItem } from "@/lib/storage";
 
 import { LogoIcon } from "./LogoIcon";
+
+// Turned on for the device, so the logo draws its event without waiting on the server.
+beforeEach(() => setItem("initiative-event-themes", "on"));
+
+const renderLogo = () =>
+  render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <EventThemeProvider>
+        <LogoIcon />
+      </EventThemeProvider>
+    </QueryClientProvider>
+  );
 
 afterEach(() => {
   vi.useRealTimers();
   delete document.documentElement.dataset.eventTheme;
-  // A stale "off" would hide the event these tests fake, so clear it rather
-  // than rely on the global setup cleanup.
+  // Clear the device's choice rather than rely on the global setup cleanup.
   removeItem("initiative-event-themes");
 });
 
@@ -19,11 +32,7 @@ describe("LogoIcon", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-03-15T12:00:00Z")); // not June
 
-    const { container } = render(
-      <EventThemeProvider>
-        <LogoIcon />
-      </EventThemeProvider>
-    );
+    const { container } = renderLogo();
 
     expect(container.querySelector("linearGradient")).toBeNull();
     expect(container.querySelector("path")?.getAttribute("fill")).toBe("currentColor");
@@ -34,11 +43,7 @@ describe("LogoIcon", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00Z")); // June: Pride
 
-    const { container } = render(
-      <EventThemeProvider>
-        <LogoIcon />
-      </EventThemeProvider>
-    );
+    const { container } = renderLogo();
 
     const gradient = container.querySelector("linearGradient");
     expect(gradient).not.toBeNull();
@@ -65,11 +70,7 @@ describe("LogoIcon", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(iso));
 
-    const { container } = render(
-      <EventThemeProvider>
-        <LogoIcon />
-      </EventThemeProvider>
-    );
+    const { container } = renderLogo();
 
     expect(container.querySelector("text")?.textContent).toBe(year);
   });

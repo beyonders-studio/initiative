@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { useBootstrapStatus } from "@/api/generated/auth/auth";
 import { getItem, setItem } from "@/lib/storage";
 
 /**
@@ -134,7 +135,7 @@ export const EVENT_THEMES: EventTheme[] = [
 ];
 
 interface EventThemeContextValue {
-  /** Whether this device lets the app dress up for events (Event themes). */
+  /** Whether the app dresses up for events (Event themes) on this device. */
   allowed: boolean;
   /** The event showing now: allowed, and one is running. */
   active: EventTheme | null;
@@ -158,7 +159,11 @@ const applyEventTheme = (event: EventTheme | null) => {
 };
 
 export const EventThemeProvider = ({ children }: { children: React.ReactNode }) => {
-  const [allowed, setAllowedState] = useState(() => getItem(EVENT_THEMES_STORAGE_KEY) !== "off");
+  const [choice, setChoice] = useState(() => getItem(EVENT_THEMES_STORAGE_KEY));
+  // Until the device chooses, events show once the server answers, except on
+  // the demo, which shows the app as it looks the rest of the year.
+  const demo = useBootstrapStatus({ query: { staleTime: 60_000 } }).data?.demo;
+  const allowed = choice ? choice === "on" : demo === false;
   // Read on mount and when the switch moves; an event that starts or ends while
   // the app stays open is settled by the next reload.
   const active = useMemo(() => {
@@ -171,8 +176,9 @@ export const EventThemeProvider = ({ children }: { children: React.ReactNode }) 
   }, [active]);
 
   const setAllowed = useCallback((next: boolean) => {
-    setAllowedState(next);
-    setItem(EVENT_THEMES_STORAGE_KEY, next ? "on" : "off");
+    const value = next ? "on" : "off";
+    setChoice(value);
+    setItem(EVENT_THEMES_STORAGE_KEY, value);
   }, []);
 
   const value = useMemo(() => ({ allowed, active, setAllowed }), [allowed, active, setAllowed]);
