@@ -126,19 +126,19 @@ async function bootstrap() {
       <Suspense fallback={null}>
         <AppErrorBoundary>
           <ThemeProvider>
-            <EventThemeProvider>
-              <KeepScreenAwakeProvider>
-                <ServerProvider>
-                  {withQueryClient(
+            <KeepScreenAwakeProvider>
+              <ServerProvider>
+                {withQueryClient(
+                  <EventThemeProvider>
                     <AuthProvider>
                       <CommunityProvider>
                         <InnerApp />
                       </CommunityProvider>
                     </AuthProvider>
-                  )}
-                </ServerProvider>
-              </KeepScreenAwakeProvider>
-            </EventThemeProvider>
+                  </EventThemeProvider>
+                )}
+              </ServerProvider>
+            </KeepScreenAwakeProvider>
           </ThemeProvider>
         </AppErrorBoundary>
       </Suspense>
