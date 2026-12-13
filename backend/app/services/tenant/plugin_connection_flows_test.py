@@ -2808,9 +2808,10 @@ class TestDeclarativePlugins:
         """An opened issue becomes the plug-in's event, through the outbox a
         container's emission is kept in, and is never forwarded to a hook. A
         copy of a waiting delivery changes nothing: one row, mapped once,
-        remembered for 24 hours. A pull request is not an opened issue. A
-        delivery whose changes failed, or whose mapping no evaluator answered,
-        waits, and the next visit makes it."""
+        remembered for 24 hours. Its body under a new id is that copy too, and
+        under another event a delivery of its own. A pull request is not an
+        opened issue. A delivery whose changes failed, or whose mapping no
+        evaluator answered, waits, and the next visit makes it."""
         await _declarative_listing(session)
         seat = await acting_user(guild_role=CommunityRole.superadmin)
         guild_id = seat.guild.id
@@ -2836,6 +2837,13 @@ class TestDeclarativePlugins:
         [recorded] = await _deliveries(session, guild_id)
         assert (recorded.delivery_id, recorded.body) == ("delivery-1", None)
         assert recorded.expires_at > datetime.now(UTC) + timedelta(hours=23)
+
+        for event, delivery in (("issues", "copy-1"), ("issue_comment", "comment-1")):
+            again = {**headers, "X-GitHub-Event": event, "X-GitHub-Delivery": delivery}
+            response = await client.post(DECLARATIVE_HOOKS, content=body, headers=again)
+            assert response.status_code == 202, response.text
+        delivered = await _deliveries(session, guild_id)
+        assert {row.delivery_id for row in delivered} == {"delivery-1", "comment-1"}
 
         body, headers = vendor.webhook(
             _issue(pull_request={"url": "https://x"}), delivery="delivery-2"
