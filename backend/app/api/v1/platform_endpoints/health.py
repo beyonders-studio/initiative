@@ -156,7 +156,7 @@ async def _run(name: str, check: Callable[[], Awaitable[None]]) -> str:
 
 @router.get("/healthz", include_in_schema=False)
 @limiter.exempt
-def healthz() -> dict[str, str]:
+async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
