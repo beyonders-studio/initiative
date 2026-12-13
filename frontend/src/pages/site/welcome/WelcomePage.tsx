@@ -6,8 +6,7 @@
  * the tools (drawn by the same sketches the create wizard uses, so a new tool
  * shows up here without anybody remembering to add it), the community side of
  * things, and the features every tool shares. It closes on signing up, where
- * plans and the free trial appear only if this deployment sells them; while
- * its sales are paused, a note there says so and takes requests instead.
+ * plans and the free trial appear only if this deployment sells them.
  *
  * Kept short on purpose, phones most of all: a phone gets the walkthrough's
  * scenes standing still, and the wider sections fold into rows that scroll
@@ -33,7 +32,6 @@ import { Button } from "@/ui/button";
 
 import { BitsBetween } from "./BitsBetween";
 import { HangOut } from "./HangOut";
-import { PlanRequestDialog } from "./PlanRequestDialog";
 import { Walkthrough } from "./Walkthrough";
 
 const Tools = () => {
@@ -112,7 +110,7 @@ const Safe = () => {
 
 const Closer = () => {
   const { t } = useTranslation("landing");
-  const { registrationOpen, sellsPlans, salesPaused, takesPlanRequests } = useFrontDoor();
+  const { registrationOpen, sellsPlans } = useFrontDoor();
   return (
     <DarkBand stars aria-labelledby="landing-closer-title">
       <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-8 sm:py-22 sm:text-center">
@@ -123,19 +121,14 @@ const Closer = () => {
           {t("closer.title")}
         </h2>
         <p className="mt-3 text-lg text-slate-300 sm:mx-auto sm:max-w-xl">{t("closer.body")}</p>
-        {sellsPlans || salesPaused ? (
+        {sellsPlans ? (
           <div className="mt-7 flex items-start gap-4 rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4 text-left sm:mx-auto sm:max-w-xl sm:p-5">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-amber-950">
               <Gift className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="font-bold text-lg">
-                {t(salesPaused ? "closer.betaTitle" : "closer.freeTitle")}
-              </h3>
-              <p className="mt-1 text-slate-200">
-                {t(salesPaused ? "closer.betaBody" : "closer.freeBody")}
-              </p>
-              {takesPlanRequests ? <PlanRequestDialog /> : null}
+              <h3 className="font-bold text-lg">{t("closer.freeTitle")}</h3>
+              <p className="mt-1 text-slate-200">{t("closer.freeBody")}</p>
             </div>
           </div>
         ) : null}
