@@ -234,7 +234,7 @@ def test_every_limit_is_keyed_by_the_account_where_there_is_one():
 
 
 async def test_the_default_limit_on_the_real_app(
-    client, session, monkeypatch, tmp_path, rate_limit_of_one_per_minute
+    client, session, monkeypatch, rate_limit_of_one_per_minute
 ):
     """What the default does on the app as assembled, catch-all and all,
     through the real router, where slowapi's last-match resolution does not
@@ -279,11 +279,13 @@ async def test_the_default_limit_on_the_real_app(
     assert (await client.get("/api/v1/healthz")).status_code == 200
     assert (await client.get("/api/v1/healthz")).status_code == 200
 
-    (tmp_path / "assets").mkdir()
-    (tmp_path / "assets" / "index.js").write_text("")
-    monkeypatch.setattr(main, "static_path", tmp_path)
-    monkeypatch.setattr(main, "static_root", tmp_path.resolve())
-    for _ in range(2):
-        assert (await client.get("/assets/index.js")).status_code == 200
+    built = main.static_path / "assets" / f"limit-{uuid.uuid4().hex}.js"
+    built.parent.mkdir(parents=True, exist_ok=True)
+    built.write_text("")
+    try:
+        for _ in range(2):
+            assert (await client.get(f"/assets/{built.name}")).status_code == 200
+    finally:
+        built.unlink(missing_ok=True)
     assert (await client.get("/no-such-page")).status_code != 429
     assert (await client.get("/no-such-page")).status_code == 429

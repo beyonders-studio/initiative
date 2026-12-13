@@ -1,4 +1,4 @@
-"""ASGI body-size enforcement for every HTTP request.
+"""ASGI body-size enforcement for every HTTP request that reaches a route.
 
 A route marked with :func:`max_body` gets its own bound; every other request
 gets :data:`DEFAULT_MAX_REQUEST_BYTES`, or :data:`MULTIPART_MAX_REQUEST_BYTES`

@@ -19,8 +19,8 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware, _should_exempt, sync_check_limits
 from sqlalchemy.exc import DBAPIError
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -57,6 +57,7 @@ from app.core.security import (
     billing_support_handoff_enabled,
 )
 from app.core.smart_chips import SmartChipKind
+from app.core.static_files import BuiltFilesMiddleware
 from app.core.version import __version__
 from app.db.errors import INSUFFICIENT_PRIVILEGE_SQLSTATE, dbapi_sqlstate
 from app.db.frozen import FROZEN_PARENT_CONSTRAINT, frozen_refusal
@@ -91,15 +92,25 @@ uploads_path.mkdir(parents=True, exist_ok=True)
 static_path = Path("static")
 static_path.mkdir(parents=True, exist_ok=True)
 static_index_path = static_path / "index.html"
-static_root = static_path.resolve()
-#: Paths the SPA never answers for. ``.well-known`` holds only what
-#: ``app.api.well_known`` serves: anything else there is a 404 rather than the
-#: index page, because a phone reads an HTML 200 there as a broken association.
+#: Paths the SPA and the built files never answer for. ``.well-known`` holds
+#: only what ``app.api.well_known`` serves: anything else there is a 404 rather
+#: than the index page, because a phone reads an HTML 200 there as a broken
+#: association.
 reserved_prefixes = [
     prefix.strip("/")
-    for prefix in {API_V1_STR, "/.well-known"}
+    for prefix in {API_V1_STR, "/.well-known", "/uploads"}
     if prefix and prefix.strip("/")
 ]
+
+
+def _is_reserved_path(path: str) -> bool:
+    normalized = path.strip("/")
+    for prefix in reserved_prefixes:
+        if not prefix:
+            continue
+        if normalized == prefix or normalized.startswith(f"{prefix}/"):
+            return True
+    return False
 
 
 @asynccontextmanager
@@ -357,7 +368,7 @@ class _DefaultRateLimit(SlowAPIMiddleware):
       the name the middleware looks up.
     * A route's own ``@limiter.limit`` never displaces the default, so one
       set deliberately ABOVE the default is silently held down to it.
-    * Every request pays a full scan of all 600 routes — ~430µs, measured.
+    * Every request pays a full scan of all 600 routes — ~1.3ms, measured.
 
     Resolving the way the router itself does (``app.core.routing``) settles
     all three, so this replaces ``dispatch`` rather than wrapping it:
@@ -374,9 +385,7 @@ class _DefaultRateLimit(SlowAPIMiddleware):
             # Nothing to read a marker off, so a mount is limited like any
             # undecorated route — by the URL it was asked for.
             handler = None
-        elif _should_exempt(request_limiter, endpoint) or _is_app_file(
-            request, endpoint
-        ):
+        elif _should_exempt(request_limiter, endpoint):
             return await call_next(request)
         else:
             handler = endpoint
@@ -493,38 +502,6 @@ async def insufficient_privilege_handler(
     raise exc
 
 
-# The three WebAssembly workers — the dashboard widget sandbox, the direct
-# message ratchet and the PDF viewer's pdf.js worker — and only they, are served
-# with a policy that admits WebAssembly. Vite emits worker bundles into
-# `assets/workers/` with a content hash (see `worker.rolldownOptions` in
-# frontend/vite.config.ts) and the pdfjs plugin there puts pdf.js beside them
-# under its version, so the match is by directory + stem; the literals are
-# pinned by tests on both sides.
-_WASM_WORKER_ASSET_PREFIXES = (
-    "assets/workers/sandbox.worker-",
-    "assets/workers/ratchet.worker-",
-    "assets/workers/pdf.worker-",
-)
-# The first two are bundled by Vite as classic `.js`; pdf.js ships an ES module
-# and is emitted under its own name.
-_WASM_WORKER_ASSET_SUFFIXES = (".js", ".mjs")
-_WASM_WORKER_CSP = settings.wasm_worker_content_security_policy
-
-
-def _is_wasm_worker_asset(path: str) -> bool:
-    """True for the built files that carry the WebAssembly worker policy.
-
-    The hash varies per build, so the tail is open — but only as far as the one
-    filename: anything nested below that name is an ordinary asset.
-    """
-    if not path.endswith(_WASM_WORKER_ASSET_SUFFIXES):
-        return False
-    return any(
-        path.startswith(prefix) and "/" not in path[len(prefix) :]
-        for prefix in _WASM_WORKER_ASSET_PREFIXES
-    )
-
-
 # Emit HSTS only when the public origin is HTTPS: the header is
 # inert over plain HTTP and pinning a dev http:// origin to HTTPS would break it.
 # Two years + includeSubDomains is the preload-eligible baseline; computed once
@@ -534,41 +511,65 @@ _STRICT_TRANSPORT_SECURITY = (
 )
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next: Any) -> Response:
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        # A response whose own policy names who may frame it is answered by
-        # that alone (the captcha page the apps frame).
-        if "frame-ancestors" not in response.headers.get("Content-Security-Policy", ""):
-            response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault(
-            "Referrer-Policy", "strict-origin-when-cross-origin"
-        )
-        # setdefault: preserve any stricter per-response CSP (e.g. the upload
-        # route's `script-src 'none'`) instead of overriding it.
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            content_security_policy(captcha_config.current_captcha_config().provider),
-        )
-        if _STRICT_TRANSPORT_SECURITY is not None:
-            # Unconditional (not setdefault): unlike CSP there is no legitimate
-            # per-route reason to weaken HSTS, so the middleware always wins.
-            response.headers["Strict-Transport-Security"] = _STRICT_TRANSPORT_SECURITY
-        return response
+class SecurityHeadersMiddleware:
+    """The app-wide response headers, set as a response starts.
 
+    Plain ASGI rather than ``BaseHTTPMiddleware``: it runs on every request,
+    and this way it costs no extra task and streams pass straight through.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                # A response whose own policy names who may frame it is
+                # answered by that alone (the captcha page the apps frame).
+                if "frame-ancestors" not in headers.get("Content-Security-Policy", ""):
+                    headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                # setdefault: preserve any stricter per-response CSP (e.g. the
+                # upload route's `script-src 'none'`) instead of overriding it.
+                headers.setdefault(
+                    "Content-Security-Policy",
+                    content_security_policy(
+                        captcha_config.current_captcha_config().provider
+                    ),
+                )
+                if _STRICT_TRANSPORT_SECURITY is not None:
+                    # Unconditional (not setdefault): unlike CSP there is no
+                    # legitimate per-route reason to weaken HSTS, so the
+                    # middleware always wins.
+                    headers["Strict-Transport-Security"] = _STRICT_TRANSPORT_SECURITY
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+# Body-size bounds for every request that reaches a route — a route's own where
+# it has one, a default otherwise — enforced at the ASGI seam so an oversized
+# (or chunked, length-less) request is refused before its body is buffered, not
+# after FastAPI has already parsed it. Inside the built files below: it looks
+# the route up for every request, and a built file reads no body.
+app.add_middleware(BodySizeLimitMiddleware)
+
+# The app's own built files, answered here: inside the security headers and
+# gzip, ahead of the body bound, the rate limit and the router. See
+# app/core/static_files.py.
+app.add_middleware(BuiltFilesMiddleware, root=static_path, skip=_is_reserved_path)
 
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Text-like responses gzipped, outside the headers above; see
 # app/core/compression.py.
 app.add_middleware(TextCompressionMiddleware, minimum_size=1024, compresslevel=6)
-
-# Body-size bounds for every request — a route's own where it has one, a
-# default otherwise — enforced at the ASGI seam so an oversized (or chunked,
-# length-less) request is refused before its body is buffered, not after
-# FastAPI has already parsed it.
-app.add_middleware(BodySizeLimitMiddleware)
 
 # Origin checking for cookie-authenticated writes; see app/core/csrf.py.
 #
@@ -924,54 +925,12 @@ if settings.ENABLE_MCP:
     app.router.lifespan_context = combine_lifespans(lifespan, _mcp_app.lifespan)
 
 
-def _is_reserved_path(path: str) -> bool:
-    normalized = path.strip("/")
-    for prefix in reserved_prefixes:
-        if not prefix:
-            continue
-        if normalized == prefix or normalized.startswith(f"{prefix}/"):
-            return True
-    return False
-
-
-def _resolve_static_file(path: str) -> Path | None:
-    try:
-        candidate = (static_path / path).resolve()
-        candidate.relative_to(static_root)
-    except ValueError:
-        return None
-    if candidate.is_file():
-        return candidate
-    return None
-
-
-def _is_app_file(request: Request, endpoint: object) -> bool:
-    """Whether the request is for one of the app's own built files, which take
-    no limit: they are read from disk, unchanged once built, and a first visit
-    asks for over a hundred. A path that falls back to the index is counted."""
-    return (
-        endpoint is serve_spa
-        and _resolve_static_file(request.url.path.lstrip("/")) is not None
-    )
-
-
 @app.get("/{full_path:path}", include_in_schema=False)
 async def serve_spa(full_path: str) -> FileResponse:
+    """The page for any other path: the SPA's document, whose router reads the
+    path. The built files never get here (app.core.static_files)."""
     if _is_reserved_path(full_path):
         raise HTTPException(status_code=404)
-    static_file = _resolve_static_file(full_path) if full_path else None
-    if static_file:
-        if full_path.startswith("assets/"):
-            headers = {"Cache-Control": "public, max-age=31536000, immutable"}
-            # The middleware sets the app-wide policy with setdefault, so this
-            # per-asset one wins where it applies.
-            if _is_wasm_worker_asset(full_path):
-                headers["Content-Security-Policy"] = _WASM_WORKER_CSP
-            return FileResponse(static_file, headers=headers)
-        return FileResponse(
-            static_file,
-            headers={"Cache-Control": "public, max-age=3600"},
-        )
     if static_index_path.is_file():
         # A document is where `frame-src` means anything, so the registered plug-in
         # origins are named here rather than on every response (see
