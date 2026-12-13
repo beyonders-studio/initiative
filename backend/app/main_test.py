@@ -130,6 +130,7 @@ async def test_only_the_wasm_worker_assets_carry_their_policy(
         assert "script-src 'self'" in other_csp, stem
 
 
+@pytest.mark.always
 def test_every_route_but_the_pages_sits_under_a_reserved_path() -> None:
     # The built files are answered before the routing, leaving the app only
     # its reserved paths: a route outside them would lose to a file of its name.
