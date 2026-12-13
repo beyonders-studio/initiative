@@ -1,13 +1,14 @@
 """Vendor webhook deliveries waiting for an install, and those it has had.
 
 Initiative receives a vendor's webhooks for a plug-in and queues each one here,
-once for every community it belongs to, by the vendor's delivery id and the
-SHA-256 of its body: the community's delivery sweep then maps it (a
+once for every community it belongs to, by the vendor's delivery id and a
+SHA-256 of its body and the headers its mapping reads
+(``plugin_hooks._digest``): the community's delivery sweep then maps it (a
 declarative plug-in) or forwards it to the plug-in's ``webhook`` hook (a
 container). A row holds the body and the vendor's headers until that is done,
 and a visit holds it (``taken_until``) while it works; one whose work failed
 waits and is tried again (``attempts``). A row whose body is gone is done,
-and a delivery with its id or its body is not queued again. A row lives 24
+and a delivery with its id or its digest is not queued again. A row lives 24
 hours; the outbox retention pass removes it after that.
 
 An email to an install's address is queued here too, naming the member who
@@ -67,7 +68,8 @@ class PluginHookDelivery(SQLModel, table=True):
     body: bytes | None = Field(
         default=None, sa_column=Column(LargeBinary, nullable=True)
     )
-    #: The SHA-256 of the body, kept as long as the id.
+    #: The SHA-256 of the body and the headers its mapping reads, kept as long
+    #: as the id.
     body_digest: bytes | None = Field(
         default=None, sa_column=Column(LargeBinary, nullable=True)
     )
