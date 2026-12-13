@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Connecting a store from Shopify offers only your communities.** The page the Initiative app's Connect button opens lists the communities you're a superadmin of, and no longer offers to start a new one.
+
 ### Fixed
 
 - **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
