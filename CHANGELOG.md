@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
+
 ## [0.84.0] - 2026-12-11
 
 ### Added
