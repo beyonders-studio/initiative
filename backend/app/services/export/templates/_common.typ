@@ -48,19 +48,30 @@
   (top: s.at("before", default: 0) * px, bottom: s.at("after", default: 0) * px)
 }
 
+// A paragraph's own alignment across the page, or none where it sets none or
+// justifies.
+#let alignment_of(b) = (left: left, center: center, right: right).at(b.at("align", default: ""), default: none)
+
+// How wide a block drawing a paragraph is: the width of the text where the
+// paragraph sets its alignment, since a block is otherwise only as wide as
+// its words, which leaves its lines nowhere to go.
+#let width_of(b) = if "align" in b { 100% } else { auto }
+
 // What a block holds, in its paragraph's line spacing and alignment and with
 // its space before and after it.
 #let inside(b, body) = {
   let s = spacing_of(b)
-  let a = b.at("align", default: none)
-  if a == "justify" {
+  let a = alignment_of(b)
+  if b.at("align", default: none) == "justify" {
     body = {
       set par(justify: true)
       body
     }
   } else if a != none {
-    // The width of the text, since a block is only as wide as its words.
-    body = block(width: 100%, align((left: left, center: center, right: right).at(a), body))
+    body = {
+      set align(a)
+      body
+    }
   }
   if "line" in s {
     // Baseline to baseline whatever the font: a line's edges are one em
@@ -278,8 +289,10 @@
     }
   }
   let items = lst.at("items", default: ())
-  // Close under the line that leads into it, a paragraph's space after it.
-  block(above: item_spacing, if lst.at("checklist", default: false) {
+  // Close under the line that leads into it, a paragraph's space after it;
+  // the width of the text where an item has its own alignment.
+  let width = if items.any(item => "align" in item) { 100% } else { auto }
+  block(above: item_spacing, width: width, if lst.at("checklist", default: false) {
     grid(
       columns: (auto, 1fr),
       column-gutter: 0.45em,
@@ -324,7 +337,12 @@
     for r in runs {
       if r.at("paragraph", default: false) { pieces.push(()) } else { pieces.at(-1).push(r) }
     }
-    pieces.zip(paragraphs).map(((piece, own)) => block(spacing: 0pt, inside(own, render_runs(piece)))).join()
+    // Each placed where it is aligned, as wide as its words, so the column
+    // is as wide as they need.
+    pieces.zip(paragraphs).map(((piece, own)) => {
+      let drawn = block(spacing: 0pt, inside(own, render_runs(piece)))
+      if alignment_of(own) == none { drawn } else { align(alignment_of(own), drawn) }
+    }).join()
   }
   if st.at("underline", default: false) { body = underline(body) }
   if st.at("strike", default: false) { body = strike(body) }
@@ -383,11 +401,13 @@
   } else if btype == "title" {
     block(
       ..outside(b, above: 12pt, below: 8pt),
+      width: width_of(b),
       inside(b, in_heading_font(text(size: 24pt, fill: theme_color("primary"), render_runs(b.at("runs", default: ()))))),
     )
   } else if btype == "subtitle" {
     block(
       ..outside(b, below: 16pt),
+      width: width_of(b),
       inside(b, text(size: 13pt, fill: theme_color("secondary"), render_runs(b.at("runs", default: ())))),
     )
   } else if btype == "quote" {
@@ -398,6 +418,7 @@
         block(
           stroke: (left: 2pt + luma(180)),
           inset: (left: 8pt, y: 4pt),
+          width: width_of(b),
           inside(b, text(fill: luma(90), style: "italic", render_runs(b.at("runs", default: ())))),
         ),
       ),
@@ -534,7 +555,7 @@
       },
     )
   } else {
-    block(..outside(b), inside(b, par(render_runs(b.at("runs", default: ())))))
+    block(..outside(b), width: width_of(b), inside(b, par(render_runs(b.at("runs", default: ())))))
   }
 }
 
