@@ -102,16 +102,17 @@ export const editorTheme: EditorThemeClasses = {
   },
   characterLimit: "!bg-destructive/50",
   table: "EditorTheme__table w-full overflow-scroll border-collapse",
-  // A cell's text keeps its spacing at whatever size the cell sets.
+  // A cell's text keeps its spacing at whatever size the cell sets, and sits
+  // at its top unless the cell says otherwise, as Word and every export have it.
   tableCell:
-    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
+    "EditorTheme__tableCell min-w-24 relative border px-4 py-2 text-left align-top [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellActionButton:
     "EditorTheme__tableCellActionButton bg-background block border-0 rounded-2xl w-5 h-5 text-foreground cursor-pointer",
   tableCellActionButtonContainer:
     "EditorTheme__tableCellActionButtonContainer block right-1 top-1.5 absolute z-10 w-5 h-5",
   tableCellEditing: "EditorTheme__tableCellEditing rounded-sm shadow-sm",
   tableCellHeader:
-    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
+    "EditorTheme__tableCellHeader bg-muted border px-4 py-2 text-left align-top font-bold [&[align=center]]:text-center [&[align=right]]:text-right [&>p]:leading-[1.75]",
   tableCellPrimarySelected:
     "EditorTheme__tableCellPrimarySelected border border-primary border-solid block h-[calc(100%-2px)] w-[calc(100%-2px)] absolute -left-[1px] -top-[1px] z-10 ",
   tableCellResizer:
@@ -128,7 +129,7 @@ export const editorTheme: EditorThemeClasses = {
   layoutItem: "border border-dashed px-4 py-2",
   layoutContainer: "grid gap-2.5 my-2.5 mx-0",
   autocomplete: "text-muted-foreground",
-  blockCursor: "",
+  blockCursor: "EditorTheme__blockCursor",
   embedBlock: {
     base: "user-select-none",
     focus: "ring-2 ring-primary ring-offset-2",
