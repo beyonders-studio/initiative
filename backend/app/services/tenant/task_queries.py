@@ -17,7 +17,8 @@ from operator import attrgetter
 from typing import Any, Final, Protocol
 
 from fastapi import HTTPException, status
-from sqlalchemy import Float, Select, and_, cast, exists, func, or_
+from sqlalchemy import Float, Select, String, and_, cast, exists, func, or_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -250,8 +251,13 @@ def _blocker_kinds_expression():
     along with the row instead of costing a query of its own.
     """
     edge = EntityRelationship
+    # As a tuple: the cross-guild hydrate dedupes its rows, and a list does
+    # not hash.
+    kinds = func.array_agg(
+        edge.target_type.distinct(), type_=ARRAY(String, as_tuple=True)
+    )
     return (
-        select(func.array_agg(edge.target_type.distinct()))
+        select(kinds)
         .where(*_dependencies(), edge.source_id == Task.id)
         .correlate(Task)
         .scalar_subquery()
