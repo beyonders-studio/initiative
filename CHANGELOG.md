@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
 - **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does.
 - **A store's events all arrive.** When a service sent several webhooks about one change with the same body, such as Shopify's order placed and order paid, Initiative kept only the first. Automations that start on the others sometimes never ran.
+- **Exports keep text alignment.** Centered, right-aligned and justified text, in a table cell or out, stays that way in PDF and Word exports, and a Markdown table keeps its columns' alignment.
 - **Connecting a store says what happened.** After a community connection such as a Shopify store finished, Initiative said your own account was linked. It now says the connection was saved.
 
 ## [0.84.0] - 2026-12-11

@@ -169,9 +169,10 @@ class _Parser:
         self.blocks: list[dict] = []
         self.assets: dict[str, dict] = {}
         self._pending_runs: list[dict] = []
-        # The spacing of the paragraph being read, for the pieces an image
-        # splits it into.
+        # The spacing and the alignment of the paragraph being read, for the
+        # pieces an image splits it into.
         self._splitting: dict = {}
+        self._aligning: dict = {}
 
     # -- inline ------------------------------------------------------------
 
@@ -281,6 +282,7 @@ class _Parser:
                     "type": "paragraph",
                     "runs": self._pending_runs,
                     **({"spacing": piece} if piece else {}),
+                    **self._aligning,
                 }
             )
             self._pending_runs = []
@@ -300,16 +302,19 @@ class _Parser:
         wrap = _wrap(node) if top else None
         if ntype == "paragraph":
             self._splitting = _spacing(node).get("spacing", {})
+            self._aligning = _align(node)
             runs = self.collect_runs(children, wraps=top)
             runs = self._pending_runs + runs
             self._pending_runs = []
             spacing, self._splitting = self._splitting, {}
+            aligning, self._aligning = self._aligning, {}
             if runs:
                 self.blocks.append(
                     {
                         "type": "paragraph",
                         "runs": runs,
                         **({"spacing": spacing} if spacing else {}),
+                        **aligning,
                     }
                 )
         elif ntype == "heading":
@@ -321,12 +326,18 @@ class _Parser:
                     "level": level,
                     "runs": self.collect_runs(children, wraps=top),
                     **_spacing(node),
+                    **_align(node),
                 }
             )
             self.flush_paragraph()
         elif ntype in ("quote", "title", "subtitle"):
             self.blocks.append(
-                {"type": ntype, "runs": self.collect_runs(children), **_spacing(node)}
+                {
+                    "type": ntype,
+                    "runs": self.collect_runs(children),
+                    **_spacing(node),
+                    **_align(node),
+                }
             )
             self.flush_paragraph()
         elif ntype == "code":
@@ -460,6 +471,7 @@ class _Parser:
             item: dict[str, Any] = {
                 "runs": self.collect_runs(inline),
                 **_spacing(child),
+                **_align(child),
             }
             if list_type == "check":
                 item["checked"] = bool(child.get("checked"))
@@ -487,15 +499,16 @@ class _Parser:
         ``styles``, each cell's format as the spreadsheet's ``CellStyle``, row
         by row; one with header rows at its top, ``header_rows``; one whose
         columns were resized, ``col_widths`` in px; one whose paragraphs set
-        their spacing, ``cell_spacing``: each cell's paragraphs' spacing, row by
-        row, its paragraphs parted by a ``"paragraph"`` run where its runs show
-        them as a line break. A table with none of these carries none of them,
+        their spacing or alignment, ``cell_paragraphs``: each cell's
+        paragraphs' own ``spacing`` and ``align``, row by row, its paragraphs
+        parted by a ``"paragraph"`` run where its runs show them as a line
+        break; a paragraph that sets no alignment takes the cell's. A table with none of these carries none of them,
         and renders exactly as it always has.
         """
         rows: list[list[list[dict]]] = []
         spans: list[list[list[int]]] = []
         styles: list[list[dict]] = []
-        spacing: list[list[list[dict]]] = []
+        paragraphs: list[list[list[dict]]] = []
         headers: list[bool] = []
         for row in node.get("children") or []:
             if row.get("type") != "tablerow":
@@ -503,27 +516,27 @@ class _Parser:
             cells: list[list[dict]] = []
             row_spans: list[list[int]] = []
             row_styles: list[dict] = []
-            row_spacing: list[list[dict]] = []
+            row_paragraphs: list[list[dict]] = []
             header = True
             for cell in row.get("children") or []:
                 if cell.get("type") != "tablecell":
                     continue
                 cell_runs: list[dict] = []
-                # Each paragraph's spacing; the empty ones before the first
+                # Each paragraph's own format; the empty ones before the first
                 # words are part of its paragraph.
-                cell_spacing: list[dict] = [{}]
+                cell_paragraphs: list[dict] = [{}]
                 for para in cell.get("children") or []:
-                    own = _spacing(para).get("spacing", {})
+                    own = {**_spacing(para), **_align(para)}
                     if cell_runs:
                         cell_runs.append({"text": "\n", "paragraph": True})
-                        cell_spacing.append(own)
+                        cell_paragraphs.append(own)
                     else:
-                        cell_spacing[0] = own
+                        cell_paragraphs[0] = own
                     cell_runs.extend(
                         self.collect_runs(para.get("children") or [], cell=True)
                     )
                 cells.append(cell_runs)
-                row_spacing.append(cell_spacing)
+                row_paragraphs.append(cell_paragraphs)
                 row_spans.append(
                     [_span(cell.get("colSpan")), _span(cell.get("rowSpan"))]
                 )
@@ -534,7 +547,7 @@ class _Parser:
                 rows.append(cells)
                 spans.append(row_spans)
                 styles.append(row_styles)
-                spacing.append(row_spacing)
+                paragraphs.append(row_paragraphs)
                 headers.append(header)
         block: dict[str, Any] = {"type": "table", "rows": rows}
         if any(span != [1, 1] for row in spans for span in row):
@@ -542,8 +555,8 @@ class _Parser:
             block["width"] = _grid_width(spans)
         if any(style for row in styles for style in row):
             block["styles"] = styles
-        if any(own for row in spacing for cell in row for own in cell):
-            block["cell_spacing"] = spacing
+        if any(own for row in paragraphs for cell in row for own in cell):
+            block["cell_paragraphs"] = paragraphs
         # The header rows at the top, none of whose cells reach below them.
         header_rows = 0
         while header_rows < len(headers) and headers[header_rows]:
@@ -732,6 +745,26 @@ def _wrap(node: dict) -> dict | None:
     ):
         return {"mode": mode, "x": int(x), "y": int(y)}
     return None
+
+
+#: How the editor aligns a paragraph (Lexical's element format), as the
+#: exports name it; a left-to-right page's start is its left.
+_ALIGN = {
+    "left": "left",
+    "start": "left",
+    "center": "center",
+    "right": "right",
+    "end": "right",
+    "justify": "justify",
+}
+
+
+def _align(node: dict) -> dict:
+    """A paragraph's own alignment, as ``{"align": ...}``; nothing where it
+    sets none."""
+    fmt = node.get("format")
+    align = _ALIGN.get(fmt) if isinstance(fmt, str) else None
+    return {"align": align} if align else {}
 
 
 def _spacing(node: dict) -> dict:
@@ -1372,13 +1405,35 @@ def _md_table(block: dict, *, escape: bool) -> list[str]:
         return "| " + " | ".join(rendered) + " |"
 
     head = 1 if block.get("header_rows") else 0
-    lines = [cells(rows[0] if head else []), _md_divider(width)]
+    lines = [cells(rows[0] if head else []), _md_divider(block, width)]
     lines.extend(cells(row) for row in rows[head:])
     return lines
 
 
-def _md_divider(width: int) -> str:
-    return "|" + "|".join(" --- " for _ in range(width)) + "|"
+def _md_divider(block: dict, width: int) -> str:
+    """The line under a table's header, giving a column the alignment that
+    every cell in it below the header that holds words has, by its
+    paragraphs or else by the cell: markdown aligns a column, never a cell,
+    and never up or down."""
+    rows = block.get("rows") or []
+    styles = block.get("styles")
+    paragraphs = block.get("cell_paragraphs")
+    head = block.get("header_rows") or 0
+    grid = _grid(block.get("spans") or [[[1, 1]] * len(row) for row in rows])
+    found: list[set[str]] = [set() for _ in range(width)]
+    for r, line in enumerate(grid[head:], start=head):
+        for c, owner in enumerate(line):
+            # A cell counts once: in the row and the column it starts in.
+            if owner is None or owner[0] != r or (c and line[c - 1] == owner):
+                continue
+            if not _plain_text(rows[r][owner[1]]).strip():
+                continue
+            cell = styles[r][owner[1]] if styles else {}
+            own = paragraphs[r][owner[1]] if paragraphs else [{}]
+            found[c].update(p.get("align") or cell.get("align") or "left" for p in own)
+    marks = {"center": ":---:", "right": "---:"}
+    aligned = (marks.get(a.pop(), "---") if len(a) == 1 else "---" for a in found)
+    return "|" + "|".join(f" {mark} " for mark in aligned) + "|"
 
 
 def _md_merged_table(block: dict, *, escape: bool) -> list[str]:
@@ -1399,7 +1454,7 @@ def _md_merged_table(block: dict, *, escape: bool) -> list[str]:
         return cell.replace("\n", " ").replace("|", "\\|").strip()
 
     head = bool(block.get("header_rows"))
-    lines = [] if head else ["|" + " |" * width, _md_divider(width)]
+    lines = [] if head else ["|" + " |" * width, _md_divider(block, width)]
     for r, line in enumerate(grid):
         parts: list[str] = []
         column = 0
@@ -1418,7 +1473,7 @@ def _md_merged_table(block: dict, *, escape: bool) -> list[str]:
             column += colspan
         lines.append("".join(parts) + "|")
         if r == 0 and head:
-            lines.append(_md_divider(width))
+            lines.append(_md_divider(block, width))
     return lines
 
 
@@ -1595,6 +1650,12 @@ def render_docx(
     from docx.text.paragraph import Paragraph
 
     document = docx.Document()
+    alignments = {
+        "left": WD_ALIGN_PARAGRAPH.LEFT,
+        "center": WD_ALIGN_PARAGRAPH.CENTER,
+        "right": WD_ALIGN_PARAGRAPH.RIGHT,
+        "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
+    }
     theme = data.get("theme")
     if theme:
         _set_theme(document, theme)
@@ -1661,8 +1722,11 @@ def render_docx(
                 link.append(r._r)
 
     def spaced(paragraph, block: dict):
-        """``paragraph`` in its block's own spacing, where it sets any: Word
-        keeps a line spacing as a multiple, as the editor does."""
+        """``paragraph`` in its block's own spacing and alignment, where it
+        sets any: Word keeps a line spacing as a multiple, as the editor
+        does."""
+        if block.get("align") in alignments:
+            paragraph.alignment = alignments[block["align"]]
         spacing = block.get("spacing") or {}
         fmt = paragraph.paragraph_format
         if "line" in spacing:
@@ -1772,12 +1836,13 @@ def render_docx(
         runs: list[dict],
         style: dict,
         width: float | None,
-        spacing: list[dict] | None,
+        paragraphs: list[dict] | None,
     ) -> None:
         """A table cell's words, set in its text defaults where they set none
         of their own, and its fill, borders, alignment and width. A cell whose
-        paragraphs set their spacing has them as Word's paragraphs, each in
-        its own. A picture in it is no wider than the cell holds."""
+        paragraphs set their spacing or alignment has them as Word's
+        paragraphs, each in its own, the cell's alignment where it sets none.
+        A picture in it is no wider than the cell holds."""
         if width:
             cell.width = Pt(width)
         # Inside the 5.4pt Table Grid pads each side of a cell with, and a
@@ -1787,17 +1852,15 @@ def render_docx(
         if "fontFamily" in style:
             defaults["font"] = style["fontFamily"]
         for index, (piece, own) in enumerate(
-            zip(_paragraphs(runs) if spacing else [runs], spacing or [{}], strict=True)
+            zip(
+                _paragraphs(runs) if paragraphs else [runs],
+                paragraphs or [{}],
+                strict=True,
+            )
         ):
             paragraph = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
             add_runs(paragraph, [{**defaults, **run} for run in piece], room)
-            spaced(paragraph, {"spacing": own})
-            if style.get("align") in ("center", "right"):
-                paragraph.alignment = (
-                    WD_ALIGN_PARAGRAPH.CENTER
-                    if style["align"] == "center"
-                    else WD_ALIGN_PARAGRAPH.RIGHT
-                )
+            spaced(paragraph, {"align": style.get("align"), **own})
         tc_pr = cell._tc.get_or_add_tcPr()
         border = style.get("border") or {}
         if border:
@@ -1832,7 +1895,7 @@ def render_docx(
             return
         spans = block.get("spans") or [[[1, 1]] * len(row) for row in rows]
         styles = block.get("styles")
-        cell_spacing = block.get("cell_spacing")
+        cell_paragraphs = block.get("cell_paragraphs")
         grid = _grid(spans)
         table = document.add_table(
             rows=len(grid), cols=max((len(line) for line in grid), default=1)
@@ -1866,7 +1929,7 @@ def render_docx(
                     rows[owner[0]][owner[1]],
                     styles[owner[0]][owner[1]] if styles else {},
                     sum(widths[c_idx : c_idx + colspan]) if widths else None,
-                    cell_spacing[owner[0]][owner[1]] if cell_spacing else None,
+                    cell_paragraphs[owner[0]][owner[1]] if cell_paragraphs else None,
                 )
         # Header rows repeat at the top of each page the table runs onto.
         for row in table.rows[: block.get("header_rows") or 0]:

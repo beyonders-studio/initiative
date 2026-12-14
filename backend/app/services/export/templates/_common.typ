@@ -48,10 +48,20 @@
   (top: s.at("before", default: 0) * px, bottom: s.at("after", default: 0) * px)
 }
 
-// What a block holds, in its paragraph's line spacing and with its space
-// before and after it.
+// What a block holds, in its paragraph's line spacing and alignment and with
+// its space before and after it.
 #let inside(b, body) = {
   let s = spacing_of(b)
+  let a = b.at("align", default: none)
+  if a == "justify" {
+    body = {
+      set par(justify: true)
+      body
+    }
+  } else if a != none {
+    // The width of the text, since a block is only as wide as its words.
+    body = block(width: 100%, align((left: left, center: center, right: right).at(a), body))
+  }
   if "line" in s {
     // Baseline to baseline whatever the font: a line's edges are one em
     // apart, and the leading is the rest.
@@ -306,15 +316,15 @@
 
 // A table cell: its words in the cell's text defaults (a run's own format
 // wins), on its fill, inside its borders, where its alignment puts them. A
-// cell whose paragraphs set their spacing (`spacing`, one per paragraph) has
-// them apart, each in its own; otherwise they stand a line apart.
-#let table_cell(runs, st, span, spacing: none) = {
-  let body = if spacing == none { [#render_runs(runs)] } else {
+// cell whose paragraphs set their spacing or alignment (`paragraphs`, one
+// each) has them apart, each in its own; otherwise they stand a line apart.
+#let table_cell(runs, st, span, paragraphs: none) = {
+  let body = if paragraphs == none { [#render_runs(runs)] } else {
     let pieces = ((),)
     for r in runs {
       if r.at("paragraph", default: false) { pieces.push(()) } else { pieces.at(-1).push(r) }
     }
-    pieces.zip(spacing).map(((piece, own)) => block(spacing: 0pt, inside((spacing: own), render_runs(piece)))).join()
+    pieces.zip(paragraphs).map(((piece, own)) => block(spacing: 0pt, inside(own, render_runs(piece)))).join()
   }
   if st.at("underline", default: false) { body = underline(body) }
   if st.at("strike", default: false) { body = strike(body) }
@@ -413,7 +423,7 @@
     if rows.len() > 0 {
       let spans = b.at("spans", default: none)
       let styles = b.at("styles", default: none)
-      let cell_spacing = b.at("cell_spacing", default: none)
+      let cell_paragraphs = b.at("cell_paragraphs", default: none)
       let width = b.at("width", default: calc.max(..rows.map(r => r.len())))
       let cells = rows
         .enumerate()
@@ -424,7 +434,7 @@
               c,
               if styles == none { (:) } else { styles.at(ri).at(ci) },
               if spans == none { (1, 1) } else { spans.at(ri).at(ci) },
-              spacing: if cell_spacing == none { none } else { cell_spacing.at(ri).at(ci) },
+              paragraphs: if cell_paragraphs == none { none } else { cell_paragraphs.at(ri).at(ci) },
             ))
           // Merged cells are placed by the grid; a short plain row is filled out.
           if spans == none { line + ([],) * (width - r.len()) } else { line }
