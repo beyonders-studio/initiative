@@ -2,6 +2,7 @@ import asyncio
 import functools
 import logging
 import time
+import weakref
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -213,6 +214,50 @@ def instrument_engine(
 
     event.listen(target.sync_engine, "before_cursor_execute", started)
     event.listen(target.sync_engine, "after_cursor_execute", finished)
+    name_statements_by_role(target)
+
+
+def name_statements_by_role(target: AsyncEngine) -> AsyncEngine:
+    """Send each statement of a routed transaction on ``target`` named by its
+    role (:func:`_sent_as_its_role`)."""
+    event.listen(target.sync_engine, "do_execute", _sent_as_its_role)
+    return target
+
+
+#: The role each open transaction is routed as, kept for as long as the
+#: transaction is: a statement of the next one is never sent as it.
+_ROUTED_ROLES: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
+
+
+def _note_routed_role(connection: Any, role: str | None) -> None:
+    """The transaction on ``connection`` is routed as ``role`` from here on;
+    ``None`` while the statement that routes it is being sent."""
+    transaction = connection.get_transaction()
+    if role is None:
+        _ROUTED_ROLES.pop(transaction, None)
+    else:
+        _ROUTED_ROLES[transaction] = role
+
+
+def _sent_as_its_role(cursor, statement, parameters, context) -> bool | None:
+    """Send a routed transaction's statement with its role ahead of it.
+
+    The driver keeps a prepared statement by its text, and Postgres keeps that
+    statement's plan only under the ``search_path`` and role it was made with.
+    Every community's statements read the same, so each community's request
+    replanned what the last one's had left. Named by its role, each
+    community's role keeps a statement and a plan of its own. The role is the
+    server's own routing, never a value from the request; Postgres still
+    refuses a plan made for another role, so the name decides only which plan
+    is found. Sent here, after the statement events, so the logs and their
+    listeners read the statement as it was written.
+    """
+    transaction = context.root_connection.get_transaction()
+    role = None if transaction is None else _ROUTED_ROLES.get(transaction)
+    if role is None:
+        return None
+    cursor.execute(f"/* {role} */ {statement}", parameters)
+    return True
 
 
 instrument_engine(engine, "request")
@@ -369,9 +414,16 @@ def _search_path(*schemas: str) -> str:
 #: docker example's included, then compiles them: 0.7 s and more a statement.
 #: Here rather than on the connection, which a transaction-mode pooler does
 #: not keep for us; the query executor does the same for reader-written SQL.
+#:
+#: And it plans each statement once, for any reader (``plan_cache_mode``): the
+#: policies read the standing as the statement runs, so one generic plan
+#: answers every reader of the community its role names, where Postgres would
+#: otherwise plan a statement five times over before keeping one. A reader's
+#: own SQL is planned for its values, as Postgres chooses.
 _CONTEXT_SQL = (
     "SELECT set_config('role', 'none', true), "
     "set_config('jit', 'off', true), "
+    "set_config('plan_cache_mode', :plan_cache_mode, true), "
     + "".join(
         f"set_config('{guc.name}', :{guc.bind}, true), " for guc in gucs.REQUEST_GUCS
     )
@@ -396,28 +448,21 @@ def _context_sql(session: SyncSession | AsyncSession) -> str:
     return _CONTEXT_SQL
 
 
-def _binds(
-    values: dict[gucs.Guc, Any], *, search_path: str, role: str
-) -> dict[str, str]:
-    """The bind parameters for :data:`_CONTEXT_SQL`: each variable's value as
-    its text, and empty where ``values`` names none."""
-    return {
-        **{guc.bind: guc.encode(values.get(guc)) for guc in gucs.REQUEST_GUCS},
-        "search_path": search_path,
-        "role": role,
-    }
-
-
 def _bind_params(context: RequestContext) -> dict[str, str]:
-    """The bind parameters for :data:`_CONTEXT_SQL` that route ``context``.
+    """The bind parameters for :data:`_CONTEXT_SQL` that route ``context``:
+    each variable's value as its text, and empty where the route names none.
 
     Pure, and shared by the async apply path and the sync replay hook — one
     routing decision, two executors.
     """
     route = context.route()
-    return _binds(
-        route.values, search_path=_search_path(*route.schemas), role=route.role
-    )
+    values = route.values
+    return {
+        **{guc.bind: guc.encode(values.get(guc)) for guc in gucs.REQUEST_GUCS},
+        "plan_cache_mode": "auto" if values.get(gucs.QUERY) else "force_generic_plan",
+        "search_path": _search_path(*route.schemas),
+        "role": route.role,
+    }
 
 
 def _replay_rls_context(session: SyncSession, transaction, connection) -> None:
@@ -444,7 +489,10 @@ def _replay_rls_context(session: SyncSession, transaction, connection) -> None:
                 "establish_guild_access before further queries."
             )
     cohorts.note_route(connection, context.guild_id)
-    connection.execute(text(_context_sql(session)), _bind_params(context))
+    params = _bind_params(context)
+    _note_routed_role(connection, None)
+    connection.execute(text(_context_sql(session)), params)
+    _note_routed_role(connection, params["role"])
     replays, _ = session.info.get(_RLS_REPLAYS_INFO_KEY, (0, None))
     session.info[_RLS_REPLAYS_INFO_KEY] = (replays + 1, context)
 
@@ -777,7 +825,10 @@ async def _apply_stored_context(session: AsyncSession) -> None:
     if replays != before and routed is context:
         return
     cohorts.note_route(connection.sync_connection, context.guild_id)
-    await session.exec(text(_context_sql(session)), params=_bind_params(context))
+    params = _bind_params(context)
+    _note_routed_role(connection.sync_connection, None)
+    await session.exec(text(_context_sql(session)), params=params)
+    _note_routed_role(connection.sync_connection, params["role"])
 
 
 @dataclass(frozen=True)

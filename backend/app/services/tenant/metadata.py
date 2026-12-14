@@ -102,7 +102,7 @@ from app.db.authorization import standing_arg
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import GuildContext, InstallContext
 from app.db.initiative_rls import entity_tables, governing_path
-from app.db.query import iter_leaf_conditions, relative_date
+from app.db.query import ids_in, iter_leaf_conditions, relative_date
 from app.db.request_context import SystemGuild
 from app.db.session import (
     RLS_CONTEXT_MAX_AGE_SECONDS,
@@ -259,8 +259,8 @@ def link_for(entity: Any, tools: ToolSet = BUILTIN_TOOLS) -> PropertyLinkSpec:
 
 def _of(target: str, entity_ids: Iterable[int]) -> Any:
     """The value rows on these ``target`` rows."""
-    return (MetadataValue.entity_type == target) & MetadataValue.entity_id.in_(
-        list(entity_ids)
+    return (MetadataValue.entity_type == target) & ids_in(
+        MetadataValue.entity_id, entity_ids
     )
 
 

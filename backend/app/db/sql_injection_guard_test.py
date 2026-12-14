@@ -55,6 +55,10 @@ ALLOWED_DYNAMIC_SQL: dict[str, str] = {
     "app/db/plugin_tools.py::drop_tool_tables": (
         "quoted catalog identifiers read from pg_class under the schema name"
     ),
+    "app/db/session.py::_sent_as_its_role": (
+        "a comment naming the role the server routed the transaction as: an "
+        "int-derived guild_<id> or platform role name, never request data"
+    ),
     "app/db/schema_provisioning.py::_apply_parts": (
         "int-derived guild_<id> schema name + hex-digest stamp"
     ),
