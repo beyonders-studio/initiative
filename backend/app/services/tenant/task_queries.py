@@ -506,13 +506,15 @@ async def list_reads(
 
 
 #: What a list row reads beyond the task itself. The description stays in the
-#: database; the row reads :data:`_DESCRIPTION_COLUMNS` instead.
+#: database; the row reads :data:`_DESCRIPTION_COLUMNS` instead. Each is read
+#: after the page is cut: the type joined into the page query would have its
+#: policy checked for every task the filter matches, not only the page's.
 _LIST_ROW_OPTIONS = (
     defer(Task.description),
     selectinload(Task.project).selectinload(Project.initiative),
     selectinload(Task.assignees),
     selectinload(Task.task_status),
-    joinedload(Task.task_type),
+    selectinload(Task.task_type),
 )
 
 
