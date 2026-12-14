@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "capacitor-ios", path: "symlinks/capacitor-ios"),
-        .package(name: "CapacitorCommunityKeepAwake", path: "../../../node_modules/.pnpm/@capacitor-community+keep-awake@8.0.1_@capacitor+core@9.1.1/node_modules/@capacitor-community/keep-awake"),
+        .package(name: "CapacitorCommunityKeepAwake", path: "../../../node_modules/.pnpm/@capacitor-community+keep-awake@9.0.0_@capacitor+core@9.1.1/node_modules/@capacitor-community/keep-awake"),
         .package(name: "CapacitorCommunitySafeArea", path: "../../../node_modules/.pnpm/@capacitor-community+safe-area@8.0.1_patch_hash=7fad69249dab87e58222b7c4f0a3a9d82aeb5e9_61a0dcd3ef87abfc06134f6eb8a1df53/node_modules/@capacitor-community/safe-area"),
         .package(name: "CapacitorApp", path: "../../../node_modules/.pnpm/@capacitor+app@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/app"),
         .package(name: "CapacitorBrowser", path: "../../../node_modules/.pnpm/@capacitor+browser@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/browser"),
@@ -23,7 +23,7 @@ let package = Package(
         .package(name: "CapacitorPreferences", path: "../../../node_modules/.pnpm/@capacitor+preferences@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/preferences"),
         .package(name: "CapacitorPushNotifications", path: "../../../node_modules/.pnpm/@capacitor+push-notifications@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/push-notifications"),
         .package(name: "CapacitorSplashScreen", path: "../../../node_modules/.pnpm/@capacitor+splash-screen@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/splash-screen"),
-        .package(name: "CapawesomeCapacitorPasskeys", path: "../../../node_modules/.pnpm/@capawesome+capacitor-passkeys@0.1.2_@capacitor+core@9.1.1/node_modules/@capawesome/capacitor-passkeys"),
+        .package(name: "CapawesomeCapacitorPasskeys", path: "../../../node_modules/.pnpm/@capawesome+capacitor-passkeys@9.0.0_@capacitor+core@9.1.1/node_modules/@capawesome/capacitor-passkeys"),
         .package(name: "CapgoCapacitorShareTarget", path: "../../../node_modules/.pnpm/@capgo+capacitor-share-target@9.0.0_@capacitor+core@9.1.1/node_modules/@capgo/capacitor-share-target"),
         .package(name: "CapgoCapacitorUpdater", path: "../../../node_modules/.pnpm/@capgo+capacitor-updater@9.0.6_@capacitor+core@9.1.1/node_modules/@capgo/capacitor-updater")
     ],

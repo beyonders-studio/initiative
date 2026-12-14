@@ -193,6 +193,17 @@ describe("a ceremony in the app", () => {
     expect(appRunsPasskeys()).toBe(false);
   });
 
+  it("sends a phone too old for its credential manager to the browser", async () => {
+    mocks.getPasskey.mockRejectedValue({ code: "UNAVAILABLE" });
+    mocks.finishPasskeyStepUp.mockResolvedValue({ access_token: "t" });
+
+    const done = stepUpWithPasskey();
+    await waitFor(() => expect(Browser.open).toHaveBeenCalledTimes(1));
+    await answer({ credential: JSON.stringify({ id: "cred" }) });
+    await done;
+    expect(appRunsPasskeys()).toBe(false);
+  });
+
   it("gives a put-down prompt the browser's name for it", async () => {
     mocks.getPasskey.mockRejectedValue({ code: "CANCELED" });
 
