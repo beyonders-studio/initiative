@@ -20,6 +20,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import Float, Select, String, and_, cast, exists, func, or_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -690,7 +691,7 @@ async def _allowed_project_ids(
     return {pid for pid in result.all() if pid is not None}
 
 
-def _global_task_options():
+def _global_task_options(*, slim: bool = False):
     """Loaders for the hydration pass of a cross-guild task list.
 
     project → initiative → guild is a chain of many-to-one links, so it is
@@ -698,15 +699,62 @@ def _global_task_options():
     ``selectinload`` there cost three extra round trips per guild the page draws
     from, and this endpoint is bounded by round trips. The status and the type
     are many-to-one too, and joined for the same reason. The collections stay
-    on ``selectinload``, which is what it is for.
+    on ``selectinload``, which is what it is for, and ``slim`` leaves the
+    assignees out.
     """
     return (
         defer(Task.description),
         joinedload(Task.project).joinedload(Project.initiative),
-        selectinload(Task.assignees),
         joinedload(Task.task_status),
         joinedload(Task.task_type),
+        *(() if slim else (selectinload(Task.assignees),)),
     )
+
+
+def _global_row_columns(slim: bool) -> tuple:
+    """What a cross-guild list row selects beside the task: the description's
+    head and flag, then its comment count and the kinds it waits on, which a
+    slim row leaves out (:func:`_global_list_reads`)."""
+    if slim:
+        return _DESCRIPTION_COLUMNS
+    return (
+        *_DESCRIPTION_COLUMNS,
+        _comment_count_expression(),
+        _blocker_kinds_expression(),
+    )
+
+
+async def _global_list_reads(
+    session: AsyncSession,
+    rows: list[Any],
+    guild_id: int,
+    guild_name: str | None,
+    *,
+    slim: bool,
+) -> list[TaskListRead]:
+    """List rows for tasks read in ``guild_id`` with :func:`_global_row_columns`
+    beside them, annotated as a list shows them. Slim, they carry what the row
+    does and no more: the assignees are set to none rather than left to load
+    on access, which an async session cannot do."""
+    tasks = [row[0] for row in rows]
+    if slim:
+        for task in tasks:
+            set_committed_value(task, "assignees", [])
+    else:
+        await _annotate_tasks(
+            session,
+            tasks,
+            comment_counts={row[0].id: row[3] for row in rows},
+            blocker_kinds={row[0].id: row[4] for row in rows},
+        )
+        await tags_service.annotate_tags(session, tasks)
+        await metadata_service.annotate_properties(session, tasks)
+    return [
+        _task_to_list_read(
+            row[0], row[1], row[2], guild_id=guild_id, guild_name=guild_name
+        )
+        for row in rows
+    ]
 
 
 class TaskSet(Protocol):
@@ -727,6 +775,7 @@ async def _gather_global_task_reads(
     page_size: int,
     sort_fields: list | None = None,
     tz: str | None = None,
+    slim: bool = False,
 ) -> tuple[list[TaskListRead], int, int]:
     """Run a per-guild task query across every guild the user belongs to and
     merge into TaskListReads.
@@ -759,6 +808,9 @@ async def _gather_global_task_reads(
     ``build_query(guild_id, *selectables)`` receives the guild id so it can
     compile the guild-local filter fields (tag/property subqueries resolve
     against that guild's schema), and what to select.
+
+    ``slim`` hydrates each row in one statement: the task with its status,
+    type, project and initiative, and none of what takes another read.
     """
     # Names for the guild column of each row, read with the memberships that
     # admit the guilds, before the session starts routing into schemas.
@@ -813,39 +865,15 @@ async def _gather_global_task_reads(
         # ``initiative_access``, and both apply to this statement exactly as
         # they did to the one that chose the ids a moment ago.
         statement = (
-            select(
-                Task,
-                _comment_count_expression(),
-                _blocker_kinds_expression(),
-                *_DESCRIPTION_COLUMNS,
-            )
+            select(Task, *_global_row_columns(slim))
             .where(Task.id.in_(tuple(ids)))
-            .options(*_global_task_options())
+            .options(*_global_task_options(slim=slim))
         )
         rows = list((await guild_session.exec(statement)).unique().all())
-        tasks = [row[0] for row in rows]
-        comment_counts = {row[0].id: row[1] for row in rows}
-        await _annotate_tasks(
-            guild_session,
-            tasks,
-            comment_counts=comment_counts,
-            blocker_kinds={row[0].id: row[2] for row in rows},
+        reads = await _global_list_reads(
+            guild_session, rows, _guild_id, guild_names.get(_guild_id), slim=slim
         )
-        await tags_service.annotate_tags(guild_session, tasks)
-        await metadata_service.annotate_properties(guild_session, tasks)
-        return [
-            (
-                placement[(_guild_id, task.id)],
-                _task_to_list_read(
-                    task,
-                    head,
-                    has_description,
-                    guild_id=_guild_id,
-                    guild_name=guild_names.get(_guild_id),
-                ),
-            )
-            for task, _comments, _blockers, head, has_description in rows
-        ]
+        return [(placement[(_guild_id, read.id)], read) for read in reads]
 
     hydrated = await visit_guilds(session, visits.only(wanted), _hydrate)
     hydrated.sort(key=lambda pair: pair[0])
@@ -863,6 +891,7 @@ async def list_global_tasks(
     page_size: int = 20,
     start_after: datetime | None = None,
     start_before: datetime | None = None,
+    slim: bool = False,
 ) -> tuple[list[TaskListRead], int, int]:
     """Tasks assigned to the user — or, ``created``, the ones they created —
     across every guild they belong to.
@@ -873,7 +902,8 @@ async def list_global_tasks(
     here too. ``start_after``/``start_before`` window the set to tasks whose
     start or due date falls inside — used by the ``/me`` calendar aggregate (the
     window travels as explicit params so a caller never has to encode it in
-    ``conditions``).
+    ``conditions``). ``slim`` rows carry only what the row itself does
+    (:func:`_gather_global_task_reads`).
     """
     return await _gather_global_task_reads(
         session,
@@ -891,6 +921,7 @@ async def list_global_tasks(
         page_size=page_size,
         sort_fields=q.sort_fields,
         tz=q.tz,
+        slim=slim,
     )
 
 
@@ -955,7 +986,8 @@ class WindowTasks:
     their counts beside them and the sort keys the merge orders by, and the
     merge is cut to the fetch-all window as ``/me/tasks`` would cut it. Where
     the order is the default one, each guild reads no further than that window
-    in it, which is all of its rows the cut can keep.
+    in it, which is all of its rows the cut can keep. ``slim`` reads the rows
+    as ``/me/tasks`` reads them slim.
     """
 
     def __init__(
@@ -966,6 +998,7 @@ class WindowTasks:
         start_after: datetime,
         start_before: datetime,
         guild_names: Mapping[int, str],
+        slim: bool = False,
     ) -> None:
         self._build = _global_task_builder(
             current_user, q, start_after=start_after, start_before=start_before
@@ -973,6 +1006,7 @@ class WindowTasks:
         self._sort_fields = q.sort_fields
         self._ordering = _global_ordering_selectables(q.tz, q.sort_fields)
         self._guild_names = guild_names
+        self._slim = slim
         self._keys: list[tuple[int, Any]] = []
         self._reads: dict[tuple[int, int], TaskListRead] = {}
 
@@ -980,19 +1014,14 @@ class WindowTasks:
         """This guild's tasks in the window, on ``guild_session``, routed into
         it as the reader."""
         statement = self._build(
-            guild_id,
-            Task,
-            _comment_count_expression(),
-            _blocker_kinds_expression(),
-            *_DESCRIPTION_COLUMNS,
-            *self._ordering,
+            guild_id, Task, *_global_row_columns(self._slim), *self._ordering
         ).options(
             defer(Task.description),
             # The project and its initiative are already joined by the filter.
             contains_eager(Task.project).contains_eager(Project.initiative),
-            selectinload(Task.assignees),
             joinedload(Task.task_status),
             joinedload(Task.task_type),
+            *(() if self._slim else (selectinload(Task.assignees),)),
         )
         if not self._sort_fields:
             # The merge's own order, (position, id), compared as the merge
@@ -1002,25 +1031,16 @@ class WindowTasks:
                 effective_page_size(0)
             )
         rows = list((await guild_session.exec(statement)).all())
-        tasks = [row[0] for row in rows]
-        await _annotate_tasks(
+        reads = await _global_list_reads(
             guild_session,
-            tasks,
-            comment_counts={row[0].id: row[1] for row in rows},
-            blocker_kinds={row[0].id: row[2] for row in rows},
+            rows,
+            guild_id,
+            self._guild_names.get(guild_id),
+            slim=self._slim,
         )
-        await tags_service.annotate_tags(guild_session, tasks)
-        await metadata_service.annotate_properties(guild_session, tasks)
-        for row in rows:
-            task = row[0]
+        for row, read in zip(rows, reads, strict=True):
             self._keys.append((guild_id, row))
-            self._reads[(guild_id, task.id)] = _task_to_list_read(
-                task,
-                row[3],
-                row[4],
-                guild_id=guild_id,
-                guild_name=self._guild_names.get(guild_id),
-            )
+            self._reads[(guild_id, read.id)] = read
 
     def merged(self) -> list[TaskListRead]:
         """The tasks read so far, in ``/me/tasks``' order, cut to its fetch-all

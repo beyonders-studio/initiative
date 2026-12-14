@@ -187,6 +187,14 @@ async def list_my_tasks(
     page_size: int = Query(default=20, ge=0, le=100),
     sorting: str | None = Query(default=None),
     tz: str | None = Query(default=None),
+    slim: bool = Query(
+        default=False,
+        description=(
+            "Each task with its status, type, project and initiative only: "
+            "assignees, tags, properties, counts, progress and parent are left "
+            "empty. For a count, or a list that shows none of them"
+        ),
+    ),
 ) -> TaskListResponse:
     """Tasks assigned to the current user across every guild they belong to,
     or with ``created`` the tasks they created.
@@ -204,6 +212,7 @@ async def list_my_tasks(
         include_archived=include_archived,
         page=page,
         page_size=page_size,
+        slim=slim,
     )
     return TaskListResponse(
         **build_paginated_response(

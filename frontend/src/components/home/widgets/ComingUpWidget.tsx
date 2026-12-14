@@ -78,6 +78,7 @@ export const ComingUpWidget = ({ options }: HomeWidgetProps) => {
       tz: browserTimezone(),
       include_events: true,
       include_tasks: true,
+      slim: true,
       // A finished task has nothing coming up.
       conditions: [
         { field: "status_category", op: "in_", value: ["backlog", "todo", "in_progress"] },

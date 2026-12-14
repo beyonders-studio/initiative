@@ -43,6 +43,7 @@ async def read_my_calendar_entries(
     conditions: str | None = None,
     include_events: bool = True,
     include_tasks: bool = True,
+    slim: bool = False,
 ) -> tuple[list[CalendarEventSummary], list[TaskListRead]]:
     """The events starting in the window and the tasks assigned to the reader
     whose dates fall in it, across their communities, each in its own order.
@@ -50,7 +51,8 @@ async def read_my_calendar_entries(
     ``guild_ids`` narrows the events to those communities, and a
     ``community_ids`` entry in ``conditions`` (the ``/me/tasks`` filter) the
     tasks, each as its own list read it. ``conditions`` is checked before any
-    community is entered.
+    community is entered. ``slim`` reads both without what their rows do not
+    carry: tags, properties, and a task's assignees, counts and parent.
     """
     q = (
         await task_queries.parse_task_list_query(
@@ -64,7 +66,11 @@ async def read_my_calendar_entries(
     task_guilds = _among(list(names), q.guild_ids) if q is not None else set()
 
     events = events_service.WindowEvents(
-        current_user, start_after=start_after, start_before=start_before, tz=tz
+        current_user,
+        start_after=start_after,
+        start_before=start_before,
+        tz=tz,
+        slim=slim,
     )
     tasks = (
         task_queries.WindowTasks(
@@ -73,6 +79,7 @@ async def read_my_calendar_entries(
             start_after=start_after,
             start_before=start_before,
             guild_names=names,
+            slim=slim,
         )
         if q is not None
         else None
