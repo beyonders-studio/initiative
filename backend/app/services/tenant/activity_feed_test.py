@@ -201,7 +201,7 @@ async def test_an_entry_names_what_changed_since_a_moment(
             )
         await _by(session, a.guild.id, who)
 
-    def verbs(entries):
+    def verbs(entries: list[activity_feed.FeedEntry]) -> dict[int, list[str]]:
         return {e.entity_id: e.verbs for e in entries}
 
     moved = {finished.id: ["moved"], also.id: ["moved"]}
