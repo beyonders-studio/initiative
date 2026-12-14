@@ -209,6 +209,20 @@ async def test_the_calendar_enters_each_community_once(
     assert len(sent) <= 6 + 20 * COMMUNITIES, "\n".join(sent)
 
 
+async def test_the_stats_read_the_tasks_once_in_each_community(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """Every figure comes from one read of the reader's tasks in each
+    community, and the communities' names from the list of them."""
+    user = await _member_of_three(session)
+    sent = await _sent(client, "/api/v1/me/stats", get_auth_headers(user))
+    assert _visits(sent) == COMMUNITIES
+    assert sum(s.startswith("SELECT tasks.created_at") for s in sent) == COMMUNITIES
+    assert not any(s.startswith("SELECT guilds.name") for s in sent)
+    # 117 for three communities before (2026-12-14).
+    assert len(sent) <= 6 + 6 * COMMUNITIES, "\n".join(sent)
+
+
 async def test_the_calendar_reads_the_tasks_the_task_list_reads(
     client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

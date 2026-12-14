@@ -1,9 +1,11 @@
 """A person's stats, read through ``/me/stats`` from their guild schemas."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.task import TaskStatusCategory
+from app.schemas.tenant.stats import UserStatsResponse, VelocityWeekData
+from app.services.tenant.stats_service import _merge_stats, _streak
 from app.testing import (
     create_guild,
     create_guild_membership,
@@ -104,3 +106,41 @@ async def test_completion_stats_follow_completion_not_later_edits(
     everywhere = await stats(None)
     assert everywhere["tasks_completed_total"] == 3
     assert len(everywhere["community_breakdown"]) == 2
+
+
+def test_a_streak_counts_work_days_back_from_today():
+    """Work days with activity, back from today: a weekend neither counts nor
+    breaks it, a work day without activity ends it, and on a weekend it counts
+    back from the Friday before."""
+    wednesday = date(2026, 12, 9)
+    active = {wednesday - timedelta(days=n) for n in (0, 1, 2, 5)}
+    assert _streak(active, wednesday) == 4
+    assert _streak(active - {date(2026, 12, 8)}, wednesday) == 1
+    assert _streak({date(2026, 12, 11), date(2026, 12, 10)}, date(2026, 12, 13)) == 2
+
+
+def test_across_communities_the_backlog_trend_is_this_weeks():
+    """Summed across communities, the backlog grows or shrinks by this week's
+    tasks, as one community's does, whatever the weeks before did."""
+
+    def part(earlier: int, this_week: int) -> UserStatsResponse:
+        return UserStatsResponse(
+            streak=0,
+            on_time_rate=0.0,
+            avg_completion_days=None,
+            tasks_completed_total=this_week,
+            tasks_completed_this_week=this_week,
+            backlog_trend="Shrinking",
+            velocity_data=[
+                VelocityWeekData(
+                    week_start=date(2026, 11, 30), assigned=earlier, completed=0
+                ),
+                VelocityWeekData(
+                    week_start=date(2026, 12, 7), assigned=0, completed=this_week
+                ),
+            ],
+            heatmap_data=[],
+            community_breakdown=[],
+        )
+
+    assert _merge_stats([part(5, 1), part(5, 0)]).backlog_trend == "Shrinking"
