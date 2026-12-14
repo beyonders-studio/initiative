@@ -1239,7 +1239,7 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     a = await acting_user(
         guild_role=CommunityRole.member, initiative=True, project=True
     )
-    task = await create_task(session, a.project)
+    task = await create_task(session, a.project, assignees=[a.user])
     still_going = await create_task(session, a.project)
     finished = await create_task(
         session, a.project, status_category=TaskStatusCategory.done
@@ -1282,6 +1282,19 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     # The open task and the coming event.
     assert await open_count(task) == 2
     assert await open_count(waits_on_project) == 1
+    # A list counts them as a task's own read does, and nothing for a task
+    # that waits on nothing; so does My Tasks.
+    listed = await client.get(a.g("/tasks/"), headers=a.headers)
+    assert listed.status_code == 200, listed.text
+    counts = {t["id"]: t["blocked_by_open_count"] for t in listed.json()["items"]}
+    assert (counts[task.id], counts[waits_on_project.id], counts[still_going.id]) == (
+        2,
+        1,
+        0,
+    )
+    mine = await client.get("/api/v1/me/tasks", headers=a.headers)
+    assert mine.status_code == 200, mine.text
+    assert [t["blocked_by_open_count"] for t in mine.json()["items"]] == [2]
 
     await route_session_to_guild(session, a.guild.id)
     done = await create_task_status(

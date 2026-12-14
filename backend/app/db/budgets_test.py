@@ -21,7 +21,6 @@ from sqlalchemy.engine import Connection, Engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import establish_guild_access
-from app.core.tool_set import BUILTIN_TOOLS
 from app.db.authorization import GUILD_FUNCTION_SIGNATURES, READ_FUNCTIONS
 from app.db.schema_provisioning import guild_role_name, guild_schema_name
 from app.models.platform.guild import CommunityRole
@@ -404,8 +403,8 @@ async def test_a_property_filter_reads_only_the_listed_rows_values(
 async def test_a_list_reads_only_its_own_rows_edges(
     acting_user, session: AsyncSession, role_session
 ):
-    """Sorting three tasks by tag, counting which carry none, or counting what
-    still blocks them reads those tasks' own edges, not every edge in the
+    """Sorting three tasks by tag, counting which carry none, or finding what
+    they wait on reads those tasks' own edges, not every edge in the
     community. Each edge read is one the edge table's policies pass on, so a
     list that read them all would cost a small list as much as the busiest
     community."""
@@ -448,10 +447,8 @@ async def test_a_list_reads_only_its_own_rows_edges(
             .where(on_small, tags_service.untagged_clause(spec, Task.id)),
         ),
         (
-            "counting blockers",
-            select(task_queries._open_blocker_count_expression(BUILTIN_TOOLS)).where(
-                on_small
-            ),
+            "finding blockers",
+            select(task_queries._blocker_kinds_expression()).where(on_small),
         ),
     ):
         sql = str(
