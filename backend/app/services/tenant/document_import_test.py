@@ -8,6 +8,7 @@ import zipfile
 import pytest
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -147,6 +148,7 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
     styled = Document()
     shout = styled.styles.add_style("Shout", WD_STYLE_TYPE.PARAGRAPH)
     shout.font.bold = True
+    shout.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     styled.add_paragraph("Loud ", style="Shout").add_run("quiet").bold = False
 
     tabled = Document()
@@ -176,7 +178,7 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
         ),
         "a paragraph style": (
             _saved(styled),
-            "<p><strong>Loud </strong>quiet</p>",
+            '<p style="text-align: center"><strong>Loud </strong>quiet</p>',
             {},
         ),
         "separate lists": (
@@ -202,6 +204,28 @@ def test_a_word_file_reads_as_its_styles_lists_tables_and_pictures_say() -> None
                 '<ri:attachment ri:filename="word/media/image1.png" /></ac:image></p>'
             ),
             {"word/media/image1.png": _png()},
+        ),
+        "a cell's shading, alignment and borders": (
+            _docx(
+                '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>Even</w:t></w:r>'
+                "</w:p><w:tbl><w:tr><w:tc><w:tcPr>"
+                '<w:shd w:val="clear" w:color="auto" w:fill="FFF2CC"/>'
+                '<w:tcBorders><w:top w:val="single" w:sz="12" w:color="auto"/>'
+                '<w:start w:val="dotDash" w:sz="4" w:color="FF0000"/>'
+                '<w:bottom w:val="nil"/></w:tcBorders><w:vAlign w:val="center"/>'
+                '</w:tcPr><w:p><w:pPr><w:jc w:val="end"/></w:pPr><w:r><w:t>5</w:t>'
+                '</w:r></w:p></w:tc><w:tc><w:tcPr><w:shd w:fill="auto"/></w:tcPr>'
+                "<w:p><w:r><w:t>plain</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            ),
+            (
+                '<p style="text-align: justify">Even</p><table><tr>'
+                '<td style="background-color: #fff2cc; vertical-align: middle;'
+                " border-top: 2.00px solid #000000;"
+                ' border-left: 0.67px dashed #ff0000">'
+                '<p style="text-align: right">5</p></td><td><p>plain</p></td>'
+                "</tr></table>"
+            ),
+            {},
         ),
         "tracked changes and a contents table": (
             _docx(
@@ -299,6 +323,38 @@ def test_an_opendocument_file_reads_as_its_styles_lists_and_tables_say() -> None
                 "<li><p>Two</p></li></ol>"
                 "<table><tr><th><p>H1</p></th><th><p>H2</p></th></tr>"
                 '<tr><td colspan="2"><p>wide</p></td></tr></table>'
+            ),
+            {},
+        ),
+        "a cell's fill, alignment and borders": (
+            _odt(
+                '<text:h text:style-name="P2">Right</text:h><table:table>'
+                '<table:table-row><table:table-cell table:style-name="Table1.A1">'
+                '<text:p text:style-name="P3">5</text:p></table:table-cell>'
+                '<table:table-cell table:style-name="Table1.B1"><text:p>plain'
+                "</text:p></table:table-cell></table:table-row></table:table>",
+                automatic=(
+                    '<style:style style:name="P2" style:family="paragraph">'
+                    '<style:paragraph-properties fo:text-align="end"/></style:style>'
+                    '<style:style style:name="P3" style:family="paragraph"'
+                    ' style:parent-style-name="P2"/>'
+                    '<style:style style:name="Table1.A1" style:family="table-cell">'
+                    '<style:table-cell-properties fo:background-color="#dee6ef"'
+                    ' style:vertical-align="bottom" fo:border="0.5pt solid #000000"'
+                    ' fo:border-top="none"/></style:style>'
+                    '<style:style style:name="Table1.B1" style:family="table-cell">'
+                    '<style:table-cell-properties fo:background-color="transparent"'
+                    ' style:vertical-align="automatic"/></style:style>'
+                ),
+            ),
+            (
+                '<h1 style="text-align: right">Right</h1><table><tr>'
+                '<td style="background-color: #dee6ef; vertical-align: bottom;'
+                " border-top: none; border-right: 1px solid #000000;"
+                " border-bottom: 1px solid #000000;"
+                ' border-left: 1px solid #000000">'
+                '<p style="text-align: right">5</p></td><td><p>plain</p></td>'
+                "</tr></table>"
             ),
             {},
         ),
