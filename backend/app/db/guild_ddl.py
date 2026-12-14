@@ -77,6 +77,7 @@ from app.db.initiative_rls import (
     NamedPerson,
     comment_parents,
     dac_asks_at_write,
+    entity_tables,
     governing_walk,
     initiative_of,
     named_people,
@@ -92,6 +93,7 @@ from app.db.initiative_rls import (
 )
 from app.db.names import object_name
 from app.db.plugin_rls import (
+    PLUGIN_FLOOR,
     PLUGIN_REFUSED_TABLES,
     SEARCH_ENTRY_READ_SCOPE,
     PluginTableKind,
@@ -155,14 +157,13 @@ _PURGE_GUARD_PREDICATE = f"({IN_POLICY.system} OR {_HOLDS_TRASH})"
 # it. Three legs open it — the guild admin, whose reach into all of the
 # community's content takes in its trash; a live content grant, which reads the
 # whole community, trash included; and whoever deleted the row, who gets their
-# own deletions back from /me/trash.
+# own deletions back from /me/trash. Asked as one call (``trash_open``), and
+# only of a row that is in the trash.
 # RESTRICTIVE, so it AND-combines with the membership gate rather than widening
 # it: a trashed row is still only visible to someone who could see it alive.
 _TRASH_READ_PREDICATE = (
-    "deleted_at IS NULL"
-    f" OR {IN_POLICY.reaches_everything}"
-    f" OR (deleted_by_kind = 'member' AND deleted_by = {gucs.USER_ID.once})"
-    f" OR (deleted_by_kind = 'plugin' AND deleted_by = {IN_POLICY.install_id})"
+    "deleted_at IS NULL OR trash_open(deleted_by_kind, deleted_by,"
+    f" {gucs.USER_ID}, {STANDING})"
 )
 
 #: Who put a row in the trash, as ``created_by`` names who made it: the
@@ -270,12 +271,19 @@ _QUERY_TRASH_PREDICATE = "{column} IS NULL OR " + f"{gucs.QUERY.once} IS NOT TRU
 _QUERY_TOMBSTONES: dict[str, str] = {"relationships": "removed_at"}
 
 
+#: The floor every ``guild_<id>_q`` inherits. It holds nothing; it is there so
+#: a policy for the query surface alone can name its roles, which Postgres
+#: then plans for no other. Only the query role carries the query flag
+#: (``request_context._check_query``).
+QUERY_FLOOR = "query_base"
+
+
 def _query_trash_policy(table: str, column: str = "deleted_at") -> list[str]:
     """Keep a trashed row out of what a reader's own statement returns."""
     return [
         f"DROP POLICY IF EXISTS query_excludes_trash ON {table};",
         f"CREATE POLICY query_excludes_trash ON {table} AS RESTRICTIVE FOR SELECT",
-        f"  USING ({_QUERY_TRASH_PREDICATE.format(column=column)});",
+        f"  TO {QUERY_FLOOR} USING ({_QUERY_TRASH_PREDICATE.format(column=column)});",
     ]
 
 
@@ -1765,11 +1773,11 @@ def _plugin_block(table: str, tools: ToolSet) -> str:
             continue
         lines.append(f"CREATE POLICY {name} ON {table} AS RESTRICTIVE FOR {command}")
         if clause == "USING-CHECK":
-            lines.append(f"  USING ({pred}) WITH CHECK ({pred});")
+            lines.append(f"  TO {PLUGIN_FLOOR} USING ({pred}) WITH CHECK ({pred});")
         elif clause == "WITH CHECK":
-            lines.append(f"  WITH CHECK ({pred});")
+            lines.append(f"  TO {PLUGIN_FLOOR} WITH CHECK ({pred});")
         else:  # USING
-            lines.append(f"  USING ({pred});")
+            lines.append(f"  TO {PLUGIN_FLOOR} USING ({pred});")
     return "\n".join(lines)
 
 
@@ -2376,12 +2384,22 @@ INITIATIVE_DEPARTURE_TRIGGER = (
 
 def _departure_policies(tools: ToolSet) -> str:
     paths = paths_for(tools)
+    kinds = {table: kind for kind, table in entity_tables(tools).items()}
     by_table: dict[str, list[NamedPerson]] = {}
     for named in named_people(tools):
         by_table.setdefault(named.table, []).append(named)
     lines: list[str] = []
     for t, columns in by_table.items():
-        initiative = initiative_of(t, t, paths=paths)
+        dac = paths[t].dac
+        hops = dac.via if dac is not None else ()
+        if hops and hops[0][1] in kinds:
+            # True only inside a trigger, so the walk to the initiative is
+            # asked of the function rather than inlined into every read of
+            # the table, which would plan it each time.
+            fk, parent = hops[0]
+            initiative = f"{ENTITY_INITIATIVE_FN}('{kinds[parent]}', {t}.{fk})"
+        else:
+            initiative = initiative_of(t, t, paths=paths)
         gone = [
             " (SELECT 1 FROM initiative_members m"
             f" WHERE m.user_id = {t}.{_quoted(n.column)}"

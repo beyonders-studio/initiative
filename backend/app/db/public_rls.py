@@ -329,8 +329,14 @@ SHARED_ROLES = frozenset(
         "plugin_install_base",
         "platform_base",
         "platform_base_ro",
+        "query_base",
     }
 )
+
+#: Of those, the floors whose roles never call ``set_config``. The query
+#: surface runs a reader's own statement, and its limits are set before it
+#: routes (``app.services.query.executor``), so its role is kept without it.
+NO_SET_CONFIG_ROLES = frozenset({"query_base"})
 
 #: Roles a policy may be granted to, by their unprefixed names (see
 #: :func:`role_name` for how each is spelled in the catalog).
@@ -423,6 +429,9 @@ class Grants:
     * ``guest_base`` — the guest floor, which only ``guild_<id>_guest`` and
       ``guild_<id>_guest_ro`` inherit: what a guest's standing and the
       community's sign-in check read, and nothing else.
+    * ``query_base`` — the query floor, which only ``guild_<id>_q`` inherits.
+      It holds nothing, here or anywhere: it is the role the query surface's
+      own policies name.
 
     The two floors are granted the other way round from the rest: the schema
     default gives each full DML on a new table, and the migration that adds

@@ -332,6 +332,7 @@ def _as_query(
         raise QueryError(QueryMessages.MISSING_RELATION)
     return replace(
         context,
+        seat=False,
         query=True,
         scope_initiative_id=initiative_id,
     )

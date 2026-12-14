@@ -141,15 +141,17 @@ async def test_the_gates_that_read_the_standing_keep_their_plans(
 
 
 async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
-    """Every policy passes ``(SELECT current_standing())`` and reads each
-    field as ``(SELECT standing_<field>())``, which Postgres runs once for the
-    statement. Called bare, either would run once a row."""
+    """Every gate is passed ``(SELECT current_standing())`` and every other
+    policy reads a field as ``(SELECT standing_<field>())``, which Postgres
+    runs once for the statement. Called bare, either would run once a row.
+    Projects are read through the gates, initiatives through the fields."""
     owner = await create_user(session)
     guild = await create_guild(session, creator=owner)
-    initiative = await create_initiative(session, guild, owner)
     rows = 12
     for _ in range(rows):
-        await create_project(session, initiative, owner)
+        await create_project(
+            session, await create_initiative(session, guild, owner), owner
+        )
     await session.commit()
     schema = guild_schema_name(guild.id)
 
@@ -158,7 +160,8 @@ async def test_the_standing_is_read_once_a_statement(session: AsyncSession):
         f'SET LOCAL ROLE "{guild_role_name(guild.id)}"',
     ):
         await session.exec(text(statement))
-    await session.exec(text(f'SELECT count(*) FROM "{schema}".projects'))
+    for table in ("projects", "initiatives"):
+        await session.exec(text(f'SELECT count(*) FROM "{schema}".{table}'))
     await session.exec(text("RESET ROLE"))
     calls = dict(
         (

@@ -53,6 +53,7 @@ from app.core.config import settings
 from app.db.advisory_locks import LockNamespace, advisory_lock
 from app.db.guild_migrations import GUILD_OR_TEMPLATE_SCHEMA_REGEX
 from app.db.public_rls import (
+    NO_SET_CONFIG_ROLES,
     PLATFORM_ROUTES,
     SHARED_ROLES,
     SHARED_TABLE_REGISTRY,
@@ -1046,10 +1047,11 @@ _ROLES_PRESENT = text("SELECT count(*) FROM pg_roles WHERE rolname = ANY(:names)
 
 def set_config_holders() -> tuple[str, ...]:
     """Who holds ``set_config``: the logins (``pg_dump`` calls it as it
-    connects), the shared floors, and the billing role, which inherits none."""
+    connects), the shared floors but the query surface's, and the billing
+    role, which inherits none."""
     return (
         *(role.name for role in every_login()),
-        *sorted(role_name(role) for role in SHARED_ROLES),
+        *sorted(role_name(role) for role in SHARED_ROLES - NO_SET_CONFIG_ROLES),
         role_name("initiative_billing"),
     )
 
