@@ -3,9 +3,10 @@ the wiki importer's walker reads (:func:`confluence_storage.storage_to_lexical`)
 
 Both formats are a zip holding the body as XML: ``word/document.xml``, or
 ``content.xml``. Each is read here into plain XHTML, its headings, paragraphs
-and their formatting, lists, tables, links and pictures, and the walker makes
-that the editor's own document, so a converted file is built by the same rules
-an imported page is. A picture is named by its path inside the zip, as an
+and their formatting and alignment, lists, tables and their cells' fill,
+borders and vertical alignment (as inline CSS), links and pictures, and the
+walker makes that the editor's own document, so a converted file is built by
+the same rules an imported page is. A picture is named by its path inside the zip, as an
 attachment by its filename, and handed back with its bytes for the caller to
 store. Page layout, headers and footers, footnotes, comments, text boxes and
 embedded objects are not read. A tracked insertion reads as written and a
@@ -223,6 +224,16 @@ def _heading_tag(level: int) -> str:
     return f"h{min(max(level, 1), 6)}"
 
 
+def _styled(element: Element, css: dict[str, str]) -> Element:
+    """``element`` given ``css`` as its inline style, which the walker reads
+    as a pasted cell's or paragraph's."""
+    if css:
+        element.set(
+            "style", "; ".join(f"{name}: {value}" for name, value in css.items())
+        )
+    return element
+
+
 # ── Word ─────────────────────────────────────────────────────────────────────
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -248,6 +259,29 @@ _DOCX_RUN_FORMATS = (
     ("strike", _STRIKE),
     ("dstrike", _STRIKE),
 )
+#: A paragraph's ``w:jc`` as CSS's ``text-align``.
+_DOCX_ALIGN = {
+    "left": "left",
+    "start": "left",
+    "center": "center",
+    "right": "right",
+    "end": "right",
+    "both": "justify",
+    "distribute": "justify",
+}
+_DOCX_VALIGN = {"top": "top", "center": "middle", "bottom": "bottom"}
+#: Word's border lines as the CSS lines nearest them; any other is solid.
+_DOCX_LINES = {
+    "dotted": "dotted",
+    "dashed": "dashed",
+    "dashSmallGap": "dashed",
+    "dotDash": "dashed",
+    "dotDotDash": "dashed",
+    "dashDotStroked": "dashed",
+    "double": "double",
+    "triple": "double",
+    "doubleWave": "double",
+}
 
 
 def _on(element: Element | None) -> bool | None:
@@ -265,6 +299,8 @@ class _WordStyle:
     num_id: str = ""
     ilvl: int = 0
     run: Element | None = None
+    #: The ``text-align`` its paragraphs take.
+    align: str = ""
 
 
 class _Docx:
@@ -324,6 +360,7 @@ class _Docx:
                 )
                 properties = element.find(f"{_W}pPr")
                 if properties is not None:
+                    style.align = _DOCX_ALIGN.get(_val(properties.find(f"{_W}jc")), "")
                     outline = _val(properties.find(f"{_W}outlineLvl"))
                     style.outline = int(outline) if outline.isdigit() else None
                     numbered = properties.find(f"{_W}numPr")
@@ -379,6 +416,10 @@ class _Docx:
             _val(properties.find(f"{_W}pStyle")) if properties is not None else ""
         )
         heading = self.heading_level(properties, style_id)
+        direct = _val(properties.find(f"{_W}jc")) if properties is not None else ""
+        align = _DOCX_ALIGN.get(direct) or next(
+            (style.align for style in self.chain(style_id) if style.align), ""
+        )
         # A heading's look is its level; a paragraph's style formats its text.
         base: list[Element] = []
         if heading is not None:
@@ -392,7 +433,9 @@ class _Docx:
             else:
                 level, ordered, num_id = numbered
                 target = SubElement(container.item(level, ordered, num_id), "p")
-        self.inline(target, paragraph, base)
+        self.inline(
+            _styled(target, {"text-align": align} if align else {}), paragraph, base
+        )
 
     def heading_level(self, properties: Element | None, style_id: str) -> int | None:
         direct = (
@@ -469,7 +512,10 @@ class _Docx:
             for column, span, state, cell in cells:
                 if state == "continue":
                     continue
-                td = SubElement(tr, "th" if header else "td")
+                td = _styled(
+                    SubElement(tr, "th" if header else "td"),
+                    _docx_cell_css(cell.find(f"{_W}tcPr")),
+                )
                 if span > 1:
                     td.set("colspan", str(span))
                 if state == "restart":
@@ -570,6 +616,48 @@ def _val(element: Element | None) -> str:
     return (element.get(f"{_W}val") or "") if element is not None else ""
 
 
+def _docx_cell_css(properties: Element | None) -> dict[str, str]:
+    """A Word cell's own shading, vertical alignment and borders as CSS. What
+    its table or its table's style gives every cell is not read."""
+    if properties is None:
+        return {}
+    css: dict[str, str] = {}
+    shading = properties.find(f"{_W}shd")
+    fill = (shading.get(f"{_W}fill") if shading is not None else None) or "auto"
+    if fill != "auto":
+        css["background-color"] = f"#{fill.lower()}"
+    valign = _DOCX_VALIGN.get(_val(properties.find(f"{_W}vAlign")))
+    if valign:
+        css["vertical-align"] = valign
+    borders = properties.find(f"{_W}tcBorders")
+    for side, names in (
+        ("top", ("top",)),
+        ("right", ("right", "end")),
+        ("bottom", ("bottom",)),
+        ("left", ("left", "start")),
+    ):
+        edges = (
+            [borders.find(f"{_W}{name}") for name in names]
+            if borders is not None
+            else []
+        )
+        edge = next((found for found in edges if found is not None), None)
+        line = _val(edge)
+        if edge is None or line in ("", "nil", "none"):
+            continue
+        twin = "double" if line.startswith(("thinThick", "thickThin")) else "solid"
+        color = edge.get(f"{_W}color") or "auto"
+        css[f"border-{side}"] = " ".join(
+            (
+                # Word gives the width in eighths of a point.
+                f"{_int(edge.get(f'{_W}sz')) / 6:.2f}px",
+                _DOCX_LINES.get(line, twin),
+                "#000000" if color == "auto" else f"#{color.lower()}",
+            )
+        )
+    return css
+
+
 def _int(raw: str | None) -> int:
     return int(raw) if raw and raw.isdigit() else 0
 
@@ -624,6 +712,15 @@ _PX_PER_UNIT = {
     "px": 1.0,
 }
 _LENGTH = re.compile(r"^([0-9.]+)([a-z]+)$")
+#: A paragraph's ``fo:text-align`` as CSS's.
+_ODT_ALIGN = {
+    "start": "left",
+    "left": "left",
+    "center": "center",
+    "end": "right",
+    "right": "right",
+    "justify": "justify",
+}
 #: Inline content that isn't the text: notes, comments, tracked-change marks.
 _ODT_SKIPPED_INLINE = frozenset(
     {
@@ -644,6 +741,10 @@ class _OdtStyle:
     formats: dict[str, bool] = field(default_factory=dict)
     #: ``text:level`` → numbered, for a list style.
     levels: dict[int, bool] = field(default_factory=dict)
+    #: The ``text-align`` its paragraphs take.
+    align: str = ""
+    #: A table cell style's look, as CSS.
+    cell: dict[str, str] = field(default_factory=dict)
 
 
 class _Odt:
@@ -687,6 +788,13 @@ class _Odt:
                 text = element.find(f"{_STYLE}text-properties")
                 if text is not None:
                     style.formats = _odt_formats(text)
+                paragraph = element.find(f"{_STYLE}paragraph-properties")
+                if paragraph is not None:
+                    raw = paragraph.get(f"{_FO}text-align") or ""
+                    style.align = _ODT_ALIGN.get(raw, "")
+                cell = element.find(f"{_STYLE}table-cell-properties")
+                if cell is not None:
+                    style.cell = _odt_cell_css(cell)
                 self.styles[name] = style
             elif element.tag == f"{_TEXT}list-style":
                 levels: dict[int, bool] = {}
@@ -715,6 +823,12 @@ class _Odt:
             on.update(style.formats)
         return tuple(tag for tag in _FORMATS if on.get(tag))
 
+    def aligned(self, target: Element, element: Element) -> Element:
+        """``target`` aligned as the paragraph ``element``'s style says."""
+        name = element.get(f"{_TEXT}style-name") or ""
+        align = next((s.align for _, s in self.chain(name) if s.align), "")
+        return _styled(target, {"text-align": align} if align else {})
+
     # -- blocks ---------------------------------------------------------------
 
     def block(self, container: _Container, element: Element, depth: int) -> None:
@@ -724,13 +838,14 @@ class _Odt:
             target = container.block(
                 _heading_tag(int(outline) if outline.isdigit() else 1)
             )
-            self.inline(target, element, ())
+            self.inline(self.aligned(target, element), element, ())
         elif tag == f"{_TEXT}p":
             style = element.get(f"{_TEXT}style-name") or ""
             if any(name == "Title" for name, _ in self.chain(style)):
-                self.inline(container.block("h1"), element, ())
+                target, formats = container.block("h1"), ()
             else:
-                self.inline(container.block("p"), element, self.formats(style))
+                target, formats = container.block("p"), self.formats(style)
+            self.inline(self.aligned(target, element), element, formats)
         elif tag == f"{_TEXT}list":
             if element.get(f"{_TEXT}continue-numbering") != "true" and not (
                 element.get(f"{_TEXT}continue-list")
@@ -807,13 +922,20 @@ class _Odt:
             cells = [cell for cell in row if cell.tag == f"{_TABLE}table-cell"]
             cell_times = self.repeats(cells, "number-columns-repeated")
             costs = [_CELL_BYTES + len("".join(cell.itertext())) for cell in cells]
+            looks = [
+                (
+                    self.styles.get(cell.get(f"{_TABLE}style-name") or "")
+                    or _OdtStyle()
+                ).cell
+                for cell in cells
+            ]
             for _ in range(times):
                 self.spend(_CELL_BYTES)
                 tr = SubElement(out, "tr")
-                for cell, repeat, cost in zip(cells, cell_times, costs):
+                for cell, repeat, cost, look in zip(cells, cell_times, costs, looks):
                     for _ in range(repeat):
                         self.spend(cost)
-                        td = SubElement(tr, "th" if header else "td")
+                        td = _styled(SubElement(tr, "th" if header else "td"), look)
                         for attribute, name in (
                             ("number-columns-spanned", "colspan"),
                             ("number-rows-spanned", "rowspan"),
@@ -939,6 +1061,27 @@ def _odt_formats(properties: Element) -> dict[str, bool]:
         )
         formats[_SUB] = first == "sub" or first.startswith("-")
     return formats
+
+
+def _odt_cell_css(properties: Element) -> dict[str, str]:
+    """A table cell style's fill, vertical alignment and borders as CSS,
+    which OpenDocument writes much as CSS does, its widths in px."""
+    css: dict[str, str] = {}
+    fill = properties.get(f"{_FO}background-color") or "transparent"
+    if fill != "transparent":
+        css["background-color"] = fill
+    valign = properties.get(f"{_STYLE}vertical-align") or ""
+    if valign in ("top", "middle", "bottom"):
+        css["vertical-align"] = valign
+    every = properties.get(f"{_FO}border")
+    for side in ("top", "right", "bottom", "left"):
+        border = properties.get(f"{_FO}border-{side}") or every
+        if border:
+            css[f"border-{side}"] = " ".join(
+                f"{_pixels(token)}px" if _LENGTH.match(token) else token
+                for token in border.split()
+            )
+    return css
 
 
 def _pixels(raw: str | None) -> int:

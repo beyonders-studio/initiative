@@ -30,6 +30,7 @@ from urllib.parse import quote, urlsplit
 
 from app.core.search import SearchEntityType
 from app.services.import_engine.limits import MAX_NESTING_DEPTH
+from app.services.tenant.files_spreadsheet import _normalize_style
 
 # --- Lexical text format bits, as the editor defines them ---------------------
 
@@ -555,10 +556,11 @@ class _Walker:
         tag = element.tag
         if tag == "p":
             line = _tidy_inline(self.inline(element.children, fmt=fmt))
-            return [_paragraph(line)] if line else []
+            return [{**_paragraph(line), **_aligned(element)}] if line else []
         if len(tag) == 2 and tag[0] == "h" and tag[1] in "123456":
             line = _tidy_inline(self.inline(element.children, fmt=fmt))
-            return [_element("heading", line, tag=tag)] if line else []
+            heading = _element("heading", line, tag=tag, **_aligned(element))
+            return [heading] if line else []
         if tag in ("ul", "ol"):
             listed = self.list_node(element, "number" if tag == "ol" else "bullet")
             return [listed] if listed else []
@@ -840,12 +842,18 @@ class _Walker:
                 if cell.tag == "th":
                     header = _HEADER_ROW if not rows else _HEADER_COLUMN
                 content = self.cell_blocks(cell)
+                style = _cell_style(cell)
                 extra: dict[str, Any] = {
                     "headerState": header,
                     "colSpan": _span(cell.attr("colspan")),
                     "rowSpan": _span(cell.attr("rowspan")),
-                    "backgroundColor": None,
+                    "backgroundColor": style.get("fill"),
                 }
+                # The editor's cell is at its top unless it says otherwise.
+                if style.get("valign") in ("middle", "bottom"):
+                    extra["verticalAlign"] = style["valign"]
+                if "border" in style:
+                    extra["$"] = {"border": style["border"]}
                 cells.append(_element("tablecell", content, **extra))
             if cells:
                 rows.append(_element("tablerow", cells))
@@ -1285,6 +1293,65 @@ def _emoticon(element: _Element) -> str:
 
 def _span(raw: str) -> int:
     return int(raw) if raw.strip().isdigit() and int(raw) > 0 else 1
+
+
+#: The ``text-align`` values the editor aligns a block by, as it names them.
+_TEXT_ALIGNS = frozenset({"left", "start", "center", "right", "end", "justify"})
+
+
+def _css(element: _Element) -> dict[str, str]:
+    """An element's inline CSS, by property, in lower case."""
+    declarations = (part.partition(":") for part in element.attr("style").split(";"))
+    return {
+        name.strip().lower(): value.strip().lower()
+        for name, _, value in declarations
+        if value.strip()
+    }
+
+
+def _aligned(element: _Element) -> dict[str, str]:
+    """The alignment a paragraph or heading's ``text-align`` gives it."""
+    align = _css(element).get("text-align", "")
+    return {"format": align} if align in _TEXT_ALIGNS else {}
+
+
+def _cell_style(cell: _Element) -> dict[str, Any]:
+    """A table cell's fill, vertical alignment and borders, from its inline
+    CSS, as the editor reads a pasted cell (``styleFromCss``): a white fill,
+    which other apps write on every cell, is left out, so a cell keeps the
+    page's own."""
+    css = _css(cell)
+    fill = css.get("background-color")
+    border = {
+        side: edge
+        for side in ("top", "right", "bottom", "left")
+        if (edge := _border_edge(css.get(f"border-{side}", "")))
+    }
+    style = {
+        "fill": None if fill == "#ffffff" else fill,
+        "valign": css.get("vertical-align"),
+        "border": border,
+    }
+    return _normalize_style(style) or {}
+
+
+def _border_edge(css: str) -> dict[str, str] | None:
+    """One side of a cell's border, from CSS such as ``1px solid #000000``:
+    a solid line is thin, medium or thick by its width, as the editor reads
+    one (``borderFromCss``)."""
+    width, line, color = 1.0, "", "#000000"
+    for token in css.split():
+        if token.startswith("#"):
+            color = token
+        elif token.endswith("px") and token[:-2].replace(".", "", 1).isdigit():
+            width = float(token[:-2])
+        else:
+            line = token
+    if line in ("", "none", "hidden"):
+        return None
+    if line not in ("dashed", "dotted", "double"):
+        line = "thin" if width < 1.5 else "medium" if width < 2.5 else "thick"
+    return {"style": line, "color": color}
 
 
 def storage_to_lexical(

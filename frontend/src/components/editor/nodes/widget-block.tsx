@@ -12,11 +12,16 @@
  *
  * While an export takes its picture, it draws a copy of itself off the page
  * for it (`lib/widgets/pictures`).
+ *
+ * A click on it, other than on one of its own buttons or links, selects it as
+ * a click selects a picture: Enter then opens a paragraph below it, the arrow
+ * keys move to the space before or after it, and Delete takes it away.
  */
 
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
-import { $getNodeByKey, type NodeKey } from "lexical";
+import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
+import { $getNodeByKey, CLICK_COMMAND, COMMAND_PRIORITY_LOW, type NodeKey } from "lexical";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -40,6 +45,7 @@ import {
   WIDGET_ID_ATTR,
 } from "@/lib/widgets/pictures";
 import { WIDGET_GAP, WIDGET_ROW_HEIGHT, widgetHeight } from "@/lib/widgets/size";
+import { pressedOn } from "@/ui/editor/editor-ui/resizer";
 import { cn } from "@/ui/lib/utils";
 import { themeVariables, useFileTheme } from "@/ui/theme";
 
@@ -57,6 +63,8 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
   const subject = useEditorSubject() ?? undefined;
   const catalog = useWidgetCatalog().data;
   const [configuring, setConfiguring] = useState(false);
+  const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
+  const blockRef = useRef<HTMLDivElement>(null);
   const entry = catalogEntry(catalog, widget.type);
   // While its edge is dragged, the rows it is being dragged to.
   const [dragged, setDragged] = useState<number | null>(null);
@@ -79,10 +87,36 @@ export default function WidgetBlock({ widget, rows, nodeKey }: WidgetBlockProps)
   const change = (patch: Partial<PlacedWidget>) =>
     update((node) => node.setWidget({ ...node.getWidget(), ...patch }));
 
+  useEffect(() => {
+    if (!editable) return;
+    return editor.registerCommand<MouseEvent>(
+      CLICK_COMMAND,
+      (event) => {
+        const target = event.target as Element;
+        if (!pressedOn(event, blockRef.current) || target.closest?.("button, a, input")) {
+          return false;
+        }
+        if (event.shiftKey) {
+          setSelected(!isSelected);
+        } else {
+          clearSelection();
+          setSelected(true);
+        }
+        return true;
+      },
+      COMMAND_PRIORITY_LOW
+    );
+  }, [editor, editable, isSelected, setSelected, clearSelection]);
+
   return (
     <div
+      ref={blockRef}
       {...{ [WIDGET_ID_ATTR]: widget.id }}
-      className={cn("group/widget relative my-2 w-full", height)}
+      className={cn(
+        "group/widget relative my-2 w-full rounded-lg",
+        editable && isSelected && "ring-2 ring-primary ring-offset-2",
+        height
+      )}
       style={heightStyle}
     >
       <DashboardWidget
