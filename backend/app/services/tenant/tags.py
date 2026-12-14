@@ -54,6 +54,7 @@ from app.core.tool_set import BUILTIN_TOOLS, KEPT_TOOL_SETS, ToolSet
 from app.core.tools import KINDS, TAGGABLE_EXTRAS, Tool
 from app.db.base import MODELS_BY_TABLE
 from app.db.guild_standing import ActorContext
+from app.db.query import ids_in
 from app.models.platform.user import User
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.tag import Tag
@@ -258,7 +259,7 @@ async def tags_for(
     rows = (
         await session.exec(
             select(EntityRelationship.source_node, EntityRelationship.target_id).where(
-                EntityRelationship.source_node.in_(list(nodes)),
+                ids_in(EntityRelationship.source_node, nodes),
                 *_live_tag_edge(spec),
             )
         )
@@ -268,7 +269,7 @@ async def tags_for(
 
     found = (
         await session.exec(
-            select(Tag).where(Tag.id.in_({tag_id for _, tag_id in rows}))
+            select(Tag).where(ids_in(Tag.id, {tag_id for _, tag_id in rows}))
         )
     ).all()
     by_id = {tag.id: tag for tag in found}

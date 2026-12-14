@@ -22,7 +22,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.deps import establish_guild_access
 from app.db.authorization import GUILD_FUNCTION_SIGNATURES, READ_FUNCTIONS
+from app.db.request_context import SystemGuild
 from app.db.schema_provisioning import guild_role_name, guild_schema_name
+from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
 from app.models.platform.notification import NotificationType
 from app.models.tenant.comment import Comment, in_thread, said_on
@@ -106,6 +108,34 @@ async def test_a_communitys_policies_fit_their_memory(
         f"{heaviest['ident']}'s policies take {heaviest['total_bytes'] // 1024} KB, "
         f"over {POLICY_MEMORY_PER_TABLE // 1024} KB"
     )
+
+
+async def test_each_community_keeps_its_own_plans(session: AsyncSession):
+    """A statement read in one community, then another, then the first again,
+    is prepared once for each community's role and planned once, generically,
+    for every reader there: going back to a community plans nothing."""
+    one, two = await create_guild(session), await create_guild(session)
+    await session.commit()
+    read = select(Task.id).where(Task.title == "Nobody's")
+    for guild in (one, two, one, two, one):
+        await set_rls_context(session, SystemGuild(guild_id=guild.id))
+        await session.exec(read)
+        await session.commit()
+
+    rows = await session.exec(
+        text(
+            "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements"
+            " WHERE statement LIKE '%tasks.title = $1%'"
+        )
+    )
+    plans = {
+        statement.split(" */", 1)[0].removeprefix("/* "): (generic, custom)
+        for statement, generic, custom in rows
+    }
+    assert plans == {
+        guild_role_name(one.id): (3, 0),
+        guild_role_name(two.id): (2, 0),
+    }
 
 
 async def test_the_gates_that_read_the_standing_keep_their_plans(

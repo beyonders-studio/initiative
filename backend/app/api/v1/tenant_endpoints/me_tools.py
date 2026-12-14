@@ -55,7 +55,7 @@ from app.api.v1.tenant_endpoints.tool_lists import (
     sort_dir_param,
 )
 from app.core.tools import Tool
-from app.db.query import build_paginated_response
+from app.db.query import build_paginated_response, ids_in
 from app.db.session import require_guild_context
 from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
@@ -403,7 +403,7 @@ async def list_across_guilds(
         request = _live_view(guild_session, current_user, tool)
         statement = (
             select(model)
-            .where(model.id.in_(wanted[guild_id]))
+            .where(ids_in(model.id, wanted[guild_id]))
             .options(*tool_list.loader_options(request))
         )
         rows = list((await guild_session.exec(statement)).unique().all())

@@ -676,5 +676,8 @@ def ids_in(column: Any, ids: Iterable[Any]) -> Any:
 
     For id sets that grow with the data (a whole roster, a subtree): ``in_``
     binds one parameter per value, and a statement carries at most 32,767.
+    And for a page's ids: ``in_`` writes a different statement for each count,
+    where this is one text, prepared and planned once for a page of 20 and a
+    page of 7 alike.
     """
     return column == any_(bindparam(None, list(ids), type_=ARRAY(column.type)))

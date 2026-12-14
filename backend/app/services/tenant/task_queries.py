@@ -39,6 +39,7 @@ from app.db.query import (
     clamp_page,
     effective_page_size,
     extract_condition_value,
+    ids_in,
     paginate_sequence,
     parse_conditions,
     parse_sort_fields,
@@ -309,7 +310,7 @@ async def _open_blocker_counts(
         return {}
     statement = (
         select(edge.source_id, func.count())
-        .where(*_dependencies(), edge.source_id.in_(tuple(waiting)), or_(*arms))
+        .where(*_dependencies(), ids_in(edge.source_id, waiting), or_(*arms))
         .group_by(edge.source_id)
     )
     return dict((await session.exec(statement)).all())
@@ -349,7 +350,7 @@ async def _annotate_tasks(
         edge = EntityRelationship
         stmt = (
             select(edge.source_id, func.array_agg(edge.target_type.distinct()))
-            .where(*_dependencies(), edge.source_id.in_(tuple(task_ids)))
+            .where(*_dependencies(), ids_in(edge.source_id, task_ids))
             .group_by(edge.source_id)
         )
         blocker_kinds = dict((await session.exec(stmt)).all())
@@ -551,7 +552,7 @@ async def load_tasks(session: AsyncSession, task_ids: list[int]) -> list[Task]:
             _comment_count_expression(),
             _blocker_kinds_expression(),
         )
-        .where(Task.id.in_(tuple(task_ids)))
+        .where(ids_in(Task.id, task_ids))
         .options(
             joinedload(Task.project).joinedload(Project.initiative),
             joinedload(Task.task_status),
@@ -583,7 +584,7 @@ async def _annotate_series_sizes(session: AsyncSession, tasks: list[Task]) -> No
     if series_ids:
         stmt = (
             select(Task.series_id, func.count(Task.id))
-            .where(Task.series_id.in_(tuple(series_ids)))
+            .where(ids_in(Task.series_id, series_ids))
             .group_by(Task.series_id)
         )
         sizes = dict((await session.exec(stmt)).all())
@@ -866,7 +867,7 @@ async def _gather_global_task_reads(
         # they did to the one that chose the ids a moment ago.
         statement = (
             select(Task, *_global_row_columns(slim))
-            .where(Task.id.in_(tuple(ids)))
+            .where(ids_in(Task.id, ids))
             .options(*_global_task_options(slim=slim))
         )
         rows = list((await guild_session.exec(statement)).unique().all())
@@ -1238,7 +1239,7 @@ async def guild_task_query_builder(
     if allowed_ids is not None:
         if not allowed_ids:
             return None
-        access_conditions.append(Task.project_id.in_(tuple(allowed_ids)))
+        access_conditions.append(ids_in(Task.project_id, allowed_ids))
 
     ctx = FieldContext(
         guild_id=context.guild_id,
@@ -1355,7 +1356,7 @@ async def task_reads_by_id(
     )
     if build is None:
         return {}
-    statement = list_row_statement(build, q).where(Task.id.in_(list(task_ids)))
+    statement = list_row_statement(build, q).where(ids_in(Task.id, task_ids))
     reads = await list_reads(
         session, list(await session.exec(statement)), routed_guild_id(session)
     )
@@ -1374,7 +1375,7 @@ async def task_details_for_export(
         task_id: (description, checklist or [])
         for task_id, description, checklist in await session.exec(
             select(Task.id, Task.description, Task.checklist).where(
-                Task.id.in_(task_ids)
+                ids_in(Task.id, task_ids)
             )
         )
     }
