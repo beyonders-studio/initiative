@@ -41,6 +41,7 @@ from app.testing import (
     drain_notices,
     marketplace_uid,
     route_session_to_guild,
+    run_release,
 )
 
 
@@ -363,6 +364,14 @@ def _asking_definition(
     }
 
 
+async def _roll_out(session: AsyncSession, uid: str, version: str, **overrides):
+    """Publish ``version`` of the asking service's listing, and roll its
+    service out to it: an install is offered only the release that runs."""
+    listing = await _publish(session, uid, version, **overrides)
+    await run_release(session, ASKING_SERVICE, version)
+    return listing
+
+
 async def _asking_install(
     session: AsyncSession,
     uid: str,
@@ -380,7 +389,7 @@ async def _asking_install(
         scope_ceiling=["projects:read", "projects:write", "comments:read"],
         mandatory=mandatory,
     )
-    await _publish(session, uid, "1.0.0", definition=_asking_definition(**definition))
+    await _roll_out(session, uid, "1.0.0", definition=_asking_definition(**definition))
     seat = await create_user(session)
     guild = await create_guild(session, creator=seat)
     await create_guild_membership(
@@ -416,7 +425,7 @@ class TestVersionsThatAskForMore:
         _, guild, plugin = await _asking_install(
             session, uid, scopes=("projects:read", "comments:read")
         )
-        await _publish(
+        await _roll_out(
             session,
             uid,
             "1.1.0",
@@ -441,7 +450,7 @@ class TestVersionsThatAskForMore:
         uid = marketplace_uid("asksscope")
         seat, guild, plugin = await _asking_install(session, uid)
         wider = _asking_definition(scopes=("projects:read", "projects:write"))
-        await _publish(session, uid, "1.1.0", definition=wider)
+        await _roll_out(session, uid, "1.1.0", definition=wider)
 
         moved, asked = await _sweep(session, guild.id)
 
@@ -505,14 +514,14 @@ class TestVersionsThatAskForMore:
         assert declined.pending_version is None
         assert declined.listing_version == "1.0.0"
 
-        await _publish(session, uid, "1.2.0", definition=wider)
+        await _roll_out(session, uid, "1.2.0", definition=wider)
         moved, asked = await _sweep(session, guild.id)
         assert moved == 0
         assert [one.version for one in asked] == ["1.2.0"]
         assert (await _reread(session, guild.id, plugin.id)).pending_version == "1.2.0"
 
         # Not once the catalog has moved on to a version this server cannot run.
-        await _publish(session, uid, "1.3.0", definition=wider, min_plugin_api="99.0")
+        await _roll_out(session, uid, "1.3.0", definition=wider, min_plugin_api="99.0")
         assert await _sweep(session, guild.id) == (0, [])
         assert (await _reread(session, guild.id, plugin.id)).pending_version is None
 
@@ -526,7 +535,7 @@ class TestVersionsThatAskForMore:
         _, guild, plugin = await _asking_install(
             session, uid, mandatory=True, scopes=()
         )
-        await _publish(
+        await _roll_out(
             session,
             uid,
             "1.1.0",
@@ -544,7 +553,7 @@ class TestVersionsThatAskForMore:
         # What the version asks for within the ceiling; tags:read is above it.
         assert sorted(updated.granted_scopes) == ["projects:read", "projects:write"]
 
-        await _publish(
+        await _roll_out(
             session,
             uid,
             "1.2.0",
@@ -568,7 +577,7 @@ class TestVersionsThatAskForMore:
     async def test_a_new_initiative_surface_waits(self, session: AsyncSession):
         uid = marketplace_uid("askssurface")
         _, guild, plugin = await _asking_install(session, uid, inside=("board",))
-        await _publish(
+        await _roll_out(
             session,
             uid,
             "1.1.0",

@@ -48,6 +48,7 @@ from app.services.platform import rules
 from app.testing import (
     create_plugin_service_registration,
     create_publisher,
+    run_release,
     sample_plugin_jwks,
 )
 from app.testing.tuf_repository import (
@@ -207,6 +208,8 @@ class TestApplying:
         await registrations_service.update_registration(
             session, registration.id, jwks=sample_plugin_jwks()
         )
+        # Its service says which release it runs.
+        await run_release(session, "acme.tracker")
         assert await _live(session, registration.id) is True
 
         # The verified metadata is kept, and a root rotation followed.
@@ -383,6 +386,8 @@ class TestOtherSources:
             set_up.base_url,
             True,
         )
+        # Its service says which release it runs.
+        await run_release(session, "acme.tracker")
         assert await _live(session, registration.id) is True
 
     async def test_the_operators_deployment_facts_survive_a_refresh(
@@ -450,6 +455,8 @@ class TestOtherSources:
         assert registration.base_url == "http://tracker.internal.test:8080"
         assert registration.allowed_origins == ["https://initiative.example.test"]
         assert registration.mandatory is True
+        # Its service says which release it runs.
+        await run_release(session, "acme.tracker")
         assert await _live(session, registration.id) is True
 
         repo.publish()
@@ -492,6 +499,8 @@ class TestOtherSources:
         assert registration.base_url == "http://tracker.internal.test:8080"
         assert registration.jwks == sample_plugin_jwks()
         assert registration.mandatory is True
+        # Its service says which release it runs.
+        await run_release(session, "acme.tracker")
         assert await _live(session, registration.id) is True
 
 

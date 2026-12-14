@@ -190,7 +190,7 @@ def start_background_tasks() -> list[asyncio.Task]:
         SESSION_PURGE_POLL_SECONDS,
         process_dead_session_purge,
     )
-    from app.services.marketplace import platform_connections
+    from app.services.marketplace import platform_connections, running_versions
     from app.services.marketplace.tuf_registry import (
         process_registry_refresh,
         registry_available,
@@ -264,6 +264,14 @@ def start_background_tasks() -> list[asyncio.Task]:
                 "platform-connections",
                 interval=platform_connections.HEALTH_CHECK_SECONDS,
             ).run(platform_connections.check_health)
+        ),
+        # The release each container plug-in's service runs, which is what
+        # it is held to.
+        asyncio.create_task(
+            Loop(
+                "running-versions",
+                interval=running_versions.RUNNING_VERSION_SECONDS,
+            ).run(running_versions.read_running_versions)
         ),
         asyncio.create_task(
             Loop("hold-summary", interval=HOLD_SUMMARY_POLL_SECONDS).run(

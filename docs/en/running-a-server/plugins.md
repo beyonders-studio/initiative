@@ -117,7 +117,13 @@ If it talks to another service, its row has a **Vendor client** section for the 
 4. **Compare the fingerprints** with the line the plug-in's container logs when it starts (`app key fingerprint: …`).
 5. **Select Pin these keys** only if they match.
 
-The plug-in goes live.
+The plug-in goes live once its container says which release it runs.
+
+#### The release it runs
+
+Every minute, and when Initiative starts, Initiative asks each container which release it is, at `/.well-known/initiative-plugin.json` on its **Base URL**. The **Version** column shows that release, not the newest one its listing has published, and Initiative holds the plug-in to it: communities are offered that release and nothing newer. When the listing has published a newer one, the row says **Update to** it until the container runs it. Update the container (a new image in your `docker-compose.yml`, then `docker compose up -d`) and the row follows within a minute.
+
+A container that doesn't say which release it is shows **No release reported**, and one running a release this server doesn't hold, or can't run, shows **Release not held here**. Neither is live. A plug-in built with plug-in SDK 11.7 or later says its release; rebuild one built with an earlier SDK. If the container stops answering, Initiative keeps the release it said last.
 
 A pinned key set stays pinned. If the plug-in rotates its keys, select **Connect** again. The same form takes keys two other ways, and a plug-in can have both:
 

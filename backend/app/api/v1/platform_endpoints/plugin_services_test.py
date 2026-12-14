@@ -40,6 +40,7 @@ from app.testing.factories import (
     create_plugin_service_registration,
     create_user,
     get_auth_headers,
+    run_release,
     set_beta_communities,
 )
 from app.testing.fake_vendor import declarative_github
@@ -1031,7 +1032,8 @@ async def test_a_github_setup_that_does_not_finish_writes_nothing(
 
 async def _republish(session: AsyncSession, **setup_values: str) -> None:
     """A newer version of the listing, whose setup writes ``setup_values``
-    and whose vendor block declares only the fields it names."""
+    and whose vendor block declares only the fields it names, rolled out to
+    its service."""
     definition = copy.deepcopy(GITHUB_DEFINITION)
     vendor = definition["vendor"]
     vendor["fields"] = [f for f in vendor["fields"] if f["key"] in setup_values]
@@ -1044,6 +1046,7 @@ async def _republish(session: AsyncSession, **setup_values: str) -> None:
         version="1.1.0",
         definition=definition,
     )
+    await run_release(session, "acme.widgets", "1.1.0")
 
 
 async def test_a_setup_writes_by_the_mapping_it_started_with(

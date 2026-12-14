@@ -82,6 +82,8 @@ def _to_read(
         name=view.name,
         avatar_url=view.avatar_url,
         version=view.version,
+        update_version=view.update_version,
+        version_held=view.version_held,
         first_party=view.first_party,
         kind=row.kind,
         publisher_id=view.publisher.id,

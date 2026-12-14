@@ -134,6 +134,12 @@ class RegistrationSnapshot:
     #: Initiative makes this plug-in's calls itself, from its manifest; it has no
     #: location and no keys.
     declarative: bool = False
+    #: Initiative calls this plug-in's service, which runs a release of its own.
+    container: bool = False
+    #: The version of its listing the service runs, while this deployment holds
+    #: it and can run it (``running_version_id``); what an install of a
+    #: container is pinned to.
+    running_version_id: int | None = None
     #: Which communities it reaches (:class:`PluginAvailability`).
     availability: str = PluginAvailability.none.value
     #: The deployment's operations community when the snapshot was loaded.
@@ -361,6 +367,8 @@ async def load_registrations(*, force: bool = False) -> dict[str, RegistrationSn
             scope_ceiling=tuple(sorted(row.scope_ceiling or [])),
             jwks_uri=row.jwks_uri,
             declarative=row.kind == RegistrationKind.DECLARATIVE,
+            container=row.kind == RegistrationKind.CONTAINER,
+            running_version_id=row.running_version_id,
             availability=row.availability,
             operations_guild_id=operations_guild_id,
             beta_communities=frozenset(beta.get(row.listing_uid or "", ())),

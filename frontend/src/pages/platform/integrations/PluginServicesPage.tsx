@@ -101,9 +101,14 @@ export const PluginServicesPage = () => {
       id: "version",
       header: t("pluginServices.columns.version"),
       enableSorting: false,
+      // The release it runs: a container's own word, which is all it is held to.
       cell: ({ row }) =>
         row.original.version ? (
           <span className="font-mono text-sm tabular-nums">{row.original.version}</span>
+        ) : row.original.listing_uid && row.original.kind === "container" ? (
+          <span className="text-muted-foreground text-sm" title={t("pluginServices.noReleaseHelp")}>
+            {t("pluginServices.noRelease")}
+          </span>
         ) : (
           <span className="text-muted-foreground text-sm">{t("pluginServices.noListing")}</span>
         ),

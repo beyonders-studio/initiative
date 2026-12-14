@@ -44,8 +44,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.config import settings
 from app.core.encryption import SALT_PLUGIN_VENDOR_SETUP, decrypt_field, encrypt_field
 from app.core.messages import PluginServiceMessages
-from app.models.platform.marketplace import MarketplaceListing
-from app.models.platform.plugin_service_registration import PluginServiceRegistration
+from app.models.platform.marketplace import (
+    MarketplaceListing,
+    MarketplaceListingVersion,
+)
+from app.models.platform.plugin_service_registration import (
+    PluginServiceRegistration,
+    served_version_id,
+)
 from app.services.auth import challenges as challenge_service
 from app.services.marketplace import registrations as registrations_service
 from app.services.marketplace import vendor_check as vendor_check_service
@@ -128,12 +134,22 @@ def redirect_url(registration_id: int) -> str:
 async def _manifest(
     session: AsyncSession, row: PluginServiceRegistration
 ) -> tuple[int | None, dict[str, Any]]:
-    """The registration's listing version and its manifest, as they are now."""
+    """The listing version the registration is held to, and its manifest, as
+    they are now: for a container, the release its service runs."""
     version = (
         await session.exec(
-            select(MarketplaceListing.latest_version_id).where(
-                MarketplaceListing.uid == row.listing_uid
+            select(MarketplaceListingVersion.id)
+            .select_from(PluginServiceRegistration)
+            .join(
+                MarketplaceListing,
+                MarketplaceListing.uid == PluginServiceRegistration.listing_uid,
             )
+            .join(
+                MarketplaceListingVersion,
+                (MarketplaceListingVersion.id == served_version_id())
+                & (MarketplaceListingVersion.listing_id == MarketplaceListing.id),
+            )
+            .where(PluginServiceRegistration.id == row.id)
         )
     ).first()
     definition = (

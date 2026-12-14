@@ -27,6 +27,7 @@ from app.testing import (
     create_guild,
     create_plugin_service_registration,
     create_user,
+    run_release,
     sample_plugin_jwks,
     set_beta_communities,
 )
@@ -204,6 +205,9 @@ async def test_a_registration_is_live_with_a_key_set_from_its_own_origin(session
         base_url=HTTPS_BASE_URL,
         jwks_uri=f"{HTTPS_BASE_URL}/.well-known/jwks.json",
     )
+    # Each one's service says which release it runs.
+    for public_id in ("acme.keyless", "acme.keyed", "acme.published"):
+        await run_release(session, public_id)
     snapshots = await load_registrations(force=True)
     assert snapshots["acme.keyless"].live is False
     assert snapshots["acme.keyed"].live is True

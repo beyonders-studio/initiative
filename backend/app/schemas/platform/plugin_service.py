@@ -127,11 +127,18 @@ class PluginServiceRegistrationRead(SanitizedBaseModel):
     public_id: str
     #: The catalog listing its plug-in facts come from. Null until it arrives.
     listing_uid: str | None = None
-    #: What its listing calls it, its art, and the version it is on. Null
-    #: until the listing arrives.
+    #: What its listing calls it and its art. Null until the listing arrives.
     name: str | None = None
     avatar_url: str | None = None
+    #: The release it runs: for a container, the one its service says it is,
+    #: null until it says one; otherwise its listing's latest.
     version: str | None = None
+    #: A container's listing's current release, while its service runs
+    #: another: what its next rollout moves it to.
+    update_version: str | None = None
+    #: This deployment holds the release it runs and can run it. A container
+    #: that runs one it does not hold, or says none, is not live.
+    version_held: bool = True
     #: This project publishes it: shipped in this build, or from the registry
     #: under this project's own publisher.
     first_party: bool = False
