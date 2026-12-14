@@ -178,17 +178,21 @@ async def test_a_value_is_read_with_its_definition(
     )
 
 
+@pytest.mark.parametrize(
+    ("slim", "ceiling"), [(False, 6 + 20 * COMMUNITIES), (True, 6 + 11 * COMMUNITIES)]
+)
 async def test_the_calendar_enters_each_community_once(
-    client: AsyncClient, session: AsyncSession
+    client: AsyncClient, session: AsyncSession, slim: bool, ceiling: int
 ) -> None:
     """Events and tasks are read on one visit to each community, the
-    communities named and the accounts read once for both."""
+    communities named and the accounts read once for both. Slim, neither
+    reads its tags or properties."""
     user = await _member_of_three(session)
     sent = await _sent(
         client,
         "/api/v1/me/calendar-entries",
         get_auth_headers(user),
-        params=WINDOW,
+        params={**WINDOW, "slim": slim},
     )
     assert _visits(sent) == COMMUNITIES
     assert _standings(sent) == COMMUNITIES
@@ -201,20 +205,28 @@ async def test_the_calendar_enters_each_community_once(
     assert not any("FROM guild_plugins" in s.split(" WHERE ")[0] for s in sent)
     # A value's definition comes with the value rather than in a read of its
     # own: what is left naming the table is the plug-in values' own read.
+    assert sum(s.startswith("SELECT metadata_definitions") for s in sent) == (
+        0 if slim else 2 * COMMUNITIES
+    )
     assert (
-        sum(s.startswith("SELECT metadata_definitions") for s in sent)
-        == 2 * COMMUNITIES
+        any(s.startswith(("SELECT tags", "SELECT task_assignees")) for s in sent)
+        != slim
     )
     # 145 for four communities before (2026-12-04).
-    assert len(sent) <= 6 + 20 * COMMUNITIES, "\n".join(sent)
+    assert len(sent) <= ceiling, "\n".join(sent)
 
 
+@pytest.mark.parametrize("slim", [False, True])
 async def test_the_calendar_reads_the_tasks_the_task_list_reads(
-    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    slim: bool,
 ) -> None:
     """The calendar's one-visit task read answers with what ``/me/tasks``,
     fetching all, answers for the same window: the same rows in the same
-    order, cut at the same place when the window holds more than a fetch."""
+    order, cut at the same place when the window holds more than a fetch,
+    slim or not."""
     user = await _member_of_three(session)
     headers = get_auth_headers(user)
     window = [
@@ -226,12 +238,12 @@ async def test_the_calendar_reads_the_tasks_the_task_list_reads(
         calendar = await client.get(
             "/api/v1/me/calendar-entries",
             headers=headers,
-            params={**WINDOW, "include_events": "false"},
+            params={**WINDOW, "include_events": "false", "slim": slim},
         )
         listed = await client.get(
             "/api/v1/me/tasks",
             headers=headers,
-            params={"page_size": 0, "conditions": json.dumps(window)},
+            params={"page_size": 0, "conditions": json.dumps(window), "slim": slim},
         )
         assert calendar.status_code == 200, calendar.text
         assert listed.status_code == 200, listed.text
@@ -290,24 +302,34 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
         assert whole.json() == paged.json()
 
 
-@pytest.mark.parametrize(("page_size", "ceiling"), [(1, 37), (20, 57)])
+@pytest.mark.parametrize(
+    ("page_size", "slim", "ceiling"),
+    [(1, False, 37), (20, False, 57), (1, True, 28), (20, True, 36)],
+)
 async def test_the_task_list_reads_the_accounts_once(
-    client: AsyncClient, session: AsyncSession, page_size: int, ceiling: int
+    client: AsyncClient,
+    session: AsyncSession,
+    page_size: int,
+    slim: bool,
+    ceiling: int,
 ) -> None:
     """A page across communities orders on one visit to each and loads on a
-    second to those it draws from; one reading of the accounts serves both."""
+    second to those it draws from; one reading of the accounts serves both.
+    Slim, the second visit reads the rows alone."""
     user = await _member_of_three(session)
     sent = await _sent(
         client,
         "/api/v1/me/tasks",
         get_auth_headers(user),
-        params={"page_size": page_size},
+        params={"page_size": page_size, "slim": slim},
     )
     assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
     assert _account_reads(sent) == 2
     assert not any(s.startswith("SELECT guilds.id, guilds.name") for s in sent)
     # The status rides on the task's own row.
     assert not any(s.startswith("SELECT task_statuses") for s in sent)
+    beside = ("SELECT task_assignees", "SELECT tags", "SELECT metadata_")
+    assert any(s.startswith(beside) for s in sent) != slim
     # 89 for four communities and a page of twenty before (2026-12-04).
     assert len(sent) <= ceiling, "\n".join(sent)
 

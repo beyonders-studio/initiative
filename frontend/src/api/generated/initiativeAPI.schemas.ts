@@ -16345,6 +16345,8 @@ export type ListMyTasksParams = {
   page_size?: number;
   sorting?: SortField[];
   tz?: string | null;
+  /** Each task with its status, type, project and initiative only: assignees, tags, properties, counts, progress and parent are left empty. For a count, or a list that shows none of them */
+  slim?: boolean;
 };
 
 export type ReadTicketAvailabilityParams = {
@@ -16513,6 +16515,8 @@ export type ListMyCalendarEntriesParams = {
   tz?: string | null;
   include_events?: boolean;
   include_tasks?: boolean;
+  /** Events and tasks without their tags and properties, and tasks without their assignees, counts, progress and parent, as GET /me/tasks reads them slim */
+  slim?: boolean;
   start_after: string;
   start_before: string;
 };
