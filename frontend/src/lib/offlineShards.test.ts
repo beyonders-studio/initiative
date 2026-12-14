@@ -99,6 +99,57 @@ describe("splitting the cache by community", () => {
 
     expect(store.data.get("react-query:g3")).toBe(first);
   });
+
+  it("runs one save at a time and folds a burst into one more save of the newest", async () => {
+    let writing = 0;
+    let most = 0;
+    let shardWrites = 0;
+    const slow = {
+      ...store,
+      setItem: async (key: string, value: string) => {
+        writing += 1;
+        most = Math.max(most, writing);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (key === "react-query:g3") shardWrites += 1;
+        store.data.set(key, value);
+        writing -= 1;
+      },
+    };
+    const p = build(slow, () => ["platform"]);
+
+    // A reconnect: every refetched query is one cache event, so one save each.
+    await Promise.all(
+      Array.from({ length: 50 }, (_, i) => p.persistClient(client([`/api/v1/c/3/tasks/${i}`])))
+    );
+
+    expect(most).toBe(1);
+    expect(shardWrites).toBe(2);
+    const saved = JSON.parse(store.data.get("react-query:g3") ?? "{}");
+    expect(saved.clientState.queries[0].queryKey).toEqual(["/api/v1/c/3/tasks/49"]);
+  });
+
+  it("still saves the cache waiting behind a write that failed", async () => {
+    let fail = true;
+    const flaky = {
+      ...store,
+      setItem: async (key: string, value: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (fail) {
+          fail = false;
+          throw new Error("QuotaExceededError");
+        }
+        store.data.set(key, value);
+      },
+    };
+    const p = build(flaky, () => ["platform"]);
+
+    const first = p.persistClient(client(["/api/v1/c/3/tasks/1"]));
+    await p.persistClient(client(["/api/v1/c/3/tasks/2"]));
+    await first;
+
+    const saved = JSON.parse(store.data.get("react-query:g3") ?? "{}");
+    expect(saved.clientState.queries[0].queryKey).toEqual(["/api/v1/c/3/tasks/2"]);
+  });
 });
 
 describe("cleaning up after itself", () => {
