@@ -41,6 +41,18 @@ describe("query-keys community scoping", () => {
     expect(meAggregate()).toBe(true);
   });
 
+  it("refreshes how full the columns are only with the task changes that can move it", async () => {
+    const list = seed(["/api/v1/c/5/tasks/"]);
+    const limits = seed(["/api/v1/c/5/tasks/column-limits", { project_id: 3 }]);
+
+    setInvalidationCommunity(5);
+    await invalidate(q.taskLists());
+    expect(list()).toBe(true);
+    expect(limits()).toBe(false);
+    await invalidate(q.allTasks());
+    expect(limits()).toBe(true);
+  });
+
   it("refreshes an initiative's list of layouts with its projects, and not with files", async () => {
     const key = ["/api/v1/c/5/layouts/initiative", { initiative_id: 2 }];
     const listed = seed(key);
