@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does.
 - **Home's widgets open faster.** The greeting, **Getting started**, **Focus**, **Coming up** and the phone widgets load only the parts of your tasks and events they show.
 - **Stats open faster.** **My Stats** and Home's **My progress** read your tasks once in each community, so they load in a fraction of the time.
+- **Activity opens faster.** A busy community's **Activity** feed and **Catch me up** load in about a third of the time.
 - **A store's events all arrive.** When a service sent several webhooks about one change with the same body, such as Shopify's order placed and order paid, Initiative kept only the first. Automations that start on the others sometimes never ran.
 - **Backlog trend across communities.** With all your communities shown, **My Stats** calls your backlog growing or shrinking from this week's tasks, as it does for one community.
 - **Table text sits at the top of its cell.** In documents, wiki pages and posts, a table cell's words start at its top unless you pick middle or bottom, as in Word and every export (#3871).
