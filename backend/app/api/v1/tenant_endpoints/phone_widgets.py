@@ -168,6 +168,7 @@ async def _coming_up(
         start_before=end,
         tz=tz,
         conditions=json.dumps([_STILL_OPEN]),
+        slim=True,
     )
     dated: list[tuple[datetime, Scene]] = [
         (
@@ -293,12 +294,13 @@ async def _tasks(
     limit: int,
 ) -> tuple[list[Any], int]:
     """A page of the reader's tasks as long as the widget shows, and how many
-    match in all: the query ``/me/tasks`` runs."""
+    match in all: the query ``/me/tasks`` runs, slim, as a card shows only the
+    task, its status and its project."""
     query = await task_queries.parse_task_list_query(
         session, json.dumps(conditions), sorting, tz, across_guilds_for=user
     )
     tasks, total, _ = await task_queries.list_global_tasks(
-        session, user, query, page=1, page_size=limit
+        session, user, query, page=1, page_size=limit, slim=True
     )
     return tasks, total
 

@@ -237,16 +237,18 @@ def occurrences(
 # ---------------------------------------------------------------------------
 
 
-async def _exec_events(session, stmt) -> list[CalendarEvent]:
+async def _exec_events(session, stmt, *, slim: bool = False) -> list[CalendarEvent]:
     """Run a CalendarEvent select, de-duplicate, and carry each row's tags.
 
     Every select of events goes through here, so this is the one place that
     has to remember them — and it costs the page two queries, not one per row.
+    ``slim`` leaves the tags and properties off, for a view that shows neither.
     """
     result = await session.exec(stmt)
     events = list(result.unique().all())
-    await tags_service.annotate_tags(session, events)
-    await metadata_service.annotate_properties(session, events)
+    if not slim:
+        await tags_service.annotate_tags(session, events)
+        await metadata_service.annotate_properties(session, events)
     return events
 
 
@@ -352,7 +354,8 @@ class WindowEvents:
     ``(start_at, guild_id, id)``. Each event is serialized inside the guild it
     was read from, so the summary carries that guild and the level the reader
     holds there. The guilds share one ``recurrence.MAX_EXPANDED`` budget of
-    occurrences, spent in the order they are visited.
+    occurrences, spent in the order they are visited. ``slim`` reads them
+    without their tags and properties (``_exec_events``).
     """
 
     def __init__(
@@ -362,8 +365,10 @@ class WindowEvents:
         start_after: datetime,
         start_before: datetime,
         tz: str | None = None,
+        slim: bool = False,
     ) -> None:
         self._user = current_user
+        self._slim = slim
         self._start_after = start_after
         self._start_before = start_before
         self._tz = tz
@@ -397,7 +402,7 @@ class WindowEvents:
         # the summary names the guild and computes the reader's level from the
         # role held there, and both would read the last guild visited if it
         # waited for the merge.
-        events = await _exec_events(guild_session, stmt)
+        events = await _exec_events(guild_session, stmt, slim=self._slim)
         summaries = [
             serialize_calendar_event_summary(
                 event, context=context, user_id=self._user.id, guild_id=guild_id
