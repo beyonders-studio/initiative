@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -50,6 +50,16 @@ interface VendorPage {
   returned: string | null;
 }
 
+/**
+ * How long a reloaded page has to stay up before its process ending reloads it
+ * again. One that keeps ending is left for the person to reload (the menu's
+ * Reload still works) rather than reloaded over and over.
+ */
+const RELOAD_AGAIN_AFTER_MS = 5 * 60_000;
+
+/** Each time the page's process ended, and why, in the app's data folder. */
+const PAGE_GONE_LOG = "page-gone.log";
+
 /** The window name a Home widget popped out of the app opens under. */
 const POP_OUT = "home-widget:";
 
@@ -70,7 +80,8 @@ interface TrayMenu {
  * which a browser tab can only tell from input to itself, and opens a plug-in
  * connection's vendor page in a window of its own (`openVendorPage`). The page
  * may open its Home widgets in small windows of their own, which it draws
- * itself (`allowPopOuts`), and keep one on top (`pinPopOut`).
+ * itself (`allowPopOuts`), and keep one on top (`pinPopOut`). A page whose
+ * process ends is reloaded (`pageGone`).
  */
 export class Desktop {
   static __capacitorElectronPlugin = {
@@ -100,6 +111,7 @@ export class Desktop {
   private readonly shown = new Set<InstanceType<typeof Notification>>();
   private vendorPage: VendorPage | null = null;
   private popOutsAllowed = false;
+  private reloadedAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly context: Context) {}
 
@@ -130,6 +142,11 @@ export class Desktop {
         }
         event.preventDefault();
         window.hide();
+      });
+      window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
+        if (isMainWindow(window)) {
+          this.pageGone(window, reason, exitCode);
+        }
       });
     });
     this.watchComputer();
@@ -357,6 +374,33 @@ export class Desktop {
         this.context.notifyListeners("computerActive");
       }
     }, COMPUTER_POLL_MS);
+  }
+
+  /**
+   * The page's process ended (out of memory, a crash, killed), which leaves the
+   * window blank: reload it, unless the last reload was under
+   * `RELOAD_AGAIN_AFTER_MS` ago. The widgets it popped out ended with it, and
+   * the reloaded page opens them again. A bundle switch that ends this way is
+   * rolled back by the updater, whose reload comes after this one and wins.
+   */
+  private pageGone(window: InstanceType<typeof BrowserWindow>, reason: string, exitCode: number) {
+    const now = Date.now();
+    const reload = now - this.reloadedAt >= RELOAD_AGAIN_AFTER_MS;
+    for (const popOut of [...popOuts.values()]) {
+      popOut.destroy();
+    }
+    if (reload) {
+      this.reloadedAt = now;
+      window.webContents.reload();
+    }
+    try {
+      appendFileSync(
+        join(app.getPath("userData"), PAGE_GONE_LOG),
+        `${new Date(now).toISOString()} ${reason}, exit code ${exitCode}, ${reload ? "reloaded" : "not reloaded"}\n`
+      );
+    } catch {
+      // The log only says why; the page has been seen to already.
+    }
   }
 
   /** Closing hides the window only where there is a way back: the dock, or the tray. */
