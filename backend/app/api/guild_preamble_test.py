@@ -43,7 +43,7 @@ from app.db.request_context import Platform
 from app.db.schema_provisioning import guild_role_name
 from app.db.session import set_rls_context
 from app.models.platform.guild import CommunityRole
-from app.services.cross_guild import gather_across_guilds
+from app.services.cross_guild import gather_across_guilds, member_guild_ids
 
 
 @contextmanager
@@ -168,22 +168,38 @@ def _routings(sent: list[str]) -> int:
     return sum("set_config('role', 'none'" in stmt for stmt in sent)
 
 
+def _visit(sent: list[str]) -> list[str]:
+    """What ``sent`` sends from the routing that begins a visit, which makes
+    its transaction read-only."""
+    begins = [
+        i for i, stmt in enumerate(sent) if "set_config('transaction_read_only'" in stmt
+    ]
+    return sent[begins[0] :]
+
+
 async def test_a_visit_routes_each_step_once(
     session: AsyncSession, role_session: Any, acting_user: Any
 ) -> None:
-    """Entering a community from a read across communities: the transaction
-    begins read-only, the lookup's context is its first routing, then the
-    lookup, the routing into the community and the standing. The account
+    """Entering a community from a read across communities: the lookup's
+    context, which makes the transaction read-only in the same statement, then
+    the lookup, the routing into the community and the standing. The account
     attached to the visit's session began its transaction before any
     connection, and the routing the connection's arrival replays is not sent
-    again behind it. Five, where it was six, and the read after them runs in
-    the community as its member."""
-    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    again behind it. Four, and the read after them runs in the community as
+    its member.
 
-    s = await role_session("app_user")
-    cohorts.mark_request_session(s)
-    await set_rls_context(s, Platform(user_id=a.user.id))
-    await s.exec(text("SELECT 1"))
+    Where the communities were listed first (``member_guild_names``), the
+    lookup's row came with the list, and the visit is the routing into the
+    community and the standing: two."""
+    a = await acting_user(guild_role=CommunityRole.member, initiative=True)
+    here = (guild_role_name(a.guild.id), str(a.guild.id), str(a.user.id))
+
+    async def reader() -> AsyncSession:
+        s = await role_session("app_user")
+        cohorts.mark_request_session(s)
+        await set_rls_context(s, Platform(user_id=a.user.id))
+        await s.exec(text("SELECT 1"))
+        return s
 
     landed: list[tuple] = []
 
@@ -203,15 +219,24 @@ async def test_a_visit_routes_each_step_once(
         )
         return []
 
+    s = await reader()
     with _every_statement() as sent:
         await gather_across_guilds(s, {a.user.id: [a.guild.id]}, where_am_i)
-
-    visit = sent[sent.index("SET TRANSACTION READ ONLY") :]
-    assert len(visit) == 6, "a visit's round trips:\n" + "\n".join(visit)
+    visit = _visit(sent)
+    assert len(visit) == 5, "a visit's round trips:\n" + "\n".join(visit)
     assert _routings(visit) == 2
-    assert "guild_memberships" in visit[2]
-    assert visit[4].lstrip().startswith("WITH my_row")
-    assert landed == [(guild_role_name(a.guild.id), str(a.guild.id), str(a.user.id))]
+    assert "guild_memberships" in visit[1]
+    assert visit[3].lstrip().startswith("WITH my_row")
+
+    s = await reader()
+    listed = await member_guild_ids(s, a.user.id)
+    with _every_statement() as sent:
+        await gather_across_guilds(s, {a.user.id: listed}, where_am_i)
+    visit = _visit(sent)
+    assert len(visit) == 3, "a listed visit's round trips:\n" + "\n".join(visit)
+    assert _routings(visit) == 1
+    assert visit[1].lstrip().startswith("WITH my_row")
+    assert landed == [here, here]
 
 
 async def test_a_simple_read_is_the_preamble_and_itself(

@@ -102,8 +102,10 @@ async def _sent(
 
 def _visits(sent: list[str]) -> int:
     """How many times a community was entered: each entry opens its own
-    read-only transaction."""
-    return sum(stmt == "SET TRANSACTION READ ONLY" for stmt in sent)
+    read-only transaction, in the routing that begins it."""
+    return sum(
+        stmt.startswith("SELECT set_config('transaction_read_only'") for stmt in sent
+    )
 
 
 def _standings(sent: list[str]) -> int:
@@ -179,7 +181,7 @@ async def test_a_value_is_read_with_its_definition(
 
 
 @pytest.mark.parametrize(
-    ("slim", "ceiling"), [(False, 6 + 20 * COMMUNITIES), (True, 6 + 11 * COMMUNITIES)]
+    ("slim", "ceiling"), [(False, 6 + 16 * COMMUNITIES), (True, 6 + 8 * COMMUNITIES)]
 )
 async def test_the_calendar_enters_each_community_once(
     client: AsyncClient, session: AsyncSession, slim: bool, ceiling: int
@@ -212,8 +214,24 @@ async def test_the_calendar_enters_each_community_once(
         any(s.startswith(("SELECT tags", "SELECT task_assignees")) for s in sent)
         != slim
     )
-    # 145 for four communities before (2026-12-04).
+    # 145 for four communities before (2026-12-04); 66 and 39 for three
+    # before the lookup came with the list (2026-12-14).
     assert len(sent) <= ceiling, "\n".join(sent)
+
+
+async def test_the_stats_read_the_tasks_once_in_each_community(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    """Every figure comes from one read of the reader's tasks in each
+    community, and the communities' names from the list of them."""
+    user = await _member_of_three(session)
+    sent = await _sent(client, "/api/v1/me/stats", get_auth_headers(user))
+    assert _visits(sent) == COMMUNITIES
+    assert sum(s.startswith("SELECT tasks.created_at") for s in sent) == COMMUNITIES
+    assert not any(s.startswith("SELECT guilds.name") for s in sent)
+    # 117 for three communities before (2026-12-14), and 24 before the lookup
+    # came with the list.
+    assert len(sent) <= 6 + 3 * COMMUNITIES, "\n".join(sent)
 
 
 @pytest.mark.parametrize("slim", [False, True])
@@ -261,8 +279,9 @@ async def test_a_tool_list_counts_where_it_orders(
     sent = await _sent(client, "/api/v1/me/projects", get_auth_headers(user))
     assert COMMUNITIES < _visits(sent) <= 2 * COMMUNITIES
     assert not any(s.startswith("SELECT count(projects.id)") for s in sent)
-    # 66 with a count statement in each community (2026-12-04).
-    assert len(sent) <= 63, "\n".join(sent)
+    # 66 with a count statement in each community (2026-12-04), 63 before
+    # the lookup came with the list (2026-12-14).
+    assert len(sent) <= 45, "\n".join(sent)
 
 
 async def test_the_calendars_list_enters_each_community_once(
@@ -276,8 +295,9 @@ async def test_the_calendars_list_enters_each_community_once(
     assert _account_reads(sent) == 2
     # The order, the cut and the count are one statement.
     assert not any(s.startswith("SELECT count(calendars.id)") for s in sent)
-    # 76 for four communities before (2026-12-04).
-    assert len(sent) <= 6 + 11 * COMMUNITIES, "\n".join(sent)
+    # 76 for four communities before (2026-12-04), 39 for three before the
+    # lookup came with the list (2026-12-14).
+    assert len(sent) <= 6 + 7 * COMMUNITIES, "\n".join(sent)
 
 
 async def test_the_calendars_list_is_the_same_page_read_either_way(
@@ -304,7 +324,7 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
 
 @pytest.mark.parametrize(
     ("page_size", "slim", "ceiling"),
-    [(1, False, 37), (20, False, 57), (1, True, 28), (20, True, 36)],
+    [(1, False, 23), (20, False, 39), (1, True, 18), (20, True, 24)],
 )
 async def test_the_task_list_reads_the_accounts_once(
     client: AsyncClient,
@@ -330,7 +350,8 @@ async def test_the_task_list_reads_the_accounts_once(
     assert not any(s.startswith("SELECT task_statuses") for s in sent)
     beside = ("SELECT task_assignees", "SELECT tags", "SELECT metadata_")
     assert any(s.startswith(beside) for s in sent) != slim
-    # 89 for four communities and a page of twenty before (2026-12-04).
+    # 89 for four communities and a page of twenty before (2026-12-04); 37,
+    # 57, 28 and 36 before the lookup came with the list (2026-12-14).
     assert len(sent) <= ceiling, "\n".join(sent)
 
 

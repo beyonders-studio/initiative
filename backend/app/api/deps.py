@@ -709,12 +709,47 @@ async def _enforce_guild_api_access(
         raise GuildAccessError(detail=GuildMessages.COMMUNITY_API_KEYS_REFUSED)
 
 
+#: What the gate knows about a member: the membership and the community, what
+#: the deployment asks of an account, whether its age question is on, whether
+#: the member is timed out, and the tool plug-ins the community's rules were
+#: rendered with (:func:`_read_membership_gate`).
+MembershipGate = tuple[
+    GuildMembership, Guild, SecondFactorRequirement, bool, bool, str | None
+]
+
+
+def membership_gate_columns(guild_id: Any) -> tuple[Any, ...]:
+    """The columns of :func:`_read_membership_gate`'s row, selected from
+    ``guild_memberships`` joined to ``guilds``: for one community, or, with
+    ``guild_id`` a column, for each a list reads (``member_guild_names``)."""
+    return (
+        GuildMembership,
+        Guild,
+        rules.platform_rule_sql("second_factor_requirement"),
+        rules.platform_rule_sql("community_age_gate_enabled"),
+        moderation_service.live_timeout_end(),
+        schema_stamp(guild_id),
+    )
+
+
+def membership_gate(row: Any) -> MembershipGate:
+    """The gate from a row of :func:`membership_gate_columns`."""
+    membership, guild, asked, age_gate_on, timed_out_until, stamp = row
+    if guild is None:
+        raise ValueError(GuildMessages.COMMUNITY_NOT_FOUND)
+    return (
+        membership,
+        guild,
+        asked_of_an_account(asked),
+        bool(age_gate_on),
+        timed_out_until is not None,
+        stamp_tools(stamp),
+    )
+
+
 async def _read_membership_gate(
     session: AsyncSession, guild_id: int, user_id: int
-) -> (
-    tuple[GuildMembership, Guild, SecondFactorRequirement, bool, bool, str | None]
-    | None
-):
+) -> MembershipGate | None:
     """The two rows the gate needs about a member, in one query.
 
     ``guild_memberships`` and ``guilds`` both live in ``public`` and are both
@@ -734,14 +769,7 @@ async def _read_membership_gate(
     """
     row = (
         await session.exec(
-            select(
-                GuildMembership,
-                Guild,
-                rules.platform_rule_sql("second_factor_requirement"),
-                rules.platform_rule_sql("community_age_gate_enabled"),
-                moderation_service.live_timeout_end(),
-                schema_stamp(guild_id),
-            )
+            select(*membership_gate_columns(guild_id))
             .select_from(GuildMembership)
             .outerjoin(Guild, Guild.id == GuildMembership.guild_id)
             .where(
@@ -751,19 +779,7 @@ async def _read_membership_gate(
             )
         )
     ).one_or_none()
-    if row is None:
-        return None
-    membership, guild, asked, age_gate_on, timed_out_until, stamp = row
-    if guild is None:
-        raise ValueError(GuildMessages.COMMUNITY_NOT_FOUND)
-    return (
-        membership,
-        guild,
-        asked_of_an_account(asked),
-        bool(age_gate_on),
-        timed_out_until is not None,
-        stamp_tools(stamp),
-    )
+    return None if row is None else membership_gate(row)
 
 
 async def _read_grant_gate(
@@ -797,6 +813,7 @@ async def _load_guild_context(
     for_settings: bool = False,
     for_payment: bool = False,
     factor_asked: bool = False,
+    gate: MembershipGate | None = None,
 ) -> GuildContext:
     """Resolve and validate the guild context for one guild.
 
@@ -829,6 +846,11 @@ async def _load_guild_context(
     ``factor_asked`` says this request's :func:`get_current_active_user`
     already put the deployment's second-factor question, so it is not put
     twice. Only a REST dependency that takes that one passes it.
+
+    ``gate`` is the membership's gate as this request read it a moment ago,
+    with the list of communities a read across them enters
+    (``cross_guild.member_guild_names``): the same row, under the same
+    routing, so it is not read again. Every check below still runs on it.
     """
     # A suspended account reaches no guild. Ahead of the branches below so it
     # holds for membership and for a grant alike, and it answers with the same
@@ -840,10 +862,14 @@ async def _load_guild_context(
     if pinned_elsewhere(guild_id):
         raise GuildAccessError()
 
-    # Establish the caller context before loading their membership.
-    await set_rls_context(session, Platform(user_id=current_user.id))
-
-    gate = await _read_membership_gate(session, guild_id, current_user.id)
+    # Establish the caller context before loading their membership. A gate
+    # that came with the list was read under this context, and of the checks
+    # below only the API key's reads under it again.
+    if gate is None:
+        await set_rls_context(session, Platform(user_id=current_user.id))
+        gate = await _read_membership_gate(session, guild_id, current_user.id)
+    elif auth_context.current().api_key_credential:
+        await set_rls_context(session, Platform(user_id=current_user.id))
     if gate is None:
         # Resolve live grants when the caller has no membership.
         grants = await access_grants_service.get_live_grants(
@@ -1319,6 +1345,7 @@ async def establish_guild_access(
     for_seat: bool = False,
     for_payment: bool = False,
     factor_asked: bool = False,
+    gate: MembershipGate | None = None,
 ) -> GuildContext:
     """Resolve guild access AND apply the session context — the single entry
     point for callers that can't use the REST dependency chain.
@@ -1343,7 +1370,8 @@ async def establish_guild_access(
     routing answers that rule for them; membership, grants and the standing
     are resolved exactly as for the person themselves.
 
-    ``for_payment`` and ``factor_asked`` are :func:`_load_guild_context`'s.
+    ``for_payment``, ``factor_asked`` and ``gate`` are
+    :func:`_load_guild_context`'s.
     """
     satisfied = (
         auth_context.current().satisfied_providers
@@ -1357,6 +1385,7 @@ async def establish_guild_access(
         for_settings=for_settings,
         for_payment=for_payment,
         factor_asked=factor_asked,
+        gate=gate,
     )
     looked_up = save_rls_context(session)
     guild_context = await apply_guild_session_context(

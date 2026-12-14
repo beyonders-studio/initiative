@@ -379,6 +379,22 @@ _CONTEXT_SQL = (
     "set_config('role', :role, true)"
 )
 
+#: :data:`_CONTEXT_SQL` for a read-only session (``cohorts.READ_ONLY_INFO_KEY``),
+#: which makes its transaction read-only in the same statement rather than in
+#: a ``SET TRANSACTION READ ONLY`` of its own. Turning a transaction read-only
+#: is allowed at any point in it; only the way back is refused once it has
+#: read, so nothing here ever turns one read-write.
+_READ_ONLY_CONTEXT_SQL = _CONTEXT_SQL.replace(
+    "SELECT ", "SELECT set_config('transaction_read_only', 'on', true), ", 1
+)
+
+
+def _context_sql(session: SyncSession | AsyncSession) -> str:
+    """The routing statement for ``session``: read-only where it is."""
+    if session.info.get(cohorts.READ_ONLY_INFO_KEY):
+        return _READ_ONLY_CONTEXT_SQL
+    return _CONTEXT_SQL
+
 
 def _binds(
     values: dict[gucs.Guc, Any], *, search_path: str, role: str
@@ -411,10 +427,10 @@ def _replay_rls_context(session: SyncSession, transaction, connection) -> None:
     if transaction.nested:
         # SET LOCAL scopes to the top-level transaction; savepoints inherit.
         return
-    if session.info.get(cohorts.READ_ONLY_INFO_KEY):
-        connection.exec_driver_sql("SET TRANSACTION READ ONLY")
     context = session.info.get(_RLS_CONTEXT_INFO_KEY)
     if context is None:
+        if session.info.get(cohorts.READ_ONLY_INFO_KEY):
+            connection.exec_driver_sql("SET TRANSACTION READ ONLY")
         return
     if context.attributed:
         established = session.info.get(_RLS_ESTABLISHED_INFO_KEY)
@@ -428,7 +444,7 @@ def _replay_rls_context(session: SyncSession, transaction, connection) -> None:
                 "establish_guild_access before further queries."
             )
     cohorts.note_route(connection, context.guild_id)
-    connection.execute(text(_CONTEXT_SQL), _bind_params(context))
+    connection.execute(text(_context_sql(session)), _bind_params(context))
     replays, _ = session.info.get(_RLS_REPLAYS_INFO_KEY, (0, None))
     session.info[_RLS_REPLAYS_INFO_KEY] = (replays + 1, context)
 
@@ -761,7 +777,7 @@ async def _apply_stored_context(session: AsyncSession) -> None:
     if replays != before and routed is context:
         return
     cohorts.note_route(connection.sync_connection, context.guild_id)
-    await session.exec(text(_CONTEXT_SQL), params=_bind_params(context))
+    await session.exec(text(_context_sql(session)), params=_bind_params(context))
 
 
 @dataclass(frozen=True)
