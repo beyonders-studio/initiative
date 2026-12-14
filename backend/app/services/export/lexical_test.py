@@ -635,8 +635,17 @@ def test_markdown_takes_its_header_row_from_the_table():
         content = render_markdown({"title": "", "blocks": blocks}, lambda key: b"")[0]
         return content.decode().strip().splitlines()
 
-    # A column whose cells below the header are aligned alike keeps it.
+    # A column whose cells below the header are aligned alike keeps it, by
+    # the paragraphs that hold words: one left empty under them is no say.
     assert lines(FORMATTED) == ["| Name | Amount |", "| :---: | --- |", "| Tea | 3 |"]
+    right = {"type": "paragraph", "format": "right", "children": [_text("4")]}
+    trailing = {**_cell(""), "children": [right, {"type": "paragraph", "children": []}]}
+    ragged = _state([{"type": "table", "children": [_row(trailing), _row(_cell("5"))]}])
+    assert lines(ragged)[1] == "| --- |"
+    ragged["root"]["children"][0]["children"][1] = _row(
+        {**_cell(""), "children": [right]}
+    )
+    assert lines(ragged)[1] == "| ---: |"
     plain = _state(
         [
             {

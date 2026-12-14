@@ -1412,9 +1412,9 @@ def _md_table(block: dict, *, escape: bool) -> list[str]:
 
 def _md_divider(block: dict, width: int) -> str:
     """The line under a table's header, giving a column the alignment that
-    every cell in it below the header that holds words has, by its
-    paragraphs or else by the cell: markdown aligns a column, never a cell,
-    and never up or down."""
+    every paragraph with words in its cells below the header has, its own or
+    else its cell's: markdown aligns a column, never a cell, and never up or
+    down."""
     rows = block.get("rows") or []
     styles = block.get("styles")
     paragraphs = block.get("cell_paragraphs")
@@ -1426,11 +1426,16 @@ def _md_divider(block: dict, width: int) -> str:
             # A cell counts once: in the row and the column it starts in.
             if owner is None or owner[0] != r or (c and line[c - 1] == owner):
                 continue
-            if not _plain_text(rows[r][owner[1]]).strip():
-                continue
+            runs = rows[r][owner[1]]
             cell = styles[r][owner[1]] if styles else {}
             own = paragraphs[r][owner[1]] if paragraphs else [{}]
-            found[c].update(p.get("align") or cell.get("align") or "left" for p in own)
+            found[c].update(
+                p.get("align") or cell.get("align") or "left"
+                for p, words in zip(
+                    own, _paragraphs(runs) if paragraphs else [runs], strict=True
+                )
+                if _plain_text(words).strip()
+            )
     marks = {"center": ":---:", "right": "---:"}
     aligned = (marks.get(a.pop(), "---") if len(a) == 1 else "---" for a in found)
     return "|" + "|".join(f" {mark} " for mark in aligned) + "|"
