@@ -34,7 +34,6 @@ from sqlalchemy import (
     func,
     literal_column,
     null,
-    or_,
     select,
     true,
 )
@@ -64,11 +63,14 @@ def _project_has_work_left(projects: Table) -> ColumnElement:
         tasks.c["archived_at"].is_(None),
         tasks.c["deleted_at"].is_(None),
     )
-    return or_(
-        ~exists(select(1).select_from(tasks).where(*live)),
-        exists(
-            select(1).select_from(tasks).where(*live, tasks.c["completed_at"].is_(None))
-        ),
+    # One read of the tasks: "any of them open" is NULL over none, and NULL
+    # is not false.
+    return (
+        select(func.bool_or(tasks.c["completed_at"].is_(None)))
+        .where(*live)
+        .correlate_except(tasks)
+        .scalar_subquery()
+        .is_not(False)
     )
 
 
@@ -156,19 +158,23 @@ def _form_unanswered(forms: Table, near: Near | None) -> ColumnElement:
             .correlate_except(responses)
         )
 
-    per_person = (forms.c["answers_per"] == "person", unanswered(by_reader))
+    per_person = forms.c["answers_per"] == "person"
     if near is None:
-        return case((~asks(forms), null()), per_person, else_=null())
-    about = (
+        return case(
+            (~asks(forms), null()), (per_person, unanswered(by_reader)), else_=null()
+        )
+    about = and_(
         responses.c["subject_kind"] == near[0],
         responses.c["subject_id"] == near[1],
     )
-    return case(
-        (~asks(forms), null()),
-        per_person,
-        (near[0].in_(ANSWERED_BY_EACH), unanswered(*about, by_reader)),
-        else_=unanswered(*about),
+    # Whose answer clears it is a condition on the one read of the responses,
+    # not a read of its own per setting.
+    clears = case(
+        (per_person, by_reader),
+        (near[0].in_(ANSWERED_BY_EACH), and_(about, by_reader)),
+        else_=about,
     )
+    return case((~asks(forms), null()), else_=unanswered(clears))
 
 
 #: Table name -> "this row is still outstanding" for whatever is waiting on it,

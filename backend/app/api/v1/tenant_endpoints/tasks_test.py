@@ -1282,6 +1282,16 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     # The open task and the coming event.
     assert await open_count(task) == 2
     assert await open_count(waits_on_project) == 1
+    # A list counts them as a task's own read does, and nothing for a task
+    # that waits on nothing.
+    listed = await client.get(a.g("/tasks/"), headers=a.headers)
+    assert listed.status_code == 200, listed.text
+    counts = {t["id"]: t["blocked_by_open_count"] for t in listed.json()["items"]}
+    assert (counts[task.id], counts[waits_on_project.id], counts[still_going.id]) == (
+        2,
+        1,
+        0,
+    )
 
     await route_session_to_guild(session, a.guild.id)
     done = await create_task_status(
