@@ -128,6 +128,18 @@ async def test_a_community_session_only_reads(session):
         read_only = (await routed.exec(text("SHOW transaction_read_only"))).one()[0]
     assert read_only == "on"
 
+    # Routed before its first statement, the routing statement turns each
+    # transaction read-only itself, the one after a commit included.
+    async with (
+        cohorts.system_session(None) as parent,
+        cohorts.community_session(parent, guild.id) as routed,
+    ):
+        await set_rls_context(routed, SystemGuild(guild.id))
+        for _ in range(2):
+            show = text("SHOW transaction_read_only")
+            assert (await routed.exec(show)).one()[0] == "on"
+            await routed.commit()
+
 
 @pytest.mark.parametrize("kind", ["request", "system"])
 async def test_a_read_across_communities_reads_each_from_its_own_cohort(session, kind):
