@@ -11,6 +11,7 @@ with its first rows in the list's order and how many it has, and the page is
 cut from their merge.
 """
 
+import time
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -24,7 +25,7 @@ from app.db import cohorts
 from app.db.guild_standing import GuildContext
 from app.db.query import effective_page_size, paginate_sequence
 from app.db.request_context import Platform, Unattributed
-from app.db.session import set_rls_context
+from app.db.session import RLS_CONTEXT_MAX_AGE_SECONDS, set_rls_context
 from app.models.platform.guild import (
     LIVE_STATUS_VALUES,
     CommunityRole,
@@ -45,6 +46,12 @@ from app.services.platform import rules
 #: routing-and-standing pair a first visit goes through, which is what keeps
 #: the session and its standing naming one community.
 _CONTEXT_CACHE_KEY = "cross_guild_contexts"
+
+#: Where this session keeps each (user, guild)'s gate as
+#: :func:`member_guild_names` read it, and when: the row a first visit's lookup
+#: would read again, under the same routing (``establish_guild_access``'s
+#: ``gate``). Kept no longer than a routing's snapshot is.
+_GATES_KEY = "cross_guild_gates"
 
 
 async def member_guild_ids(
@@ -101,7 +108,13 @@ async def member_guild_names(
 
     ``guests=False`` leaves out the guilds the user is a guest of, for a reader
     of what a guild offers its members rather than of what was shared with
-    them."""
+    them.
+
+    Each row is the community's whole gate — the membership, the community and
+    what the lookup reads beside them — and is kept for the visits that follow
+    (:data:`_GATES_KEY`), so entering a community does not read it again."""
+    from app.api.deps import membership_gate, membership_gate_columns
+
     await set_rls_context(session, Platform(user_id=user_id))
     conditions = [
         GuildMembership.user_id == user_id,
@@ -142,16 +155,31 @@ async def member_guild_names(
     if pinned is not None:
         conditions.append(GuildMembership.guild_id == pinned)
     rows = await session.exec(
-        select(GuildMembership.guild_id, Guild.name)
+        select(*membership_gate_columns(GuildMembership.guild_id))
+        .select_from(GuildMembership)
         .join(Guild, Guild.id == GuildMembership.guild_id)
         .join(User, User.id == GuildMembership.user_id)
         .where(*conditions)
     )
-    names = dict(sorted(rows.all()))
+    gates = {gate[1].id: gate for gate in map(membership_gate, rows.all())}
     if restrict_to is not None:
         allowed = set(restrict_to)
-        names = {gid: name for gid, name in names.items() if gid in allowed}
-    return names
+        gates = {gid: gate for gid, gate in gates.items() if gid in allowed}
+    read_at = time.monotonic()
+    kept = session.info.setdefault(_GATES_KEY, {})
+    for guild_id, gate in gates.items():
+        kept[(user_id, guild_id)] = (read_at, gate)
+    return {guild_id: gates[guild_id][1].name for guild_id in sorted(gates)}
+
+
+def _kept_gate(session: AsyncSession, user_id: int, guild_id: int) -> Any:
+    """The gate :func:`member_guild_names` read for this reader and community,
+    while it is fresh, or None."""
+    kept = session.info.get(_GATES_KEY, {}).get((user_id, guild_id))
+    if kept is None:
+        return None
+    read_at, gate = kept
+    return gate if time.monotonic() - read_at <= RLS_CONTEXT_MAX_AGE_SECONDS else None
 
 
 async def gather_across_guilds[T](
@@ -309,6 +337,7 @@ async def visit_guilds[T](
                     satisfied_providers=satisfied,
                     on_behalf=on_behalf,
                     for_settings=for_settings,
+                    gate=_kept_gate(session, user_id, guild_id),
                 )
             else:
                 # The lookup's answer is the same one it gave a moment ago in

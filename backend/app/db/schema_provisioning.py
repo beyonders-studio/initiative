@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import func, literal, text
+from sqlalchemy import String, cast, func, literal, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -389,13 +389,16 @@ _community_bundles: OrderedDict[tuple[int, str | None], ProvisioningBundle] = (
 TOOLS_ITEM = "tools"
 
 
-def schema_stamp(guild_id: int) -> Any:
+def schema_stamp(guild_id: Any) -> Any:
     """``guild_id``'s schema stamp as a column, for a read that runs anyway:
-    a schema comment is a catalog row any role reads."""
-    return func.obj_description(
-        func.to_regnamespace(literal(guild_schema_name(guild_id))),
-        literal("pg_namespace"),
+    a schema comment is a catalog row any role reads. ``guild_id`` is an id,
+    or a column of them for a read across communities."""
+    name = (
+        literal(guild_schema_name(guild_id))
+        if isinstance(guild_id, int)
+        else literal("guild_") + cast(guild_id, String)
     )
+    return func.obj_description(func.to_regnamespace(name), literal("pg_namespace"))
 
 
 def stamp_tools(stamp: str | None) -> str | None:
