@@ -12,8 +12,9 @@ from __future__ import annotations
 from collections.abc import Iterable, MutableMapping
 from typing import Any
 
-from fastapi.routing import _IncludedRouter
+from fastapi.routing import _EffectiveRouteContext, _IncludedRouter
 from starlette.routing import BaseRoute, Match
+from starlette.types import Scope
 
 #: Stands in for a request that lands on a mounted sub-app. A mount has no
 #: endpoint to read a marker off, which is a different answer from "no route
@@ -26,7 +27,9 @@ _MATCHES = "initiative.included_router_matches"
 _match = _IncludedRouter._match
 
 
-def _match_once(self: _IncludedRouter, scope: MutableMapping[str, Any]):
+def _match_once(
+    self: _IncludedRouter, scope: Scope
+) -> tuple[Match, Scope, BaseRoute | None, _EffectiveRouteContext | None]:
     """An included router's match, worked out once per request.
 
     FastAPI asks an included router for it to learn whether the router
