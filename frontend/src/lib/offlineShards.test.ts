@@ -127,6 +127,29 @@ describe("splitting the cache by community", () => {
     const saved = JSON.parse(store.data.get("react-query:g3") ?? "{}");
     expect(saved.clientState.queries[0].queryKey).toEqual(["/api/v1/c/3/tasks/49"]);
   });
+
+  it("still saves the cache waiting behind a write that failed", async () => {
+    let fail = true;
+    const flaky = {
+      ...store,
+      setItem: async (key: string, value: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (fail) {
+          fail = false;
+          throw new Error("QuotaExceededError");
+        }
+        store.data.set(key, value);
+      },
+    };
+    const p = build(flaky, () => ["platform"]);
+
+    const first = p.persistClient(client(["/api/v1/c/3/tasks/1"]));
+    await p.persistClient(client(["/api/v1/c/3/tasks/2"]));
+    await first;
+
+    const saved = JSON.parse(store.data.get("react-query:g3") ?? "{}");
+    expect(saved.clientState.queries[0].queryKey).toEqual(["/api/v1/c/3/tasks/2"]);
+  });
 });
 
 describe("cleaning up after itself", () => {

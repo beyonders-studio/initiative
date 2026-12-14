@@ -158,11 +158,17 @@ export const createShardedPersister = ({
       next = client;
       saving ??= (async () => {
         try {
+          let failed: unknown;
           while (next) {
             const latest = next;
             next = null;
-            await save(latest);
+            // A failed write still leaves the newer cache waiting its turn.
+            failed = await save(latest).then(
+              () => undefined,
+              (error: unknown) => error
+            );
           }
+          if (failed) throw failed;
         } finally {
           saving = null;
         }
