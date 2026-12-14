@@ -2,7 +2,8 @@
  * The desktop app's shell: what closing the window does, what a notification
  * click hands back, what the computer is told about opening at sign-in, when
  * the page hears that the person is at the computer, the window a vendor
- * page opens in, and the windows Home widgets pop out into.
+ * page opens in, the windows Home widgets pop out into, and reloading a page
+ * whose process ended.
  */
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -22,7 +23,9 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
       setWindowOpenHandler: (handler: (details: { url: string; frameName: string }) => unknown) => {
         this.openHandler = handler;
       },
+      reload: vi.fn(),
     });
+    destroy = vi.fn(() => this.emit("closed"));
     setAlwaysOnTop = vi.fn();
     getParentWindow = () => null;
     hide = vi.fn();
@@ -38,12 +41,12 @@ const { FakeWindow, FakeVendorWindow, FakeNotification, Emitter } = vi.hoisted((
   class FakeVendorWindow extends Emitter {
     static made: FakeVendorWindow[] = [];
     openHandler: ((details: { url: string }) => { action: string }) | null = null;
-    webContents = {
+    webContents = Object.assign(new Emitter(), {
       getURL: () => "https://github.test/",
       setWindowOpenHandler: (handler: (details: { url: string }) => { action: string }) => {
         this.openHandler = handler;
       },
-    };
+    });
     loadURL = vi.fn(async (_url: string) => undefined);
     close = vi.fn(() => this.emit("closed"));
     constructor(readonly options: { parent: unknown }) {
@@ -478,5 +481,42 @@ describe("a Home widget popped out", () => {
     expect(popOut.setAlwaysOnTop).toHaveBeenCalledWith(true, "floating");
     expect(close(popOut)).toBe(false);
     expect(close(window)).toBe(true);
+  });
+});
+
+describe("the page's process ending", () => {
+  it("reloads the window, not again while the reload is recent, and logs each time", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-14T19:00:00Z"));
+    const { desktop, window } = started();
+    await desktop.allowPopOuts();
+    const popOut = new FakeWindow();
+    electron.windows = [window, popOut];
+    electron.app.emit("browser-window-created", {}, popOut);
+    window.webContents.emit("did-create-window", popOut, { frameName: "home-widget:main:focus-1" });
+    const gone = (reason: string, exitCode: number) =>
+      window.webContents.emit("render-process-gone", {}, { reason, exitCode });
+
+    // A pop-out shares the page's process, so it hears the same ending.
+    popOut.webContents.emit("render-process-gone", {}, { reason: "oom", exitCode: -536870904 });
+    expect(popOut.webContents.reload).not.toHaveBeenCalled();
+    gone("oom", -536870904);
+    expect(window.webContents.reload).toHaveBeenCalledTimes(1);
+    // The widgets it popped out ended with it; the reloaded page opens them again.
+    expect(popOut.destroy).toHaveBeenCalled();
+
+    now.mockReturnValue(Date.parse("2026-12-14T19:01:00Z"));
+    gone("oom", -536870904);
+    expect(window.webContents.reload).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(Date.parse("2026-12-14T19:06:00Z"));
+    gone("crashed", 1);
+    expect(window.webContents.reload).toHaveBeenCalledTimes(2);
+
+    expect(readFileSync(join(electron.userData, "page-gone.log"), "utf8").split("\n")).toEqual([
+      "2026-12-14T19:00:00.000Z oom, exit code -536870904, reloaded",
+      "2026-12-14T19:01:00.000Z oom, exit code -536870904, not reloaded",
+      "2026-12-14T19:06:00.000Z crashed, exit code 1, reloaded",
+      "",
+    ]);
   });
 });
