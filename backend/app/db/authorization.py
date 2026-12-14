@@ -104,7 +104,9 @@ __all__ = [
     "plugin_refused",
     "plugin_scope",
     "render_guild_authorization_functions",
+    "scope_name",
     "standing_arg",
+    "tool_switched_on",
 ]
 
 #: Gate 0a: the rule itself — does an authentication satisfy one of a
@@ -954,19 +956,28 @@ def join_handler(initiative_expr: str) -> str:
 # in a gate.
 
 
-def plugin_scope(resource: str, write: bool, legs: Legs) -> str:
-    """An installed plug-in holds ``resource``'s read scope, or its write scope
-    when ``write``. ``resource`` is a ``PluginScopeResource`` value, or a tool
+def scope_name(resource: str) -> str:
+    """The scope ``resource`` names: a ``PluginScopeResource`` value, or a tool
     plug-in's kind, which names its tool's scope."""
     from app.db.plugin_tools import is_plugin_kind
 
     value = getattr(resource, "value", resource)
     if is_plugin_kind(value):
-        name = value
-    else:
-        name = PluginScopeResource(value).value
+        return value
+    return PluginScopeResource(value).value
+
+
+def _install_holds(name: str, held: str, legs: Legs) -> str:
+    """An installed plug-in holds the scope ``name`` (SQL text) among ``held``
+    (a ``text[]``). A person's request carries no install, and holds it."""
+    return legs.fold(f"{legs.bare('install_id')} IS NULL OR {name} = ANY ({held})")
+
+
+def plugin_scope(resource: str, write: bool, legs: Legs) -> str:
+    """An installed plug-in holds ``resource``'s read scope, or its write scope
+    when ``write`` (:func:`scope_name`)."""
     held = legs.bare("install_write" if write else "install_read")
-    return legs.fold(f"{legs.bare('install_id')} IS NULL OR '{name}' = ANY ({held})")
+    return _install_holds(f"'{scope_name(resource)}'", held, legs)
 
 
 def plugin_narrowed(initiative_expr: str, legs: Legs) -> str:
@@ -977,6 +988,19 @@ def plugin_narrowed(initiative_expr: str, legs: Legs) -> str:
         f"{legs.bare('install_id')} IS NULL OR {legs.bare('scope_initiative_id')} IS NULL"
     )
     return f"({unnarrowed} OR {initiative_expr} IS NOT NULL)"
+
+
+def tool_switched_on(key_suffix: str, initiative_expr: str, legs: Legs) -> str:
+    """The tool is switched on in the initiative ``initiative_expr`` names, for
+    this reader. ``key_suffix`` is SQL for ``':<kind>'``, the tool's half of
+    the standing's ``<initiative>:<kind>`` switch keys. Whoever reaches every
+    row reaches a tool that is switched off: the endpoints still refuse them,
+    and a maintenance sweep has to be able to see it."""
+    return (
+        f"({legs.reaches_everything} OR {initiative_expr} IS NULL"
+        f" OR ({initiative_expr}::text || {key_suffix})"
+        f" = ANY ({legs.in_this_guild('enabled_tools')}))"
+    )
 
 
 def plugin_refused(legs: Legs) -> str:
@@ -1007,6 +1031,48 @@ def in_body(sql: str) -> str:
 
 
 _B = IN_BODY
+
+#: An item's legs that read only its own row and the standing, as one call: an
+#: installed plug-in holds the tool's scope (``p_scope``, its write scope when
+#: ``p_write``) and, on a token narrowed to one initiative, the row belongs to
+#: one; and the tool is switched on in the row's initiative. Inside a policy
+#: each was a once-per-statement read of its own, and a statement plans every
+#: one of them wherever its policies reach the table. Called, they are one
+#: read of the standing, which the call takes.
+TOOL_OPEN = f"""\
+CREATE OR REPLACE FUNCTION tool_open(p_kind text, p_scope text, p_write boolean, p_initiative_id integer, p_st standing)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+AS $function$
+BEGIN
+    RETURN
+        {_install_holds("p_scope", f"CASE WHEN p_write THEN {_B.field('install_write')} ELSE {_B.field('install_read')} END", _B)}
+        AND {plugin_narrowed("p_initiative_id", _B)}
+        AND {tool_switched_on("':' || p_kind", "p_initiative_id", _B)};
+END
+$function$
+
+"""
+
+#: A trashed row's read, as one call (the row's own legs, as
+#: :data:`TOOL_OPEN`): whoever reaches every row, the member who put it there,
+#: or the plug-in that did. A live row is answered before it is called.
+TRASH_OPEN = f"""\
+CREATE OR REPLACE FUNCTION trash_open(p_deleted_by_kind text, p_deleted_by integer, p_user_id integer, p_st standing)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+AS $function$
+BEGIN
+    RETURN
+        {_B.reaches_everything}
+        OR (p_deleted_by_kind = 'member' AND p_deleted_by = p_user_id)
+        OR (p_deleted_by_kind = 'plugin' AND p_deleted_by = {_B.install_id});
+END
+$function$
+
+"""
 
 
 #: Gate 2: the hard isolation boundary. Every initiative-scoped table's
@@ -1729,6 +1795,8 @@ def guild_authorization_functions(tools: ToolSet) -> tuple[tuple[str, str], ...]
         ("current_standing", CURRENT_STANDING),
         ("reads_held", READS_HELD),
         ("reader_initiatives", READER_INITIATIVES),
+        ("tool_open", TOOL_OPEN),
+        ("trash_open", TRASH_OPEN),
         ("initiative_access", INITIATIVE_ACCESS),
         ("initiative_full_access", INITIATIVE_FULL_ACCESS),
         ("initiative_role_permits", _initiative_role_permits(tools)),
@@ -1754,6 +1822,8 @@ GUILD_FUNCTION_SIGNATURES: dict[str, str] = {
     "current_standing": "()",
     "reads_held": "()",
     "reader_initiatives": "()",
+    "tool_open": "(text, text, boolean, integer, public.standing)",
+    "trash_open": "(text, integer, integer, public.standing)",
     "initiative_access": "(integer, integer, boolean, public.standing)",
     "initiative_full_access": "(integer, boolean, public.standing)",
     "initiative_role_permits": "(integer, integer, text, boolean, public.standing)",

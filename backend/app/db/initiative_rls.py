@@ -58,10 +58,10 @@ from app.db.authorization import (
     STANDING,
     in_body,
     managed_write,
-    plugin_narrowed,
-    plugin_scope,
+    scope_name,
     seat_write,
     sql_values,
+    tool_switched_on,
 )
 from app.db.presence import present, present_to_member
 from app.models.platform.guild import AdminSurface, community_surface
@@ -198,20 +198,6 @@ def tool_present(kind_sql: str, write: bool) -> str:
     return f"({_P.system} OR ({_P.this_guild} AND {kind_sql} = ANY ({kinds.once})))"
 
 
-def _switch_leg(tool: ToolRecord, initiative: str, write: bool = False) -> str:
-    """Whether ``tool`` is switched on for ``initiative``, for this reader. A
-    tool plug-in's is first asked whether its install's state leaves it there
-    at all (:func:`tool_present`), which nobody's standing overrides."""
-    leg = (
-        f"({_P.reaches_everything} OR {initiative} IS NULL"
-        f" OR ({initiative}::text || ':{tool.kind}')"
-        f" = ANY ({_P.in_this_guild('enabled_tools')}))"
-    )
-    if not tool.installed:
-        return leg
-    return f"({tool_present(f"'{tool.kind}'", write)} AND {leg})"
-
-
 def _resource_call(tool: str, resource_id: str, initiative: str, write: bool) -> str:
     """Gate 4 alone, for a row that names its governing tool in a COLUMN.
 
@@ -250,22 +236,18 @@ def _tool_gate(
     An installed plug-in is asked two more things first: that it holds the tool's
     scope, read for SELECT and write for every other command, and, where its
     token is narrowed to one initiative, that the row belongs to an initiative
-    at all.
+    at all. Those and the tool's switch on the initiative read only the row and
+    the standing, and are asked as one call (``tool_open``). A tool plug-in's is
+    first asked whether its install's state leaves it there at all
+    (:func:`tool_present`), which nobody's standing overrides.
     """
-    legs: list[str] = [
-        plugin_scope(tool.scope, command != "SELECT", _P),
-        plugin_narrowed(initiative, _P),
-    ]
-
-    # Every tool carries a switch on the initiative. A community admin or a PAM
-    # grantee reaches the content of a tool that is switched off — the endpoints
-    # still refuse them, and a maintenance sweep has to be able to see it.
-    #
-    # Which initiatives have it on is in the request's standing, as one pair per
-    # initiative the reader is in: an admin, a grantee and a system sweep are
-    # already admitted above, so those are the only ones whose switch can decide
-    # anything for them.
-    legs.append(_switch_leg(tool, initiative, write))
+    legs: list[str] = []
+    if tool.installed:
+        legs.append(tool_present(f"'{tool.kind}'", write))
+    legs.append(
+        f"tool_open('{tool.kind}', '{scope_name(tool.scope)}',"
+        f" {_sql_bool(command != 'SELECT')}, {initiative}, {STANDING})"
+    )
 
     key = tool.create_permission if creating else tool.view_permission
     default = "false" if creating else str(tool.spec.on_by_default).lower()
@@ -1939,7 +1921,7 @@ def _collection_writer(initiative: str) -> str:
     """Changing a collection: the Files switch on in its initiative, and a role
     there that creates files. Its own sharing is none, so nothing else."""
     return (
-        f"({_switch_leg(_FILES, initiative)}"
+        f"({tool_switched_on(f"':{_FILES.kind}'", initiative, _P)}"
         f" AND initiative_role_permits({initiative}, {gucs.USER_ID}, "
         f"'{_FILES.create_permission}', false, {STANDING}))"
     )

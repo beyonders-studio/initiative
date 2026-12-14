@@ -28,7 +28,7 @@ from app.db.install_standing_test import (
     _install,
     _route,
 )
-from app.db.plugin_rls import PLUGIN_REFUSED_TABLES, PLUGIN_TABLE_ACCESS
+from app.db.plugin_rls import PLUGIN_FLOOR, PLUGIN_REFUSED_TABLES, PLUGIN_TABLE_ACCESS
 from app.models.platform.guild import CommunityRole
 from app.models.tenant.calendar import Calendar
 from app.models.tenant.calendar_event import CalendarEvent
@@ -51,9 +51,10 @@ from app.testing import (
     route_session_to_guild,
 )
 
-#: The install, as a policy reads it: on its own, or inside a fold of legs
-#: that ask nothing of the row (``Legs.fold``).
-_INSTALL_LEG = IN_POLICY.bare("install_id")
+#: The install, as a policy reads it: on its own, inside a fold of legs that
+#: ask nothing of the row (``Legs.fold``), or in the call that asks it with a
+#: tool's other legs on its own row (``tool_open``).
+_INSTALL_LEGS = (IN_POLICY.bare("install_id"), "tool_open(")
 
 
 # ---------------------------------------------------------------------------
@@ -78,7 +79,7 @@ def _policies() -> dict[str, list[tuple[str, str, str]]]:
 
 def _asks_the_install(policies, table: str, command: str) -> bool:
     return any(
-        _INSTALL_LEG in body
+        any(leg in body for leg in _INSTALL_LEGS)
         for _kind, cmd, body in policies.get(table, [])
         if cmd in (command, "ALL")
     )
@@ -126,11 +127,13 @@ def test_every_table_a_plugin_reaches_asks_the_install():
             assert _asks_the_install(policies, table, command), (table, command)
 
     found: dict[str, set[str]] = {}
-    for name, table, kind, _command, _body in _POLICY.findall(
+    for name, table, kind, _command, body in _POLICY.findall(
         render_guild_rls_ddl(BUILTIN_TOOLS)
     ):
         if name.startswith("plugin_scope_"):
             assert kind == "RESTRICTIVE", (table, name)
+            # Planned for an installed plug-in's role alone.
+            assert body.startswith(f"TO {PLUGIN_FLOOR} "), (table, name)
             found.setdefault(table, set()).add(name)
     assert set(found) == set(PLUGIN_POLICY_TABLES)
 

@@ -33,6 +33,11 @@ from app.db.initiative_rls import governing_walk, paths_for
 from app.db.search_index import SEARCH_SOURCES
 from app.models.platform.guild import AdminSurface
 
+#: The ``public`` floor only ``guild_<id>_plugin`` inherits, and so the role
+#: the installed-plugin policies name: a person's request carries no install,
+#: and Postgres plans no policy for a role it does not name.
+PLUGIN_FLOOR = "plugin_install_base"
+
 
 class PluginTableKind(str, Enum):
     #: Content a plug-in reads, and writes when its scope allows.
