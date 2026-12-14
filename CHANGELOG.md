@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The desktop app stays on screen.** Its window no longer runs out of memory and turns white a minute or so after it opens, when it reconnects to the server.
 - **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
 - **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does.
 - **Home's widgets open faster.** The greeting, **Getting started**, **Focus**, **Coming up** and the phone widgets load only the parts of your tasks and events they show.

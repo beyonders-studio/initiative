@@ -106,43 +106,68 @@ export const createShardedPersister = ({
     await store.removeItem(shardKey(shard));
   };
 
+  /** The newest cache handed over while a save was running, saved after it. */
+  let next: PersistedClientLike | null = null;
+  let saving: Promise<void> | null = null;
+
+  const save = async (client: PersistedClientLike): Promise<void> => {
+    const byShard = new Map<string, DehydratedQuery[]>();
+    for (const query of client.clientState.queries) {
+      const shard = shardOf(query.queryKey);
+      const bucket = byShard.get(shard);
+      if (bucket) bucket.push(query);
+      else byShard.set(shard, [query]);
+    }
+
+    const now = Date.now();
+    for (const [shard, queries] of byShard) {
+      // Mutations are never persisted, so every shard carries an empty list.
+      const body = JSON.stringify({ mutations: [], queries });
+      if (lastWritten.get(shard) === body) {
+        // Unchanged since the last save — the write would be a no-op, and on
+        // a phone the cheapest write is the one that does not happen.
+        continue;
+      }
+      await store.setItem(
+        shardKey(shard),
+        JSON.stringify({ timestamp: now, buster: client.buster, clientState: JSON.parse(body) })
+      );
+      lastWritten.set(shard, body);
+      known[shard] = now;
+      loaded.add(shard);
+    }
+
+    // A shard this session actually restored, now holding nothing, has been
+    // emptied rather than merely left alone — so it goes.
+    for (const shard of [...loaded]) {
+      if (!byShard.has(shard)) {
+        await dropShard(shard);
+      }
+    }
+
+    await writeIndex(client.buster);
+  };
+
   return {
-    persistClient: async (client) => {
-      const byShard = new Map<string, DehydratedQuery[]>();
-      for (const query of client.clientState.queries) {
-        const shard = shardOf(query.queryKey);
-        const bucket = byShard.get(shard);
-        if (bucket) bucket.push(query);
-        else byShard.set(shard, [query]);
-      }
-
-      const now = Date.now();
-      for (const [shard, queries] of byShard) {
-        // Mutations are never persisted, so every shard carries an empty list.
-        const body = JSON.stringify({ mutations: [], queries });
-        if (lastWritten.get(shard) === body) {
-          // Unchanged since the last save — the write would be a no-op, and on
-          // a phone the cheapest write is the one that does not happen.
-          continue;
+    // TanStack saves on every cache event, unthrottled, so a reconnect that
+    // refetches every query used to start hundreds of saves at once, each
+    // holding its own JSON of every shard until the write finished, and the
+    // page ran out of memory. One save runs at a time; whatever arrives
+    // meanwhile collapses into one save of the newest cache.
+    persistClient: (client) => {
+      next = client;
+      saving ??= (async () => {
+        try {
+          while (next) {
+            const latest = next;
+            next = null;
+            await save(latest);
+          }
+        } finally {
+          saving = null;
         }
-        await store.setItem(
-          shardKey(shard),
-          JSON.stringify({ timestamp: now, buster: client.buster, clientState: JSON.parse(body) })
-        );
-        lastWritten.set(shard, body);
-        known[shard] = now;
-        loaded.add(shard);
-      }
-
-      // A shard this session actually restored, now holding nothing, has been
-      // emptied rather than merely left alone — so it goes.
-      for (const shard of [...loaded]) {
-        if (!byShard.has(shard)) {
-          await dropShard(shard);
-        }
-      }
-
-      await writeIndex(client.buster);
+      })();
+      return saving;
     },
 
     restoreClient: async () => {
@@ -198,6 +223,9 @@ export const createShardedPersister = ({
       // what is on disk. A purge can run before anything was ever restored —
       // startup discarding a cache with no session beside it — and deleting
       // only the shards already in hand would leave the rest behind.
+      // A save still running or queued would write the content straight back.
+      next = null;
+      await saving?.catch(() => undefined);
       const index = parse<ShardIndex>(await store.getItem(INDEX_KEY));
       const everything = new Set([...Object.keys(known), ...Object.keys(index?.shards ?? {})]);
       for (const shard of everything) {
