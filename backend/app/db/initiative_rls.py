@@ -928,6 +928,20 @@ def _entity_dac(table: str, paths: Mapping[str, InitiativePath]) -> DacPath | No
     return _dac_self(dac.tool, aliased=True)
 
 
+def write_standing(path: InitiativePath, alias: str) -> list[str]:
+    """What writing about a row asks of a reader who can already read it,
+    leg by leg, for a table whose entry ``path`` is not folded: its
+    initiative at write standing, and for a tool plug-in's kind, whether its
+    tool may be written (:func:`tool_present`; the row's own SELECT policy
+    asks whether it is there to read). ``alias`` names the row."""
+    member = path.responding or path.predicate
+    legs = [f"({member(alias, True)})"]
+    tool = path.dac.tool if path.dac is not None else None
+    if tool is not None and tool.installed:
+        legs.append(tool_present(f"'{tool.kind}'", True))
+    return legs
+
+
 def _entity_arm(table: str, paths: Mapping[str, InitiativePath]) -> str:
     """What one kind asks of a reader beyond being able to see the row.
 
@@ -957,13 +971,7 @@ def _entity_arm(table: str, paths: Mapping[str, InitiativePath]) -> str:
         return "(NOT p_need_write AND NOT p_need_share_write) OR " + path.folded(
             "re", "p_need_write", "p_need_share_write"
         )
-    member = path.responding or path.predicate
-    legs = [f"(NOT p_need_write OR ({member('re', True)}))"]
-    tool = path.dac.tool if path.dac is not None else None
-    if tool is not None and tool.installed:
-        # The row's own SELECT policy asks whether a tool plug-in's tool is
-        # there to read; writing about the row asks whether it may be written.
-        legs.append(f"(NOT p_need_write OR {tool_present(f"'{tool.kind}'", True)})")
+    legs = [f"(NOT p_need_write OR {leg})" for leg in write_standing(path, "re")]
     dac = _entity_dac(table, paths)
     if dac is not None:
         sharing = dac.predicate("re", "UPDATE", True)
