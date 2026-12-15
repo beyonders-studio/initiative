@@ -136,9 +136,10 @@ class Sweep:
     #: source, and its earliest value is a due time beside ``next_due``.
     due_column: str | None = None
     #: ``(community, now)``: the sweep's next due time read outside the
-    #: community's schema, for a sweep whose work is kept in ``public`` (where
-    #: the community's role reads nothing). The reconcile asks this in place of
-    #: ``next_due``, which such a sweep, answering its own, never has run.
+    #: community's role, for a sweep whose work is kept in ``public`` (where
+    #: that role reads nothing) or is read as the system login. The reconcile
+    #: asks this in place of ``next_due``, which such a sweep, answering its
+    #: own, never has run.
     due_outside: Callable[[int, datetime], Awaitable[datetime | None]] | None = None
 
     def due_tables(self, tools: ToolSet) -> list[Table]:
@@ -302,11 +303,13 @@ def sweeps() -> tuple[Sweep, ...]:
             every=minute,
             calls_out=True,
             visit=outbox_poller.drain_guild,
+            answers=True,
             # A subscribed community's new events wake it at once
             # (outbox_poller.hint); the outbox sources are the backstop should
             # that wake be lost. A community with no subscription answers that
             # visit with one read.
-            next_due=outbox_poller.next_due,
+            next_due=lambda _now: select(literal(None)),
+            due_outside=outbox_poller.due_outside,
             sources=(
                 on_insert("event_outbox", after=minute),
                 on_insert("plugin_event_outbox", after=minute),
@@ -1340,7 +1343,7 @@ async def reconcile(session: AsyncSession, guild_id: int) -> datetime:
         )
     ).execution_options(include_deleted=True)
     row = list((await session.exec(probe)).one())
-    # The sweeps whose work the community's own role cannot read.
+    # The sweeps whose work is read outside the community's own role.
     for sweep in sweeps():
         if sweep.due_outside is not None:
             checked.append(sweep)
