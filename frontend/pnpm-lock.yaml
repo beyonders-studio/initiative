@@ -219,8 +219,8 @@ importers:
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/camera':
-        specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@9.1.1)
+        specifier: ^9.0.1
+        version: 9.0.1(@capacitor/core@9.1.1)
       '@capacitor/core':
         specifier: ^9.1.1
         version: 9.1.1
@@ -839,8 +839,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/camera@9.0.0':
-    resolution: {integrity: sha512-Q4kC52z28+6GUTOc8UgM4gcCWvHnFNYRgeta2HbTbUvVO6DguRYhSK95n5EL7g83gKvgYHQzGYJPodckFLBfcg==}
+  '@capacitor/camera@9.0.1':
+    resolution: {integrity: sha512-H6SyiceXgeIe8D9uFe6kdBasHsU76EHF9wtmuFGox7WKKS1OUdpL3w402y3shBAdJNwrmEcnQHcMS56i1lG6tA==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -6497,7 +6497,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.1.1
 
-  '@capacitor/camera@9.0.0(@capacitor/core@9.1.1)':
+  '@capacitor/camera@9.0.1(@capacitor/core@9.1.1)':
     dependencies:
       '@capacitor/core': 9.1.1
 
