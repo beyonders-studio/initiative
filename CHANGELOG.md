@@ -7,35 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **Connecting a store from Shopify offers only your communities.** The page the Initiative app's Connect button opens lists the communities you're a superadmin of, and no longer offers to start a new one.
-- **An easier API reference.** The developer site's [REST API](https://beyonders-studio.github.io/initiative/developers/reference/rest-api/) and [Plug-in API](https://beyonders-studio.github.io/initiative/developers/reference/plugin-api/) pages group every route in a menu, and show its parameters beside sample requests in curl, Node.js, Python and more. Each route has its own link.
-
-### Removed
-
-- **Pausing sales (server operators).** `BILLING_SALES_PAUSED`, which hid every plan, upgrade and pricing page while billing kept managing plans, is gone, with the front page's form for requesting a paid plan that came with it. Where `BILLING_URL` is set, plans and upgrades show; unset it to hide them.
 
 ### Fixed
 
-- **Plug-ins open in the Android app.** Since 0.84.0, plug-in pages such as Hoard said "This plug-in could not be opened", because the app dropped the cookie each one signs you in with. The fix comes with the app's next update.
-- **The desktop app stays on screen.** Its window no longer runs out of memory and turns white a minute or so after it opens, when it reconnects to the server.
-- **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
-- **The desktop app reloads a blank window.** When its page stops, out of memory or after a crash, the window reloads by itself, and the reason goes in `page-gone.log` in the app's data folder.
-- **Pages load faster.** Every page that reads a community does less work each time it opens, and lists across your communities, such as **My Tasks** and Home, gain the most.
-- **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does, and task lists in big projects open in about half the time.
-- **Home's widgets open faster.** The greeting, **Getting started**, **Focus**, **Coming up** and the phone widgets load only the parts of your tasks and events they show.
-- **Stats open faster.** **My Stats** and Home's **My progress** read your tasks once in each community, so they load in a fraction of the time.
-- **Pinned tools load faster.** An initiative with many pinned tools fills its sidebar's **Pinned** section in about two thirds of the time.
-- **Activity opens faster.** A busy community's **Activity** feed and **Catch me up** load in about a third of the time.
-- **Pictures you've seen open faster.** Come back to a picture after a few minutes and the app checks that you may still see it, without downloading it again.
-- **Webhooks ask less of the database (server operators).** In a busy community with webhooks, working out when the next delivery is due takes about a twentieth of the time.
-- **A store's events all arrive.** When a service sent several webhooks about one change with the same body, such as Shopify's order placed and order paid, Initiative kept only the first. Automations that start on the others sometimes never ran.
-- **Backlog trend across communities.** With all your communities shown, **My Stats** calls your backlog growing or shrinking from this week's tasks, as it does for one community.
-- **Table text sits at the top of its cell.** In documents, wiki pages and posts, a table cell's words start at its top unless you pick middle or bottom, as in Word and every export (#3871).
+- **A store's events all arrive.** When a service sends several webhooks about one change, such as Shopify's order placed and order paid, Initiative keeps every one, not only the first.
+- **Plug-ins open in the Android app.** Update the app to open plug-in pages such as Hoard, which 0.84.0 answered with "This plug-in could not be opened".
+- **The desktop app stays on screen.** Its window no longer runs out of memory and turns white after reconnecting to the server. If its page ever stops, it reloads by itself and notes the reason in `page-gone.log` in the app's data folder.
+- **Efficiency fixes.** Opening Initiative, boards, task lists, **My Tasks**, Home, **My Stats**, the calendar, pinned tools and **Activity** all take less time, and the server does less work for each page.
+- **Files keep alignment and cell formatting.** PDF and Word exports keep centered, right-aligned and justified text, in table cells too, and Markdown tables keep their columns' alignment both ways. A document made from a Word or OpenDocument file also keeps its cells' fill, borders and vertical alignment.
 - **Room to write between widgets.** Click the space between two widgets or tables, or click a widget and press **Enter**, to start a line there (#3871).
-- **Files keep alignment and cell formatting.** Centered, right-aligned and justified text, in a table cell or out, stays that way in PDF and Word exports and when a Word or OpenDocument file becomes a document, which keeps its cells' fill, borders and vertical alignment too. A Markdown table keeps its columns' alignment both ways.
-- **Connecting a store says what happened.** After a community connection such as a Shopify store finished, Initiative said your own account was linked. It now says the connection was saved.
+- **Table text sits at the top of its cell.** In documents, wiki pages and posts, a table cell's words start at its top unless you pick middle or bottom, as in Word and every export (#3871).
+- **Backlog trend across communities.** With all your communities shown, **My Stats** calls your backlog growing or shrinking from this week's tasks, as it does for one community.
+- **Connecting a store says what happened.** Connect a community to a service, such as a Shopify store, and Initiative says the connection is saved, not that your own account is linked.
 
 ## [0.84.0] - 2026-12-11
 
