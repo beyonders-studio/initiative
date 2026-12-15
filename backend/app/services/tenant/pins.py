@@ -17,15 +17,27 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import (
+    Boolean,
+    Integer,
+    Text,
+    case,
+    column,
+    delete,
+    func,
+    literal_column,
+    select,
+    values,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tool_set import ToolRecord
 from app.db import reference_targets
-from app.db.authorization import standing_arg
+from app.db.initiative_rls import paths_for, write_standing
 from app.db.reference_targets import Resolved
+from app.db.session import routed_tools
 from app.models.platform.guild import AdminSurface
 from app.models.tenant.initiative import InitiativeRule
 from app.models.tenant.initiative_pin import InitiativePin
@@ -71,29 +83,52 @@ async def list_pins(
             session, kind, ids, user_id=user_id
         )
         resolved.update({(kind, entity_id): row for entity_id, row in found.items()})
-    writable: set[int] = set()
-    if pins:
-        writable = set(
-            (
-                await session.exec(
-                    select(InitiativePin.id).where(
-                        col(InitiativePin.id).in_([pin.id for pin in pins]),
-                        func.entity_access(
-                            InitiativePin.entity_type,
-                            InitiativePin.entity_id,
-                            True,
-                            False,
-                            standing_arg(),
-                        ),
-                    )
-                )
-            ).scalars()
-        )
+    writable = await _writable(session, resolved.values())
     return [
-        Pinned(pin=pin, target=target, writable=pin.id in writable)
+        Pinned(
+            pin=pin,
+            target=target,
+            writable=(target.entity_type, target.initiative_id) in writable,
+        )
         for pin in pins
         if (target := resolved.get((pin.entity_type, pin.entity_id))) is not None
     ]
+
+
+async def _writable(
+    session: AsyncSession, targets: Iterable[Resolved]
+) -> set[tuple[str, int | None]]:
+    """Each ``(kind, initiative)`` of ``targets`` whose tools the reader may
+    change: what ``entity_access`` asks at write standing of a row the reader
+    can read (``initiative_rls.write_standing``). Those legs read only the
+    row's kind and initiative, so they are asked once a pair rather than once
+    a pin; a leg that read more of the row would name a column the pair does
+    not have, and fail."""
+    pairs = {(target.entity_type, target.initiative_id) for target in targets}
+    if not pairs:
+        return set()
+    tools = routed_tools(session)
+    paths = paths_for(tools)
+    pair = values(
+        column("kind", Text), column("initiative_id", Integer), name="pair"
+    ).data(list(pairs))
+    legs = case(
+        *(
+            (
+                pair.c.kind == kind,
+                literal_column(
+                    " AND ".join(
+                        write_standing(paths[tools.kind_tables[kind]], pair.name)
+                    ),
+                    Boolean,
+                ),
+            )
+            for kind in {kind for kind, _ in pairs}
+        ),
+        else_=False,
+    )
+    rows = await session.exec(select(pair.c.kind, pair.c.initiative_id).where(legs))
+    return {(kind, initiative_id) for kind, initiative_id in rows.all()}
 
 
 async def entity_initiative(
