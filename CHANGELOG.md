@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stats open faster.** **My Stats** and Home's **My progress** read your tasks once in each community, so they load in a fraction of the time.
 - **Pinned tools load faster.** An initiative with many pinned tools fills its sidebar's **Pinned** section in about two thirds of the time.
 - **Activity opens faster.** A busy community's **Activity** feed and **Catch me up** load in about a third of the time.
+- **Pictures you've seen open faster.** Come back to a picture after a few minutes and the app checks that you may still see it, without downloading it again.
 - **Webhooks ask less of the database (server operators).** In a busy community with webhooks, working out when the next delivery is due takes about a twentieth of the time.
 - **A store's events all arrive.** When a service sent several webhooks about one change with the same body, such as Shopify's order placed and order paid, Initiative kept only the first. Automations that start on the others sometimes never ran.
 - **Backlog trend across communities.** With all your communities shown, **My Stats** calls your backlog growing or shrinking from this week's tasks, as it does for one community.

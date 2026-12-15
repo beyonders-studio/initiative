@@ -32,6 +32,7 @@ from app.api.deps import (
     establish_guild_access,
     get_upload_user,
     raise_for_guild_access,
+    unchanged,
 )
 from app.api.embed_csp import content_security_policy, plugin_frame_policy
 from app.api.plugin_openapi import build_plugin_openapi, mark_plugin_scopes
@@ -624,6 +625,7 @@ async def serve_upload_file(
     the path-addressed guild. ``size=display`` serves the copy of a picture
     drawn for pages (``attachments.picture_copies``), where it has one."""
     from pathlib import Path as FilePath
+    from urllib.parse import quote
 
     from sqlalchemy import text
 
@@ -668,14 +670,6 @@ async def serve_upload_file(
     if names[-1] in found:
         filename = names[-1]
 
-    # Storage is touched only after authorization passes. open_readable returns
-    # None for a missing/traversal key -> 404 (same fail-closed shape as before).
-    blob = get_guild_storage(guild_id).open_readable(
-        filename, byte_range=requested_range(request.headers.get("range"))
-    )
-    if blob is None:
-        raise HTTPException(status_code=404)
-
     # A stored file never changes under its name — every write, including a
     # new version of a picture, gets a fresh UUID — so the bytes behind a URL
     # are safe to reuse. The decision above them is re-made per request, so
@@ -683,18 +677,33 @@ async def serve_upload_file(
     # requests one session of scrolling a collection makes, and short enough that
     # access is re-checked while somebody is still reading. ``private`` keeps
     # shared caches out of it, and ``must-revalidate`` bounds the entry to
-    # that window.
+    # that window. After it, a browser still holding the file it names is told
+    # so rather than sent it again.
+    stored_name = FilePath(filename).name
     headers: dict[str, str] = {
         "Cache-Control": f"private, max-age={UPLOAD_CACHE_SECONDS}, must-revalidate",
+        "ETag": f'"{quote(stored_name)}"',
         "X-Content-Type-Options": "nosniff",
     }
     # What the file is, as the server recorded it when it was written — so a
     # local blob and an S3 one describe themselves the same way, rather than
     # each backend answering from what it happens to have.
-    stored_type = found[FilePath(filename).name]
+    stored_type = found[stored_name]
     if stored_type not in INLINE_UPLOAD_TYPES:
         headers["Content-Disposition"] = "attachment"
         headers["Content-Security-Policy"] = USER_CONTENT_CSP
+    # With every header above, since a browser updates the copy it holds from
+    # this answer's.
+    if unchanged(request, headers["ETag"]):
+        return Response(status_code=304, headers=headers)
+
+    # Storage is touched only after authorization passes. open_readable returns
+    # None for a missing/traversal key -> 404 (same fail-closed shape as before).
+    blob = get_guild_storage(guild_id).open_readable(
+        filename, byte_range=requested_range(request.headers.get("range"))
+    )
+    if blob is None:
+        raise HTTPException(status_code=404)
     logger.info("upload_served filename=%s user=%d", filename, current_user.id)
     return build_upload_response(blob, media_type=stored_type, headers=headers)
 
