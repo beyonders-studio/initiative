@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **First visits load faster.** The server sends the app's own files about five times faster, so opening Initiative for the first time, or after an update, takes less waiting.
 - **The desktop app reloads a blank window.** When its page stops, out of memory or after a crash, the window reloads by itself, and the reason goes in `page-gone.log` in the app's data folder.
 - **Pages load faster.** Every page that reads a community does less work each time it opens, and lists across your communities, such as **My Tasks** and Home, gain the most.
-- **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does.
+- **Task lists open faster.** Boards, task lists, My Tasks and the calendar spend less time working out what holds each task up, most of all when nothing does, and task lists in big projects open in about half the time.
 - **Home's widgets open faster.** The greeting, **Getting started**, **Focus**, **Coming up** and the phone widgets load only the parts of your tasks and events they show.
 - **Stats open faster.** **My Stats** and Home's **My progress** read your tasks once in each community, so they load in a fraction of the time.
 - **A store's events all arrive.** When a service sent several webhooks about one change with the same body, such as Shopify's order placed and order paid, Initiative kept only the first. Automations that start on the others sometimes never ran.
