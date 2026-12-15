@@ -204,8 +204,8 @@ importers:
   .:
     dependencies:
       '@capacitor-community/keep-awake':
-        specifier: ^8.0.1
-        version: 8.0.1(@capacitor/core@9.1.1)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor-community/safe-area':
         specifier: ^8.0.1
         version: 8.0.1(patch_hash=7fad69249dab87e58222b7c4f0a3a9d82aeb5e9ad6291bd45e48bd6c1c747a3a)(@capacitor/core@9.1.1)
@@ -249,8 +249,8 @@ importers:
         specifier: ^0.1.1
         version: 0.1.1(@capacitor/core@9.1.1)
       '@capawesome/capacitor-passkeys':
-        specifier: ^0.1.2
-        version: 0.1.2(@capacitor/core@9.1.1)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capgo/capacitor-share-target':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.1.1)
@@ -809,10 +809,10 @@ packages:
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}
 
-  '@capacitor-community/keep-awake@8.0.1':
-    resolution: {integrity: sha512-wTI5A6FWl5gWoMduzJ5euuJ1P73SO+rea0jV6vNdmz5TLbwIDhufelFe/GowNvU9gog6kDYbFhJ2pOp9ua1f3w==}
+  '@capacitor-community/keep-awake@9.0.0':
+    resolution: {integrity: sha512-LL9LOj0STC3/cAmiPS2i8/Hk5wxaGbcqTH92yI2y93VAi7aXsihjR9R3fOzIJqrlrmhBdNTowAS8lPPTEnmPqg==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@capacitor-community/safe-area@8.0.1':
     resolution: {integrity: sha512-zVVQ7k94DbOff1mHP8qrZGTJZWyhGZnKHD2eXdcobIoOBFW9CeVphLNZYDCop/DBsHXfv6r8k0/Ac8xMIlwT+A==}
@@ -897,10 +897,10 @@ packages:
       electron:
         optional: true
 
-  '@capawesome/capacitor-passkeys@0.1.2':
-    resolution: {integrity: sha512-egaDs8M1XjYKG0tmc2brmpnQTCdnlq9NxA6dOMtS4cJY9viYkGPSdt8heaswey5uv8bYo3cxKeQcCZknypG5Hw==}
+  '@capawesome/capacitor-passkeys@9.0.0':
+    resolution: {integrity: sha512-43PDHBMfSMF81nNaeY9xAp/cqrvMOhRg2Y9bxgf1jH6YnmD7r4S4dGeOUECu7H4q3VqqXfGk6aCYVqqKxHSbCg==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@capgo/capacitor-share-target@9.0.0':
     resolution: {integrity: sha512-7m4Gyc1KkOMBiTPxumXnOvFtTtg0R8zwhUIgTEtAJfnTCu9BzRKCx9cYoJdTcFedIDr1J16php88sWPax3bLBA==}
@@ -6462,7 +6462,7 @@ snapshots:
 
   '@braintree/sanitize-url@7.1.2': {}
 
-  '@capacitor-community/keep-awake@8.0.1(@capacitor/core@9.1.1)':
+  '@capacitor-community/keep-awake@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
       '@capacitor/core': 9.1.1
 
@@ -6565,7 +6565,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.1.1
 
-  '@capawesome/capacitor-passkeys@0.1.2(@capacitor/core@9.1.1)':
+  '@capawesome/capacitor-passkeys@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
       '@capacitor/core': 9.1.1
 

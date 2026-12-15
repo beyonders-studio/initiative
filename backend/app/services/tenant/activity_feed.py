@@ -175,11 +175,9 @@ def _verb() -> str:
             WHEN o.resource_type = 'tasks' AND 'completed_at' = ANY (o.changed) THEN
                 CASE WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.id = o.resource_id
                                   AND t.completed_at IS NOT NULL)
-                      AND NOT EXISTS (SELECT 1 FROM changes later
-                                       WHERE later.resource_type = 'tasks'
-                                         AND later.resource_id = o.resource_id
-                                         AND 'completed_at' = ANY (later.changed)
-                                         AND later.occurred_at > o.occurred_at)
+                      AND o.occurred_at = max(o.occurred_at)
+                          FILTER (WHERE 'completed_at' = ANY (o.changed))
+                          OVER (PARTITION BY o.resource_type, o.resource_id)
                      THEN '{Verb.completed.value}' ELSE '{Verb.moved.value}' END
             WHEN o.resource_type = 'tasks' AND 'task_status_id' = ANY (o.changed)
                 THEN '{Verb.moved.value}'
@@ -234,45 +232,43 @@ def _statement(tools: list[str] | None) -> Any:
         CROSS JOIN LATERAL content_item_of(o.resource_type, o.resource_id, o.parents)
             AS item
     ),
-    per_actor AS (
-        SELECT kind, id, actor, install, max(occurred_at) AS last
-        FROM attributed
-        WHERE actor IS DISTINCT FROM :reader AND verb IS NOT NULL
-        GROUP BY kind, id, actor, install
+    -- Other people's changes are news; the reader's own only say the item is
+    -- theirs. A person's newest change to an item stands for them in it.
+    marked AS (
+        SELECT *, row_number() OVER (PARTITION BY kind, id, news, actor, install
+                                     ORDER BY occurred_at DESC) AS nth
+        FROM (SELECT *, actor IS DISTINCT FROM :reader AND verb IS NOT NULL AS news
+              FROM attributed) a
     ),
+    -- Every item's changes in one grouped pass, so the work grows with the
+    -- changes rather than with the changes times the items.
     items AS (
-        SELECT p.kind, p.id, max(p.last) AS latest,
-               (array_agg(p.actor ORDER BY p.last DESC, p.actor, p.install))
-                   [1:{ACTORS_SHOWN}] AS actors,
-               (array_agg(p.install ORDER BY p.last DESC, p.actor, p.install))
-                   [1:{ACTORS_SHOWN}] AS installs,
-               bool_or(p.install IS NULL) AS by_people,
-               count(*) AS actor_count
-        FROM per_actor p
-        GROUP BY p.kind, p.id
+        SELECT kind, id, max(occurred_at) FILTER (WHERE news) AS latest,
+               (array_agg(actor ORDER BY occurred_at DESC, actor, install)
+                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS actors,
+               (array_agg(install ORDER BY occurred_at DESC, actor, install)
+                   FILTER (WHERE news AND nth = 1))[1:{ACTORS_SHOWN}] AS installs,
+               bool_or(install IS NULL) FILTER (WHERE news) AS by_people,
+               count(*) FILTER (WHERE news AND nth = 1) AS actor_count,
+               array_agg(DISTINCT verb ORDER BY verb) FILTER (WHERE news) AS verbs,
+               array_agg(verb || ':' || coalesce(actor::text, '')
+                         || ':' || coalesce(install::text, '')
+                         ORDER BY occurred_at DESC) FILTER (WHERE news) AS done,
+               -- As JSON, since arrays of different lengths do not stack.
+               jsonb_agg(changed)
+                   FILTER (WHERE news AND verb = '{Verb.edited.value}') AS edits,
+               bool_or(actor = :reader) IS TRUE AS changed
+        FROM marked
+        GROUP BY kind, id
+        HAVING bool_or(news)
     )
     SELECT i.kind AS entity_type, i.id AS entity_id, i.latest, i.actors,
-           i.installs, i.by_people, i.actor_count,
-           (SELECT array_agg(DISTINCT a.verb ORDER BY a.verb) FROM attributed a
-             WHERE a.kind = i.kind AND a.id = i.id
-               AND a.actor IS DISTINCT FROM :reader AND a.verb IS NOT NULL)
-               AS verbs,
-           (SELECT array_agg(DISTINCT f ORDER BY f) FROM attributed a
-             CROSS JOIN LATERAL unnest(a.changed) AS f
-             WHERE a.kind = i.kind AND a.id = i.id
-               AND a.actor IS DISTINCT FROM :reader
-               AND a.verb = '{Verb.edited.value}' AND f <> ALL (:unnamed))
-               AS fields,
-           (SELECT array_agg(a.verb || ':' || coalesce(a.actor::text, '')
-                             || ':' || coalesce(a.install::text, '')
-                             ORDER BY a.occurred_at DESC)
-              FROM attributed a
-             WHERE a.kind = i.kind AND a.id = i.id
-               AND a.actor IS DISTINCT FROM :reader AND a.verb IS NOT NULL)
-               AS done,
-           EXISTS (SELECT 1 FROM attributed a
-                    WHERE a.kind = i.kind AND a.id = i.id AND a.actor = :reader)
-               AS changed,
+           i.installs, i.by_people, i.actor_count, i.verbs,
+           (SELECT array_agg(DISTINCT f ORDER BY f)
+              FROM jsonb_array_elements(i.edits) AS e (edit),
+                   jsonb_array_elements_text(e.edit) AS f
+             WHERE f <> ALL (:unnamed)) AS fields,
+           i.done, i.changed,
            coalesce(mine.viewed_at > :since, false) AS opened,
            mine_tool.bookmarked_at IS NOT NULL AS bookmarked,
            (mine.subscribed_at IS NOT NULL OR mine_tool.subscribed_at IS NOT NULL)
@@ -285,9 +281,13 @@ def _statement(tools: list[str] | None) -> Any:
     JOIN search_entries se
       ON se.entity_type = i.kind AND se.entity_id = i.id AND se.chunk_ix = 0
      AND NOT se.archived AND NOT se.template
-    LEFT JOIN engagement_levels l ON l.entity_type = i.kind AND l.entity_id = i.id
+    -- Through the entry's key rather than the item's, which is the same: the
+    -- planner then looks each item's row up instead of reading every row.
+    LEFT JOIN engagement_levels l
+      ON l.entity_type = se.entity_type AND l.entity_id = se.entity_id
     LEFT JOIN personal_items mine
-      ON mine.user_id = :reader AND mine.entity_type = i.kind AND mine.entity_id = i.id
+      ON mine.user_id = :reader AND mine.entity_type = se.entity_type
+     AND mine.entity_id = se.entity_id
     LEFT JOIN personal_items mine_tool
       ON mine_tool.user_id = :reader AND mine_tool.entity_type = se.dac_tool
      AND mine_tool.entity_id = se.dac_id
