@@ -90,6 +90,7 @@ from app.core.plugin_scopes import (
     plugin_scope_target,
 )
 from app.core.tool_set import BUILTIN_TOOLS, ToolSet
+from app.db import cohorts
 from app.db import session as db_session
 from app.db.guild_standing import tools_on_sql
 from app.db.plugin_tools import is_plugin_kind, tool_set
@@ -501,38 +502,10 @@ _PENDING = (
     " AND " + _UNSETTLED + " AND " + _NOT_WAITING + " GROUP BY o.txn_id"
     " ORDER BY min(o.id) ASC LIMIT :limit"
 )
-#: Some active subscription is owed a transaction and is not waiting.
-_OWED = (
-    "EXISTS (SELECT 1 FROM webhook_subscriptions s WHERE s.active AND "
-    + _NOT_WAITING
-    + " AND EXISTS (SELECT 1 FROM "
-    + _LOG
-    + " o WHERE "
-    + _UNSETTLED
-    + "))"
-)
-
-
-def next_due(now: datetime):
-    """When the community's subscriptions are next owed a delivery: now while
-    one is owed a transaction and not waiting on a batch, else the earliest
-    retry. The same terms :func:`_pending_transactions` reads."""
-    owed = text(_OWED).bindparams(now=now)
-    return select(
-        func.least(
-            select(func.now()).where(owed).scalar_subquery(),
-            select(func.min(WebhookDelivery.next_attempt_at))
-            .where(
-                col(WebhookDelivery.delivered_at).is_(None),
-                col(WebhookDelivery.dead_lettered_at).is_(None),
-            )
-            .scalar_subquery(),
-        )
-    )
 
 
 async def _pending_transactions(
-    session: AsyncSession, subscription: WebhookSubscription, *, now: datetime
+    session: AsyncSession, subscription_id: int, *, now: datetime
 ) -> list[int]:
     """Settled transactions this subscription still owes, oldest first.
 
@@ -548,16 +521,46 @@ async def _pending_transactions(
     backoff or for the pass that holds it: the rest of the backlog waits behind
     it, on every pass, until it is delivered or dead-lettered.
 
-    This runs as the system login with BYPASSRLS (``_drain_subscription``
-    routes it so), which is what keeps it a two-column scan of the log rather
-    than a policy evaluation per row. It therefore names transactions the
+    This runs as the system login with BYPASSRLS (``_drain_subscription`` and
+    ``_next_due`` route it so), which is what keeps it a two-column scan of the
+    log rather than a policy evaluation per row. It therefore names transactions the
     owner may see nothing of; the per-transaction read that follows, in the
     owner's context, is where that is decided.
     """
     rows = await session.exec(
-        text(_PENDING).bindparams(sid=subscription.id, now=now, limit=BATCH_LIMIT)
+        text(_PENDING).bindparams(sid=subscription_id, now=now, limit=BATCH_LIMIT)
     )
     return [row[0] for row in rows]
+
+
+async def _next_due(
+    session: AsyncSession, guild_id: int, subscription_ids: Sequence[int], now: datetime
+) -> datetime | None:
+    """When the subscriptions are next owed a delivery: now while one is owed a
+    transaction and not waiting on a batch, else the earliest retry."""
+    await set_rls_context(session, SystemMaintenance(guild_id))
+    for subscription_id in subscription_ids:
+        if await _pending_transactions(session, subscription_id, now=now):
+            return now
+    return (
+        await session.exec(
+            select(func.min(WebhookDelivery.next_attempt_at)).where(
+                col(WebhookDelivery.subscription_id).in_(subscription_ids),
+                col(WebhookDelivery.delivered_at).is_(None),
+                col(WebhookDelivery.dead_lettered_at).is_(None),
+            )
+        )
+    ).one()
+
+
+async def due_outside(guild_id: int, now: datetime) -> datetime | None:
+    """What the daily reconcile asks of the ``webhooks`` sweep: the visit's own
+    next due time, on a session that may read it as the system login."""
+    async with cohorts.system_session(guild_id) as session:
+        await set_rls_context(session, SystemGuild(guild_id))
+        # The subscriptions a visit serves, whatever their plug-ins may hear.
+        served = [row.id for row in await session.exec(_roster(()))]
+        return await _next_due(session, guild_id, served, now)
 
 
 async def _claim(
@@ -696,7 +699,7 @@ async def _drain_subscription(
         # is owed waits for one.
         return
     await set_rls_context(session, SystemMaintenance(guild_id))
-    pending = await _pending_transactions(session, subscription, now=now)
+    pending = await _pending_transactions(session, subscription.id, now=now)
 
     await set_rls_context(session, SystemGuild(guild_id))
 
@@ -876,8 +879,9 @@ async def hint(payload: str) -> None:
 
 async def drain_guild(
     session: AsyncSession, guild_id: int, *, now: datetime | None = None
-) -> None:
-    """Deliver what the community's subscriptions are owed."""
+) -> datetime | None:
+    """Deliver what the community's subscriptions are owed. Returns when they
+    are next owed something."""
     now = now or datetime.now(UTC)
     # Read the subscription roster with full guild authority: which targets are
     # registered is guild configuration, not initiative content. What each of
@@ -922,7 +926,7 @@ async def drain_guild(
     ]
     if not roster:
         _subscribed.discard(guild_id)
-        return
+        return None
     _subscribed.add(guild_id)
     # The set this process keeps for the schema's stamp, built where it has none.
     stamp = await session.scalar(select(schema_stamp(guild_id)))
@@ -952,6 +956,7 @@ async def drain_guild(
         finally:
             session.expunge_all()
             await set_rls_context(session, SystemGuild(guild_id))
+    return await _next_due(session, guild_id, [row[0] for row in roster], now)
 
 
 async def expire_deliveries(session: AsyncSession, expiring: Expiring) -> None:
