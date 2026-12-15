@@ -112,6 +112,8 @@ developers/build.sh serve                                         # preview at h
 SDK_DOCS=../initiative-plugin-sdk/docs developers/build.sh serve  # with an SDK checkout's pages
 ```
 
+The two API reference pages are drawn from those specs by [Scalar](https://scalar.com), in `developers/docs/reference/viewer.html`, so a new route turns up there with nothing to add. Its version is pinned with an integrity hash; change both together.
+
 It needs `uv`, for the backend's dependencies, as well as Zensical. Everything it fetches or exports is ignored by git.
 
 ## Publishing

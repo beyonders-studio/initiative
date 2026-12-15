@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Connecting a store from Shopify offers only your communities.** The page the Initiative app's Connect button opens lists the communities you're a superadmin of, and no longer offers to start a new one.
+- **An easier API reference.** The developer site's [REST API](https://beyonders-studio.github.io/initiative/developers/reference/rest-api/) and [Plug-in API](https://beyonders-studio.github.io/initiative/developers/reference/plugin-api/) pages group every route in a menu, and show its parameters beside sample requests in curl, Node.js, Python and more. Each route has its own link.
 
 ### Removed
 
