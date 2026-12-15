@@ -311,11 +311,13 @@ export const useRealtimeUpdates = () => {
     let pending: RealtimeChange[] = [];
     let frameTimer: number | null = null;
 
-    // The next pass, started by a frame or by a write of this tab's own, whose
-    // frame then lands in the same one.
-    const pass = () => {
+    // The next pass, started by a frame or by a write of this tab's own. A frame
+    // joins the pass already counting down; a write starts the count again, so
+    // that the frame reporting it, still to come, lands in the same pass.
+    const pass = (restart: boolean) => {
       if (frameTimer !== null) {
-        return;
+        if (!restart) return;
+        window.clearTimeout(frameTimer);
       }
       frameTimer = window.setTimeout(() => {
         frameTimer = null;
@@ -324,11 +326,11 @@ export const useRealtimeUpdates = () => {
         applyChanges(batch, routeCommunityId);
       }, FRAME_DEBOUNCE_MS);
     };
-    setFramePass(pass);
+    setFramePass(() => pass(true));
 
     const enqueue = (changes: RealtimeChange[]) => {
       pending.push(...changes);
-      pass();
+      pass(false);
     };
 
     const connection = openLiveSocket({

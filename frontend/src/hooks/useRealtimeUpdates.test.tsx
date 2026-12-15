@@ -642,8 +642,15 @@ describe("realtime socket lifecycle", () => {
       ],
     });
 
+    // Someone else's frame has a pass counting down when this tab writes; the
+    // write's own frame comes after that pass would have run.
+    socket.receive({
+      changes: [{ resource: { type: "wikis", id: 3 }, parents: [], action: "updated" }],
+    });
+    await vi.advanceTimersByTimeAsync(240);
     invalidateWrite(q.taskLists(), q.task(ENTITY_ID));
     expect(reads, "before the pass").toBe(1);
+    await vi.advanceTimersByTimeAsync(100);
     socket.receive(task(["title"]));
     await vi.advanceTimersByTimeAsync(250);
     expect(reads, "after the write and its frame").toBe(2);
