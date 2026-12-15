@@ -2370,6 +2370,14 @@ async def authenticate_feed(
     return user
 
 
+def unchanged(request: Request, etag: str) -> bool:
+    """Whether ``If-None-Match`` names ``etag``: any tag in its list, weak or
+    strong, or ``*``."""
+    sent = request.headers.get("if-none-match", "")
+    tags = {tag.strip().removeprefix("W/") for tag in sent.split(",")}
+    return "*" in tags or etag in tags
+
+
 def require_surface_open(
     key: str, session_dependency: Callable[..., Any]
 ) -> Callable[..., Awaitable[None]]:

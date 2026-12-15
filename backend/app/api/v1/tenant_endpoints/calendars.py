@@ -14,7 +14,7 @@ events.
 from hashlib import sha256
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api import resource_access
 from app.api.actor_route import ActorRoute
@@ -31,6 +31,7 @@ from app.api.deps import (
     establish_guild_access,
     plugin_scope,
     raise_for_guild_access,
+    unchanged,
 )
 from app.core.messages import CalendarMessages
 from app.core.rate_limit import limiter
@@ -93,15 +94,6 @@ async def _feed_user(
     )
 
 
-def _unchanged(if_none_match: str | None, etag: str) -> bool:
-    """Whether ``If-None-Match`` names ``etag``: any tag in its list, weak or
-    strong, or ``*``."""
-    if if_none_match is None:
-        return False
-    tags = {tag.strip().removeprefix("W/") for tag in if_none_match.split(",")}
-    return "*" in tags or etag in tags
-
-
 @router.get("/{calendar_id}/feed.ics", include_in_schema=False)
 @limiter.limit("30/minute")
 async def calendar_feed(
@@ -110,7 +102,6 @@ async def calendar_feed(
     calendar_id: int,
     session: SessionDep,
     user: Annotated[User, Depends(_feed_user)],
-    if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
 ) -> Response:
     """The calendar as an iCalendar feed, for another app to subscribe to.
 
@@ -153,7 +144,7 @@ async def calendar_feed(
         "ETag": f'"{sha256(body).hexdigest()}"',
         "Cache-Control": "private, no-cache",
     }
-    if _unchanged(if_none_match, headers["ETag"]):
+    if unchanged(request, headers["ETag"]):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(body, media_type="text/calendar; charset=utf-8", headers=headers)
 
