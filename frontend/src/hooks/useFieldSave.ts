@@ -22,7 +22,7 @@ import type {
   PropertyValuesSetRequest,
 } from "@/api/generated/initiativeAPI.schemas";
 import { setProperties } from "@/api/generated/properties/properties";
-import { describes, type Spec } from "@/api/query-keys";
+import { describes, holdForFrame, type Spec } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage, getHttpStatus } from "@/lib/errorMessage";
@@ -288,12 +288,16 @@ export const useItemFieldSave = <I, P>(
           (current) => current && { ...current, ...written }
         );
       }
-      // The lists showing the item; the item itself is read once the last save settles.
-      const lists = describes(kind.lists(edit));
-      const itself = describes(kind.itself(save.id));
-      void queryClient.invalidateQueries({
-        predicate: ({ queryKey }) => lists(queryKey) && !itself(queryKey),
-      });
+      // The lists showing the item, with the frame reporting this save where
+      // one will come; else now, but the item itself only once the last save
+      // settles.
+      if (!holdForFrame(kind.lists(edit))) {
+        const lists = describes(kind.lists(edit));
+        const itself = describes(kind.itself(save.id));
+        void queryClient.invalidateQueries({
+          predicate: ({ queryKey }) => lists(queryKey) && !itself(queryKey),
+        });
+      }
       // A change that became another item's is undone there, not here.
       if (undo && !moved) {
         toast.success(options.undoMessage?.(edit) ?? t("fieldSave.cleared", { field: label }), {
@@ -306,8 +310,9 @@ export const useItemFieldSave = <I, P>(
       options.onSaved?.(edit);
     },
     onSettled: (_written, _failed, save) => {
-      // Only this save is left: what the server holds now is what to show.
-      if (inSession(save)?.length === 1) {
+      // Only this save is left: what the server holds now is what to show,
+      // read with the frame reporting the save where one will come.
+      if (inSession(save)?.length === 1 && !holdForFrame(kind.itself(save.id))) {
         void queryClient.invalidateQueries({
           queryKey: kind.readKey(save.communityId, save.id),
           exact: true,

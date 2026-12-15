@@ -8,7 +8,7 @@
  * here instead of shipping a thread that only refreshes on reload.
  */
 
-import { InfiniteQueryObserver } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryObserver } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ import { server } from "@/__tests__/helpers/msw-server";
 import { renderWithProviders } from "@/__tests__/helpers/render";
 import { setAuthToken } from "@/api/client";
 import type { CommentRead, ContentKind } from "@/api/generated/initiativeAPI.schemas";
-import { setInvalidationCommunity } from "@/api/query-keys";
+import { invalidateWrite, q, setInvalidationCommunity } from "@/api/query-keys";
 import { commentThreadQueryOptions } from "@/hooks/useComments";
 import { applyChanges, useRealtimeUpdates } from "@/hooks/useRealtimeUpdates";
 import { chipKey } from "@/hooks/useSmartChips";
@@ -623,6 +623,43 @@ describe("realtime socket lifecycle", () => {
 
     expect(project(), "project").toBe(true);
     expect(activity(), "project activity").toBe(true);
+  });
+
+  it("reads a list once for this tab's own write and the frame reporting it", async () => {
+    renderWithProviders(<Probe />);
+    const socket = latestSocket();
+    socket.open();
+    let reads = 0;
+    const listed = new QueryObserver(queryClient, {
+      queryKey: [`/api/v1/c/${COMMUNITY}/tasks/`],
+      queryFn: () => ++reads,
+    }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    const limits = seed([`/api/v1/c/${COMMUNITY}/tasks/column-limits`, { project_id: 7 }]);
+    const task = (changed: string[]) => ({
+      changes: [
+        { resource: { type: "tasks", id: ENTITY_ID }, parents: [], action: "updated", changed },
+      ],
+    });
+
+    // Someone else's frame has a pass counting down when this tab writes; the
+    // write's own frame comes after that pass would have run.
+    socket.receive({
+      changes: [{ resource: { type: "wikis", id: 3 }, parents: [], action: "updated" }],
+    });
+    await vi.advanceTimersByTimeAsync(240);
+    invalidateWrite(q.taskLists(), q.task(ENTITY_ID));
+    expect(reads, "before the pass").toBe(1);
+    await vi.advanceTimersByTimeAsync(100);
+    socket.receive(task(["title"]));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(reads, "after the write and its frame").toBe(2);
+    expect(limits(), "column counts after a rename").toBe(false);
+
+    socket.receive(task(["task_status_id"]));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(limits(), "column counts after a move").toBe(true);
+    listed();
   });
 
   it("ignores a beat beyond taking it as proof of life", async () => {

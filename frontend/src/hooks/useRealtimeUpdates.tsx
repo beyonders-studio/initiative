@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { getAuthToken } from "@/api/client";
 import type { DashboardDataResponse, QueryResponse } from "@/api/generated/initiativeAPI.schemas";
 import { readMe } from "@/api/generated/users/users";
-import { compose, invalidate, q, type Spec } from "@/api/query-keys";
+import { compose, invalidate, q, type Spec, setFramePass, takeHeldWrites } from "@/api/query-keys";
 import { syncComments } from "@/hooks/useComments";
 import { answerIsStale, canvasDataKey, canvasIsStale, thingsChanged } from "@/hooks/useSqlQuery";
 import { openLiveSocket } from "@/lib/liveSocket";
@@ -53,8 +53,8 @@ const FRAME_DEBOUNCE_MS = 250;
 /**
  * The columns whose update moves a row onto or off a count: which initiative
  * a tool row is in, whether it is archived or a template, and who it is
- * shared with; and whether a form's response is submitted. Any other update
- * leaves every count where it was.
+ * shared with; whether a form's response is submitted; and which board column
+ * and project a task is in. Any other update leaves every count where it was.
  */
 const COUNTED_COLUMNS = new Set([
   "initiative_id",
@@ -62,6 +62,8 @@ const COUNTED_COLUMNS = new Set([
   "is_template",
   "sharing",
   "submitted_at",
+  "task_status_id",
+  "project_id",
 ]);
 
 /** Whether a change can move the counts: a row arriving or leaving, or an
@@ -89,7 +91,8 @@ const RESOURCE_SPECS: Record<string, (id: number, recount: boolean) => Spec[]> =
       ],
     ])
   ),
-  tasks: (id) => [q.task(id), q.allTasks()],
+  // How full the board's columns are moves only with a task's column.
+  tasks: (id, recount) => [q.task(id), recount ? q.allTasks() : q.taskLists()],
   // The community's recent-activity list is a comment feed of its own. Which thread
   // moved is a question about the parent, below.
   comments: () => [q.recentComments()],
@@ -140,7 +143,7 @@ const CONTAINER_SPECS: Record<string, (id: number, direct: boolean) => Spec[]> =
         direct ? [q.toolSubtree(tool, id), q.toolLists(tool)] : [q.toolSubtree(tool, id)],
     ])
   ),
-  tasks: (id, direct) => (direct ? [q.task(id), q.allTasks()] : [q.task(id)]),
+  tasks: (id, direct) => (direct ? [q.task(id), q.taskLists()] : [q.task(id)]),
   calendar_events: (id) => [q.calendarEvent(id)],
   wiki_pages: (id) => [q.wikiPage(id)],
   form_responses: (id) => [q.formResponse(id)],
@@ -156,9 +159,10 @@ const CONTAINER_SPECS: Record<string, (id: number, direct: boolean) => Spec[]> =
  * types are carried by every task of them, in lists and on its page as well.
  */
 const FACET_SPECS: Record<string, Spec> = {
-  layouts: q.layouts(),
+  // A board's layout holds its columns' limits.
+  layouts: compose(q.layouts(), q.columnLimits()),
   statuses: q.allReferences("task"),
-  types: compose(q.allTasks(), q.allReferences("task")),
+  types: compose(q.taskLists(), q.allReferences("task")),
 };
 
 /**
@@ -192,12 +196,15 @@ const note = (into: Map<string, [ResourceRef, boolean]>, ref: ResourceRef, flag:
  * A comment thread is the exception: it is keyed by the thing it hangs off,
  * and it is brought up to date rather than read again — the comments the batch
  * named are read back one by one and put into the pages already open.
+ *
+ * What this tab's own writes left waiting for the frames reporting them
+ * (`holdForFrame`) goes in the same walk.
  */
 export const applyChanges = (changes: readonly RealtimeChange[], communityId: number) => {
   const resources = new Map<string, [ResourceRef, boolean]>();
   const containers = new Map<string, [ResourceRef, boolean]>();
   const threads = new Map<string, { parent: ResourceRef; commentIds: Set<number> }>();
-  const specs: Spec[] = [];
+  const specs: Spec[] = takeHeldWrites();
 
   for (const change of changes) {
     const resource = change.resource;
@@ -304,10 +311,13 @@ export const useRealtimeUpdates = () => {
     let pending: RealtimeChange[] = [];
     let frameTimer: number | null = null;
 
-    const enqueue = (changes: RealtimeChange[]) => {
-      pending.push(...changes);
+    // The next pass, started by a frame or by a write of this tab's own. A frame
+    // joins the pass already counting down; a write starts the count again, so
+    // that the frame reporting it, still to come, lands in the same pass.
+    const pass = (restart: boolean) => {
       if (frameTimer !== null) {
-        return;
+        if (!restart) return;
+        window.clearTimeout(frameTimer);
       }
       frameTimer = window.setTimeout(() => {
         frameTimer = null;
@@ -315,6 +325,12 @@ export const useRealtimeUpdates = () => {
         pending = [];
         applyChanges(batch, routeCommunityId);
       }, FRAME_DEBOUNCE_MS);
+    };
+    setFramePass(() => pass(true));
+
+    const enqueue = (changes: RealtimeChange[]) => {
+      pending.push(...changes);
+      pass(false);
     };
 
     const connection = openLiveSocket({
@@ -359,6 +375,7 @@ export const useRealtimeUpdates = () => {
     });
 
     return () => {
+      setFramePass(null);
       connection.close();
       if (frameTimer !== null) {
         window.clearTimeout(frameTimer);

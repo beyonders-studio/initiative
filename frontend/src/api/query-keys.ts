@@ -69,12 +69,17 @@ export type Spec = {
   personalPrefix?: readonly string[];
   /** Hand-written keys matched by their first element alone (`["dm", …]`). */
   named?: readonly string[];
+  /** Community-relative paths a prefix passes over, so only `communityExact`
+   *  names them: a count kept under a resource's path, which only the writes
+   *  that move it make stale. Holds for every spec merged with this one. */
+  communityExcept?: readonly string[];
 };
 
 /** One or more specs, merged. Sets, so repeats cost nothing. */
 type Matcher = {
   communityExact: Set<string>;
   communityPrefix: string[];
+  communityExcept: Set<string>;
   personalExact: Set<string>;
   personalPrefix: string[];
   named: Set<string>;
@@ -84,12 +89,14 @@ const merge = (specs: readonly Spec[]): Matcher => {
   const matcher: Matcher = {
     communityExact: new Set(),
     communityPrefix: [],
+    communityExcept: new Set(),
     personalExact: new Set(),
     personalPrefix: [],
     named: new Set(),
   };
   for (const spec of specs) {
     for (const path of spec.communityExact ?? []) matcher.communityExact.add(path);
+    for (const path of spec.communityExcept ?? []) matcher.communityExcept.add(path);
     for (const path of spec.personalExact ?? []) matcher.personalExact.add(path);
     for (const name of spec.named ?? []) matcher.named.add(name);
     // Prefixes stay a list: there are only ever a handful, and each has to be
@@ -121,6 +128,7 @@ const matches = (matcher: Matcher, queryKey: readonly unknown[]): boolean => {
     if (scopedCommunityId !== null && Number(community[1]) !== scopedCommunityId) return false;
     const path = `/api/v1${community[2] ?? ""}`;
     if (matcher.communityExact.has(path)) return true;
+    if (matcher.communityExcept.has(path)) return false;
     for (const prefix of matcher.communityPrefix) {
       if (path.startsWith(prefix)) return true;
     }
@@ -155,6 +163,53 @@ export const describes = (...specs: readonly Spec[]) => {
   return (queryKey: readonly unknown[]) => matches(matcher, queryKey);
 };
 
+// ── This tab's own writes, and the frames that report them ───────────────────
+//
+// Every write to a community's content comes back over the community's socket
+// as a frame (`useRealtimeUpdates`), and that frame makes stale what the write's
+// own refresh does. Refreshed apart, each read is fetched twice for one write;
+// held for the socket's next pass, which the frame joins, once.
+
+/** Starts the next pass of this tab's socket; null on a page without one. */
+let framePass: (() => void) | null = null;
+
+/** What this tab's own writes made stale, waiting for that pass. */
+let heldWrites: Spec[] = [];
+
+/** The socket's side: `pass` starts its next pass, which takes what is held
+ *  with {@link takeHeldWrites}. Null once it closes, which refreshes what was
+ *  waiting at once. */
+export const setFramePass = (pass: (() => void) | null) => {
+  framePass = pass;
+  if (!pass && heldWrites.length > 0) void invalidate(...takeHeldWrites());
+};
+
+/** What this tab's writes left for the pass about to run. */
+export const takeHeldWrites = (): Spec[] => {
+  const taken = heldWrites;
+  heldWrites = [];
+  return taken;
+};
+
+/**
+ * Hold what a write of this tab's own made stale for the socket's next pass,
+ * which the frame reporting the write joins. Answers whether it is held: on a
+ * page without a socket nothing reports the write, and the caller refreshes
+ * now.
+ */
+export const holdForFrame = (...specs: Spec[]): boolean => {
+  if (!framePass) return false;
+  heldWrites.push(...specs);
+  framePass();
+  return true;
+};
+
+/** Refresh what a write of this tab's own made stale: with the frame
+ *  reporting it where a socket will ({@link holdForFrame}), else now. */
+export const invalidateWrite = (...specs: Spec[]) => {
+  if (!holdForFrame(...specs)) void invalidate(...specs);
+};
+
 // ── Builders ─────────────────────────────────────────────────────────────────
 // Pure descriptions, grouped under `q` so a call site reads
 // `invalidate(q.allTasks(), q.task(id))`, and so adding one cannot collide with
@@ -163,6 +218,7 @@ export const describes = (...specs: readonly Spec[]) => {
 export const compose = (...specs: Spec[]): Spec => ({
   communityExact: specs.flatMap((spec) => spec.communityExact ?? []),
   communityPrefix: specs.flatMap((spec) => spec.communityPrefix ?? []),
+  communityExcept: specs.flatMap((spec) => spec.communityExcept ?? []),
   personalExact: specs.flatMap((spec) => spec.personalExact ?? []),
   personalPrefix: specs.flatMap((spec) => spec.personalPrefix ?? []),
   named: specs.flatMap((spec) => spec.named ?? []),
@@ -197,9 +253,24 @@ const tagEntities = (tagId: number): Spec => ({
 
 // ── Tasks (community + me) ───────────────────────────────────────────────────────
 
-// Also names the calendar-entries aggregate (a derived events+tasks view), so a
-// task mutation reflects on the calendar surfaces.
-const allTasks = (): Spec => compose(resourceAndMe("tasks"), resourceAndMe("calendar-entries"));
+/** How full each limited board column is. Kept under the tasks' path, and
+ *  moved only by a task arriving in a column or leaving one, or by a board's
+ *  limits changing. */
+const COLUMN_LIMITS = "/api/v1/tasks/column-limits";
+
+const columnLimits = (): Spec => ({ communityExact: [COLUMN_LIMITS] });
+
+/** Every task list and read, but not how full the columns are: what a change
+ *  that moves no task between columns makes stale. Also names the
+ *  calendar-entries aggregate (a derived events+tasks view), so a task change
+ *  reflects on the calendar surfaces. */
+const taskLists = (): Spec =>
+  compose(resourceAndMe("tasks"), resourceAndMe("calendar-entries"), {
+    communityExcept: [COLUMN_LIMITS],
+  });
+
+/** Every task list and read, and how full the columns are. */
+const allTasks = (): Spec => compose(taskLists(), columnLimits());
 
 const task = (taskId: number): Spec => ({ communityExact: [`/api/v1/tasks/${taskId}`] });
 
@@ -561,9 +632,6 @@ const allReferences = (kind?: string): Spec => ({
 /** An initiative's list of its tools' layouts, for its settings. */
 const initiativeLayouts = (): Spec => ({ communityExact: ["/api/v1/layouts/initiative"] });
 
-/** How full each limited board column is, which a board's limits change. */
-const columnLimits = (): Spec => ({ communityExact: ["/api/v1/tasks/column-limits"] });
-
 /** Every set of layouts (one path serves them all, its target in the params),
  *  and the initiatives' lists of them. */
 const layouts = (): Spec => compose({ communityExact: ["/api/v1/layouts/"] }, initiativeLayouts());
@@ -669,7 +737,7 @@ const allForms = (): Spec => toolList(Tool.form);
  * task also shows in the calendar's entries, which `allTasks` names.
  */
 const propertyHolder = (target: ContentKind): Spec => {
-  const own = target === ContentKind.task ? allTasks() : resourceAndMe(toolRouteSegment(target));
+  const own = target === ContentKind.task ? taskLists() : resourceAndMe(toolRouteSegment(target));
   const parent: Tool | undefined = (PARENT_TOOL as Partial<Record<ContentKind, Tool>>)[target];
   return parent ? compose(own, toolLists(parent)) : own;
 };
@@ -719,6 +787,7 @@ export const q = {
   allTags,
   allWikis,
   allTasks,
+  taskLists,
   myTasks,
   announcements,
   appConfig,
