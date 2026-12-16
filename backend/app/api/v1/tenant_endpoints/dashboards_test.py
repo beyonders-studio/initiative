@@ -25,6 +25,7 @@ from app.testing import (
     create_project,
     create_resource_grant,
     emitted,
+    refusal_body,
     route_session_to_guild,
     strip_non_owner_grants,
     switch_tools,
@@ -124,7 +125,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
         },
     )
     assert unknown.status_code == 422
-    assert unknown.json()["detail"] == "DASHBOARD_WIDGET_TYPE_UNKNOWN"
+    assert unknown.json()["code"] == "DASHBOARD_WIDGET_TYPE_UNKNOWN"
 
     # Re-authoring the canvas goes through the same validator as create.
     ok = await client.patch(
@@ -170,7 +171,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
         },
     )
     assert bad.status_code == 422
-    assert bad.json()["detail"] == "QUERY_UNKNOWN_RELATION"
+    assert bad.json()["code"] == "QUERY_UNKNOWN_RELATION"
 
     # Config can't outlive the widget it configures.
     configured = await client.patch(
@@ -265,7 +266,7 @@ async def test_an_initiative_dashboard_is_made_read_changed_and_deleted(
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
     assert refused.status_code == 403
-    assert refused.json() == Tool.dashboard.disabled().body
+    assert refused.json() == refusal_body(Tool.dashboard.disabled())
 
 
 async def test_a_dashboard_reaches_only_whom_it_is_shared_with(
@@ -404,14 +405,14 @@ async def test_a_community_dashboard_is_made_by_whoever_holds_the_job(
         admin.g("/dashboards/"), headers=admin.headers, json=body
     )
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
+    assert no_plugin.json()["code"] == KindMessages.COMMUNITY_PLUGIN_REQUIRED
 
     plugin = await install_dashboards_plugin(session, admin.guild, admin.user)
     no_job = await client.post(
         member.g("/dashboards/"), headers=member.headers, json=body
     )
     assert no_job.status_code == 403
-    assert no_job.json()["detail"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
+    assert no_job.json()["code"] == GuildMessages.COMMUNITY_ADMIN_REQUIRED
 
     await route_session_to_guild(session, admin.guild.id)
     role = CustomRole(
@@ -444,7 +445,7 @@ async def test_a_community_dashboard_is_made_by_whoever_holds_the_job(
         json={"mode": "initiative"},
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
+    assert refused.json()["code"] == DashboardMessages.VIEW_MODE_NOT_ALLOWED
 
     await route_session_to_guild(session, admin.guild.id)
     granted = await session.get(Dashboard, granted_id)

@@ -17,16 +17,13 @@ skill, and a built-in announcement the `announcements` skill.
 
 Python uses 4-space indentation, full type hints, `snake_case` modules/functions, and `PascalCase` SQLModel or schema classes; keep routing thin and push validation to `schemas` and `services`.
 
-## Error codes
+## Errors
 
-Every `HTTPException` detail is a constant from `backend/app/core/messages.py`. These constants are machine-readable codes (e.g., `EMAIL_ALREADY_REGISTERED`) that the frontend maps to localized messages.
+Every refusal is answered with the standard body (RFC 9457), which `app/core/errors.py` builds: `code` is for programs, `detail` its English wording.
 
-**Rules:**
-
-1. **Add new constants** to the appropriate class in `messages.py` (`AuthMessages`, `GuildMessages`, `OidcMessages`, or create new classes as needed).
-2. **Use constants in HTTPException** — `raise HTTPException(status_code=400, detail=AuthMessages.INCORRECT_CREDENTIALS)`.
-3. **Map codes in `errors.json`** — add a corresponding entry in `frontend/public/locales/en/errors.json` so the frontend can display a localized message.
-4. **Tests assert on constants** — use `assert response.json()["detail"] == "EMAIL_ALREADY_REGISTERED"`, not substring matching on human-readable text.
+1. Raise `HTTPException(status_code=…, detail=AuthMessages.INCORRECT_CREDENTIALS)`, or a `CodedError` from a service. The code is a constant in `backend/app/core/messages.py`; a class there holds one area's.
+2. Word each code in `errors.json`, in every locale.
+3. Tests read the code: `assert response.json()["code"] == "EMAIL_ALREADY_REGISTERED"`.
 
 ## Logging
 

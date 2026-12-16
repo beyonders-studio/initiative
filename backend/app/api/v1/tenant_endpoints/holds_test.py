@@ -94,10 +94,10 @@ async def test_a_held_comment_reads_as_absent_to_the_whole_community(
 
     refused = await _hold(client, member, "comment", comment.id)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == HoldMessages.NOT_ALLOWED
+    assert refused.json()["code"] == HoldMessages.NOT_ALLOWED
     lawless = await _hold(client, mod, "comment", comment.id, reason="illegal_content")
     assert lawless.status_code == 400
-    assert lawless.json()["detail"] == HoldMessages.LEGAL_BASIS_REQUIRED
+    assert lawless.json()["code"] == HoldMessages.LEGAL_BASIS_REQUIRED
     assert (await _hold(client, mod, "comment", 999_999)).status_code == 404
 
     reply = await create_comment(
@@ -156,7 +156,7 @@ async def test_a_held_comment_reads_as_absent_to_the_whole_community(
     # The community reads none of the platform's record.
     holds = await client.get(mod.g("/holds"), headers=mod.headers)
     assert holds.status_code == 403
-    assert holds.json()["detail"] == HoldMessages.NOT_ALLOWED
+    assert holds.json()["code"] == HoldMessages.NOT_ALLOWED
 
     await set_rls_context(session, Unattributed())
     await _system(session, guild.id)
@@ -246,7 +246,7 @@ async def test_settling_a_report_as_held_hands_it_over_hidden(
 async def test_with_nowhere_to_send_it_nothing_is_held(client, session, scene):
     response = await _hold(client, scene["mod"], "comment", scene["comment"].id)
     assert response.status_code == 503
-    assert response.json()["detail"] == HoldMessages.NOWHERE_TO_SEND
+    assert response.json()["code"] == HoldMessages.NOWHERE_TO_SEND
     assert scene["comment"].id in {
         c["id"] for c in await _thread(client, scene["member"], scene["task"].id)
     }
@@ -381,7 +381,7 @@ async def test_a_platform_hold_releases_only_its_own_content(
     # hold stands, and restoring its own hold leaves it held by the other.
     refused = await _release(client, moderator, guild, comment_hold["id"], "purge")
     assert refused.status_code == 409
-    assert refused.json()["detail"] == HoldMessages.COVERED_BY_ANOTHER
+    assert refused.json()["code"] == HoldMessages.COVERED_BY_ANOTHER
     restored = await _release(client, moderator, guild, comment_hold["id"], "restore")
     assert restored.status_code == 200, restored.text
 
@@ -502,7 +502,7 @@ async def test_a_platform_hold_is_worked_on_a_case_about_its_community(
         holds_url, json={**body, "case_task_id": 999_999}, headers=headers
     )
     assert unknown.status_code == 404
-    assert unknown.json()["detail"] == HoldMessages.CASE_NOT_FOUND
+    assert unknown.json()["code"] == HoldMessages.CASE_NOT_FOUND
 
     # Without one named, the hold opens its own.
     response = await client.post(holds_url, json=body, headers=headers)
@@ -545,7 +545,7 @@ async def test_a_platform_hold_is_worked_on_a_case_about_its_community(
         headers=headers,
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == HoldMessages.CASE_OTHER_COMMUNITY
+    assert refused.json()["code"] == HoldMessages.CASE_OTHER_COMMUNITY
     held = await client.post(
         holds_url,
         json={**on_the_task, "case_task_id": unnamed.task_id},

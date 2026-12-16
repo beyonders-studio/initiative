@@ -130,7 +130,7 @@ async def test_a_calendar_plugin_mounts_a_guild_calendar_every_member_reads(
         a.g("/plugins/"), headers=a.headers, json={"listing_uid": CALENDAR_PLUGIN_UID}
     )
     assert again.status_code == 409
-    assert again.json()["detail"] == GuildPluginMessages.ALREADY_INSTALLED
+    assert again.json()["code"] == GuildPluginMessages.ALREADY_INSTALLED
 
     # A member lists the installs, each with its listing's picture.
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
@@ -241,7 +241,7 @@ async def test_a_service_plugin_installs_only_where_its_service_is_registered(
             a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
         )
         assert response.status_code == 404, (uid, response.text)
-        assert response.json()["detail"] == MarketplaceMessages.LISTING_NOT_FOUND
+        assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
 
     await create_plugin_service_registration(session, public_id="tests.service-kind")
     response = await client.post(

@@ -28,8 +28,8 @@ import type {
   AnnouncementUpdate,
   AnnouncementWrite,
   BodyUploadAnnouncementImage,
-  HTTPValidationError,
   ListAnnouncementsParams,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * A bell line opening a notice again asks for the dismissed ones too; an
  * expired notice is gone from both, which is what an end date is for.
- * @summary List Announcements
+ * @summary List announcements
  */
 export const listAnnouncements = (
   params?: ListAnnouncementsParams,
@@ -77,7 +77,7 @@ export const getListAnnouncementsQueryKey = (params?: ListAnnouncementsParams) =
 
 export const getListAnnouncementsQueryOptions = <
   TData = Awaited<ReturnType<typeof listAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAnnouncementsParams,
   options?: {
@@ -102,11 +102,11 @@ export const getListAnnouncementsQueryOptions = <
 export type ListAnnouncementsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listAnnouncements>>
 >;
-export type ListAnnouncementsQueryError = ErrorType<HTTPValidationError>;
+export type ListAnnouncementsQueryError = ErrorType<Problem>;
 
 export function useListAnnouncements<
   TData = Awaited<ReturnType<typeof listAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListAnnouncementsParams,
   options: {
@@ -125,7 +125,7 @@ export function useListAnnouncements<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAnnouncements<
   TData = Awaited<ReturnType<typeof listAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAnnouncementsParams,
   options?: {
@@ -144,7 +144,7 @@ export function useListAnnouncements<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAnnouncements<
   TData = Awaited<ReturnType<typeof listAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAnnouncementsParams,
   options?: {
@@ -154,12 +154,12 @@ export function useListAnnouncements<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Announcements
+ * @summary List announcements
  */
 
 export function useListAnnouncements<
   TData = Awaited<ReturnType<typeof listAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAnnouncementsParams,
   options?: {
@@ -179,7 +179,7 @@ export function useListAnnouncements<
 
 /**
  * Note that this announcement has been put in front of the reader.
- * @summary Mark Seen
+ * @summary Mark seen
  */
 export const markSeen = (
   key: string,
@@ -195,7 +195,7 @@ export const markSeen = (
 export const getMarkSeenMutationKey = () => ["markSeen"] as const;
 
 export const getMarkSeenMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -232,13 +232,13 @@ export const getMarkSeenMutationOptions = <
 
 export type MarkSeenMutationResult = NonNullable<Awaited<ReturnType<typeof markSeen>>>;
 
-export type MarkSeenMutationError = ErrorType<HTTPValidationError>;
+export type MarkSeenMutationError = ErrorType<Problem>;
 export type MarkSeenMutationVariables = { key: string };
 
 /**
- * @summary Mark Seen
+ * @summary Mark seen
  */
-export const useMarkSeen = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMarkSeen = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markSeen>>,
@@ -275,7 +275,7 @@ export const dismiss = (
 export const getDismissMutationKey = () => ["dismiss"] as const;
 
 export const getDismissMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -312,13 +312,13 @@ export const getDismissMutationOptions = <
 
 export type DismissMutationResult = NonNullable<Awaited<ReturnType<typeof dismiss>>>;
 
-export type DismissMutationError = ErrorType<HTTPValidationError>;
+export type DismissMutationError = ErrorType<Problem>;
 export type DismissMutationVariables = { key: string };
 
 /**
  * @summary Dismiss
  */
-export const useDismiss = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDismiss = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof dismiss>>,
@@ -339,7 +339,7 @@ export const useDismiss = <TError = ErrorType<HTTPValidationError>, TContext = u
 };
 /**
  * Every announcement, drafts and compiled-in notices included.
- * @summary List All Announcements
+ * @summary List all announcements
  */
 export const listAllAnnouncements = (
   options?: SecondParameter<typeof apiMutator>,
@@ -357,7 +357,7 @@ export const getListAllAnnouncementsQueryKey = () => {
 
 export const getListAllAnnouncementsQueryOptions = <
   TData = Awaited<ReturnType<typeof listAllAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listAllAnnouncements>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -379,11 +379,11 @@ export const getListAllAnnouncementsQueryOptions = <
 export type ListAllAnnouncementsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listAllAnnouncements>>
 >;
-export type ListAllAnnouncementsQueryError = ErrorType<HTTPValidationError>;
+export type ListAllAnnouncementsQueryError = ErrorType<Problem>;
 
 export function useListAllAnnouncements<
   TData = Awaited<ReturnType<typeof listAllAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -403,7 +403,7 @@ export function useListAllAnnouncements<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAllAnnouncements<
   TData = Awaited<ReturnType<typeof listAllAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -423,7 +423,7 @@ export function useListAllAnnouncements<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAllAnnouncements<
   TData = Awaited<ReturnType<typeof listAllAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -434,12 +434,12 @@ export function useListAllAnnouncements<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List All Announcements
+ * @summary List all announcements
  */
 
 export function useListAllAnnouncements<
   TData = Awaited<ReturnType<typeof listAllAnnouncements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -459,7 +459,7 @@ export function useListAllAnnouncements<
 }
 
 /**
- * @summary Create Announcement
+ * @summary Create announcement
  */
 export const createAnnouncement = (
   announcementWrite: BodyType<AnnouncementWrite>,
@@ -481,7 +481,7 @@ export const createAnnouncement = (
 export const getCreateAnnouncementMutationKey = () => ["createAnnouncement"] as const;
 
 export const getCreateAnnouncementMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -520,13 +520,13 @@ export type CreateAnnouncementMutationResult = NonNullable<
   Awaited<ReturnType<typeof createAnnouncement>>
 >;
 export type CreateAnnouncementMutationBody = BodyType<AnnouncementWrite>;
-export type CreateAnnouncementMutationError = ErrorType<HTTPValidationError>;
+export type CreateAnnouncementMutationError = ErrorType<Problem>;
 export type CreateAnnouncementMutationVariables = { data: BodyType<AnnouncementWrite> };
 
 /**
- * @summary Create Announcement
+ * @summary Create announcement
  */
-export const useCreateAnnouncement = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateAnnouncement = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createAnnouncement>>,
@@ -546,7 +546,7 @@ export const useCreateAnnouncement = <TError = ErrorType<HTTPValidationError>, T
   return useMutation(getCreateAnnouncementMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Announcement
+ * @summary Update announcement
  */
 export const updateAnnouncement = (
   announcementId: number,
@@ -569,7 +569,7 @@ export const updateAnnouncement = (
 export const getUpdateAnnouncementMutationKey = () => ["updateAnnouncement"] as const;
 
 export const getUpdateAnnouncementMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -608,16 +608,16 @@ export type UpdateAnnouncementMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateAnnouncement>>
 >;
 export type UpdateAnnouncementMutationBody = BodyType<AnnouncementUpdate>;
-export type UpdateAnnouncementMutationError = ErrorType<HTTPValidationError>;
+export type UpdateAnnouncementMutationError = ErrorType<Problem>;
 export type UpdateAnnouncementMutationVariables = {
   announcementId: number;
   data: BodyType<AnnouncementUpdate>;
 };
 
 /**
- * @summary Update Announcement
+ * @summary Update announcement
  */
-export const useUpdateAnnouncement = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateAnnouncement = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateAnnouncement>>,
@@ -637,7 +637,7 @@ export const useUpdateAnnouncement = <TError = ErrorType<HTTPValidationError>, T
   return useMutation(getUpdateAnnouncementMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Announcement
+ * @summary Delete announcement
  */
 export const deleteAnnouncement = (
   announcementId: number,
@@ -653,7 +653,7 @@ export const deleteAnnouncement = (
 export const getDeleteAnnouncementMutationKey = () => ["deleteAnnouncement"] as const;
 
 export const getDeleteAnnouncementMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -692,13 +692,13 @@ export type DeleteAnnouncementMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteAnnouncement>>
 >;
 
-export type DeleteAnnouncementMutationError = ErrorType<HTTPValidationError>;
+export type DeleteAnnouncementMutationError = ErrorType<Problem>;
 export type DeleteAnnouncementMutationVariables = { announcementId: number };
 
 /**
- * @summary Delete Announcement
+ * @summary Delete announcement
  */
-export const useDeleteAnnouncement = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteAnnouncement = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteAnnouncement>>,
@@ -719,7 +719,7 @@ export const useDeleteAnnouncement = <TError = ErrorType<HTTPValidationError>, T
 };
 /**
  * Store one picture and return the URL a section should point at.
- * @summary Upload Announcement Image
+ * @summary Upload announcement image
  */
 export const uploadAnnouncementImage = (
   bodyUploadAnnouncementImage: BodyType<BodyUploadAnnouncementImage>,
@@ -742,7 +742,7 @@ export const uploadAnnouncementImage = (
 export const getUploadAnnouncementImageMutationKey = () => ["uploadAnnouncementImage"] as const;
 
 export const getUploadAnnouncementImageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -781,18 +781,15 @@ export type UploadAnnouncementImageMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadAnnouncementImage>>
 >;
 export type UploadAnnouncementImageMutationBody = BodyType<BodyUploadAnnouncementImage>;
-export type UploadAnnouncementImageMutationError = ErrorType<HTTPValidationError>;
+export type UploadAnnouncementImageMutationError = ErrorType<Problem>;
 export type UploadAnnouncementImageMutationVariables = {
   data: BodyType<BodyUploadAnnouncementImage>;
 };
 
 /**
- * @summary Upload Announcement Image
+ * @summary Upload announcement image
  */
-export const useUploadAnnouncementImage = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUploadAnnouncementImage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadAnnouncementImage>>,

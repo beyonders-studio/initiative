@@ -164,7 +164,7 @@ async def test_installing_copies_what_the_listing_published(
         )
         assert response.status_code == status, (label, response.text)
         if detail:
-            assert response.json()["detail"] == detail, label
+            assert response.json()["code"] == detail, label
         if status == 201:
             compatible_uid = uid
 
@@ -258,7 +258,7 @@ async def test_a_new_version_waits_until_someone_who_writes_takes_it(
         a.g(f"/dashboards/{first['id']}/upgrade"), headers=a.headers
     )
     assert current.status_code == 409
-    assert current.json()["detail"] == MarketplaceMessages.ALREADY_LATEST_VERSION
+    assert current.json()["code"] == MarketplaceMessages.ALREADY_LATEST_VERSION
 
     created = await client.post(
         a.g("/dashboards/"),
@@ -273,7 +273,7 @@ async def test_a_new_version_waits_until_someone_who_writes_takes_it(
         a.g(f"/dashboards/{created.json()['id']}/upgrade"), headers=a.headers
     )
     assert authored.status_code == 409
-    assert authored.json()["detail"] == MarketplaceMessages.NOT_INSTALLED_FROM_LISTING
+    assert authored.json()["code"] == MarketplaceMessages.NOT_INSTALLED_FROM_LISTING
 
     await client.patch(
         a.g(f"/dashboards/{configured['id']}"),

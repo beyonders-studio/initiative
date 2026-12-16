@@ -101,6 +101,7 @@ from app.testing.passkeys import (
     stub_registration,
 )
 from app.testing.push import create_push_token, push_switched_on
+from app.testing.refusals import refusal_body
 from app.testing.routing import (
     as_role,
     platform_session,
@@ -213,6 +214,7 @@ __all__ = [
     "platform_session",
     "png_bytes",
     "push_switched_on",
+    "refusal_body",
     "registration_for",
     "route_as",
     "route_as_install",

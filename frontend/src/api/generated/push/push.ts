@@ -13,7 +13,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   PushTokenRegisterRequest,
   PushTokenResponse,
   PushTokenUnregisterRequest,
@@ -47,7 +47,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
  * push relay). That, and the limit per account, keep one account from
  * piling up tokens the push relay will answer as dead: enough dead answers
  * and the relay suspends this whole server.
- * @summary Register Push Token
+ * @summary Register push token
  */
 export const registerPushToken = (
   pushTokenRegisterRequest: BodyType<PushTokenRegisterRequest>,
@@ -69,7 +69,7 @@ export const registerPushToken = (
 export const getRegisterPushTokenMutationKey = () => ["registerPushToken"] as const;
 
 export const getRegisterPushTokenMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -108,13 +108,13 @@ export type RegisterPushTokenMutationResult = NonNullable<
   Awaited<ReturnType<typeof registerPushToken>>
 >;
 export type RegisterPushTokenMutationBody = BodyType<PushTokenRegisterRequest>;
-export type RegisterPushTokenMutationError = ErrorType<HTTPValidationError>;
+export type RegisterPushTokenMutationError = ErrorType<Problem>;
 export type RegisterPushTokenMutationVariables = { data: BodyType<PushTokenRegisterRequest> };
 
 /**
- * @summary Register Push Token
+ * @summary Register push token
  */
-export const useRegisterPushToken = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRegisterPushToken = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof registerPushToken>>,
@@ -138,7 +138,7 @@ export const useRegisterPushToken = <TError = ErrorType<HTTPValidationError>, TC
  *
  * This endpoint removes a push token from the database. The device will
  * no longer receive push notifications.
- * @summary Unregister Push Token
+ * @summary Unregister push token
  */
 export const unregisterPushToken = (
   pushTokenUnregisterRequest: BodyType<PushTokenUnregisterRequest>,
@@ -160,7 +160,7 @@ export const unregisterPushToken = (
 export const getUnregisterPushTokenMutationKey = () => ["unregisterPushToken"] as const;
 
 export const getUnregisterPushTokenMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -199,13 +199,13 @@ export type UnregisterPushTokenMutationResult = NonNullable<
   Awaited<ReturnType<typeof unregisterPushToken>>
 >;
 export type UnregisterPushTokenMutationBody = BodyType<PushTokenUnregisterRequest>;
-export type UnregisterPushTokenMutationError = ErrorType<HTTPValidationError>;
+export type UnregisterPushTokenMutationError = ErrorType<Problem>;
 export type UnregisterPushTokenMutationVariables = { data: BodyType<PushTokenUnregisterRequest> };
 
 /**
- * @summary Unregister Push Token
+ * @summary Unregister push token
  */
-export const useUnregisterPushToken = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUnregisterPushToken = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unregisterPushToken>>,

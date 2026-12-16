@@ -145,7 +145,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
             a.g("/tasks/groups"), params=refused, headers=a.headers
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "QUERY_INVALID_GROUPING"
+        assert response.json()["code"] == "QUERY_INVALID_GROUPING"
 
     # A status sorts in board order and tags by the first tag's name ignoring
     # case, untagged last either way; a status filter keeps its tasks.
@@ -302,7 +302,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
             headers=a.headers,
         )
         assert response.status_code == 400, conditions
-        assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+        assert response.json()["code"] == "QUERY_INVALID_CONDITIONS"
 
     # An archived project still lists the tasks archived with it; a task
     # archived earlier on its own shows only with include_archived; a list
@@ -457,7 +457,7 @@ async def test_conditions_reach_linked_and_naming_items(
             params={"conditions": json.dumps(conditions)},
             headers=reader.headers,
         )
-        assert (response.status_code, response.json()["detail"]) == (
+        assert (response.status_code, response.json()["code"]) == (
             400,
             "QUERY_INVALID_CONDITIONS",
         ), conditions
@@ -658,7 +658,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         },
     )
     assert too_long.status_code == 400
-    assert too_long.json()["detail"] == "CHECKLIST_TOO_LONG"
+    assert too_long.json()["code"] == "CHECKLIST_TOO_LONG"
 
     # tag_ids on create attaches the tags; an unknown tag refuses the whole
     # create and leaves no task.
@@ -744,7 +744,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
 
     stale = await write("Older")
     assert stale.status_code == 409
-    assert stale.json()["detail"] == CommonMessages.DESCRIPTION_CHANGED
+    assert stale.json()["code"] == CommonMessages.DESCRIPTION_CHANGED
     saved = await write("First")
     assert saved.status_code == 200
     assert saved.json()["description"] == "Mine"
@@ -839,7 +839,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={"checklist": [*oversized, {"id": "extra", "text": "One more"}]},
     )
     assert longer.status_code == 400
-    assert longer.json()["detail"] == "CHECKLIST_TOO_LONG"
+    assert longer.json()["code"] == "CHECKLIST_TOO_LONG"
 
     # A tick names one item and leaves the rest; an unknown id is a 404.
     toggled = await create_task(
@@ -870,7 +870,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         json={"done": True},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "CHECKLIST_ITEM_NOT_FOUND"
+    assert response.json()["code"] == "CHECKLIST_ITEM_NOT_FOUND"
 
 
 async def test_assignees_are_people_the_project_reaches(
@@ -933,7 +933,7 @@ async def test_assignees_are_people_the_project_reaches(
         user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
+    assert refused.json()["code"] == "PERSON_CANNOT_READ"
     await create_resource_grant(session, unshared, user=other.user)
     response = await client.patch(
         user.g(f"/tasks/{task.id}"), headers=user.headers, json=payload
@@ -1039,7 +1039,7 @@ async def test_a_task_moves_to_a_category_and_only_where_its_content_may_go(
         json={"target_project_id": elsewhere.id},
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
+    assert refused.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN"
     moved = await client.post(
         a.g(f"/tasks/{task.id}/move"),
         headers=a.headers,
@@ -1126,7 +1126,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     assert bug.status_code == 201, bug.text
     assert bug.json()["task_type_id"] == here["Bug"].id
     assert lost.status_code == 400
-    assert lost.json()["detail"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
+    assert lost.json()["code"] == "TASK_TYPE_NOT_FOUND_FOR_PROJECT"
 
     # Changing the type keeps the due date and checklist.
     packed = await create_task(
@@ -1381,7 +1381,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
     ]
     for refused in (moved, added):
         assert refused.status_code == 409, refused.text
-        assert refused.json()["detail"] == TaskMessages.STATUS_AT_LIMIT
+        assert refused.json()["code"] == TaskMessages.STATUS_AT_LIMIT
     assert changed.status_code == 200, changed.text
     assert within.status_code == 200, within.text
     assert [fill.json() for fill in fills] == [
@@ -1661,7 +1661,7 @@ async def test_a_task_changes_alone_or_with_its_series(
     skipped = await client.post(a.g(f"/tasks/{third_id}/skip"), headers=a.headers)
     assert skipped.json()["due_date"].startswith("2026-05-07T12:00")
     refused = await client.post(a.g(f"/tasks/{first.id}/skip"), headers=a.headers)
-    assert refused.json()["detail"] == TaskMessages.NOT_REPEATING
+    assert refused.json()["code"] == TaskMessages.NOT_REPEATING
     await client.delete(a.g(f"/tasks/{third_id}?scope=this"), headers=a.headers)
     assert (await live(project))[third_id]["due_date"].startswith("2026-05-08T12:00")
     await client.delete(a.g(f"/tasks/{third_id}?scope=all"), headers=a.headers)

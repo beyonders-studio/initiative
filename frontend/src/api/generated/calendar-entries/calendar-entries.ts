@@ -19,9 +19,9 @@ import type {
 
 import type {
   CalendarEntriesResponse,
-  HTTPValidationError,
   ListCalendarEntriesParams,
   ListMyCalendarEntriesParams,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -64,7 +64,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * ``initiative_id`` and ``scope`` bound every leg: an initiative's tasks are
  * those of its projects, and the community as a whole holds no tasks,
  * projects or posts, since each of those is an initiative's.
- * @summary List Calendar Entries
+ * @summary List calendar entries
  */
 export const listCalendarEntries = (
   communityId: number,
@@ -87,7 +87,7 @@ export const getListCalendarEntriesQueryKey = (
 
 export const getListCalendarEntriesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCalendarEntriesParams,
@@ -118,11 +118,11 @@ export const getListCalendarEntriesQueryOptions = <
 export type ListCalendarEntriesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCalendarEntries>>
 >;
-export type ListCalendarEntriesQueryError = ErrorType<HTTPValidationError>;
+export type ListCalendarEntriesQueryError = ErrorType<Problem>;
 
 export function useListCalendarEntries<
   TData = Awaited<ReturnType<typeof listCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCalendarEntriesParams,
@@ -144,7 +144,7 @@ export function useListCalendarEntries<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCalendarEntries<
   TData = Awaited<ReturnType<typeof listCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCalendarEntriesParams,
@@ -166,7 +166,7 @@ export function useListCalendarEntries<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCalendarEntries<
   TData = Awaited<ReturnType<typeof listCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCalendarEntriesParams,
@@ -179,12 +179,12 @@ export function useListCalendarEntries<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Calendar Entries
+ * @summary List calendar entries
  */
 
 export function useListCalendarEntries<
   TData = Awaited<ReturnType<typeof listCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListCalendarEntriesParams,
@@ -212,7 +212,7 @@ export function useListCalendarEntries<
  * ``/me/tasks`` does, and are read on one visit to each member guild, made
  * with the membership role held there (``calendar_entries``): the event leg,
  * and the task leg as ``/me/tasks`` reads it, fetch-all over the window.
- * @summary List My Calendar Entries
+ * @summary List my calendar entries
  */
 export const listMyCalendarEntries = (
   params: ListMyCalendarEntriesParams,
@@ -231,7 +231,7 @@ export const getListMyCalendarEntriesQueryKey = (params?: ListMyCalendarEntriesP
 
 export const getListMyCalendarEntriesQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyCalendarEntriesParams,
   options?: {
@@ -258,11 +258,11 @@ export const getListMyCalendarEntriesQueryOptions = <
 export type ListMyCalendarEntriesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listMyCalendarEntries>>
 >;
-export type ListMyCalendarEntriesQueryError = ErrorType<HTTPValidationError>;
+export type ListMyCalendarEntriesQueryError = ErrorType<Problem>;
 
 export function useListMyCalendarEntries<
   TData = Awaited<ReturnType<typeof listMyCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyCalendarEntriesParams,
   options: {
@@ -283,7 +283,7 @@ export function useListMyCalendarEntries<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyCalendarEntries<
   TData = Awaited<ReturnType<typeof listMyCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyCalendarEntriesParams,
   options?: {
@@ -304,7 +304,7 @@ export function useListMyCalendarEntries<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyCalendarEntries<
   TData = Awaited<ReturnType<typeof listMyCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyCalendarEntriesParams,
   options?: {
@@ -316,12 +316,12 @@ export function useListMyCalendarEntries<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Calendar Entries
+ * @summary List my calendar entries
  */
 
 export function useListMyCalendarEntries<
   TData = Awaited<ReturnType<typeof listMyCalendarEntries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListMyCalendarEntriesParams,
   options?: {

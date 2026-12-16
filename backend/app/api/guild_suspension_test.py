@@ -39,6 +39,7 @@ from app.testing import (
     create_task,
     create_user,
     get_auth_headers,
+    refusal_body,
     route_as,
 )
 
@@ -99,7 +100,7 @@ async def test_a_suspended_guild_is_closed_to_everyone_in_it(
 
     resp = await client.get(member.g("/initiatives/"), headers=member.headers)
     assert resp.status_code == 403
-    assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+    assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
     resp = await client.get("/api/v1/communities/", headers=member.headers)
     assert resp.status_code == 200
     assert guild.id not in [g["id"] for g in resp.json()]
@@ -130,7 +131,7 @@ async def test_a_suspended_guild_is_closed_to_everyone_in_it(
         ]
         for resp in refusals:
             assert resp.status_code == 403, (resp.request.url, resp.text)
-            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
         resp = await client.get("/api/v1/communities/", headers=actor.headers)
         assert resp.status_code == 200
@@ -184,7 +185,7 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
             ),
         ):
             assert resp.status_code == 403, (resp.request.url, resp.text)
-            assert resp.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert resp.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
         handoff = await client.post(
             f"/api/v1/communities/{guild.id}/billing/handoff", headers=actor.headers
@@ -194,7 +195,7 @@ async def test_a_guild_on_hold_is_gone_for_everyone_in_it(
             assert handoff.json()["handoff_token"]
         else:
             assert handoff.status_code == 403, handoff.text
-            assert handoff.json()["detail"] == GuildMessages.COMMUNITY_ACCESS_DENIED
+            assert handoff.json()["code"] == GuildMessages.COMMUNITY_ACCESS_DENIED
 
         listed = (
             await client.get("/api/v1/communities/", headers=actor.headers)
@@ -330,7 +331,7 @@ async def test_a_read_only_guild_reads_but_refuses_every_content_write(
             ),
         ):
             assert resp.status_code == 403, resp.text
-            assert resp.json() == Tool.project.write_required().body
+            assert resp.json() == refusal_body(Tool.project.write_required())
 
         resp = await client.get(initiative_url, headers=actor.headers)
         assert resp.status_code == 200, resp.text
@@ -476,7 +477,7 @@ async def test_invite_redemption_refused_on_non_active_guild(
             json={"code": code},
         )
         assert resp.status_code == 400, status
-        assert resp.json()["detail"] == GuildMessages.INVITE_EXPIRED_OR_USED, status
+        assert resp.json()["code"] == GuildMessages.INVITE_EXPIRED_OR_USED, status
 
         resp = await client.get(
             f"/api/v1/communities/invite/{code}", headers=joiner.headers

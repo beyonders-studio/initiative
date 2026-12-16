@@ -97,7 +97,7 @@ describe("RolesPage", () => {
   it("says why the server refused a role beyond the reader's own", async () => {
     server.use(
       communityHttp.post("/custom-roles/", () =>
-        HttpResponse.json({ detail: "CUSTOM_ROLE_BEYOND_YOURS" }, { status: 403 })
+        HttpResponse.json({ code: "CUSTOM_ROLE_BEYOND_YOURS" }, { status: 403 })
       )
     );
     const user = userEvent.setup();

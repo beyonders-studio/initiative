@@ -220,7 +220,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         json={"values": [{"property_id": rating.id, "value": 50}]},
     )
     assert unopened.status_code == 422
-    assert unopened.json()["detail"] == CollectionMessages.FILE_NOT_IN_COLLECTION
+    assert unopened.json()["code"] == CollectionMessages.FILE_NOT_IN_COLLECTION
 
     # Many files at once: every one, or none when one is refused; with
     # ``merge``, each keeps what the request does not name.
@@ -430,7 +430,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
             json={"kind": "file", "definition": {"main": [part]}},
         )
         assert refused.status_code == 400, refused.text
-        assert refused.json()["detail"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
+        assert refused.json()["code"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
 
     # It lists its files by when each was added.
     later = await create_file(session, owner.initiative, owner.user, name="Later")
@@ -585,7 +585,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
         json={"file_ids": [private.id]},
     )
     assert refused.status_code == 422
-    assert refused.json()["detail"] == CollectionMessages.FILE_NOT_AVAILABLE
+    assert refused.json()["code"] == CollectionMessages.FILE_NOT_AVAILABLE
     own = await create_file(session, owner.initiative, maker.user, name="Maker's")
     added = await client.post(
         maker.g(f"/collections/{added_to.id}/files"),

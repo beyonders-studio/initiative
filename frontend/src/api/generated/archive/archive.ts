@@ -16,7 +16,7 @@ import type {
   ArchiveBulkRequest,
   ArchiveResponse,
   BulkResponse,
-  HTTPValidationError,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -28,7 +28,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
  * Archive many things of one kind, and everything inside each, under one
  * stamp: all of them, or none when any one may not be. One already archived
  * keeps the stamp it has.
- * @summary Archive Entities
+ * @summary Archive entities
  */
 export const archiveEntities = (
   communityId: number,
@@ -52,7 +52,7 @@ export const archiveEntities = (
 export const getArchiveEntitiesMutationKey = () => ["archiveEntities"] as const;
 
 export const getArchiveEntitiesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -91,7 +91,7 @@ export type ArchiveEntitiesMutationResult = NonNullable<
   Awaited<ReturnType<typeof archiveEntities>>
 >;
 export type ArchiveEntitiesMutationBody = BodyType<ArchiveBulkRequest>;
-export type ArchiveEntitiesMutationError = ErrorType<HTTPValidationError>;
+export type ArchiveEntitiesMutationError = ErrorType<Problem>;
 export type ArchiveEntitiesMutationVariables = {
   communityId: number;
   entityType: string;
@@ -99,9 +99,9 @@ export type ArchiveEntitiesMutationVariables = {
 };
 
 /**
- * @summary Archive Entities
+ * @summary Archive entities
  */
-export const useArchiveEntities = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useArchiveEntities = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof archiveEntities>>,
@@ -124,7 +124,7 @@ export const useArchiveEntities = <TError = ErrorType<HTTPValidationError>, TCon
  * Take many things of one kind back out, each with everything its
  * archiving took: all of them, or none when any one may not be. One already
  * live is left as it is.
- * @summary Unarchive Entities
+ * @summary Unarchive entities
  */
 export const unarchiveEntities = (
   communityId: number,
@@ -148,7 +148,7 @@ export const unarchiveEntities = (
 export const getUnarchiveEntitiesMutationKey = () => ["unarchiveEntities"] as const;
 
 export const getUnarchiveEntitiesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -187,7 +187,7 @@ export type UnarchiveEntitiesMutationResult = NonNullable<
   Awaited<ReturnType<typeof unarchiveEntities>>
 >;
 export type UnarchiveEntitiesMutationBody = BodyType<ArchiveBulkRequest>;
-export type UnarchiveEntitiesMutationError = ErrorType<HTTPValidationError>;
+export type UnarchiveEntitiesMutationError = ErrorType<Problem>;
 export type UnarchiveEntitiesMutationVariables = {
   communityId: number;
   entityType: string;
@@ -195,9 +195,9 @@ export type UnarchiveEntitiesMutationVariables = {
 };
 
 /**
- * @summary Unarchive Entities
+ * @summary Unarchive entities
  */
-export const useUnarchiveEntities = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUnarchiveEntities = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unarchiveEntities>>,
@@ -220,7 +220,7 @@ export const useUnarchiveEntities = <TError = ErrorType<HTTPValidationError>, TC
  * Mark a thing finished with, and everything inside it. Idempotent: an
  * already-archived row keeps the stamp it has, so the date means when it was
  * archived, not when it was last asked about.
- * @summary Archive Entity
+ * @summary Archive entity
  */
 export const archiveEntity = (
   communityId: number,
@@ -238,7 +238,7 @@ export const archiveEntity = (
 export const getArchiveEntityMutationKey = () => ["archiveEntity"] as const;
 
 export const getArchiveEntityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -275,7 +275,7 @@ export const getArchiveEntityMutationOptions = <
 
 export type ArchiveEntityMutationResult = NonNullable<Awaited<ReturnType<typeof archiveEntity>>>;
 
-export type ArchiveEntityMutationError = ErrorType<HTTPValidationError>;
+export type ArchiveEntityMutationError = ErrorType<Problem>;
 export type ArchiveEntityMutationVariables = {
   communityId: number;
   entityType: string;
@@ -283,9 +283,9 @@ export type ArchiveEntityMutationVariables = {
 };
 
 /**
- * @summary Archive Entity
+ * @summary Archive entity
  */
-export const useArchiveEntity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useArchiveEntity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof archiveEntity>>,
@@ -308,7 +308,7 @@ export const useArchiveEntity = <TError = ErrorType<HTTPValidationError>, TConte
  * Take it back out, and with it everything that archiving took. Anything
  * inside that was archived on its own occasion stays archived. Idempotent on a
  * live row.
- * @summary Unarchive Entity
+ * @summary Unarchive entity
  */
 export const unarchiveEntity = (
   communityId: number,
@@ -326,7 +326,7 @@ export const unarchiveEntity = (
 export const getUnarchiveEntityMutationKey = () => ["unarchiveEntity"] as const;
 
 export const getUnarchiveEntityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -365,7 +365,7 @@ export type UnarchiveEntityMutationResult = NonNullable<
   Awaited<ReturnType<typeof unarchiveEntity>>
 >;
 
-export type UnarchiveEntityMutationError = ErrorType<HTTPValidationError>;
+export type UnarchiveEntityMutationError = ErrorType<Problem>;
 export type UnarchiveEntityMutationVariables = {
   communityId: number;
   entityType: string;
@@ -373,9 +373,9 @@ export type UnarchiveEntityMutationVariables = {
 };
 
 /**
- * @summary Unarchive Entity
+ * @summary Unarchive entity
  */
-export const useUnarchiveEntity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUnarchiveEntity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof unarchiveEntity>>,

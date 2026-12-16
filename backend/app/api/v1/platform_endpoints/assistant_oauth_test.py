@@ -154,7 +154,7 @@ async def test_an_assistant_signs_in_as_a_key_to_the_whole_account(
     assert off.status_code == 200, off.text
     refused = await client.get(person.g("/initiatives/"), headers=assistant)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_AI_REFUSED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_AI_REFUSED
     own_sessions = await client.get("/api/v1/auth/sessions", headers=assistant)
     assert own_sessions.status_code == 403
 

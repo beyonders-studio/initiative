@@ -248,7 +248,7 @@ async def test_a_sign_in_is_not_a_proof_and_a_proof_at_the_prompt_is(
 
         assert answered.status_code == ok, (slug, answered.text)
         assert refused.status_code == 403, (slug, refused.text)
-        assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED", slug
+        assert refused.json()["code"] == "RECENT_PROOF_REQUIRED", slug
 
         session.expire_all()
         rows = (
@@ -274,12 +274,12 @@ async def test_a_once_proof_answers_one_action_within_ten_minutes(
     assert (await client.post(REGENERATE, headers=headers)).status_code == 200
     again = await client.post(REGENERATE, headers=headers)
     assert again.status_code == 403
-    assert again.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert again.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     stale = await _headers(session, user, minutes_ago=11)
     refused = await client.post(REGENERATE, headers=stale)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert refused.json()["code"] == "RECENT_PROOF_REQUIRED"
 
 
 async def test_a_stamp_covers_two_hours_and_a_renewal_neither_ends_nor_makes_one(
@@ -296,7 +296,7 @@ async def test_a_stamp_covers_two_hours_and_a_renewal_neither_ends_nor_makes_one
         ENROL, headers=await _headers(session, user, minutes_ago=121)
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert refused.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     for proved, ok in ((True, 200), (False, 403)):
         issued = await session_service.create_session(
@@ -334,10 +334,10 @@ async def test_the_password_proves_it_and_shares_the_sign_in_lock(
             STEP_UP, json={"password": "not-it"}, headers=headers
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
+        assert response.json()["code"] == "USER_CURRENT_PASSWORD_INCORRECT"
     response = await client.post(STEP_UP, json={"password": PASSWORD}, headers=headers)
     assert response.status_code == 429
-    assert response.json()["detail"] == "SIGN_IN_LOCKED"
+    assert response.json()["code"] == "SIGN_IN_LOCKED"
 
     recount = await _account(session, "pf-recount@example.com", password=PASSWORD)
     recount_id = recount.id
@@ -348,7 +348,7 @@ async def test_the_password_proves_it_and_shares_the_sign_in_lock(
             response = await client.post(
                 STEP_UP, json={"password": "not-it"}, headers=headers
             )
-            assert response.json()["detail"] == "USER_CURRENT_PASSWORD_INCORRECT"
+            assert response.json()["code"] == "USER_CURRENT_PASSWORD_INCORRECT"
         response = await client.post(
             STEP_UP, json={"password": PASSWORD}, headers=headers
         )
@@ -387,7 +387,7 @@ async def test_a_password_nobody_signs_in_with_proves_nothing(
         headers=await signed_in_headers(session, nobody),
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PASSWORD_NOT_HELD"
+    assert refused.json()["code"] == "PASSWORD_NOT_HELD"
 
     await rules.put(
         session,
@@ -400,4 +400,4 @@ async def test_a_password_nobody_signs_in_with_proves_nothing(
     assert after.json()["password_confirms"] is False
     refused = await client.post(STEP_UP, json={"password": PASSWORD}, headers=headers)
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PASSWORD_NOT_HELD"
+    assert refused.json()["code"] == "PASSWORD_NOT_HELD"

@@ -222,7 +222,7 @@ async def test_a_tool_plugins_row_round_trips_where_it_can_be_made(
 
     async def refusal(actor: Any, body: Any, initiative_id: int) -> tuple:
         response = await _import(client, actor, body, initiative_id)
-        return response.status_code, response.json()["detail"]
+        return response.status_code, response.json()["code"]
 
     # A kind the community has not installed.
     stranger = {**envelope, "type": f"initiative-counter_group.{'x' * 14}"}

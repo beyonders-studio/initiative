@@ -49,7 +49,7 @@ async def _enrol(session: AsyncSession, user) -> None:
 
 def _refused(response) -> None:
     assert response.status_code == 401, response.text
-    assert response.json()["detail"] == "PLATFORM_AUTH_FACTOR_REQUIRED"
+    assert response.json()["code"] == "PLATFORM_AUTH_FACTOR_REQUIRED"
     assert "insufficient_user_authentication" in response.headers["WWW-Authenticate"]
 
 

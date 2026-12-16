@@ -72,7 +72,7 @@ async def test_the_pool_and_what_each_spender_used(
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     response = await client.get(member.g("/credits/"), headers=member.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert response.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
 
     billing_boundary.configure(monkeypatch, managed=False)
     response = await client.get(a.g("/credits/"), headers=a.headers)

@@ -53,6 +53,7 @@ from app.testing import (
     create_wiki,
     create_wiki_page,
     enable_all_tools,
+    refusal_body,
     route_session_to_guild,
     switch_tools,
 )
@@ -246,7 +247,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         entity_b = await surface.make(session, a, parent_b, "B")
         foreign_entity = await _write(client, a, surface, entity_b, [])
         assert foreign_entity.status_code == 404, surface.kind
-        assert foreign_entity.json() == KINDS[surface.kind].not_found().body
+        assert foreign_entity.json() == refusal_body(KINDS[surface.kind].not_found())
     # Back in this community, its initiative is read again, in place of the
     # other community's, which has the same id.
     session.expunge(initiative_b)
@@ -333,7 +334,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
             ),
         ):
             refused = await _write(client, a, surface, entity, refused_values)
-            got = (refused.status_code, refused.json()["detail"])
+            got = (refused.status_code, refused.json()["code"])
             assert got == (status, detail), (surface.kind, got)
 
         # A put of nothing clears what was there.
@@ -358,7 +359,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         tag_values = [{"property_id": tag.id, "value": "x"}]
         hidden = await _write(client, outsider, surface, entity, tag_values)
         assert hidden.status_code == 404, surface.kind
-        assert hidden.json() == KINDS[surface.kind].not_found().body
+        assert hidden.json() == refusal_body(KINDS[surface.kind].not_found())
         refused = await _write(client, reader, surface, entity, tag_values)
         assert refused.status_code == 403, surface.kind
         assert await _stored(session, surface, entity) == []
@@ -375,7 +376,7 @@ async def test_every_surface_writes_holds_and_filters_its_values(
         assert await held(surface, second) == {note.id: "shipped"}
         refused = await bulk(surface, [entity, second + 1000], note.id, "again")
         assert refused.status_code == 404, surface.kind
-        assert refused.json() == KINDS[surface.kind].not_found().body
+        assert refused.json() == refusal_body(KINDS[surface.kind].not_found())
         assert (await held(surface, entity))[note.id] == "shipped"
 
         # The list filters by a text value, and a multi-select filter is
@@ -503,7 +504,7 @@ async def test_a_merged_write_changes_only_what_it_names(
             options=[{"property_id": defn_id, "add": add}],
         )
         assert refused.status_code == 400, detail
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
 
     seats = await create_property_definition(
         session,
@@ -539,7 +540,7 @@ async def test_a_merged_write_changes_only_what_it_names(
 
     refused = await step(score.id, True)
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+    assert refused.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
 
 
 async def test_put_holds_a_value_to_its_type(
@@ -565,7 +566,7 @@ async def test_put_holds_a_value_to_its_type(
         )
         if accepted is None:
             assert response.status_code == 400, (type_, value)
-            assert response.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+            assert response.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
             continue
         assert response.status_code == 200, (type_, value, response.text)
         stored = _values(response.json())[defn.id]
@@ -583,7 +584,7 @@ async def test_put_holds_a_value_to_its_type(
         client, a, FILES, entity, [{"property_id": select_defn.id, "value": "ghost"}]
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_OPTION_NOT_IN_DEFINITION"
+    assert refused.json()["code"] == "PROPERTY_OPTION_NOT_IN_DEFINITION"
 
 
 async def test_a_file_field_and_a_signature_hold_what_they_name(
@@ -623,7 +624,7 @@ async def test_a_file_field_and_a_signature_hold_what_they_name(
         client, a, TASKS, task, [{"property_id": defn.id, "value": foreign.id}]
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
+    assert refused.json()["code"] == "PROPERTY_INVALID_VALUE_FOR_TYPE"
 
     written = await _write(
         client, a, TASKS, task, [{"property_id": defn.id, "value": design.id}]
@@ -956,7 +957,7 @@ async def test_every_tool_and_sub_tool_carries_values_on_read_create_and_update(
         },
     )
     assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == "PERSON_CANNOT_READ"
+    assert refused.json()["code"] == "PERSON_CANNOT_READ"
     left = (await session.exec(select(Task).where(Task.title == "Named"))).all()
     assert left == []
 
@@ -1148,7 +1149,7 @@ async def test_files_filter_by_a_number_and_carry_values_only_within_an_initiati
             headers=a.headers,
         )
         assert response.status_code == 400, property_filters
-        assert response.json()["detail"] == "QUERY_INVALID_CONDITIONS"
+        assert response.json()["code"] == "QUERY_INVALID_CONDITIONS"
 
     tag = await create_property_definition(
         session, initiative, name="Tag", type=MetadataType.text

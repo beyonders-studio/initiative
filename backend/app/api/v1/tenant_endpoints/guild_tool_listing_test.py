@@ -228,7 +228,7 @@ async def test_conditions_narrow_by_the_columns_the_list_returns(
                 headers=a.headers,
                 params={"conditions": json.dumps(conditions)},
             )
-            got["refused"].append((response.status_code, response.json().get("detail")))
+            got["refused"].append((response.status_code, response.json().get("code")))
         if got != want:
             offenders.append((path, got))
     assert not offenders, offenders

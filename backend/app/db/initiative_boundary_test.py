@@ -1877,7 +1877,7 @@ async def _exports_and_counts(
             headers=actor.headers,
             json={"initiative_id": initiative_id, "envelope": exported},
         )
-        return response.status_code, response.json().get("detail")
+        return response.status_code, response.json().get("code")
 
     refused = (404, ImportEngineMessages.IMPORT_INVALID_PARAMS)
     for actor in (a.moderator_b, a.outsider):

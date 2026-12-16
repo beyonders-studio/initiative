@@ -155,13 +155,13 @@ async def test_the_seat_writes_reads_changes_and_removes_a_rule(
     staff = {"provider_id": stranger.id, "claim_value": "staff"}
     refused = await client.post(_base(guild_id), headers=headers, json=staff)
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED
+    assert refused.json()["code"] == AuthProviderMessages.RULE_PROVIDER_NOT_CONNECTED
     await create_guild_provider_connection(session, guild=guild, provider=stranger)
     accepted = await client.post(_base(guild_id), headers=headers, json=staff)
     assert accepted.status_code == 201, accepted.text
     again = await client.post(_base(guild_id), headers=headers, json=staff)
     assert again.status_code == 409, again.text
-    assert again.json()["detail"] == AuthProviderMessages.RULE_EXISTS
+    assert again.json()["code"] == AuthProviderMessages.RULE_EXISTS
 
     seat = await client.post(
         _base(guild_id),
@@ -173,7 +173,7 @@ async def test_the_seat_writes_reads_changes_and_removes_a_rule(
         },
     )
     assert seat.status_code == 400, seat.text
-    assert seat.json()["detail"] == SettingsMessages.INVALID_GUILD_ROLE
+    assert seat.json()["code"] == SettingsMessages.INVALID_GUILD_ROLE
 
     ordinary = await create_user(session)
     await create_guild_membership(
@@ -249,7 +249,7 @@ async def test_a_rule_can_place_somebody_in_this_communitys_initiative(
         },
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == SettingsMessages.INITIATIVE_WRONG_GUILD
+    assert refused.json()["code"] == SettingsMessages.INITIATIVE_WRONG_GUILD
 
     initiative = await create_initiative(session, guild=guild, creator=admin)
     initiative_id, initiative_name = initiative.id, initiative.name
@@ -264,7 +264,7 @@ async def test_a_rule_can_place_somebody_in_this_communitys_initiative(
         },
     )
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == SettingsMessages.INITIATIVE_FIELDS_REQUIRED
+    assert refused.json()["code"] == SettingsMessages.INITIATIVE_FIELDS_REQUIRED
 
     rule = {
         "provider_id": provider_id,
@@ -286,7 +286,7 @@ async def test_a_rule_can_place_somebody_in_this_communitys_initiative(
 
     again = await client.post(_base(guild_id), headers=headers, json=rule)
     assert again.status_code == 409, again.text
-    assert again.json()["detail"] == AuthProviderMessages.RULE_EXISTS
+    assert again.json()["code"] == AuthProviderMessages.RULE_EXISTS
     community_only = {
         key: rule[key] for key in ("provider_id", "claim_value", "community_role")
     }

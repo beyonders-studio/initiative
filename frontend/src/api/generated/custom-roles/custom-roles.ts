@@ -26,8 +26,8 @@ import type {
   CustomRoleHolder,
   CustomRoleRead,
   CustomRoleUpdate,
-  HTTPValidationError,
   HeldSurfacesRead,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -53,7 +53,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * The community's custom roles, for anybody in it: who holds what is
  * shown beside each member.
- * @summary List Custom Roles
+ * @summary List custom roles
  */
 export const listCustomRoles = (
   communityId: number,
@@ -72,7 +72,7 @@ export const getListCustomRolesQueryKey = (communityId: number) => {
 
 export const getListCustomRolesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCustomRoles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -98,11 +98,11 @@ export const getListCustomRolesQueryOptions = <
 };
 
 export type ListCustomRolesQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomRoles>>>;
-export type ListCustomRolesQueryError = ErrorType<HTTPValidationError>;
+export type ListCustomRolesQueryError = ErrorType<Problem>;
 
 export function useListCustomRoles<
   TData = Awaited<ReturnType<typeof listCustomRoles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -121,7 +121,7 @@ export function useListCustomRoles<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoles<
   TData = Awaited<ReturnType<typeof listCustomRoles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -140,7 +140,7 @@ export function useListCustomRoles<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoles<
   TData = Awaited<ReturnType<typeof listCustomRoles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -150,12 +150,12 @@ export function useListCustomRoles<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Custom Roles
+ * @summary List custom roles
  */
 
 export function useListCustomRoles<
   TData = Awaited<ReturnType<typeof listCustomRoles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -174,7 +174,7 @@ export function useListCustomRoles<
 }
 
 /**
- * @summary Create Custom Role
+ * @summary Create custom role
  */
 export const createCustomRole = (
   communityId: number,
@@ -197,7 +197,7 @@ export const createCustomRole = (
 export const getCreateCustomRoleMutationKey = () => ["createCustomRole"] as const;
 
 export const getCreateCustomRoleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -236,16 +236,16 @@ export type CreateCustomRoleMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCustomRole>>
 >;
 export type CreateCustomRoleMutationBody = BodyType<CustomRoleCreate>;
-export type CreateCustomRoleMutationError = ErrorType<HTTPValidationError>;
+export type CreateCustomRoleMutationError = ErrorType<Problem>;
 export type CreateCustomRoleMutationVariables = {
   communityId: number;
   data: BodyType<CustomRoleCreate>;
 };
 
 /**
- * @summary Create Custom Role
+ * @summary Create custom role
  */
-export const useCreateCustomRole = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateCustomRole = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCustomRole>>,
@@ -269,7 +269,7 @@ export const useCreateCustomRole = <TError = ErrorType<HTTPValidationError>, TCo
  * holds here: every one for an admin with no custom role, a role's
  * otherwise, none for a member without one. What the community's settings
  * pages are shown by, and a role's editor offers.
- * @summary Read Held Surfaces
+ * @summary Read held surfaces
  */
 export const readHeldSurfaces = (
   communityId: number,
@@ -288,7 +288,7 @@ export const getReadHeldSurfacesQueryKey = (communityId: number) => {
 
 export const getReadHeldSurfacesQueryOptions = <
   TData = Awaited<ReturnType<typeof readHeldSurfaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -314,11 +314,11 @@ export const getReadHeldSurfacesQueryOptions = <
 };
 
 export type ReadHeldSurfacesQueryResult = NonNullable<Awaited<ReturnType<typeof readHeldSurfaces>>>;
-export type ReadHeldSurfacesQueryError = ErrorType<HTTPValidationError>;
+export type ReadHeldSurfacesQueryError = ErrorType<Problem>;
 
 export function useReadHeldSurfaces<
   TData = Awaited<ReturnType<typeof readHeldSurfaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -337,7 +337,7 @@ export function useReadHeldSurfaces<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadHeldSurfaces<
   TData = Awaited<ReturnType<typeof readHeldSurfaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -356,7 +356,7 @@ export function useReadHeldSurfaces<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadHeldSurfaces<
   TData = Awaited<ReturnType<typeof readHeldSurfaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -366,12 +366,12 @@ export function useReadHeldSurfaces<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Held Surfaces
+ * @summary Read held surfaces
  */
 
 export function useReadHeldSurfaces<
   TData = Awaited<ReturnType<typeof readHeldSurfaces>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -392,7 +392,7 @@ export function useReadHeldSurfaces<
 /**
  * Rename a role, or change what it holds. Its rung stays the one it was
  * made on.
- * @summary Update Custom Role
+ * @summary Update custom role
  */
 export const updateCustomRole = (
   communityId: number,
@@ -416,7 +416,7 @@ export const updateCustomRole = (
 export const getUpdateCustomRoleMutationKey = () => ["updateCustomRole"] as const;
 
 export const getUpdateCustomRoleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -455,7 +455,7 @@ export type UpdateCustomRoleMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCustomRole>>
 >;
 export type UpdateCustomRoleMutationBody = BodyType<CustomRoleUpdate>;
-export type UpdateCustomRoleMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCustomRoleMutationError = ErrorType<Problem>;
 export type UpdateCustomRoleMutationVariables = {
   communityId: number;
   roleId: number;
@@ -463,9 +463,9 @@ export type UpdateCustomRoleMutationVariables = {
 };
 
 /**
- * @summary Update Custom Role
+ * @summary Update custom role
  */
-export const useUpdateCustomRole = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateCustomRole = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCustomRole>>,
@@ -486,7 +486,7 @@ export const useUpdateCustomRole = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Delete a role. Its holders stand on their plain rung again.
- * @summary Delete Custom Role
+ * @summary Delete custom role
  */
 export const deleteCustomRole = (
   communityId: number,
@@ -503,7 +503,7 @@ export const deleteCustomRole = (
 export const getDeleteCustomRoleMutationKey = () => ["deleteCustomRole"] as const;
 
 export const getDeleteCustomRoleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -542,13 +542,13 @@ export type DeleteCustomRoleMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCustomRole>>
 >;
 
-export type DeleteCustomRoleMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCustomRoleMutationError = ErrorType<Problem>;
 export type DeleteCustomRoleMutationVariables = { communityId: number; roleId: number };
 
 /**
- * @summary Delete Custom Role
+ * @summary Delete custom role
  */
-export const useDeleteCustomRole = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteCustomRole = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCustomRole>>,
@@ -569,7 +569,7 @@ export const useDeleteCustomRole = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Who holds which role, for anybody in the community.
- * @summary List Custom Role Holders
+ * @summary List custom role holders
  */
 export const listCustomRoleHolders = (
   communityId: number,
@@ -588,7 +588,7 @@ export const getListCustomRoleHoldersQueryKey = (communityId: number) => {
 
 export const getListCustomRoleHoldersQueryOptions = <
   TData = Awaited<ReturnType<typeof listCustomRoleHolders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -618,11 +618,11 @@ export const getListCustomRoleHoldersQueryOptions = <
 export type ListCustomRoleHoldersQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCustomRoleHolders>>
 >;
-export type ListCustomRoleHoldersQueryError = ErrorType<HTTPValidationError>;
+export type ListCustomRoleHoldersQueryError = ErrorType<Problem>;
 
 export function useListCustomRoleHolders<
   TData = Awaited<ReturnType<typeof listCustomRoleHolders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -643,7 +643,7 @@ export function useListCustomRoleHolders<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoleHolders<
   TData = Awaited<ReturnType<typeof listCustomRoleHolders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -664,7 +664,7 @@ export function useListCustomRoleHolders<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCustomRoleHolders<
   TData = Awaited<ReturnType<typeof listCustomRoleHolders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -676,12 +676,12 @@ export function useListCustomRoleHolders<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Custom Role Holders
+ * @summary List custom role holders
  */
 
 export function useListCustomRoleHolders<
   TData = Awaited<ReturnType<typeof listCustomRoleHolders>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -704,7 +704,7 @@ export function useListCustomRoleHolders<
 /**
  * Give a member a custom role, in place of the one they hold, or take
  * theirs off (``role_id`` null).
- * @summary Assign Custom Role
+ * @summary Assign custom role
  */
 export const assignCustomRole = (
   communityId: number,
@@ -728,7 +728,7 @@ export const assignCustomRole = (
 export const getAssignCustomRoleMutationKey = () => ["assignCustomRole"] as const;
 
 export const getAssignCustomRoleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -767,7 +767,7 @@ export type AssignCustomRoleMutationResult = NonNullable<
   Awaited<ReturnType<typeof assignCustomRole>>
 >;
 export type AssignCustomRoleMutationBody = BodyType<CustomRoleAssignment>;
-export type AssignCustomRoleMutationError = ErrorType<HTTPValidationError>;
+export type AssignCustomRoleMutationError = ErrorType<Problem>;
 export type AssignCustomRoleMutationVariables = {
   communityId: number;
   userId: number;
@@ -775,9 +775,9 @@ export type AssignCustomRoleMutationVariables = {
 };
 
 /**
- * @summary Assign Custom Role
+ * @summary Assign custom role
  */
-export const useAssignCustomRole = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAssignCustomRole = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof assignCustomRole>>,

@@ -47,7 +47,7 @@ async def test_storage_usage_sums_guild_bytes_for_who_reads_the_usage_tab(
     # admin-settings figure, not member-visible data.
     response = await client.get(path, headers=other.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert response.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
 
     # A user who isn't in the guild can't read its usage: RLS hides the guild.
     outsider = await acting_user(guild_role=CommunityRole.member)

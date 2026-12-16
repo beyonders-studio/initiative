@@ -160,7 +160,7 @@ const lapsedChallenge = (): AxiosError => {
   error.response = {
     status: 400,
     statusText: "",
-    data: { detail: "PASSKEY_SIGN_IN_INVALID" },
+    data: { code: "PASSKEY_SIGN_IN_INVALID" },
     headers: new AxiosHeaders(),
     config: { headers: new AxiosHeaders() },
   };

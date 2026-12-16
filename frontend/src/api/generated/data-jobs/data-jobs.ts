@@ -17,7 +17,7 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { DataJobRead, HTTPValidationError } from "../initiativeAPI.schemas";
+import type { DataJobRead, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType } from "../../mutator";
@@ -42,7 +42,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * The caller's imports and exports, newest first (RLS scopes the rows:
  * own rows, or the whole community for its admin).
- * @summary List Data Jobs
+ * @summary List data jobs
  */
 export const listDataJobs = (
   communityId: number,
@@ -61,7 +61,7 @@ export const getListDataJobsQueryKey = (communityId: number) => {
 
 export const getListDataJobsQueryOptions = <
   TData = Awaited<ReturnType<typeof listDataJobs>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -87,11 +87,11 @@ export const getListDataJobsQueryOptions = <
 };
 
 export type ListDataJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listDataJobs>>>;
-export type ListDataJobsQueryError = ErrorType<HTTPValidationError>;
+export type ListDataJobsQueryError = ErrorType<Problem>;
 
 export function useListDataJobs<
   TData = Awaited<ReturnType<typeof listDataJobs>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -110,7 +110,7 @@ export function useListDataJobs<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDataJobs<
   TData = Awaited<ReturnType<typeof listDataJobs>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -129,7 +129,7 @@ export function useListDataJobs<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDataJobs<
   TData = Awaited<ReturnType<typeof listDataJobs>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -139,12 +139,12 @@ export function useListDataJobs<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Data Jobs
+ * @summary List data jobs
  */
 
 export function useListDataJobs<
   TData = Awaited<ReturnType<typeof listDataJobs>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -163,7 +163,7 @@ export function useListDataJobs<
 }
 
 /**
- * @summary Get Data Job
+ * @summary Get data job
  */
 export const getDataJob = (
   communityId: number,
@@ -183,7 +183,7 @@ export const getGetDataJobQueryKey = (communityId: number, jobId: number) => {
 
 export const getGetDataJobQueryOptions = <
   TData = Awaited<ReturnType<typeof getDataJob>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   jobId: number,
@@ -211,11 +211,11 @@ export const getGetDataJobQueryOptions = <
 };
 
 export type GetDataJobQueryResult = NonNullable<Awaited<ReturnType<typeof getDataJob>>>;
-export type GetDataJobQueryError = ErrorType<HTTPValidationError>;
+export type GetDataJobQueryError = ErrorType<Problem>;
 
 export function useGetDataJob<
   TData = Awaited<ReturnType<typeof getDataJob>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   jobId: number,
@@ -235,7 +235,7 @@ export function useGetDataJob<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetDataJob<
   TData = Awaited<ReturnType<typeof getDataJob>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   jobId: number,
@@ -255,7 +255,7 @@ export function useGetDataJob<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetDataJob<
   TData = Awaited<ReturnType<typeof getDataJob>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   jobId: number,
@@ -266,12 +266,12 @@ export function useGetDataJob<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Data Job
+ * @summary Get data job
  */
 
 export function useGetDataJob<
   TData = Awaited<ReturnType<typeof getDataJob>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   jobId: number,

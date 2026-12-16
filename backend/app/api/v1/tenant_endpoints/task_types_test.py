@@ -133,7 +133,7 @@ async def test_a_projects_types_are_added_changed_ordered_and_deleted(
         _types_url(a, a.project.id), json={"name": " bug "}, headers=a.headers
     )
     assert taken.status_code == 409
-    assert taken.json()["detail"] == "TASK_TYPE_NAME_TAKEN"
+    assert taken.json()["code"] == "TASK_TYPE_NAME_TAKEN"
 
     own_bug = next(t for t in types if t.name == "Bug")
     saved = await client.put(
@@ -182,7 +182,7 @@ async def test_a_projects_types_are_added_changed_ordered_and_deleted(
         _types_url(a, full.id), json={"name": "One more"}, headers=a.headers
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "TASK_TYPE_LIMIT_REACHED"
+    assert response.json()["code"] == "TASK_TYPE_LIMIT_REACHED"
 
     project, types = await new_project()
     idea = next(t for t in types if t.name == "Idea")
@@ -273,17 +273,17 @@ async def test_a_projects_types_are_added_changed_ordered_and_deleted(
     await session.commit()
     response = await delete(project, types[0], {})
     assert response.status_code == 400
-    assert response.json()["detail"] == "TASK_TYPE_CANNOT_REMOVE_LAST"
+    assert response.json()["code"] == "TASK_TYPE_CANNOT_REMOVE_LAST"
 
     # A type being deleted cannot take its own tasks, and a type of the project
     # just used is not one of a.project's.
     response = await delete(a.project, own_bug, {"fallback_type_id": own_bug.id})
     assert response.status_code == 400
-    assert response.json()["detail"] == "TASK_TYPE_FALLBACK_MUST_DIFFER"
+    assert response.json()["code"] == "TASK_TYPE_FALLBACK_MUST_DIFFER"
     response = await client.patch(
         a.g(f"/projects/{a.project.id}/task-types/{types[0].id}"),
         json={"name": "Stolen"},
         headers=a.headers,
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "TASK_TYPE_NOT_FOUND"
+    assert response.json()["code"] == "TASK_TYPE_NOT_FOUND"

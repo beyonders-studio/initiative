@@ -22,10 +22,10 @@ import type {
 
 import type {
   GetRelationsNeighbourhoodParams,
-  HTTPValidationError,
   ListRelationshipsParams,
   ListTaskEdgesParams,
   NeighbourhoodRead,
+  Problem,
   RelationshipCreate,
   RelationshipRead,
   ReplaceRelationshipSliceParams,
@@ -57,7 +57,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * ``direction=inbound`` is "what links here": the things naming this one,
  * rather than the things it names.
- * @summary List Relationships
+ * @summary List relationships
  */
 export const listRelationships = (
   communityId: number,
@@ -80,7 +80,7 @@ export const getListRelationshipsQueryKey = (
 
 export const getListRelationshipsQueryOptions = <
   TData = Awaited<ReturnType<typeof listRelationships>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListRelationshipsParams,
@@ -109,11 +109,11 @@ export const getListRelationshipsQueryOptions = <
 export type ListRelationshipsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listRelationships>>
 >;
-export type ListRelationshipsQueryError = ErrorType<HTTPValidationError>;
+export type ListRelationshipsQueryError = ErrorType<Problem>;
 
 export function useListRelationships<
   TData = Awaited<ReturnType<typeof listRelationships>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListRelationshipsParams,
@@ -133,7 +133,7 @@ export function useListRelationships<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListRelationships<
   TData = Awaited<ReturnType<typeof listRelationships>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListRelationshipsParams,
@@ -153,7 +153,7 @@ export function useListRelationships<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListRelationships<
   TData = Awaited<ReturnType<typeof listRelationships>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListRelationshipsParams,
@@ -164,12 +164,12 @@ export function useListRelationships<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Relationships
+ * @summary List relationships
  */
 
 export function useListRelationships<
   TData = Awaited<ReturnType<typeof listRelationships>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListRelationshipsParams,
@@ -190,7 +190,7 @@ export function useListRelationships<
 
 /**
  * Record one edge. 409 if it is already there.
- * @summary Create Relationship
+ * @summary Create relationship
  */
 export const createRelationship = (
   communityId: number,
@@ -213,7 +213,7 @@ export const createRelationship = (
 export const getCreateRelationshipMutationKey = () => ["createRelationship"] as const;
 
 export const getCreateRelationshipMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -252,16 +252,16 @@ export type CreateRelationshipMutationResult = NonNullable<
   Awaited<ReturnType<typeof createRelationship>>
 >;
 export type CreateRelationshipMutationBody = BodyType<RelationshipCreate>;
-export type CreateRelationshipMutationError = ErrorType<HTTPValidationError>;
+export type CreateRelationshipMutationError = ErrorType<Problem>;
 export type CreateRelationshipMutationVariables = {
   communityId: number;
   data: BodyType<RelationshipCreate>;
 };
 
 /**
- * @summary Create Relationship
+ * @summary Create relationship
  */
-export const useCreateRelationship = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateRelationship = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createRelationship>>,
@@ -287,7 +287,7 @@ export const useCreateRelationship = <TError = ErrorType<HTTPValidationError>, T
  * attach something out of reach. What is dropped is deleted rather than
  * remembered: a replace is the surface restating a set, not a person taking
  * one link back.
- * @summary Replace Relationship Slice
+ * @summary Replace relationship slice
  */
 export const replaceRelationshipSlice = (
   communityId: number,
@@ -312,7 +312,7 @@ export const replaceRelationshipSlice = (
 export const getReplaceRelationshipSliceMutationKey = () => ["replaceRelationshipSlice"] as const;
 
 export const getReplaceRelationshipSliceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -351,7 +351,7 @@ export type ReplaceRelationshipSliceMutationResult = NonNullable<
   Awaited<ReturnType<typeof replaceRelationshipSlice>>
 >;
 export type ReplaceRelationshipSliceMutationBody = BodyType<number[]>;
-export type ReplaceRelationshipSliceMutationError = ErrorType<HTTPValidationError>;
+export type ReplaceRelationshipSliceMutationError = ErrorType<Problem>;
 export type ReplaceRelationshipSliceMutationVariables = {
   communityId: number;
   data: BodyType<number[]>;
@@ -359,12 +359,9 @@ export type ReplaceRelationshipSliceMutationVariables = {
 };
 
 /**
- * @summary Replace Relationship Slice
+ * @summary Replace relationship slice
  */
-export const useReplaceRelationshipSlice = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useReplaceRelationshipSlice = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof replaceRelationshipSlice>>,
@@ -387,7 +384,7 @@ export const useReplaceRelationshipSlice = <
  * Every live edge from or to a task of a project, to another task the
  * reader can open, and those of the tasks it reaches that are another
  * project's: what a Gantt draws its arrows, nesting and outside rows from.
- * @summary List Task Edges
+ * @summary List task edges
  */
 export const listTaskEdges = (
   communityId: number,
@@ -407,7 +404,7 @@ export const getListTaskEdgesQueryKey = (communityId: number, params?: ListTaskE
 
 export const getListTaskEdgesQueryOptions = <
   TData = Awaited<ReturnType<typeof listTaskEdges>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListTaskEdgesParams,
@@ -434,11 +431,11 @@ export const getListTaskEdgesQueryOptions = <
 };
 
 export type ListTaskEdgesQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskEdges>>>;
-export type ListTaskEdgesQueryError = ErrorType<HTTPValidationError>;
+export type ListTaskEdgesQueryError = ErrorType<Problem>;
 
 export function useListTaskEdges<
   TData = Awaited<ReturnType<typeof listTaskEdges>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListTaskEdgesParams,
@@ -458,7 +455,7 @@ export function useListTaskEdges<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskEdges<
   TData = Awaited<ReturnType<typeof listTaskEdges>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListTaskEdgesParams,
@@ -478,7 +475,7 @@ export function useListTaskEdges<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListTaskEdges<
   TData = Awaited<ReturnType<typeof listTaskEdges>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListTaskEdgesParams,
@@ -489,12 +486,12 @@ export function useListTaskEdges<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Task Edges
+ * @summary List task edges
  */
 
 export function useListTaskEdges<
   TData = Awaited<ReturnType<typeof listTaskEdges>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: ListTaskEdgesParams,
@@ -519,7 +516,7 @@ export function useListTaskEdges<
  * What a graph of a thing's links draws. Each hop walks on from at most
  * forty things, the earliest linked first, and every edge and far end is
  * gated exactly as the per-entity list is.
- * @summary Get Relations Neighbourhood
+ * @summary Get relations neighbourhood
  */
 export const getRelationsNeighbourhood = (
   communityId: number,
@@ -545,7 +542,7 @@ export const getGetRelationsNeighbourhoodQueryKey = (
 
 export const getGetRelationsNeighbourhoodQueryOptions = <
   TData = Awaited<ReturnType<typeof getRelationsNeighbourhood>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetRelationsNeighbourhoodParams,
@@ -578,11 +575,11 @@ export const getGetRelationsNeighbourhoodQueryOptions = <
 export type GetRelationsNeighbourhoodQueryResult = NonNullable<
   Awaited<ReturnType<typeof getRelationsNeighbourhood>>
 >;
-export type GetRelationsNeighbourhoodQueryError = ErrorType<HTTPValidationError>;
+export type GetRelationsNeighbourhoodQueryError = ErrorType<Problem>;
 
 export function useGetRelationsNeighbourhood<
   TData = Awaited<ReturnType<typeof getRelationsNeighbourhood>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetRelationsNeighbourhoodParams,
@@ -604,7 +601,7 @@ export function useGetRelationsNeighbourhood<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetRelationsNeighbourhood<
   TData = Awaited<ReturnType<typeof getRelationsNeighbourhood>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetRelationsNeighbourhoodParams,
@@ -626,7 +623,7 @@ export function useGetRelationsNeighbourhood<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetRelationsNeighbourhood<
   TData = Awaited<ReturnType<typeof getRelationsNeighbourhood>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetRelationsNeighbourhoodParams,
@@ -639,12 +636,12 @@ export function useGetRelationsNeighbourhood<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Relations Neighbourhood
+ * @summary Get relations neighbourhood
  */
 
 export function useGetRelationsNeighbourhood<
   TData = Awaited<ReturnType<typeof getRelationsNeighbourhood>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: GetRelationsNeighbourhoodParams,
@@ -675,7 +672,7 @@ export function useGetRelationsNeighbourhood<
  *
  * An edge derived from content is not one to take back at all: what it says
  * is what a body says, and the way to change that is to edit the body.
- * @summary Remove Relationship
+ * @summary Remove relationship
  */
 export const removeRelationship = (
   communityId: number,
@@ -692,7 +689,7 @@ export const removeRelationship = (
 export const getRemoveRelationshipMutationKey = () => ["removeRelationship"] as const;
 
 export const getRemoveRelationshipMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -731,13 +728,13 @@ export type RemoveRelationshipMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeRelationship>>
 >;
 
-export type RemoveRelationshipMutationError = ErrorType<HTTPValidationError>;
+export type RemoveRelationshipMutationError = ErrorType<Problem>;
 export type RemoveRelationshipMutationVariables = { communityId: number; relationshipId: number };
 
 /**
- * @summary Remove Relationship
+ * @summary Remove relationship
  */
-export const useRemoveRelationship = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRemoveRelationship = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeRelationship>>,

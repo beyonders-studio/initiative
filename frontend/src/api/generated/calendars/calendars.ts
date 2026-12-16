@@ -25,8 +25,8 @@ import type {
   CalendarListResponse,
   CalendarRead,
   CalendarUpdate,
-  HTTPValidationError,
   ListCalendarsParams,
+  Problem,
   ReadCalendarParams,
   ResourceGrantSchema,
   SetCalendarGrantsParams,
@@ -60,7 +60,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * plug-in holds, belonging to no initiative. That is the opposite of the
  * unfiltered list, which is everything in scope, so it is asked for by name
  * rather than inferred from an absent ``initiative_id``.
- * @summary List Calendars
+ * @summary List calendars
  */
 export const listCalendars = (
   communityId: number,
@@ -80,7 +80,7 @@ export const getListCalendarsQueryKey = (communityId: number, params?: ListCalen
 
 export const getListCalendarsQueryOptions = <
   TData = Awaited<ReturnType<typeof listCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCalendarsParams,
@@ -107,11 +107,11 @@ export const getListCalendarsQueryOptions = <
 };
 
 export type ListCalendarsQueryResult = NonNullable<Awaited<ReturnType<typeof listCalendars>>>;
-export type ListCalendarsQueryError = ErrorType<HTTPValidationError>;
+export type ListCalendarsQueryError = ErrorType<Problem>;
 
 export function useListCalendars<
   TData = Awaited<ReturnType<typeof listCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListCalendarsParams,
@@ -131,7 +131,7 @@ export function useListCalendars<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCalendars<
   TData = Awaited<ReturnType<typeof listCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCalendarsParams,
@@ -151,7 +151,7 @@ export function useListCalendars<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCalendars<
   TData = Awaited<ReturnType<typeof listCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCalendarsParams,
@@ -162,12 +162,12 @@ export function useListCalendars<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Calendars
+ * @summary List calendars
  */
 
 export function useListCalendars<
   TData = Awaited<ReturnType<typeof listCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCalendarsParams,
@@ -200,7 +200,7 @@ export function useListCalendars<
  * owned by the calendar plug-in's install, which is community configuration.
  * What it creates is owned by its install, whose owner row the table's
  * trigger writes; it sets no initial sharing.
- * @summary Create Calendar
+ * @summary Create calendar
  */
 export const createCalendar = (
   communityId: number,
@@ -223,7 +223,7 @@ export const createCalendar = (
 export const getCreateCalendarMutationKey = () => ["createCalendar"] as const;
 
 export const getCreateCalendarMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -260,16 +260,16 @@ export const getCreateCalendarMutationOptions = <
 
 export type CreateCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof createCalendar>>>;
 export type CreateCalendarMutationBody = BodyType<CalendarCreate>;
-export type CreateCalendarMutationError = ErrorType<HTTPValidationError>;
+export type CreateCalendarMutationError = ErrorType<Problem>;
 export type CreateCalendarMutationVariables = {
   communityId: number;
   data: BodyType<CalendarCreate>;
 };
 
 /**
- * @summary Create Calendar
+ * @summary Create calendar
  */
-export const useCreateCalendar = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateCalendar = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCalendar>>,
@@ -289,7 +289,7 @@ export const useCreateCalendar = <TError = ErrorType<HTTPValidationError>, TCont
   return useMutation(getCreateCalendarMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Calendar
+ * @summary Read calendar
  */
 export const readCalendar = (
   communityId: number,
@@ -314,7 +314,7 @@ export const getReadCalendarQueryKey = (
 
 export const getReadCalendarQueryOptions = <
   TData = Awaited<ReturnType<typeof readCalendar>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   calendarId: number,
@@ -347,11 +347,11 @@ export const getReadCalendarQueryOptions = <
 };
 
 export type ReadCalendarQueryResult = NonNullable<Awaited<ReturnType<typeof readCalendar>>>;
-export type ReadCalendarQueryError = ErrorType<HTTPValidationError>;
+export type ReadCalendarQueryError = ErrorType<Problem>;
 
 export function useReadCalendar<
   TData = Awaited<ReturnType<typeof readCalendar>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   calendarId: number,
@@ -372,7 +372,7 @@ export function useReadCalendar<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCalendar<
   TData = Awaited<ReturnType<typeof readCalendar>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   calendarId: number,
@@ -393,7 +393,7 @@ export function useReadCalendar<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCalendar<
   TData = Awaited<ReturnType<typeof readCalendar>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   calendarId: number,
@@ -405,12 +405,12 @@ export function useReadCalendar<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Calendar
+ * @summary Read calendar
  */
 
 export function useReadCalendar<
   TData = Awaited<ReturnType<typeof readCalendar>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   calendarId: number,
@@ -433,7 +433,7 @@ export function useReadCalendar<
 /**
  * Rename/update a calendar. Asks the edit action, which on a guild
  * calendar is the guild admin's: a write grant on one writes its events.
- * @summary Update Calendar
+ * @summary Update calendar
  */
 export const updateCalendar = (
   communityId: number,
@@ -457,7 +457,7 @@ export const updateCalendar = (
 export const getUpdateCalendarMutationKey = () => ["updateCalendar"] as const;
 
 export const getUpdateCalendarMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -494,7 +494,7 @@ export const getUpdateCalendarMutationOptions = <
 
 export type UpdateCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof updateCalendar>>>;
 export type UpdateCalendarMutationBody = BodyType<CalendarUpdate>;
-export type UpdateCalendarMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCalendarMutationError = ErrorType<Problem>;
 export type UpdateCalendarMutationVariables = {
   communityId: number;
   calendarId: number;
@@ -502,9 +502,9 @@ export type UpdateCalendarMutationVariables = {
 };
 
 /**
- * @summary Update Calendar
+ * @summary Update calendar
  */
-export const useUpdateCalendar = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateCalendar = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCalendar>>,
@@ -527,7 +527,7 @@ export const useUpdateCalendar = <TError = ErrorType<HTTPValidationError>, TCont
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Calendar
+ * @summary Delete calendar
  */
 export const deleteCalendar = (
   communityId: number,
@@ -544,7 +544,7 @@ export const deleteCalendar = (
 export const getDeleteCalendarMutationKey = () => ["deleteCalendar"] as const;
 
 export const getDeleteCalendarMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -581,13 +581,13 @@ export const getDeleteCalendarMutationOptions = <
 
 export type DeleteCalendarMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCalendar>>>;
 
-export type DeleteCalendarMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCalendarMutationError = ErrorType<Problem>;
 export type DeleteCalendarMutationVariables = { communityId: number; calendarId: number };
 
 /**
- * @summary Delete Calendar
+ * @summary Delete calendar
  */
-export const useDeleteCalendar = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteCalendar = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCalendar>>,
@@ -613,7 +613,7 @@ export const useDeleteCalendar = <TError = ErrorType<HTTPValidationError>, TCont
  *
  * Anyone the new sharing no longer lets open the calendar is taken off
  * whatever in it names them.
- * @summary Set Calendar Grants
+ * @summary Set calendar grants
  */
 export const setCalendarGrants = (
   communityId: number,
@@ -639,7 +639,7 @@ export const setCalendarGrants = (
 export const getSetCalendarGrantsMutationKey = () => ["setCalendarGrants"] as const;
 
 export const getSetCalendarGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -678,7 +678,7 @@ export type SetCalendarGrantsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCalendarGrants>>
 >;
 export type SetCalendarGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetCalendarGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetCalendarGrantsMutationError = ErrorType<Problem>;
 export type SetCalendarGrantsMutationVariables = {
   communityId: number;
   calendarId: number;
@@ -687,9 +687,9 @@ export type SetCalendarGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Calendar Grants
+ * @summary Set calendar grants
  */
-export const useSetCalendarGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetCalendarGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCalendarGrants>>,
@@ -710,7 +710,7 @@ export const useSetCalendarGrants = <TError = ErrorType<HTTPValidationError>, TC
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Calendar
+ * @summary Duplicate calendar
  */
 export const duplicateCalendar = (
   communityId: number,
@@ -734,7 +734,7 @@ export const duplicateCalendar = (
 export const getDuplicateCalendarMutationKey = () => ["duplicateCalendar"] as const;
 
 export const getDuplicateCalendarMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -773,7 +773,7 @@ export type DuplicateCalendarMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicateCalendar>>
 >;
 export type DuplicateCalendarMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateCalendarMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateCalendarMutationError = ErrorType<Problem>;
 export type DuplicateCalendarMutationVariables = {
   communityId: number;
   calendarId: number;
@@ -781,9 +781,9 @@ export type DuplicateCalendarMutationVariables = {
 };
 
 /**
- * @summary Duplicate Calendar
+ * @summary Duplicate calendar
  */
-export const useDuplicateCalendar = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateCalendar = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateCalendar>>,

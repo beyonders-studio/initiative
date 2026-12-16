@@ -26,7 +26,7 @@ import type {
   DemoPitchRead,
   DemoRedeem,
   DemoRedemption,
-  HTTPValidationError,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -54,7 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * signed in for as long as the copy lasts, with ``email`` kept for a
  * follow-up when one is given. Answers 503 ``DEMO_BUSY`` when no copy is
  * free.
- * @summary Redeem Demo Link
+ * @summary Redeem demo link
  */
 export const redeemDemoLink = (
   demoRedeem: BodyType<DemoRedeem>,
@@ -76,7 +76,7 @@ export const redeemDemoLink = (
 export const getRedeemDemoLinkMutationKey = () => ["redeemDemoLink"] as const;
 
 export const getRedeemDemoLinkMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -113,13 +113,13 @@ export const getRedeemDemoLinkMutationOptions = <
 
 export type RedeemDemoLinkMutationResult = NonNullable<Awaited<ReturnType<typeof redeemDemoLink>>>;
 export type RedeemDemoLinkMutationBody = BodyType<DemoRedeem>;
-export type RedeemDemoLinkMutationError = ErrorType<HTTPValidationError>;
+export type RedeemDemoLinkMutationError = ErrorType<Problem>;
 export type RedeemDemoLinkMutationVariables = { data: BodyType<DemoRedeem> };
 
 /**
- * @summary Redeem Demo Link
+ * @summary Redeem demo link
  */
-export const useRedeemDemoLink = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRedeemDemoLink = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof redeemDemoLink>>,
@@ -141,7 +141,7 @@ export const useRedeemDemoLink = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * The signed-in visitor's copy, and whether the import filling it has
  * finished, or failed. 404 for an account not made for a copy.
- * @summary Read Demo Copy
+ * @summary Read demo copy
  */
 export const readDemoCopy = (
   options?: SecondParameter<typeof apiMutator>,
@@ -156,7 +156,7 @@ export const getReadDemoCopyQueryKey = () => {
 
 export const getReadDemoCopyQueryOptions = <
   TData = Awaited<ReturnType<typeof readDemoCopy>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDemoCopy>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -176,11 +176,11 @@ export const getReadDemoCopyQueryOptions = <
 };
 
 export type ReadDemoCopyQueryResult = NonNullable<Awaited<ReturnType<typeof readDemoCopy>>>;
-export type ReadDemoCopyQueryError = ErrorType<HTTPValidationError>;
+export type ReadDemoCopyQueryError = ErrorType<Problem>;
 
 export function useReadDemoCopy<
   TData = Awaited<ReturnType<typeof readDemoCopy>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDemoCopy>>, TError, TData>> &
@@ -198,7 +198,7 @@ export function useReadDemoCopy<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDemoCopy<
   TData = Awaited<ReturnType<typeof readDemoCopy>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDemoCopy>>, TError, TData>> &
@@ -216,7 +216,7 @@ export function useReadDemoCopy<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDemoCopy<
   TData = Awaited<ReturnType<typeof readDemoCopy>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDemoCopy>>, TError, TData>>;
@@ -225,12 +225,12 @@ export function useReadDemoCopy<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Demo Copy
+ * @summary Read demo copy
  */
 
 export function useReadDemoCopy<
   TData = Awaited<ReturnType<typeof readDemoCopy>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDemoCopy>>, TError, TData>>;
@@ -250,7 +250,7 @@ export function useReadDemoCopy<
 /**
  * Leave an address for a follow-up about the visitor's demo, on the link
  * their copy was opened from. Kept apart from the account.
- * @summary Leave Demo Lead
+ * @summary Leave demo lead
  */
 export const leaveDemoLead = (
   demoLeadCreate: BodyType<DemoLeadCreate>,
@@ -272,7 +272,7 @@ export const leaveDemoLead = (
 export const getLeaveDemoLeadMutationKey = () => ["leaveDemoLead"] as const;
 
 export const getLeaveDemoLeadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -309,13 +309,13 @@ export const getLeaveDemoLeadMutationOptions = <
 
 export type LeaveDemoLeadMutationResult = NonNullable<Awaited<ReturnType<typeof leaveDemoLead>>>;
 export type LeaveDemoLeadMutationBody = BodyType<DemoLeadCreate>;
-export type LeaveDemoLeadMutationError = ErrorType<HTTPValidationError>;
+export type LeaveDemoLeadMutationError = ErrorType<Problem>;
 export type LeaveDemoLeadMutationVariables = { data: BodyType<DemoLeadCreate> };
 
 /**
- * @summary Leave Demo Lead
+ * @summary Leave demo lead
  */
-export const useLeaveDemoLead = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useLeaveDemoLead = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof leaveDemoLead>>,
@@ -337,7 +337,7 @@ export const useLeaveDemoLead = <TError = ErrorType<HTTPValidationError>, TConte
 /**
  * Whether this community is a pitch, and when it was last published:
  * the version visitors get. ``is_pitch`` is false everywhere else.
- * @summary Read Demo Pitch
+ * @summary Read demo pitch
  */
 export const readDemoPitch = (
   communityId: number,
@@ -356,7 +356,7 @@ export const getReadDemoPitchQueryKey = (communityId: number) => {
 
 export const getReadDemoPitchQueryOptions = <
   TData = Awaited<ReturnType<typeof readDemoPitch>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -382,11 +382,11 @@ export const getReadDemoPitchQueryOptions = <
 };
 
 export type ReadDemoPitchQueryResult = NonNullable<Awaited<ReturnType<typeof readDemoPitch>>>;
-export type ReadDemoPitchQueryError = ErrorType<HTTPValidationError>;
+export type ReadDemoPitchQueryError = ErrorType<Problem>;
 
 export function useReadDemoPitch<
   TData = Awaited<ReturnType<typeof readDemoPitch>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -405,7 +405,7 @@ export function useReadDemoPitch<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDemoPitch<
   TData = Awaited<ReturnType<typeof readDemoPitch>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -424,7 +424,7 @@ export function useReadDemoPitch<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDemoPitch<
   TData = Awaited<ReturnType<typeof readDemoPitch>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -434,12 +434,12 @@ export function useReadDemoPitch<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Demo Pitch
+ * @summary Read demo pitch
  */
 
 export function useReadDemoPitch<
   TData = Awaited<ReturnType<typeof readDemoPitch>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -461,7 +461,7 @@ export function useReadDemoPitch<
  * Publish this pitch: export it, so the copies opened from now on get it
  * as it is. For the pitch's admins; 404 for a community that is not a
  * pitch.
- * @summary Publish Demo Pitch
+ * @summary Publish demo pitch
  */
 export const publishDemoPitch = (
   communityId: number,
@@ -477,7 +477,7 @@ export const publishDemoPitch = (
 export const getPublishDemoPitchMutationKey = () => ["publishDemoPitch"] as const;
 
 export const getPublishDemoPitchMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -516,13 +516,13 @@ export type PublishDemoPitchMutationResult = NonNullable<
   Awaited<ReturnType<typeof publishDemoPitch>>
 >;
 
-export type PublishDemoPitchMutationError = ErrorType<HTTPValidationError>;
+export type PublishDemoPitchMutationError = ErrorType<Problem>;
 export type PublishDemoPitchMutationVariables = { communityId: number };
 
 /**
- * @summary Publish Demo Pitch
+ * @summary Publish demo pitch
  */
-export const usePublishDemoPitch = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePublishDemoPitch = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof publishDemoPitch>>,

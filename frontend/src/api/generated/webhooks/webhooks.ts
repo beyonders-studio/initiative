@@ -21,7 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   WebhookSubscriptionCreate,
   WebhookSubscriptionCreated,
   WebhookSubscriptionRead,
@@ -66,7 +66,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * Target policy: ``target_url`` must be https and resolve to a public unicast
  * address; private, loopback and link-local addresses are rejected.
- * @summary Create Subscription
+ * @summary Create subscription
  */
 export const createSubscription = (
   communityId: number,
@@ -89,7 +89,7 @@ export const createSubscription = (
 export const getCreateSubscriptionMutationKey = () => ["createSubscription"] as const;
 
 export const getCreateSubscriptionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -128,16 +128,16 @@ export type CreateSubscriptionMutationResult = NonNullable<
   Awaited<ReturnType<typeof createSubscription>>
 >;
 export type CreateSubscriptionMutationBody = BodyType<WebhookSubscriptionCreate>;
-export type CreateSubscriptionMutationError = ErrorType<HTTPValidationError>;
+export type CreateSubscriptionMutationError = ErrorType<Problem>;
 export type CreateSubscriptionMutationVariables = {
   communityId: number;
   data: BodyType<WebhookSubscriptionCreate>;
 };
 
 /**
- * @summary Create Subscription
+ * @summary Create subscription
  */
-export const useCreateSubscription = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateSubscription = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createSubscription>>,
@@ -159,7 +159,7 @@ export const useCreateSubscription = <TError = ErrorType<HTTPValidationError>, T
 /**
  * List subscriptions in the caller's guild. ``hmac_secret`` is
  * intentionally absent from the response — it is returned once, on create.
- * @summary List Subscriptions
+ * @summary List subscriptions
  */
 export const listSubscriptions = (
   communityId: number,
@@ -178,7 +178,7 @@ export const getListSubscriptionsQueryKey = (communityId: number) => {
 
 export const getListSubscriptionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listSubscriptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -206,11 +206,11 @@ export const getListSubscriptionsQueryOptions = <
 export type ListSubscriptionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSubscriptions>>
 >;
-export type ListSubscriptionsQueryError = ErrorType<HTTPValidationError>;
+export type ListSubscriptionsQueryError = ErrorType<Problem>;
 
 export function useListSubscriptions<
   TData = Awaited<ReturnType<typeof listSubscriptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -229,7 +229,7 @@ export function useListSubscriptions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListSubscriptions<
   TData = Awaited<ReturnType<typeof listSubscriptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -248,7 +248,7 @@ export function useListSubscriptions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListSubscriptions<
   TData = Awaited<ReturnType<typeof listSubscriptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -258,12 +258,12 @@ export function useListSubscriptions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Subscriptions
+ * @summary List subscriptions
  */
 
 export function useListSubscriptions<
   TData = Awaited<ReturnType<typeof listSubscriptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -294,7 +294,7 @@ export function useListSubscriptions<
  *
  * An installed plug-in does not read the delivery ledger, so its answer
  * counts no dead letters: it is the receiver, and sees what arrives.
- * @summary Update Subscription
+ * @summary Update subscription
  */
 export const updateSubscription = (
   communityId: number,
@@ -318,7 +318,7 @@ export const updateSubscription = (
 export const getUpdateSubscriptionMutationKey = () => ["updateSubscription"] as const;
 
 export const getUpdateSubscriptionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -357,7 +357,7 @@ export type UpdateSubscriptionMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateSubscription>>
 >;
 export type UpdateSubscriptionMutationBody = BodyType<WebhookSubscriptionUpdate>;
-export type UpdateSubscriptionMutationError = ErrorType<HTTPValidationError>;
+export type UpdateSubscriptionMutationError = ErrorType<Problem>;
 export type UpdateSubscriptionMutationVariables = {
   communityId: number;
   subscriptionId: number;
@@ -365,9 +365,9 @@ export type UpdateSubscriptionMutationVariables = {
 };
 
 /**
- * @summary Update Subscription
+ * @summary Update subscription
  */
-export const useUpdateSubscription = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateSubscription = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateSubscription>>,
@@ -394,7 +394,7 @@ export const useUpdateSubscription = <TError = ErrorType<HTTPValidationError>, T
  *
  * The names it minted for itself go with it. One a plug-in registered is
  * named in that plug-in's sector, which outlives any single subscription.
- * @summary Delete Subscription
+ * @summary Delete subscription
  */
 export const deleteSubscription = (
   communityId: number,
@@ -415,7 +415,7 @@ export const deleteSubscription = (
 export const getDeleteSubscriptionMutationKey = () => ["deleteSubscription"] as const;
 
 export const getDeleteSubscriptionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -454,13 +454,13 @@ export type DeleteSubscriptionMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteSubscription>>
 >;
 
-export type DeleteSubscriptionMutationError = ErrorType<HTTPValidationError>;
+export type DeleteSubscriptionMutationError = ErrorType<Problem>;
 export type DeleteSubscriptionMutationVariables = { communityId: number; subscriptionId: number };
 
 /**
- * @summary Delete Subscription
+ * @summary Delete subscription
  */
-export const useDeleteSubscription = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteSubscription = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteSubscription>>,

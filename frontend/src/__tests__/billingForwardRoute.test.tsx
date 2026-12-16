@@ -86,7 +86,7 @@ describe("the billing forwarder", () => {
   it("says why when the server refuses, and stays", async () => {
     server.use(
       http.post(HANDOFF, () =>
-        HttpResponse.json({ detail: "COMMUNITY_SUPERADMIN_REQUIRED" }, { status: 403 })
+        HttpResponse.json({ code: "COMMUNITY_SUPERADMIN_REQUIRED" }, { status: 403 })
       )
     );
 

@@ -63,7 +63,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
         patched.setattr(file_conversion, "MAX_CONVERT_BYTES", 4)
         refused = await _convert(client, owner, uploaded["id"])
         assert refused.status_code == 413
-        assert refused.json()["detail"] == "FILE_TOO_LARGE_TO_CONVERT"
+        assert refused.json()["code"] == "FILE_TOO_LARGE_TO_CONVERT"
         kept = await client.get(
             owner.g(f"/files/{uploaded['id']}"), headers=owner.headers
         )
@@ -93,7 +93,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
     assert uploaded["converts_to"] is None
     refused = await _convert(client, owner, uploaded["id"])
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_NOT_CONVERTIBLE"
+    assert refused.json()["code"] == "FILE_NOT_CONVERTIBLE"
 
     broken = io.BytesIO()
     with zipfile.ZipFile(broken, "w") as package:
@@ -103,7 +103,7 @@ async def test_a_csv_becomes_a_spreadsheet_and_lets_its_upload_go(
     )
     refused = await _convert(client, owner, uploaded["id"])
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "FILE_INVALID_FILE"
+    assert refused.json()["code"] == "FILE_INVALID_FILE"
     kept = await client.get(owner.g(f"/files/{uploaded['id']}"), headers=owner.headers)
     assert kept.json()["file_type"] == "docx"
 

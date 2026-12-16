@@ -297,7 +297,7 @@ async def test_an_address_takes_mail_only_while_it_is_the_communitys(
         b.g("/email/"), json={"mail_name": "acme"}, headers=b.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == EmailMessages.MAIL_NAME_TAKEN
+    assert response.json()["code"] == EmailMessages.MAIL_NAME_TAKEN
 
     # Off the plan, it takes nothing.
     await guild_administration(session, a.guild, email_enabled=False)
@@ -311,7 +311,7 @@ async def test_a_mail_name_waits_for_a_plan_that_includes_email(client, acting_u
         a.g("/email/"), json={"mail_name": "acme"}, headers=a.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == EmailMessages.EMAIL_NOT_ENTITLED
+    assert response.json()["code"] == EmailMessages.EMAIL_NOT_ENTITLED
 
 
 async def test_invites_forwarded_to_a_calendar_make_change_and_remove_its_event(

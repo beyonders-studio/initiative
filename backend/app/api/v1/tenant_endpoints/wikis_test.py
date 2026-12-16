@@ -21,6 +21,7 @@ from app.testing import (
     create_wiki,
     create_wiki_page,
     lexical_body,
+    refusal_body,
     strip_non_owner_grants,
     switch_tools,
 )
@@ -102,7 +103,7 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
         a.g(f"/wikis/{wiki.id}"), headers=a.headers, json={"home_page_id": stray.id}
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "WIKI_HOME_NOT_IN_WIKI"
+    assert refused.json()["code"] == "WIKI_HOME_NOT_IN_WIKI"
     # A setting is saved, and the change dates the wiki. An accent is a
     # colour as the app keeps one.
     before = (await client.get(a.g(f"/wikis/{wiki.id}"), headers=a.headers)).json()
@@ -134,7 +135,7 @@ async def test_a_wiki_is_shared_with_its_initiative_and_drafts_with_its_writers(
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
     assert switched_off.status_code == 403
-    assert switched_off.json() == Tool.wiki.disabled().body
+    assert switched_off.json() == refusal_body(Tool.wiki.disabled())
 
 
 async def test_a_page_is_addressed_by_a_slug_its_title_earns(
@@ -304,7 +305,7 @@ async def test_the_tree_is_read_depth_first_and_rearranged_in_one_request(
             json={"parent_page_id": parent_id, "position": 0},
         )
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     trashed = await client.delete(a.g(f"/wiki-pages/{kitchen.id}"), headers=a.headers)
     assert trashed.status_code == 204, trashed.text
@@ -482,7 +483,7 @@ async def test_a_file_is_filed_under_a_page_of_its_own_wiki(
         json={"parent_page_id": elsewhere.id, "position": 0},
     )
     assert foreign.status_code == 404, foreign.text
-    assert foreign.json() == KINDS["wiki_page"].not_found().body
+    assert foreign.json() == refusal_body(KINDS["wiki_page"].not_found())
 
     await client.delete(a.g(f"/wiki-pages/{rules.id}"), headers=a.headers)
     rows = (await client.get(tree, headers=a.headers)).json()["items"]
@@ -555,7 +556,7 @@ async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
         json={"content": lexical_body("third"), "content_version": version},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "CONTENT_CHANGED"
+    assert stale.json()["code"] == "CONTENT_CHANGED"
 
     links = await client.get(
         a.g("/relationships/"),
@@ -583,7 +584,7 @@ async def test_a_page_body_saved_over_rest_links_and_yields_to_a_live_session(
         url, headers=a.headers, json={"content": {"root": "written outside"}}
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
+    assert refused.json()["code"] == "LIVE_SESSION_OWNS_CONTENT"
     await session.refresh(page, ["content"])
     assert page.content != {"root": "written outside"}
     renamed = await client.patch(url, headers=a.headers, json={"title": "Renamed"})

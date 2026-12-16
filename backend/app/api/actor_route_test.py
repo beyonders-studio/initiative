@@ -404,7 +404,7 @@ async def test_what_the_install_does_not_hold_is_unprocessable(
         )
         assert response.status_code == 422, (assignees, guild, response.text)
         assert PluginMessages.REFERENCE_UNKNOWN in {
-            error["msg"] for error in response.json()["detail"]
+            error["code"] for error in response.json()["errors"]
         }
     assert "received" not in _state
 

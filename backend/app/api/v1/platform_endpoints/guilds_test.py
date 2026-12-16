@@ -347,7 +347,7 @@ async def test_an_account_creates_only_its_daily_allowance_of_guilds(
         "/api/v1/communities/", headers=b.headers, json={"name": "Second"}
     )
     assert second.status_code == 429
-    assert second.json()["detail"] == "COMMUNITY_CREATION_LIMIT_REACHED"
+    assert second.json()["code"] == "COMMUNITY_CREATION_LIMIT_REACHED"
     made = (await session.exec(select(Guild).where(Guild.name == "Second"))).all()
     assert made == []
 
@@ -388,7 +388,7 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
         json={"name": "Not yours", "owner_user_id": staff.user.id},
     )
     assert not_yours.status_code == 403
-    assert not_yours.json()["detail"] == "COMMUNITY_OWNER_REQUIRES_CAPABILITY"
+    assert not_yours.json()["code"] == "COMMUNITY_OWNER_REQUIRES_CAPABILITY"
     assert (
         await session.exec(select(Guild).where(Guild.name == "Not yours"))
     ).all() == []
@@ -401,7 +401,7 @@ async def test_creating_a_guild_for_another_account_seats_them_and_records_both(
             json={"name": "Acme", "owner_user_id": owner_id},
         )
         assert unusable.status_code == 404, owner_id
-        assert unusable.json()["detail"] == "COMMUNITY_OWNER_NOT_FOUND"
+        assert unusable.json()["code"] == "COMMUNITY_OWNER_NOT_FOUND"
 
     for billing_url in (None, "https://billing.example.com"):
         monkeypatch.setattr(app_settings, "BILLING_URL", billing_url)
@@ -534,7 +534,7 @@ async def test_an_admin_edits_the_profile_but_only_the_seat_deletes_the_communit
             "DELETE", url, headers=headers, json={"confirmation_text": confirmation}
         )
         assert refused.status_code == status, refused.text
-        assert refused.json()["detail"] == detail
+        assert refused.json()["code"] == detail
     assert emitted(capfd, AuditEventType.GUILD_DELETED) == []
 
     deleted = await client.request(
@@ -662,7 +662,7 @@ async def test_an_admin_mints_an_invite_while_a_seat_is_free(
 
         assert response.status_code == expected_status, (case, response.text)
         if expected_status == 403:
-            assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+            assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
             continue
         data = response.json()
         assert data["community_id"] == guild.id, case
@@ -763,7 +763,7 @@ async def test_a_member_invite_joins_the_initiatives_it_names_with_their_roles(
         json=invite({"initiative_id": auto_id, "role_id": stranger_id}),
     )
     assert elsewhere.status_code == 404, elsewhere.text
-    assert elsewhere.json()["detail"] == InitiativeMessages.ROLE_NOT_FOUND
+    assert elsewhere.json()["code"] == InitiativeMessages.ROLE_NOT_FOUND
     item = await client.post(
         url,
         headers=admin.headers,
@@ -862,7 +862,7 @@ async def test_a_manager_who_makes_invites_names_only_their_own_initiatives(
         (bystander, {"initiative_id": own_id}, InitiativeMessages.MANAGER_REQUIRED),
     ):
         refused = await naming(actor, grant)
-        assert (refused.status_code, refused.json()["detail"]) == (403, code)
+        assert (refused.status_code, refused.json()["code"]) == (403, code)
 
     both = await naming(admin, {"initiative_id": own_id}, {"initiative_id": other_id})
     assert both.status_code == 201, both.text
@@ -911,7 +911,7 @@ async def test_an_invite_that_cannot_be_redeemed_is_refused(
             json={"code": code},
         )
         assert response.status_code == 400, detail
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     # Minted while the seat is still free, redeemed after it is taken — minting
     # itself is capacity-gated, so the order here is the scenario.
@@ -930,7 +930,7 @@ async def test_an_invite_that_cannot_be_redeemed_is_refused(
     )
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+    assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
 
 
 async def test_an_addressed_invite_admits_only_the_account_holding_the_address(
@@ -1009,7 +1009,7 @@ async def test_an_addressed_invite_admits_only_the_account_holding_the_address(
             assert invite.uses == 1, case
         else:
             assert response.status_code == 400, case
-            assert response.json()["detail"] == expected_detail, case
+            assert response.json()["code"] == expected_detail, case
             assert membership is None, case
             assert invite.uses == 0, case
 
@@ -1142,7 +1142,7 @@ async def test_the_billing_handoff_needs_a_portal_and_a_signing_key(
     monkeypatch.setattr(app_settings, "BILLING_URL", None)
     no_portal = await client.post(url, headers=seat.headers)
     assert no_portal.status_code == 404, no_portal.text
-    assert no_portal.json()["detail"] == "BILLING_PORTAL_NOT_CONFIGURED"
+    assert no_portal.json()["code"] == "BILLING_PORTAL_NOT_CONFIGURED"
 
     monkeypatch.setattr(app_settings, "BILLING_URL", "https://billing.example.com")
     response = await client.post(url, headers=seat.headers)
@@ -1163,7 +1163,7 @@ async def test_the_billing_handoff_needs_a_portal_and_a_signing_key(
     monkeypatch.setattr(app_settings, "HANDOFF_SIGNING_PRIVATE_KEY_PEM", None)
     unsigned = await client.post(url, headers=seat.headers)
     assert unsigned.status_code == 503, unsigned.text
-    assert unsigned.json()["detail"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
+    assert unsigned.json()["code"] == "BILLING_PORTAL_SIGNING_NOT_CONFIGURED"
 
 
 # --- Leave guild: the seat a community keeps ------------------------------
@@ -1215,7 +1215,7 @@ async def test_a_departure_is_counted_against_the_communitys_last_seat(
         )
         removed = emitted(capfd, AuditEventType.GUILD_MEMBER_REMOVED)
         if expected_detail is not None:
-            assert response.json()["detail"] == expected_detail
+            assert response.json()["code"] == expected_detail
             assert removed == [], case
             continue
         guild_id = leaver.guild.id
@@ -1273,4 +1273,4 @@ async def test_a_second_seat_frees_the_first_and_leaving_locks_before_counting(
         f"/api/v1/communities/{first.guild.id}/leave", headers=first.headers
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
+    assert refused.json()["code"] == "CANNOT_VACATE_LAST_SUPERADMIN"

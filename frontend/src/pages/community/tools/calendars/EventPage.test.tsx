@@ -301,7 +301,7 @@ describe("an event's page", () => {
       if (body.description_base === "Old") {
         // Someone else's change landed first.
         event.description = "Theirs";
-        return HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 });
+        return HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 });
       }
       return Object.assign(event, { description: body.description });
     });
@@ -327,7 +327,7 @@ describe("an event's page", () => {
     serve(event, (body) =>
       body.description_base === event.description
         ? Object.assign(event, { description: body.description })
-        : HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 })
+        : HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 })
     );
     const { queryClient } = open();
     const user = userEvent.setup();
@@ -434,7 +434,7 @@ describe("answering an event that depends on a form", () => {
         // Held back until the form is answered; then it goes through.
         return answered.length === 0
           ? HttpResponse.json(
-              { detail: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7", subject_id: "9" } },
+              { code: "FORM_REQUIRED_TO_RSVP", params: { form_id: "7", subject_id: "9" } },
               { status: 409 }
             )
           : HttpResponse.json(buildCalendarEvent({ id: 9, title: "Dinner" }));

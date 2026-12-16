@@ -49,12 +49,12 @@ import type {
   DirectoryCommunityPage,
   EmailAddressRead,
   EmailAddressWrite,
-  HTTPValidationError,
   LeaveCommunityEligibilityResponse,
   ListDirectoryCommunitiesParams,
   MailNameWrite,
   MemberApiAccessUpdate,
   MemberDisplayNameUpdate,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -85,7 +85,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * ``community_id``. A personal API key is shown the communities it can
  * address: one limited to a community sees that one alone, and a community
  * that turned off this member's API access is left out.
- * @summary List Communities
+ * @summary List communities
  */
 export const listCommunities = (
   options?: SecondParameter<typeof apiMutator>,
@@ -103,7 +103,7 @@ export const getListCommunitiesQueryKey = () => {
 
 export const getListCommunitiesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listCommunities>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -123,11 +123,11 @@ export const getListCommunitiesQueryOptions = <
 };
 
 export type ListCommunitiesQueryResult = NonNullable<Awaited<ReturnType<typeof listCommunities>>>;
-export type ListCommunitiesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunitiesQueryError = ErrorType<Problem>;
 
 export function useListCommunities<
   TData = Awaited<ReturnType<typeof listCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listCommunities>>, TError, TData>> &
@@ -145,7 +145,7 @@ export function useListCommunities<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunities<
   TData = Awaited<ReturnType<typeof listCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listCommunities>>, TError, TData>> &
@@ -163,7 +163,7 @@ export function useListCommunities<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunities<
   TData = Awaited<ReturnType<typeof listCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listCommunities>>, TError, TData>>;
@@ -172,12 +172,12 @@ export function useListCommunities<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Communities
+ * @summary List communities
  */
 
 export function useListCommunities<
   TData = Awaited<ReturnType<typeof listCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listCommunities>>, TError, TData>>;
@@ -201,7 +201,7 @@ export function useListCommunities<
  * The caller becomes the guild's admin, unless they hold ``communities.manage``
  * and name an ``owner_user_id``, which hands the guild to that account
  * instead and leaves the caller holding nothing in it.
- * @summary Create Community
+ * @summary Create community
  */
 export const createCommunity = (
   communityCreate: BodyType<CommunityCreate>,
@@ -223,7 +223,7 @@ export const createCommunity = (
 export const getCreateCommunityMutationKey = () => ["createCommunity"] as const;
 
 export const getCreateCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -262,13 +262,13 @@ export type CreateCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCommunity>>
 >;
 export type CreateCommunityMutationBody = BodyType<CommunityCreate>;
-export type CreateCommunityMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityMutationError = ErrorType<Problem>;
 export type CreateCommunityMutationVariables = { data: BodyType<CommunityCreate> };
 
 /**
- * @summary Create Community
+ * @summary Create community
  */
-export const useCreateCommunity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCommunity>>,
@@ -288,7 +288,7 @@ export const useCreateCommunity = <TError = ErrorType<HTTPValidationError>, TCon
   return useMutation(getCreateCommunityMutationOptions(options), queryClient);
 };
 /**
- * @summary Reorder Communities
+ * @summary Reorder communities
  */
 export const reorderCommunities = (
   communityOrderUpdate: BodyType<CommunityOrderUpdate>,
@@ -310,7 +310,7 @@ export const reorderCommunities = (
 export const getReorderCommunitiesMutationKey = () => ["reorderCommunities"] as const;
 
 export const getReorderCommunitiesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -349,13 +349,13 @@ export type ReorderCommunitiesMutationResult = NonNullable<
   Awaited<ReturnType<typeof reorderCommunities>>
 >;
 export type ReorderCommunitiesMutationBody = BodyType<CommunityOrderUpdate>;
-export type ReorderCommunitiesMutationError = ErrorType<HTTPValidationError>;
+export type ReorderCommunitiesMutationError = ErrorType<Problem>;
 export type ReorderCommunitiesMutationVariables = { data: BodyType<CommunityOrderUpdate> };
 
 /**
- * @summary Reorder Communities
+ * @summary Reorder communities
  */
-export const useReorderCommunities = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReorderCommunities = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reorderCommunities>>,
@@ -390,7 +390,7 @@ export const useReorderCommunities = <TError = ErrorType<HTTPValidationError>, T
  * The directory is a deployment-level feature an owner switches on; where it
  * is off there is nothing to browse and the request is refused rather than
  * answered with an empty page.
- * @summary List Directory Communities
+ * @summary List directory communities
  */
 export const listDirectoryCommunities = (
   params?: ListDirectoryCommunitiesParams,
@@ -409,7 +409,7 @@ export const getListDirectoryCommunitiesQueryKey = (params?: ListDirectoryCommun
 
 export const getListDirectoryCommunitiesQueryOptions = <
   TData = Awaited<ReturnType<typeof listDirectoryCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListDirectoryCommunitiesParams,
   options?: {
@@ -437,11 +437,11 @@ export const getListDirectoryCommunitiesQueryOptions = <
 export type ListDirectoryCommunitiesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listDirectoryCommunities>>
 >;
-export type ListDirectoryCommunitiesQueryError = ErrorType<HTTPValidationError>;
+export type ListDirectoryCommunitiesQueryError = ErrorType<Problem>;
 
 export function useListDirectoryCommunities<
   TData = Awaited<ReturnType<typeof listDirectoryCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListDirectoryCommunitiesParams,
   options: {
@@ -462,7 +462,7 @@ export function useListDirectoryCommunities<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDirectoryCommunities<
   TData = Awaited<ReturnType<typeof listDirectoryCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListDirectoryCommunitiesParams,
   options?: {
@@ -483,7 +483,7 @@ export function useListDirectoryCommunities<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDirectoryCommunities<
   TData = Awaited<ReturnType<typeof listDirectoryCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListDirectoryCommunitiesParams,
   options?: {
@@ -495,12 +495,12 @@ export function useListDirectoryCommunities<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Directory Communities
+ * @summary List directory communities
  */
 
 export function useListDirectoryCommunities<
   TData = Awaited<ReturnType<typeof listDirectoryCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListDirectoryCommunitiesParams,
   options?: {
@@ -527,7 +527,7 @@ export function useListDirectoryCommunities<
  * has no membership yet, so there is no guild role to write one under. Joining
  * an already-joined guild is not an error; it returns the guild the caller is
  * already in.
- * @summary Join Directory Community
+ * @summary Join directory community
  */
 export const joinDirectoryCommunity = (
   communityId: number,
@@ -543,7 +543,7 @@ export const joinDirectoryCommunity = (
 export const getJoinDirectoryCommunityMutationKey = () => ["joinDirectoryCommunity"] as const;
 
 export const getJoinDirectoryCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -582,16 +582,13 @@ export type JoinDirectoryCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof joinDirectoryCommunity>>
 >;
 
-export type JoinDirectoryCommunityMutationError = ErrorType<HTTPValidationError>;
+export type JoinDirectoryCommunityMutationError = ErrorType<Problem>;
 export type JoinDirectoryCommunityMutationVariables = { communityId: number };
 
 /**
- * @summary Join Directory Community
+ * @summary Join directory community
  */
-export const useJoinDirectoryCommunity = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useJoinDirectoryCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof joinDirectoryCommunity>>,
@@ -611,7 +608,7 @@ export const useJoinDirectoryCommunity = <
   return useMutation(getJoinDirectoryCommunityMutationOptions(options), queryClient);
 };
 /**
- * @summary Get Invite Status
+ * @summary Get invite status
  */
 export const getInviteStatus = (
   code: string,
@@ -630,7 +627,7 @@ export const getGetInviteStatusQueryKey = (code: string) => {
 
 export const getGetInviteStatusQueryOptions = <
   TData = Awaited<ReturnType<typeof getInviteStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   code: string,
   options?: {
@@ -656,11 +653,11 @@ export const getGetInviteStatusQueryOptions = <
 };
 
 export type GetInviteStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getInviteStatus>>>;
-export type GetInviteStatusQueryError = ErrorType<HTTPValidationError>;
+export type GetInviteStatusQueryError = ErrorType<Problem>;
 
 export function useGetInviteStatus<
   TData = Awaited<ReturnType<typeof getInviteStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   code: string,
   options: {
@@ -679,7 +676,7 @@ export function useGetInviteStatus<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetInviteStatus<
   TData = Awaited<ReturnType<typeof getInviteStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   code: string,
   options?: {
@@ -698,7 +695,7 @@ export function useGetInviteStatus<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetInviteStatus<
   TData = Awaited<ReturnType<typeof getInviteStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   code: string,
   options?: {
@@ -708,12 +705,12 @@ export function useGetInviteStatus<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Invite Status
+ * @summary Get invite status
  */
 
 export function useGetInviteStatus<
   TData = Awaited<ReturnType<typeof getInviteStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   code: string,
   options?: {
@@ -732,7 +729,7 @@ export function useGetInviteStatus<
 }
 
 /**
- * @summary List Community Invites
+ * @summary List community invites
  */
 export const listCommunityInvites = (
   communityId: number,
@@ -751,7 +748,7 @@ export const getListCommunityInvitesQueryKey = (communityId: number) => {
 
 export const getListCommunityInvitesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityInvites>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -781,11 +778,11 @@ export const getListCommunityInvitesQueryOptions = <
 export type ListCommunityInvitesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityInvites>>
 >;
-export type ListCommunityInvitesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityInvitesQueryError = ErrorType<Problem>;
 
 export function useListCommunityInvites<
   TData = Awaited<ReturnType<typeof listCommunityInvites>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -806,7 +803,7 @@ export function useListCommunityInvites<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityInvites<
   TData = Awaited<ReturnType<typeof listCommunityInvites>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -827,7 +824,7 @@ export function useListCommunityInvites<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityInvites<
   TData = Awaited<ReturnType<typeof listCommunityInvites>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -839,12 +836,12 @@ export function useListCommunityInvites<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Invites
+ * @summary List community invites
  */
 
 export function useListCommunityInvites<
   TData = Awaited<ReturnType<typeof listCommunityInvites>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -865,7 +862,7 @@ export function useListCommunityInvites<
 }
 
 /**
- * @summary Create Community Invite
+ * @summary Create community invite
  */
 export const createCommunityInvite = (
   communityId: number,
@@ -888,7 +885,7 @@ export const createCommunityInvite = (
 export const getCreateCommunityInviteMutationKey = () => ["createCommunityInvite"] as const;
 
 export const getCreateCommunityInviteMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -927,19 +924,16 @@ export type CreateCommunityInviteMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCommunityInvite>>
 >;
 export type CreateCommunityInviteMutationBody = BodyType<CommunityInviteCreate>;
-export type CreateCommunityInviteMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityInviteMutationError = ErrorType<Problem>;
 export type CreateCommunityInviteMutationVariables = {
   communityId: number;
   data: BodyType<CommunityInviteCreate>;
 };
 
 /**
- * @summary Create Community Invite
+ * @summary Create community invite
  */
-export const useCreateCommunityInvite = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateCommunityInvite = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCommunityInvite>>,
@@ -962,7 +956,7 @@ export const useCreateCommunityInvite = <
  * The community as the caller's standing sees it — how a community
  * reached by a settings grant, which has no entry in ``GET /communities/``, gets
  * its entry and the answer to what the caller may change there.
- * @summary Read Community
+ * @summary Read community
  */
 export const readCommunity = (
   communityId: number,
@@ -981,7 +975,7 @@ export const getReadCommunityQueryKey = (communityId: number) => {
 
 export const getReadCommunityQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1007,11 +1001,11 @@ export const getReadCommunityQueryOptions = <
 };
 
 export type ReadCommunityQueryResult = NonNullable<Awaited<ReturnType<typeof readCommunity>>>;
-export type ReadCommunityQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityQueryError = ErrorType<Problem>;
 
 export function useReadCommunity<
   TData = Awaited<ReturnType<typeof readCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1030,7 +1024,7 @@ export function useReadCommunity<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunity<
   TData = Awaited<ReturnType<typeof readCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1049,7 +1043,7 @@ export function useReadCommunity<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunity<
   TData = Awaited<ReturnType<typeof readCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1059,12 +1053,12 @@ export function useReadCommunity<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community
+ * @summary Read community
  */
 
 export function useReadCommunity<
   TData = Awaited<ReturnType<typeof readCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1083,7 +1077,7 @@ export function useReadCommunity<
 }
 
 /**
- * @summary Update Community
+ * @summary Update community
  */
 export const updateCommunity = (
   communityId: number,
@@ -1106,7 +1100,7 @@ export const updateCommunity = (
 export const getUpdateCommunityMutationKey = () => ["updateCommunity"] as const;
 
 export const getUpdateCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1145,16 +1139,16 @@ export type UpdateCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunity>>
 >;
 export type UpdateCommunityMutationBody = BodyType<CommunityUpdate>;
-export type UpdateCommunityMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityMutationError = ErrorType<Problem>;
 export type UpdateCommunityMutationVariables = {
   communityId: number;
   data: BodyType<CommunityUpdate>;
 };
 
 /**
- * @summary Update Community
+ * @summary Update community
  */
-export const useUpdateCommunity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunity>>,
@@ -1174,7 +1168,7 @@ export const useUpdateCommunity = <TError = ErrorType<HTTPValidationError>, TCon
   return useMutation(getUpdateCommunityMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Community
+ * @summary Delete community
  */
 export const deleteCommunity = (
   communityId: number,
@@ -1197,7 +1191,7 @@ export const deleteCommunity = (
 export const getDeleteCommunityMutationKey = () => ["deleteCommunity"] as const;
 
 export const getDeleteCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1236,16 +1230,16 @@ export type DeleteCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCommunity>>
 >;
 export type DeleteCommunityMutationBody = BodyType<CommunityDeletionRequest>;
-export type DeleteCommunityMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCommunityMutationError = ErrorType<Problem>;
 export type DeleteCommunityMutationVariables = {
   communityId: number;
   data: BodyType<CommunityDeletionRequest>;
 };
 
 /**
- * @summary Delete Community
+ * @summary Delete community
  */
-export const useDeleteCommunity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCommunity>>,
@@ -1272,7 +1266,7 @@ export const useDeleteCommunity = <TError = ErrorType<HTTPValidationError>, TCon
  * member has no use for them. A guild admin does — it is how their settings
  * page knows to offer the banner colour alone rather than an upload that
  * would come back refused.
- * @summary Read Community Entitlements
+ * @summary Read community entitlements
  */
 export const readCommunityEntitlements = (
   communityId: number,
@@ -1291,7 +1285,7 @@ export const getReadCommunityEntitlementsQueryKey = (communityId: number) => {
 
 export const getReadCommunityEntitlementsQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityEntitlements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1322,11 +1316,11 @@ export const getReadCommunityEntitlementsQueryOptions = <
 export type ReadCommunityEntitlementsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityEntitlements>>
 >;
-export type ReadCommunityEntitlementsQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityEntitlementsQueryError = ErrorType<Problem>;
 
 export function useReadCommunityEntitlements<
   TData = Awaited<ReturnType<typeof readCommunityEntitlements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1347,7 +1341,7 @@ export function useReadCommunityEntitlements<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityEntitlements<
   TData = Awaited<ReturnType<typeof readCommunityEntitlements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1368,7 +1362,7 @@ export function useReadCommunityEntitlements<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityEntitlements<
   TData = Awaited<ReturnType<typeof readCommunityEntitlements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1380,12 +1374,12 @@ export function useReadCommunityEntitlements<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Entitlements
+ * @summary Read community entitlements
  */
 
 export function useReadCommunityEntitlements<
   TData = Awaited<ReturnType<typeof readCommunityEntitlements>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1407,7 +1401,7 @@ export function useReadCommunityEntitlements<
 
 /**
  * Replace the guild's icon. One square picture, resized by the client.
- * @summary Set Community Icon
+ * @summary Set community icon
  */
 export const setCommunityIcon = (
   communityId: number,
@@ -1431,7 +1425,7 @@ export const setCommunityIcon = (
 export const getSetCommunityIconMutationKey = () => ["setCommunityIcon"] as const;
 
 export const getSetCommunityIconMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1470,16 +1464,16 @@ export type SetCommunityIconMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityIcon>>
 >;
 export type SetCommunityIconMutationBody = BodyType<BodySetCommunityIcon>;
-export type SetCommunityIconMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityIconMutationError = ErrorType<Problem>;
 export type SetCommunityIconMutationVariables = {
   communityId: number;
   data: BodyType<BodySetCommunityIcon>;
 };
 
 /**
- * @summary Set Community Icon
+ * @summary Set community icon
  */
-export const useSetCommunityIcon = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetCommunityIcon = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityIcon>>,
@@ -1500,7 +1494,7 @@ export const useSetCommunityIcon = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Remove the guild's icon. It falls back to its lettered avatar.
- * @summary Clear Community Icon
+ * @summary Clear community icon
  */
 export const clearCommunityIcon = (
   communityId: number,
@@ -1516,7 +1510,7 @@ export const clearCommunityIcon = (
 export const getClearCommunityIconMutationKey = () => ["clearCommunityIcon"] as const;
 
 export const getClearCommunityIconMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1555,13 +1549,13 @@ export type ClearCommunityIconMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearCommunityIcon>>
 >;
 
-export type ClearCommunityIconMutationError = ErrorType<HTTPValidationError>;
+export type ClearCommunityIconMutationError = ErrorType<Problem>;
 export type ClearCommunityIconMutationVariables = { communityId: number };
 
 /**
- * @summary Clear Community Icon
+ * @summary Clear community icon
  */
-export const useClearCommunityIcon = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearCommunityIcon = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearCommunityIcon>>,
@@ -1586,7 +1580,7 @@ export const useClearCommunityIcon = <TError = ErrorType<HTTPValidationError>, T
  * The admin chooses a single image; the settings page resizes it to both
  * renditions and sends them together, so a guild is never left showing a new
  * card over an old front page.
- * @summary Set Community Banner
+ * @summary Set community banner
  */
 export const setCommunityBanner = (
   communityId: number,
@@ -1610,7 +1604,7 @@ export const setCommunityBanner = (
 export const getSetCommunityBannerMutationKey = () => ["setCommunityBanner"] as const;
 
 export const getSetCommunityBannerMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1649,16 +1643,16 @@ export type SetCommunityBannerMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityBanner>>
 >;
 export type SetCommunityBannerMutationBody = BodyType<BodySetCommunityBanner>;
-export type SetCommunityBannerMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityBannerMutationError = ErrorType<Problem>;
 export type SetCommunityBannerMutationVariables = {
   communityId: number;
   data: BodyType<BodySetCommunityBanner>;
 };
 
 /**
- * @summary Set Community Banner
+ * @summary Set community banner
  */
-export const useSetCommunityBanner = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetCommunityBanner = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityBanner>>,
@@ -1679,7 +1673,7 @@ export const useSetCommunityBanner = <TError = ErrorType<HTTPValidationError>, T
 };
 /**
  * Remove the guild's banner. Both surfaces fall back to their plain form.
- * @summary Clear Community Banner
+ * @summary Clear community banner
  */
 export const clearCommunityBanner = (
   communityId: number,
@@ -1695,7 +1689,7 @@ export const clearCommunityBanner = (
 export const getClearCommunityBannerMutationKey = () => ["clearCommunityBanner"] as const;
 
 export const getClearCommunityBannerMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1734,16 +1728,13 @@ export type ClearCommunityBannerMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearCommunityBanner>>
 >;
 
-export type ClearCommunityBannerMutationError = ErrorType<HTTPValidationError>;
+export type ClearCommunityBannerMutationError = ErrorType<Problem>;
 export type ClearCommunityBannerMutationVariables = { communityId: number };
 
 /**
- * @summary Clear Community Banner
+ * @summary Clear community banner
  */
-export const useClearCommunityBanner = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useClearCommunityBanner = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearCommunityBanner>>,
@@ -1768,7 +1759,7 @@ export const useClearCommunityBanner = <
  * What a community pays for is the top seat's, like its sign-in: an ordinary
  * admin runs the place without holding its card. The seat reaches it while
  * the community is on hold too, since paying is how a hold is lifted.
- * @summary Create Community Billing Handoff
+ * @summary Create community billing handoff
  */
 export const createCommunityBillingHandoff = (
   communityId: number,
@@ -1785,7 +1776,7 @@ export const getCreateCommunityBillingHandoffMutationKey = () =>
   ["createCommunityBillingHandoff"] as const;
 
 export const getCreateCommunityBillingHandoffMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1824,16 +1815,13 @@ export type CreateCommunityBillingHandoffMutationResult = NonNullable<
   Awaited<ReturnType<typeof createCommunityBillingHandoff>>
 >;
 
-export type CreateCommunityBillingHandoffMutationError = ErrorType<HTTPValidationError>;
+export type CreateCommunityBillingHandoffMutationError = ErrorType<Problem>;
 export type CreateCommunityBillingHandoffMutationVariables = { communityId: number };
 
 /**
- * @summary Create Community Billing Handoff
+ * @summary Create community billing handoff
  */
-export const useCreateCommunityBillingHandoff = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateCommunityBillingHandoff = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createCommunityBillingHandoff>>,
@@ -1853,7 +1841,7 @@ export const useCreateCommunityBillingHandoff = <
   return useMutation(getCreateCommunityBillingHandoffMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Community Payment Issue
+ * @summary Read community payment issue
  */
 export const readCommunityPaymentIssue = (
   communityId: number,
@@ -1872,7 +1860,7 @@ export const getReadCommunityPaymentIssueQueryKey = (communityId: number) => {
 
 export const getReadCommunityPaymentIssueQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityPaymentIssue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1903,11 +1891,11 @@ export const getReadCommunityPaymentIssueQueryOptions = <
 export type ReadCommunityPaymentIssueQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityPaymentIssue>>
 >;
-export type ReadCommunityPaymentIssueQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityPaymentIssueQueryError = ErrorType<Problem>;
 
 export function useReadCommunityPaymentIssue<
   TData = Awaited<ReturnType<typeof readCommunityPaymentIssue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -1928,7 +1916,7 @@ export function useReadCommunityPaymentIssue<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityPaymentIssue<
   TData = Awaited<ReturnType<typeof readCommunityPaymentIssue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1949,7 +1937,7 @@ export function useReadCommunityPaymentIssue<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityPaymentIssue<
   TData = Awaited<ReturnType<typeof readCommunityPaymentIssue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1961,12 +1949,12 @@ export function useReadCommunityPaymentIssue<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Payment Issue
+ * @summary Read community payment issue
  */
 
 export function useReadCommunityPaymentIssue<
   TData = Awaited<ReturnType<typeof readCommunityPaymentIssue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -1993,7 +1981,7 @@ export function useReadCommunityPaymentIssue<
  * a plan — every change, cancelation included, is made in the billing
  * portal. The seat that may open the portal, as the handoff mint asks: the
  * summary is what that seat would act on there.
- * @summary Read Community Billing Summary
+ * @summary Read community billing summary
  */
 export const readCommunityBillingSummary = (
   communityId: number,
@@ -2012,7 +2000,7 @@ export const getReadCommunityBillingSummaryQueryKey = (communityId: number) => {
 
 export const getReadCommunityBillingSummaryQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityBillingSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2043,11 +2031,11 @@ export const getReadCommunityBillingSummaryQueryOptions = <
 export type ReadCommunityBillingSummaryQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityBillingSummary>>
 >;
-export type ReadCommunityBillingSummaryQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityBillingSummaryQueryError = ErrorType<Problem>;
 
 export function useReadCommunityBillingSummary<
   TData = Awaited<ReturnType<typeof readCommunityBillingSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -2068,7 +2056,7 @@ export function useReadCommunityBillingSummary<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityBillingSummary<
   TData = Awaited<ReturnType<typeof readCommunityBillingSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2089,7 +2077,7 @@ export function useReadCommunityBillingSummary<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityBillingSummary<
   TData = Awaited<ReturnType<typeof readCommunityBillingSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2101,12 +2089,12 @@ export function useReadCommunityBillingSummary<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Billing Summary
+ * @summary Read community billing summary
  */
 
 export function useReadCommunityBillingSummary<
   TData = Awaited<ReturnType<typeof readCommunityBillingSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2128,7 +2116,7 @@ export function useReadCommunityBillingSummary<
 
 /**
  * Read the controls held by this community's superadmin seat.
- * @summary Get Community Auth Settings
+ * @summary Get community auth settings
  */
 export const getCommunityAuthSettings = (
   communityId: number,
@@ -2147,7 +2135,7 @@ export const getGetCommunityAuthSettingsQueryKey = (communityId: number) => {
 
 export const getGetCommunityAuthSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getCommunityAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2178,11 +2166,11 @@ export const getGetCommunityAuthSettingsQueryOptions = <
 export type GetCommunityAuthSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getCommunityAuthSettings>>
 >;
-export type GetCommunityAuthSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetCommunityAuthSettingsQueryError = ErrorType<Problem>;
 
 export function useGetCommunityAuthSettings<
   TData = Awaited<ReturnType<typeof getCommunityAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -2203,7 +2191,7 @@ export function useGetCommunityAuthSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCommunityAuthSettings<
   TData = Awaited<ReturnType<typeof getCommunityAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2224,7 +2212,7 @@ export function useGetCommunityAuthSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCommunityAuthSettings<
   TData = Awaited<ReturnType<typeof getCommunityAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2236,12 +2224,12 @@ export function useGetCommunityAuthSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Community Auth Settings
+ * @summary Get community auth settings
  */
 
 export function useGetCommunityAuthSettings<
   TData = Awaited<ReturnType<typeof getCommunityAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2286,7 +2274,7 @@ export function useGetCommunityAuthSettings<
  * keys are left alone when keys are refused, so accepting them again
  * restores them. Every notification answer only narrows what the deployment
  * permits.
- * @summary Update Community Auth Settings
+ * @summary Update community auth settings
  */
 export const updateCommunityAuthSettings = (
   communityId: number,
@@ -2310,7 +2298,7 @@ export const getUpdateCommunityAuthSettingsMutationKey = () =>
   ["updateCommunityAuthSettings"] as const;
 
 export const getUpdateCommunityAuthSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2349,19 +2337,16 @@ export type UpdateCommunityAuthSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunityAuthSettings>>
 >;
 export type UpdateCommunityAuthSettingsMutationBody = BodyType<CommunityAuthSettingsUpdate>;
-export type UpdateCommunityAuthSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityAuthSettingsMutationError = ErrorType<Problem>;
 export type UpdateCommunityAuthSettingsMutationVariables = {
   communityId: number;
   data: BodyType<CommunityAuthSettingsUpdate>;
 };
 
 /**
- * @summary Update Community Auth Settings
+ * @summary Update community auth settings
  */
-export const useUpdateCommunityAuthSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCommunityAuthSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunityAuthSettings>>,
@@ -2381,7 +2366,7 @@ export const useUpdateCommunityAuthSettings = <
   return useMutation(getUpdateCommunityAuthSettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Community Invite
+ * @summary Delete community invite
  */
 export const deleteCommunityInvite = (
   communityId: number,
@@ -2398,7 +2383,7 @@ export const deleteCommunityInvite = (
 export const getDeleteCommunityInviteMutationKey = () => ["deleteCommunityInvite"] as const;
 
 export const getDeleteCommunityInviteMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2437,16 +2422,13 @@ export type DeleteCommunityInviteMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteCommunityInvite>>
 >;
 
-export type DeleteCommunityInviteMutationError = ErrorType<HTTPValidationError>;
+export type DeleteCommunityInviteMutationError = ErrorType<Problem>;
 export type DeleteCommunityInviteMutationVariables = { communityId: number; inviteId: number };
 
 /**
- * @summary Delete Community Invite
+ * @summary Delete community invite
  */
-export const useDeleteCommunityInvite = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteCommunityInvite = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteCommunityInvite>>,
@@ -2468,7 +2450,7 @@ export const useDeleteCommunityInvite = <
 /**
  * Accept a guild invite. Uses the system session because the user doesn't
  * belong to the guild yet — the invite code is the authorization.
- * @summary Accept Invite
+ * @summary Accept invite
  */
 export const acceptInvite = (
   communityInviteAcceptRequest: BodyType<CommunityInviteAcceptRequest>,
@@ -2490,7 +2472,7 @@ export const acceptInvite = (
 export const getAcceptInviteMutationKey = () => ["acceptInvite"] as const;
 
 export const getAcceptInviteMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2527,13 +2509,13 @@ export const getAcceptInviteMutationOptions = <
 
 export type AcceptInviteMutationResult = NonNullable<Awaited<ReturnType<typeof acceptInvite>>>;
 export type AcceptInviteMutationBody = BodyType<CommunityInviteAcceptRequest>;
-export type AcceptInviteMutationError = ErrorType<HTTPValidationError>;
+export type AcceptInviteMutationError = ErrorType<Problem>;
 export type AcceptInviteMutationVariables = { data: BodyType<CommunityInviteAcceptRequest> };
 
 /**
- * @summary Accept Invite
+ * @summary Accept invite
  */
-export const useAcceptInvite = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAcceptInvite = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof acceptInvite>>,
@@ -2558,7 +2540,7 @@ export const useAcceptInvite = <TError = ErrorType<HTTPValidationError>, TContex
  * Restrictions:
  * - Cannot change your own role
  * - Cannot demote the last guild admin
- * @summary Update Community Membership
+ * @summary Update community membership
  */
 export const updateCommunityMembership = (
   communityId: number,
@@ -2582,7 +2564,7 @@ export const updateCommunityMembership = (
 export const getUpdateCommunityMembershipMutationKey = () => ["updateCommunityMembership"] as const;
 
 export const getUpdateCommunityMembershipMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2621,7 +2603,7 @@ export type UpdateCommunityMembershipMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunityMembership>>
 >;
 export type UpdateCommunityMembershipMutationBody = BodyType<CommunityMembershipUpdate>;
-export type UpdateCommunityMembershipMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunityMembershipMutationError = ErrorType<Problem>;
 export type UpdateCommunityMembershipMutationVariables = {
   communityId: number;
   userId: number;
@@ -2629,12 +2611,9 @@ export type UpdateCommunityMembershipMutationVariables = {
 };
 
 /**
- * @summary Update Community Membership
+ * @summary Update community membership
  */
-export const useUpdateCommunityMembership = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCommunityMembership = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunityMembership>>,
@@ -2656,7 +2635,7 @@ export const useUpdateCommunityMembership = <
 /**
  * Set when a guest's time ends, ``days`` from now. On the system engine,
  * as a role change is: the guild role holds no UPDATE on memberships.
- * @summary Extend Community Guest
+ * @summary Extend community guest
  */
 export const extendCommunityGuest = (
   communityId: number,
@@ -2680,7 +2659,7 @@ export const extendCommunityGuest = (
 export const getExtendCommunityGuestMutationKey = () => ["extendCommunityGuest"] as const;
 
 export const getExtendCommunityGuestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2719,7 +2698,7 @@ export type ExtendCommunityGuestMutationResult = NonNullable<
   Awaited<ReturnType<typeof extendCommunityGuest>>
 >;
 export type ExtendCommunityGuestMutationBody = BodyType<CommunityGuestExtend>;
-export type ExtendCommunityGuestMutationError = ErrorType<HTTPValidationError>;
+export type ExtendCommunityGuestMutationError = ErrorType<Problem>;
 export type ExtendCommunityGuestMutationVariables = {
   communityId: number;
   userId: number;
@@ -2727,12 +2706,9 @@ export type ExtendCommunityGuestMutationVariables = {
 };
 
 /**
- * @summary Extend Community Guest
+ * @summary Extend community guest
  */
-export const useExtendCommunityGuest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useExtendCommunityGuest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof extendCommunityGuest>>,
@@ -2753,7 +2729,7 @@ export const useExtendCommunityGuest = <
 };
 /**
  * Make a guest a member. They take a seat, so the member cap applies.
- * @summary Make Community Guest A Member
+ * @summary Make community guest a member
  */
 export const makeCommunityGuestAMember = (
   communityId: number,
@@ -2770,7 +2746,7 @@ export const makeCommunityGuestAMember = (
 export const getMakeCommunityGuestAMemberMutationKey = () => ["makeCommunityGuestAMember"] as const;
 
 export const getMakeCommunityGuestAMemberMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2809,16 +2785,13 @@ export type MakeCommunityGuestAMemberMutationResult = NonNullable<
   Awaited<ReturnType<typeof makeCommunityGuestAMember>>
 >;
 
-export type MakeCommunityGuestAMemberMutationError = ErrorType<HTTPValidationError>;
+export type MakeCommunityGuestAMemberMutationError = ErrorType<Problem>;
 export type MakeCommunityGuestAMemberMutationVariables = { communityId: number; userId: number };
 
 /**
- * @summary Make Community Guest A Member
+ * @summary Make community guest a member
  */
-export const useMakeCommunityGuestAMember = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useMakeCommunityGuestAMember = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof makeCommunityGuestAMember>>,
@@ -2843,7 +2816,7 @@ export const useMakeCommunityGuestAMember = <
  *
  * On the system engine, as a role change is: the guild role writes only the
  * caller's own membership row.
- * @summary Set Member Display Name
+ * @summary Set member display name
  */
 export const setMemberDisplayName = (
   communityId: number,
@@ -2867,7 +2840,7 @@ export const setMemberDisplayName = (
 export const getSetMemberDisplayNameMutationKey = () => ["setMemberDisplayName"] as const;
 
 export const getSetMemberDisplayNameMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2906,7 +2879,7 @@ export type SetMemberDisplayNameMutationResult = NonNullable<
   Awaited<ReturnType<typeof setMemberDisplayName>>
 >;
 export type SetMemberDisplayNameMutationBody = BodyType<MemberDisplayNameUpdate>;
-export type SetMemberDisplayNameMutationError = ErrorType<HTTPValidationError>;
+export type SetMemberDisplayNameMutationError = ErrorType<Problem>;
 export type SetMemberDisplayNameMutationVariables = {
   communityId: number;
   userId: number;
@@ -2914,12 +2887,9 @@ export type SetMemberDisplayNameMutationVariables = {
 };
 
 /**
- * @summary Set Member Display Name
+ * @summary Set member display name
  */
-export const useSetMemberDisplayName = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetMemberDisplayName = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setMemberDisplayName>>,
@@ -2950,7 +2920,7 @@ export const useSetMemberDisplayName = <
  *
  * On the system engine, as a role change is: the guild role writes only the
  * caller's own membership row.
- * @summary Set Member Api Access
+ * @summary Set member API access
  */
 export const setMemberApiAccess = (
   communityId: number,
@@ -2974,7 +2944,7 @@ export const setMemberApiAccess = (
 export const getSetMemberApiAccessMutationKey = () => ["setMemberApiAccess"] as const;
 
 export const getSetMemberApiAccessMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3013,7 +2983,7 @@ export type SetMemberApiAccessMutationResult = NonNullable<
   Awaited<ReturnType<typeof setMemberApiAccess>>
 >;
 export type SetMemberApiAccessMutationBody = BodyType<MemberApiAccessUpdate>;
-export type SetMemberApiAccessMutationError = ErrorType<HTTPValidationError>;
+export type SetMemberApiAccessMutationError = ErrorType<Problem>;
 export type SetMemberApiAccessMutationVariables = {
   communityId: number;
   userId: number;
@@ -3021,9 +2991,9 @@ export type SetMemberApiAccessMutationVariables = {
 };
 
 /**
- * @summary Set Member Api Access
+ * @summary Set member API access
  */
-export const useSetMemberApiAccess = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetMemberApiAccess = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setMemberApiAccess>>,
@@ -3047,7 +3017,7 @@ export const useSetMemberApiAccess = <TError = ErrorType<HTTPValidationError>, T
  *
  * Routed as the community's own configuration is, so a member keeps it while
  * content is frozen and not while the community is in time out.
- * @summary Set Own Display Name
+ * @summary Set own display name
  */
 export const setOwnDisplayName = (
   communityId: number,
@@ -3070,7 +3040,7 @@ export const setOwnDisplayName = (
 export const getSetOwnDisplayNameMutationKey = () => ["setOwnDisplayName"] as const;
 
 export const getSetOwnDisplayNameMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3109,16 +3079,16 @@ export type SetOwnDisplayNameMutationResult = NonNullable<
   Awaited<ReturnType<typeof setOwnDisplayName>>
 >;
 export type SetOwnDisplayNameMutationBody = BodyType<MemberDisplayNameUpdate>;
-export type SetOwnDisplayNameMutationError = ErrorType<HTTPValidationError>;
+export type SetOwnDisplayNameMutationError = ErrorType<Problem>;
 export type SetOwnDisplayNameMutationVariables = {
   communityId: number;
   data: BodyType<MemberDisplayNameUpdate>;
 };
 
 /**
- * @summary Set Own Display Name
+ * @summary Set own display name
  */
-export const useSetOwnDisplayName = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetOwnDisplayName = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setOwnDisplayName>>,
@@ -3143,7 +3113,7 @@ export const useSetOwnDisplayName = <TError = ErrorType<HTTPValidationError>, TC
  * Holding its only superadmin seat is the one thing that stops them. Content
  * they own is released on the way out and left unowned for a guild admin to
  * claim, so there is nothing to hand over first.
- * @summary Check Leave Eligibility
+ * @summary Check leave eligibility
  */
 export const checkLeaveEligibility = (
   communityId: number,
@@ -3162,7 +3132,7 @@ export const getCheckLeaveEligibilityQueryKey = (communityId: number) => {
 
 export const getCheckLeaveEligibilityQueryOptions = <
   TData = Awaited<ReturnType<typeof checkLeaveEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3192,11 +3162,11 @@ export const getCheckLeaveEligibilityQueryOptions = <
 export type CheckLeaveEligibilityQueryResult = NonNullable<
   Awaited<ReturnType<typeof checkLeaveEligibility>>
 >;
-export type CheckLeaveEligibilityQueryError = ErrorType<HTTPValidationError>;
+export type CheckLeaveEligibilityQueryError = ErrorType<Problem>;
 
 export function useCheckLeaveEligibility<
   TData = Awaited<ReturnType<typeof checkLeaveEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -3217,7 +3187,7 @@ export function useCheckLeaveEligibility<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCheckLeaveEligibility<
   TData = Awaited<ReturnType<typeof checkLeaveEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3238,7 +3208,7 @@ export function useCheckLeaveEligibility<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCheckLeaveEligibility<
   TData = Awaited<ReturnType<typeof checkLeaveEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3250,12 +3220,12 @@ export function useCheckLeaveEligibility<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Check Leave Eligibility
+ * @summary Check leave eligibility
  */
 
 export function useCheckLeaveEligibility<
   TData = Awaited<ReturnType<typeof checkLeaveEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3281,7 +3251,7 @@ export function useCheckLeaveEligibility<
  * Being the guild's last admin is the only restriction. Content the leaver
  * owns is released — left unowned for a guild admin to claim — rather than
  * handed to someone who did not ask for it.
- * @summary Leave Community
+ * @summary Leave community
  */
 export const leaveCommunity = (
   communityId: number,
@@ -3297,7 +3267,7 @@ export const leaveCommunity = (
 export const getLeaveCommunityMutationKey = () => ["leaveCommunity"] as const;
 
 export const getLeaveCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3334,13 +3304,13 @@ export const getLeaveCommunityMutationOptions = <
 
 export type LeaveCommunityMutationResult = NonNullable<Awaited<ReturnType<typeof leaveCommunity>>>;
 
-export type LeaveCommunityMutationError = ErrorType<HTTPValidationError>;
+export type LeaveCommunityMutationError = ErrorType<Problem>;
 export type LeaveCommunityMutationVariables = { communityId: number };
 
 /**
- * @summary Leave Community
+ * @summary Leave community
  */
-export const useLeaveCommunity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useLeaveCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof leaveCommunity>>,
@@ -3362,7 +3332,7 @@ export const useLeaveCommunity = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * Ask a listed ``request`` community to let the caller in. Asking again
  * while a request waits changes nothing.
- * @summary Ask To Join Community
+ * @summary Ask to join community
  */
 export const askToJoinCommunity = (
   communityId: number,
@@ -3385,7 +3355,7 @@ export const askToJoinCommunity = (
 export const getAskToJoinCommunityMutationKey = () => ["askToJoinCommunity"] as const;
 
 export const getAskToJoinCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3424,16 +3394,16 @@ export type AskToJoinCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof askToJoinCommunity>>
 >;
 export type AskToJoinCommunityMutationBody = BodyType<CommunityJoinRequestCreate>;
-export type AskToJoinCommunityMutationError = ErrorType<HTTPValidationError>;
+export type AskToJoinCommunityMutationError = ErrorType<Problem>;
 export type AskToJoinCommunityMutationVariables = {
   communityId: number;
   data: BodyType<CommunityJoinRequestCreate>;
 };
 
 /**
- * @summary Ask To Join Community
+ * @summary Ask to join community
  */
-export const useAskToJoinCommunity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAskToJoinCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof askToJoinCommunity>>,
@@ -3455,7 +3425,7 @@ export const useAskToJoinCommunity = <TError = ErrorType<HTTPValidationError>, T
 /**
  * Take back the caller's own request. Nothing to take back is not an
  * error.
- * @summary Withdraw Community Join Request
+ * @summary Withdraw community join request
  */
 export const withdrawCommunityJoinRequest = (
   communityId: number,
@@ -3472,7 +3442,7 @@ export const getWithdrawCommunityJoinRequestMutationKey = () =>
   ["withdrawCommunityJoinRequest"] as const;
 
 export const getWithdrawCommunityJoinRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3511,16 +3481,13 @@ export type WithdrawCommunityJoinRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof withdrawCommunityJoinRequest>>
 >;
 
-export type WithdrawCommunityJoinRequestMutationError = ErrorType<HTTPValidationError>;
+export type WithdrawCommunityJoinRequestMutationError = ErrorType<Problem>;
 export type WithdrawCommunityJoinRequestMutationVariables = { communityId: number };
 
 /**
- * @summary Withdraw Community Join Request
+ * @summary Withdraw community join request
  */
-export const useWithdrawCommunityJoinRequest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useWithdrawCommunityJoinRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof withdrawCommunityJoinRequest>>,
@@ -3541,7 +3508,7 @@ export const useWithdrawCommunityJoinRequest = <
 };
 /**
  * Who is asking to join, oldest first.
- * @summary List Community Join Requests
+ * @summary List community join requests
  */
 export const listCommunityJoinRequests = (
   communityId: number,
@@ -3560,7 +3527,7 @@ export const getListCommunityJoinRequestsQueryKey = (communityId: number) => {
 
 export const getListCommunityJoinRequestsQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityJoinRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3591,11 +3558,11 @@ export const getListCommunityJoinRequestsQueryOptions = <
 export type ListCommunityJoinRequestsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityJoinRequests>>
 >;
-export type ListCommunityJoinRequestsQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityJoinRequestsQueryError = ErrorType<Problem>;
 
 export function useListCommunityJoinRequests<
   TData = Awaited<ReturnType<typeof listCommunityJoinRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -3616,7 +3583,7 @@ export function useListCommunityJoinRequests<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityJoinRequests<
   TData = Awaited<ReturnType<typeof listCommunityJoinRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3637,7 +3604,7 @@ export function useListCommunityJoinRequests<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityJoinRequests<
   TData = Awaited<ReturnType<typeof listCommunityJoinRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3649,12 +3616,12 @@ export function useListCommunityJoinRequests<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Join Requests
+ * @summary List community join requests
  */
 
 export function useListCommunityJoinRequests<
   TData = Awaited<ReturnType<typeof listCommunityJoinRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3680,7 +3647,7 @@ export function useListCommunityJoinRequests<
  * came in as a guest while they waited becomes a member, as making a guest
  * one does. The claim and the notice commit together, once the membership
  * has.
- * @summary Approve Community Join Request
+ * @summary Approve community join request
  */
 export const approveCommunityJoinRequest = (
   communityId: number,
@@ -3702,7 +3669,7 @@ export const getApproveCommunityJoinRequestMutationKey = () =>
   ["approveCommunityJoinRequest"] as const;
 
 export const getApproveCommunityJoinRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3741,19 +3708,16 @@ export type ApproveCommunityJoinRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof approveCommunityJoinRequest>>
 >;
 
-export type ApproveCommunityJoinRequestMutationError = ErrorType<HTTPValidationError>;
+export type ApproveCommunityJoinRequestMutationError = ErrorType<Problem>;
 export type ApproveCommunityJoinRequestMutationVariables = {
   communityId: number;
   requestId: number;
 };
 
 /**
- * @summary Approve Community Join Request
+ * @summary Approve community join request
  */
-export const useApproveCommunityJoinRequest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useApproveCommunityJoinRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof approveCommunityJoinRequest>>,
@@ -3774,7 +3738,7 @@ export const useApproveCommunityJoinRequest = <
 };
 /**
  * Turn the asker down. They may ask again.
- * @summary Deny Community Join Request
+ * @summary Deny community join request
  */
 export const denyCommunityJoinRequest = (
   communityId: number,
@@ -3795,7 +3759,7 @@ export const denyCommunityJoinRequest = (
 export const getDenyCommunityJoinRequestMutationKey = () => ["denyCommunityJoinRequest"] as const;
 
 export const getDenyCommunityJoinRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3834,16 +3798,13 @@ export type DenyCommunityJoinRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof denyCommunityJoinRequest>>
 >;
 
-export type DenyCommunityJoinRequestMutationError = ErrorType<HTTPValidationError>;
+export type DenyCommunityJoinRequestMutationError = ErrorType<Problem>;
 export type DenyCommunityJoinRequestMutationVariables = { communityId: number; requestId: number };
 
 /**
- * @summary Deny Community Join Request
+ * @summary Deny community join request
  */
-export const useDenyCommunityJoinRequest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDenyCommunityJoinRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof denyCommunityJoinRequest>>,
@@ -3865,7 +3826,7 @@ export const useDenyCommunityJoinRequest = <
 /**
  * The community's brand colors and fonts, by role. Read on the
  * configuration surface, so whoever may change it can always see it.
- * @summary Read Community Brand
+ * @summary Read community brand
  */
 export const readCommunityBrand = (
   communityId: number,
@@ -3884,7 +3845,7 @@ export const getReadCommunityBrandQueryKey = (communityId: number) => {
 
 export const getReadCommunityBrandQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityBrand>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3912,11 +3873,11 @@ export const getReadCommunityBrandQueryOptions = <
 export type ReadCommunityBrandQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityBrand>>
 >;
-export type ReadCommunityBrandQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityBrandQueryError = ErrorType<Problem>;
 
 export function useReadCommunityBrand<
   TData = Awaited<ReturnType<typeof readCommunityBrand>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -3935,7 +3896,7 @@ export function useReadCommunityBrand<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityBrand<
   TData = Awaited<ReturnType<typeof readCommunityBrand>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3956,7 +3917,7 @@ export function useReadCommunityBrand<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityBrand<
   TData = Awaited<ReturnType<typeof readCommunityBrand>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3966,12 +3927,12 @@ export function useReadCommunityBrand<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Brand
+ * @summary Read community brand
  */
 
 export function useReadCommunityBrand<
   TData = Awaited<ReturnType<typeof readCommunityBrand>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3993,7 +3954,7 @@ export function useReadCommunityBrand<
  * Replace the community's brand. A font file arrives by upload
  * (``PUT /fonts/{role}``); here a font names one the role already has, or
  * one the font menu offers by its name alone.
- * @summary Set Community Brand
+ * @summary Set community brand
  */
 export const setCommunityBrand = (
   communityId: number,
@@ -4016,7 +3977,7 @@ export const setCommunityBrand = (
 export const getSetCommunityBrandMutationKey = () => ["setCommunityBrand"] as const;
 
 export const getSetCommunityBrandMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4055,13 +4016,13 @@ export type SetCommunityBrandMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityBrand>>
 >;
 export type SetCommunityBrandMutationBody = BodyType<Brand>;
-export type SetCommunityBrandMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityBrandMutationError = ErrorType<Problem>;
 export type SetCommunityBrandMutationVariables = { communityId: number; data: BodyType<Brand> };
 
 /**
- * @summary Set Community Brand
+ * @summary Set community brand
  */
-export const useSetCommunityBrand = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetCommunityBrand = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityBrand>>,
@@ -4083,7 +4044,7 @@ export const useSetCommunityBrand = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * Upload the font for one role, a woff2, woff, ttf or otf file of at most
  * 2 MB, under the name people pick it by. Replaces the role's font.
- * @summary Set Community Brand Font
+ * @summary Set community brand font
  */
 export const setCommunityBrandFont = (
   communityId: number,
@@ -4108,7 +4069,7 @@ export const setCommunityBrandFont = (
 export const getSetCommunityBrandFontMutationKey = () => ["setCommunityBrandFont"] as const;
 
 export const getSetCommunityBrandFontMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4147,7 +4108,7 @@ export type SetCommunityBrandFontMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityBrandFont>>
 >;
 export type SetCommunityBrandFontMutationBody = BodyType<BodySetCommunityBrandFont>;
-export type SetCommunityBrandFontMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityBrandFontMutationError = ErrorType<Problem>;
 export type SetCommunityBrandFontMutationVariables = {
   communityId: number;
   role: "heading" | "body";
@@ -4155,12 +4116,9 @@ export type SetCommunityBrandFontMutationVariables = {
 };
 
 /**
- * @summary Set Community Brand Font
+ * @summary Set community brand font
  */
-export const useSetCommunityBrandFont = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCommunityBrandFont = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityBrandFont>>,
@@ -4182,7 +4140,7 @@ export const useSetCommunityBrandFont = <
 /**
  * Whether this deployment receives email, under which domain, whether the
  * community's plan includes it, and the community's mail name.
- * @summary Read Community Email
+ * @summary Read community email
  */
 export const readCommunityEmail = (
   communityId: number,
@@ -4201,7 +4159,7 @@ export const getReadCommunityEmailQueryKey = (communityId: number) => {
 
 export const getReadCommunityEmailQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityEmail>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4229,11 +4187,11 @@ export const getReadCommunityEmailQueryOptions = <
 export type ReadCommunityEmailQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityEmail>>
 >;
-export type ReadCommunityEmailQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityEmailQueryError = ErrorType<Problem>;
 
 export function useReadCommunityEmail<
   TData = Awaited<ReturnType<typeof readCommunityEmail>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -4252,7 +4210,7 @@ export function useReadCommunityEmail<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityEmail<
   TData = Awaited<ReturnType<typeof readCommunityEmail>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4273,7 +4231,7 @@ export function useReadCommunityEmail<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityEmail<
   TData = Awaited<ReturnType<typeof readCommunityEmail>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4283,12 +4241,12 @@ export function useReadCommunityEmail<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Email
+ * @summary Read community email
  */
 
 export function useReadCommunityEmail<
   TData = Awaited<ReturnType<typeof readCommunityEmail>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4310,7 +4268,7 @@ export function useReadCommunityEmail<
  * Pick the community's mail name, which its addresses sit under. A name
  * another community has had is refused (409); the name it moves off takes no
  * more mail.
- * @summary Set Community Mail Name
+ * @summary Set community mail name
  */
 export const setCommunityMailName = (
   communityId: number,
@@ -4333,7 +4291,7 @@ export const setCommunityMailName = (
 export const getSetCommunityMailNameMutationKey = () => ["setCommunityMailName"] as const;
 
 export const getSetCommunityMailNameMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4372,19 +4330,16 @@ export type SetCommunityMailNameMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityMailName>>
 >;
 export type SetCommunityMailNameMutationBody = BodyType<MailNameWrite>;
-export type SetCommunityMailNameMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityMailNameMutationError = ErrorType<Problem>;
 export type SetCommunityMailNameMutationVariables = {
   communityId: number;
   data: BodyType<MailNameWrite>;
 };
 
 /**
- * @summary Set Community Mail Name
+ * @summary Set community mail name
  */
-export const useSetCommunityMailName = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCommunityMailName = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityMailName>>,
@@ -4405,7 +4360,7 @@ export const useSetCommunityMailName = <
 };
 /**
  * The community's addresses, of what the reader can reach.
- * @summary List Email Addresses
+ * @summary List email addresses
  */
 export const listEmailAddresses = (
   communityId: number,
@@ -4424,7 +4379,7 @@ export const getListEmailAddressesQueryKey = (communityId: number) => {
 
 export const getListEmailAddressesQueryOptions = <
   TData = Awaited<ReturnType<typeof listEmailAddresses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4452,11 +4407,11 @@ export const getListEmailAddressesQueryOptions = <
 export type ListEmailAddressesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listEmailAddresses>>
 >;
-export type ListEmailAddressesQueryError = ErrorType<HTTPValidationError>;
+export type ListEmailAddressesQueryError = ErrorType<Problem>;
 
 export function useListEmailAddresses<
   TData = Awaited<ReturnType<typeof listEmailAddresses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -4475,7 +4430,7 @@ export function useListEmailAddresses<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListEmailAddresses<
   TData = Awaited<ReturnType<typeof listEmailAddresses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4496,7 +4451,7 @@ export function useListEmailAddresses<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListEmailAddresses<
   TData = Awaited<ReturnType<typeof listEmailAddresses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4506,12 +4461,12 @@ export function useListEmailAddresses<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Email Addresses
+ * @summary List email addresses
  */
 
 export function useListEmailAddresses<
   TData = Awaited<ReturnType<typeof listEmailAddresses>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -4532,7 +4487,7 @@ export function useListEmailAddresses<
 /**
  * Give a project or a calendar its address, replacing the one it has, or
  * take it away (``name`` null). Asks to edit it.
- * @summary Set Email Address
+ * @summary Set email address
  */
 export const setEmailAddress = (
   communityId: number,
@@ -4555,7 +4510,7 @@ export const setEmailAddress = (
 export const getSetEmailAddressMutationKey = () => ["setEmailAddress"] as const;
 
 export const getSetEmailAddressMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4594,16 +4549,16 @@ export type SetEmailAddressMutationResult = NonNullable<
   Awaited<ReturnType<typeof setEmailAddress>>
 >;
 export type SetEmailAddressMutationBody = BodyType<EmailAddressWrite>;
-export type SetEmailAddressMutationError = ErrorType<HTTPValidationError>;
+export type SetEmailAddressMutationError = ErrorType<Problem>;
 export type SetEmailAddressMutationVariables = {
   communityId: number;
   data: BodyType<EmailAddressWrite>;
 };
 
 /**
- * @summary Set Email Address
+ * @summary Set email address
  */
-export const useSetEmailAddress = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetEmailAddress = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setEmailAddress>>,

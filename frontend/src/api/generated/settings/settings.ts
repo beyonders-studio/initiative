@@ -38,7 +38,6 @@ import type {
   EmailTestResponse,
   FCMConfigResponse,
   GetFcmConfigParams,
-  HTTPValidationError,
   InterfaceSettingsResponse,
   InterfaceSettingsUpdate,
   ListPlatformCommunityStorageParams,
@@ -53,6 +52,7 @@ import type {
   PlatformCommunityStorageUpdate,
   PluginDataResponse,
   PluginSummaryListResponse,
+  Problem,
   PushSettingsResponse,
   PushSettingsUpdate,
   StorageBackfillStatusResponse,
@@ -85,7 +85,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * The install's redirect addresses. System engine: ``auth_providers``
  * carries no request-path grant; the capability gate stays
  * ``config.manage``.
- * @summary Get Oidc Settings
+ * @summary Get OIDC settings
  */
 export const getOidcSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -103,7 +103,7 @@ export const getGetOidcSettingsQueryKey = () => {
 
 export const getGetOidcSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getOidcSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOidcSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -123,11 +123,11 @@ export const getGetOidcSettingsQueryOptions = <
 };
 
 export type GetOidcSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getOidcSettings>>>;
-export type GetOidcSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetOidcSettingsQueryError = ErrorType<Problem>;
 
 export function useGetOidcSettings<
   TData = Awaited<ReturnType<typeof getOidcSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOidcSettings>>, TError, TData>> &
@@ -145,7 +145,7 @@ export function useGetOidcSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetOidcSettings<
   TData = Awaited<ReturnType<typeof getOidcSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOidcSettings>>, TError, TData>> &
@@ -163,7 +163,7 @@ export function useGetOidcSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetOidcSettings<
   TData = Awaited<ReturnType<typeof getOidcSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOidcSettings>>, TError, TData>>;
@@ -172,12 +172,12 @@ export function useGetOidcSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Oidc Settings
+ * @summary Get OIDC settings
  */
 
 export function useGetOidcSettings<
   TData = Awaited<ReturnType<typeof getOidcSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOidcSettings>>, TError, TData>>;
@@ -198,7 +198,7 @@ export function useGetOidcSettings<
  * Which ways in are permitted. System engine: the guard counts read
  * ``auth_providers`` and ``federated_identities``, neither of which carries a
  * request-path grant.
- * @summary Get Platform Auth Settings
+ * @summary Get platform auth settings
  */
 export const getPlatformAuthSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -216,7 +216,7 @@ export const getGetPlatformAuthSettingsQueryKey = () => {
 
 export const getGetPlatformAuthSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getPlatformAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof getPlatformAuthSettings>>, TError, TData>
@@ -241,11 +241,11 @@ export const getGetPlatformAuthSettingsQueryOptions = <
 export type GetPlatformAuthSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getPlatformAuthSettings>>
 >;
-export type GetPlatformAuthSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetPlatformAuthSettingsQueryError = ErrorType<Problem>;
 
 export function useGetPlatformAuthSettings<
   TData = Awaited<ReturnType<typeof getPlatformAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -265,7 +265,7 @@ export function useGetPlatformAuthSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPlatformAuthSettings<
   TData = Awaited<ReturnType<typeof getPlatformAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -285,7 +285,7 @@ export function useGetPlatformAuthSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPlatformAuthSettings<
   TData = Awaited<ReturnType<typeof getPlatformAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -296,12 +296,12 @@ export function useGetPlatformAuthSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Platform Auth Settings
+ * @summary Get platform auth settings
  */
 
 export function useGetPlatformAuthSettings<
   TData = Awaited<ReturnType<typeof getPlatformAuthSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -333,7 +333,7 @@ export function useGetPlatformAuthSettings<
  *
  * Nobody is signed out. A session already open keeps the terms it was
  * opened under.
- * @summary Update Platform Auth Settings
+ * @summary Update platform auth settings
  */
 export const updatePlatformAuthSettings = (
   platformAuthSettingsUpdate: BodyType<PlatformAuthSettingsUpdate>,
@@ -356,7 +356,7 @@ export const getUpdatePlatformAuthSettingsMutationKey = () =>
   ["updatePlatformAuthSettings"] as const;
 
 export const getUpdatePlatformAuthSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -395,18 +395,15 @@ export type UpdatePlatformAuthSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePlatformAuthSettings>>
 >;
 export type UpdatePlatformAuthSettingsMutationBody = BodyType<PlatformAuthSettingsUpdate>;
-export type UpdatePlatformAuthSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformAuthSettingsMutationError = ErrorType<Problem>;
 export type UpdatePlatformAuthSettingsMutationVariables = {
   data: BodyType<PlatformAuthSettingsUpdate>;
 };
 
 /**
- * @summary Update Platform Auth Settings
+ * @summary Update platform auth settings
  */
-export const useUpdatePlatformAuthSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePlatformAuthSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePlatformAuthSettings>>,
@@ -427,7 +424,7 @@ export const useUpdatePlatformAuthSettings = <
 };
 /**
  * What this deployment permits a notification to leave the app carrying.
- * @summary Get Notification Settings
+ * @summary Get notification settings
  */
 export const getNotificationSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -445,7 +442,7 @@ export const getGetNotificationSettingsQueryKey = () => {
 
 export const getGetNotificationSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getNotificationSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof getNotificationSettings>>, TError, TData>
@@ -470,11 +467,11 @@ export const getGetNotificationSettingsQueryOptions = <
 export type GetNotificationSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getNotificationSettings>>
 >;
-export type GetNotificationSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetNotificationSettingsQueryError = ErrorType<Problem>;
 
 export function useGetNotificationSettings<
   TData = Awaited<ReturnType<typeof getNotificationSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -494,7 +491,7 @@ export function useGetNotificationSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetNotificationSettings<
   TData = Awaited<ReturnType<typeof getNotificationSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -514,7 +511,7 @@ export function useGetNotificationSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetNotificationSettings<
   TData = Awaited<ReturnType<typeof getNotificationSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -525,12 +522,12 @@ export function useGetNotificationSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Notification Settings
+ * @summary Get notification settings
  */
 
 export function useGetNotificationSettings<
   TData = Awaited<ReturnType<typeof getNotificationSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -565,7 +562,7 @@ export function useGetNotificationSettings<
  * code, an address to confirm, a password reset and the notices an account
  * gets about itself keep going, because this must not lock anybody out of
  * their account.
- * @summary Update Notification Settings
+ * @summary Update notification settings
  */
 export const updateNotificationSettings = (
   notificationSettingsUpdate: BodyType<NotificationSettingsUpdate>,
@@ -588,7 +585,7 @@ export const getUpdateNotificationSettingsMutationKey = () =>
   ["updateNotificationSettings"] as const;
 
 export const getUpdateNotificationSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -627,18 +624,15 @@ export type UpdateNotificationSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateNotificationSettings>>
 >;
 export type UpdateNotificationSettingsMutationBody = BodyType<NotificationSettingsUpdate>;
-export type UpdateNotificationSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateNotificationSettingsMutationError = ErrorType<Problem>;
 export type UpdateNotificationSettingsMutationVariables = {
   data: BodyType<NotificationSettingsUpdate>;
 };
 
 /**
- * @summary Update Notification Settings
+ * @summary Update notification settings
  */
-export const useUpdateNotificationSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateNotificationSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateNotificationSettings>>,
@@ -661,7 +655,7 @@ export const useUpdateNotificationSettings = <
  * The accent colours, and whether arriving visitors are asked about
  * cookies. ``cookie_consent_enabled`` is left alone when omitted, so saving a
  * colour does not silently answer it.
- * @summary Update Interface Settings
+ * @summary Update interface settings
  */
 export const updateInterfaceSettings = (
   interfaceSettingsUpdate: BodyType<InterfaceSettingsUpdate>,
@@ -683,7 +677,7 @@ export const updateInterfaceSettings = (
 export const getUpdateInterfaceSettingsMutationKey = () => ["updateInterfaceSettings"] as const;
 
 export const getUpdateInterfaceSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -722,16 +716,13 @@ export type UpdateInterfaceSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateInterfaceSettings>>
 >;
 export type UpdateInterfaceSettingsMutationBody = BodyType<InterfaceSettingsUpdate>;
-export type UpdateInterfaceSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateInterfaceSettingsMutationError = ErrorType<Problem>;
 export type UpdateInterfaceSettingsMutationVariables = { data: BodyType<InterfaceSettingsUpdate> };
 
 /**
- * @summary Update Interface Settings
+ * @summary Update interface settings
  */
-export const useUpdateInterfaceSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateInterfaceSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateInterfaceSettings>>,
@@ -758,7 +749,7 @@ export const useUpdateInterfaceSettings = <
  * — the server applies it when an account is made — so it is served here,
  * behind the capability that writes it, rather than added to everyone's boot
  * payload.
- * @summary Read Community Settings
+ * @summary Read community settings
  */
 export const readCommunitySettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -776,7 +767,7 @@ export const getReadCommunitySettingsQueryKey = () => {
 
 export const getReadCommunitySettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunitySettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof readCommunitySettings>>, TError, TData>
@@ -800,11 +791,11 @@ export const getReadCommunitySettingsQueryOptions = <
 export type ReadCommunitySettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunitySettings>>
 >;
-export type ReadCommunitySettingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunitySettingsQueryError = ErrorType<Problem>;
 
 export function useReadCommunitySettings<
   TData = Awaited<ReturnType<typeof readCommunitySettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -824,7 +815,7 @@ export function useReadCommunitySettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunitySettings<
   TData = Awaited<ReturnType<typeof readCommunitySettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -844,7 +835,7 @@ export function useReadCommunitySettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunitySettings<
   TData = Awaited<ReturnType<typeof readCommunitySettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -855,12 +846,12 @@ export function useReadCommunitySettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Settings
+ * @summary Read community settings
  */
 
 export function useReadCommunitySettings<
   TData = Awaited<ReturnType<typeof readCommunitySettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -924,7 +915,7 @@ export function useReadCommunitySettings<
  * ``guests_enabled`` lets communities have guests, and ``max_guest_days`` is
  * the longest one may stay. Off, no guest reaches anything until it is back
  * on. Omitted, each is left alone.
- * @summary Update Community Settings
+ * @summary Update community settings
  */
 export const updateCommunitySettings = (
   communitySettingsUpdate: BodyType<CommunitySettingsUpdate>,
@@ -946,7 +937,7 @@ export const updateCommunitySettings = (
 export const getUpdateCommunitySettingsMutationKey = () => ["updateCommunitySettings"] as const;
 
 export const getUpdateCommunitySettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -985,16 +976,13 @@ export type UpdateCommunitySettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCommunitySettings>>
 >;
 export type UpdateCommunitySettingsMutationBody = BodyType<CommunitySettingsUpdate>;
-export type UpdateCommunitySettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCommunitySettingsMutationError = ErrorType<Problem>;
 export type UpdateCommunitySettingsMutationVariables = { data: BodyType<CommunitySettingsUpdate> };
 
 /**
- * @summary Update Community Settings
+ * @summary Update community settings
  */
-export const useUpdateCommunitySettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCommunitySettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCommunitySettings>>,
@@ -1014,7 +1002,7 @@ export const useUpdateCommunitySettings = <
   return useMutation(getUpdateCommunitySettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary Get Email Settings
+ * @summary Get email settings
  */
 export const getEmailSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1032,7 +1020,7 @@ export const getGetEmailSettingsQueryKey = () => {
 
 export const getGetEmailSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getEmailSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1052,11 +1040,11 @@ export const getGetEmailSettingsQueryOptions = <
 };
 
 export type GetEmailSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getEmailSettings>>>;
-export type GetEmailSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetEmailSettingsQueryError = ErrorType<Problem>;
 
 export function useGetEmailSettings<
   TData = Awaited<ReturnType<typeof getEmailSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>> &
@@ -1074,7 +1062,7 @@ export function useGetEmailSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetEmailSettings<
   TData = Awaited<ReturnType<typeof getEmailSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>> &
@@ -1092,7 +1080,7 @@ export function useGetEmailSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetEmailSettings<
   TData = Awaited<ReturnType<typeof getEmailSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>>;
@@ -1101,12 +1089,12 @@ export function useGetEmailSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Email Settings
+ * @summary Get email settings
  */
 
 export function useGetEmailSettings<
   TData = Awaited<ReturnType<typeof getEmailSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEmailSettings>>, TError, TData>>;
@@ -1124,7 +1112,7 @@ export function useGetEmailSettings<
 }
 
 /**
- * @summary Update Email Settings
+ * @summary Update email settings
  */
 export const updateEmailSettings = (
   emailSettingsUpdate: BodyType<EmailSettingsUpdate>,
@@ -1146,7 +1134,7 @@ export const updateEmailSettings = (
 export const getUpdateEmailSettingsMutationKey = () => ["updateEmailSettings"] as const;
 
 export const getUpdateEmailSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1185,13 +1173,13 @@ export type UpdateEmailSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateEmailSettings>>
 >;
 export type UpdateEmailSettingsMutationBody = BodyType<EmailSettingsUpdate>;
-export type UpdateEmailSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateEmailSettingsMutationError = ErrorType<Problem>;
 export type UpdateEmailSettingsMutationVariables = { data: BodyType<EmailSettingsUpdate> };
 
 /**
- * @summary Update Email Settings
+ * @summary Update email settings
  */
-export const useUpdateEmailSettings = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateEmailSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateEmailSettings>>,
@@ -1211,7 +1199,7 @@ export const useUpdateEmailSettings = <TError = ErrorType<HTTPValidationError>, 
   return useMutation(getUpdateEmailSettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary Send Test Email
+ * @summary Send test email
  */
 export const sendTestEmail = (
   emailTestRequest: BodyType<EmailTestRequest>,
@@ -1233,7 +1221,7 @@ export const sendTestEmail = (
 export const getSendTestEmailMutationKey = () => ["sendTestEmail"] as const;
 
 export const getSendTestEmailMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1270,13 +1258,13 @@ export const getSendTestEmailMutationOptions = <
 
 export type SendTestEmailMutationResult = NonNullable<Awaited<ReturnType<typeof sendTestEmail>>>;
 export type SendTestEmailMutationBody = BodyType<EmailTestRequest>;
-export type SendTestEmailMutationError = ErrorType<HTTPValidationError>;
+export type SendTestEmailMutationError = ErrorType<Problem>;
 export type SendTestEmailMutationVariables = { data: BodyType<EmailTestRequest> };
 
 /**
- * @summary Send Test Email
+ * @summary Send test email
  */
-export const useSendTestEmail = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSendTestEmail = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof sendTestEmail>>,
@@ -1296,7 +1284,7 @@ export const useSendTestEmail = <TError = ErrorType<HTTPValidationError>, TConte
   return useMutation(getSendTestEmailMutationOptions(options), queryClient);
 };
 /**
- * @summary Get Storage Settings
+ * @summary Get storage settings
  */
 export const getStorageSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1314,7 +1302,7 @@ export const getGetStorageSettingsQueryKey = () => {
 
 export const getGetStorageSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getStorageSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getStorageSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1336,11 +1324,11 @@ export const getGetStorageSettingsQueryOptions = <
 export type GetStorageSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getStorageSettings>>
 >;
-export type GetStorageSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetStorageSettingsQueryError = ErrorType<Problem>;
 
 export function useGetStorageSettings<
   TData = Awaited<ReturnType<typeof getStorageSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getStorageSettings>>, TError, TData>> &
@@ -1358,7 +1346,7 @@ export function useGetStorageSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetStorageSettings<
   TData = Awaited<ReturnType<typeof getStorageSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1378,7 +1366,7 @@ export function useGetStorageSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetStorageSettings<
   TData = Awaited<ReturnType<typeof getStorageSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getStorageSettings>>, TError, TData>>;
@@ -1387,12 +1375,12 @@ export function useGetStorageSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Storage Settings
+ * @summary Get storage settings
  */
 
 export function useGetStorageSettings<
   TData = Awaited<ReturnType<typeof getStorageSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getStorageSettings>>, TError, TData>>;
@@ -1410,7 +1398,7 @@ export function useGetStorageSettings<
 }
 
 /**
- * @summary Update Storage Settings
+ * @summary Update storage settings
  */
 export const updateStorageSettings = (
   storageSettingsUpdate: BodyType<StorageSettingsUpdate>,
@@ -1432,7 +1420,7 @@ export const updateStorageSettings = (
 export const getUpdateStorageSettingsMutationKey = () => ["updateStorageSettings"] as const;
 
 export const getUpdateStorageSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1471,16 +1459,13 @@ export type UpdateStorageSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateStorageSettings>>
 >;
 export type UpdateStorageSettingsMutationBody = BodyType<StorageSettingsUpdate>;
-export type UpdateStorageSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateStorageSettingsMutationError = ErrorType<Problem>;
 export type UpdateStorageSettingsMutationVariables = { data: BodyType<StorageSettingsUpdate> };
 
 /**
- * @summary Update Storage Settings
+ * @summary Update storage settings
  */
-export const useUpdateStorageSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateStorageSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateStorageSettings>>,
@@ -1500,7 +1485,7 @@ export const useUpdateStorageSettings = <
   return useMutation(getUpdateStorageSettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary Test Storage Connection
+ * @summary Test storage connection
  */
 export const testStorageConnection = (
   storageSettingsUpdate: BodyType<StorageSettingsUpdate>,
@@ -1522,7 +1507,7 @@ export const testStorageConnection = (
 export const getTestStorageConnectionMutationKey = () => ["testStorageConnection"] as const;
 
 export const getTestStorageConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1561,16 +1546,13 @@ export type TestStorageConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof testStorageConnection>>
 >;
 export type TestStorageConnectionMutationBody = BodyType<StorageSettingsUpdate>;
-export type TestStorageConnectionMutationError = ErrorType<HTTPValidationError>;
+export type TestStorageConnectionMutationError = ErrorType<Problem>;
 export type TestStorageConnectionMutationVariables = { data: BodyType<StorageSettingsUpdate> };
 
 /**
- * @summary Test Storage Connection
+ * @summary Test storage connection
  */
-export const useTestStorageConnection = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useTestStorageConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof testStorageConnection>>,
@@ -1590,7 +1572,7 @@ export const useTestStorageConnection = <
   return useMutation(getTestStorageConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Start Storage Backfill
+ * @summary Start storage backfill
  */
 export const startStorageBackfill = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1605,7 +1587,7 @@ export const startStorageBackfill = (
 export const getStartStorageBackfillMutationKey = () => ["startStorageBackfill"] as const;
 
 export const getStartStorageBackfillMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1642,15 +1624,12 @@ export type StartStorageBackfillMutationResult = NonNullable<
   Awaited<ReturnType<typeof startStorageBackfill>>
 >;
 
-export type StartStorageBackfillMutationError = ErrorType<HTTPValidationError>;
+export type StartStorageBackfillMutationError = ErrorType<Problem>;
 
 /**
- * @summary Start Storage Backfill
+ * @summary Start storage backfill
  */
-export const useStartStorageBackfill = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useStartStorageBackfill = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof startStorageBackfill>>,
@@ -1665,7 +1644,7 @@ export const useStartStorageBackfill = <
   return useMutation(getStartStorageBackfillMutationOptions(options), queryClient);
 };
 /**
- * @summary Get Storage Backfill Status
+ * @summary Get storage backfill status
  */
 export const getStorageBackfillStatus = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1683,7 +1662,7 @@ export const getGetStorageBackfillStatusQueryKey = () => {
 
 export const getGetStorageBackfillStatusQueryOptions = <
   TData = Awaited<ReturnType<typeof getStorageBackfillStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof getStorageBackfillStatus>>, TError, TData>
@@ -1708,11 +1687,11 @@ export const getGetStorageBackfillStatusQueryOptions = <
 export type GetStorageBackfillStatusQueryResult = NonNullable<
   Awaited<ReturnType<typeof getStorageBackfillStatus>>
 >;
-export type GetStorageBackfillStatusQueryError = ErrorType<HTTPValidationError>;
+export type GetStorageBackfillStatusQueryError = ErrorType<Problem>;
 
 export function useGetStorageBackfillStatus<
   TData = Awaited<ReturnType<typeof getStorageBackfillStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -1732,7 +1711,7 @@ export function useGetStorageBackfillStatus<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetStorageBackfillStatus<
   TData = Awaited<ReturnType<typeof getStorageBackfillStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1752,7 +1731,7 @@ export function useGetStorageBackfillStatus<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetStorageBackfillStatus<
   TData = Awaited<ReturnType<typeof getStorageBackfillStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1763,12 +1742,12 @@ export function useGetStorageBackfillStatus<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Storage Backfill Status
+ * @summary Get storage backfill status
  */
 
 export function useGetStorageBackfillStatus<
   TData = Awaited<ReturnType<typeof getStorageBackfillStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1788,7 +1767,7 @@ export function useGetStorageBackfillStatus<
 }
 
 /**
- * @summary Get Captcha Settings
+ * @summary Get captcha settings
  */
 export const getCaptchaSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1806,7 +1785,7 @@ export const getGetCaptchaSettingsQueryKey = () => {
 
 export const getGetCaptchaSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getCaptchaSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaptchaSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1828,11 +1807,11 @@ export const getGetCaptchaSettingsQueryOptions = <
 export type GetCaptchaSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof getCaptchaSettings>>
 >;
-export type GetCaptchaSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetCaptchaSettingsQueryError = ErrorType<Problem>;
 
 export function useGetCaptchaSettings<
   TData = Awaited<ReturnType<typeof getCaptchaSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaptchaSettings>>, TError, TData>> &
@@ -1850,7 +1829,7 @@ export function useGetCaptchaSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCaptchaSettings<
   TData = Awaited<ReturnType<typeof getCaptchaSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1870,7 +1849,7 @@ export function useGetCaptchaSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetCaptchaSettings<
   TData = Awaited<ReturnType<typeof getCaptchaSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaptchaSettings>>, TError, TData>>;
@@ -1879,12 +1858,12 @@ export function useGetCaptchaSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Captcha Settings
+ * @summary Get captcha settings
  */
 
 export function useGetCaptchaSettings<
   TData = Awaited<ReturnType<typeof getCaptchaSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCaptchaSettings>>, TError, TData>>;
@@ -1902,7 +1881,7 @@ export function useGetCaptchaSettings<
 }
 
 /**
- * @summary Update Captcha Settings
+ * @summary Update captcha settings
  */
 export const updateCaptchaSettings = (
   captchaSettingsUpdate: BodyType<CaptchaSettingsUpdate>,
@@ -1924,7 +1903,7 @@ export const updateCaptchaSettings = (
 export const getUpdateCaptchaSettingsMutationKey = () => ["updateCaptchaSettings"] as const;
 
 export const getUpdateCaptchaSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1963,16 +1942,13 @@ export type UpdateCaptchaSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateCaptchaSettings>>
 >;
 export type UpdateCaptchaSettingsMutationBody = BodyType<CaptchaSettingsUpdate>;
-export type UpdateCaptchaSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateCaptchaSettingsMutationError = ErrorType<Problem>;
 export type UpdateCaptchaSettingsMutationVariables = { data: BodyType<CaptchaSettingsUpdate> };
 
 /**
- * @summary Update Captcha Settings
+ * @summary Update captcha settings
  */
-export const useUpdateCaptchaSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateCaptchaSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateCaptchaSettings>>,
@@ -1992,7 +1968,7 @@ export const useUpdateCaptchaSettings = <
   return useMutation(getUpdateCaptchaSettingsMutationOptions(options), queryClient);
 };
 /**
- * @summary Get Push Settings
+ * @summary Get push settings
  */
 export const getPushSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -2010,7 +1986,7 @@ export const getGetPushSettingsQueryKey = () => {
 
 export const getGetPushSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof getPushSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -2030,11 +2006,11 @@ export const getGetPushSettingsQueryOptions = <
 };
 
 export type GetPushSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getPushSettings>>>;
-export type GetPushSettingsQueryError = ErrorType<HTTPValidationError>;
+export type GetPushSettingsQueryError = ErrorType<Problem>;
 
 export function useGetPushSettings<
   TData = Awaited<ReturnType<typeof getPushSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushSettings>>, TError, TData>> &
@@ -2052,7 +2028,7 @@ export function useGetPushSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPushSettings<
   TData = Awaited<ReturnType<typeof getPushSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushSettings>>, TError, TData>> &
@@ -2070,7 +2046,7 @@ export function useGetPushSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetPushSettings<
   TData = Awaited<ReturnType<typeof getPushSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushSettings>>, TError, TData>>;
@@ -2079,12 +2055,12 @@ export function useGetPushSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Push Settings
+ * @summary Get push settings
  */
 
 export function useGetPushSettings<
   TData = Awaited<ReturnType<typeof getPushSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushSettings>>, TError, TData>>;
@@ -2102,7 +2078,7 @@ export function useGetPushSettings<
 }
 
 /**
- * @summary Update Push Settings
+ * @summary Update push settings
  */
 export const updatePushSettings = (
   pushSettingsUpdate: BodyType<PushSettingsUpdate>,
@@ -2124,7 +2100,7 @@ export const updatePushSettings = (
 export const getUpdatePushSettingsMutationKey = () => ["updatePushSettings"] as const;
 
 export const getUpdatePushSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2163,13 +2139,13 @@ export type UpdatePushSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePushSettings>>
 >;
 export type UpdatePushSettingsMutationBody = BodyType<PushSettingsUpdate>;
-export type UpdatePushSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePushSettingsMutationError = ErrorType<Problem>;
 export type UpdatePushSettingsMutationVariables = { data: BodyType<PushSettingsUpdate> };
 
 /**
- * @summary Update Push Settings
+ * @summary Update push settings
  */
-export const useUpdatePushSettings = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdatePushSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePushSettings>>,
@@ -2216,7 +2192,7 @@ export const useUpdatePushSettings = <TError = ErrorType<HTTPValidationError>, T
  * next launch rather than on the next redeploy. The resolver opens its own
  * system-engine session, which is what lets this endpoint stay
  * unauthenticated and sessionless.
- * @summary Get Fcm Config
+ * @summary Get FCM config
  */
 export const getFcmConfig = (
   params?: GetFcmConfigParams,
@@ -2235,7 +2211,7 @@ export const getGetFcmConfigQueryKey = (params?: GetFcmConfigParams) => {
 
 export const getGetFcmConfigQueryOptions = <
   TData = Awaited<ReturnType<typeof getFcmConfig>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetFcmConfigParams,
   options?: {
@@ -2258,11 +2234,11 @@ export const getGetFcmConfigQueryOptions = <
 };
 
 export type GetFcmConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getFcmConfig>>>;
-export type GetFcmConfigQueryError = ErrorType<HTTPValidationError>;
+export type GetFcmConfigQueryError = ErrorType<Problem>;
 
 export function useGetFcmConfig<
   TData = Awaited<ReturnType<typeof getFcmConfig>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | GetFcmConfigParams,
   options: {
@@ -2281,7 +2257,7 @@ export function useGetFcmConfig<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetFcmConfig<
   TData = Awaited<ReturnType<typeof getFcmConfig>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetFcmConfigParams,
   options?: {
@@ -2300,7 +2276,7 @@ export function useGetFcmConfig<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetFcmConfig<
   TData = Awaited<ReturnType<typeof getFcmConfig>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetFcmConfigParams,
   options?: {
@@ -2310,12 +2286,12 @@ export function useGetFcmConfig<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Fcm Config
+ * @summary Get FCM config
  */
 
 export function useGetFcmConfig<
   TData = Awaited<ReturnType<typeof getFcmConfig>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetFcmConfigParams,
   options?: {
@@ -2342,7 +2318,7 @@ export function useGetFcmConfig<
  * platform tier, under the ``communities.read`` policies on both; the caps
  * join in a single pass. Each row says what the reader may do to it. Member counts and seats are totals read on the system engine
  * (``_member_tallies``), one grouped query each for the page.
- * @summary List Platform Community Storage
+ * @summary List platform community storage
  */
 export const listPlatformCommunityStorage = (
   params?: ListPlatformCommunityStorageParams,
@@ -2363,7 +2339,7 @@ export const getListPlatformCommunityStorageQueryKey = (
 
 export const getListPlatformCommunityStorageQueryOptions = <
   TData = Awaited<ReturnType<typeof listPlatformCommunityStorage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPlatformCommunityStorageParams,
   options?: {
@@ -2391,11 +2367,11 @@ export const getListPlatformCommunityStorageQueryOptions = <
 export type ListPlatformCommunityStorageQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPlatformCommunityStorage>>
 >;
-export type ListPlatformCommunityStorageQueryError = ErrorType<HTTPValidationError>;
+export type ListPlatformCommunityStorageQueryError = ErrorType<Problem>;
 
 export function useListPlatformCommunityStorage<
   TData = Awaited<ReturnType<typeof listPlatformCommunityStorage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListPlatformCommunityStorageParams,
   options: {
@@ -2416,7 +2392,7 @@ export function useListPlatformCommunityStorage<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlatformCommunityStorage<
   TData = Awaited<ReturnType<typeof listPlatformCommunityStorage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPlatformCommunityStorageParams,
   options?: {
@@ -2437,7 +2413,7 @@ export function useListPlatformCommunityStorage<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlatformCommunityStorage<
   TData = Awaited<ReturnType<typeof listPlatformCommunityStorage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPlatformCommunityStorageParams,
   options?: {
@@ -2449,12 +2425,12 @@ export function useListPlatformCommunityStorage<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Platform Community Storage
+ * @summary List platform community storage
  */
 
 export function useListPlatformCommunityStorage<
   TData = Awaited<ReturnType<typeof listPlatformCommunityStorage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPlatformCommunityStorageParams,
   options?: {
@@ -2492,7 +2468,7 @@ export function useListPlatformCommunityStorage<
  * entitlements are refused and the status may only move to one of the row's
  * ``status_choices``; the triggers of migration 0364 hold the database to the
  * same rule.
- * @summary Update Platform Community Storage
+ * @summary Update platform community storage
  */
 export const updatePlatformCommunityStorage = (
   communityId: number,
@@ -2516,7 +2492,7 @@ export const getUpdatePlatformCommunityStorageMutationKey = () =>
   ["updatePlatformCommunityStorage"] as const;
 
 export const getUpdatePlatformCommunityStorageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2555,19 +2531,16 @@ export type UpdatePlatformCommunityStorageMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePlatformCommunityStorage>>
 >;
 export type UpdatePlatformCommunityStorageMutationBody = BodyType<PlatformCommunityStorageUpdate>;
-export type UpdatePlatformCommunityStorageMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformCommunityStorageMutationError = ErrorType<Problem>;
 export type UpdatePlatformCommunityStorageMutationVariables = {
   communityId: number;
   data: BodyType<PlatformCommunityStorageUpdate>;
 };
 
 /**
- * @summary Update Platform Community Storage
+ * @summary Update platform community storage
  */
-export const useUpdatePlatformCommunityStorage = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdatePlatformCommunityStorage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePlatformCommunityStorage>>,
@@ -2595,7 +2568,7 @@ export const useUpdatePlatformCommunityStorage = <
  * out of its purge countdown — and lifting it returns the community where it
  * was. One suspended out of deletion goes back to deleted with its countdown
  * started again, so its owners have the whole window to notice.
- * @summary Set Platform Community Suspension
+ * @summary Set platform community suspension
  */
 export const setPlatformCommunitySuspension = (
   communityId: number,
@@ -2619,7 +2592,7 @@ export const getSetPlatformCommunitySuspensionMutationKey = () =>
   ["setPlatformCommunitySuspension"] as const;
 
 export const getSetPlatformCommunitySuspensionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2658,19 +2631,16 @@ export type SetPlatformCommunitySuspensionMutationResult = NonNullable<
   Awaited<ReturnType<typeof setPlatformCommunitySuspension>>
 >;
 export type SetPlatformCommunitySuspensionMutationBody = BodyType<CommunitySuspensionUpdate>;
-export type SetPlatformCommunitySuspensionMutationError = ErrorType<HTTPValidationError>;
+export type SetPlatformCommunitySuspensionMutationError = ErrorType<Problem>;
 export type SetPlatformCommunitySuspensionMutationVariables = {
   communityId: number;
   data: BodyType<CommunitySuspensionUpdate>;
 };
 
 /**
- * @summary Set Platform Community Suspension
+ * @summary Set platform community suspension
  */
-export const useSetPlatformCommunitySuspension = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetPlatformCommunitySuspension = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPlatformCommunitySuspension>>,
@@ -2693,7 +2663,7 @@ export const useSetPlatformCommunitySuspension = <
  * The community's plug-ins with each one's state, and what the reader
  * may do to each. Operators and up (``communities.manage``), or a moderator
  * under a live ``moderate`` grant on the community.
- * @summary List Community Plugin States
+ * @summary List community plug-in states
  */
 export const listCommunityPluginStates = (
   communityId: number,
@@ -2712,7 +2682,7 @@ export const getListCommunityPluginStatesQueryKey = (communityId: number) => {
 
 export const getListCommunityPluginStatesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityPluginStates>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2743,11 +2713,11 @@ export const getListCommunityPluginStatesQueryOptions = <
 export type ListCommunityPluginStatesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityPluginStates>>
 >;
-export type ListCommunityPluginStatesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityPluginStatesQueryError = ErrorType<Problem>;
 
 export function useListCommunityPluginStates<
   TData = Awaited<ReturnType<typeof listCommunityPluginStates>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -2768,7 +2738,7 @@ export function useListCommunityPluginStates<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityPluginStates<
   TData = Awaited<ReturnType<typeof listCommunityPluginStates>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2789,7 +2759,7 @@ export function useListCommunityPluginStates<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityPluginStates<
   TData = Awaited<ReturnType<typeof listCommunityPluginStates>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2801,12 +2771,12 @@ export function useListCommunityPluginStates<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Plugin States
+ * @summary List community plug-in states
  */
 
 export function useListCommunityPluginStates<
   TData = Awaited<ReturnType<typeof listCommunityPluginStates>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -2832,7 +2802,7 @@ export function useListCommunityPluginStates<
  * ``communities.manage``). Its status is left as it is; lifting returns it
  * there. Nothing goes in or out of a suspended plug-in, and the community
  * sees nothing of it.
- * @summary Set Community Plugin Suspension
+ * @summary Set community plug-in suspension
  */
 export const setCommunityPluginSuspension = (
   communityId: number,
@@ -2857,7 +2827,7 @@ export const getSetCommunityPluginSuspensionMutationKey = () =>
   ["setCommunityPluginSuspension"] as const;
 
 export const getSetCommunityPluginSuspensionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2896,7 +2866,7 @@ export type SetCommunityPluginSuspensionMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityPluginSuspension>>
 >;
 export type SetCommunityPluginSuspensionMutationBody = BodyType<CommunitySuspensionUpdate>;
-export type SetCommunityPluginSuspensionMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityPluginSuspensionMutationError = ErrorType<Problem>;
 export type SetCommunityPluginSuspensionMutationVariables = {
   communityId: number;
   installId: number;
@@ -2904,12 +2874,9 @@ export type SetCommunityPluginSuspensionMutationVariables = {
 };
 
 /**
- * @summary Set Community Plugin Suspension
+ * @summary Set community plug-in suspension
  */
-export const useSetCommunityPluginSuspension = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCommunityPluginSuspension = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityPluginSuspension>>,
@@ -2933,7 +2900,7 @@ export const useSetCommunityPluginSuspension = <
  * Refused (409) where billing sets the community's plan: the status is
  * billing's there. A deleted install may be set back to any other status
  * until it is uninstalled.
- * @summary Set Community Plugin Status
+ * @summary Set community plug-in status
  */
 export const setCommunityPluginStatus = (
   communityId: number,
@@ -2957,7 +2924,7 @@ export const setCommunityPluginStatus = (
 export const getSetCommunityPluginStatusMutationKey = () => ["setCommunityPluginStatus"] as const;
 
 export const getSetCommunityPluginStatusMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2996,7 +2963,7 @@ export type SetCommunityPluginStatusMutationResult = NonNullable<
   Awaited<ReturnType<typeof setCommunityPluginStatus>>
 >;
 export type SetCommunityPluginStatusMutationBody = BodyType<CommunityPluginStatusUpdate>;
-export type SetCommunityPluginStatusMutationError = ErrorType<HTTPValidationError>;
+export type SetCommunityPluginStatusMutationError = ErrorType<Problem>;
 export type SetCommunityPluginStatusMutationVariables = {
   communityId: number;
   installId: number;
@@ -3004,12 +2971,9 @@ export type SetCommunityPluginStatusMutationVariables = {
 };
 
 /**
- * @summary Set Community Plugin Status
+ * @summary Set community plug-in status
  */
-export const useSetCommunityPluginStatus = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetCommunityPluginStatus = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setCommunityPluginStatus>>,
@@ -3037,7 +3001,7 @@ export const useSetCommunityPluginStatus = <
  * so the answer is the deployment's. Support answers through the case raised
  * when they are written; this is the same question where a deployment runs
  * no intake, and the place to withdraw an answer either way.
- * @summary Read Community Narrowings
+ * @summary Read community narrowings
  */
 export const readCommunityNarrowings = (
   communityId: number,
@@ -3056,7 +3020,7 @@ export const getReadCommunityNarrowingsQueryKey = (communityId: number) => {
 
 export const getReadCommunityNarrowingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityNarrowings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3087,11 +3051,11 @@ export const getReadCommunityNarrowingsQueryOptions = <
 export type ReadCommunityNarrowingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityNarrowings>>
 >;
-export type ReadCommunityNarrowingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityNarrowingsQueryError = ErrorType<Problem>;
 
 export function useReadCommunityNarrowings<
   TData = Awaited<ReturnType<typeof readCommunityNarrowings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -3112,7 +3076,7 @@ export function useReadCommunityNarrowings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityNarrowings<
   TData = Awaited<ReturnType<typeof readCommunityNarrowings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3133,7 +3097,7 @@ export function useReadCommunityNarrowings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityNarrowings<
   TData = Awaited<ReturnType<typeof readCommunityNarrowings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3145,12 +3109,12 @@ export function useReadCommunityNarrowings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Narrowings
+ * @summary Read community narrowings
  */
 
 export function useReadCommunityNarrowings<
   TData = Awaited<ReturnType<typeof readCommunityNarrowings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3176,7 +3140,7 @@ export function useReadCommunityNarrowings<
  * Agreeing lets arrivals it counts as its own join on sight where the
  * community asked for that. Withdrawing leaves the connection and its values
  * as they are; what stops is joining people on arrival.
- * @summary Agree Community Narrowing
+ * @summary Agree community narrowing
  */
 export const agreeCommunityNarrowing = (
   communityId: number,
@@ -3200,7 +3164,7 @@ export const agreeCommunityNarrowing = (
 export const getAgreeCommunityNarrowingMutationKey = () => ["agreeCommunityNarrowing"] as const;
 
 export const getAgreeCommunityNarrowingMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3239,7 +3203,7 @@ export type AgreeCommunityNarrowingMutationResult = NonNullable<
   Awaited<ReturnType<typeof agreeCommunityNarrowing>>
 >;
 export type AgreeCommunityNarrowingMutationBody = BodyType<CommunityNarrowingAgreement>;
-export type AgreeCommunityNarrowingMutationError = ErrorType<HTTPValidationError>;
+export type AgreeCommunityNarrowingMutationError = ErrorType<Problem>;
 export type AgreeCommunityNarrowingMutationVariables = {
   communityId: number;
   connectionId: number;
@@ -3247,12 +3211,9 @@ export type AgreeCommunityNarrowingMutationVariables = {
 };
 
 /**
- * @summary Agree Community Narrowing
+ * @summary Agree community narrowing
  */
-export const useAgreeCommunityNarrowing = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useAgreeCommunityNarrowing = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof agreeCommunityNarrowing>>,
@@ -3277,7 +3238,7 @@ export const useAgreeCommunityNarrowing = <
  *
  * Operator/owner (``communities.manage``), for the community's sheet: the
  * caps set there sit beside what the community uses of them.
- * @summary List Community Plugin Summaries
+ * @summary List community plug-in summaries
  */
 export const listCommunityPluginSummaries = (
   communityId: number,
@@ -3296,7 +3257,7 @@ export const getListCommunityPluginSummariesQueryKey = (communityId: number) => 
 
 export const getListCommunityPluginSummariesQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityPluginSummaries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3327,11 +3288,11 @@ export const getListCommunityPluginSummariesQueryOptions = <
 export type ListCommunityPluginSummariesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityPluginSummaries>>
 >;
-export type ListCommunityPluginSummariesQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityPluginSummariesQueryError = ErrorType<Problem>;
 
 export function useListCommunityPluginSummaries<
   TData = Awaited<ReturnType<typeof listCommunityPluginSummaries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -3352,7 +3313,7 @@ export function useListCommunityPluginSummaries<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityPluginSummaries<
   TData = Awaited<ReturnType<typeof listCommunityPluginSummaries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3373,7 +3334,7 @@ export function useListCommunityPluginSummaries<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityPluginSummaries<
   TData = Awaited<ReturnType<typeof listCommunityPluginSummaries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3385,12 +3346,12 @@ export function useListCommunityPluginSummaries<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Plugin Summaries
+ * @summary List community plug-in summaries
  */
 
 export function useListCommunityPluginSummaries<
   TData = Awaited<ReturnType<typeof listCommunityPluginSummaries>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -3414,7 +3375,7 @@ export function useListCommunityPluginSummaries<
  * Where the community stands with one installed plug-in, as its Usage tab
  * reads it. The operator is not one of the community's people, so a summary
  * that needs a member's own connection answers that it needs one.
- * @summary Read Community Plugin Summary
+ * @summary Read community plug-in summary
  */
 export const readCommunityPluginSummary = (
   communityId: number,
@@ -3438,7 +3399,7 @@ export const getReadCommunityPluginSummaryQueryKey = (communityId: number, plugi
 
 export const getReadCommunityPluginSummaryQueryOptions = <
   TData = Awaited<ReturnType<typeof readCommunityPluginSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pluginId: number,
@@ -3475,11 +3436,11 @@ export const getReadCommunityPluginSummaryQueryOptions = <
 export type ReadCommunityPluginSummaryQueryResult = NonNullable<
   Awaited<ReturnType<typeof readCommunityPluginSummary>>
 >;
-export type ReadCommunityPluginSummaryQueryError = ErrorType<HTTPValidationError>;
+export type ReadCommunityPluginSummaryQueryError = ErrorType<Problem>;
 
 export function useReadCommunityPluginSummary<
   TData = Awaited<ReturnType<typeof readCommunityPluginSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pluginId: number,
@@ -3501,7 +3462,7 @@ export function useReadCommunityPluginSummary<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityPluginSummary<
   TData = Awaited<ReturnType<typeof readCommunityPluginSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pluginId: number,
@@ -3523,7 +3484,7 @@ export function useReadCommunityPluginSummary<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadCommunityPluginSummary<
   TData = Awaited<ReturnType<typeof readCommunityPluginSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pluginId: number,
@@ -3536,12 +3497,12 @@ export function useReadCommunityPluginSummary<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Community Plugin Summary
+ * @summary Read community plug-in summary
  */
 
 export function useReadCommunityPluginSummary<
   TData = Awaited<ReturnType<typeof readCommunityPluginSummary>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pluginId: number,
@@ -3580,7 +3541,7 @@ export function useReadCommunityPluginSummary<
  *
  * Writes only shared ``public`` columns (``guilds.status`` and, for the seat,
  * ``guild_memberships``), so no guild-schema routing is needed.
- * @summary Restore Platform Community
+ * @summary Restore platform community
  */
 export const restorePlatformCommunity = (
   communityId: number,
@@ -3603,7 +3564,7 @@ export const restorePlatformCommunity = (
 export const getRestorePlatformCommunityMutationKey = () => ["restorePlatformCommunity"] as const;
 
 export const getRestorePlatformCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3642,19 +3603,16 @@ export type RestorePlatformCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof restorePlatformCommunity>>
 >;
 export type RestorePlatformCommunityMutationBody = BodyType<PlatformCommunityRestore>;
-export type RestorePlatformCommunityMutationError = ErrorType<HTTPValidationError>;
+export type RestorePlatformCommunityMutationError = ErrorType<Problem>;
 export type RestorePlatformCommunityMutationVariables = {
   communityId: number;
   data: BodyType<PlatformCommunityRestore>;
 };
 
 /**
- * @summary Restore Platform Community
+ * @summary Restore platform community
  */
-export const useRestorePlatformCommunity = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useRestorePlatformCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof restorePlatformCommunity>>,
@@ -3685,7 +3643,7 @@ export const useRestorePlatformCommunity = <
  * recorded on both sides. A billing grant reaches the billing account and
  * nothing in the guild; what it may do there is the billing service's to
  * decide.
- * @summary Create Platform Community Billing Service Handoff
+ * @summary Create platform community billing service handoff
  */
 export const createPlatformCommunityBillingServiceHandoff = (
   communityId: number,
@@ -3708,7 +3666,7 @@ export const getCreatePlatformCommunityBillingServiceHandoffMutationKey = () =>
   ["createPlatformCommunityBillingServiceHandoff"] as const;
 
 export const getCreatePlatformCommunityBillingServiceHandoffMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3747,18 +3705,17 @@ export type CreatePlatformCommunityBillingServiceHandoffMutationResult = NonNull
   Awaited<ReturnType<typeof createPlatformCommunityBillingServiceHandoff>>
 >;
 
-export type CreatePlatformCommunityBillingServiceHandoffMutationError =
-  ErrorType<HTTPValidationError>;
+export type CreatePlatformCommunityBillingServiceHandoffMutationError = ErrorType<Problem>;
 export type CreatePlatformCommunityBillingServiceHandoffMutationVariables = {
   communityId: number;
   params?: CreatePlatformCommunityBillingServiceHandoffParams;
 };
 
 /**
- * @summary Create Platform Community Billing Service Handoff
+ * @summary Create platform community billing service handoff
  */
 export const useCreatePlatformCommunityBillingServiceHandoff = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(
   options?: {

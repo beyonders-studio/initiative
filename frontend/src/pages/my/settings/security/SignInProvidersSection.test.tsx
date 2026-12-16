@@ -99,7 +99,7 @@ describe("SignInProvidersSection", () => {
     const user = userEvent.setup();
     const sent = serve(
       linkedOkta,
-      HttpResponse.json({ detail: "OIDC_IDENTITY_IS_LAST_METHOD" }, { status: 409 })
+      HttpResponse.json({ code: "OIDC_IDENTITY_IS_LAST_METHOD" }, { status: 409 })
     );
     renderWithProviders(<SignInProvidersSection />);
 

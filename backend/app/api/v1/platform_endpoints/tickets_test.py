@@ -133,7 +133,7 @@ async def test_with_nothing_bound_a_member_is_pointed_at_an_address(
     member = await acting_user(guild_role=CommunityRole.member)
     response = await _ask(client, member, member.guild.id)
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == SupportMessages.NOT_AVAILABLE
+    assert response.json()["code"] == SupportMessages.NOT_AVAILABLE
 
     await _set_contacts(
         session, general="ops@example.org", security="security@example.org"
@@ -157,7 +157,7 @@ async def test_with_nothing_bound_a_member_is_pointed_at_an_address(
     await _set_support(session, member.guild.id, True)
     response = await _ask(client, member, member.guild.id)
     assert response.status_code == 503, response.text
-    assert response.json()["detail"] == SupportMessages.NOWHERE_TO_SEND
+    assert response.json()["code"] == SupportMessages.NOWHERE_TO_SEND
     offered = await _offered(client, member, member.guild.id)
     assert _offer(offered["support"]) == {"mode": "none", "contact": None}
 
@@ -205,7 +205,7 @@ async def test_who_may_ask_about_what_and_from_where(
     assert "data_request" not in offered["types"]
     refused = await _ask(client, admin, seat.guild.id, type="data_request")
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == SupportMessages.NOT_AVAILABLE
+    assert refused.json()["code"] == SupportMessages.NOT_AVAILABLE
 
     offered = (await _offered(client, seat, seat.guild.id))["support"]
     assert "data_request" in offered["types"]
@@ -317,7 +317,7 @@ async def test_the_case_is_connected_to_who_asked_and_opens_with_their_words(
         assert (await _ask(client, member, member.guild.id)).status_code == 202
     refused = await _ask(client, member, member.guild.id)
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == TicketMessages.TOO_MANY_OPEN
+    assert refused.json()["code"] == TicketMessages.TOO_MANY_OPEN
 
     await set_rls_context(session, SystemGuild(operations["guild"].id))
     done = (
@@ -368,4 +368,4 @@ async def test_one_account_can_only_file_so_often(
         limiter.reset()
 
     assert refused.status_code == 429, refused.text
-    assert refused.json()["detail"] == TicketMessages.FILING_TOO_FAST
+    assert refused.json()["code"] == TicketMessages.FILING_TOO_FAST

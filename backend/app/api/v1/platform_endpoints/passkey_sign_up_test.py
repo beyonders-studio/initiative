@@ -124,7 +124,7 @@ async def test_the_door_answers_only_the_ceremony_it_began(
         FINISH, json={**DETAILS, "credential": registration_for("never-issued")}
     )
     assert unknown.status_code == 400, unknown.text
-    assert unknown.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert unknown.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
     assert (
         await session.exec(select(User).where(User.username == "keysonly"))
     ).all() == []
@@ -150,7 +150,7 @@ async def test_the_door_answers_only_the_ceremony_it_began(
     client.cookies.clear()
     taken = await client.post(BEGIN, json={**DETAILS, "username": "keysagain"})
     assert taken.status_code == 400, taken.text
-    assert taken.json()["detail"] == "EMAIL_ALREADY_REGISTERED"
+    assert taken.json()["code"] == "EMAIL_ALREADY_REGISTERED"
 
 
 async def test_a_deployment_that_does_not_permit_passkeys_has_no_such_door(

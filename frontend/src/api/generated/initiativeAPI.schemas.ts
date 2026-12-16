@@ -8001,20 +8001,6 @@ export interface GroupsResponse {
   rows: GroupsResponseRows;
 }
 
-export type ValidationErrorCtx = { [key: string]: unknown };
-
-export interface ValidationError {
-  loc: (string | number)[];
-  msg: string;
-  type: string;
-  input?: unknown;
-  ctx?: ValidationErrorCtx;
-}
-
-export interface HTTPValidationError {
-  detail?: ValidationError[];
-}
-
 /**
  * Daily activity data for heatmap visualization.
  */
@@ -14693,6 +14679,47 @@ export interface SupportTicketCreate {
    */
   body: string;
   context?: DeviceContext | null;
+}
+
+/**
+ * One field a request got wrong.
+ */
+export interface InvalidField {
+  /** What is wrong with it, in English. */
+  detail: string;
+  /** Where it is in the body, as a JSON pointer: `#/title`. */
+  pointer?: string | null;
+  /** The query parameter, path parameter, header or cookie, for one outside the body. */
+  parameter?: string | null;
+  /** A code for what is wrong with it, where there is one. */
+  code?: string | null;
+}
+
+/**
+ * The values `detail` was filled in with.
+ */
+export type ProblemParams = { [key: string]: string | number } | null;
+
+/**
+ * A refusal, as RFC 9457's problem details. A refusal may add members of
+ * its own.
+ */
+export interface Problem {
+  /** A link to the code's entry on the developer site. */
+  type?: string | null;
+  /** The status in words. */
+  title: string;
+  /** The HTTP status. */
+  status: number;
+  /** What happened, in English. The wording may change. */
+  detail?: string | null;
+  /** What happened, for a program to read. It doesn't change. */
+  code?: string | null;
+  /** The values `detail` was filled in with. */
+  params?: ProblemParams;
+  /** Each field at fault, when the request doesn't fit. */
+  errors?: InvalidField[] | null;
+  [key: string]: unknown;
 }
 
 export type GetVersion200 = { [key: string]: string };

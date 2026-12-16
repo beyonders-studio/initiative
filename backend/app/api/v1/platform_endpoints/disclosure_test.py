@@ -113,4 +113,4 @@ async def test_with_nothing_bound_the_address_is_offered_and_filing_says_so(
     }
     filed = await _report(client, reporter)
     assert filed.status_code == 503
-    assert filed.json()["detail"] == SecurityMessages.NOWHERE_TO_SEND
+    assert filed.json()["code"] == SecurityMessages.NOWHERE_TO_SEND

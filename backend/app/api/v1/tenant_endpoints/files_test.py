@@ -27,6 +27,7 @@ from app.testing import (
     create_resource_grant,
     guild_of,
     lexical_body,
+    refusal_body,
     route_as,
     switch_tools,
 )
@@ -90,7 +91,7 @@ async def test_a_switched_off_initiative_holds_and_lists_no_files(
         json={"name": "Nope", "initiative_id": a.initiative.id},
     )
     assert response.status_code == 403
-    assert response.json() == Tool.file.disabled().body
+    assert response.json() == refusal_body(Tool.file.disabled())
 
 
 async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
@@ -220,7 +221,7 @@ async def test_a_new_file_is_shared_as_asked_until_its_reader_leaves(
             },
         )
         assert response.status_code == 400, content
-        assert response.json()["detail"] == detail, content
+        assert response.json()["code"] == detail, content
 
     response = await client.put(
         admin.g(f"/files/{shared_id}/grants"),
@@ -275,7 +276,7 @@ async def test_duplicate_is_held_to_create_and_keeps_the_sources_sharing(
         writer.g(f"/files/{doc.id}/duplicate"), headers=writer.headers
     )
     assert refused.status_code == 403
-    assert refused.json() == Tool.file.create_denied().body
+    assert refused.json() == refusal_body(Tool.file.create_denied())
 
     duplicated = await client.post(
         owner.g(f"/files/{doc.id}/duplicate"), headers=owner.headers
@@ -295,7 +296,7 @@ async def test_duplicate_is_held_to_create_and_keeps_the_sources_sharing(
         owner.g(f"/files/{doc.id}/duplicate"), headers=owner.headers
     )
     assert again.status_code == 409
-    assert again.json()["detail"] == "FILE_NAME_ALREADY_EXISTS"
+    assert again.json()["code"] == "FILE_NAME_ALREADY_EXISTS"
 
 
 # ---------------------------------------------------------------------------
@@ -467,7 +468,7 @@ async def test_a_file_s_content_is_written_in_turn_with_its_live_session(
     assert taken.status_code == 200, taken.text
     assert taken.json()["content_version"] != version
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "CONTENT_CHANGED"
+    assert stale.json()["code"] == "CONTENT_CHANGED"
 
     await session.refresh(doc, ["content"])
     original = doc.content
@@ -484,7 +485,7 @@ async def test_a_file_s_content_is_written_in_turn_with_its_live_session(
             json={"content": {"root": "written outside the session"}},
         )
         assert response.status_code == 409
-        assert response.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
+        assert response.json()["code"] == "LIVE_SESSION_OWNS_CONTENT"
         await session.refresh(doc, ["content"])
         assert doc.content == original
         response = await client.patch(
@@ -527,10 +528,10 @@ async def test_a_file_s_content_is_written_in_turn_with_its_live_session(
         )
 
         assert unversioned.status_code == 409
-        assert unversioned.json()["detail"] == "LIVE_SESSION_OWNS_CONTENT"
+        assert unversioned.json()["code"] == "LIVE_SESSION_OWNS_CONTENT"
         assert versioned.status_code == 200, versioned.text
         assert stale.status_code == 409
-        assert stale.json()["detail"] == "CONTENT_CHANGED"
+        assert stale.json()["code"] == "CONTENT_CHANGED"
         assert await _words(room.get_state()) == "from the API"
     finally:
         room.release()

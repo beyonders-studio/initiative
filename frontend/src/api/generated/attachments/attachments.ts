@@ -16,7 +16,7 @@ import type {
   AttachmentUploadResponse,
   BodyUploadAttachment,
   BodyUploadPastedImage,
-  HTTPValidationError,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -26,7 +26,7 @@ import { toFormData } from "../../formData";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * @summary Upload Attachment
+ * @summary Upload attachment
  */
 export const uploadAttachment = (
   communityId: number,
@@ -50,7 +50,7 @@ export const uploadAttachment = (
 export const getUploadAttachmentMutationKey = () => ["uploadAttachment"] as const;
 
 export const getUploadAttachmentMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -89,16 +89,16 @@ export type UploadAttachmentMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadAttachment>>
 >;
 export type UploadAttachmentMutationBody = BodyType<BodyUploadAttachment>;
-export type UploadAttachmentMutationError = ErrorType<HTTPValidationError>;
+export type UploadAttachmentMutationError = ErrorType<Problem>;
 export type UploadAttachmentMutationVariables = {
   communityId: number;
   data: BodyType<BodyUploadAttachment>;
 };
 
 /**
- * @summary Upload Attachment
+ * @summary Upload attachment
  */
-export const useUploadAttachment = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadAttachment = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadAttachment>>,
@@ -122,7 +122,7 @@ export const useUploadAttachment = <TError = ErrorType<HTTPValidationError>, TCo
  *
  * The picture belongs to the text it is written into: taking it back out, or
  * purging what it is in, deletes it once nothing else shows it.
- * @summary Upload Pasted Image
+ * @summary Upload pasted image
  */
 export const uploadPastedImage = (
   communityId: number,
@@ -146,7 +146,7 @@ export const uploadPastedImage = (
 export const getUploadPastedImageMutationKey = () => ["uploadPastedImage"] as const;
 
 export const getUploadPastedImageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -185,16 +185,16 @@ export type UploadPastedImageMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadPastedImage>>
 >;
 export type UploadPastedImageMutationBody = BodyType<BodyUploadPastedImage>;
-export type UploadPastedImageMutationError = ErrorType<HTTPValidationError>;
+export type UploadPastedImageMutationError = ErrorType<Problem>;
 export type UploadPastedImageMutationVariables = {
   communityId: number;
   data: BodyType<BodyUploadPastedImage>;
 };
 
 /**
- * @summary Upload Pasted Image
+ * @summary Upload pasted image
  */
-export const useUploadPastedImage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadPastedImage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadPastedImage>>,
@@ -219,7 +219,7 @@ export const useUploadPastedImage = <TError = ErrorType<HTTPValidationError>, TC
  * Asked by the page that pasted it, as it is left. A picture something saved
  * shows, or that somebody else uploaded, stays — and says so no differently,
  * so the answer is the same whatever the name.
- * @summary Discard Pasted Image
+ * @summary Discard pasted image
  */
 export const discardPastedImage = (
   communityId: number,
@@ -236,7 +236,7 @@ export const discardPastedImage = (
 export const getDiscardPastedImageMutationKey = () => ["discardPastedImage"] as const;
 
 export const getDiscardPastedImageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -275,13 +275,13 @@ export type DiscardPastedImageMutationResult = NonNullable<
   Awaited<ReturnType<typeof discardPastedImage>>
 >;
 
-export type DiscardPastedImageMutationError = ErrorType<HTTPValidationError>;
+export type DiscardPastedImageMutationError = ErrorType<Problem>;
 export type DiscardPastedImageMutationVariables = { communityId: number; filename: string };
 
 /**
- * @summary Discard Pasted Image
+ * @summary Discard pasted image
  */
-export const useDiscardPastedImage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDiscardPastedImage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof discardPastedImage>>,

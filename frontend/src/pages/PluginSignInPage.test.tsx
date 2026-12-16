@@ -82,7 +82,7 @@ describe("PluginSignInPage", () => {
   it("says why a request that cannot continue stops here", async () => {
     server.use(
       http.get("/api/v1/plugin-platform/oauth/authorize/client", () =>
-        HttpResponse.json({ detail: "PLUGIN_SIGN_IN_REDIRECT_MISMATCH" }, { status: 400 })
+        HttpResponse.json({ code: "PLUGIN_SIGN_IN_REDIRECT_MISMATCH" }, { status: 400 })
       )
     );
     renderPage(PluginSignInPage, { ...PAGE, auth: { user: buildUser(), loading: false } });

@@ -239,7 +239,7 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
         headers=scene["mod"].headers,
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == "MODERATION_NOWHERE_TO_SEND"
+    assert response.json()["code"] == "MODERATION_NOWHERE_TO_SEND"
     await set_rls_context(session, SystemGuild(scene["guild"].id))
     still = (
         await session.exec(
@@ -267,7 +267,7 @@ async def test_a_report_lands_in_its_initiative_for_its_moderators(
             reason="hate",
         )
         assert response.status_code == status_code, (target_type, target_id)
-        assert response.json()["detail"] == detail, (target_type, target_id)
+        assert response.json()["code"] == detail, (target_type, target_id)
 
     # A listing the catalog holds resolves, and only then does the report go
     # looking for somewhere to land; one it does not hold is refused first.
@@ -361,7 +361,7 @@ async def test_settling_closes_it_and_answers_with_the_whole_card(
         url, json={"outcome": "content_removed"}, headers=scene["mod"].headers
     )
     assert second.status_code == 400
-    assert second.json()["detail"] == "MODERATION_REPORT_ALREADY_SETTLED"
+    assert second.json()["code"] == "MODERATION_REPORT_ALREADY_SETTLED"
 
     filed = await _report_comment(
         client, scene, target_type="task", target_id=scene["task"].id
@@ -409,7 +409,7 @@ async def test_what_no_community_owns_goes_to_the_platform(
         headers=get_auth_headers(outsider),
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "MODERATION_TARGET_NOT_FOUND"
+    assert response.json()["code"] == "MODERATION_TARGET_NOT_FOUND"
     await set_rls_context(session, SystemGuild(scene["guild"].id))
     assert (await session.exec(select(ModerationReport))).all() == []
     await set_rls_context(session, Unattributed())

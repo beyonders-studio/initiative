@@ -143,7 +143,7 @@ describe("CommunitiesPage", () => {
         isError: true,
         error: {
           isAxiosError: true,
-          response: { status: 403, data: { detail: "COMMUNITY_DIRECTORY_DISABLED" } },
+          response: { status: 403, data: { code: "COMMUNITY_DIRECTORY_DISABLED" } },
         },
       },
       "No community directory here",

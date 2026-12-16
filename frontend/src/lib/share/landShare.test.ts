@@ -213,7 +213,7 @@ describe("landShare", () => {
     it("stops at a name already taken, having said which landed", async () => {
       const names = uploadsTo((name) =>
         name === "taken"
-          ? HttpResponse.json({ detail: "FILE_NAME_ALREADY_EXISTS" }, { status: 409 })
+          ? HttpResponse.json({ code: "FILE_NAME_ALREADY_EXISTS" }, { status: 409 })
           : HttpResponse.json({ id: 1 })
       );
       const landed: string[] = [];

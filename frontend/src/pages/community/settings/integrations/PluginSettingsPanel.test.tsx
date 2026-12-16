@@ -69,7 +69,7 @@ describe("PluginSettingsPanel", () => {
 
   it("says why a value was refused", async () => {
     answerSave(() =>
-      HttpResponse.json({ detail: "COMMUNITY_PLUGIN_SETTING_UNAVAILABLE" }, { status: 409 })
+      HttpResponse.json({ code: "COMMUNITY_PLUGIN_SETTING_UNAVAILABLE" }, { status: 409 })
     );
     render();
 

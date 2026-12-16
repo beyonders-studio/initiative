@@ -10,6 +10,6 @@ export const customRoleHandlers = [
   // does while the request is in the air: an admin every part, a member none.
   // A test about custom roles answers it.
   communityHttp.get("/custom-roles/held", () =>
-    HttpResponse.json({ detail: "NOT_FOUND" }, { status: 404 })
+    HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 })
   ),
 ];

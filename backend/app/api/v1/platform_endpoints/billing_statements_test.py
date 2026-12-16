@@ -315,7 +315,7 @@ async def test_a_malformed_or_forged_statement_is_refused(
     for body in ({}, {"statements": []}, {"statements": ["x"], "version": 2}):
         response = await billing_boundary.post(client, "statements", body)
         assert response.status_code == 422, body
-        assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
+        assert response.json()["code"] == BillingMessages.INVALID_PAYLOAD
 
     good = await _jws(guild.id, version=1, values={"active": True})
     _header, claims, _signature = good.split(".")

@@ -80,8 +80,8 @@ function stubInitiative(
       const body = await request.json();
       patches.push(body);
       if (patchFails) {
-        const [status, detail] = patchFails;
-        return HttpResponse.json({ detail }, { status });
+        const [status, code] = patchFails;
+        return HttpResponse.json({ code }, { status });
       }
       return HttpResponse.json(buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }));
     })

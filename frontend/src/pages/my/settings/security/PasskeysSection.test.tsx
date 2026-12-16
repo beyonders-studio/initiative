@@ -198,11 +198,7 @@ describe("PasskeysSection", () => {
     // The server refuses, and the line it names is the one to read — the
     // generic "couldn't do that" would leave nothing to act on.
     const user = userEvent.setup();
-    serve(
-      [passkey()],
-      {},
-      HttpResponse.json({ detail: "PASSKEY_IS_LAST_METHOD" }, { status: 409 })
-    );
+    serve([passkey()], {}, HttpResponse.json({ code: "PASSKEY_IS_LAST_METHOD" }, { status: 409 }));
     renderWithProviders(<PasskeysSection />);
 
     await removeIt(user);

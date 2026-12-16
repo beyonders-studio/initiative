@@ -27,7 +27,7 @@ async def test_manifest_names_the_bundle_and_its_statement(
     for path in ("manifest", "download"):
         response = await client.get(f"/api/v1/native/bundle/{path}")
         assert response.status_code == 404, path
-        assert response.json()["detail"] == NativeMessages.OTA_BUNDLE_NOT_AVAILABLE
+        assert response.json()["code"] == NativeMessages.OTA_BUNDLE_NOT_AVAILABLE
 
     bundle = tmp_path / "bundle.zip"
     payload = b"PK\x03\x04 fake zip payload"

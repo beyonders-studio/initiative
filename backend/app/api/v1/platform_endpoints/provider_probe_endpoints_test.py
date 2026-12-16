@@ -116,7 +116,7 @@ async def test_test_uses_the_stored_issuer(
     response = await client.post(f"{OPERATOR_BASE}/9999/test", headers=headers)
 
     assert response.status_code == 404, response.text
-    assert response.json()["detail"] == AuthProviderMessages.NOT_FOUND
+    assert response.json()["code"] == AuthProviderMessages.NOT_FOUND
 
     provider = await create_auth_provider(session, slug="corp")
 

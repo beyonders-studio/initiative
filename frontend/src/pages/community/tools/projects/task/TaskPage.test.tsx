@@ -320,7 +320,7 @@ describe("TaskPage", () => {
       // Idea's page holds the tags alone: the type picker is not on it.
       withIdea(required(9, "Idea"));
       const { sent } = renderTaskPage({
-        refuse: () => HttpResponse.json({ detail: "SOMETHING_WENT_WRONG" }, { status: 500 }),
+        refuse: () => HttpResponse.json({ code: "SOMETHING_WENT_WRONG" }, { status: 500 }),
       });
 
       await choose(/^type$/i, /idea/i);
@@ -364,7 +364,7 @@ describe("TaskPage", () => {
         communityHttp.post("/tasks/:taskId/move", () =>
           HttpResponse.json(
             {
-              detail: "REQUIRED_FIELDS_MISSING",
+              code: "REQUIRED_FIELDS_MISSING",
               params: { fields: "assignees", keys: "assignees" },
             },
             { status: 400 }
@@ -397,7 +397,7 @@ describe("TaskPage", () => {
           return body.changes
             ? HttpResponse.json(buildTask({ id: TASK_ID, project_id: 8 }))
             : HttpResponse.json(
-                { detail: "REQUIRED_FIELDS_MISSING", params: { fields: "tags", keys: "tags" } },
+                { code: "REQUIRED_FIELDS_MISSING", params: { fields: "tags", keys: "tags" } },
                 { status: 400 }
               );
         })
@@ -637,7 +637,7 @@ describe("TaskPage", () => {
       refuse: (body) =>
         body.description_base === task.description
           ? undefined
-          : HttpResponse.json({ detail: "DESCRIPTION_CHANGED" }, { status: 409 }),
+          : HttpResponse.json({ code: "DESCRIPTION_CHANGED" }, { status: 409 }),
     });
     await shown("Old words");
     // Somebody else saves theirs first.

@@ -118,7 +118,7 @@ async def test_a_self_hosted_deployment_asks_for_no_agreement(
     assert me.json()["legal_acceptance_required"] is False
     response = await client.post("/api/v1/me/legal-acceptance", headers=actor.headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == LegalMessages.NOT_CONFIGURED
+    assert response.json()["code"] == LegalMessages.NOT_CONFIGURED
 
 
 async def test_an_account_that_met_no_form_is_asked_until_it_accepts(

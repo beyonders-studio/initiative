@@ -155,7 +155,7 @@ async def test_messaging_off_refuses_every_route_and_lists_nobody_but_keeps_chan
     for method, path, body in DM_ROUTES:
         response = await client.request(method, path, json=body, headers=a.headers)
         assert response.status_code == 403, f"{method} {path}: {response.text}"
-        assert response.json()["detail"] == "DM_DISABLED_FOR_PLATFORM"
+        assert response.json()["code"] == "DM_DISABLED_FOR_PLATFORM"
     response = await client.get("/api/v1/me/people", headers=a.headers)
     assert response.status_code == 200, response.text
     assert all(not section["items"] for section in response.json()["sections"])

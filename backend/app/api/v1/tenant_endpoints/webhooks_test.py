@@ -193,7 +193,7 @@ async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
         headers=a.headers,
     )
     assert response.status_code == 400
-    assert response.json()["detail"] in {
+    assert response.json()["code"] in {
         "WEBHOOK_PRIVATE_TARGET_URL",
         "WEBHOOK_INVALID_TARGET_URL",
     }
@@ -208,7 +208,7 @@ async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
             headers=a.headers,
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "WEBHOOK_INVALID_TARGET_URL"
+        assert response.json()["code"] == "WEBHOOK_INVALID_TARGET_URL"
 
         response = await client.post(
             _url(a.guild.id),
@@ -220,7 +220,7 @@ async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
             headers=a.headers,
         )
         assert response.status_code == 400
-        assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+        assert response.json()["code"] == "WEBHOOK_UNKNOWN_FIELD"
 
         # ``tags`` is not a column on tasks — a row in ``task_tags`` reports as
         # ``tasks.updated`` with ``changed: ['tags']``, so it has to be nameable.
@@ -276,7 +276,7 @@ async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
         headers=a.headers,
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+    assert response.json()["code"] == "WEBHOOK_UNKNOWN_FIELD"
 
     path = _url(a.guild.id, f"/{complementary.json()['id']}")
     first = await client.patch(
@@ -290,7 +290,7 @@ async def test_what_a_subscription_names_is_checked_on_create_and_every_patch(
         "a task column was accepted onto a files-only subscription — the "
         "second patch was judged against the events it replaced"
     )
-    assert second.json()["detail"] == "WEBHOOK_UNKNOWN_FIELD"
+    assert second.json()["code"] == "WEBHOOK_UNKNOWN_FIELD"
 
 
 async def test_a_guild_wide_subscription_is_its_guilds_admins_alone(
@@ -348,4 +348,4 @@ async def test_a_guild_wide_subscription_is_its_guilds_admins_alone(
         headers=admin.headers,
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "WEBHOOK_SUBSCRIPTION_NOT_FOUND"
+    assert response.json()["code"] == "WEBHOOK_SUBSCRIPTION_NOT_FOUND"

@@ -12,7 +12,7 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query";
 
-import type { CollaborationHandover, HTTPValidationError } from "../initiativeAPI.schemas";
+import type { CollaborationHandover, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -21,7 +21,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
  * Merge edits a tab made while its socket was closed into the file.
- * @summary Hand Over File Edits
+ * @summary Hand over file edits
  */
 export const handOverFileEdits = (
   communityId: number,
@@ -45,7 +45,7 @@ export const handOverFileEdits = (
 export const getHandOverFileEditsMutationKey = () => ["handOverFileEdits"] as const;
 
 export const getHandOverFileEditsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -84,7 +84,7 @@ export type HandOverFileEditsMutationResult = NonNullable<
   Awaited<ReturnType<typeof handOverFileEdits>>
 >;
 export type HandOverFileEditsMutationBody = BodyType<CollaborationHandover>;
-export type HandOverFileEditsMutationError = ErrorType<HTTPValidationError>;
+export type HandOverFileEditsMutationError = ErrorType<Problem>;
 export type HandOverFileEditsMutationVariables = {
   communityId: number;
   fileId: number;
@@ -92,9 +92,9 @@ export type HandOverFileEditsMutationVariables = {
 };
 
 /**
- * @summary Hand Over File Edits
+ * @summary Hand over file edits
  */
-export const useHandOverFileEdits = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useHandOverFileEdits = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof handOverFileEdits>>,
@@ -115,7 +115,7 @@ export const useHandOverFileEdits = <TError = ErrorType<HTTPValidationError>, TC
 };
 /**
  * Merge edits a tab made while its socket was closed into the page.
- * @summary Hand Over Wiki Page Edits
+ * @summary Hand over wiki page edits
  */
 export const handOverWikiPageEdits = (
   communityId: number,
@@ -139,7 +139,7 @@ export const handOverWikiPageEdits = (
 export const getHandOverWikiPageEditsMutationKey = () => ["handOverWikiPageEdits"] as const;
 
 export const getHandOverWikiPageEditsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -178,7 +178,7 @@ export type HandOverWikiPageEditsMutationResult = NonNullable<
   Awaited<ReturnType<typeof handOverWikiPageEdits>>
 >;
 export type HandOverWikiPageEditsMutationBody = BodyType<CollaborationHandover>;
-export type HandOverWikiPageEditsMutationError = ErrorType<HTTPValidationError>;
+export type HandOverWikiPageEditsMutationError = ErrorType<Problem>;
 export type HandOverWikiPageEditsMutationVariables = {
   communityId: number;
   pageId: number;
@@ -186,12 +186,9 @@ export type HandOverWikiPageEditsMutationVariables = {
 };
 
 /**
- * @summary Hand Over Wiki Page Edits
+ * @summary Hand over wiki page edits
  */
-export const useHandOverWikiPageEdits = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useHandOverWikiPageEdits = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof handOverWikiPageEdits>>,

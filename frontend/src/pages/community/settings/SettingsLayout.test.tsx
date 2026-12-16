@@ -84,7 +84,7 @@ describe("SettingsLayout", () => {
     server.use(
       communityHttp.get("/custom-roles/held", () =>
         held === null
-          ? HttpResponse.json({ detail: "NOT_FOUND" }, { status: 404 })
+          ? HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 })
           : HttpResponse.json({ surfaces: held })
       )
     );

@@ -24,7 +24,7 @@ import type {
   AIStreamEvent,
   ActivityFeedPage,
   CatchUpRequest,
-  HTTPValidationError,
+  Problem,
   ReadActivityParams,
 } from "../initiativeAPI.schemas";
 
@@ -51,7 +51,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * What people changed lately in what the reader can open, one entry per
  * item, ordered for the reader.
- * @summary Read Activity
+ * @summary Read activity
  */
 export const readActivity = (
   communityId: number,
@@ -71,7 +71,7 @@ export const getReadActivityQueryKey = (communityId: number, params?: ReadActivi
 
 export const getReadActivityQueryOptions = <
   TData = Awaited<ReturnType<typeof readActivity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ReadActivityParams,
@@ -98,11 +98,11 @@ export const getReadActivityQueryOptions = <
 };
 
 export type ReadActivityQueryResult = NonNullable<Awaited<ReturnType<typeof readActivity>>>;
-export type ReadActivityQueryError = ErrorType<HTTPValidationError>;
+export type ReadActivityQueryError = ErrorType<Problem>;
 
 export function useReadActivity<
   TData = Awaited<ReturnType<typeof readActivity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ReadActivityParams,
@@ -122,7 +122,7 @@ export function useReadActivity<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadActivity<
   TData = Awaited<ReturnType<typeof readActivity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ReadActivityParams,
@@ -142,7 +142,7 @@ export function useReadActivity<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadActivity<
   TData = Awaited<ReturnType<typeof readActivity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ReadActivityParams,
@@ -153,12 +153,12 @@ export function useReadActivity<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Activity
+ * @summary Read activity
  */
 
 export function useReadActivity<
   TData = Awaited<ReturnType<typeof readActivity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ReadActivityParams,
@@ -180,7 +180,7 @@ export function useReadActivity<
 /**
  * What changed that the reader can see since they were last here, in the
  * community or in one tool, streamed as it is written.
- * @summary Catch Up
+ * @summary Catch up
  */
 export const catchUp = (
   communityId: number,
@@ -203,7 +203,7 @@ export const catchUp = (
 export const getCatchUpMutationKey = () => ["catchUp"] as const;
 
 export const getCatchUpMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -240,13 +240,13 @@ export const getCatchUpMutationOptions = <
 
 export type CatchUpMutationResult = NonNullable<Awaited<ReturnType<typeof catchUp>>>;
 export type CatchUpMutationBody = BodyType<CatchUpRequest>;
-export type CatchUpMutationError = ErrorType<HTTPValidationError>;
+export type CatchUpMutationError = ErrorType<Problem>;
 export type CatchUpMutationVariables = { communityId: number; data: BodyType<CatchUpRequest> };
 
 /**
- * @summary Catch Up
+ * @summary Catch up
  */
-export const useCatchUp = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCatchUp = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof catchUp>>,

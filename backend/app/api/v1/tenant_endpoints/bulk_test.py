@@ -106,10 +106,10 @@ async def test_one_change_reaches_every_task_named_or_none_of_them(
 
     refused = await edit([first.id, read_only.id], {"priority": "low"})
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == KindMessages.WRITE_ACCESS_REQUIRED
+    assert refused.json()["code"] == KindMessages.WRITE_ACCESS_REQUIRED
     across = await edit([first.id, elsewhere.id], {"task_status_id": done.id})
     assert across.status_code == 400, across.text
-    assert across.json()["detail"] == TaskMessages.STATUS_NOT_FOUND
+    assert across.json()["code"] == TaskMessages.STATUS_NOT_FOUND
     first_now, elsewhere_now = await _tasks(
         session, a.guild.id, [first.id, elsewhere.id]
     )
@@ -119,7 +119,7 @@ async def test_one_change_reaches_every_task_named_or_none_of_them(
 
     malformed = await edit([first.id], {"priority": "whenever"})
     assert malformed.status_code == 422, malformed.text
-    assert malformed.json()["detail"][0]["loc"] == ["body", "changes", "priority"]
+    assert malformed.json()["errors"][0]["pointer"] == "#/changes/priority"
     unknown = await edit([first.id], {}, kind="nothing")
     assert unknown.status_code == 404, unknown.text
     capped = await client.post(
@@ -137,7 +137,7 @@ async def test_one_change_reaches_every_task_named_or_none_of_them(
     for changes in ({"content": body}, {"content": body, "name": "Renamed"}):
         bodied = await edit([doc.id], changes, kind="file")
         assert bodied.status_code == 400, bodied.text
-        assert bodied.json()["detail"] == CommonMessages.CONTENT_ONE_AT_A_TIME
+        assert bodied.json()["code"] == CommonMessages.CONTENT_ONE_AT_A_TIME
     renamed = await edit([doc.id], {"name": "Renamed"}, kind="file")
     assert renamed.status_code == 200, renamed.text
 
@@ -180,7 +180,7 @@ async def test_many_go_to_the_trash_together_or_none_do(
         json={"entity_ids": [a.project.id, shared.id]},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == KindMessages.OWNER_REQUIRED
+    assert refused.json()["code"] == KindMessages.OWNER_REQUIRED
     kept = await client.get(a.g(f"/projects/{a.project.id}"), headers=a.headers)
     assert kept.status_code == 200, kept.text
 
@@ -227,7 +227,7 @@ async def test_an_installed_plugin_edits_under_its_write_scope_and_deletes_nothi
         json={"entity_ids": ids, "changes": {"priority": "low"}},
     )
     assert unscoped.status_code == 403, unscoped.text
-    assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
     for kind, named in (("collection", [1]), ("task", ids)):
         refused = await client.post(
             guild_url(gid, f"/delete/{kind}/bulk"),

@@ -163,4 +163,4 @@ async def test_every_tools_counts_are_counts_of_its_own_list(
         params={"view": "templates"},
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == "QUERY_UNKNOWN_VIEW"
+    assert response.json()["code"] == "QUERY_UNKNOWN_VIEW"

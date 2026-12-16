@@ -154,13 +154,9 @@ export class SecondFactorRequiredError extends Error {
 
 /** The shape of the 401 that carries a challenge, from either sign-in route. */
 const secondFactorChallenge = (error: unknown): string | null => {
-  const response = (
-    error as { response?: { status?: number; data?: { detail?: unknown; challenge?: unknown } } }
-  )?.response;
-  if (response?.status !== 401 || response.data?.detail !== "TOTP_REQUIRED") {
-    return null;
-  }
-  return typeof response.data.challenge === "string" ? response.data.challenge : null;
+  if (getErrorCode(error) !== "TOTP_REQUIRED") return null;
+  const { challenge } = (error as { response: { data: { challenge?: string } } }).response.data;
+  return challenge ?? null;
 };
 
 const isNative = Capacitor.isNativePlatform();

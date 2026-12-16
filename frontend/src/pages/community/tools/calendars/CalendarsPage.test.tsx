@@ -163,7 +163,7 @@ describe("CalendarsView calendar-entries query", () => {
     stubEntries({});
     server.use(
       communityHttp.get("/calendar-entries/", () =>
-        HttpResponse.json({ detail: "CALENDAR_WINDOW_TOO_FULL" }, { status: 422 })
+        HttpResponse.json({ code: "CALENDAR_WINDOW_TOO_FULL" }, { status: 422 })
       )
     );
 

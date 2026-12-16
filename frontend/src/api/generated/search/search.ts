@@ -18,7 +18,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
+  Problem,
   RecentCommunityParams,
   SearchCommunityParams,
   SearchResults,
@@ -51,7 +51,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * ``total_count`` counts entities the caller may see, so it is what a pager
  * should show rather than an estimate to correct later.
- * @summary Search Community
+ * @summary Search community
  */
 export const searchCommunity = (
   communityId: number,
@@ -71,7 +71,7 @@ export const getSearchCommunityQueryKey = (communityId: number, params?: SearchC
 
 export const getSearchCommunityQueryOptions = <
   TData = Awaited<ReturnType<typeof searchCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SearchCommunityParams,
@@ -98,11 +98,11 @@ export const getSearchCommunityQueryOptions = <
 };
 
 export type SearchCommunityQueryResult = NonNullable<Awaited<ReturnType<typeof searchCommunity>>>;
-export type SearchCommunityQueryError = ErrorType<HTTPValidationError>;
+export type SearchCommunityQueryError = ErrorType<Problem>;
 
 export function useSearchCommunity<
   TData = Awaited<ReturnType<typeof searchCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SearchCommunityParams,
@@ -122,7 +122,7 @@ export function useSearchCommunity<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSearchCommunity<
   TData = Awaited<ReturnType<typeof searchCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SearchCommunityParams,
@@ -142,7 +142,7 @@ export function useSearchCommunity<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSearchCommunity<
   TData = Awaited<ReturnType<typeof searchCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SearchCommunityParams,
@@ -153,12 +153,12 @@ export function useSearchCommunity<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Search Community
+ * @summary Search community
  */
 
 export function useSearchCommunity<
   TData = Awaited<ReturnType<typeof searchCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SearchCommunityParams,
@@ -183,7 +183,7 @@ export function useSearchCommunity<
  * The most recently changed things the caller could name, taking the same
  * ``types``, ``initiative_id`` and ``is_template`` narrowing as the search — so
  * what a picker suggests and what it finds are the same set of things.
- * @summary Recent Community
+ * @summary Recent community
  */
 export const recentCommunity = (
   communityId: number,
@@ -203,7 +203,7 @@ export const getRecentCommunityQueryKey = (communityId: number, params?: RecentC
 
 export const getRecentCommunityQueryOptions = <
   TData = Awaited<ReturnType<typeof recentCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: RecentCommunityParams,
@@ -230,11 +230,11 @@ export const getRecentCommunityQueryOptions = <
 };
 
 export type RecentCommunityQueryResult = NonNullable<Awaited<ReturnType<typeof recentCommunity>>>;
-export type RecentCommunityQueryError = ErrorType<HTTPValidationError>;
+export type RecentCommunityQueryError = ErrorType<Problem>;
 
 export function useRecentCommunity<
   TData = Awaited<ReturnType<typeof recentCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | RecentCommunityParams,
@@ -254,7 +254,7 @@ export function useRecentCommunity<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useRecentCommunity<
   TData = Awaited<ReturnType<typeof recentCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: RecentCommunityParams,
@@ -274,7 +274,7 @@ export function useRecentCommunity<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useRecentCommunity<
   TData = Awaited<ReturnType<typeof recentCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: RecentCommunityParams,
@@ -285,12 +285,12 @@ export function useRecentCommunity<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Recent Community
+ * @summary Recent community
  */
 
 export function useRecentCommunity<
   TData = Awaited<ReturnType<typeof recentCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: RecentCommunityParams,
@@ -321,7 +321,7 @@ export function useRecentCommunity<
  * when omitted) whose read scope it holds, in the initiatives it is placed
  * in, and only what it could read through the tools themselves. Asking only
  * for kinds it holds no read scope for is 403 (``PLUGIN_SCOPE_REQUIRED``).
- * @summary Suggest Community
+ * @summary Suggest community
  */
 export const suggestCommunity = (
   communityId: number,
@@ -344,7 +344,7 @@ export const getSuggestCommunityQueryKey = (
 
 export const getSuggestCommunityQueryOptions = <
   TData = Awaited<ReturnType<typeof suggestCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SuggestCommunityParams,
@@ -371,11 +371,11 @@ export const getSuggestCommunityQueryOptions = <
 };
 
 export type SuggestCommunityQueryResult = NonNullable<Awaited<ReturnType<typeof suggestCommunity>>>;
-export type SuggestCommunityQueryError = ErrorType<HTTPValidationError>;
+export type SuggestCommunityQueryError = ErrorType<Problem>;
 
 export function useSuggestCommunity<
   TData = Awaited<ReturnType<typeof suggestCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SuggestCommunityParams,
@@ -395,7 +395,7 @@ export function useSuggestCommunity<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSuggestCommunity<
   TData = Awaited<ReturnType<typeof suggestCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SuggestCommunityParams,
@@ -415,7 +415,7 @@ export function useSuggestCommunity<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useSuggestCommunity<
   TData = Awaited<ReturnType<typeof suggestCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SuggestCommunityParams,
@@ -426,12 +426,12 @@ export function useSuggestCommunity<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Suggest Community
+ * @summary Suggest community
  */
 
 export function useSuggestCommunity<
   TData = Awaited<ReturnType<typeof suggestCommunity>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: SuggestCommunityParams,

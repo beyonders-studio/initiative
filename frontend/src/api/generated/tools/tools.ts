@@ -22,7 +22,7 @@ import type {
 
 import type {
   GetToolCountsParams,
-  HTTPValidationError,
+  Problem,
   TagSetRequest,
   TagSummary,
   ToolCommentSettings,
@@ -59,7 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * view, counted by the same conditions as its list, in one statement for
  * every tool rather than a request per tool. Rows belonging to the guild
  * rather than an initiative fall outside every group.
- * @summary Get Tool Counts By Initiative
+ * @summary Get tool counts by initiative
  */
 export const getToolCountsByInitiative = (
   communityId: number,
@@ -78,7 +78,7 @@ export const getGetToolCountsByInitiativeQueryKey = (communityId: number) => {
 
 export const getGetToolCountsByInitiativeQueryOptions = <
   TData = Awaited<ReturnType<typeof getToolCountsByInitiative>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -109,11 +109,11 @@ export const getGetToolCountsByInitiativeQueryOptions = <
 export type GetToolCountsByInitiativeQueryResult = NonNullable<
   Awaited<ReturnType<typeof getToolCountsByInitiative>>
 >;
-export type GetToolCountsByInitiativeQueryError = ErrorType<HTTPValidationError>;
+export type GetToolCountsByInitiativeQueryError = ErrorType<Problem>;
 
 export function useGetToolCountsByInitiative<
   TData = Awaited<ReturnType<typeof getToolCountsByInitiative>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options: {
@@ -134,7 +134,7 @@ export function useGetToolCountsByInitiative<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetToolCountsByInitiative<
   TData = Awaited<ReturnType<typeof getToolCountsByInitiative>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -155,7 +155,7 @@ export function useGetToolCountsByInitiative<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetToolCountsByInitiative<
   TData = Awaited<ReturnType<typeof getToolCountsByInitiative>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -167,12 +167,12 @@ export function useGetToolCountsByInitiative<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Tool Counts By Initiative
+ * @summary Get tool counts by initiative
  */
 
 export function useGetToolCountsByInitiative<
   TData = Awaited<ReturnType<typeof getToolCountsByInitiative>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   options?: {
@@ -204,7 +204,7 @@ export function useGetToolCountsByInitiative<
  * shows every one. A page with no tree leaves ``include_tags`` off and its
  * request runs the view counts alone. ``tool`` is a built-in tool or an
  * installed tool plug-in's kind.
- * @summary Get Tool Counts
+ * @summary Get tool counts
  */
 export const getToolCounts = (
   communityId: number,
@@ -229,7 +229,7 @@ export const getGetToolCountsQueryKey = (
 
 export const getGetToolCountsQueryOptions = <
   TData = Awaited<ReturnType<typeof getToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tool: string,
@@ -258,11 +258,11 @@ export const getGetToolCountsQueryOptions = <
 };
 
 export type GetToolCountsQueryResult = NonNullable<Awaited<ReturnType<typeof getToolCounts>>>;
-export type GetToolCountsQueryError = ErrorType<HTTPValidationError>;
+export type GetToolCountsQueryError = ErrorType<Problem>;
 
 export function useGetToolCounts<
   TData = Awaited<ReturnType<typeof getToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tool: string,
@@ -283,7 +283,7 @@ export function useGetToolCounts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetToolCounts<
   TData = Awaited<ReturnType<typeof getToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tool: string,
@@ -304,7 +304,7 @@ export function useGetToolCounts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetToolCounts<
   TData = Awaited<ReturnType<typeof getToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tool: string,
@@ -316,12 +316,12 @@ export function useGetToolCounts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get Tool Counts
+ * @summary Get tool counts
  */
 
 export function useGetToolCounts<
   TData = Awaited<ReturnType<typeof getToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   tool: string,
@@ -346,7 +346,7 @@ export function useGetToolCounts<
  * given first, in that order, then the rest of the list where it stood. Ids
  * the reader cannot see are ignored. The list follows it, and so do the
  * tool's pins in the reader's sidebar.
- * @summary Reorder Tool
+ * @summary Reorder tool
  */
 export const reorderTool = (
   communityId: number,
@@ -370,7 +370,7 @@ export const reorderTool = (
 export const getReorderToolMutationKey = () => ["reorderTool"] as const;
 
 export const getReorderToolMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -407,7 +407,7 @@ export const getReorderToolMutationOptions = <
 
 export type ReorderToolMutationResult = NonNullable<Awaited<ReturnType<typeof reorderTool>>>;
 export type ReorderToolMutationBody = BodyType<ToolReorderRequest>;
-export type ReorderToolMutationError = ErrorType<HTTPValidationError>;
+export type ReorderToolMutationError = ErrorType<Problem>;
 export type ReorderToolMutationVariables = {
   communityId: number;
   tool: string;
@@ -415,9 +415,9 @@ export type ReorderToolMutationVariables = {
 };
 
 /**
- * @summary Reorder Tool
+ * @summary Reorder tool
  */
-export const useReorderTool = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReorderTool = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reorderTool>>,
@@ -439,7 +439,7 @@ export const useReorderTool = <TError = ErrorType<HTTPValidationError>, TContext
 /**
  * Set tags on any tool entity. Replaces all existing tags with the
  * provided list and returns the entity's new tags. Requires write access.
- * @summary Set Tool Tags
+ * @summary Set tool tags
  */
 export const setToolTags = (
   communityId: number,
@@ -464,7 +464,7 @@ export const setToolTags = (
 export const getSetToolTagsMutationKey = () => ["setToolTags"] as const;
 
 export const getSetToolTagsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -501,7 +501,7 @@ export const getSetToolTagsMutationOptions = <
 
 export type SetToolTagsMutationResult = NonNullable<Awaited<ReturnType<typeof setToolTags>>>;
 export type SetToolTagsMutationBody = BodyType<TagSetRequest>;
-export type SetToolTagsMutationError = ErrorType<HTTPValidationError>;
+export type SetToolTagsMutationError = ErrorType<Problem>;
 export type SetToolTagsMutationVariables = {
   communityId: number;
   tool: string;
@@ -510,9 +510,9 @@ export type SetToolTagsMutationVariables = {
 };
 
 /**
- * @summary Set Tool Tags
+ * @summary Set tool tags
  */
-export const useSetToolTags = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetToolTags = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setToolTags>>,
@@ -539,7 +539,7 @@ export const useSetToolTags = <TError = ErrorType<HTTPValidationError>, TContext
  * deleted; the thread stops being readable or writable until it is turned
  * back on. A task's thread is its own and is never affected by its project's
  * switch.
- * @summary Set Tool Comment Settings
+ * @summary Set tool comment settings
  */
 export const setToolCommentSettings = (
   communityId: number,
@@ -564,7 +564,7 @@ export const setToolCommentSettings = (
 export const getSetToolCommentSettingsMutationKey = () => ["setToolCommentSettings"] as const;
 
 export const getSetToolCommentSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -603,7 +603,7 @@ export type SetToolCommentSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof setToolCommentSettings>>
 >;
 export type SetToolCommentSettingsMutationBody = BodyType<ToolCommentSettings>;
-export type SetToolCommentSettingsMutationError = ErrorType<HTTPValidationError>;
+export type SetToolCommentSettingsMutationError = ErrorType<Problem>;
 export type SetToolCommentSettingsMutationVariables = {
   communityId: number;
   tool: string;
@@ -612,12 +612,9 @@ export type SetToolCommentSettingsMutationVariables = {
 };
 
 /**
- * @summary Set Tool Comment Settings
+ * @summary Set tool comment settings
  */
-export const useSetToolCommentSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetToolCommentSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setToolCommentSettings>>,

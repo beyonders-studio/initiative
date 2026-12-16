@@ -37,6 +37,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.deps import CurrentUser, SessionDep, SystemSessionDep, UserSessionDep
 from app.api.v1.platform_endpoints.operator import ConfigManageDep
 from app.core.audit_events import AuditEventType
+from app.core.errors import problem
 from app.core.image_headers import image_response
 from app.core.messages import MarketplaceMessages
 from app.core.messages import MarketplaceRegistryMessages as RegistryCodes
@@ -451,12 +452,8 @@ async def upload_listing_file(
         listing = await local_listings.upload_listing(session, payload.manifest)
     except CatalogError as exc:
         await session.rollback()
-        return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={
-                "detail": MarketplaceMessages.LISTING_UPLOAD_INVALID,
-                "problem": str(exc)[:500],
-            },
+        return problem(
+            422, MarketplaceMessages.LISTING_UPLOAD_INVALID, detail=str(exc)[:500]
         )
     version = await catalog_service.get_listing_version(
         session, listing.latest_version_id

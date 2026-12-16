@@ -24,7 +24,6 @@ import type {
   BodyShareToMarketplace,
   BodyUploadListingPicture,
   BodyUploadRegistryBundle,
-  HTTPValidationError,
   ListMarketplaceListingsParams,
   ListingMediaRead,
   ListingUploadRequest,
@@ -38,6 +37,7 @@ import type {
   MarketplaceShareResult,
   MarketplaceSharedListingRead,
   OperatorCatalogScanResult,
+  Problem,
   ReadMarketplaceListingParams,
   RegistryRefreshRead,
   RegistrySettings,
@@ -73,7 +73,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * directory appears without a restart, and one removed from it retires its
  * listing. Answers 400 when no directory is configured or the configured one
  * is not there, and 409 while a scan is already running.
- * @summary Rescan Operator Catalog
+ * @summary Rescan operator catalog
  */
 export const rescanOperatorCatalog = (
   options?: SecondParameter<typeof apiMutator>,
@@ -88,7 +88,7 @@ export const rescanOperatorCatalog = (
 export const getRescanOperatorCatalogMutationKey = () => ["rescanOperatorCatalog"] as const;
 
 export const getRescanOperatorCatalogMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -125,15 +125,12 @@ export type RescanOperatorCatalogMutationResult = NonNullable<
   Awaited<ReturnType<typeof rescanOperatorCatalog>>
 >;
 
-export type RescanOperatorCatalogMutationError = ErrorType<HTTPValidationError>;
+export type RescanOperatorCatalogMutationError = ErrorType<Problem>;
 
 /**
- * @summary Rescan Operator Catalog
+ * @summary Rescan operator catalog
  */
-export const useRescanOperatorCatalog = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useRescanOperatorCatalog = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof rescanOperatorCatalog>>,
@@ -152,7 +149,7 @@ export const useRescanOperatorCatalog = <
  *
  * The switch, whether this build has a trusted root, and how the last
  * refresh or bundle went.
- * @summary Read Registry Status
+ * @summary Read registry status
  */
 export const readRegistryStatus = (
   options?: SecondParameter<typeof apiMutator>,
@@ -170,7 +167,7 @@ export const getReadRegistryStatusQueryKey = () => {
 
 export const getReadRegistryStatusQueryOptions = <
   TData = Awaited<ReturnType<typeof readRegistryStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRegistryStatus>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -192,11 +189,11 @@ export const getReadRegistryStatusQueryOptions = <
 export type ReadRegistryStatusQueryResult = NonNullable<
   Awaited<ReturnType<typeof readRegistryStatus>>
 >;
-export type ReadRegistryStatusQueryError = ErrorType<HTTPValidationError>;
+export type ReadRegistryStatusQueryError = ErrorType<Problem>;
 
 export function useReadRegistryStatus<
   TData = Awaited<ReturnType<typeof readRegistryStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRegistryStatus>>, TError, TData>> &
@@ -214,7 +211,7 @@ export function useReadRegistryStatus<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadRegistryStatus<
   TData = Awaited<ReturnType<typeof readRegistryStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -234,7 +231,7 @@ export function useReadRegistryStatus<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadRegistryStatus<
   TData = Awaited<ReturnType<typeof readRegistryStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRegistryStatus>>, TError, TData>>;
@@ -243,12 +240,12 @@ export function useReadRegistryStatus<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Registry Status
+ * @summary Read registry status
  */
 
 export function useReadRegistryStatus<
   TData = Awaited<ReturnType<typeof readRegistryStatus>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readRegistryStatus>>, TError, TData>>;
@@ -268,7 +265,7 @@ export function useReadRegistryStatus<
 /**
  * Follow the registry, or stop (``config.manage``). What already arrived
  * stays; switching back on picks up from where it left off.
- * @summary Update Registry Settings
+ * @summary Update registry settings
  */
 export const updateRegistrySettings = (
   registrySettings: BodyType<RegistrySettings>,
@@ -290,7 +287,7 @@ export const updateRegistrySettings = (
 export const getUpdateRegistrySettingsMutationKey = () => ["updateRegistrySettings"] as const;
 
 export const getUpdateRegistrySettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -329,16 +326,13 @@ export type UpdateRegistrySettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateRegistrySettings>>
 >;
 export type UpdateRegistrySettingsMutationBody = BodyType<RegistrySettings>;
-export type UpdateRegistrySettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateRegistrySettingsMutationError = ErrorType<Problem>;
 export type UpdateRegistrySettingsMutationVariables = { data: BodyType<RegistrySettings> };
 
 /**
- * @summary Update Registry Settings
+ * @summary Update registry settings
  */
-export const useUpdateRegistrySettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateRegistrySettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateRegistrySettings>>,
@@ -362,7 +356,7 @@ export const useUpdateRegistrySettings = <
  *
  * The same code the background refresh runs. A refresh already in flight is
  * reported rather than queued, and a refusal answers with the code naming it.
- * @summary Refresh Registry Now
+ * @summary Refresh registry now
  */
 export const refreshRegistryNow = (
   options?: SecondParameter<typeof apiMutator>,
@@ -377,7 +371,7 @@ export const refreshRegistryNow = (
 export const getRefreshRegistryNowMutationKey = () => ["refreshRegistryNow"] as const;
 
 export const getRefreshRegistryNowMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -406,12 +400,12 @@ export type RefreshRegistryNowMutationResult = NonNullable<
   Awaited<ReturnType<typeof refreshRegistryNow>>
 >;
 
-export type RefreshRegistryNowMutationError = ErrorType<HTTPValidationError>;
+export type RefreshRegistryNowMutationError = ErrorType<Problem>;
 
 /**
- * @summary Refresh Registry Now
+ * @summary Refresh registry now
  */
-export const useRefreshRegistryNow = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRefreshRegistryNow = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof refreshRegistryNow>>,
@@ -431,7 +425,7 @@ export const useRefreshRegistryNow = <TError = ErrorType<HTTPValidationError>, T
  * A tar of a registry's ``metadata/`` and ``targets/`` directories, for a
  * deployment that cannot reach the registry. It is verified against the
  * trusted root exactly as a fetched repository is, and applied the same way.
- * @summary Upload Registry Bundle
+ * @summary Upload registry bundle
  */
 export const uploadRegistryBundle = (
   bodyUploadRegistryBundle: BodyType<BodyUploadRegistryBundle>,
@@ -454,7 +448,7 @@ export const uploadRegistryBundle = (
 export const getUploadRegistryBundleMutationKey = () => ["uploadRegistryBundle"] as const;
 
 export const getUploadRegistryBundleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -493,16 +487,13 @@ export type UploadRegistryBundleMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadRegistryBundle>>
 >;
 export type UploadRegistryBundleMutationBody = BodyType<BodyUploadRegistryBundle>;
-export type UploadRegistryBundleMutationError = ErrorType<HTTPValidationError>;
+export type UploadRegistryBundleMutationError = ErrorType<Problem>;
 export type UploadRegistryBundleMutationVariables = { data: BodyType<BodyUploadRegistryBundle> };
 
 /**
- * @summary Upload Registry Bundle
+ * @summary Upload registry bundle
  */
-export const useUploadRegistryBundle = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUploadRegistryBundle = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadRegistryBundle>>,
@@ -523,7 +514,7 @@ export const useUploadRegistryBundle = <
 };
 /**
  * How this deployment takes its members' shares (``config.manage``).
- * @summary Read Local Marketplace Settings
+ * @summary Read local marketplace settings
  */
 export const readLocalMarketplaceSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -541,7 +532,7 @@ export const getReadLocalMarketplaceSettingsQueryKey = () => {
 
 export const getReadLocalMarketplaceSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readLocalMarketplaceSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof readLocalMarketplaceSettings>>, TError, TData>
@@ -566,11 +557,11 @@ export const getReadLocalMarketplaceSettingsQueryOptions = <
 export type ReadLocalMarketplaceSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readLocalMarketplaceSettings>>
 >;
-export type ReadLocalMarketplaceSettingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadLocalMarketplaceSettingsQueryError = ErrorType<Problem>;
 
 export function useReadLocalMarketplaceSettings<
   TData = Awaited<ReturnType<typeof readLocalMarketplaceSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -590,7 +581,7 @@ export function useReadLocalMarketplaceSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLocalMarketplaceSettings<
   TData = Awaited<ReturnType<typeof readLocalMarketplaceSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -610,7 +601,7 @@ export function useReadLocalMarketplaceSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadLocalMarketplaceSettings<
   TData = Awaited<ReturnType<typeof readLocalMarketplaceSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -621,12 +612,12 @@ export function useReadLocalMarketplaceSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Local Marketplace Settings
+ * @summary Read local marketplace settings
  */
 
 export function useReadLocalMarketplaceSettings<
   TData = Awaited<ReturnType<typeof readLocalMarketplaceSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -648,7 +639,7 @@ export function useReadLocalMarketplaceSettings<
 /**
  * Let members publish straight to the shelf, or have each share wait for
  * review. Changing it moves nothing already waiting.
- * @summary Update Local Marketplace Settings
+ * @summary Update local marketplace settings
  */
 export const updateLocalMarketplaceSettings = (
   marketplaceLocalSettings: BodyType<MarketplaceLocalSettings>,
@@ -671,7 +662,7 @@ export const getUpdateLocalMarketplaceSettingsMutationKey = () =>
   ["updateLocalMarketplaceSettings"] as const;
 
 export const getUpdateLocalMarketplaceSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -710,18 +701,15 @@ export type UpdateLocalMarketplaceSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateLocalMarketplaceSettings>>
 >;
 export type UpdateLocalMarketplaceSettingsMutationBody = BodyType<MarketplaceLocalSettings>;
-export type UpdateLocalMarketplaceSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateLocalMarketplaceSettingsMutationError = ErrorType<Problem>;
 export type UpdateLocalMarketplaceSettingsMutationVariables = {
   data: BodyType<MarketplaceLocalSettings>;
 };
 
 /**
- * @summary Update Local Marketplace Settings
+ * @summary Update local marketplace settings
  */
-export const useUpdateLocalMarketplaceSettings = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateLocalMarketplaceSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateLocalMarketplaceSettings>>,
@@ -744,7 +732,7 @@ export const useUpdateLocalMarketplaceSettings = <
  * Every shared version waiting for review, oldest first, with what it
  * would publish — the envelope and its example, as the shelf would carry
  * them.
- * @summary List Pending Shares
+ * @summary List pending shares
  */
 export const listPendingShares = (
   options?: SecondParameter<typeof apiMutator>,
@@ -762,7 +750,7 @@ export const getListPendingSharesQueryKey = () => {
 
 export const getListPendingSharesQueryOptions = <
   TData = Awaited<ReturnType<typeof listPendingShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingShares>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -784,11 +772,11 @@ export const getListPendingSharesQueryOptions = <
 export type ListPendingSharesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPendingShares>>
 >;
-export type ListPendingSharesQueryError = ErrorType<HTTPValidationError>;
+export type ListPendingSharesQueryError = ErrorType<Problem>;
 
 export function useListPendingShares<
   TData = Awaited<ReturnType<typeof listPendingShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingShares>>, TError, TData>> &
@@ -806,7 +794,7 @@ export function useListPendingShares<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPendingShares<
   TData = Awaited<ReturnType<typeof listPendingShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingShares>>, TError, TData>> &
@@ -824,7 +812,7 @@ export function useListPendingShares<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPendingShares<
   TData = Awaited<ReturnType<typeof listPendingShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingShares>>, TError, TData>>;
@@ -833,12 +821,12 @@ export function useListPendingShares<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Pending Shares
+ * @summary List pending shares
  */
 
 export function useListPendingShares<
   TData = Awaited<ReturnType<typeof listPendingShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingShares>>, TError, TData>>;
@@ -857,7 +845,7 @@ export function useListPendingShares<
 
 /**
  * Put a shared version on the shelf. It becomes the listing's latest.
- * @summary Approve Shared Version
+ * @summary Approve shared version
  */
 export const approveSharedVersion = (
   uid: string,
@@ -874,7 +862,7 @@ export const approveSharedVersion = (
 export const getApproveSharedVersionMutationKey = () => ["approveSharedVersion"] as const;
 
 export const getApproveSharedVersionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -913,16 +901,13 @@ export type ApproveSharedVersionMutationResult = NonNullable<
   Awaited<ReturnType<typeof approveSharedVersion>>
 >;
 
-export type ApproveSharedVersionMutationError = ErrorType<HTTPValidationError>;
+export type ApproveSharedVersionMutationError = ErrorType<Problem>;
 export type ApproveSharedVersionMutationVariables = { uid: string; version: string };
 
 /**
- * @summary Approve Shared Version
+ * @summary Approve shared version
  */
-export const useApproveSharedVersion = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useApproveSharedVersion = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof approveSharedVersion>>,
@@ -944,7 +929,7 @@ export const useApproveSharedVersion = <
 /**
  * Refuse a shared version. It is deleted, and so is a listing left with no
  * version — it was never offered, so nothing depends on it.
- * @summary Refuse Shared Version
+ * @summary Refuse shared version
  */
 export const refuseSharedVersion = (
   uid: string,
@@ -961,7 +946,7 @@ export const refuseSharedVersion = (
 export const getRefuseSharedVersionMutationKey = () => ["refuseSharedVersion"] as const;
 
 export const getRefuseSharedVersionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1000,13 +985,13 @@ export type RefuseSharedVersionMutationResult = NonNullable<
   Awaited<ReturnType<typeof refuseSharedVersion>>
 >;
 
-export type RefuseSharedVersionMutationError = ErrorType<HTTPValidationError>;
+export type RefuseSharedVersionMutationError = ErrorType<Problem>;
 export type RefuseSharedVersionMutationVariables = { uid: string; version: string };
 
 /**
- * @summary Refuse Shared Version
+ * @summary Refuse shared version
  */
-export const useRefuseSharedVersion = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRefuseSharedVersion = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof refuseSharedVersion>>,
@@ -1032,7 +1017,7 @@ export const useRefuseSharedVersion = <TError = ErrorType<HTTPValidationError>, 
  * ``local`` listing, on the shelf straight away. A file the catalogue will
  * not take answers 422 with the validator's reason beside the code, so the
  * person who uploaded it can see what to fix.
- * @summary Upload Listing File
+ * @summary Upload listing file
  */
 export const uploadListingFile = (
   listingUploadRequest: BodyType<ListingUploadRequest>,
@@ -1054,7 +1039,7 @@ export const uploadListingFile = (
 export const getUploadListingFileMutationKey = () => ["uploadListingFile"] as const;
 
 export const getUploadListingFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1093,13 +1078,13 @@ export type UploadListingFileMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadListingFile>>
 >;
 export type UploadListingFileMutationBody = BodyType<ListingUploadRequest>;
-export type UploadListingFileMutationError = ErrorType<HTTPValidationError>;
+export type UploadListingFileMutationError = ErrorType<Problem>;
 export type UploadListingFileMutationVariables = { data: BodyType<ListingUploadRequest> };
 
 /**
- * @summary Upload Listing File
+ * @summary Upload listing file
  */
-export const useUploadListingFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadListingFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadListingFile>>,
@@ -1121,7 +1106,7 @@ export const useUploadListingFile = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * The listings the signed-in member shared, with any version still
  * waiting for review.
- * @summary List My Shares
+ * @summary List my shares
  */
 export const listMyShares = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1139,7 +1124,7 @@ export const getListMySharesQueryKey = () => {
 
 export const getListMySharesQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyShares>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1159,11 +1144,11 @@ export const getListMySharesQueryOptions = <
 };
 
 export type ListMySharesQueryResult = NonNullable<Awaited<ReturnType<typeof listMyShares>>>;
-export type ListMySharesQueryError = ErrorType<HTTPValidationError>;
+export type ListMySharesQueryError = ErrorType<Problem>;
 
 export function useListMyShares<
   TData = Awaited<ReturnType<typeof listMyShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyShares>>, TError, TData>> &
@@ -1181,7 +1166,7 @@ export function useListMyShares<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyShares<
   TData = Awaited<ReturnType<typeof listMyShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyShares>>, TError, TData>> &
@@ -1199,7 +1184,7 @@ export function useListMyShares<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyShares<
   TData = Awaited<ReturnType<typeof listMyShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyShares>>, TError, TData>>;
@@ -1208,12 +1193,12 @@ export function useListMyShares<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Shares
+ * @summary List my shares
  */
 
 export function useListMyShares<
   TData = Awaited<ReturnType<typeof listMyShares>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyShares>>, TError, TData>>;
@@ -1233,7 +1218,7 @@ export function useListMyShares<
 /**
  * Take down a listing the signed-in member shared. Communities that
  * installed a copy keep it.
- * @summary Withdraw My Share
+ * @summary Withdraw my share
  */
 export const withdrawMyShare = (
   uid: string,
@@ -1249,7 +1234,7 @@ export const withdrawMyShare = (
 export const getWithdrawMyShareMutationKey = () => ["withdrawMyShare"] as const;
 
 export const getWithdrawMyShareMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1288,13 +1273,13 @@ export type WithdrawMyShareMutationResult = NonNullable<
   Awaited<ReturnType<typeof withdrawMyShare>>
 >;
 
-export type WithdrawMyShareMutationError = ErrorType<HTTPValidationError>;
+export type WithdrawMyShareMutationError = ErrorType<Problem>;
 export type WithdrawMyShareMutationVariables = { uid: string };
 
 /**
- * @summary Withdraw My Share
+ * @summary Withdraw my share
  */
-export const useWithdrawMyShare = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useWithdrawMyShare = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof withdrawMyShare>>,
@@ -1320,7 +1305,7 @@ export const useWithdrawMyShare = <TError = ErrorType<HTTPValidationError>, TCon
  * as the listing's artwork, or as a picture in its content (a library's, an
  * image in a document). A listing's pictures are only ever uploaded like
  * this; none is taken from a community.
- * @summary Upload Listing Picture
+ * @summary Upload listing picture
  */
 export const uploadListingPicture = (
   bodyUploadListingPicture: BodyType<BodyUploadListingPicture>,
@@ -1343,7 +1328,7 @@ export const uploadListingPicture = (
 export const getUploadListingPictureMutationKey = () => ["uploadListingPicture"] as const;
 
 export const getUploadListingPictureMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1382,16 +1367,13 @@ export type UploadListingPictureMutationResult = NonNullable<
   Awaited<ReturnType<typeof uploadListingPicture>>
 >;
 export type UploadListingPictureMutationBody = BodyType<BodyUploadListingPicture>;
-export type UploadListingPictureMutationError = ErrorType<HTTPValidationError>;
+export type UploadListingPictureMutationError = ErrorType<Problem>;
 export type UploadListingPictureMutationVariables = { data: BodyType<BodyUploadListingPicture> };
 
 /**
- * @summary Upload Listing Picture
+ * @summary Upload listing picture
  */
-export const useUploadListingPicture = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUploadListingPicture = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadListingPicture>>,
@@ -1417,7 +1399,7 @@ export const useUploadListingPicture = <
  *
  * A guild with none of a plug-in installed sees the same catalog as before —
  * the plug-ins themselves, and the dashboards that stand alone.
- * @summary List Marketplace Listings
+ * @summary List marketplace listings
  */
 export const listMarketplaceListings = (
   communityId: number,
@@ -1440,7 +1422,7 @@ export const getListMarketplaceListingsQueryKey = (
 
 export const getListMarketplaceListingsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMarketplaceListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListMarketplaceListingsParams,
@@ -1473,11 +1455,11 @@ export const getListMarketplaceListingsQueryOptions = <
 export type ListMarketplaceListingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listMarketplaceListings>>
 >;
-export type ListMarketplaceListingsQueryError = ErrorType<HTTPValidationError>;
+export type ListMarketplaceListingsQueryError = ErrorType<Problem>;
 
 export function useListMarketplaceListings<
   TData = Awaited<ReturnType<typeof listMarketplaceListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListMarketplaceListingsParams,
@@ -1499,7 +1481,7 @@ export function useListMarketplaceListings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMarketplaceListings<
   TData = Awaited<ReturnType<typeof listMarketplaceListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListMarketplaceListingsParams,
@@ -1521,7 +1503,7 @@ export function useListMarketplaceListings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMarketplaceListings<
   TData = Awaited<ReturnType<typeof listMarketplaceListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListMarketplaceListingsParams,
@@ -1534,12 +1516,12 @@ export function useListMarketplaceListings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Marketplace Listings
+ * @summary List marketplace listings
  */
 
 export function useListMarketplaceListings<
   TData = Awaited<ReturnType<typeof listMarketplaceListings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListMarketplaceListingsParams,
@@ -1568,7 +1550,7 @@ export function useListMarketplaceListings<
  * version it currently publishes. A listing this guild can no longer take —
  * a bundled dashboard whose plug-in it removed — answers 404, which is what
  * stops an update being offered that the install would refuse.
- * @summary Resolve Marketplace Listing
+ * @summary Resolve marketplace listing
  */
 export const resolveMarketplaceListing = (
   communityId: number,
@@ -1601,7 +1583,7 @@ export const getResolveMarketplaceListingQueryKey = (
 
 export const getResolveMarketplaceListingQueryOptions = <
   TData = Awaited<ReturnType<typeof resolveMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   uid: string,
@@ -1635,11 +1617,11 @@ export const getResolveMarketplaceListingQueryOptions = <
 export type ResolveMarketplaceListingQueryResult = NonNullable<
   Awaited<ReturnType<typeof resolveMarketplaceListing>>
 >;
-export type ResolveMarketplaceListingQueryError = ErrorType<HTTPValidationError>;
+export type ResolveMarketplaceListingQueryError = ErrorType<Problem>;
 
 export function useResolveMarketplaceListing<
   TData = Awaited<ReturnType<typeof resolveMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   uid: string,
@@ -1662,7 +1644,7 @@ export function useResolveMarketplaceListing<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useResolveMarketplaceListing<
   TData = Awaited<ReturnType<typeof resolveMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   uid: string,
@@ -1685,7 +1667,7 @@ export function useResolveMarketplaceListing<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useResolveMarketplaceListing<
   TData = Awaited<ReturnType<typeof resolveMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   uid: string,
@@ -1699,12 +1681,12 @@ export function useResolveMarketplaceListing<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Resolve Marketplace Listing
+ * @summary Resolve marketplace listing
  */
 
 export function useResolveMarketplaceListing<
   TData = Awaited<ReturnType<typeof resolveMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   uid: string,
@@ -1728,7 +1710,7 @@ export function useResolveMarketplaceListing<
 
 /**
  * One listing, with what it would install and every version it has.
- * @summary Read Marketplace Listing
+ * @summary Read marketplace listing
  */
 export const readMarketplaceListing = (
   communityId: number,
@@ -1761,7 +1743,7 @@ export const getReadMarketplaceListingQueryKey = (
 
 export const getReadMarketplaceListingQueryOptions = <
   TData = Awaited<ReturnType<typeof readMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   publicId: string,
@@ -1798,11 +1780,11 @@ export const getReadMarketplaceListingQueryOptions = <
 export type ReadMarketplaceListingQueryResult = NonNullable<
   Awaited<ReturnType<typeof readMarketplaceListing>>
 >;
-export type ReadMarketplaceListingQueryError = ErrorType<HTTPValidationError>;
+export type ReadMarketplaceListingQueryError = ErrorType<Problem>;
 
 export function useReadMarketplaceListing<
   TData = Awaited<ReturnType<typeof readMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   publicId: string,
@@ -1825,7 +1807,7 @@ export function useReadMarketplaceListing<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadMarketplaceListing<
   TData = Awaited<ReturnType<typeof readMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   publicId: string,
@@ -1848,7 +1830,7 @@ export function useReadMarketplaceListing<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadMarketplaceListing<
   TData = Awaited<ReturnType<typeof readMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   publicId: string,
@@ -1862,12 +1844,12 @@ export function useReadMarketplaceListing<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Marketplace Listing
+ * @summary Read marketplace listing
  */
 
 export function useReadMarketplaceListing<
   TData = Awaited<ReturnType<typeof readMarketplaceListing>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   publicId: string,
@@ -1904,7 +1886,7 @@ export function useReadMarketplaceListing<
  *
  * Plug-ins and profile packs install elsewhere; a uid naming one reads as not
  * found here, as it would from any installer that cannot install it.
- * @summary Install Marketplace Listing
+ * @summary Install marketplace listing
  */
 export const installMarketplaceListing = (
   communityId: number,
@@ -1928,7 +1910,7 @@ export const installMarketplaceListing = (
 export const getInstallMarketplaceListingMutationKey = () => ["installMarketplaceListing"] as const;
 
 export const getInstallMarketplaceListingMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1967,7 +1949,7 @@ export type InstallMarketplaceListingMutationResult = NonNullable<
   Awaited<ReturnType<typeof installMarketplaceListing>>
 >;
 export type InstallMarketplaceListingMutationBody = BodyType<MarketplaceInstallRequest>;
-export type InstallMarketplaceListingMutationError = ErrorType<HTTPValidationError>;
+export type InstallMarketplaceListingMutationError = ErrorType<Problem>;
 export type InstallMarketplaceListingMutationVariables = {
   communityId: number;
   uid: string;
@@ -1975,12 +1957,9 @@ export type InstallMarketplaceListingMutationVariables = {
 };
 
 /**
- * @summary Install Marketplace Listing
+ * @summary Install marketplace listing
  */
-export const useInstallMarketplaceListing = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useInstallMarketplaceListing = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof installMarketplaceListing>>,
@@ -2012,7 +1991,7 @@ export const useInstallMarketplaceListing = <
  * ``images`` are the pictures the member uploads for the listing with the
  * share — the ones its card and page show — and they are the only pictures
  * it has. A new version keeps the listing's pictures, like its name.
- * @summary Share To Marketplace
+ * @summary Share to marketplace
  */
 export const shareToMarketplace = (
   communityId: number,
@@ -2036,7 +2015,7 @@ export const shareToMarketplace = (
 export const getShareToMarketplaceMutationKey = () => ["shareToMarketplace"] as const;
 
 export const getShareToMarketplaceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2075,16 +2054,16 @@ export type ShareToMarketplaceMutationResult = NonNullable<
   Awaited<ReturnType<typeof shareToMarketplace>>
 >;
 export type ShareToMarketplaceMutationBody = BodyType<BodyShareToMarketplace>;
-export type ShareToMarketplaceMutationError = ErrorType<HTTPValidationError>;
+export type ShareToMarketplaceMutationError = ErrorType<Problem>;
 export type ShareToMarketplaceMutationVariables = {
   communityId: number;
   data: BodyType<BodyShareToMarketplace>;
 };
 
 /**
- * @summary Share To Marketplace
+ * @summary Share to marketplace
  */
-export const useShareToMarketplace = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useShareToMarketplace = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof shareToMarketplace>>,

@@ -125,7 +125,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
             params={"start_after": start, "start_before": end},
         )
         assert refused.status_code == 422
-        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_INVALID
+        assert refused.json()["code"] == CalendarEventMessages.WINDOW_INVALID
 
     flags = await create_initiative(session, a.guild, a.user, name="Flags")
     flags_calendar = await _enable_events(session, flags, a.user)
@@ -299,7 +299,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
             params={**repeats_window, **leg},
         )
         assert refused.status_code == 422, refused.text
-        assert refused.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
+        assert refused.json()["code"] == CalendarEventMessages.WINDOW_TOO_FULL
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +370,7 @@ async def test_me_entries_aggregate_across_guilds(
         },
     )
     assert too_wide.status_code == 422
-    assert too_wide.json()["detail"] == CalendarEventMessages.WINDOW_INVALID
+    assert too_wide.json()["code"] == CalendarEventMessages.WINDOW_INVALID
 
     # guild_ids narrows to a single guild.
     narrowed = await client.get(
@@ -401,4 +401,4 @@ async def test_me_entries_aggregate_across_guilds(
             assert len(bounded.json()["events"]) == 10
         else:
             assert bounded.status_code == 422, bounded.text
-            assert bounded.json()["detail"] == CalendarEventMessages.WINDOW_TOO_FULL
+            assert bounded.json()["code"] == CalendarEventMessages.WINDOW_TOO_FULL

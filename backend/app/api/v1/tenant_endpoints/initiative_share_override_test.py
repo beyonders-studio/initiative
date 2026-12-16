@@ -88,7 +88,7 @@ async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reac
         json={"permissions": {"projects_enabled": False}},
     )
     assert resp.status_code == 400
-    assert resp.json()["detail"] == "INITIATIVE_CANNOT_MODIFY_BUILTIN_PERMISSIONS"
+    assert resp.json()["code"] == "INITIATIVE_CANNOT_MODIFY_BUILTIN_PERMISSIONS"
 
     resp = await client.patch(
         f"{members_url}/{pm.user.id}",
@@ -96,7 +96,7 @@ async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reac
         json={"role_id": moderator.id},
     )
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
+    assert resp.json()["code"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
 
     joiner = await acting_user(
         guild_role=CommunityRole.member, guild=guild, email="joiner@example.com"
@@ -107,7 +107,7 @@ async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reac
         json={"user_id": joiner.user.id, "role_id": moderator.id},
     )
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
+    assert resp.json()["code"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
 
     # The same call from a community admin goes through.
     resp = await client.post(
@@ -134,7 +134,7 @@ async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reac
         await client.delete(f"{members_url}/{joiner.user.id}", headers=pm.headers),
     ):
         assert resp.status_code == 403
-        assert resp.json()["detail"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
+        assert resp.json()["code"] == "INITIATIVE_OVERRIDE_REQUIRES_COMMUNITY_ADMIN"
     assert (await _role_of(session, initiative, joiner.user)).name == "moderator"
 
     # A community admin can.

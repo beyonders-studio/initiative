@@ -158,7 +158,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         f"/api/v1/auth/sessions/{target}", headers=get_auth_headers(stranger)
     )
     assert refused.status_code == 404
-    assert refused.json()["detail"] == "SESSION_NOT_FOUND"
+    assert refused.json()["code"] == "SESSION_NOT_FOUND"
 
     # And it is still live for the account that owns it.
     still_there = await client.get(
@@ -181,7 +181,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
             method, path, headers={"Authorization": f"Bearer {secret}"}
         )
         assert response.status_code == 403, path
-        assert response.json()["detail"] == "SESSION_REQUIRED", path
+        assert response.json()["code"] == "SESSION_REQUIRED", path
 
 
 async def test_ending_a_session_stops_it_renewing(

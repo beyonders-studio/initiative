@@ -631,7 +631,7 @@ async def test_uninstalling_keeps_the_tool_until_its_window_ends_then_takes_it(
     await create_reaction(session, seat.user, comment=comment)
     refused = await client.delete(path, headers=seat.headers)
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == GuildPluginMessages.TOOL_DELETION_UNCONFIRMED
+    assert refused.json()["code"] == GuildPluginMessages.TOOL_DELETION_UNCONFIRMED
 
     removed = await client.delete(
         path, headers=seat.headers, params={"delete_content": "true"}
@@ -662,7 +662,7 @@ async def test_uninstalling_keeps_the_tool_until_its_window_ends_then_takes_it(
     again = await client.post(
         seat.g("/plugins/"), headers=seat.headers, json={"listing_uid": COUNTERS_UID}
     )
-    assert again.json()["detail"] == GuildPluginMessages.ALREADY_INSTALLED
+    assert again.json()["code"] == GuildPluginMessages.ALREADY_INSTALLED
 
     removed = await client.delete(
         path, headers=seat.headers, params={"delete_content": "true"}
@@ -774,7 +774,7 @@ async def test_a_version_adding_to_the_tool_waits_for_the_seat(
     assert asks["dropped_fields"] == []
     waiting = await client.post(f"{path}/upgrade", headers=seat.headers)
     assert waiting.status_code == 409, waiting.text
-    assert waiting.json()["detail"]["code"] == GuildPluginMessages.UPGRADE_NEEDS_CONSENT
+    assert waiting.json()["code"] == GuildPluginMessages.UPGRADE_NEEDS_CONSENT
 
     taken = await client.post(
         f"{path}/upgrade", headers=seat.headers, json={"version": "1.1.0"}
@@ -837,7 +837,7 @@ async def test_a_select_made_required_takes_its_new_option(
     # A held row keeps its empty cell, so the version waits for its release.
     await _hold(session, seat.guild.id, _COUNTER, "Unset", datetime.now(UTC))
     refused = await client.post(path, headers=seat.headers, json=body)
-    assert refused.json()["detail"] == GuildPluginMessages.TOOL_NOT_PROVISIONED
+    assert refused.json()["code"] == GuildPluginMessages.TOOL_NOT_PROVISIONED
     await route_session_to_guild(session, seat.guild.id)
     assert await session.scalar(sa.text(f"SELECT view_mode FROM {_COUNTER}")) is None
     await session.commit()
@@ -922,7 +922,7 @@ async def test_a_major_drops_what_the_seat_confirms_and_keeps_the_rest(
             f"{path}/upgrade", headers=seat.headers, json=partial
         )
         assert unconfirmed.status_code == 409, unconfirmed.text
-    asks = unconfirmed.json()["detail"]
+    asks = unconfirmed.json()["pending_update"]
     assert asks["dropped_fields"] == ["counter.color"]
     assert asks["dropped_options"] == ["counter.view_mode.clock"]
     columns = await _columns(session, guild_schema_name(seat.guild.id))
@@ -940,7 +940,7 @@ async def test_a_major_drops_what_the_seat_confirms_and_keeps_the_rest(
         refused = await client.post(
             f"{path}/upgrade", headers=seat.headers, json=confirmed
         )
-        assert refused.json()["detail"] == GuildPluginMessages.TOOL_NOT_PROVISIONED
+        assert refused.json()["code"] == GuildPluginMessages.TOOL_NOT_PROVISIONED
         columns = await _columns(session, guild_schema_name(seat.guild.id))
         assert "color" in columns[_COUNTER]
         await _hold(session, seat.guild.id, _COUNTER, held, None)

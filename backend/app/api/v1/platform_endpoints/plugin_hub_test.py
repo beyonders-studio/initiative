@@ -369,7 +369,7 @@ async def test_an_installation_call_is_checked_made_and_audited(
             _url(endpoint), json={"params": params}, headers=headers
         )
         assert response.status_code == status, (endpoint, response.text)
-        assert response.json()["detail"] == detail
+        assert response.json()["code"] == detail
 
     await refused(
         ISSUES,
@@ -522,7 +522,7 @@ async def test_a_member_call_acts_for_the_member_as_far_as_they_let_it(
         headers=_member_headers(installed, reader),
     )
     assert read_only.status_code == 403
-    assert read_only.json()["detail"] == PluginHubMessages.INSUFFICIENT_SCOPE
+    assert read_only.json()["code"] == PluginHubMessages.INSUFFICIENT_SCOPE
     assert len(upstream.calls) == 3
 
     now = datetime.now(UTC)
@@ -568,7 +568,7 @@ async def test_a_member_call_acts_for_the_member_as_far_as_they_let_it(
             _url(endpoint_id), json={"params": {}}, headers=headers
         )
         if response.status_code == 403:
-            assert response.json()["detail"] == PluginDataMessages.PERMISSION_REQUIRED
+            assert response.json()["code"] == PluginDataMessages.PERMISSION_REQUIRED
         return response.status_code
 
     assert await call(ISSUES, _member_headers(installed, member)) == 403
@@ -675,7 +675,7 @@ async def test_a_declarative_target_is_called_by_initiative_on_the_callers_conne
         )
         assert response.status_code == status, (answer, response.text)
         if status != 200:
-            assert response.json()["detail"] == body
+            assert response.json()["code"] == body
         elif body is None:
             assert response.json()["result"] == {"unavailable": "not-found"}
         else:
@@ -700,7 +700,7 @@ async def test_a_declarative_target_is_called_by_initiative_on_the_callers_conne
         headers=_member_headers(installed, member),
     )
     assert unconnected.status_code == 409, unconnected.text
-    assert unconnected.json()["detail"] == PluginDataMessages.CONNECTION_REQUIRED
+    assert unconnected.json()["code"] == PluginDataMessages.CONNECTION_REQUIRED
     assert len(vendor.api_requests) == asked
 
     await _connect(session, installed, target, member)
@@ -762,7 +762,7 @@ async def test_a_member_read_runs_on_the_connections_its_requires_names(
         _url(ISSUES), json={"params": {"repo": "acme/web"}}, headers=headers
     )
     assert unnamed.status_code == 409, unnamed.text
-    assert unnamed.json()["detail"] == PluginDataMessages.NEEDS_CONFIGURATION
+    assert unnamed.json()["code"] == PluginDataMessages.NEEDS_CONFIGURATION
     assert vendor.api_requests == []
 
     for requires in ({"all_of": ["workspace"]}, {"any_of": ["workspace"]}):

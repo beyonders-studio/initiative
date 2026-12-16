@@ -82,7 +82,7 @@ describe("SummarySheet", () => {
   });
 
   it("says why when nothing could be written", async () => {
-    answering(() => HttpResponse.json({ detail: "AI_DOCUMENT_EMPTY" }, { status: 400 }));
+    answering(() => HttpResponse.json({ code: "AI_DOCUMENT_EMPTY" }, { status: 400 }));
 
     await summarize();
 

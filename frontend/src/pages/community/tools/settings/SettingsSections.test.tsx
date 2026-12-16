@@ -113,7 +113,7 @@ describe("DetailsPage tags", () => {
     const existing = buildTagSummary({ id: 1, name: "Existing tag" });
     server.use(
       communityHttp.put("/tools/:tool/:toolId/tags", () =>
-        HttpResponse.json({ detail: "NOPE" }, { status: 500 })
+        HttpResponse.json({ code: "NOPE" }, { status: 500 })
       )
     );
     renderSection(DetailsPage, buildEntity({ tags: [existing] }));
@@ -262,7 +262,7 @@ describe("DetailsPage comments switch", () => {
     resetFactories();
     server.use(
       communityHttp.put("/tools/:tool/:toolId/comments", () =>
-        HttpResponse.json({ detail: "NOPE" }, { status: 500 })
+        HttpResponse.json({ code: "NOPE" }, { status: 500 })
       )
     );
     renderSection(DetailsPage, buildEntity());
@@ -303,7 +303,7 @@ describe("PostReactionsField", () => {
     server.use(
       servePost(true),
       communityHttp.put("/posts/:postId/reactions", () =>
-        HttpResponse.json({ detail: "NOPE" }, { status: 500 })
+        HttpResponse.json({ code: "NOPE" }, { status: 500 })
       )
     );
     renderSection(PostReactionsField, buildEntity(), Tool.post);

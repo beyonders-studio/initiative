@@ -27,6 +27,7 @@ from app.testing import (
     create_guild_plugin,
     create_initiative,
     create_resource_grant,
+    refusal_body,
     route_session_to_guild,
     strip_non_owner_grants,
     switch_tools,
@@ -196,7 +197,7 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
         json={"name": "Too Soon", "initiative_id": pm.initiative.id},
     )
     assert too_soon.status_code == 403
-    assert too_soon.json() == Tool.calendar.disabled().body
+    assert too_soon.json() == refusal_body(Tool.calendar.disabled())
 
 
 async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
@@ -221,14 +222,14 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
         admin.g("/calendars/"), headers=admin.headers, json={"name": "Holidays"}
     )
     assert no_plugin.status_code == 403
-    assert no_plugin.json()["detail"] == "COMMUNITY_PLUGIN_REQUIRED"
+    assert no_plugin.json()["code"] == "COMMUNITY_PLUGIN_REQUIRED"
 
     plugin = await _install_calendar_plugin(session, admin.guild, admin.user)
     refused = await client.post(
         member.g("/calendars/"), headers=member.headers, json={"name": "Holidays"}
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_ADMIN_REQUIRED"
+    assert refused.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
     response = await client.post(
         admin.g("/calendars/"),
         headers=admin.headers,
@@ -288,7 +289,7 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
         json={"name": "Mine now"},
     )
     assert renamed.status_code == 403
-    assert renamed.json() == Tool.calendar.write_required().body
+    assert renamed.json() == refusal_body(Tool.calendar.write_required())
     archived = await client.post(
         member.g(f"/archive/calendar/{held.id}"), headers=member.headers
     )
@@ -582,7 +583,7 @@ async def test_a_feed_link_serves_its_calendar_while_its_reader_may_read_it(
         ),
     ):
         assert refused.status_code == 403
-        assert refused.json()["detail"] == "USER_API_KEY_RESOURCE_ONLY"
+        assert refused.json()["code"] == "USER_API_KEY_RESOURCE_ONLY"
 
     # A key that names no calendar is not a feed link.
     plain = await client.post(
@@ -603,7 +604,7 @@ async def test_a_feed_link_serves_its_calendar_while_its_reader_may_read_it(
     await session.commit()
     kept = await client.get(_feed(admin, calendar.id, admin_token))
     assert kept.status_code == 403
-    assert kept.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN"
+    assert kept.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN"
     admin.initiative.keep_content_in = False
     session.add(admin.initiative)
     await session.commit()

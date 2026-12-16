@@ -18,9 +18,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListPeopleSectionsParams,
   PeopleSectionsResponse,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -54,7 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * A guild reachable only through a live PAM or break-glass grant has no
  * section here: like every other ``/me`` aggregate, this walks real
  * memberships.
- * @summary List People Sections
+ * @summary List people sections
  */
 export const listPeopleSections = (
   params?: ListPeopleSectionsParams,
@@ -73,7 +73,7 @@ export const getListPeopleSectionsQueryKey = (params?: ListPeopleSectionsParams)
 
 export const getListPeopleSectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPeopleSections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPeopleSectionsParams,
   options?: {
@@ -98,11 +98,11 @@ export const getListPeopleSectionsQueryOptions = <
 export type ListPeopleSectionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPeopleSections>>
 >;
-export type ListPeopleSectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListPeopleSectionsQueryError = ErrorType<Problem>;
 
 export function useListPeopleSections<
   TData = Awaited<ReturnType<typeof listPeopleSections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListPeopleSectionsParams,
   options: {
@@ -121,7 +121,7 @@ export function useListPeopleSections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPeopleSections<
   TData = Awaited<ReturnType<typeof listPeopleSections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPeopleSectionsParams,
   options?: {
@@ -142,7 +142,7 @@ export function useListPeopleSections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPeopleSections<
   TData = Awaited<ReturnType<typeof listPeopleSections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPeopleSectionsParams,
   options?: {
@@ -152,12 +152,12 @@ export function useListPeopleSections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List People Sections
+ * @summary List people sections
  */
 
 export function useListPeopleSections<
   TData = Awaited<ReturnType<typeof listPeopleSections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListPeopleSectionsParams,
   options?: {

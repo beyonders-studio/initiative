@@ -234,7 +234,7 @@ async def test_a_request_names_an_open_support_case_its_requester_reads(
     ):
         named = {} if case_id is None else {"case_task_id": case_id}
         response = await _request(client, requester, target.id, **named)
-        got = (response.status_code, response.json()["detail"])
+        got = (response.status_code, response.json()["code"])
         assert got == want, (case, got)
 
     refused = await _request(client, agent, 999_999, case_task_id=task_id)
@@ -341,7 +341,7 @@ async def test_a_request_for_a_case_tells_the_case_and_its_community(
     other = await create_guild(session)
     refused = await _request(client, agent, other.id, case_task_id=task_id)
     assert refused.status_code == 400, refused.text
-    assert refused.json()["detail"] == AccessGrantMessages.CASE_OTHER_COMMUNITY
+    assert refused.json()["code"] == AccessGrantMessages.CASE_OTHER_COMMUNITY
 
 
 # ── What a grant did ─────────────────────────────────────────────────────────
@@ -520,7 +520,7 @@ async def test_an_act_is_told_to_a_case_its_actor_reads(
         headers=get_auth_headers(outsider),
     )
     assert response.status_code == 404, response.text
-    assert response.json()["detail"] == AccessGrantMessages.CASE_NOT_FOUND
+    assert response.json()["code"] == AccessGrantMessages.CASE_NOT_FOUND
     # Refused before it acted.
     await session.refresh(member)
     assert member.status == UserStatus.active
@@ -636,7 +636,7 @@ async def test_the_community_is_told_where_telling_it_is_offered(
         headers=operator.headers,
     )
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == AccessGrantMessages.COMMUNITY_NOTICE_NOT_OFFERED
+    assert response.json()["code"] == AccessGrantMessages.COMMUNITY_NOTICE_NOT_OFFERED
 
     gone_seat_id = (await create_user(session)).id
     gone_target = await create_guild(

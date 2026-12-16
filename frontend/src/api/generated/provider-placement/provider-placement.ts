@@ -22,11 +22,11 @@ import type {
 
 import type {
   CommunityNarrowingPending,
-  HTTPValidationError,
   ListPlacementCommunitiesParams,
   PlacementCommunityRead,
   PlacementEverywhereUpdate,
   PlacementInitiativeRead,
+  Problem,
   ProviderPlacementResponse,
   ProviderPlacementRuleCreate,
   ProviderPlacementRuleRead,
@@ -55,7 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * Every provider, its rules, and whether rules apply everywhere.
- * @summary List Provider Placement
+ * @summary List provider placement
  */
 export const listProviderPlacement = (
   options?: SecondParameter<typeof apiMutator>,
@@ -73,7 +73,7 @@ export const getListProviderPlacementQueryKey = () => {
 
 export const getListProviderPlacementQueryOptions = <
   TData = Awaited<ReturnType<typeof listProviderPlacement>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof listProviderPlacement>>, TError, TData>
@@ -97,11 +97,11 @@ export const getListProviderPlacementQueryOptions = <
 export type ListProviderPlacementQueryResult = NonNullable<
   Awaited<ReturnType<typeof listProviderPlacement>>
 >;
-export type ListProviderPlacementQueryError = ErrorType<HTTPValidationError>;
+export type ListProviderPlacementQueryError = ErrorType<Problem>;
 
 export function useListProviderPlacement<
   TData = Awaited<ReturnType<typeof listProviderPlacement>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -121,7 +121,7 @@ export function useListProviderPlacement<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProviderPlacement<
   TData = Awaited<ReturnType<typeof listProviderPlacement>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -141,7 +141,7 @@ export function useListProviderPlacement<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListProviderPlacement<
   TData = Awaited<ReturnType<typeof listProviderPlacement>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -152,12 +152,12 @@ export function useListProviderPlacement<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Provider Placement
+ * @summary List provider placement
  */
 
 export function useListProviderPlacement<
   TData = Awaited<ReturnType<typeof listProviderPlacement>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -179,7 +179,7 @@ export function useListProviderPlacement<
 /**
  * Communities waiting for somebody to agree that the domain or tenant
  * they named is theirs. Answered on the community's own narrowing route.
- * @summary List Placement Requests
+ * @summary List placement requests
  */
 export const listPlacementRequests = (
   options?: SecondParameter<typeof apiMutator>,
@@ -197,7 +197,7 @@ export const getListPlacementRequestsQueryKey = () => {
 
 export const getListPlacementRequestsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPlacementRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof listPlacementRequests>>, TError, TData>
@@ -221,11 +221,11 @@ export const getListPlacementRequestsQueryOptions = <
 export type ListPlacementRequestsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPlacementRequests>>
 >;
-export type ListPlacementRequestsQueryError = ErrorType<HTTPValidationError>;
+export type ListPlacementRequestsQueryError = ErrorType<Problem>;
 
 export function useListPlacementRequests<
   TData = Awaited<ReturnType<typeof listPlacementRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -245,7 +245,7 @@ export function useListPlacementRequests<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementRequests<
   TData = Awaited<ReturnType<typeof listPlacementRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -265,7 +265,7 @@ export function useListPlacementRequests<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementRequests<
   TData = Awaited<ReturnType<typeof listPlacementRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -276,12 +276,12 @@ export function useListPlacementRequests<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Placement Requests
+ * @summary List placement requests
  */
 
 export function useListPlacementRequests<
   TData = Awaited<ReturnType<typeof listPlacementRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -303,7 +303,7 @@ export function useListPlacementRequests<
 /**
  * Apply provider rules to every community they name, or only to the ones
  * that accepted them. Recorded on every change.
- * @summary Set Provider Placement Everywhere
+ * @summary Set provider placement everywhere
  */
 export const setProviderPlacementEverywhere = (
   placementEverywhereUpdate: BodyType<PlacementEverywhereUpdate>,
@@ -326,7 +326,7 @@ export const getSetProviderPlacementEverywhereMutationKey = () =>
   ["setProviderPlacementEverywhere"] as const;
 
 export const getSetProviderPlacementEverywhereMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -365,18 +365,15 @@ export type SetProviderPlacementEverywhereMutationResult = NonNullable<
   Awaited<ReturnType<typeof setProviderPlacementEverywhere>>
 >;
 export type SetProviderPlacementEverywhereMutationBody = BodyType<PlacementEverywhereUpdate>;
-export type SetProviderPlacementEverywhereMutationError = ErrorType<HTTPValidationError>;
+export type SetProviderPlacementEverywhereMutationError = ErrorType<Problem>;
 export type SetProviderPlacementEverywhereMutationVariables = {
   data: BodyType<PlacementEverywhereUpdate>;
 };
 
 /**
- * @summary Set Provider Placement Everywhere
+ * @summary Set provider placement everywhere
  */
-export const useSetProviderPlacementEverywhere = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSetProviderPlacementEverywhere = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setProviderPlacementEverywhere>>,
@@ -397,7 +394,7 @@ export const useSetProviderPlacementEverywhere = <
 };
 /**
  * Communities a rule for this provider may name, by name.
- * @summary List Placement Communities
+ * @summary List placement communities
  */
 export const listPlacementCommunities = (
   params: ListPlacementCommunitiesParams,
@@ -416,7 +413,7 @@ export const getListPlacementCommunitiesQueryKey = (params?: ListPlacementCommun
 
 export const getListPlacementCommunitiesQueryOptions = <
   TData = Awaited<ReturnType<typeof listPlacementCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListPlacementCommunitiesParams,
   options?: {
@@ -444,11 +441,11 @@ export const getListPlacementCommunitiesQueryOptions = <
 export type ListPlacementCommunitiesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPlacementCommunities>>
 >;
-export type ListPlacementCommunitiesQueryError = ErrorType<HTTPValidationError>;
+export type ListPlacementCommunitiesQueryError = ErrorType<Problem>;
 
 export function useListPlacementCommunities<
   TData = Awaited<ReturnType<typeof listPlacementCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListPlacementCommunitiesParams,
   options: {
@@ -469,7 +466,7 @@ export function useListPlacementCommunities<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementCommunities<
   TData = Awaited<ReturnType<typeof listPlacementCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListPlacementCommunitiesParams,
   options?: {
@@ -490,7 +487,7 @@ export function useListPlacementCommunities<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementCommunities<
   TData = Awaited<ReturnType<typeof listPlacementCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListPlacementCommunitiesParams,
   options?: {
@@ -502,12 +499,12 @@ export function useListPlacementCommunities<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Placement Communities
+ * @summary List placement communities
  */
 
 export function useListPlacementCommunities<
   TData = Awaited<ReturnType<typeof listPlacementCommunities>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: ListPlacementCommunitiesParams,
   options?: {
@@ -530,7 +527,7 @@ export function useListPlacementCommunities<
 /**
  * The initiatives and roles a rule for this community may place people
  * in, for a community this provider's rules apply to.
- * @summary List Placement Targets
+ * @summary List placement targets
  */
 export const listPlacementTargets = (
   providerId: number,
@@ -556,7 +553,7 @@ export const getListPlacementTargetsQueryKey = (providerId: number, communityId:
 
 export const getListPlacementTargetsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPlacementTargets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   communityId: number,
@@ -592,11 +589,11 @@ export const getListPlacementTargetsQueryOptions = <
 export type ListPlacementTargetsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listPlacementTargets>>
 >;
-export type ListPlacementTargetsQueryError = ErrorType<HTTPValidationError>;
+export type ListPlacementTargetsQueryError = ErrorType<Problem>;
 
 export function useListPlacementTargets<
   TData = Awaited<ReturnType<typeof listPlacementTargets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   communityId: number,
@@ -618,7 +615,7 @@ export function useListPlacementTargets<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementTargets<
   TData = Awaited<ReturnType<typeof listPlacementTargets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   communityId: number,
@@ -640,7 +637,7 @@ export function useListPlacementTargets<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListPlacementTargets<
   TData = Awaited<ReturnType<typeof listPlacementTargets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   communityId: number,
@@ -653,12 +650,12 @@ export function useListPlacementTargets<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Placement Targets
+ * @summary List placement targets
  */
 
 export function useListPlacementTargets<
   TData = Awaited<ReturnType<typeof listPlacementTargets>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   providerId: number,
   communityId: number,
@@ -680,7 +677,7 @@ export function useListPlacementTargets<
 }
 
 /**
- * @summary Create Provider Placement Rule
+ * @summary Create provider placement rule
  */
 export const createProviderPlacementRule = (
   providerPlacementRuleCreate: BodyType<ProviderPlacementRuleCreate>,
@@ -703,7 +700,7 @@ export const getCreateProviderPlacementRuleMutationKey = () =>
   ["createProviderPlacementRule"] as const;
 
 export const getCreateProviderPlacementRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -742,18 +739,15 @@ export type CreateProviderPlacementRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof createProviderPlacementRule>>
 >;
 export type CreateProviderPlacementRuleMutationBody = BodyType<ProviderPlacementRuleCreate>;
-export type CreateProviderPlacementRuleMutationError = ErrorType<HTTPValidationError>;
+export type CreateProviderPlacementRuleMutationError = ErrorType<Problem>;
 export type CreateProviderPlacementRuleMutationVariables = {
   data: BodyType<ProviderPlacementRuleCreate>;
 };
 
 /**
- * @summary Create Provider Placement Rule
+ * @summary Create provider placement rule
  */
-export const useCreateProviderPlacementRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateProviderPlacementRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createProviderPlacementRule>>,
@@ -773,7 +767,7 @@ export const useCreateProviderPlacementRule = <
   return useMutation(getCreateProviderPlacementRuleMutationOptions(options), queryClient);
 };
 /**
- * @summary Update Provider Placement Rule
+ * @summary Update provider placement rule
  */
 export const updateProviderPlacementRule = (
   ruleId: number,
@@ -797,7 +791,7 @@ export const getUpdateProviderPlacementRuleMutationKey = () =>
   ["updateProviderPlacementRule"] as const;
 
 export const getUpdateProviderPlacementRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -836,19 +830,16 @@ export type UpdateProviderPlacementRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateProviderPlacementRule>>
 >;
 export type UpdateProviderPlacementRuleMutationBody = BodyType<ProviderPlacementRuleUpdate>;
-export type UpdateProviderPlacementRuleMutationError = ErrorType<HTTPValidationError>;
+export type UpdateProviderPlacementRuleMutationError = ErrorType<Problem>;
 export type UpdateProviderPlacementRuleMutationVariables = {
   ruleId: number;
   data: BodyType<ProviderPlacementRuleUpdate>;
 };
 
 /**
- * @summary Update Provider Placement Rule
+ * @summary Update provider placement rule
  */
-export const useUpdateProviderPlacementRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateProviderPlacementRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateProviderPlacementRule>>,
@@ -868,7 +859,7 @@ export const useUpdateProviderPlacementRule = <
   return useMutation(getUpdateProviderPlacementRuleMutationOptions(options), queryClient);
 };
 /**
- * @summary Delete Provider Placement Rule
+ * @summary Delete provider placement rule
  */
 export const deleteProviderPlacementRule = (
   ruleId: number,
@@ -885,7 +876,7 @@ export const getDeleteProviderPlacementRuleMutationKey = () =>
   ["deleteProviderPlacementRule"] as const;
 
 export const getDeleteProviderPlacementRuleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -924,16 +915,13 @@ export type DeleteProviderPlacementRuleMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteProviderPlacementRule>>
 >;
 
-export type DeleteProviderPlacementRuleMutationError = ErrorType<HTTPValidationError>;
+export type DeleteProviderPlacementRuleMutationError = ErrorType<Problem>;
 export type DeleteProviderPlacementRuleMutationVariables = { ruleId: number };
 
 /**
- * @summary Delete Provider Placement Rule
+ * @summary Delete provider placement rule
  */
-export const useDeleteProviderPlacementRule = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useDeleteProviderPlacementRule = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteProviderPlacementRule>>,

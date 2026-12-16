@@ -22,8 +22,8 @@ import type {
 
 import type {
   AIStreamEvent,
-  HTTPValidationError,
   ListWikisParams,
+  Problem,
   ResourceGrantSchema,
   SetWikiGrantsParams,
   ToolDuplicateRequest,
@@ -60,7 +60,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 
 /**
  * List wikis visible to the current user (guild admins see all).
- * @summary List Wikis
+ * @summary List wikis
  */
 export const listWikis = (
   communityId: number,
@@ -80,7 +80,7 @@ export const getListWikisQueryKey = (communityId: number, params?: ListWikisPara
 
 export const getListWikisQueryOptions = <
   TData = Awaited<ReturnType<typeof listWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListWikisParams,
@@ -107,11 +107,11 @@ export const getListWikisQueryOptions = <
 };
 
 export type ListWikisQueryResult = NonNullable<Awaited<ReturnType<typeof listWikis>>>;
-export type ListWikisQueryError = ErrorType<HTTPValidationError>;
+export type ListWikisQueryError = ErrorType<Problem>;
 
 export function useListWikis<
   TData = Awaited<ReturnType<typeof listWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListWikisParams,
@@ -131,7 +131,7 @@ export function useListWikis<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWikis<
   TData = Awaited<ReturnType<typeof listWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListWikisParams,
@@ -151,7 +151,7 @@ export function useListWikis<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWikis<
   TData = Awaited<ReturnType<typeof listWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListWikisParams,
@@ -162,12 +162,12 @@ export function useListWikis<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Wikis
+ * @summary List wikis
  */
 
 export function useListWikis<
   TData = Awaited<ReturnType<typeof listWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListWikisParams,
@@ -189,7 +189,7 @@ export function useListWikis<
 /**
  * Create a wiki. Requires create_wikis permission on the initiative (or
  * guild admin); the creator gets the owner grant.
- * @summary Create Wiki
+ * @summary Create wiki
  */
 export const createWiki = (
   communityId: number,
@@ -212,7 +212,7 @@ export const createWiki = (
 export const getCreateWikiMutationKey = () => ["createWiki"] as const;
 
 export const getCreateWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -249,13 +249,13 @@ export const getCreateWikiMutationOptions = <
 
 export type CreateWikiMutationResult = NonNullable<Awaited<ReturnType<typeof createWiki>>>;
 export type CreateWikiMutationBody = BodyType<WikiCreate>;
-export type CreateWikiMutationError = ErrorType<HTTPValidationError>;
+export type CreateWikiMutationError = ErrorType<Problem>;
 export type CreateWikiMutationVariables = { communityId: number; data: BodyType<WikiCreate> };
 
 /**
- * @summary Create Wiki
+ * @summary Create wiki
  */
-export const useCreateWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createWiki>>,
@@ -275,7 +275,7 @@ export const useCreateWiki = <TError = ErrorType<HTTPValidationError>, TContext 
   return useMutation(getCreateWikiMutationOptions(options), queryClient);
 };
 /**
- * @summary Read Wiki
+ * @summary Read wiki
  */
 export const readWiki = (
   communityId: number,
@@ -295,7 +295,7 @@ export const getReadWikiQueryKey = (communityId: number, wikiId: number) => {
 
 export const getReadWikiQueryOptions = <
   TData = Awaited<ReturnType<typeof readWiki>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -323,11 +323,11 @@ export const getReadWikiQueryOptions = <
 };
 
 export type ReadWikiQueryResult = NonNullable<Awaited<ReturnType<typeof readWiki>>>;
-export type ReadWikiQueryError = ErrorType<HTTPValidationError>;
+export type ReadWikiQueryError = ErrorType<Problem>;
 
 export function useReadWiki<
   TData = Awaited<ReturnType<typeof readWiki>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -347,7 +347,7 @@ export function useReadWiki<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWiki<
   TData = Awaited<ReturnType<typeof readWiki>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -367,7 +367,7 @@ export function useReadWiki<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWiki<
   TData = Awaited<ReturnType<typeof readWiki>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -378,12 +378,12 @@ export function useReadWiki<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Wiki
+ * @summary Read wiki
  */
 
 export function useReadWiki<
   TData = Awaited<ReturnType<typeof readWiki>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -403,7 +403,7 @@ export function useReadWiki<
 }
 
 /**
- * @summary Update Wiki
+ * @summary Update wiki
  */
 export const updateWiki = (
   communityId: number,
@@ -427,7 +427,7 @@ export const updateWiki = (
 export const getUpdateWikiMutationKey = () => ["updateWiki"] as const;
 
 export const getUpdateWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -464,7 +464,7 @@ export const getUpdateWikiMutationOptions = <
 
 export type UpdateWikiMutationResult = NonNullable<Awaited<ReturnType<typeof updateWiki>>>;
 export type UpdateWikiMutationBody = BodyType<WikiUpdate>;
-export type UpdateWikiMutationError = ErrorType<HTTPValidationError>;
+export type UpdateWikiMutationError = ErrorType<Problem>;
 export type UpdateWikiMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -472,9 +472,9 @@ export type UpdateWikiMutationVariables = {
 };
 
 /**
- * @summary Update Wiki
+ * @summary Update wiki
  */
-export const useUpdateWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateWiki>>,
@@ -497,7 +497,7 @@ export const useUpdateWiki = <TError = ErrorType<HTTPValidationError>, TContext 
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
  * Requires the delete right on it: its owner, or a guild admin.
- * @summary Delete Wiki
+ * @summary Delete wiki
  */
 export const deleteWiki = (
   communityId: number,
@@ -514,7 +514,7 @@ export const deleteWiki = (
 export const getDeleteWikiMutationKey = () => ["deleteWiki"] as const;
 
 export const getDeleteWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -551,13 +551,13 @@ export const getDeleteWikiMutationOptions = <
 
 export type DeleteWikiMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWiki>>>;
 
-export type DeleteWikiMutationError = ErrorType<HTTPValidationError>;
+export type DeleteWikiMutationError = ErrorType<Problem>;
 export type DeleteWikiMutationVariables = { communityId: number; wikiId: number };
 
 /**
- * @summary Delete Wiki
+ * @summary Delete wiki
  */
-export const useDeleteWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteWiki>>,
@@ -581,7 +581,7 @@ export const useDeleteWiki = <TError = ErrorType<HTTPValidationError>, TContext 
  *
  * The whole list in one response: the navigation draws all of it, and these
  * rows carry no bodies.
- * @summary List Wiki Pages
+ * @summary List wiki pages
  */
 export const listWikiPages = (
   communityId: number,
@@ -601,7 +601,7 @@ export const getListWikiPagesQueryKey = (communityId: number, wikiId: number) =>
 
 export const getListWikiPagesQueryOptions = <
   TData = Awaited<ReturnType<typeof listWikiPages>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -629,11 +629,11 @@ export const getListWikiPagesQueryOptions = <
 };
 
 export type ListWikiPagesQueryResult = NonNullable<Awaited<ReturnType<typeof listWikiPages>>>;
-export type ListWikiPagesQueryError = ErrorType<HTTPValidationError>;
+export type ListWikiPagesQueryError = ErrorType<Problem>;
 
 export function useListWikiPages<
   TData = Awaited<ReturnType<typeof listWikiPages>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -653,7 +653,7 @@ export function useListWikiPages<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWikiPages<
   TData = Awaited<ReturnType<typeof listWikiPages>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -673,7 +673,7 @@ export function useListWikiPages<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListWikiPages<
   TData = Awaited<ReturnType<typeof listWikiPages>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -684,12 +684,12 @@ export function useListWikiPages<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Wiki Pages
+ * @summary List wiki pages
  */
 
 export function useListWikiPages<
   TData = Awaited<ReturnType<typeof listWikiPages>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   wikiId: number,
@@ -715,7 +715,7 @@ export function useListWikiPages<
  * It arrives as a draft unless the request says otherwise: for as long as it
  * takes to write one, a new page is empty and unnamed, and the people who
  * only read this wiki have no use for that.
- * @summary Create Wiki Page
+ * @summary Create wiki page
  */
 export const createWikiPage = (
   communityId: number,
@@ -739,7 +739,7 @@ export const createWikiPage = (
 export const getCreateWikiPageMutationKey = () => ["createWikiPage"] as const;
 
 export const getCreateWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -776,7 +776,7 @@ export const getCreateWikiPageMutationOptions = <
 
 export type CreateWikiPageMutationResult = NonNullable<Awaited<ReturnType<typeof createWikiPage>>>;
 export type CreateWikiPageMutationBody = BodyType<WikiPageCreate>;
-export type CreateWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type CreateWikiPageMutationError = ErrorType<Problem>;
 export type CreateWikiPageMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -784,9 +784,9 @@ export type CreateWikiPageMutationVariables = {
 };
 
 /**
- * @summary Create Wiki Page
+ * @summary Create wiki page
  */
-export const useCreateWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createWikiPage>>,
@@ -815,7 +815,7 @@ export const useCreateWikiPage = <TError = ErrorType<HTTPValidationError>, TCont
  * The file is not moved or copied. It joins by an edge — ``file
  * part_of wiki`` — so it keeps its address, its sharing and its history, and
  * goes on belonging to whatever else it already belonged to.
- * @summary Add File To Wiki
+ * @summary Add file to wiki
  */
 export const addFileToWiki = (
   communityId: number,
@@ -833,7 +833,7 @@ export const addFileToWiki = (
 export const getAddFileToWikiMutationKey = () => ["addFileToWiki"] as const;
 
 export const getAddFileToWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -870,7 +870,7 @@ export const getAddFileToWikiMutationOptions = <
 
 export type AddFileToWikiMutationResult = NonNullable<Awaited<ReturnType<typeof addFileToWiki>>>;
 
-export type AddFileToWikiMutationError = ErrorType<HTTPValidationError>;
+export type AddFileToWikiMutationError = ErrorType<Problem>;
 export type AddFileToWikiMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -878,9 +878,9 @@ export type AddFileToWikiMutationVariables = {
 };
 
 /**
- * @summary Add File To Wiki
+ * @summary Add file to wiki
  */
-export const useAddFileToWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAddFileToWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof addFileToWiki>>,
@@ -904,7 +904,7 @@ export const useAddFileToWiki = <TError = ErrorType<HTTPValidationError>, TConte
  *
  * The wiki loses a page; the file loses nothing. Write on the wiki is the
  * only gate — this is a decision about what the wiki contains.
- * @summary Remove File From Wiki
+ * @summary Remove file from wiki
  */
 export const removeFileFromWiki = (
   communityId: number,
@@ -922,7 +922,7 @@ export const removeFileFromWiki = (
 export const getRemoveFileFromWikiMutationKey = () => ["removeFileFromWiki"] as const;
 
 export const getRemoveFileFromWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -961,7 +961,7 @@ export type RemoveFileFromWikiMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeFileFromWiki>>
 >;
 
-export type RemoveFileFromWikiMutationError = ErrorType<HTTPValidationError>;
+export type RemoveFileFromWikiMutationError = ErrorType<Problem>;
 export type RemoveFileFromWikiMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -969,9 +969,9 @@ export type RemoveFileFromWikiMutationVariables = {
 };
 
 /**
- * @summary Remove File From Wiki
+ * @summary Remove file from wiki
  */
-export const useRemoveFileFromWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRemoveFileFromWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeFileFromWiki>>,
@@ -1001,7 +1001,7 @@ export const useRemoveFileFromWiki = <TError = ErrorType<HTTPValidationError>, T
  * it already being in a wiki this person may write: where it sits is a
  * decision about the wiki, not a change to the file — which is why the
  * file itself is never written.
- * @summary Move Wiki File
+ * @summary Move wiki file
  */
 export const moveWikiFile = (
   communityId: number,
@@ -1026,7 +1026,7 @@ export const moveWikiFile = (
 export const getMoveWikiFileMutationKey = () => ["moveWikiFile"] as const;
 
 export const getMoveWikiFileMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1063,7 +1063,7 @@ export const getMoveWikiFileMutationOptions = <
 
 export type MoveWikiFileMutationResult = NonNullable<Awaited<ReturnType<typeof moveWikiFile>>>;
 export type MoveWikiFileMutationBody = BodyType<WikiPageMove>;
-export type MoveWikiFileMutationError = ErrorType<HTTPValidationError>;
+export type MoveWikiFileMutationError = ErrorType<Problem>;
 export type MoveWikiFileMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -1072,9 +1072,9 @@ export type MoveWikiFileMutationVariables = {
 };
 
 /**
- * @summary Move Wiki File
+ * @summary Move wiki file
  */
-export const useMoveWikiFile = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMoveWikiFile = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof moveWikiFile>>,
@@ -1096,7 +1096,7 @@ export const useMoveWikiFile = <TError = ErrorType<HTTPValidationError>, TContex
 /**
  * One page by its own id, which is all a link to it, a mention or a
  * stored notification names.
- * @summary Read Wiki Page
+ * @summary Read wiki page
  */
 export const readWikiPage = (
   communityId: number,
@@ -1116,7 +1116,7 @@ export const getReadWikiPageQueryKey = (communityId: number, pageId: number) => 
 
 export const getReadWikiPageQueryOptions = <
   TData = Awaited<ReturnType<typeof readWikiPage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pageId: number,
@@ -1144,11 +1144,11 @@ export const getReadWikiPageQueryOptions = <
 };
 
 export type ReadWikiPageQueryResult = NonNullable<Awaited<ReturnType<typeof readWikiPage>>>;
-export type ReadWikiPageQueryError = ErrorType<HTTPValidationError>;
+export type ReadWikiPageQueryError = ErrorType<Problem>;
 
 export function useReadWikiPage<
   TData = Awaited<ReturnType<typeof readWikiPage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pageId: number,
@@ -1168,7 +1168,7 @@ export function useReadWikiPage<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWikiPage<
   TData = Awaited<ReturnType<typeof readWikiPage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pageId: number,
@@ -1188,7 +1188,7 @@ export function useReadWikiPage<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadWikiPage<
   TData = Awaited<ReturnType<typeof readWikiPage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pageId: number,
@@ -1199,12 +1199,12 @@ export function useReadWikiPage<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Wiki Page
+ * @summary Read wiki page
  */
 
 export function useReadWikiPage<
   TData = Awaited<ReturnType<typeof readWikiPage>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   pageId: number,
@@ -1224,7 +1224,7 @@ export function useReadWikiPage<
 }
 
 /**
- * @summary Update Wiki Page
+ * @summary Update wiki page
  */
 export const updateWikiPage = (
   communityId: number,
@@ -1248,7 +1248,7 @@ export const updateWikiPage = (
 export const getUpdateWikiPageMutationKey = () => ["updateWikiPage"] as const;
 
 export const getUpdateWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1285,7 +1285,7 @@ export const getUpdateWikiPageMutationOptions = <
 
 export type UpdateWikiPageMutationResult = NonNullable<Awaited<ReturnType<typeof updateWikiPage>>>;
 export type UpdateWikiPageMutationBody = BodyType<WikiPageUpdate>;
-export type UpdateWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type UpdateWikiPageMutationError = ErrorType<Problem>;
 export type UpdateWikiPageMutationVariables = {
   communityId: number;
   pageId: number;
@@ -1293,9 +1293,9 @@ export type UpdateWikiPageMutationVariables = {
 };
 
 /**
- * @summary Update Wiki Page
+ * @summary Update wiki page
  */
-export const useUpdateWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateWikiPage>>,
@@ -1317,7 +1317,7 @@ export const useUpdateWikiPage = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * Send a page to the trash. Its children go with it — a section is put
  * away whole.
- * @summary Delete Wiki Page
+ * @summary Delete wiki page
  */
 export const deleteWikiPage = (
   communityId: number,
@@ -1334,7 +1334,7 @@ export const deleteWikiPage = (
 export const getDeleteWikiPageMutationKey = () => ["deleteWikiPage"] as const;
 
 export const getDeleteWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1371,13 +1371,13 @@ export const getDeleteWikiPageMutationOptions = <
 
 export type DeleteWikiPageMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWikiPage>>>;
 
-export type DeleteWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type DeleteWikiPageMutationError = ErrorType<Problem>;
 export type DeleteWikiPageMutationVariables = { communityId: number; pageId: number };
 
 /**
- * @summary Delete Wiki Page
+ * @summary Delete wiki page
  */
-export const useDeleteWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteWikiPage>>,
@@ -1399,7 +1399,7 @@ export const useDeleteWikiPage = <TError = ErrorType<HTTPValidationError>, TCont
 /**
  * A summary of a page, streamed as it is written. Requires read access
  * to the page.
- * @summary Summarize Wiki Page
+ * @summary Summarize wiki page
  */
 export const summarizeWikiPage = (
   communityId: number,
@@ -1416,7 +1416,7 @@ export const summarizeWikiPage = (
 export const getSummarizeWikiPageMutationKey = () => ["summarizeWikiPage"] as const;
 
 export const getSummarizeWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1455,13 +1455,13 @@ export type SummarizeWikiPageMutationResult = NonNullable<
   Awaited<ReturnType<typeof summarizeWikiPage>>
 >;
 
-export type SummarizeWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type SummarizeWikiPageMutationError = ErrorType<Problem>;
 export type SummarizeWikiPageMutationVariables = { communityId: number; pageId: number };
 
 /**
- * @summary Summarize Wiki Page
+ * @summary Summarize wiki page
  */
-export const useSummarizeWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSummarizeWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof summarizeWikiPage>>,
@@ -1483,7 +1483,7 @@ export const useSummarizeWikiPage = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * Copy the page, without the pages under it, to the end of where it is
  * filed, as "<title> (Copy)", with its tags, links and properties.
- * @summary Duplicate Wiki Page
+ * @summary Duplicate wiki page
  */
 export const duplicateWikiPage = (
   communityId: number,
@@ -1500,7 +1500,7 @@ export const duplicateWikiPage = (
 export const getDuplicateWikiPageMutationKey = () => ["duplicateWikiPage"] as const;
 
 export const getDuplicateWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1539,13 +1539,13 @@ export type DuplicateWikiPageMutationResult = NonNullable<
   Awaited<ReturnType<typeof duplicateWikiPage>>
 >;
 
-export type DuplicateWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateWikiPageMutationError = ErrorType<Problem>;
 export type DuplicateWikiPageMutationVariables = { communityId: number; pageId: number };
 
 /**
- * @summary Duplicate Wiki Page
+ * @summary Duplicate wiki page
  */
-export const useDuplicateWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateWikiPage>>,
@@ -1569,7 +1569,7 @@ export const useDuplicateWikiPage = <TError = ErrorType<HTTPValidationError>, TC
  *
  * Only the page's new neighbours are renumbered: a position means something
  * among the pages filed together and nothing across the wiki.
- * @summary Move Wiki Page
+ * @summary Move wiki page
  */
 export const moveWikiPage = (
   communityId: number,
@@ -1593,7 +1593,7 @@ export const moveWikiPage = (
 export const getMoveWikiPageMutationKey = () => ["moveWikiPage"] as const;
 
 export const getMoveWikiPageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1630,7 +1630,7 @@ export const getMoveWikiPageMutationOptions = <
 
 export type MoveWikiPageMutationResult = NonNullable<Awaited<ReturnType<typeof moveWikiPage>>>;
 export type MoveWikiPageMutationBody = BodyType<WikiPageMove>;
-export type MoveWikiPageMutationError = ErrorType<HTTPValidationError>;
+export type MoveWikiPageMutationError = ErrorType<Problem>;
 export type MoveWikiPageMutationVariables = {
   communityId: number;
   pageId: number;
@@ -1638,9 +1638,9 @@ export type MoveWikiPageMutationVariables = {
 };
 
 /**
- * @summary Move Wiki Page
+ * @summary Move wiki page
  */
-export const useMoveWikiPage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useMoveWikiPage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof moveWikiPage>>,
@@ -1666,7 +1666,7 @@ export const useMoveWikiPage = <TError = ErrorType<HTTPValidationError>, TContex
  *
  * Anyone the new sharing no longer lets open the wiki is taken off
  * whatever in it names them.
- * @summary Set Wiki Grants
+ * @summary Set wiki grants
  */
 export const setWikiGrants = (
   communityId: number,
@@ -1692,7 +1692,7 @@ export const setWikiGrants = (
 export const getSetWikiGrantsMutationKey = () => ["setWikiGrants"] as const;
 
 export const getSetWikiGrantsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1729,7 +1729,7 @@ export const getSetWikiGrantsMutationOptions = <
 
 export type SetWikiGrantsMutationResult = NonNullable<Awaited<ReturnType<typeof setWikiGrants>>>;
 export type SetWikiGrantsMutationBody = BodyType<ResourceGrantSchema[]>;
-export type SetWikiGrantsMutationError = ErrorType<HTTPValidationError>;
+export type SetWikiGrantsMutationError = ErrorType<Problem>;
 export type SetWikiGrantsMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -1738,9 +1738,9 @@ export type SetWikiGrantsMutationVariables = {
 };
 
 /**
- * @summary Set Wiki Grants
+ * @summary Set wiki grants
  */
-export const useSetWikiGrants = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetWikiGrants = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setWikiGrants>>,
@@ -1761,7 +1761,7 @@ export const useSetWikiGrants = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Copy it, with everything inside it, into an initiative: its own unless the body names another. Read is enough to copy a template; anything else needs write. The copy is shared as its source is while it stays in the same initiative, and carries the tags its maker may set: an installed plug-in's copy carries them only when it holds the scope to tag.
- * @summary Duplicate Wiki
+ * @summary Duplicate wiki
  */
 export const duplicateWiki = (
   communityId: number,
@@ -1785,7 +1785,7 @@ export const duplicateWiki = (
 export const getDuplicateWikiMutationKey = () => ["duplicateWiki"] as const;
 
 export const getDuplicateWikiMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1822,7 +1822,7 @@ export const getDuplicateWikiMutationOptions = <
 
 export type DuplicateWikiMutationResult = NonNullable<Awaited<ReturnType<typeof duplicateWiki>>>;
 export type DuplicateWikiMutationBody = BodyType<ToolDuplicateRequest | null> | undefined;
-export type DuplicateWikiMutationError = ErrorType<HTTPValidationError>;
+export type DuplicateWikiMutationError = ErrorType<Problem>;
 export type DuplicateWikiMutationVariables = {
   communityId: number;
   wikiId: number;
@@ -1830,9 +1830,9 @@ export type DuplicateWikiMutationVariables = {
 };
 
 /**
- * @summary Duplicate Wiki
+ * @summary Duplicate wiki
  */
-export const useDuplicateWiki = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDuplicateWiki = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof duplicateWiki>>,

@@ -181,7 +181,7 @@ async def test_dismissing_removes_it_from_the_next_fetch(
         "/api/v1/announcements/db:424242/dismiss", headers=reader_headers
     )
     assert missing.status_code == 404
-    assert missing.json()["detail"] == "ANNOUNCEMENT_NOT_FOUND"
+    assert missing.json()["code"] == "ANNOUNCEMENT_NOT_FOUND"
     malformed = await client.post(
         "/api/v1/announcements/whatever/dismiss", headers=reader_headers
     )
@@ -298,7 +298,7 @@ async def test_an_uploaded_picture_is_served_even_after_a_re_upload(
         files={"file": ("notes.txt", b"just some text, honestly", "image/png")},
     )
     assert invalid.status_code == 400
-    assert invalid.json()["detail"] == "IMAGE_INVALID"
+    assert invalid.json()["code"] == "IMAGE_INVALID"
 
     first = await client.post(
         images, headers=author_headers, files={"file": ("shot.png", data, "image/png")}

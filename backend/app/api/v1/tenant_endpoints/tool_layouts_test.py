@@ -173,7 +173,7 @@ async def test_a_project_draws_its_layouts_as_shipped_until_one_changes(
     assert shown(calendar.json()) == [("board", True)]
     refused = await put("default", {"kind": "calendar"})
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
+    assert refused.json()["code"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
     calendar = await put("", {"kind": "calendar", "definition": {"hidden": False}})
     assert shown(calendar.json()) == [("board", True), ("calendar", False)]
     opens = await put("default", {"kind": "calendar"})
@@ -185,7 +185,7 @@ async def test_a_project_draws_its_layouts_as_shipped_until_one_changes(
     assert shown(hidden.json()) == [("board", True)]
     last = await put("", {"kind": "board", "definition": {"hidden": True}})
     assert last.status_code == 400
-    assert last.json()["detail"] == "TOOL_LAYOUTS_ONE_LIST_SHOWN"
+    assert last.json()["code"] == "TOOL_LAYOUTS_ONE_LIST_SHOWN"
     reset = await client.delete(f"{url}table", params=params, headers=a.headers)
     assert reset.status_code == 200, reset.text
     assert shown(reset.json()) == [("table", True), ("board", False)]
@@ -211,7 +211,7 @@ async def test_a_project_draws_its_layouts_as_shipped_until_one_changes(
     typed_list = await put("", _for(_BOARD, foreign))
     assert untyped.status_code == 400
     assert stolen.status_code == 404
-    assert stolen.json()["detail"] == "TASK_TYPE_NOT_FOUND"
+    assert stolen.json()["code"] == "TASK_TYPE_NOT_FOUND"
     assert typed_list.status_code == 422
 
     for target in (
@@ -222,7 +222,7 @@ async def test_a_project_draws_its_layouts_as_shipped_until_one_changes(
     ):
         response = await client.get(url, params=target, headers=a.headers)
         assert response.status_code == 400, target
-        assert response.json()["detail"] == "TOOL_LAYOUTS_TARGET_INVALID"
+        assert response.json()["code"] == "TOOL_LAYOUTS_TARGET_INVALID"
 
 
 def _deep(depth: int) -> dict[str, Any]:
@@ -477,7 +477,7 @@ async def test_a_layout_changes_alone_and_keeps_only_what_we_draw(
         response = await client.put(url, params=params, json=payload, headers=a.headers)
         assert response.status_code == status, (case, response.text)
         if detail is not None:
-            assert response.json()["detail"] == detail, case
+            assert response.json()["code"] == detail, case
         if detail == "TOOL_LAYOUTS_TOO_MANY_PLUGIN_PARTS":
             # The wording names the contract's limit.
             assert response.json()["params"] == {"max": str(MAX_PLUGIN_PARTS)}
@@ -625,7 +625,7 @@ async def test_who_reads_and_who_configures_a_projects_and_a_shared_tools_layout
         )
         assert listed.json()["can_configure"] is False, level
         assert [r.status_code for r in (changed, opened, reset)] == [403] * 3, level
-        assert changed.json()["detail"] == "PROJECT_CONFIGURE_REQUIRED"
+        assert changed.json()["code"] == "PROJECT_CONFIGURE_REQUIRED"
     reader = member
 
     outsider = await acting_user(guild_role=CommunityRole.member, guild=owner.guild)
@@ -687,7 +687,7 @@ async def test_who_reads_and_who_configures_a_projects_and_a_shared_tools_layout
     refused = await client.put(
         url, params=calendar_params, json=calendar, headers=reader.headers
     )
-    assert refused.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
+    assert refused.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
     saved = await client.put(
         url, params=calendar_params, json=calendar, headers=owner.headers
     )
@@ -722,7 +722,7 @@ async def test_who_reads_and_who_configures_a_projects_and_a_shared_tools_layout
             f"{url}task", params=calendar_params, headers=owner.headers
         ),
     ):
-        assert wrong.json()["detail"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
+        assert wrong.json()["code"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
 
     def row(kind: str) -> ToolLayout:
         return ToolLayout(
@@ -787,7 +787,7 @@ async def test_a_detail_draws_only_what_its_kind_has(
     ):
         response = await client.put(url, params=params, json=payload, headers=a.headers)
         assert response.status_code == 400, (case, response.text)
-        assert response.json()["detail"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED", case
+        assert response.json()["code"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED", case
 
     await client.put(url, params=_project(a), json=_BOARD, headers=a.headers)
     trashed = await client.delete(a.g(f"/projects/{a.project.id}"), headers=a.headers)
@@ -1004,7 +1004,7 @@ async def test_a_tool_plugins_tables_are_laid_out_as_its_plugin_declares(
             path, params=counters, json=change, headers=admin.headers
         )
         assert response.status_code == 400, (change, response.text)
-        assert response.json()["detail"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
+        assert response.json()["code"] == "TOOL_LAYOUTS_KIND_NOT_ALLOWED"
 
     saved = await client.put(
         path,

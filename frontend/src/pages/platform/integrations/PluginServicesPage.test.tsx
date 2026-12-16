@@ -778,7 +778,7 @@ describe("PluginServicePage", () => {
           response: {
             status: 400,
             data: {
-              detail: "PLUGIN_SERVICE_VENDOR_CHECK_REFUSED",
+              code: "PLUGIN_SERVICE_VENDOR_CHECK_REFUSED",
               params: {
                 fields: "app_slug",
                 message: JSON.stringify({ en: "The id and key belong to another name." }),
@@ -943,7 +943,7 @@ describe("PluginServicePage", () => {
       connectMutate.mockImplementation((_vars, { onError }) =>
         onError({
           isAxiosError: true,
-          response: { data: { detail: "PLUGIN_SERVICE_KEYS_CHANGED" } },
+          response: { data: { code: "PLUGIN_SERVICE_KEYS_CHANGED" } },
         })
       );
       await renderPluginPage();

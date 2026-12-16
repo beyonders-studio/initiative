@@ -111,7 +111,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
         json={"resource_type": "file", "resource_id": file_id},
         headers=reader.headers,
     )
-    assert again.json()["detail"] == "SHARE_REQUEST_ALREADY_PENDING"
+    assert again.json()["code"] == "SHARE_REQUEST_ALREADY_PENDING"
     assert (
         len(await _told(session, owner.user.id, NotificationType.share_requested)) == 1
     )
@@ -133,7 +133,7 @@ async def test_a_member_asks_for_what_they_cannot_open_and_the_owner_answers(
             json={"ids": [request["id"]], "approve": True},
             headers=reader.headers,
         )
-    ).json()["detail"] == "SHARE_REQUEST_CANNOT_ANSWER"
+    ).json()["code"] == "SHARE_REQUEST_CANNOT_ANSWER"
 
     answered = await client.post(
         owner.g("/share-requests/answer"),

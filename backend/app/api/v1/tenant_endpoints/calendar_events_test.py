@@ -46,6 +46,7 @@ from app.testing import (
     create_tag,
     drain_notices,
     get_auth_headers,
+    refusal_body,
     route_session_to_guild,
     switch_tools,
 )
@@ -218,7 +219,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
         },
     )
     assert sneaky.status_code == 403
-    assert sneaky.json() == Tool.calendar.write_required().body
+    assert sneaky.json() == refusal_body(Tool.calendar.write_required())
 
     backwards = await client.post(
         organizer.g("/calendar-events/"),
@@ -239,7 +240,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
         url, headers=organizer.headers, json={"end_at": "2000-01-01T00:00:00Z"}
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == CalendarEventMessages.ENDS_BEFORE_START
+    assert response.json()["code"] == CalendarEventMessages.ENDS_BEFORE_START
 
     for field in ("title", "start_at", "end_at", "all_day", "rsvp_open"):
         response = await client.patch(
@@ -283,7 +284,7 @@ async def test_an_event_is_written_by_its_calendar_s_writers_and_checked(
         json={"description": "Mine", "description_base": "Theirs"},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == CommonMessages.DESCRIPTION_CHANGED
+    assert stale.json()["code"] == CommonMessages.DESCRIPTION_CHANGED
     assert current.status_code == 200
     assert current.json()["description"] == "Mine"
 
@@ -393,7 +394,7 @@ async def test_attendees_hear_of_their_events_and_the_organizer_of_answers(
         json={"rsvp_status": "accepted"},
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == CalendarEventMessages.RSVP_CLOSED
+    assert refused.json()["code"] == CalendarEventMessages.RSVP_CLOSED
     answered = await client.patch(
         organizer.g(f"/calendar-events/{event.id}/rsvp"),
         headers=joiner.headers,
@@ -503,7 +504,7 @@ async def test_one_occurrence_changes_alone(
         json={**standup, "recurrence": "FREQ=DAILY;INTERVAL=7;BYDAY=TU"},
     )
     assert never.status_code == 422
-    assert never.json()["detail"] == "RECURRENCE_INVALID"
+    assert never.json()["code"] == "RECURRENCE_INVALID"
     created = await client.post(
         organizer.g("/calendar-events/"), headers=organizer.headers, json=standup
     )
@@ -605,7 +606,7 @@ async def test_one_occurrence_changes_alone(
         headers=attendee.headers,
         json={"rsvp_status": "accepted"},
     )
-    assert unnamed.json()["detail"] == "CALENDAR_EVENT_OCCURRENCE_REQUIRED"
+    assert unnamed.json()["code"] == "CALENDAR_EVENT_OCCURRENCE_REQUIRED"
 
     async def answer(event_id: int, occurrence: str | None = None) -> str:
         read = await client.get(
@@ -949,7 +950,7 @@ async def test_a_move_needs_write_on_both_calendars_and_leaves_values_behind(
         headers=a.headers,
         json={"calendar_id": elsewhere.id},
     )
-    assert kept_in.json()["detail"] == "INITIATIVE_CONTENT_KEPT_IN", kept_in.text
+    assert kept_in.json()["code"] == "INITIATIVE_CONTENT_KEPT_IN", kept_in.text
     initiative.keep_content_in = False
     session.add(initiative)
     await session.commit()
@@ -1234,7 +1235,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
     assert [at["user"]["id"] for at in response.json()["attendees"]] == [member.user.id]
     response = await invite(stranger.user.id)
     assert response.status_code == 422
-    assert response.json()["detail"] == CommonMessages.PERSON_CANNOT_READ
+    assert response.json()["code"] == CommonMessages.PERSON_CANNOT_READ
 
     definition = await create_property_definition(session, a.initiative)
     route = a.g(f"/properties/calendar_event/{guild_event.id}")
@@ -1244,7 +1245,7 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
         json={"values": [{"property_id": definition.id, "value": "anything"}]},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == PropertyMessages.DEFINITION_NOT_FOUND
+    assert response.json()["code"] == PropertyMessages.DEFINITION_NOT_FOUND
     cleared = await client.put(route, headers=a.headers, json={"values": []})
     assert cleared.status_code == 200, cleared.text
     assert cleared.json() == []
@@ -1256,4 +1257,4 @@ async def test_a_guild_calendar_s_events_reach_the_guild_and_no_initiative(
             json={"calendar_id": into.id},
         )
         assert crossed.status_code == 400, moving.title
-        assert crossed.json()["detail"] == CalendarEventMessages.CANNOT_CROSS_SCOPE
+        assert crossed.json()["code"] == CalendarEventMessages.CANNOT_CROSS_SCOPE

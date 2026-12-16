@@ -14,7 +14,7 @@ import type {
 
 import type {
   BulkResponse,
-  HTTPValidationError,
+  Problem,
   PropertySummary,
   PropertyValuesBulkSetRequest,
   PropertyValuesSetRequest,
@@ -29,7 +29,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
  * What ``PUT /properties/{target}/{entity_id}`` does, to each of many
  * things of one kind: every one of them, or none when any one is refused.
  * With ``merge``, each keeps the values the request does not name.
- * @summary Set Properties In Bulk
+ * @summary Set properties in bulk
  */
 export const setPropertiesInBulk = (
   communityId: number,
@@ -53,7 +53,7 @@ export const setPropertiesInBulk = (
 export const getSetPropertiesInBulkMutationKey = () => ["setPropertiesInBulk"] as const;
 
 export const getSetPropertiesInBulkMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -92,7 +92,7 @@ export type SetPropertiesInBulkMutationResult = NonNullable<
   Awaited<ReturnType<typeof setPropertiesInBulk>>
 >;
 export type SetPropertiesInBulkMutationBody = BodyType<PropertyValuesBulkSetRequest>;
-export type SetPropertiesInBulkMutationError = ErrorType<HTTPValidationError>;
+export type SetPropertiesInBulkMutationError = ErrorType<Problem>;
 export type SetPropertiesInBulkMutationVariables = {
   communityId: number;
   target: string;
@@ -100,9 +100,9 @@ export type SetPropertiesInBulkMutationVariables = {
 };
 
 /**
- * @summary Set Properties In Bulk
+ * @summary Set properties in bulk
  */
-export const useSetPropertiesInBulk = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetPropertiesInBulk = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setPropertiesInBulk>>,
@@ -132,7 +132,7 @@ export const useSetPropertiesInBulk = <TError = ErrorType<HTTPValidationError>, 
  * initiative carries none. Values are validated against each definition's
  * type and options. An installed plug-in names the person a person-valued
  * property holds by its reference for them. An empty list clears them all.
- * @summary Set Properties
+ * @summary Set properties
  */
 export const setProperties = (
   communityId: number,
@@ -157,7 +157,7 @@ export const setProperties = (
 export const getSetPropertiesMutationKey = () => ["setProperties"] as const;
 
 export const getSetPropertiesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -194,7 +194,7 @@ export const getSetPropertiesMutationOptions = <
 
 export type SetPropertiesMutationResult = NonNullable<Awaited<ReturnType<typeof setProperties>>>;
 export type SetPropertiesMutationBody = BodyType<PropertyValuesSetRequest>;
-export type SetPropertiesMutationError = ErrorType<HTTPValidationError>;
+export type SetPropertiesMutationError = ErrorType<Problem>;
 export type SetPropertiesMutationVariables = {
   communityId: number;
   target: string;
@@ -203,9 +203,9 @@ export type SetPropertiesMutationVariables = {
 };
 
 /**
- * @summary Set Properties
+ * @summary Set properties
  */
-export const useSetProperties = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetProperties = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setProperties>>,

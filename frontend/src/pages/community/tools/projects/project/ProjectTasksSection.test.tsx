@@ -667,10 +667,7 @@ describe("ProjectTasksSection ticking tasks off", () => {
     await waitFor(() => expect(replies).toHaveLength(1));
     expect(await doneBox("Chore 1")).toBeChecked();
 
-    answer(
-      0,
-      HttpResponse.json({ detail: "NOT_FOUND", params: { kind: "task" } }, { status: 404 })
-    );
+    answer(0, HttpResponse.json({ code: "NOT_FOUND", params: { kind: "task" } }, { status: 404 }));
 
     await waitFor(async () => expect(await doneBox("Chore 1")).not.toBeChecked());
   });

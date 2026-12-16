@@ -22,11 +22,11 @@ import type {
 
 import type {
   ContentHoldRead,
-  HTTPValidationError,
   HoldCreate,
   HoldPlaced,
   HoldReleaseCreate,
   ListHoldsParams,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -52,7 +52,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * Hold something for the platform. From now on it reads as absent to the
  * whole community, whoever held it included.
- * @summary Place Hold
+ * @summary Place hold
  */
 export const placeHold = (
   communityId: number,
@@ -75,7 +75,7 @@ export const placeHold = (
 export const getPlaceHoldMutationKey = () => ["placeHold"] as const;
 
 export const getPlaceHoldMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -112,13 +112,13 @@ export const getPlaceHoldMutationOptions = <
 
 export type PlaceHoldMutationResult = NonNullable<Awaited<ReturnType<typeof placeHold>>>;
 export type PlaceHoldMutationBody = BodyType<HoldCreate>;
-export type PlaceHoldMutationError = ErrorType<HTTPValidationError>;
+export type PlaceHoldMutationError = ErrorType<Problem>;
 export type PlaceHoldMutationVariables = { communityId: number; data: BodyType<HoldCreate> };
 
 /**
- * @summary Place Hold
+ * @summary Place hold
  */
-export const usePlaceHold = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePlaceHold = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof placeHold>>,
@@ -141,7 +141,7 @@ export const usePlaceHold = <TError = ErrorType<HTTPValidationError>, TContext =
  * The holds in the community, newest first, for a ``moderate``
  * grantee. Anyone else is refused rather than shown none, so a reader
  * without the grant is told so rather than told nothing is held.
- * @summary List Holds
+ * @summary List holds
  */
 export const listHolds = (
   communityId: number,
@@ -161,7 +161,7 @@ export const getListHoldsQueryKey = (communityId: number, params?: ListHoldsPara
 
 export const getListHoldsQueryOptions = <
   TData = Awaited<ReturnType<typeof listHolds>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListHoldsParams,
@@ -188,11 +188,11 @@ export const getListHoldsQueryOptions = <
 };
 
 export type ListHoldsQueryResult = NonNullable<Awaited<ReturnType<typeof listHolds>>>;
-export type ListHoldsQueryError = ErrorType<HTTPValidationError>;
+export type ListHoldsQueryError = ErrorType<Problem>;
 
 export function useListHolds<
   TData = Awaited<ReturnType<typeof listHolds>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListHoldsParams,
@@ -212,7 +212,7 @@ export function useListHolds<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHolds<
   TData = Awaited<ReturnType<typeof listHolds>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListHoldsParams,
@@ -232,7 +232,7 @@ export function useListHolds<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListHolds<
   TData = Awaited<ReturnType<typeof listHolds>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListHoldsParams,
@@ -243,12 +243,12 @@ export function useListHolds<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Holds
+ * @summary List holds
  */
 
 export function useListHolds<
   TData = Awaited<ReturnType<typeof listHolds>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListHoldsParams,
@@ -271,7 +271,7 @@ export function useListHolds<
  * End a hold: ``restore`` it, ``remove`` it — through the community's
  * moderation log, a comment to a tombstone and anything else to the trash —
  * or ``purge`` it. The platform's alone, under a ``moderate`` grant.
- * @summary Release Hold
+ * @summary Release hold
  */
 export const releaseHold = (
   communityId: number,
@@ -295,7 +295,7 @@ export const releaseHold = (
 export const getReleaseHoldMutationKey = () => ["releaseHold"] as const;
 
 export const getReleaseHoldMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -332,7 +332,7 @@ export const getReleaseHoldMutationOptions = <
 
 export type ReleaseHoldMutationResult = NonNullable<Awaited<ReturnType<typeof releaseHold>>>;
 export type ReleaseHoldMutationBody = BodyType<HoldReleaseCreate>;
-export type ReleaseHoldMutationError = ErrorType<HTTPValidationError>;
+export type ReleaseHoldMutationError = ErrorType<Problem>;
 export type ReleaseHoldMutationVariables = {
   communityId: number;
   holdId: number;
@@ -340,9 +340,9 @@ export type ReleaseHoldMutationVariables = {
 };
 
 /**
- * @summary Release Hold
+ * @summary Release hold
  */
-export const useReleaseHold = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReleaseHold = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof releaseHold>>,

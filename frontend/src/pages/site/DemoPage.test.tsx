@@ -128,7 +128,7 @@ describe("the demo page", () => {
     server.use(
       http.post(REDEEM, () =>
         busy
-          ? HttpResponse.json({ detail: "DEMO_BUSY" }, { status: 503 })
+          ? HttpResponse.json({ code: "DEMO_BUSY" }, { status: 503 })
           : HttpResponse.json({ access_token: "demo-token", community_id: 7, import_job_id: 3 })
       )
     );

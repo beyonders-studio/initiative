@@ -27,7 +27,6 @@ import type {
   ClearSecondFactorParams,
   DeleteUserParams,
   ExportPlatformUsersCsvParams,
-  HTTPValidationError,
   LiftSignInLockParams,
   ListAllUsersParams,
   OperatorAccountCaseRead,
@@ -38,6 +37,7 @@ import type {
   OperatorUserRead,
   OperatorUsernameUpdate,
   PlatformRoleUpdate,
+  Problem,
   ReactivateUserParams,
   RemoveUserAvatarParams,
   RestoreDeletedUserParams,
@@ -80,7 +80,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * Ordered by ``sort_by`` when given; otherwise nearest match first while
  * searching, and oldest account first while not.
- * @summary List All Users
+ * @summary List all users
  */
 export const listAllUsers = (
   params?: ListAllUsersParams,
@@ -99,7 +99,7 @@ export const getListAllUsersQueryKey = (params?: ListAllUsersParams) => {
 
 export const getListAllUsersQueryOptions = <
   TData = Awaited<ReturnType<typeof listAllUsers>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAllUsersParams,
   options?: {
@@ -122,11 +122,11 @@ export const getListAllUsersQueryOptions = <
 };
 
 export type ListAllUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listAllUsers>>>;
-export type ListAllUsersQueryError = ErrorType<HTTPValidationError>;
+export type ListAllUsersQueryError = ErrorType<Problem>;
 
 export function useListAllUsers<
   TData = Awaited<ReturnType<typeof listAllUsers>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListAllUsersParams,
   options: {
@@ -145,7 +145,7 @@ export function useListAllUsers<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAllUsers<
   TData = Awaited<ReturnType<typeof listAllUsers>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAllUsersParams,
   options?: {
@@ -164,7 +164,7 @@ export function useListAllUsers<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAllUsers<
   TData = Awaited<ReturnType<typeof listAllUsers>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAllUsersParams,
   options?: {
@@ -174,12 +174,12 @@ export function useListAllUsers<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List All Users
+ * @summary List all users
  */
 
 export function useListAllUsers<
   TData = Awaited<ReturnType<typeof listAllUsers>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListAllUsersParams,
   options?: {
@@ -201,7 +201,7 @@ export function useListAllUsers<
  * Export platform users as a CSV file. Pass `user_id` one or more times to
  * restrict the export to a subset. Without `user_id`, every user is included.
  * Support and above (``users.read``).
- * @summary Export Platform Users Csv
+ * @summary Export platform users CSV
  */
 export const exportPlatformUsersCsv = (
   params?: ExportPlatformUsersCsvParams,
@@ -220,7 +220,7 @@ export const getExportPlatformUsersCsvQueryKey = (params?: ExportPlatformUsersCs
 
 export const getExportPlatformUsersCsvQueryOptions = <
   TData = Awaited<ReturnType<typeof exportPlatformUsersCsv>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ExportPlatformUsersCsvParams,
   options?: {
@@ -247,11 +247,11 @@ export const getExportPlatformUsersCsvQueryOptions = <
 export type ExportPlatformUsersCsvQueryResult = NonNullable<
   Awaited<ReturnType<typeof exportPlatformUsersCsv>>
 >;
-export type ExportPlatformUsersCsvQueryError = ErrorType<HTTPValidationError>;
+export type ExportPlatformUsersCsvQueryError = ErrorType<Problem>;
 
 export function useExportPlatformUsersCsv<
   TData = Awaited<ReturnType<typeof exportPlatformUsersCsv>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ExportPlatformUsersCsvParams,
   options: {
@@ -272,7 +272,7 @@ export function useExportPlatformUsersCsv<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useExportPlatformUsersCsv<
   TData = Awaited<ReturnType<typeof exportPlatformUsersCsv>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ExportPlatformUsersCsvParams,
   options?: {
@@ -293,7 +293,7 @@ export function useExportPlatformUsersCsv<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useExportPlatformUsersCsv<
   TData = Awaited<ReturnType<typeof exportPlatformUsersCsv>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ExportPlatformUsersCsvParams,
   options?: {
@@ -305,12 +305,12 @@ export function useExportPlatformUsersCsv<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Export Platform Users Csv
+ * @summary Export platform users CSV
  */
 
 export function useExportPlatformUsersCsv<
   TData = Awaited<ReturnType<typeof exportPlatformUsersCsv>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ExportPlatformUsersCsvParams,
   options?: {
@@ -340,7 +340,7 @@ export function useExportPlatformUsersCsv<
  * A clear, never a read — nothing here hands back the seed or the codes, to
  * this caller or any other. Their sessions and any part-way sign-in go with
  * it, and the account is told.
- * @summary Clear Second Factor
+ * @summary Clear second factor
  */
 export const clearSecondFactor = (
   userId: number,
@@ -357,7 +357,7 @@ export const clearSecondFactor = (
 export const getClearSecondFactorMutationKey = () => ["clearSecondFactor"] as const;
 
 export const getClearSecondFactorMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -396,16 +396,16 @@ export type ClearSecondFactorMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearSecondFactor>>
 >;
 
-export type ClearSecondFactorMutationError = ErrorType<HTTPValidationError>;
+export type ClearSecondFactorMutationError = ErrorType<Problem>;
 export type ClearSecondFactorMutationVariables = {
   userId: number;
   params?: ClearSecondFactorParams;
 };
 
 /**
- * @summary Clear Second Factor
+ * @summary Clear second factor
  */
-export const useClearSecondFactor = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearSecondFactor = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearSecondFactor>>,
@@ -429,7 +429,7 @@ export const useClearSecondFactor = <TError = ErrorType<HTTPValidationError>, TC
  *
  * For an account somebody else may be signed in to: its holder signs in
  * again, and whoever else had it does not. Its open connections close now.
- * @summary Sign User Out Everywhere
+ * @summary Sign user out everywhere
  */
 export const signUserOutEverywhere = (
   userId: number,
@@ -446,7 +446,7 @@ export const signUserOutEverywhere = (
 export const getSignUserOutEverywhereMutationKey = () => ["signUserOutEverywhere"] as const;
 
 export const getSignUserOutEverywhereMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -485,19 +485,16 @@ export type SignUserOutEverywhereMutationResult = NonNullable<
   Awaited<ReturnType<typeof signUserOutEverywhere>>
 >;
 
-export type SignUserOutEverywhereMutationError = ErrorType<HTTPValidationError>;
+export type SignUserOutEverywhereMutationError = ErrorType<Problem>;
 export type SignUserOutEverywhereMutationVariables = {
   userId: number;
   params?: SignUserOutEverywhereParams;
 };
 
 /**
- * @summary Sign User Out Everywhere
+ * @summary Sign user out everywhere
  */
-export const useSignUserOutEverywhere = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useSignUserOutEverywhere = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof signUserOutEverywhere>>,
@@ -523,7 +520,7 @@ export const useSignUserOutEverywhere = <
  * them; ``custom_status`` its status line; ``decorations`` its banner, frame
  * and trophies. Like a picture takedown, for what breaches the terms of use:
  * its holder may set them again.
- * @summary Clear Profile Field
+ * @summary Clear profile field
  */
 export const clearProfileField = (
   userId: number,
@@ -541,7 +538,7 @@ export const clearProfileField = (
 export const getClearProfileFieldMutationKey = () => ["clearProfileField"] as const;
 
 export const getClearProfileFieldMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -580,7 +577,7 @@ export type ClearProfileFieldMutationResult = NonNullable<
   Awaited<ReturnType<typeof clearProfileField>>
 >;
 
-export type ClearProfileFieldMutationError = ErrorType<HTTPValidationError>;
+export type ClearProfileFieldMutationError = ErrorType<Problem>;
 export type ClearProfileFieldMutationVariables = {
   userId: number;
   field: "display_names" | "custom_status" | "decorations";
@@ -588,9 +585,9 @@ export type ClearProfileFieldMutationVariables = {
 };
 
 /**
- * @summary Clear Profile Field
+ * @summary Clear profile field
  */
-export const useClearProfileField = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearProfileField = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearProfileField>>,
@@ -612,7 +609,7 @@ export const useClearProfileField = <TError = ErrorType<HTTPValidationError>, TC
 /**
  * The open operations cases an account filed or is the subject of
  * (``users.read``): where each lives, to open it, and nothing it says.
- * @summary List Account Cases
+ * @summary List account cases
  */
 export const listAccountCases = (
   userId: number,
@@ -631,7 +628,7 @@ export const getListAccountCasesQueryKey = (userId: number) => {
 
 export const getListAccountCasesQueryOptions = <
   TData = Awaited<ReturnType<typeof listAccountCases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -657,11 +654,11 @@ export const getListAccountCasesQueryOptions = <
 };
 
 export type ListAccountCasesQueryResult = NonNullable<Awaited<ReturnType<typeof listAccountCases>>>;
-export type ListAccountCasesQueryError = ErrorType<HTTPValidationError>;
+export type ListAccountCasesQueryError = ErrorType<Problem>;
 
 export function useListAccountCases<
   TData = Awaited<ReturnType<typeof listAccountCases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options: {
@@ -680,7 +677,7 @@ export function useListAccountCases<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAccountCases<
   TData = Awaited<ReturnType<typeof listAccountCases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -699,7 +696,7 @@ export function useListAccountCases<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListAccountCases<
   TData = Awaited<ReturnType<typeof listAccountCases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -709,12 +706,12 @@ export function useListAccountCases<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Account Cases
+ * @summary List account cases
  */
 
 export function useListAccountCases<
   TData = Awaited<ReturnType<typeof listAccountCases>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -736,7 +733,7 @@ export function useListAccountCases<
  * Trigger a password reset email for a user (``users.manage``).
  *
  * Refused where the deployment takes no password, as the reset it links to is.
- * @summary Trigger Password Reset
+ * @summary Trigger password reset
  */
 export const triggerPasswordReset = (
   userId: number,
@@ -753,7 +750,7 @@ export const triggerPasswordReset = (
 export const getTriggerPasswordResetMutationKey = () => ["triggerPasswordReset"] as const;
 
 export const getTriggerPasswordResetMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -792,19 +789,16 @@ export type TriggerPasswordResetMutationResult = NonNullable<
   Awaited<ReturnType<typeof triggerPasswordReset>>
 >;
 
-export type TriggerPasswordResetMutationError = ErrorType<HTTPValidationError>;
+export type TriggerPasswordResetMutationError = ErrorType<Problem>;
 export type TriggerPasswordResetMutationVariables = {
   userId: number;
   params?: TriggerPasswordResetParams;
 };
 
 /**
- * @summary Trigger Password Reset
+ * @summary Trigger password reset
  */
-export const useTriggerPasswordReset = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useTriggerPasswordReset = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof triggerPasswordReset>>,
@@ -829,7 +823,7 @@ export const useTriggerPasswordReset = <
  * For somebody whose first letter expired or never arrived. It goes to the
  * address they signed up with and replaces the one they were sent; the
  * invite that letter was waiting on still joins when they confirm.
- * @summary Resend Verification Email
+ * @summary Resend verification email
  */
 export const resendVerificationEmail = (
   userId: number,
@@ -845,7 +839,7 @@ export const resendVerificationEmail = (
 export const getResendVerificationEmailMutationKey = () => ["resendVerificationEmail"] as const;
 
 export const getResendVerificationEmailMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -884,16 +878,13 @@ export type ResendVerificationEmailMutationResult = NonNullable<
   Awaited<ReturnType<typeof resendVerificationEmail>>
 >;
 
-export type ResendVerificationEmailMutationError = ErrorType<HTTPValidationError>;
+export type ResendVerificationEmailMutationError = ErrorType<Problem>;
 export type ResendVerificationEmailMutationVariables = { userId: number };
 
 /**
- * @summary Resend Verification Email
+ * @summary Resend verification email
  */
-export const useResendVerificationEmail = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useResendVerificationEmail = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof resendVerificationEmail>>,
@@ -917,7 +908,7 @@ export const useResendVerificationEmail = <
  *
  * A suspension is lifted through ``suspension`` and a pending deletion
  * called off through ``restore``; this reopens only a deactivated account.
- * @summary Reactivate User
+ * @summary Reactivate user
  */
 export const reactivateUser = (
   userId: number,
@@ -934,7 +925,7 @@ export const reactivateUser = (
 export const getReactivateUserMutationKey = () => ["reactivateUser"] as const;
 
 export const getReactivateUserMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -971,13 +962,13 @@ export const getReactivateUserMutationOptions = <
 
 export type ReactivateUserMutationResult = NonNullable<Awaited<ReturnType<typeof reactivateUser>>>;
 
-export type ReactivateUserMutationError = ErrorType<HTTPValidationError>;
+export type ReactivateUserMutationError = ErrorType<Problem>;
 export type ReactivateUserMutationVariables = { userId: number; params?: ReactivateUserParams };
 
 /**
- * @summary Reactivate User
+ * @summary Reactivate user
  */
-export const useReactivateUser = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReactivateUser = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof reactivateUser>>,
@@ -1011,7 +1002,7 @@ export const useReactivateUser = <TError = ErrorType<HTTPValidationError>, TCont
  * Separate from ``reactivate``, which is for a *deactivated* account and
  * gives back an account with no communities — the memberships that one
  * dropped are not coming back.
- * @summary Restore Deleted User
+ * @summary Restore deleted user
  */
 export const restoreDeletedUser = (
   userId: number,
@@ -1028,7 +1019,7 @@ export const restoreDeletedUser = (
 export const getRestoreDeletedUserMutationKey = () => ["restoreDeletedUser"] as const;
 
 export const getRestoreDeletedUserMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1067,16 +1058,16 @@ export type RestoreDeletedUserMutationResult = NonNullable<
   Awaited<ReturnType<typeof restoreDeletedUser>>
 >;
 
-export type RestoreDeletedUserMutationError = ErrorType<HTTPValidationError>;
+export type RestoreDeletedUserMutationError = ErrorType<Problem>;
 export type RestoreDeletedUserMutationVariables = {
   userId: number;
   params?: RestoreDeletedUserParams;
 };
 
 /**
- * @summary Restore Deleted User
+ * @summary Restore deleted user
  */
-export const useRestoreDeletedUser = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRestoreDeletedUser = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof restoreDeletedUser>>,
@@ -1109,7 +1100,7 @@ export const useRestoreDeletedUser = <TError = ErrorType<HTTPValidationError>, T
  * The bytes are destroyed rather than hidden. Runs on the system engine
  * because the row policies scope every request-path write to the caller's own
  * avatar, so the capability check above, bounded by rank, is what admits it.
- * @summary Remove User Avatar
+ * @summary Remove user avatar
  */
 export const removeUserAvatar = (
   userId: number,
@@ -1126,7 +1117,7 @@ export const removeUserAvatar = (
 export const getRemoveUserAvatarMutationKey = () => ["removeUserAvatar"] as const;
 
 export const getRemoveUserAvatarMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1165,13 +1156,13 @@ export type RemoveUserAvatarMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeUserAvatar>>
 >;
 
-export type RemoveUserAvatarMutationError = ErrorType<HTTPValidationError>;
+export type RemoveUserAvatarMutationError = ErrorType<Problem>;
 export type RemoveUserAvatarMutationVariables = { userId: number; params?: RemoveUserAvatarParams };
 
 /**
- * @summary Remove User Avatar
+ * @summary Remove user avatar
  */
-export const useRemoveUserAvatar = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRemoveUserAvatar = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeUserAvatar>>,
@@ -1204,7 +1195,7 @@ export const useRemoveUserAvatar = <TError = ErrorType<HTTPValidationError>, TCo
  *
  * This also marks the handle as chosen, so its owner cannot immediately spend
  * a pick on undoing a moderation decision.
- * @summary Set User Username
+ * @summary Set user username
  */
 export const setUserUsername = (
   userId: number,
@@ -1229,7 +1220,7 @@ export const setUserUsername = (
 export const getSetUserUsernameMutationKey = () => ["setUserUsername"] as const;
 
 export const getSetUserUsernameMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1268,7 +1259,7 @@ export type SetUserUsernameMutationResult = NonNullable<
   Awaited<ReturnType<typeof setUserUsername>>
 >;
 export type SetUserUsernameMutationBody = BodyType<OperatorUsernameUpdate>;
-export type SetUserUsernameMutationError = ErrorType<HTTPValidationError>;
+export type SetUserUsernameMutationError = ErrorType<Problem>;
 export type SetUserUsernameMutationVariables = {
   userId: number;
   data: BodyType<OperatorUsernameUpdate>;
@@ -1276,9 +1267,9 @@ export type SetUserUsernameMutationVariables = {
 };
 
 /**
- * @summary Set User Username
+ * @summary Set user username
  */
-export const useSetUserUsername = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetUserUsername = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setUserUsername>>,
@@ -1309,7 +1300,7 @@ export const useSetUserUsername = <TError = ErrorType<HTTPValidationError>, TCon
  * Gated on ``content.moderate`` (moderator and above). No PAM grant is involved:
  * this is a platform action about an account, not access to a guild's
  * content.
- * @summary Set User Suspension
+ * @summary Set user suspension
  */
 export const setUserSuspension = (
   userId: number,
@@ -1334,7 +1325,7 @@ export const setUserSuspension = (
 export const getSetUserSuspensionMutationKey = () => ["setUserSuspension"] as const;
 
 export const getSetUserSuspensionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1373,7 +1364,7 @@ export type SetUserSuspensionMutationResult = NonNullable<
   Awaited<ReturnType<typeof setUserSuspension>>
 >;
 export type SetUserSuspensionMutationBody = BodyType<OperatorSuspensionUpdate>;
-export type SetUserSuspensionMutationError = ErrorType<HTTPValidationError>;
+export type SetUserSuspensionMutationError = ErrorType<Problem>;
 export type SetUserSuspensionMutationVariables = {
   userId: number;
   data: BodyType<OperatorSuspensionUpdate>;
@@ -1381,9 +1372,9 @@ export type SetUserSuspensionMutationVariables = {
 };
 
 /**
- * @summary Set User Suspension
+ * @summary Set user suspension
  */
-export const useSetUserSuspension = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSetUserSuspension = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof setUserSuspension>>,
@@ -1409,7 +1400,7 @@ export const useSetUserSuspension = <TError = ErrorType<HTTPValidationError>, TC
  * within a day. This lifts the lock now, and starts both counts over.
  *
  * Gated on ``users.manage`` (moderator and above), like a suspension.
- * @summary Lift Sign In Lock
+ * @summary Lift sign in lock
  */
 export const liftSignInLock = (
   userId: number,
@@ -1426,7 +1417,7 @@ export const liftSignInLock = (
 export const getLiftSignInLockMutationKey = () => ["liftSignInLock"] as const;
 
 export const getLiftSignInLockMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1463,13 +1454,13 @@ export const getLiftSignInLockMutationOptions = <
 
 export type LiftSignInLockMutationResult = NonNullable<Awaited<ReturnType<typeof liftSignInLock>>>;
 
-export type LiftSignInLockMutationError = ErrorType<HTTPValidationError>;
+export type LiftSignInLockMutationError = ErrorType<Problem>;
 export type LiftSignInLockMutationVariables = { userId: number; params?: LiftSignInLockParams };
 
 /**
- * @summary Lift Sign In Lock
+ * @summary Lift sign in lock
  */
-export const useLiftSignInLock = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useLiftSignInLock = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof liftSignInLock>>,
@@ -1494,7 +1485,7 @@ export const useLiftSignInLock = <TError = ErrorType<HTTPValidationError>, TCont
  * The keys stay on the account's own list, marked off, so its holder can see
  * what stopped and make new ones. Gated on ``users.manage``, like a
  * suspension.
- * @summary Revoke User Api Keys
+ * @summary Revoke user API keys
  */
 export const revokeUserApiKeys = (
   userId: number,
@@ -1511,7 +1502,7 @@ export const revokeUserApiKeys = (
 export const getRevokeUserApiKeysMutationKey = () => ["revokeUserApiKeys"] as const;
 
 export const getRevokeUserApiKeysMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1550,16 +1541,16 @@ export type RevokeUserApiKeysMutationResult = NonNullable<
   Awaited<ReturnType<typeof revokeUserApiKeys>>
 >;
 
-export type RevokeUserApiKeysMutationError = ErrorType<HTTPValidationError>;
+export type RevokeUserApiKeysMutationError = ErrorType<Problem>;
 export type RevokeUserApiKeysMutationVariables = {
   userId: number;
   params?: RevokeUserApiKeysParams;
 };
 
 /**
- * @summary Revoke User Api Keys
+ * @summary Revoke user API keys
  */
-export const useRevokeUserApiKeys = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRevokeUserApiKeys = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof revokeUserApiKeys>>,
@@ -1598,7 +1589,7 @@ export const useRevokeUserApiKeys = <TError = ErrorType<HTTPValidationError>, TC
  * support work rather than a moderation decision. Recorded either way: it is
  * one person restoring another's access, which is exactly the kind of thing
  * a log is for.
- * @summary Clear Age Block
+ * @summary Clear age block
  */
 export const clearAgeBlock = (
   userId: number,
@@ -1615,7 +1606,7 @@ export const clearAgeBlock = (
 export const getClearAgeBlockMutationKey = () => ["clearAgeBlock"] as const;
 
 export const getClearAgeBlockMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1652,13 +1643,13 @@ export const getClearAgeBlockMutationOptions = <
 
 export type ClearAgeBlockMutationResult = NonNullable<Awaited<ReturnType<typeof clearAgeBlock>>>;
 
-export type ClearAgeBlockMutationError = ErrorType<HTTPValidationError>;
+export type ClearAgeBlockMutationError = ErrorType<Problem>;
 export type ClearAgeBlockMutationVariables = { userId: number; params?: ClearAgeBlockParams };
 
 /**
- * @summary Clear Age Block
+ * @summary Clear age block
  */
-export const useClearAgeBlock = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClearAgeBlock = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof clearAgeBlock>>,
@@ -1683,7 +1674,7 @@ export const useClearAgeBlock = <TError = ErrorType<HTTPValidationError>, TConte
  * Restrictions:
  * - Cannot change your own role
  * - Cannot demote the last owner
- * @summary Update Platform Role
+ * @summary Update platform role
  */
 export const updatePlatformRole = (
   userId: number,
@@ -1708,7 +1699,7 @@ export const updatePlatformRole = (
 export const getUpdatePlatformRoleMutationKey = () => ["updatePlatformRole"] as const;
 
 export const getUpdatePlatformRoleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1747,7 +1738,7 @@ export type UpdatePlatformRoleMutationResult = NonNullable<
   Awaited<ReturnType<typeof updatePlatformRole>>
 >;
 export type UpdatePlatformRoleMutationBody = BodyType<PlatformRoleUpdate>;
-export type UpdatePlatformRoleMutationError = ErrorType<HTTPValidationError>;
+export type UpdatePlatformRoleMutationError = ErrorType<Problem>;
 export type UpdatePlatformRoleMutationVariables = {
   userId: number;
   data: BodyType<PlatformRoleUpdate>;
@@ -1755,9 +1746,9 @@ export type UpdatePlatformRoleMutationVariables = {
 };
 
 /**
- * @summary Update Platform Role
+ * @summary Update platform role
  */
-export const useUpdatePlatformRole = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdatePlatformRole = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updatePlatformRole>>,
@@ -1783,7 +1774,7 @@ export const useUpdatePlatformRole = <TError = ErrorType<HTTPValidationError>, T
  * owner, and the communities the user holds the only superadmin seat of.
  * Owning content does not stop a deletion, because ownership is released on
  * the way out and the content is left unowned for a guild admin to claim.
- * @summary Check User Deletion Eligibility
+ * @summary Check user deletion eligibility
  */
 export const checkUserDeletionEligibility = (
   userId: number,
@@ -1802,7 +1793,7 @@ export const getCheckUserDeletionEligibilityQueryKey = (userId: number) => {
 
 export const getCheckUserDeletionEligibilityQueryOptions = <
   TData = Awaited<ReturnType<typeof checkUserDeletionEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -1833,11 +1824,11 @@ export const getCheckUserDeletionEligibilityQueryOptions = <
 export type CheckUserDeletionEligibilityQueryResult = NonNullable<
   Awaited<ReturnType<typeof checkUserDeletionEligibility>>
 >;
-export type CheckUserDeletionEligibilityQueryError = ErrorType<HTTPValidationError>;
+export type CheckUserDeletionEligibilityQueryError = ErrorType<Problem>;
 
 export function useCheckUserDeletionEligibility<
   TData = Awaited<ReturnType<typeof checkUserDeletionEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options: {
@@ -1858,7 +1849,7 @@ export function useCheckUserDeletionEligibility<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCheckUserDeletionEligibility<
   TData = Awaited<ReturnType<typeof checkUserDeletionEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -1879,7 +1870,7 @@ export function useCheckUserDeletionEligibility<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCheckUserDeletionEligibility<
   TData = Awaited<ReturnType<typeof checkUserDeletionEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -1891,12 +1882,12 @@ export function useCheckUserDeletionEligibility<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Check User Deletion Eligibility
+ * @summary Check user deletion eligibility
  */
 
 export function useCheckUserDeletionEligibility<
   TData = Awaited<ReturnType<typeof checkUserDeletionEligibility>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -1931,7 +1922,7 @@ export function useCheckUserDeletionEligibility<
  * Restrictions:
  * - Cannot delete yourself (use /me/delete-account)
  * - Cannot delete the last owner
- * @summary Delete User
+ * @summary Delete user
  */
 export const deleteUser = (
   userId: number,
@@ -1956,7 +1947,7 @@ export const deleteUser = (
 export const getDeleteUserMutationKey = () => ["deleteUser"] as const;
 
 export const getDeleteUserMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1993,7 +1984,7 @@ export const getDeleteUserMutationOptions = <
 
 export type DeleteUserMutationResult = NonNullable<Awaited<ReturnType<typeof deleteUser>>>;
 export type DeleteUserMutationBody = BodyType<OperatorUserDeleteRequest>;
-export type DeleteUserMutationError = ErrorType<HTTPValidationError>;
+export type DeleteUserMutationError = ErrorType<Problem>;
 export type DeleteUserMutationVariables = {
   userId: number;
   data: BodyType<OperatorUserDeleteRequest>;
@@ -2001,9 +1992,9 @@ export type DeleteUserMutationVariables = {
 };
 
 /**
- * @summary Delete User
+ * @summary Delete user
  */
-export const useDeleteUser = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteUser = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteUser>>,

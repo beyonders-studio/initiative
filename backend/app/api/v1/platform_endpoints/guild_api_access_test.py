@@ -179,7 +179,7 @@ async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
             await client.post("/api/v1/me/api-keys", headers=headers, json=link),
         ),
     ):
-        got = (response.status_code, response.json()["detail"])
+        got = (response.status_code, response.json()["code"])
         assert got == (403, "COMMUNITY_API_KEYS_REFUSED"), (what, got)
     assert await use_api() is False
     assert (await client.get(initiatives, headers=headers)).status_code == 200
@@ -193,7 +193,7 @@ async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
     )
     refused = await client.get(upload, headers=seat_key)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
+    assert refused.json()["code"] == "COMMUNITY_API_KEYS_REFUSED"
     assert (await client.get(upload, headers=seat_headers)).status_code == 200
 
     await guild_administration(session, guild, auth_options=[])
@@ -221,7 +221,7 @@ async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
     assert (await client.get(initiatives, headers=support_headers)).status_code == 200
     refused = await client.get(initiatives, headers=support_key)
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
+    assert refused.json()["code"] == "COMMUNITY_API_KEYS_REFUSED"
 
     await guild_administration(session, guild, auth_options=["restrictions"])
     assert allowed(await client.get(roster, headers=seat_headers)) is True
@@ -264,7 +264,7 @@ async def test_a_key_addresses_only_the_guilds_that_take_it(
         f"/api/v1/c/{closed.id}/initiatives/", headers=key_headers
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_API_KEYS_REFUSED"
+    assert refused.json()["code"] == "COMMUNITY_API_KEYS_REFUSED"
 
     async def projects(credential: dict) -> set[str]:
         listed = await client.get("/api/v1/me/projects", headers=credential)

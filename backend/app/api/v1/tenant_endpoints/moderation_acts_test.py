@@ -165,7 +165,7 @@ async def test_a_removed_comment_is_a_tombstone_and_its_words_are_in_the_log(
         headers=member.headers,
     )
     assert edited.status_code == 400
-    assert edited.json()["detail"] == CommentMessages.REMOVED
+    assert edited.json()["code"] == CommentMessages.REMOVED
     reacted = await client.put(
         member.g(f"/reactions/comment/{comment.id}"),
         json={"emoji": "\N{THUMBS UP SIGN}"},
@@ -176,7 +176,7 @@ async def test_a_removed_comment_is_a_tombstone_and_its_words_are_in_the_log(
         client, scene["mod"], "remove", "comment", comment.id, reason="spam"
     )
     assert again.status_code == 409
-    assert again.json()["detail"] == ModerationMessages.ALREADY_REMOVED
+    assert again.json()["code"] == ModerationMessages.ALREADY_REMOVED
     replied = await client.post(
         member.g("/comments/"),
         json={
@@ -223,14 +223,14 @@ async def test_only_moderators_act_and_a_restore_undoes_only_the_removal_standin
             client, actor, "remove", "comment", comment.id, reason="spam"
         )
         assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == ModerationMessages.NOT_A_MODERATOR
+        assert refused.json()["code"] == ModerationMessages.NOT_A_MODERATOR
         assert (await _log(client, actor, scene["initiative"].id)).status_code == 403
     # And a manager's Delete is their own comments' alone now.
     deleted = await client.delete(
         manager.g(f"/comments/{comment.id}"), headers=manager.headers
     )
     assert deleted.status_code == 403
-    assert deleted.json()["detail"] == CommentMessages.AUTHOR_ONLY_DELETE
+    assert deleted.json()["code"] == CommentMessages.AUTHOR_ONLY_DELETE
 
     target = ("comment", comment.id)
     assert (await _act(client, mod, "remove", *target)).status_code == 422
@@ -255,7 +255,7 @@ async def test_only_moderators_act_and_a_restore_undoes_only_the_removal_standin
     assert shown["author"]["id"] == scene["member"].user.id
     twice = await restore(action_id)
     assert twice.status_code == 409
-    assert twice.json()["detail"] == ModerationMessages.NOT_REMOVED
+    assert twice.json()["code"] == ModerationMessages.NOT_REMOVED
     log = (await _log(client, mod, scene["initiative"].id)).json()["items"]
     assert [entry["action"] for entry in log] == ["restore", "remove"]
     assert all(entry["restorable"] is False for entry in log)
@@ -268,7 +268,7 @@ async def test_only_moderators_act_and_a_restore_undoes_only_the_removal_standin
     # The first was answered already; the second is the one standing.
     stale = await restore(first["id"])
     assert stale.status_code == 409
-    assert stale.json()["detail"] == ModerationMessages.NOT_REMOVED
+    assert stale.json()["code"] == ModerationMessages.NOT_REMOVED
     assert (await restore(second["id"])).status_code == 200
     # Deleted by its author since: not a moderator's removal to undo.
     third = (await _act(client, mod, "remove", "post", post.id, reason="spam")).json()
@@ -354,7 +354,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
     (shown,) = (await _thread(client, member, task_id))["comments"]
     assert shown["reactions"] == []
     not_taken = await _act(client, mod, "clear_reactions", "task", task_id)
-    assert not_taken.json()["detail"] == ModerationMessages.ACT_NOT_TAKEN
+    assert not_taken.json()["code"] == ModerationMessages.ACT_NOT_TAKEN
 
     emitted(capfd)
     for act in ("lock_comments", "unlock_comments"):
@@ -369,7 +369,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
     locked = await _act(client, mod, "lock_comments", "task", task_id)
     assert locked.status_code == 201, locked.text
     again = await _act(client, mod, "lock_comments", "task", task_id)
-    assert again.json()["detail"] == ModerationMessages.ALREADY_LOCKED
+    assert again.json()["code"] == ModerationMessages.ALREADY_LOCKED
     page = await _thread(client, member, task_id)
     assert page["locked"] is True and page["can_moderate"] is False
     assert len(page["comments"]) == 1
@@ -380,7 +380,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
             actor.g("/comments/"), json=body, headers=actor.headers
         )
         assert refused.status_code == 403
-        assert refused.json()["detail"] == CommentMessages.LOCKED
+        assert refused.json()["code"] == CommentMessages.LOCKED
     unlocked = await _act(client, mod, "unlock_comments", "task", task_id)
     assert unlocked.status_code == 201, unlocked.text
     reopened = await client.post(
@@ -389,7 +389,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
     assert reopened.status_code == 201, reopened.text
     # Only what a thread hangs off takes a lock.
     not_taken = await _act(client, mod, "lock_comments", "comment", comment.id)
-    assert not_taken.json()["detail"] == ModerationMessages.ACT_NOT_TAKEN
+    assert not_taken.json()["code"] == ModerationMessages.ACT_NOT_TAKEN
 
     said = await client.post(
         mod.g("/comments/"),
@@ -410,7 +410,7 @@ async def test_a_post_comes_back_reactions_clear_and_a_locked_thread_reads(
             headers=actor.headers,
         )
         assert edited.status_code == 403, edited.text
-        assert edited.json()["detail"] == CommentMessages.LOCKED
+        assert edited.json()["code"] == CommentMessages.LOCKED
     taken_back = await client.delete(
         member.g(f"/comments/{comment.id}"), headers=member.headers
     )
@@ -493,7 +493,7 @@ async def test_locking_and_writing_take_turns_on_a_thread(client, session, scene
         await placing.commit()
     edited = await edit
     assert edited.status_code == 403, edited.text
-    assert edited.json()["detail"] == CommentMessages.LOCKED
+    assert edited.json()["code"] == CommentMessages.LOCKED
 
 
 # -- A warning, and an author deleting their own comment ---------------------------
@@ -609,7 +609,7 @@ async def test_settling_as_removed_takes_it_down(client, session, scene):
     ):
         refused = await moderation._report_comment(client, scene, **body)
         assert refused.status_code == 400, (body, refused.text)
-        assert refused.json()["detail"] == code
+        assert refused.json()["code"] == code
 
     report_id = await moderation._filed_report_id(client, session, scene)
     settled = await client.post(
@@ -807,7 +807,7 @@ async def test_a_child_safety_report_carries_no_files_and_asks_for_a_hold(
         headers=scene["member"].headers,
     )
     assert with_file.status_code == 400, with_file.text
-    assert with_file.json()["detail"] == ModerationMessages.NO_ATTACHMENTS
+    assert with_file.json()["code"] == ModerationMessages.NO_ATTACHMENTS
 
     filed = await moderation._report_comment(
         client,

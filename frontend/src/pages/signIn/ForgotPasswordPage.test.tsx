@@ -76,7 +76,7 @@ describe("ForgotPasswordPage", () => {
     const user = userEvent.setup();
     server.use(
       http.post("/api/v1/auth/password/recover", () =>
-        HttpResponse.json({ detail: "RECOVERY_CODE_INVALID" }, { status: 400 })
+        HttpResponse.json({ code: "RECOVERY_CODE_INVALID" }, { status: 400 })
       )
     );
 

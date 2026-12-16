@@ -21,9 +21,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  HTTPValidationError,
   ListCommunityTrashParams,
   ListMyTrashParams,
+  Problem,
   RestoreResponse,
   TrashListResponse,
 } from "../initiativeAPI.schemas";
@@ -54,7 +54,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * This is the guild settings trash view. Members use the user-scoped
  * ``GET /me/trash`` for their own deletions; they never reach this endpoint.
- * @summary List Community Trash
+ * @summary List community trash
  */
 export const listCommunityTrash = (
   communityId: number,
@@ -77,7 +77,7 @@ export const getListCommunityTrashQueryKey = (
 
 export const getListCommunityTrashQueryOptions = <
   TData = Awaited<ReturnType<typeof listCommunityTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCommunityTrashParams,
@@ -106,11 +106,11 @@ export const getListCommunityTrashQueryOptions = <
 export type ListCommunityTrashQueryResult = NonNullable<
   Awaited<ReturnType<typeof listCommunityTrash>>
 >;
-export type ListCommunityTrashQueryError = ErrorType<HTTPValidationError>;
+export type ListCommunityTrashQueryError = ErrorType<Problem>;
 
 export function useListCommunityTrash<
   TData = Awaited<ReturnType<typeof listCommunityTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params: undefined | ListCommunityTrashParams,
@@ -130,7 +130,7 @@ export function useListCommunityTrash<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityTrash<
   TData = Awaited<ReturnType<typeof listCommunityTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCommunityTrashParams,
@@ -152,7 +152,7 @@ export function useListCommunityTrash<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListCommunityTrash<
   TData = Awaited<ReturnType<typeof listCommunityTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCommunityTrashParams,
@@ -163,12 +163,12 @@ export function useListCommunityTrash<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Community Trash
+ * @summary List community trash
  */
 
 export function useListCommunityTrash<
   TData = Awaited<ReturnType<typeof listCommunityTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   communityId: number,
   params?: ListCommunityTrashParams,
@@ -189,7 +189,7 @@ export function useListCommunityTrash<
 
 /**
  * Restore a trashed entity.
- * @summary Restore Trash Entity
+ * @summary Restore trash entity
  */
 export const restoreTrashEntity = (
   communityId: number,
@@ -211,7 +211,7 @@ export const restoreTrashEntity = (
 export const getRestoreTrashEntityMutationKey = () => ["restoreTrashEntity"] as const;
 
 export const getRestoreTrashEntityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -250,7 +250,7 @@ export type RestoreTrashEntityMutationResult = NonNullable<
   Awaited<ReturnType<typeof restoreTrashEntity>>
 >;
 
-export type RestoreTrashEntityMutationError = ErrorType<HTTPValidationError>;
+export type RestoreTrashEntityMutationError = ErrorType<Problem>;
 export type RestoreTrashEntityMutationVariables = {
   communityId: number;
   entityType: string;
@@ -258,9 +258,9 @@ export type RestoreTrashEntityMutationVariables = {
 };
 
 /**
- * @summary Restore Trash Entity
+ * @summary Restore trash entity
  */
-export const useRestoreTrashEntity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRestoreTrashEntity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof restoreTrashEntity>>,
@@ -293,7 +293,7 @@ export const useRestoreTrashEntity = <TError = ErrorType<HTTPValidationError>, T
  * ``for_update=True`` locks the row so a concurrent restore can't slip in
  * between the ``deleted_at`` check and the delete (which would otherwise
  * permanently remove a just-restored live row).
- * @summary Purge Trash Entity
+ * @summary Purge trash entity
  */
 export const purgeTrashEntity = (
   communityId: number,
@@ -315,7 +315,7 @@ export const purgeTrashEntity = (
 export const getPurgeTrashEntityMutationKey = () => ["purgeTrashEntity"] as const;
 
 export const getPurgeTrashEntityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -354,7 +354,7 @@ export type PurgeTrashEntityMutationResult = NonNullable<
   Awaited<ReturnType<typeof purgeTrashEntity>>
 >;
 
-export type PurgeTrashEntityMutationError = ErrorType<HTTPValidationError>;
+export type PurgeTrashEntityMutationError = ErrorType<Problem>;
 export type PurgeTrashEntityMutationVariables = {
   communityId: number;
   entityType: string;
@@ -362,9 +362,9 @@ export type PurgeTrashEntityMutationVariables = {
 };
 
 /**
- * @summary Purge Trash Entity
+ * @summary Purge trash entity
  */
-export const usePurgeTrashEntity = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const usePurgeTrashEntity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof purgeTrashEntity>>,
@@ -392,7 +392,7 @@ export const usePurgeTrashEntity = <TError = ErrorType<HTTPValidationError>, TCo
  * guild's trash) is the separate admin-only ``GET /c/{community_id}/trash/``.
  * Restore/purge stay guild-scoped; the client addresses them with each item's
  * ``guild_id``. ``retention_days`` is per-guild, so it is omitted here.
- * @summary List My Trash
+ * @summary List my trash
  */
 export const listMyTrash = (
   params?: ListMyTrashParams,
@@ -411,7 +411,7 @@ export const getListMyTrashQueryKey = (params?: ListMyTrashParams) => {
 
 export const getListMyTrashQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyTrashParams,
   options?: {
@@ -434,11 +434,11 @@ export const getListMyTrashQueryOptions = <
 };
 
 export type ListMyTrashQueryResult = NonNullable<Awaited<ReturnType<typeof listMyTrash>>>;
-export type ListMyTrashQueryError = ErrorType<HTTPValidationError>;
+export type ListMyTrashQueryError = ErrorType<Problem>;
 
 export function useListMyTrash<
   TData = Awaited<ReturnType<typeof listMyTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyTrashParams,
   options: {
@@ -457,7 +457,7 @@ export function useListMyTrash<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyTrash<
   TData = Awaited<ReturnType<typeof listMyTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyTrashParams,
   options?: {
@@ -476,7 +476,7 @@ export function useListMyTrash<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyTrash<
   TData = Awaited<ReturnType<typeof listMyTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyTrashParams,
   options?: {
@@ -486,12 +486,12 @@ export function useListMyTrash<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Trash
+ * @summary List my trash
  */
 
 export function useListMyTrash<
   TData = Awaited<ReturnType<typeof listMyTrash>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyTrashParams,
   options?: {

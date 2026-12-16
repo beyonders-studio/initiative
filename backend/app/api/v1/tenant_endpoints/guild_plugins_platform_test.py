@@ -259,7 +259,7 @@ async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
         assert items == [], how
         read = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
         assert read.status_code == 404, how
-        assert read.json()["detail"] == GuildPluginMessages.NOT_FOUND
+        assert read.json()["code"] == GuildPluginMessages.NOT_FOUND
         opened = await client.post(
             a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
         )
@@ -291,7 +291,7 @@ async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
             a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
         )
         assert response.status_code == 409, how
-        assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+        assert response.json()["code"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
 
         await _mark(session, registration, jwks=jwks)
         publisher = await session.get(Publisher, registration.publisher_id)
@@ -320,7 +320,7 @@ async def test_an_unregistered_service_plugin_is_unavailable_and_mints_nothing(
         a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+    assert response.json()["code"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
 
     await set_install_state(session, a.guild.id, plugin.id, status="on_hold")
     items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
@@ -347,12 +347,12 @@ async def test_a_mandatory_plugin_is_renamed_but_stays_until_the_flag_is_cleared
 
     response = await client.delete(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.MANDATORY
+    assert response.json()["code"] == GuildPluginMessages.MANDATORY
     response = await client.patch(
         a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"enabled": False}
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.MANDATORY
+    assert response.json()["code"] == GuildPluginMessages.MANDATORY
     response = await client.patch(
         a.g(f"/plugins/{plugin.id}"), headers=a.headers, json={"name": "Ours"}
     )
@@ -432,7 +432,7 @@ async def test_who_opens_a_community_level_surface_and_what_its_token_says(
             member.g(f"/plugins/{plugin.id}/handoff/{surface}"), headers=member.headers
         )
         assert response.status_code == 403, surface
-        assert response.json()["detail"] == (
+        assert response.json()["code"] == (
             GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
         )
 
@@ -497,7 +497,7 @@ async def test_who_opens_a_community_level_surface_and_what_its_token_says(
             actor.g(f"/plugins/{plugin.id}/handoff/{surface}"), headers=actor.headers
         )
         assert response.status_code == 404, response.text
-        assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+        assert response.json()["code"] == GuildPluginMessages.SURFACE_NOT_FOUND
 
     # The surface renders in both scopes. Inside an initiative the initiative's
     # roles decide; out here the community's.
@@ -505,7 +505,7 @@ async def test_who_opens_a_community_level_surface_and_what_its_token_says(
         pm.g(f"/plugins/{plugin.id}/handoff/runs"), headers=pm.headers
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
+    assert response.json()["code"] == GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
     # The guild admin opens it, and the token names no initiative: absent
     # rather than null, so "which initiative is this?" has one answer.
     response = await client.post(
@@ -537,7 +537,7 @@ async def test_who_opens_a_community_level_surface_and_what_its_token_says(
         a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
+    assert response.json()["code"] == PluginServiceMessages.SIGNING_NOT_CONFIGURED
     monkeypatch.setattr(
         settings, "PLUGIN_PLATFORM_SIGNING_PRIVATE_KEY_PEM", _SIGNING_KEY_PEM
     )
@@ -620,7 +620,7 @@ class TestInitiativeHandoff:
                 headers=actor.headers,
             )
             assert response.status_code == 404, response.text
-            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+            assert response.json()["code"] == GuildPluginMessages.SURFACE_NOT_FOUND
 
         await _allow(session, a, plugin, a.initiative.id)
 
@@ -632,7 +632,7 @@ class TestInitiativeHandoff:
                 headers=member.headers,
             )
             assert response.status_code == 403, surface
-            assert response.json()["detail"] == (
+            assert response.json()["code"] == (
                 GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
             )
         # An initiative's managers and admins always hold it.
@@ -682,7 +682,7 @@ class TestInitiativeHandoff:
                 self._path(a, a.initiative.id, plugin.id, surface), headers=a.headers
             )
             assert response.status_code == 404, response.text
-            assert response.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+            assert response.json()["code"] == GuildPluginMessages.SURFACE_NOT_FOUND
 
         # Nothing blocks a guild admin inside their own guild — not initiative
         # membership, and not the roles a placement allows.
@@ -701,7 +701,7 @@ class TestInitiativeHandoff:
                 headers=actor.headers,
             )
             assert response.status_code == 404
-            assert response.json()["detail"] == InitiativeMessages.NOT_FOUND
+            assert response.json()["code"] == InitiativeMessages.NOT_FOUND
 
         await _allow(session, a, plugin, a.initiative.id, "member")
         response = await client.post(
@@ -722,7 +722,7 @@ class TestInitiativeHandoff:
             headers=member.headers,
         )
         assert response.status_code == 403
-        assert response.json()["detail"] == (
+        assert response.json()["code"] == (
             GuildPluginMessages.SURFACE_PERMISSION_REQUIRED
         )
 
@@ -812,7 +812,7 @@ async def test_the_seat_places_it_in_initiatives_this_guild_has(
         json={"placed_initiative_ids": [a.initiative.id + 10_000]},
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == GuildPluginMessages.PLACEMENT_INVALID
+    assert response.json()["code"] == GuildPluginMessages.PLACEMENT_INVALID
 
     response = await client.patch(
         url, headers=a.headers, json={"placed_initiative_ids": [a.initiative.id]}
@@ -843,7 +843,7 @@ async def test_the_seat_places_it_in_initiatives_this_guild_has(
         headers=a.headers,
     )
     assert elsewhere.status_code == 404
-    assert elsewhere.json()["detail"] == GuildPluginMessages.SURFACE_NOT_FOUND
+    assert elsewhere.json()["code"] == GuildPluginMessages.SURFACE_NOT_FOUND
 
     await client.patch(url, headers=a.headers, json={"placed_initiative_ids": []})
     response = await client.post(
@@ -914,7 +914,7 @@ async def test_the_seat_grants_a_subset_of_what_is_requested_and_allowed(
             actor.g(url), headers=actor.headers, json={"granted": ["projects:read"]}
         )
         assert response.status_code == 403, role
-        assert response.json()["detail"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
+        assert response.json()["code"] == GuildMessages.COMMUNITY_SUPERADMIN_REQUIRED
 
     for granted, code in (
         # Within the ceiling, but the plug-in never asked.
@@ -926,7 +926,7 @@ async def test_the_seat_grants_a_subset_of_what_is_requested_and_allowed(
             a.g(url), headers=a.headers, json={"granted": [granted]}
         )
         assert response.status_code == 422, granted
-        assert response.json()["detail"] == code
+        assert response.json()["code"] == code
 
     response = await client.put(
         a.g(url),
@@ -1004,7 +1004,7 @@ async def test_only_a_live_registration_sends_a_member_to_the_vendor(
         a.g(f"/plugins/{nowhere.id}/connections/github/connect"), headers=a.headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
+    assert response.json()["code"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
 
     plugin = await create_guild_plugin(
         session,
@@ -1086,7 +1086,7 @@ class TestMinimumAge:
         for country in ("DE", None, "XX"):
             response = await self._open(client, a, plugin, country)
             assert response.status_code == 403, country
-            assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
+            assert response.json()["code"] == GuildPluginMessages.AGE_RESTRICTED
         headers = {**a.headers, "CF-IPCountry": "DE"}
         read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=headers)).json()
         board = next(s for s in read["surface_access"] if s["surface_id"] == "board")
@@ -1096,7 +1096,7 @@ class TestMinimumAge:
         limited = await self._aged(session, undated, None)
         response = await self._open(client, undated, limited, "US")
         assert response.status_code == 403
-        assert response.json()["detail"] == GuildPluginMessages.AGE_RESTRICTED
+        assert response.json()["code"] == GuildPluginMessages.AGE_RESTRICTED
 
         plain = await acting_user(guild_role=CommunityRole.superadmin)
         response = await self._open(

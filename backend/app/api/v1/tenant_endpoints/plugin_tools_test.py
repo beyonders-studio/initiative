@@ -197,7 +197,7 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
         response = await client.post(
             a.g(f"/plugin-tools/{path}"), headers=a.headers, json=body
         )
-        return response.status_code, response.json().get("detail")
+        return response.status_code, response.json().get("code")
 
     invalid = (422, ToolPluginMessages.FIELD_INVALID)
     for body in (
@@ -372,7 +372,7 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
         url, headers=install_headers(installed, ["projects:read"]), json=body
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert response.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     response = await client.post(
         url, headers=install_headers(installed, [write]), json=body
@@ -467,7 +467,7 @@ async def test_a_tool_off_or_unplaced_where_its_row_is_refuses_the_universal_rou
     async def refused(actor: Any, kind: str, row_id: int) -> None:
         response = await comments(actor, kind, row_id)
         assert response.status_code == 403, (kind, response.text)
-        assert response.json()["detail"] == KindMessages.TOOL_NOT_ENABLED, kind
+        assert response.json()["code"] == KindMessages.TOOL_NOT_ENABLED, kind
 
     response = await comments(outside, tool.kind, group)
     assert response.status_code == 200, response.text
@@ -674,7 +674,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         response = await client.request(
             method, a.g(f"/plugin-tools/{path}"), headers=a.headers, json=body
         )
-        return response.status_code, response.json().get("detail")
+        return response.status_code, response.json().get("code")
 
     item = {"parent_id": group["id"], "name": "HP"}
     invalid = (422, ToolPluginMessages.FIELD_INVALID)

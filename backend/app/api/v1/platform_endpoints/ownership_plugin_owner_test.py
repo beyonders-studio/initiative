@@ -269,7 +269,7 @@ async def test_content_goes_only_to_a_plugin_that_may_own_all_of_it(
     for why, other in ineligible.items():
         moved = await transfer(member.user.id, other.id)
         assert moved.status_code == 422, (why, moved.text)
-        assert moved.json()["detail"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE, why
+        assert moved.json()["code"] == UserMessages.OWNER_PLUGIN_NOT_ELIGIBLE, why
     assert await _owner(
         session, admin.guild.id, Tool.project, project.id
     ) == ownership_service.Owner(user_id=member.user.id)

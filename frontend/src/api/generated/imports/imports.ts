@@ -26,8 +26,8 @@ import type {
   EnvelopeImportRequest,
   ForeignImportRequest,
   ForeignPreview,
-  HTTPValidationError,
   PreviewContactsImportParams,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -46,7 +46,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
  * merely large, or ``staged`` for one quoting people nobody here can place,
  * whose ``plan`` names them and which starts on
  * ``POST /imports/jobs/{id}/confirm``.
- * @summary Import Envelope
+ * @summary Import envelope
  */
 export const importEnvelope = (
   communityId: number,
@@ -69,7 +69,7 @@ export const importEnvelope = (
 export const getImportEnvelopeMutationKey = () => ["importEnvelope"] as const;
 
 export const getImportEnvelopeMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -106,16 +106,16 @@ export const getImportEnvelopeMutationOptions = <
 
 export type ImportEnvelopeMutationResult = NonNullable<Awaited<ReturnType<typeof importEnvelope>>>;
 export type ImportEnvelopeMutationBody = BodyType<EnvelopeImportRequest>;
-export type ImportEnvelopeMutationError = ErrorType<HTTPValidationError>;
+export type ImportEnvelopeMutationError = ErrorType<Problem>;
 export type ImportEnvelopeMutationVariables = {
   communityId: number;
   data: BodyType<EnvelopeImportRequest>;
 };
 
 /**
- * @summary Import Envelope
+ * @summary Import envelope
  */
-export const useImportEnvelope = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useImportEnvelope = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importEnvelope>>,
@@ -140,7 +140,7 @@ export const useImportEnvelope = <TError = ErrorType<HTTPValidationError>, TCont
  * the files it names under ``assets/``; the files are stored first, then the
  * envelope imports exactly as ``POST /imports/envelope`` imports one, with
  * the same responses.
- * @summary Import Envelope Archive
+ * @summary Import envelope archive
  */
 export const importEnvelopeArchive = (
   communityId: number,
@@ -164,7 +164,7 @@ export const importEnvelopeArchive = (
 export const getImportEnvelopeArchiveMutationKey = () => ["importEnvelopeArchive"] as const;
 
 export const getImportEnvelopeArchiveMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -203,19 +203,16 @@ export type ImportEnvelopeArchiveMutationResult = NonNullable<
   Awaited<ReturnType<typeof importEnvelopeArchive>>
 >;
 export type ImportEnvelopeArchiveMutationBody = BodyType<BodyImportEnvelopeArchive>;
-export type ImportEnvelopeArchiveMutationError = ErrorType<HTTPValidationError>;
+export type ImportEnvelopeArchiveMutationError = ErrorType<Problem>;
 export type ImportEnvelopeArchiveMutationVariables = {
   communityId: number;
   data: BodyType<BodyImportEnvelopeArchive>;
 };
 
 /**
- * @summary Import Envelope Archive
+ * @summary Import envelope archive
  */
-export const useImportEnvelopeArchive = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useImportEnvelopeArchive = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importEnvelopeArchive>>,
@@ -245,7 +242,7 @@ export const useImportEnvelopeArchive = <
  * Writable membership, like every other import entry point: this reads
  * somebody's file on the community's behalf, and a community nobody can
  * write to has nothing to read it for.
- * @summary Preview Foreign Import
+ * @summary Preview foreign import
  */
 export const previewForeignImport = (
   communityId: number,
@@ -269,7 +266,7 @@ export const previewForeignImport = (
 export const getPreviewForeignImportMutationKey = () => ["previewForeignImport"] as const;
 
 export const getPreviewForeignImportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -308,7 +305,7 @@ export type PreviewForeignImportMutationResult = NonNullable<
   Awaited<ReturnType<typeof previewForeignImport>>
 >;
 export type PreviewForeignImportMutationBody = BodyType<string>;
-export type PreviewForeignImportMutationError = ErrorType<HTTPValidationError>;
+export type PreviewForeignImportMutationError = ErrorType<Problem>;
 export type PreviewForeignImportMutationVariables = {
   communityId: number;
   source: string;
@@ -316,12 +313,9 @@ export type PreviewForeignImportMutationVariables = {
 };
 
 /**
- * @summary Preview Foreign Import
+ * @summary Preview foreign import
  */
-export const usePreviewForeignImport = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const usePreviewForeignImport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof previewForeignImport>>,
@@ -350,7 +344,7 @@ export const usePreviewForeignImport = <
  *
  * Answers exactly as ``/imports/envelope`` does — 201 with the counts when
  * it applied in the request, 202 with the job when it did not.
- * @summary Import Foreign
+ * @summary Import foreign
  */
 export const importForeign = (
   communityId: number,
@@ -374,7 +368,7 @@ export const importForeign = (
 export const getImportForeignMutationKey = () => ["importForeign"] as const;
 
 export const getImportForeignMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -411,7 +405,7 @@ export const getImportForeignMutationOptions = <
 
 export type ImportForeignMutationResult = NonNullable<Awaited<ReturnType<typeof importForeign>>>;
 export type ImportForeignMutationBody = BodyType<ForeignImportRequest>;
-export type ImportForeignMutationError = ErrorType<HTTPValidationError>;
+export type ImportForeignMutationError = ErrorType<Problem>;
 export type ImportForeignMutationVariables = {
   communityId: number;
   source: string;
@@ -419,9 +413,9 @@ export type ImportForeignMutationVariables = {
 };
 
 /**
- * @summary Import Foreign
+ * @summary Import foreign
  */
-export const useImportForeign = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useImportForeign = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importForeign>>,
@@ -445,7 +439,7 @@ export const useImportForeign = <TError = ErrorType<HTTPValidationError>, TConte
  * its header, how many rows it has, the first few, and what each column
  * looks like it holds. A contacts export's own columns read as what they
  * hold, so it comes back in with nothing to choose.
- * @summary Preview Contacts Import
+ * @summary Preview contacts import
  */
 export const previewContactsImport = (
   communityId: number,
@@ -470,7 +464,7 @@ export const previewContactsImport = (
 export const getPreviewContactsImportMutationKey = () => ["previewContactsImport"] as const;
 
 export const getPreviewContactsImportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -509,7 +503,7 @@ export type PreviewContactsImportMutationResult = NonNullable<
   Awaited<ReturnType<typeof previewContactsImport>>
 >;
 export type PreviewContactsImportMutationBody = BodyType<string>;
-export type PreviewContactsImportMutationError = ErrorType<HTTPValidationError>;
+export type PreviewContactsImportMutationError = ErrorType<Problem>;
 export type PreviewContactsImportMutationVariables = {
   communityId: number;
   data: BodyType<string>;
@@ -517,12 +511,9 @@ export type PreviewContactsImportMutationVariables = {
 };
 
 /**
- * @summary Preview Contacts Import
+ * @summary Preview contacts import
  */
-export const usePreviewContactsImport = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const usePreviewContactsImport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof previewContactsImport>>,
@@ -550,7 +541,7 @@ export const usePreviewContactsImport = <
  *
  * Answers as ``/imports/envelope`` does — 201 with the counts when it
  * applied in the request, 202 with the job when it did not.
- * @summary Import Contacts
+ * @summary Import contacts
  */
 export const importContacts = (
   communityId: number,
@@ -573,7 +564,7 @@ export const importContacts = (
 export const getImportContactsMutationKey = () => ["importContacts"] as const;
 
 export const getImportContactsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -610,16 +601,16 @@ export const getImportContactsMutationOptions = <
 
 export type ImportContactsMutationResult = NonNullable<Awaited<ReturnType<typeof importContacts>>>;
 export type ImportContactsMutationBody = BodyType<ContactCsvImportRequest>;
-export type ImportContactsMutationError = ErrorType<HTTPValidationError>;
+export type ImportContactsMutationError = ErrorType<Problem>;
 export type ImportContactsMutationVariables = {
   communityId: number;
   data: BodyType<ContactCsvImportRequest>;
 };
 
 /**
- * @summary Import Contacts
+ * @summary Import contacts
  */
-export const useImportContacts = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useImportContacts = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importContacts>>,
@@ -677,7 +668,7 @@ export const connectAtlassian = (
 export const getConnectAtlassianMutationKey = () => ["connectAtlassian"] as const;
 
 export const getConnectAtlassianMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -716,7 +707,7 @@ export type ConnectAtlassianMutationResult = NonNullable<
   Awaited<ReturnType<typeof connectAtlassian>>
 >;
 export type ConnectAtlassianMutationBody = BodyType<AtlassianConnectRequest>;
-export type ConnectAtlassianMutationError = ErrorType<HTTPValidationError>;
+export type ConnectAtlassianMutationError = ErrorType<Problem>;
 export type ConnectAtlassianMutationVariables = {
   communityId: number;
   data: BodyType<AtlassianConnectRequest>;
@@ -725,7 +716,7 @@ export type ConnectAtlassianMutationVariables = {
 /**
  * @summary Connect Atlassian
  */
-export const useConnectAtlassian = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useConnectAtlassian = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof connectAtlassian>>,
@@ -759,7 +750,7 @@ export const useConnectAtlassian = <TError = ErrorType<HTTPValidationError>, TCo
  * The initiative needs projects switched on for projects, wikis for spaces,
  * and the caller needs to be able to create them there. That is checked
  * now, again before the site is read, and again when the bundle is applied.
- * @summary Start Atlassian Import
+ * @summary Start Atlassian import
  */
 export const startAtlassianImport = (
   communityId: number,
@@ -782,7 +773,7 @@ export const startAtlassianImport = (
 export const getStartAtlassianImportMutationKey = () => ["startAtlassianImport"] as const;
 
 export const getStartAtlassianImportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -821,19 +812,16 @@ export type StartAtlassianImportMutationResult = NonNullable<
   Awaited<ReturnType<typeof startAtlassianImport>>
 >;
 export type StartAtlassianImportMutationBody = BodyType<AtlassianImportRequest>;
-export type StartAtlassianImportMutationError = ErrorType<HTTPValidationError>;
+export type StartAtlassianImportMutationError = ErrorType<Problem>;
 export type StartAtlassianImportMutationVariables = {
   communityId: number;
   data: BodyType<AtlassianImportRequest>;
 };
 
 /**
- * @summary Start Atlassian Import
+ * @summary Start Atlassian import
  */
-export const useStartAtlassianImport = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useStartAtlassianImport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof startAtlassianImport>>,
@@ -862,7 +850,7 @@ export const useStartAtlassianImport = <
  * a site, and parks it at ``staged`` with the same plan for
  * ``POST /imports/jobs/{id}/confirm``. The initiative needs wikis switched on
  * and the caller able to create one there.
- * @summary Start Confluence Export Import
+ * @summary Start Confluence export import
  */
 export const startConfluenceExportImport = (
   communityId: number,
@@ -887,7 +875,7 @@ export const getStartConfluenceExportImportMutationKey = () =>
   ["startConfluenceExportImport"] as const;
 
 export const getStartConfluenceExportImportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -926,19 +914,16 @@ export type StartConfluenceExportImportMutationResult = NonNullable<
   Awaited<ReturnType<typeof startConfluenceExportImport>>
 >;
 export type StartConfluenceExportImportMutationBody = BodyType<BodyStartConfluenceExportImport>;
-export type StartConfluenceExportImportMutationError = ErrorType<HTTPValidationError>;
+export type StartConfluenceExportImportMutationError = ErrorType<Problem>;
 export type StartConfluenceExportImportMutationVariables = {
   communityId: number;
   data: BodyType<BodyStartConfluenceExportImport>;
 };
 
 /**
- * @summary Start Confluence Export Import
+ * @summary Start Confluence export import
  */
-export const useStartConfluenceExportImport = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useStartConfluenceExportImport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof startConfluenceExportImport>>,
@@ -965,7 +950,7 @@ export const useStartConfluenceExportImport = <
  * terminal job is not cancellable — 409 (an interrupted apply would leave
  * half-committed content). The row is locked, as the worker locks it to
  * claim, so the status read here is the one the cancel replaces.
- * @summary Cancel Import Job
+ * @summary Cancel import job
  */
 export const cancelImportJob = (
   communityId: number,
@@ -982,7 +967,7 @@ export const cancelImportJob = (
 export const getCancelImportJobMutationKey = () => ["cancelImportJob"] as const;
 
 export const getCancelImportJobMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1021,13 +1006,13 @@ export type CancelImportJobMutationResult = NonNullable<
   Awaited<ReturnType<typeof cancelImportJob>>
 >;
 
-export type CancelImportJobMutationError = ErrorType<HTTPValidationError>;
+export type CancelImportJobMutationError = ErrorType<Problem>;
 export type CancelImportJobMutationVariables = { communityId: number; jobId: number };
 
 /**
- * @summary Cancel Import Job
+ * @summary Cancel import job
  */
-export const useCancelImportJob = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCancelImportJob = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof cancelImportJob>>,
@@ -1052,7 +1037,7 @@ export const useCancelImportJob = <TError = ErrorType<HTTPValidationError>, TCon
  * guild storage and the job parked as ``staged`` (nothing is imported yet);
  * ``POST /imports/jobs/{id}/confirm`` starts the apply. Unconfirmed staged
  * backups expire after IMPORT_STAGED_TTL_HOURS. The community's seat only.
- * @summary Upload Backup
+ * @summary Upload backup
  */
 export const uploadBackup = (
   communityId: number,
@@ -1076,7 +1061,7 @@ export const uploadBackup = (
 export const getUploadBackupMutationKey = () => ["uploadBackup"] as const;
 
 export const getUploadBackupMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1113,16 +1098,16 @@ export const getUploadBackupMutationOptions = <
 
 export type UploadBackupMutationResult = NonNullable<Awaited<ReturnType<typeof uploadBackup>>>;
 export type UploadBackupMutationBody = BodyType<BodyUploadBackup> | undefined;
-export type UploadBackupMutationError = ErrorType<HTTPValidationError>;
+export type UploadBackupMutationError = ErrorType<Problem>;
 export type UploadBackupMutationVariables = {
   communityId: number;
   data?: BodyType<BodyUploadBackup>;
 };
 
 /**
- * @summary Upload Backup
+ * @summary Upload backup
  */
-export const useUploadBackup = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUploadBackup = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof uploadBackup>>,
@@ -1168,7 +1153,7 @@ export const useUploadBackup = <TError = ErrorType<HTTPValidationError>, TContex
  * for when they dropped it; it is staged only to ask who the handles in it
  * are, so that creator is the one who answers, and nobody else confirms on
  * their behalf.
- * @summary Confirm Import
+ * @summary Confirm import
  */
 export const confirmImport = (
   communityId: number,
@@ -1192,7 +1177,7 @@ export const confirmImport = (
 export const getConfirmImportMutationKey = () => ["confirmImport"] as const;
 
 export const getConfirmImportMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1229,7 +1214,7 @@ export const getConfirmImportMutationOptions = <
 
 export type ConfirmImportMutationResult = NonNullable<Awaited<ReturnType<typeof confirmImport>>>;
 export type ConfirmImportMutationBody = BodyType<ConfirmImportBody> | undefined;
-export type ConfirmImportMutationError = ErrorType<HTTPValidationError>;
+export type ConfirmImportMutationError = ErrorType<Problem>;
 export type ConfirmImportMutationVariables = {
   communityId: number;
   jobId: number;
@@ -1237,9 +1222,9 @@ export type ConfirmImportMutationVariables = {
 };
 
 /**
- * @summary Confirm Import
+ * @summary Confirm import
  */
-export const useConfirmImport = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useConfirmImport = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof confirmImport>>,

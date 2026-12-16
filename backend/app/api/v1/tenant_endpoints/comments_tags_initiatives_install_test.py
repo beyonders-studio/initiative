@@ -119,7 +119,7 @@ async def test_reads_the_comments_on_what_it_can_read(
         json={"subject_type": "file", "subject_id": in_a.id, "content": "Hello"},
     )
     assert posted.status_code == 403, posted.text
-    assert posted.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert posted.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
 
 async def test_posts_as_itself_and_the_notices_name_the_plugin(
@@ -223,7 +223,7 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
         url, headers=install_headers(installed, ["tags:read"]), json=body
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     writing = install_headers(installed, ["tags:write"])
     made = await client.post(url, headers=writing, json=body)
     assert made.status_code == 201, made.text
@@ -256,7 +256,7 @@ async def test_lists_makes_and_applies_tags_under_the_scopes_it_holds(
     ):
         tagged = await bulk(scopes, in_a.id)
         assert tagged.status_code == 403, (scopes, tagged.text)
-        assert tagged.json()["detail"] == PluginMessages.SCOPE_REQUIRED, scopes
+        assert tagged.json()["code"] == PluginMessages.SCOPE_REQUIRED, scopes
 
     # Open to A's members to read, which is not to write.
     readable = await bulk(full, in_a.id)
@@ -344,7 +344,7 @@ async def test_links_two_items_under_the_scopes_it_holds(
     ):
         refused = await link(scopes, on_task)
         assert refused.status_code == 403, (scopes, refused.text)
-        assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED, scopes
+        assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED, scopes
 
     person = await link(full, {"type": "user", "id": installed.seat.user.id})
     assert person.status_code == 400, person.text
@@ -352,7 +352,7 @@ async def test_links_two_items_under_the_scopes_it_holds(
     _, in_b = await _open_files(session, installed)
     unplaced = await link(full, {"type": "file", "id": in_b.id})
     assert unplaced.status_code == 404, unplaced.text
-    assert unplaced.json()["detail"] == RelationshipMessages.ENDPOINT_NOT_FOUND
+    assert unplaced.json()["code"] == RelationshipMessages.ENDPOINT_NOT_FOUND
 
     depends = await link(full, on_task, "depends_on")
     assert depends.status_code == 201, depends.text
@@ -445,7 +445,7 @@ async def test_reads_the_initiatives_it_is_placed_in_and_their_properties(
         headers=install_headers(installed, ["comments:read"]),
     )
     assert unscoped.status_code == 403, unscoped.text
-    assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
 
     properties = install_headers(installed, ["properties:read"])
     defined = await client.get(

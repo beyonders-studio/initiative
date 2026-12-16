@@ -22,7 +22,6 @@ import type {
 
 import type {
   FeedbackSwitchUpdate,
-  HTTPValidationError,
   IntakeBindingRead,
   IntakeBindingUpsert,
   IntakeBlueprintImport,
@@ -30,6 +29,7 @@ import type {
   IntakeOptionsRead,
   IntakeSettingsRead,
   OperationsCommunityUpdate,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -57,7 +57,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * Every stream is listed whether bound or not, so the page shows the full set
  * rather than only what somebody already configured.
- * @summary Read Intake Settings
+ * @summary Read intake settings
  */
 export const readIntakeSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -75,7 +75,7 @@ export const getReadIntakeSettingsQueryKey = () => {
 
 export const getReadIntakeSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readIntakeSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -97,11 +97,11 @@ export const getReadIntakeSettingsQueryOptions = <
 export type ReadIntakeSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readIntakeSettings>>
 >;
-export type ReadIntakeSettingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadIntakeSettingsQueryError = ErrorType<Problem>;
 
 export function useReadIntakeSettings<
   TData = Awaited<ReturnType<typeof readIntakeSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeSettings>>, TError, TData>> &
@@ -119,7 +119,7 @@ export function useReadIntakeSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIntakeSettings<
   TData = Awaited<ReturnType<typeof readIntakeSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -139,7 +139,7 @@ export function useReadIntakeSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIntakeSettings<
   TData = Awaited<ReturnType<typeof readIntakeSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeSettings>>, TError, TData>>;
@@ -148,12 +148,12 @@ export function useReadIntakeSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Intake Settings
+ * @summary Read intake settings
  */
 
 export function useReadIntakeSettings<
   TData = Awaited<ReturnType<typeof readIntakeSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeSettings>>, TError, TData>>;
@@ -176,7 +176,7 @@ export function useReadIntakeSettings<
  * The operations guild's initiatives, their projects and each project's
  * statuses — names and ids, enough to fill the pickers. Empty before a guild
  * has been named.
- * @summary Read Intake Options
+ * @summary Read intake options
  */
 export const readIntakeOptions = (
   options?: SecondParameter<typeof apiMutator>,
@@ -194,7 +194,7 @@ export const getReadIntakeOptionsQueryKey = () => {
 
 export const getReadIntakeOptionsQueryOptions = <
   TData = Awaited<ReturnType<typeof readIntakeOptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeOptions>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -216,11 +216,11 @@ export const getReadIntakeOptionsQueryOptions = <
 export type ReadIntakeOptionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof readIntakeOptions>>
 >;
-export type ReadIntakeOptionsQueryError = ErrorType<HTTPValidationError>;
+export type ReadIntakeOptionsQueryError = ErrorType<Problem>;
 
 export function useReadIntakeOptions<
   TData = Awaited<ReturnType<typeof readIntakeOptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeOptions>>, TError, TData>> &
@@ -238,7 +238,7 @@ export function useReadIntakeOptions<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIntakeOptions<
   TData = Awaited<ReturnType<typeof readIntakeOptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeOptions>>, TError, TData>> &
@@ -256,7 +256,7 @@ export function useReadIntakeOptions<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadIntakeOptions<
   TData = Awaited<ReturnType<typeof readIntakeOptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeOptions>>, TError, TData>>;
@@ -265,12 +265,12 @@ export function useReadIntakeOptions<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Intake Options
+ * @summary Read intake options
  */
 
 export function useReadIntakeOptions<
   TData = Awaited<ReturnType<typeof readIntakeOptions>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readIntakeOptions>>, TError, TData>>;
@@ -292,7 +292,7 @@ export function useReadIntakeOptions<
  *
  * Clearing it stops every stream at once and touches no binding inside the
  * guild, so pointing back restores exactly what was there.
- * @summary Update Operations Community
+ * @summary Update operations community
  */
 export const updateOperationsCommunity = (
   operationsCommunityUpdate: BodyType<OperationsCommunityUpdate>,
@@ -314,7 +314,7 @@ export const updateOperationsCommunity = (
 export const getUpdateOperationsCommunityMutationKey = () => ["updateOperationsCommunity"] as const;
 
 export const getUpdateOperationsCommunityMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -353,18 +353,15 @@ export type UpdateOperationsCommunityMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateOperationsCommunity>>
 >;
 export type UpdateOperationsCommunityMutationBody = BodyType<OperationsCommunityUpdate>;
-export type UpdateOperationsCommunityMutationError = ErrorType<HTTPValidationError>;
+export type UpdateOperationsCommunityMutationError = ErrorType<Problem>;
 export type UpdateOperationsCommunityMutationVariables = {
   data: BodyType<OperationsCommunityUpdate>;
 };
 
 /**
- * @summary Update Operations Community
+ * @summary Update operations community
  */
-export const useUpdateOperationsCommunity = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateOperationsCommunity = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateOperationsCommunity>>,
@@ -388,7 +385,7 @@ export const useUpdateOperationsCommunity = <
  *
  * Named wherever somebody is told who to contact and the stream in question
  * has no address of its own.
- * @summary Update General Contact
+ * @summary Update general contact
  */
 export const updateGeneralContact = (
   intakeContactUpdate: BodyType<IntakeContactUpdate>,
@@ -410,7 +407,7 @@ export const updateGeneralContact = (
 export const getUpdateGeneralContactMutationKey = () => ["updateGeneralContact"] as const;
 
 export const getUpdateGeneralContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -449,16 +446,13 @@ export type UpdateGeneralContactMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateGeneralContact>>
 >;
 export type UpdateGeneralContactMutationBody = BodyType<IntakeContactUpdate>;
-export type UpdateGeneralContactMutationError = ErrorType<HTTPValidationError>;
+export type UpdateGeneralContactMutationError = ErrorType<Problem>;
 export type UpdateGeneralContactMutationVariables = { data: BodyType<IntakeContactUpdate> };
 
 /**
- * @summary Update General Contact
+ * @summary Update general contact
  */
-export const useUpdateGeneralContact = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateGeneralContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateGeneralContact>>,
@@ -480,7 +474,7 @@ export const useUpdateGeneralContact = <
 /**
  * Let people here send feedback to the Initiative team, or stop. Off,
  * nothing offers it and nothing is sent.
- * @summary Update Feedback Switch
+ * @summary Update feedback switch
  */
 export const updateFeedbackSwitch = (
   feedbackSwitchUpdate: BodyType<FeedbackSwitchUpdate>,
@@ -502,7 +496,7 @@ export const updateFeedbackSwitch = (
 export const getUpdateFeedbackSwitchMutationKey = () => ["updateFeedbackSwitch"] as const;
 
 export const getUpdateFeedbackSwitchMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -541,16 +535,13 @@ export type UpdateFeedbackSwitchMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateFeedbackSwitch>>
 >;
 export type UpdateFeedbackSwitchMutationBody = BodyType<FeedbackSwitchUpdate>;
-export type UpdateFeedbackSwitchMutationError = ErrorType<HTTPValidationError>;
+export type UpdateFeedbackSwitchMutationError = ErrorType<Problem>;
 export type UpdateFeedbackSwitchMutationVariables = { data: BodyType<FeedbackSwitchUpdate> };
 
 /**
- * @summary Update Feedback Switch
+ * @summary Update feedback switch
  */
-export const useUpdateFeedbackSwitch = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useUpdateFeedbackSwitch = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateFeedbackSwitch>>,
@@ -571,7 +562,7 @@ export const useUpdateFeedbackSwitch = <
 };
 /**
  * Set one stream's contact address, or clear it back to the general one.
- * @summary Update Stream Contact
+ * @summary Update stream contact
  */
 export const updateStreamContact = (
   stream: string,
@@ -594,7 +585,7 @@ export const updateStreamContact = (
 export const getUpdateStreamContactMutationKey = () => ["updateStreamContact"] as const;
 
 export const getUpdateStreamContactMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -633,16 +624,16 @@ export type UpdateStreamContactMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateStreamContact>>
 >;
 export type UpdateStreamContactMutationBody = BodyType<IntakeContactUpdate>;
-export type UpdateStreamContactMutationError = ErrorType<HTTPValidationError>;
+export type UpdateStreamContactMutationError = ErrorType<Problem>;
 export type UpdateStreamContactMutationVariables = {
   stream: string;
   data: BodyType<IntakeContactUpdate>;
 };
 
 /**
- * @summary Update Stream Contact
+ * @summary Update stream contact
  */
-export const useUpdateStreamContact = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateStreamContact = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateStreamContact>>,
@@ -663,7 +654,7 @@ export const useUpdateStreamContact = <TError = ErrorType<HTTPValidationError>, 
 };
 /**
  * Route one stream into a project of the operations guild.
- * @summary Upsert Binding
+ * @summary Upsert binding
  */
 export const upsertBinding = (
   stream: string,
@@ -686,7 +677,7 @@ export const upsertBinding = (
 export const getUpsertBindingMutationKey = () => ["upsertBinding"] as const;
 
 export const getUpsertBindingMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -723,16 +714,16 @@ export const getUpsertBindingMutationOptions = <
 
 export type UpsertBindingMutationResult = NonNullable<Awaited<ReturnType<typeof upsertBinding>>>;
 export type UpsertBindingMutationBody = BodyType<IntakeBindingUpsert>;
-export type UpsertBindingMutationError = ErrorType<HTTPValidationError>;
+export type UpsertBindingMutationError = ErrorType<Problem>;
 export type UpsertBindingMutationVariables = {
   stream: string;
   data: BodyType<IntakeBindingUpsert>;
 };
 
 /**
- * @summary Upsert Binding
+ * @summary Upsert binding
  */
-export const useUpsertBinding = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpsertBinding = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof upsertBinding>>,
@@ -753,7 +744,7 @@ export const useUpsertBinding = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Stop routing a stream. The project and every case in it stay.
- * @summary Delete Binding
+ * @summary Delete binding
  */
 export const deleteBinding = (
   stream: string,
@@ -769,7 +760,7 @@ export const deleteBinding = (
 export const getDeleteBindingMutationKey = () => ["deleteBinding"] as const;
 
 export const getDeleteBindingMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -806,13 +797,13 @@ export const getDeleteBindingMutationOptions = <
 
 export type DeleteBindingMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBinding>>>;
 
-export type DeleteBindingMutationError = ErrorType<HTTPValidationError>;
+export type DeleteBindingMutationError = ErrorType<Problem>;
 export type DeleteBindingMutationVariables = { stream: string };
 
 /**
- * @summary Delete Binding
+ * @summary Delete binding
  */
-export const useDeleteBinding = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useDeleteBinding = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof deleteBinding>>,
@@ -836,7 +827,7 @@ export const useDeleteBinding = <TError = ErrorType<HTTPValidationError>, TConte
  *
  * An ordinary project import. The result is a project the team can rename and
  * restructure; the binding only names it.
- * @summary Import Blueprint
+ * @summary Import blueprint
  */
 export const importBlueprint = (
   stream: string,
@@ -859,7 +850,7 @@ export const importBlueprint = (
 export const getImportBlueprintMutationKey = () => ["importBlueprint"] as const;
 
 export const getImportBlueprintMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -898,16 +889,16 @@ export type ImportBlueprintMutationResult = NonNullable<
   Awaited<ReturnType<typeof importBlueprint>>
 >;
 export type ImportBlueprintMutationBody = BodyType<IntakeBlueprintImport>;
-export type ImportBlueprintMutationError = ErrorType<HTTPValidationError>;
+export type ImportBlueprintMutationError = ErrorType<Problem>;
 export type ImportBlueprintMutationVariables = {
   stream: string;
   data: BodyType<IntakeBlueprintImport>;
 };
 
 /**
- * @summary Import Blueprint
+ * @summary Import blueprint
  */
-export const useImportBlueprint = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useImportBlueprint = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof importBlueprint>>,

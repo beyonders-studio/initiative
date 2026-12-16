@@ -297,7 +297,7 @@ class TestTheToken:
             f"{BASE}/config", headers=_headers(elsewhere, pinned)
         )
         assert response.status_code == 404
-        assert response.json()["detail"] == PluginChannelMessages.INSTALL_NOT_FOUND
+        assert response.json()["code"] == PluginChannelMessages.INSTALL_NOT_FOUND
         assert GUILD_TOKEN not in response.text
 
 
@@ -466,7 +466,7 @@ class TestEvents:
         ):
             response = await client.post(f"{BASE}/events", headers=headers, json=event)
             assert response.status_code == status, (case, response.text)
-            assert response.json()["detail"] == detail, case
+            assert response.json()["code"] == detail, case
         assert await _kept(session, guild.id) == []
 
         response = await client.post(
@@ -807,19 +807,17 @@ class TestMetadata:
             ),
         ):
             response = await put(task_id, ["projects:read"], **body)
-            got = (response.status_code, response.json()["detail"])
+            got = (response.status_code, response.json()["code"])
             assert got == want, (case, response.text)
 
         project = await create_project(session, installed.unplaced, installed.seat.user)
         elsewhere = await create_task(session, project)
         unplaced = await put(elsewhere.id, ["projects:read"], values={"k": 1})
         assert unplaced.status_code == 404, unplaced.text
-        assert (
-            unplaced.json()["detail"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
-        )
+        assert unplaced.json()["code"] == PluginChannelMessages.METADATA_ITEM_NOT_FOUND
         unscoped = await put(task_id, [], values={"k": 1})
         assert unscoped.status_code == 403, unscoped.text
-        assert unscoped.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert unscoped.json()["code"] == PluginMessages.SCOPE_REQUIRED
         assert await _stored(session, installed.guild.id) == []
 
         full = {f"k{i}": i for i in range(32)}
@@ -1425,8 +1423,7 @@ class TestShownValues:
             response = await put(refused)
             assert response.status_code == 400, response.text
             assert (
-                response.json()["detail"]
-                == PluginChannelMessages.METADATA_VALUE_INVALID
+                response.json()["code"] == PluginChannelMessages.METADATA_VALUE_INVALID
             )
 
         calendar = await create_calendar(session, installed.placed, seat.user)

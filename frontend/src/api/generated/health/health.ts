@@ -12,7 +12,7 @@ import type {
   UseMutationResult,
 } from "@tanstack/react-query";
 
-import type { HTTPValidationError, PageView } from "../initiativeAPI.schemas";
+import type { PageView, Problem } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
 import type { ErrorType, BodyType } from "../../mutator";
@@ -20,7 +20,7 @@ import type { ErrorType, BodyType } from "../../mutator";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * @summary Record Page View
+ * @summary Record page view
  */
 export const recordPageView = (
   pageView: BodyType<PageView>,
@@ -42,7 +42,7 @@ export const recordPageView = (
 export const getRecordPageViewMutationKey = () => ["recordPageView"] as const;
 
 export const getRecordPageViewMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -79,13 +79,13 @@ export const getRecordPageViewMutationOptions = <
 
 export type RecordPageViewMutationResult = NonNullable<Awaited<ReturnType<typeof recordPageView>>>;
 export type RecordPageViewMutationBody = BodyType<PageView>;
-export type RecordPageViewMutationError = ErrorType<HTTPValidationError>;
+export type RecordPageViewMutationError = ErrorType<Problem>;
 export type RecordPageViewMutationVariables = { data: BodyType<PageView> };
 
 /**
- * @summary Record Page View
+ * @summary Record page view
  */
-export const useRecordPageView = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRecordPageView = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof recordPageView>>,

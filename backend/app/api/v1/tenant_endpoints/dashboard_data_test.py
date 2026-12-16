@@ -265,7 +265,7 @@ async def test_the_canvas_answers_what_each_widget_answers(
         author.g(f"/dashboards/{busy_id}/data"), headers=author.headers
     )
     assert response.status_code == 429
-    assert response.json()["detail"] == QueryMessages.BUSY
+    assert response.json()["code"] == QueryMessages.BUSY
 
 
 async def test_a_community_dashboard_counts_what_each_viewer_reaches(

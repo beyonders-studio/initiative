@@ -55,7 +55,7 @@ async def test_the_seat_holds_billing_and_writes_as_itself_alone(
         headers=get_auth_headers(admin),
     )
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "COMMUNITY_SUPERADMIN_REQUIRED"
+    assert refused.json()["code"] == "COMMUNITY_SUPERADMIN_REQUIRED"
 
     # The seat gets past the gate; whether a portal is configured is the
     # deployment's business and the next thing the endpoint checks.
@@ -131,7 +131,7 @@ async def test_the_seat_deletes_the_community_and_then_itself(
         json={"action": "deactivate", "confirmation_text": "DEACTIVATE MY ACCOUNT"},
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "CANNOT_VACATE_LAST_SUPERADMIN"
+    assert refused.json()["code"] == "CANNOT_VACATE_LAST_SUPERADMIN"
 
     # The seat's own way through: delete the community.
     deleted = await client.request(

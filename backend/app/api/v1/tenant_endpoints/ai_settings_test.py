@@ -225,7 +225,7 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
         },
     )
     assert r.status_code == 400
-    assert r.json()["detail"] == "AI_INVALID_BASE_URL"
+    assert r.json()["code"] == "AI_INVALID_BASE_URL"
 
 
 async def test_a_connection_given_to_a_community_serves_only_it(
@@ -316,7 +316,7 @@ async def test_a_connection_given_to_a_community_serves_only_it(
         json={"community_ids": [b.guild.id]},
     )
     assert regiven.status_code == 404
-    assert regiven.json()["detail"] == GuildMessages.COMMUNITY_NOT_FOUND
+    assert regiven.json()["code"] == GuildMessages.COMMUNITY_NOT_FOUND
 
 
 async def test_a_community_s_own_connection_comes_before_the_platform_s(
@@ -388,7 +388,7 @@ async def test_a_community_s_own_connection_comes_before_the_platform_s(
         f"{conns}/{first['id']}", headers=seat.headers, json={"enabled": True}
     )
     assert refused.status_code == 409
-    assert refused.json()["detail"] == AIMessages.NOT_ENABLED
+    assert refused.json()["code"] == AIMessages.NOT_ENABLED
 
     # Back on, each connection is turned on again by itself.
     await client.patch(settings_path, headers=seat.headers, json={"allow_ai": True})

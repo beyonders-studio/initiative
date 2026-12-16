@@ -191,7 +191,7 @@ async def test_register_with_a_community_makes_it(
         },
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == "REGISTRATION_INVITE_OR_COMMUNITY"
+    assert response.json()["code"] == "REGISTRATION_INVITE_OR_COMMUNITY"
 
     async def _boom(seed_session, *args, **kwargs):
         # Aborts the transaction the way a failing query would, so the cleanup
@@ -210,7 +210,7 @@ async def test_register_with_a_community_makes_it(
             },
         )
     assert response.status_code == 500
-    assert response.json()["detail"] == "UNABLE_TO_CREATE_USER"
+    assert response.json()["code"] == "UNABLE_TO_CREATE_USER"
     assert await addresses.account_holding(session, "seedfail@example.com") is None
     assert (await session.exec(select(Guild))).all() == []
 
@@ -279,7 +279,7 @@ async def test_register_answers_the_age_question(
     # Two days on, so no time zone the suite runs in reads it as today.
     unborn = await register("unborn", today + timedelta(days=2))
     assert unborn.status_code == 422
-    assert unborn.json()["detail"] == "USER_AGE_INVALID_BIRTHDATE"
+    assert unborn.json()["code"] == "USER_AGE_INVALID_BIRTHDATE"
 
     # Under the US minimum, under the German one, no header, an unknown country.
     for name, years, country in (
@@ -291,7 +291,7 @@ async def test_register_answers_the_age_question(
         response = await _register_born(
             client, name, date(today.year - years, 1, 1), country
         )
-        assert (response.status_code, response.json()["detail"]) == (
+        assert (response.status_code, response.json()["code"]) == (
             403,
             "USER_AGE_BELOW_ACCOUNT_MINIMUM",
         ), name
@@ -354,14 +354,14 @@ async def test_registering_after_the_first_account(
 
     duplicate = await _register("reg-seat@example.com")
     assert duplicate.status_code == 400
-    assert duplicate.json()["detail"] == "EMAIL_ALREADY_REGISTERED"
+    assert duplicate.json()["code"] == "EMAIL_ALREADY_REGISTERED"
     assert emitted(capfd, AuditEventType.USER_CREATED) == []
 
     full = await _register(
         "reg-newuser@example.com", params={"invite_code": invite_code}
     )
     assert full.status_code == 403
-    assert full.json()["detail"] == "COMMUNITY_USER_LIMIT_REACHED"
+    assert full.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
 
     async def _ok(*_args, **_kwargs):
         return None
@@ -369,7 +369,7 @@ async def test_registering_after_the_first_account(
     with captcha_switched_on():
         refused = await _register("needs-captcha@example.com")
         assert refused.status_code == 400
-        assert refused.json()["detail"] == "CAPTCHA_REQUIRED"
+        assert refused.json()["code"] == "CAPTCHA_REQUIRED"
 
         with monkeypatch.context() as patched:
             patched.setattr(captcha_service, "verify_or_raise", _ok)
@@ -431,7 +431,7 @@ async def test_register_with_a_bound_invite_joins_on_confirming(
 
     elsewhere = await _register("someone-else@example.com", "elsewhere")
     assert elsewhere.status_code == 400
-    assert elsewhere.json()["detail"] == "INVITE_EMAIL_MISMATCH"
+    assert elsewhere.json()["code"] == "INVITE_EMAIL_MISMATCH"
 
     made = await _register("bound-invitee@example.com", "boundinvitee")
     assert made.status_code == 201, made.text
@@ -463,7 +463,7 @@ async def test_register_with_a_bound_invite_joins_on_confirming(
     monkeypatch.setattr(email_service, "send_verification_email", _undelivered)
     failed = await client.post(resend_path, headers=operator_headers)
     assert failed.status_code == 502
-    assert failed.json()["detail"] == "SETTINGS_EMAIL_SEND_FAILED"
+    assert failed.json()["code"] == "SETTINGS_EMAIL_SEND_FAILED"
     assert await user_tokens.get_valid_token(
         session, token=letters[0], purpose=UserTokenPurpose.email_verification
     )
@@ -475,7 +475,7 @@ async def test_register_with_a_bound_invite_joins_on_confirming(
     replaced = await client.post(
         "/api/v1/auth/verification/confirm", json={"token": first}
     )
-    assert replaced.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    assert replaced.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
     confirmed = await client.post(
         "/api/v1/auth/verification/confirm", json={"token": second}
@@ -487,7 +487,7 @@ async def test_register_with_a_bound_invite_joins_on_confirming(
     )
     again = await client.post(resend_path, headers=operator_headers)
     assert again.status_code == 409
-    assert again.json()["detail"] == "OPERATOR_NOTHING_TO_VERIFY"
+    assert again.json()["code"] == "OPERATOR_NOTHING_TO_VERIFY"
 
 
 async def test_closed_registration_says_nothing_about_the_address(
@@ -513,7 +513,7 @@ async def test_closed_registration_says_nothing_about_the_address(
                     "password": "password1234",
                 },
             )
-            answers.append((response.status_code, response.json()["detail"]))
+            answers.append((response.status_code, response.json()["code"]))
 
     assert answers == [(403, "REGISTRATION_REQUIRES_INVITE")] * 4
 
@@ -551,12 +551,12 @@ async def test_register_checks_the_password_and_timezone_it_is_given(
 
     response = await _register("tooshort", "elevenchars")  # 11 chars
     assert response.status_code == 422
-    assert response.json()["detail"] == "PASSWORD_TOO_SHORT"
+    assert response.json()["code"] == "PASSWORD_TOO_SHORT"
     assert looked_up == []
 
     response = await _register("breached", "long-enough-but-pwned")
     assert response.status_code == 422
-    assert response.json()["detail"] == "PASSWORD_BREACHED"
+    assert response.json()["code"] == "PASSWORD_BREACHED"
     assert looked_up == ["long-enough-but-pwned"]
 
     await rules.put(session, "breached_password_check_enabled", False)
@@ -568,7 +568,7 @@ async def test_register_checks_the_password_and_timezone_it_is_given(
 
     response = await _register("bad-tz", "password1234", timezone="Mars/Olympus_Mons")
     assert response.status_code == 400
-    assert response.json()["detail"] == "UNKNOWN_TIMEZONE"
+    assert response.json()["code"] == "UNKNOWN_TIMEZONE"
 
     response = await _register(
         "tz-user", "password1234", timezone="America/Los_Angeles"
@@ -693,13 +693,17 @@ async def test_password_sign_in_refusals(
             )
         ]
         fingerprints = [
-            (response.status_code, response.json(), response.headers.get("set-cookie"))
+            (
+                response.status_code,
+                response.json()["code"],
+                response.headers.get("set-cookie"),
+            )
             for response in responses
         ]
         assert fingerprints == [
-            (400, {"detail": "INCORRECT_CREDENTIALS"}, None),
-            (400, {"detail": "INCORRECT_CREDENTIALS"}, None),
-            (400, {"detail": "INCORRECT_CREDENTIALS"}, None),
+            (400, "INCORRECT_CREDENTIALS", None),
+            (400, "INCORRECT_CREDENTIALS", None),
+            (400, "INCORRECT_CREDENTIALS", None),
         ], endpoint
         rows = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
         assert [(r["actor_user_id"], r["target_user_id"]) for r in rows] == [
@@ -721,7 +725,7 @@ async def test_password_sign_in_refusals(
     capfd.readouterr()
     response = await _sign_in(client, "inactive@example.com", "testpassword123")
     assert response.status_code == 400
-    assert response.json()["detail"] == "INACTIVE_USER"
+    assert response.json()["code"] == "INACTIVE_USER"
     rows = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
     assert [(r["actor_user_id"], r["target_user_id"]) for r in rows] == [
         (None, inactive_id)
@@ -737,7 +741,7 @@ async def test_password_sign_in_refusals(
     )
     response = await _sign_in(client, "unverified@example.com", "testpassword")
     assert response.status_code == 400
-    assert response.json()["detail"] == "EMAIL_NOT_VERIFIED"
+    assert response.json()["code"] == "EMAIL_NOT_VERIFIED"
 
     _, password = await _make_login_user(session, "nostore@example.com")
 
@@ -748,7 +752,7 @@ async def test_password_sign_in_refusals(
     capfd.readouterr()
     resp = await _login(client, "nostore@example.com", password)
     assert resp.status_code == 503
-    assert resp.json()["detail"] == "SESSION_STORE_UNAVAILABLE"
+    assert resp.json()["code"] == "SESSION_STORE_UNAVAILABLE"
     assert resp.cookies.get(REFRESH_COOKIE_NAME) is None
     assert SESSION_COOKIE_NAME not in resp.cookies
     assert emitted(capfd, AuditEventType.AUTH_SIGNED_IN) == []
@@ -813,7 +817,7 @@ async def test_each_typed_address_has_its_own_allowance(
     assert (await _sign_in(client, "held@example.com", "wrong")).status_code == 400
     refused = await _sign_in(client, "held@example.com", "right-password")
     assert refused.status_code == 429
-    assert refused.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert refused.json()["code"] == "SIGN_IN_LOCKED"
     other = await _sign_in(client, "other@example.com", "right-password")
     assert other.status_code == 200
 
@@ -825,7 +829,7 @@ async def test_each_typed_address_has_its_own_allowance(
         headers=APP_ORIGIN,
     )
     assert response.status_code == 429
-    assert response.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert response.json()["code"] == "SIGN_IN_LOCKED"
 
     for n in range(6):
         response = await _sign_in(client, f"person{n}@example.com", "wrong")
@@ -890,7 +894,7 @@ async def test_each_typed_address_has_its_own_allowance(
         assert (await _forgot("Nobody@Example.com")).status_code == 200
     refused = await _forgot("nobody@example.com")
     assert refused.status_code == 429
-    assert refused.json()["detail"] == "RATE_LIMITED"
+    assert refused.json()["code"] == "RATE_LIMITED"
     assert (await _forgot("somebody-else@example.com")).status_code == 200
 
 
@@ -916,7 +920,7 @@ async def test_five_wrong_passwords_lock_the_account(
 
     refused = await _sign_in(client, "five@example.com", "right-password")
     assert refused.status_code == 429
-    assert refused.json() == {"detail": "SIGN_IN_LOCKED"}
+    assert refused.json()["code"] == "SIGN_IN_LOCKED"
 
     app_refused = await client.post(
         "/api/v1/auth/token",
@@ -1259,7 +1263,7 @@ async def test_a_login_begins_only_at_a_ready_provider(
     begins no login."""
     response = await client.get("/api/v1/auth/oidc/login", follow_redirects=False)
     assert response.status_code == 404
-    assert response.json()["detail"] == "OIDC_NOT_ENABLED"
+    assert response.json()["code"] == "OIDC_NOT_ENABLED"
     response = await client.get(
         "/api/v1/auth/oidc/callback",
         params={"code": "c", "state": "s"},
@@ -1291,7 +1295,7 @@ async def test_a_login_begins_only_at_a_ready_provider(
         _wire_fake_idp(monkeypatch, idp)
         response = await client.get("/api/v1/auth/oidc/login", follow_redirects=False)
         assert response.status_code == 500, endpoint
-        assert response.json()["detail"] == "OIDC_METADATA_INCOMPLETE"
+        assert response.json()["code"] == "OIDC_METADATA_INCOMPLETE"
 
     await create_auth_provider(session, slug="corp", display_name="Corp SSO")
     await create_auth_provider(session, slug="off", enabled=False)
@@ -1316,7 +1320,7 @@ async def test_a_login_begins_only_at_a_ready_provider(
             f"/api/v1/auth/{slug}/login", follow_redirects=False
         )
         assert response.status_code == 404, slug
-        assert response.json()["detail"] == "OIDC_NOT_ENABLED"
+        assert response.json()["code"] == "OIDC_NOT_ENABLED"
 
 
 async def _account_by_email(session: AsyncSession, email: str) -> User | None:
@@ -2039,7 +2043,7 @@ async def test_oidc_callback_mobile_flow_hands_back_a_code(
         json={"code": await proof_code(), "code_verifier": verifier},
     )
     assert unasked.status_code == 403
-    assert unasked.json()["detail"] == "OIDC_PROOF_ACCOUNT_MISMATCH"
+    assert unasked.json()["code"] == "OIDC_PROOF_ACCOUNT_MISMATCH"
 
     # Redeemed on the signed-in session, it upgrades that session with the
     # proof rather than opening a second one.
@@ -2139,12 +2143,12 @@ async def test_refresh_rotates_the_cookie_it_is_given(
 
     resp = await client.post("/api/v1/auth/refresh")
     assert resp.status_code == 401
-    assert resp.json()["detail"] == "NOT_AUTHENTICATED"
+    assert resp.json()["code"] == "NOT_AUTHENTICATED"
 
     client.cookies.set("refresh_token", "not-a-real-token", path="/api/v1/auth")
     resp = await client.post("/api/v1/auth/refresh")
     assert resp.status_code == 401
-    assert resp.json()["detail"] == "INVALID_REFRESH_TOKEN"
+    assert resp.json()["code"] == "INVALID_REFRESH_TOKEN"
     # The delete header has to ride on the returned response, not a raised
     # exception (FastAPI drops the injected response's cookies on raise).
     set_cookies = resp.headers.get_list("set-cookie")
@@ -2177,7 +2181,7 @@ async def test_refresh_rotates_the_cookie_it_is_given(
     client.cookies.set("refresh_token", first_refresh, path="/api/v1/auth")
     replay = await client.post("/api/v1/auth/refresh")
     assert replay.status_code == 401
-    assert replay.json()["detail"] == "INVALID_REFRESH_TOKEN"
+    assert replay.json()["code"] == "INVALID_REFRESH_TOKEN"
     rows = emitted(capfd, AuditEventType.AUTH_REFRESH_REUSE_DETECTED)
     # The endpoint is authorised by the cookie alone and has just rejected it,
     # so the owner of the chain is the target, not the one who presented it.
@@ -2246,7 +2250,7 @@ async def test_a_new_password_ends_every_session(
         json={"token": token, "password": "elevenchars"},
     )
     assert response.status_code == 422
-    assert response.json()["detail"] == "PASSWORD_TOO_SHORT"
+    assert response.json()["code"] == "PASSWORD_TOO_SHORT"
     # Tokens are stored hashed, so look the row up by its hash.
     fresh = (
         await session.exec(
@@ -2349,7 +2353,7 @@ async def test_connect_links_a_provider_only_for_the_account_that_asked(
         f"/api/v1/me/sign-in-providers/{provider.id}/connect",
         headers=await signed_in_headers(session, user),
     )
-    assert unproved.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert unproved.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     headers = await signed_in_headers(session, user, proved_with=["pwd"])
     code, verifier = await _connect(client, idp, headers, provider.id)
@@ -2360,13 +2364,13 @@ async def test_connect_links_a_provider_only_for_the_account_that_asked(
     response = await client.post(
         link_url, json=redeem, headers=await signed_in_headers(session, other)
     )
-    assert response.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    assert response.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
     response = await client.post(
         link_url,
         json={**redeem, "code_verifier": secrets.token_urlsafe(48)},
         headers=headers,
     )
-    assert response.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    assert response.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
     response = await client.post(link_url, json=redeem, headers=headers)
     assert response.status_code == 200, response.text
@@ -2375,7 +2379,7 @@ async def test_connect_links_a_provider_only_for_the_account_that_asked(
     [identity] = await _federated_identities(session)
     assert (identity.user_id, identity.subject) == (user.id, "connected-subject")
     again = await client.post(link_url, json=redeem, headers=headers)
-    assert again.json()["detail"] == "INVALID_OR_EXPIRED_TOKEN"
+    assert again.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
 
 async def test_connect_refuses_an_identity_held_elsewhere_and_disconnect_keeps_a_way_in(
@@ -2405,14 +2409,14 @@ async def test_connect_refuses_an_identity_held_elsewhere_and_disconnect_keeps_a
         json={"code": code, "code_verifier": verifier},
         headers=headers,
     )
-    assert response.json()["detail"] == OidcMessages.IDENTITY_LINKED_ELSEWHERE
+    assert response.json()["code"] == OidcMessages.IDENTITY_LINKED_ELSEWHERE
 
     holder_headers = await signed_in_headers(session, holder, proved_with=["pwd"])
     listed = await client.get("/api/v1/me/sign-in-providers", headers=holder_headers)
     [linked] = listed.json()["linked"]
     disconnect = f"/api/v1/me/sign-in-providers/{linked['id']}/disconnect"
     response = await client.post(disconnect, headers=holder_headers)
-    assert response.json()["detail"] == OidcMessages.IDENTITY_IS_LAST_METHOD
+    assert response.json()["code"] == OidcMessages.IDENTITY_IS_LAST_METHOD
 
     holder.hashed_password = (await create_user(session)).hashed_password
     session.add(holder)
@@ -2420,7 +2424,7 @@ async def test_connect_refuses_an_identity_held_elsewhere_and_disconnect_keeps_a
     response = await client.post(
         disconnect, headers=await signed_in_headers(session, holder)
     )
-    assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert response.json()["code"] == "RECENT_PROOF_REQUIRED"
     response = await client.post(disconnect, headers=holder_headers)
     assert response.status_code == 204, response.text
     assert await _federated_identities(session) == []

@@ -145,7 +145,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             url, headers=install_headers(installed, [f"{tool}:read"]), json=body
         )
         assert read_only.status_code == 403, (kind, read_only.text)
-        assert read_only.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+        assert read_only.json()["code"] == PluginMessages.SCOPE_REQUIRED
         written = await client.put(url, headers=headers, json=body)
         assert written.status_code == 200, (kind, written.text)
         [value] = written.json()
@@ -157,7 +157,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             json={"values": [{"property_id": approved.id, "value": "A plug-in"}]},
         )
         assert signed.status_code == 403, (kind, signed.text)
-        assert signed.json()["detail"] == PropertyMessages.SIGNER_ONLY
+        assert signed.json()["code"] == PropertyMessages.SIGNER_ONLY
 
         written = await client.put(
             url,
@@ -216,7 +216,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             json={"values": [{"property_id": owner.id, "value": named}]},
         )
         assert response.status_code == 422, (named, response.text)
-        assert response.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+        assert response.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
 
     def _filters(op: str, value: Any) -> dict:
         return {
@@ -234,7 +234,7 @@ async def test_values_need_the_tools_write_and_name_people_by_reference(
             files, headers=headers, params=_filters("eq", unknown)
         )
         assert refused.status_code == 422, (unknown, refused.text)
-        assert refused.json()["detail"] == PluginMessages.REFERENCE_UNKNOWN
+        assert refused.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
     # Asking whether anyone is set names nobody.
     unset = await client.get(files, headers=headers, params=_filters("is_null", True))
     assert unset.status_code == 200, unset.text
@@ -290,7 +290,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         url, headers=install_headers(installed, ["properties:read"]), json=body
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     properties = install_headers(installed, ["properties:write"])
     created = await client.post(url, headers=properties, json=body)
     assert created.status_code == 201, created.text
@@ -309,7 +309,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
         definition_url, headers=properties, json={"name": "Customer"}
     )
     assert renamed.status_code == 403, renamed.text
-    assert renamed.json()["detail"] == InitiativeMessages.MANAGER_REQUIRED
+    assert renamed.json()["code"] == InitiativeMessages.MANAGER_REQUIRED
 
     files = install_headers(installed, ["files:write"])
     file_id = await _file(client, session, installed, files)
@@ -332,7 +332,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
     }
     refused = await client.post(url, headers=properties, json=body)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=files, json=body)
     assert created.status_code == 201, created.text
     written = await client.put(
@@ -365,7 +365,7 @@ async def test_definitions_are_read_with_any_tool_and_written_with_their_owners(
     }
     refused = await client.post(url, headers=properties, json=body)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED
+    assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED
     created = await client.post(url, headers=projects, json=body)
     assert created.status_code == 201, created.text
     written = await client.put(

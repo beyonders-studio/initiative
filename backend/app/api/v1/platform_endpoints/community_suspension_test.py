@@ -136,7 +136,7 @@ async def test_staff_read_the_list_and_each_row_offers_their_rung(client, sessio
         headers=get_auth_headers(support),
     )
     assert response.status_code == 403, response.text
-    assert response.json()["detail"] == AuthMessages.INSUFFICIENT_PRIVILEGES
+    assert response.json()["code"] == AuthMessages.INSUFFICIENT_PRIVILEGES
     # The support console is theirs; this deployment just has no billing.
     response = await client.post(
         f"{COMMUNITIES}/{guild.id}/billing/service-handoff",
@@ -192,7 +192,7 @@ async def test_a_moderator_suspends_and_lifts_only_under_a_grant(
     assert "suspend" not in (await _row(client, moderator, guild))["allowed_actions"]
     refused = await _suspend(client, moderator, guild)
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT
 
     member = await create_user(session)
     await _moderate_grant(session, user=member, guild=guild)
@@ -201,7 +201,7 @@ async def test_a_moderator_suspends_and_lifts_only_under_a_grant(
     await _moderate_grant(session, user=moderator, guild=guild)
     refused = await _suspend(client, moderator, guild, suspended=False)
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == GuildMessages.COMMUNITY_NOT_SUSPENDED
+    assert refused.json()["code"] == GuildMessages.COMMUNITY_NOT_SUSPENDED
 
     await _set_status(session, guild, CommunityStatus.read_only)
     assert "suspend" in (await _row(client, moderator, guild))["allowed_actions"]
@@ -312,7 +312,7 @@ async def test_who_sets_a_plugins_state(client, session, monkeypatch):
 
     listed = await client.get(f"{COMMUNITIES}/{guild.id}/plugins", headers=headers)
     assert listed.status_code == 403, listed.text
-    assert listed.json()["detail"] == GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT
+    assert listed.json()["code"] == GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT
     refused = await client.post(
         _plugin_url(guild, install_id, "suspension"),
         json={"suspended": True},
@@ -373,7 +373,7 @@ async def test_who_sets_a_plugins_state(client, session, monkeypatch):
             method, _plugin_url(guild, tool_id, what), json=body, headers=headers
         )
         assert refused.status_code == 404, refused.text
-        assert refused.json()["detail"] == PluginServiceMessages.INSTALL_NOT_FOUND
+        assert refused.json()["code"] == PluginServiceMessages.INSTALL_NOT_FOUND
 
     await client.post(
         _plugin_url(guild, install_id, "suspension"),
@@ -413,7 +413,7 @@ async def test_who_sets_a_plugins_state(client, session, monkeypatch):
         headers=headers,
     )
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"] == PluginServiceMessages.STATUS_IS_BILLINGS
+    assert refused.json()["code"] == PluginServiceMessages.STATUS_IS_BILLINGS
     # Suspending stays Initiative's.
     suspended = await client.post(
         _plugin_url(billed, billed_install, "suspension"),

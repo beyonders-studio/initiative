@@ -380,7 +380,8 @@ async def test_opening_a_tool_or_something_inside_one(
             headers=outsider.headers,
         )
         assert refused.status_code == 404, (kind, refused.text)
-        assert refused.json() == KINDS[kind].not_found().body, kind
+        missing, body = KINDS[kind].not_found(), refused.json()
+        assert (body["code"], body["params"]) == (missing.code, missing.params), kind
 
         # Subscribed too, and the subscription comes off leaving the open.
         subscribed = await client.put(
@@ -410,7 +411,7 @@ async def test_opening_a_tool_or_something_inside_one(
             a.g(f"/personal-items/bookmark/{kind}/{entity.id}"), headers=a.headers
         )
         assert bookmark.status_code == 404, (kind, bookmark.text)
-        assert bookmark.json()["detail"] == KindMessages.NOT_FOUND
+        assert bookmark.json()["code"] == KindMessages.NOT_FOUND
 
     opened = []
     for tool in Tool:
@@ -430,7 +431,10 @@ async def test_opening_a_tool_or_something_inside_one(
                 headers=outsider.headers,
             )
             assert refused.status_code == 404, (tool, mark, refused.text)
-            assert refused.json() == tool.not_found().body, (tool, mark)
+            assert (refused.json()["code"], refused.json()["params"]) == (
+                tool.not_found().code,
+                tool.not_found().params,
+            ), (tool, mark)
 
     listed = await client.get(TABS, headers=a.headers)
     assert listed.status_code == 200, listed.text

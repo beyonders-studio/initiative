@@ -48,11 +48,11 @@ import type {
   DmSessionKeysResponse,
   DmVerificationInbox,
   DmVerificationSend,
-  HTTPValidationError,
   IgnoreAccountCreate,
   IgnoredAccountsResponse,
   ListIgnoredAccountsParams,
   MessageRequestCreate,
+  Problem,
 } from "../initiativeAPI.schemas";
 
 import { apiMutator } from "../../mutator";
@@ -80,7 +80,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * devices.
  *
  * A POST rather than a GET because a claim spends a prekey — this writes.
- * @summary Claim Session Keys
+ * @summary Claim session keys
  */
 export const claimSessionKeys = (
   userId: number,
@@ -103,7 +103,7 @@ export const claimSessionKeys = (
 export const getClaimSessionKeysMutationKey = () => ["claimSessionKeys"] as const;
 
 export const getClaimSessionKeysMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -142,16 +142,16 @@ export type ClaimSessionKeysMutationResult = NonNullable<
   Awaited<ReturnType<typeof claimSessionKeys>>
 >;
 export type ClaimSessionKeysMutationBody = BodyType<DmSessionKeysRequest | null> | undefined;
-export type ClaimSessionKeysMutationError = ErrorType<HTTPValidationError>;
+export type ClaimSessionKeysMutationError = ErrorType<Problem>;
 export type ClaimSessionKeysMutationVariables = {
   userId: number;
   data?: BodyType<DmSessionKeysRequest | null>;
 };
 
 /**
- * @summary Claim Session Keys
+ * @summary Claim session keys
  */
-export const useClaimSessionKeys = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClaimSessionKeys = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof claimSessionKeys>>,
@@ -176,7 +176,7 @@ export const useClaimSessionKeys = <TError = ErrorType<HTTPValidationError>, TCo
  * What a recipient reads to derive the session an inbound pre-key message
  * describes. Separate from the claim above because claiming spends a prekey,
  * and answering a message should not cost one.
- * @summary Read Directory
+ * @summary Read directory
  */
 export const readDirectory = (
   userId: number,
@@ -195,7 +195,7 @@ export const getReadDirectoryQueryKey = (userId: number) => {
 
 export const getReadDirectoryQueryOptions = <
   TData = Awaited<ReturnType<typeof readDirectory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -221,11 +221,11 @@ export const getReadDirectoryQueryOptions = <
 };
 
 export type ReadDirectoryQueryResult = NonNullable<Awaited<ReturnType<typeof readDirectory>>>;
-export type ReadDirectoryQueryError = ErrorType<HTTPValidationError>;
+export type ReadDirectoryQueryError = ErrorType<Problem>;
 
 export function useReadDirectory<
   TData = Awaited<ReturnType<typeof readDirectory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options: {
@@ -244,7 +244,7 @@ export function useReadDirectory<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDirectory<
   TData = Awaited<ReturnType<typeof readDirectory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -263,7 +263,7 @@ export function useReadDirectory<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDirectory<
   TData = Awaited<ReturnType<typeof readDirectory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -273,12 +273,12 @@ export function useReadDirectory<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Directory
+ * @summary Read directory
  */
 
 export function useReadDirectory<
   TData = Awaited<ReturnType<typeof readDirectory>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   userId: number,
   options?: {
@@ -310,7 +310,7 @@ export function useReadDirectory<
  *
  * A POST because the subjects are a list rather than an address: nothing is
  * written, and the body is the only place a page of ids belongs.
- * @summary Read Dm Permissions
+ * @summary Read DM permissions
  */
 export const readDmPermissions = (
   directMessagePermissionsRequest: BodyType<DirectMessagePermissionsRequest>,
@@ -332,7 +332,7 @@ export const readDmPermissions = (
 export const getReadDmPermissionsMutationKey = () => ["readDmPermissions"] as const;
 
 export const getReadDmPermissionsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -371,15 +371,15 @@ export type ReadDmPermissionsMutationResult = NonNullable<
   Awaited<ReturnType<typeof readDmPermissions>>
 >;
 export type ReadDmPermissionsMutationBody = BodyType<DirectMessagePermissionsRequest>;
-export type ReadDmPermissionsMutationError = ErrorType<HTTPValidationError>;
+export type ReadDmPermissionsMutationError = ErrorType<Problem>;
 export type ReadDmPermissionsMutationVariables = {
   data: BodyType<DirectMessagePermissionsRequest>;
 };
 
 /**
- * @summary Read Dm Permissions
+ * @summary Read DM permissions
  */
-export const useReadDmPermissions = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useReadDmPermissions = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof readDmPermissions>>,
@@ -403,7 +403,7 @@ export const useReadDmPermissions = <TError = ErrorType<HTTPValidationError>, TC
  *
  * The toggles come back whatever the policy is, so switching to *My
  * communities* does not land on an empty screen.
- * @summary Read Dm Settings
+ * @summary Read DM settings
  */
 export const readDmSettings = (
   options?: SecondParameter<typeof apiMutator>,
@@ -421,7 +421,7 @@ export const getReadDmSettingsQueryKey = () => {
 
 export const getReadDmSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof readDmSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDmSettings>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -441,11 +441,11 @@ export const getReadDmSettingsQueryOptions = <
 };
 
 export type ReadDmSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof readDmSettings>>>;
-export type ReadDmSettingsQueryError = ErrorType<HTTPValidationError>;
+export type ReadDmSettingsQueryError = ErrorType<Problem>;
 
 export function useReadDmSettings<
   TData = Awaited<ReturnType<typeof readDmSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDmSettings>>, TError, TData>> &
@@ -463,7 +463,7 @@ export function useReadDmSettings<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDmSettings<
   TData = Awaited<ReturnType<typeof readDmSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDmSettings>>, TError, TData>> &
@@ -481,7 +481,7 @@ export function useReadDmSettings<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useReadDmSettings<
   TData = Awaited<ReturnType<typeof readDmSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDmSettings>>, TError, TData>>;
@@ -490,12 +490,12 @@ export function useReadDmSettings<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Dm Settings
+ * @summary Read DM settings
  */
 
 export function useReadDmSettings<
   TData = Awaited<ReturnType<typeof readDmSettings>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof readDmSettings>>, TError, TData>>;
@@ -518,7 +518,7 @@ export function useReadDmSettings<
  * Anything above ``private`` needs the age question answered. That is asked
  * for here rather than left to the community directory's own switches, so an
  * account on a deployment running no directory is held to the same floor.
- * @summary Update Dm Settings
+ * @summary Update DM settings
  */
 export const updateDmSettings = (
   directMessageSettingsUpdate: BodyType<DirectMessageSettingsUpdate>,
@@ -540,7 +540,7 @@ export const updateDmSettings = (
 export const getUpdateDmSettingsMutationKey = () => ["updateDmSettings"] as const;
 
 export const getUpdateDmSettingsMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -579,13 +579,13 @@ export type UpdateDmSettingsMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateDmSettings>>
 >;
 export type UpdateDmSettingsMutationBody = BodyType<DirectMessageSettingsUpdate>;
-export type UpdateDmSettingsMutationError = ErrorType<HTTPValidationError>;
+export type UpdateDmSettingsMutationError = ErrorType<Problem>;
 export type UpdateDmSettingsMutationVariables = { data: BodyType<DirectMessageSettingsUpdate> };
 
 /**
- * @summary Update Dm Settings
+ * @summary Update DM settings
  */
-export const useUpdateDmSettings = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useUpdateDmSettings = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof updateDmSettings>>,
@@ -606,7 +606,7 @@ export const useUpdateDmSettings = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * The caller's own list. Who has ignored *them* is not answerable here.
- * @summary List Ignored Accounts
+ * @summary List ignored accounts
  */
 export const listIgnoredAccounts = (
   params?: ListIgnoredAccountsParams,
@@ -625,7 +625,7 @@ export const getListIgnoredAccountsQueryKey = (params?: ListIgnoredAccountsParam
 
 export const getListIgnoredAccountsQueryOptions = <
   TData = Awaited<ReturnType<typeof listIgnoredAccounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIgnoredAccountsParams,
   options?: {
@@ -652,11 +652,11 @@ export const getListIgnoredAccountsQueryOptions = <
 export type ListIgnoredAccountsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listIgnoredAccounts>>
 >;
-export type ListIgnoredAccountsQueryError = ErrorType<HTTPValidationError>;
+export type ListIgnoredAccountsQueryError = ErrorType<Problem>;
 
 export function useListIgnoredAccounts<
   TData = Awaited<ReturnType<typeof listIgnoredAccounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListIgnoredAccountsParams,
   options: {
@@ -677,7 +677,7 @@ export function useListIgnoredAccounts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListIgnoredAccounts<
   TData = Awaited<ReturnType<typeof listIgnoredAccounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIgnoredAccountsParams,
   options?: {
@@ -698,7 +698,7 @@ export function useListIgnoredAccounts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListIgnoredAccounts<
   TData = Awaited<ReturnType<typeof listIgnoredAccounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIgnoredAccountsParams,
   options?: {
@@ -710,12 +710,12 @@ export function useListIgnoredAccounts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Ignored Accounts
+ * @summary List ignored accounts
  */
 
 export function useListIgnoredAccounts<
   TData = Awaited<ReturnType<typeof listIgnoredAccounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListIgnoredAccountsParams,
   options?: {
@@ -738,7 +738,7 @@ export function useListIgnoredAccounts<
 /**
  * Start ignoring an account by its exact handle, as a connection is asked
  * for. The same answer as the id route for a handle nobody holds.
- * @summary Ignore Account By Handle
+ * @summary Ignore account by handle
  */
 export const ignoreAccountByHandle = (
   ignoreAccountCreate: BodyType<IgnoreAccountCreate>,
@@ -760,7 +760,7 @@ export const ignoreAccountByHandle = (
 export const getIgnoreAccountByHandleMutationKey = () => ["ignoreAccountByHandle"] as const;
 
 export const getIgnoreAccountByHandleMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -799,16 +799,13 @@ export type IgnoreAccountByHandleMutationResult = NonNullable<
   Awaited<ReturnType<typeof ignoreAccountByHandle>>
 >;
 export type IgnoreAccountByHandleMutationBody = BodyType<IgnoreAccountCreate>;
-export type IgnoreAccountByHandleMutationError = ErrorType<HTTPValidationError>;
+export type IgnoreAccountByHandleMutationError = ErrorType<Problem>;
 export type IgnoreAccountByHandleMutationVariables = { data: BodyType<IgnoreAccountCreate> };
 
 /**
- * @summary Ignore Account By Handle
+ * @summary Ignore account by handle
  */
-export const useIgnoreAccountByHandle = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useIgnoreAccountByHandle = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof ignoreAccountByHandle>>,
@@ -829,7 +826,7 @@ export const useIgnoreAccountByHandle = <
 };
 /**
  * Start ignoring an account. Idempotent, and nothing is deleted.
- * @summary Ignore Account
+ * @summary Ignore account
  */
 export const ignoreAccount = (
   userId: number,
@@ -842,7 +839,7 @@ export const ignoreAccount = (
 export const getIgnoreAccountMutationKey = () => ["ignoreAccount"] as const;
 
 export const getIgnoreAccountMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -879,13 +876,13 @@ export const getIgnoreAccountMutationOptions = <
 
 export type IgnoreAccountMutationResult = NonNullable<Awaited<ReturnType<typeof ignoreAccount>>>;
 
-export type IgnoreAccountMutationError = ErrorType<HTTPValidationError>;
+export type IgnoreAccountMutationError = ErrorType<Problem>;
 export type IgnoreAccountMutationVariables = { userId: number };
 
 /**
- * @summary Ignore Account
+ * @summary Ignore account
  */
-export const useIgnoreAccount = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useIgnoreAccount = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof ignoreAccount>>,
@@ -906,7 +903,7 @@ export const useIgnoreAccount = <TError = ErrorType<HTTPValidationError>, TConte
 };
 /**
  * Stop ignoring an account, restoring exactly what was there before.
- * @summary Stop Ignoring Account
+ * @summary Stop ignoring account
  */
 export const stopIgnoringAccount = (
   userId: number,
@@ -922,7 +919,7 @@ export const stopIgnoringAccount = (
 export const getStopIgnoringAccountMutationKey = () => ["stopIgnoringAccount"] as const;
 
 export const getStopIgnoringAccountMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -961,13 +958,13 @@ export type StopIgnoringAccountMutationResult = NonNullable<
   Awaited<ReturnType<typeof stopIgnoringAccount>>
 >;
 
-export type StopIgnoringAccountMutationError = ErrorType<HTTPValidationError>;
+export type StopIgnoringAccountMutationError = ErrorType<Problem>;
 export type StopIgnoringAccountMutationVariables = { userId: number };
 
 /**
- * @summary Stop Ignoring Account
+ * @summary Stop ignoring account
  */
-export const useStopIgnoringAccount = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useStopIgnoringAccount = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof stopIgnoringAccount>>,
@@ -988,7 +985,7 @@ export const useStopIgnoringAccount = <TError = ErrorType<HTTPValidationError>, 
 };
 /**
  * Accepted connections, plus what is pending in each direction.
- * @summary List Connections
+ * @summary List connections
  */
 export const listConnections = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1006,7 +1003,7 @@ export const getListConnectionsQueryKey = () => {
 
 export const getListConnectionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1026,11 +1023,11 @@ export const getListConnectionsQueryOptions = <
 };
 
 export type ListConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listConnections>>>;
-export type ListConnectionsQueryError = ErrorType<HTTPValidationError>;
+export type ListConnectionsQueryError = ErrorType<Problem>;
 
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>> &
@@ -1048,7 +1045,7 @@ export function useListConnections<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>> &
@@ -1066,7 +1063,7 @@ export function useListConnections<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
@@ -1075,12 +1072,12 @@ export function useListConnections<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Connections
+ * @summary List connections
  */
 
 export function useListConnections<
   TData = Awaited<ReturnType<typeof listConnections>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnections>>, TError, TData>>;
@@ -1103,7 +1100,7 @@ export function useListConnections<
  * A handle rather than an id, whatever the target's policy: it is the one
  * shape that works for an account on ``private``, which is never offered from
  * a roster or a picker.
- * @summary Request Connection
+ * @summary Request connection
  */
 export const requestConnection = (
   connectionRequestCreate: BodyType<ConnectionRequestCreate>,
@@ -1125,7 +1122,7 @@ export const requestConnection = (
 export const getRequestConnectionMutationKey = () => ["requestConnection"] as const;
 
 export const getRequestConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1164,13 +1161,13 @@ export type RequestConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof requestConnection>>
 >;
 export type RequestConnectionMutationBody = BodyType<ConnectionRequestCreate>;
-export type RequestConnectionMutationError = ErrorType<HTTPValidationError>;
+export type RequestConnectionMutationError = ErrorType<Problem>;
 export type RequestConnectionMutationVariables = { data: BodyType<ConnectionRequestCreate> };
 
 /**
- * @summary Request Connection
+ * @summary Request connection
  */
-export const useRequestConnection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRequestConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof requestConnection>>,
@@ -1191,7 +1188,7 @@ export const useRequestConnection = <TError = ErrorType<HTTPValidationError>, TC
 };
 /**
  * Accept a connection, which also opens the pair's message channel.
- * @summary Accept Connection
+ * @summary Accept connection
  */
 export const acceptConnection = (
   userId: number,
@@ -1207,7 +1204,7 @@ export const acceptConnection = (
 export const getAcceptConnectionMutationKey = () => ["acceptConnection"] as const;
 
 export const getAcceptConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1246,13 +1243,13 @@ export type AcceptConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof acceptConnection>>
 >;
 
-export type AcceptConnectionMutationError = ErrorType<HTTPValidationError>;
+export type AcceptConnectionMutationError = ErrorType<Problem>;
 export type AcceptConnectionMutationVariables = { userId: number };
 
 /**
- * @summary Accept Connection
+ * @summary Accept connection
  */
-export const useAcceptConnection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAcceptConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof acceptConnection>>,
@@ -1276,7 +1273,7 @@ export const useAcceptConnection = <TError = ErrorType<HTTPValidationError>, TCo
  *
  * The pair's message grant is re-tested rather than dropped: two co-members
  * who un-connect can still ask each other, so they keep talking.
- * @summary Remove Connection
+ * @summary Remove connection
  */
 export const removeConnection = (
   userId: number,
@@ -1292,7 +1289,7 @@ export const removeConnection = (
 export const getRemoveConnectionMutationKey = () => ["removeConnection"] as const;
 
 export const getRemoveConnectionMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1331,13 +1328,13 @@ export type RemoveConnectionMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeConnection>>
 >;
 
-export type RemoveConnectionMutationError = ErrorType<HTTPValidationError>;
+export type RemoveConnectionMutationError = ErrorType<Problem>;
 export type RemoveConnectionMutationVariables = { userId: number };
 
 /**
- * @summary Remove Connection
+ * @summary Remove connection
  */
-export const useRemoveConnection = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRemoveConnection = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeConnection>>,
@@ -1358,7 +1355,7 @@ export const useRemoveConnection = <TError = ErrorType<HTTPValidationError>, TCo
 };
 /**
  * Open channels, plus what is pending in each direction.
- * @summary List Message Requests
+ * @summary List message requests
  */
 export const listMessageRequests = (
   options?: SecondParameter<typeof apiMutator>,
@@ -1376,7 +1373,7 @@ export const getListMessageRequestsQueryKey = () => {
 
 export const getListMessageRequestsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMessageRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMessageRequests>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1398,11 +1395,11 @@ export const getListMessageRequestsQueryOptions = <
 export type ListMessageRequestsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listMessageRequests>>
 >;
-export type ListMessageRequestsQueryError = ErrorType<HTTPValidationError>;
+export type ListMessageRequestsQueryError = ErrorType<Problem>;
 
 export function useListMessageRequests<
   TData = Awaited<ReturnType<typeof listMessageRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<
@@ -1422,7 +1419,7 @@ export function useListMessageRequests<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMessageRequests<
   TData = Awaited<ReturnType<typeof listMessageRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1442,7 +1439,7 @@ export function useListMessageRequests<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMessageRequests<
   TData = Awaited<ReturnType<typeof listMessageRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1453,12 +1450,12 @@ export function useListMessageRequests<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Message Requests
+ * @summary List message requests
  */
 
 export function useListMessageRequests<
   TData = Awaited<ReturnType<typeof listMessageRequests>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<
@@ -1483,7 +1480,7 @@ export function useListMessageRequests<
  * Comes back already accepted when the pair is connected: a connection has
  * answered this question, and asking twice is a consent step with no decision
  * in it.
- * @summary Request Message
+ * @summary Request message
  */
 export const requestMessage = (
   messageRequestCreate: BodyType<MessageRequestCreate>,
@@ -1505,7 +1502,7 @@ export const requestMessage = (
 export const getRequestMessageMutationKey = () => ["requestMessage"] as const;
 
 export const getRequestMessageMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1542,13 +1539,13 @@ export const getRequestMessageMutationOptions = <
 
 export type RequestMessageMutationResult = NonNullable<Awaited<ReturnType<typeof requestMessage>>>;
 export type RequestMessageMutationBody = BodyType<MessageRequestCreate>;
-export type RequestMessageMutationError = ErrorType<HTTPValidationError>;
+export type RequestMessageMutationError = ErrorType<Problem>;
 export type RequestMessageMutationVariables = { data: BodyType<MessageRequestCreate> };
 
 /**
- * @summary Request Message
+ * @summary Request message
  */
-export const useRequestMessage = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRequestMessage = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof requestMessage>>,
@@ -1568,7 +1565,7 @@ export const useRequestMessage = <TError = ErrorType<HTTPValidationError>, TCont
   return useMutation(getRequestMessageMutationOptions(options), queryClient);
 };
 /**
- * @summary Accept Message Request
+ * @summary Accept message request
  */
 export const acceptMessageRequest = (
   userId: number,
@@ -1584,7 +1581,7 @@ export const acceptMessageRequest = (
 export const getAcceptMessageRequestMutationKey = () => ["acceptMessageRequest"] as const;
 
 export const getAcceptMessageRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1623,16 +1620,13 @@ export type AcceptMessageRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof acceptMessageRequest>>
 >;
 
-export type AcceptMessageRequestMutationError = ErrorType<HTTPValidationError>;
+export type AcceptMessageRequestMutationError = ErrorType<Problem>;
 export type AcceptMessageRequestMutationVariables = { userId: number };
 
 /**
- * @summary Accept Message Request
+ * @summary Accept message request
  */
-export const useAcceptMessageRequest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useAcceptMessageRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof acceptMessageRequest>>,
@@ -1653,7 +1647,7 @@ export const useAcceptMessageRequest = <
 };
 /**
  * Decline, cancel or close a channel.
- * @summary Remove Message Request
+ * @summary Remove message request
  */
 export const removeMessageRequest = (
   userId: number,
@@ -1669,7 +1663,7 @@ export const removeMessageRequest = (
 export const getRemoveMessageRequestMutationKey = () => ["removeMessageRequest"] as const;
 
 export const getRemoveMessageRequestMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1708,16 +1702,13 @@ export type RemoveMessageRequestMutationResult = NonNullable<
   Awaited<ReturnType<typeof removeMessageRequest>>
 >;
 
-export type RemoveMessageRequestMutationError = ErrorType<HTTPValidationError>;
+export type RemoveMessageRequestMutationError = ErrorType<Problem>;
 export type RemoveMessageRequestMutationVariables = { userId: number };
 
 /**
- * @summary Remove Message Request
+ * @summary Remove message request
  */
-export const useRemoveMessageRequest = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useRemoveMessageRequest = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeMessageRequest>>,
@@ -1741,7 +1732,7 @@ export const useRemoveMessageRequest = <
  *
  * The device's label comes from the request's user-agent rather than the body:
  * a device list is more use when it says what actually connected.
- * @summary Register Device
+ * @summary Register device
  */
 export const registerDevice = (
   dmDeviceRegistration: BodyType<DmDeviceRegistration>,
@@ -1763,7 +1754,7 @@ export const registerDevice = (
 export const getRegisterDeviceMutationKey = () => ["registerDevice"] as const;
 
 export const getRegisterDeviceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1800,13 +1791,13 @@ export const getRegisterDeviceMutationOptions = <
 
 export type RegisterDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof registerDevice>>>;
 export type RegisterDeviceMutationBody = BodyType<DmDeviceRegistration>;
-export type RegisterDeviceMutationError = ErrorType<HTTPValidationError>;
+export type RegisterDeviceMutationError = ErrorType<Problem>;
 export type RegisterDeviceMutationVariables = { data: BodyType<DmDeviceRegistration> };
 
 /**
- * @summary Register Device
+ * @summary Register device
  */
-export const useRegisterDevice = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRegisterDevice = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof registerDevice>>,
@@ -1826,7 +1817,7 @@ export const useRegisterDevice = <TError = ErrorType<HTTPValidationError>, TCont
   return useMutation(getRegisterDeviceMutationOptions(options), queryClient);
 };
 /**
- * @summary List Devices
+ * @summary List devices
  */
 export const listDevices = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
   return apiMutator<DmDevicesResponse>(
@@ -1841,7 +1832,7 @@ export const getListDevicesQueryKey = () => {
 
 export const getListDevicesQueryOptions = <
   TData = Awaited<ReturnType<typeof listDevices>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevices>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -1861,11 +1852,11 @@ export const getListDevicesQueryOptions = <
 };
 
 export type ListDevicesQueryResult = NonNullable<Awaited<ReturnType<typeof listDevices>>>;
-export type ListDevicesQueryError = ErrorType<HTTPValidationError>;
+export type ListDevicesQueryError = ErrorType<Problem>;
 
 export function useListDevices<
   TData = Awaited<ReturnType<typeof listDevices>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevices>>, TError, TData>> &
@@ -1883,7 +1874,7 @@ export function useListDevices<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDevices<
   TData = Awaited<ReturnType<typeof listDevices>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevices>>, TError, TData>> &
@@ -1901,7 +1892,7 @@ export function useListDevices<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListDevices<
   TData = Awaited<ReturnType<typeof listDevices>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevices>>, TError, TData>>;
@@ -1910,12 +1901,12 @@ export function useListDevices<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Devices
+ * @summary List devices
  */
 
 export function useListDevices<
   TData = Awaited<ReturnType<typeof listDevices>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevices>>, TError, TData>>;
@@ -1937,7 +1928,7 @@ export function useListDevices<
  *
  * Takes its queued messages with it, which is the one thing that removes an
  * undelivered message and is a visible act by the person who owns it.
- * @summary Remove Device
+ * @summary Remove device
  */
 export const removeDevice = (
   deviceId: string,
@@ -1953,7 +1944,7 @@ export const removeDevice = (
 export const getRemoveDeviceMutationKey = () => ["removeDevice"] as const;
 
 export const getRemoveDeviceMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1990,13 +1981,13 @@ export const getRemoveDeviceMutationOptions = <
 
 export type RemoveDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof removeDevice>>>;
 
-export type RemoveDeviceMutationError = ErrorType<HTTPValidationError>;
+export type RemoveDeviceMutationError = ErrorType<Problem>;
 export type RemoveDeviceMutationVariables = { deviceId: string };
 
 /**
- * @summary Remove Device
+ * @summary Remove device
  */
-export const useRemoveDevice = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useRemoveDevice = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof removeDevice>>,
@@ -2016,7 +2007,7 @@ export const useRemoveDevice = <TError = ErrorType<HTTPValidationError>, TContex
   return useMutation(getRemoveDeviceMutationOptions(options), queryClient);
 };
 /**
- * @summary Top Up Keys
+ * @summary Top up keys
  */
 export const topUpKeys = (
   dmOneTimeKeyBatch: BodyType<DmOneTimeKeyBatch>,
@@ -2038,7 +2029,7 @@ export const topUpKeys = (
 export const getTopUpKeysMutationKey = () => ["topUpKeys"] as const;
 
 export const getTopUpKeysMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2075,13 +2066,13 @@ export const getTopUpKeysMutationOptions = <
 
 export type TopUpKeysMutationResult = NonNullable<Awaited<ReturnType<typeof topUpKeys>>>;
 export type TopUpKeysMutationBody = BodyType<DmOneTimeKeyBatch>;
-export type TopUpKeysMutationError = ErrorType<HTTPValidationError>;
+export type TopUpKeysMutationError = ErrorType<Problem>;
 export type TopUpKeysMutationVariables = { data: BodyType<DmOneTimeKeyBatch> };
 
 /**
- * @summary Top Up Keys
+ * @summary Top up keys
  */
-export const useTopUpKeys = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useTopUpKeys = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof topUpKeys>>,
@@ -2107,7 +2098,7 @@ export const useTopUpKeys = <TError = ErrorType<HTTPValidationError>, TContext =
  * A device of yours is a separate ratchet, not a shortcut: it needs a session
  * like anybody else's. The calling device names itself so it is left out of
  * its own answer.
- * @summary Claim Own Session Keys
+ * @summary Claim own session keys
  */
 export const claimOwnSessionKeys = (
   dmOwnSessionKeysRequest: BodyType<DmOwnSessionKeysRequest>,
@@ -2129,7 +2120,7 @@ export const claimOwnSessionKeys = (
 export const getClaimOwnSessionKeysMutationKey = () => ["claimOwnSessionKeys"] as const;
 
 export const getClaimOwnSessionKeysMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2168,13 +2159,13 @@ export type ClaimOwnSessionKeysMutationResult = NonNullable<
   Awaited<ReturnType<typeof claimOwnSessionKeys>>
 >;
 export type ClaimOwnSessionKeysMutationBody = BodyType<DmOwnSessionKeysRequest>;
-export type ClaimOwnSessionKeysMutationError = ErrorType<HTTPValidationError>;
+export type ClaimOwnSessionKeysMutationError = ErrorType<Problem>;
 export type ClaimOwnSessionKeysMutationVariables = { data: BodyType<DmOwnSessionKeysRequest> };
 
 /**
- * @summary Claim Own Session Keys
+ * @summary Claim own session keys
  */
-export const useClaimOwnSessionKeys = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useClaimOwnSessionKeys = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof claimOwnSessionKeys>>,
@@ -2194,7 +2185,7 @@ export const useClaimOwnSessionKeys = <TError = ErrorType<HTTPValidationError>, 
   return useMutation(getClaimOwnSessionKeysMutationOptions(options), queryClient);
 };
 /**
- * @summary Create Conversation
+ * @summary Create conversation
  */
 export const createConversation = (
   dmConversationCreate: BodyType<DmConversationCreate>,
@@ -2216,7 +2207,7 @@ export const createConversation = (
 export const getCreateConversationMutationKey = () => ["createConversation"] as const;
 
 export const getCreateConversationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2255,13 +2246,13 @@ export type CreateConversationMutationResult = NonNullable<
   Awaited<ReturnType<typeof createConversation>>
 >;
 export type CreateConversationMutationBody = BodyType<DmConversationCreate>;
-export type CreateConversationMutationError = ErrorType<HTTPValidationError>;
+export type CreateConversationMutationError = ErrorType<Problem>;
 export type CreateConversationMutationVariables = { data: BodyType<DmConversationCreate> };
 
 /**
- * @summary Create Conversation
+ * @summary Create conversation
  */
-export const useCreateConversation = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCreateConversation = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createConversation>>,
@@ -2281,7 +2272,7 @@ export const useCreateConversation = <TError = ErrorType<HTTPValidationError>, T
   return useMutation(getCreateConversationMutationOptions(options), queryClient);
 };
 /**
- * @summary List Conversations
+ * @summary List conversations
  */
 export const listConversations = (
   options?: SecondParameter<typeof apiMutator>,
@@ -2299,7 +2290,7 @@ export const getListConversationsQueryKey = () => {
 
 export const getListConversationsQueryOptions = <
   TData = Awaited<ReturnType<typeof listConversations>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(options?: {
   query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>;
   request?: SecondParameter<typeof apiMutator>;
@@ -2321,11 +2312,11 @@ export const getListConversationsQueryOptions = <
 export type ListConversationsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listConversations>>
 >;
-export type ListConversationsQueryError = ErrorType<HTTPValidationError>;
+export type ListConversationsQueryError = ErrorType<Problem>;
 
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> &
@@ -2343,7 +2334,7 @@ export function useListConversations<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> &
@@ -2361,7 +2352,7 @@ export function useListConversations<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>;
@@ -2370,12 +2361,12 @@ export function useListConversations<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List Conversations
+ * @summary List conversations
  */
 
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>;
@@ -2398,7 +2389,7 @@ export function useListConversations<
  * Asked while somebody is still choosing names, so the answer arrives when
  * they can still drop one, rather than as a refusal after they commit. The
  * proposal enforces the same rule again — this is the question, not the gate.
- * @summary Check Roster
+ * @summary Check roster
  */
 export const checkRoster = (
   dmRosterCheckRequest: BodyType<DmRosterCheckRequest>,
@@ -2420,7 +2411,7 @@ export const checkRoster = (
 export const getCheckRosterMutationKey = () => ["checkRoster"] as const;
 
 export const getCheckRosterMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2457,13 +2448,13 @@ export const getCheckRosterMutationOptions = <
 
 export type CheckRosterMutationResult = NonNullable<Awaited<ReturnType<typeof checkRoster>>>;
 export type CheckRosterMutationBody = BodyType<DmRosterCheckRequest>;
-export type CheckRosterMutationError = ErrorType<HTTPValidationError>;
+export type CheckRosterMutationError = ErrorType<Problem>;
 export type CheckRosterMutationVariables = { data: BodyType<DmRosterCheckRequest> };
 
 /**
- * @summary Check Roster
+ * @summary Check roster
  */
-export const useCheckRoster = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useCheckRoster = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof checkRoster>>,
@@ -2487,7 +2478,7 @@ export const useCheckRoster = <TError = ErrorType<HTTPValidationError>, TContext
  *
  * Proposing the same roster again asks whoever is not on it — somebody who
  * declined or left may have changed their mind, or their settings.
- * @summary Create Group Conversation
+ * @summary Create group conversation
  */
 export const createGroupConversation = (
   dmGroupCreate: BodyType<DmGroupCreate>,
@@ -2509,7 +2500,7 @@ export const createGroupConversation = (
 export const getCreateGroupConversationMutationKey = () => ["createGroupConversation"] as const;
 
 export const getCreateGroupConversationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2548,16 +2539,13 @@ export type CreateGroupConversationMutationResult = NonNullable<
   Awaited<ReturnType<typeof createGroupConversation>>
 >;
 export type CreateGroupConversationMutationBody = BodyType<DmGroupCreate>;
-export type CreateGroupConversationMutationError = ErrorType<HTTPValidationError>;
+export type CreateGroupConversationMutationError = ErrorType<Problem>;
 export type CreateGroupConversationMutationVariables = { data: BodyType<DmGroupCreate> };
 
 /**
- * @summary Create Group Conversation
+ * @summary Create group conversation
  */
-export const useCreateGroupConversation = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useCreateGroupConversation = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createGroupConversation>>,
@@ -2582,7 +2570,7 @@ export const useCreateGroupConversation = <
  * Declining is :func:`leave_conversation` — the same act, because an
  * invitation refused and a conversation left both come to "not on it", and
  * both are answered by being asked again if anybody proposes that roster.
- * @summary Accept Invitation
+ * @summary Accept invitation
  */
 export const acceptInvitation = (
   conversationId: string,
@@ -2598,7 +2586,7 @@ export const acceptInvitation = (
 export const getAcceptInvitationMutationKey = () => ["acceptInvitation"] as const;
 
 export const getAcceptInvitationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2637,13 +2625,13 @@ export type AcceptInvitationMutationResult = NonNullable<
   Awaited<ReturnType<typeof acceptInvitation>>
 >;
 
-export type AcceptInvitationMutationError = ErrorType<HTTPValidationError>;
+export type AcceptInvitationMutationError = ErrorType<Problem>;
 export type AcceptInvitationMutationVariables = { conversationId: string };
 
 /**
- * @summary Accept Invitation
+ * @summary Accept invitation
  */
-export const useAcceptInvitation = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAcceptInvitation = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof acceptInvitation>>,
@@ -2663,7 +2651,7 @@ export const useAcceptInvitation = <TError = ErrorType<HTTPValidationError>, TCo
   return useMutation(getAcceptInvitationMutationOptions(options), queryClient);
 };
 /**
- * @summary Leave Conversation
+ * @summary Leave conversation
  */
 export const leaveConversation = (
   conversationId: string,
@@ -2679,7 +2667,7 @@ export const leaveConversation = (
 export const getLeaveConversationMutationKey = () => ["leaveConversation"] as const;
 
 export const getLeaveConversationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2718,13 +2706,13 @@ export type LeaveConversationMutationResult = NonNullable<
   Awaited<ReturnType<typeof leaveConversation>>
 >;
 
-export type LeaveConversationMutationError = ErrorType<HTTPValidationError>;
+export type LeaveConversationMutationError = ErrorType<Problem>;
 export type LeaveConversationMutationVariables = { conversationId: string };
 
 /**
- * @summary Leave Conversation
+ * @summary Leave conversation
  */
-export const useLeaveConversation = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useLeaveConversation = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof leaveConversation>>,
@@ -2753,7 +2741,7 @@ export const useLeaveConversation = <TError = ErrorType<HTTPValidationError>, TC
  *
  * It acts on this account's own notifications and nothing else, so a
  * conversation id that names none of them closes nothing and still answers.
- * @summary Mark Conversation Read
+ * @summary Mark conversation read
  */
 export const markConversationRead = (
   conversationId: string,
@@ -2769,7 +2757,7 @@ export const markConversationRead = (
 export const getMarkConversationReadMutationKey = () => ["markConversationRead"] as const;
 
 export const getMarkConversationReadMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2808,16 +2796,13 @@ export type MarkConversationReadMutationResult = NonNullable<
   Awaited<ReturnType<typeof markConversationRead>>
 >;
 
-export type MarkConversationReadMutationError = ErrorType<HTTPValidationError>;
+export type MarkConversationReadMutationError = ErrorType<Problem>;
 export type MarkConversationReadMutationVariables = { conversationId: string };
 
 /**
- * @summary Mark Conversation Read
+ * @summary Mark conversation read
  */
-export const useMarkConversationRead = <
-  TError = ErrorType<HTTPValidationError>,
-  TContext = unknown,
->(
+export const useMarkConversationRead = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof markConversationRead>>,
@@ -2838,7 +2823,7 @@ export const useMarkConversationRead = <
 };
 /**
  * Hand the server one already-encrypted copy per destination device.
- * @summary Send Messages
+ * @summary Send messages
  */
 export const sendMessages = (
   conversationId: string,
@@ -2861,7 +2846,7 @@ export const sendMessages = (
 export const getSendMessagesMutationKey = () => ["sendMessages"] as const;
 
 export const getSendMessagesMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2898,16 +2883,16 @@ export const getSendMessagesMutationOptions = <
 
 export type SendMessagesMutationResult = NonNullable<Awaited<ReturnType<typeof sendMessages>>>;
 export type SendMessagesMutationBody = BodyType<DmSendRequest>;
-export type SendMessagesMutationError = ErrorType<HTTPValidationError>;
+export type SendMessagesMutationError = ErrorType<Problem>;
 export type SendMessagesMutationVariables = {
   conversationId: string;
   data: BodyType<DmSendRequest>;
 };
 
 /**
- * @summary Send Messages
+ * @summary Send messages
  */
-export const useSendMessages = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSendMessages = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof sendMessages>>,
@@ -2928,7 +2913,7 @@ export const useSendMessages = <TError = ErrorType<HTTPValidationError>, TContex
 };
 /**
  * What is waiting for one device, oldest first, the page after ``after``.
- * @summary Collect Queue
+ * @summary Collect queue
  */
 export const collectQueue = (
   params: CollectQueueParams,
@@ -2947,7 +2932,7 @@ export const getCollectQueueQueryKey = (params?: CollectQueueParams) => {
 
 export const getCollectQueueQueryOptions = <
   TData = Awaited<ReturnType<typeof collectQueue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectQueueParams,
   options?: {
@@ -2970,11 +2955,11 @@ export const getCollectQueueQueryOptions = <
 };
 
 export type CollectQueueQueryResult = NonNullable<Awaited<ReturnType<typeof collectQueue>>>;
-export type CollectQueueQueryError = ErrorType<HTTPValidationError>;
+export type CollectQueueQueryError = ErrorType<Problem>;
 
 export function useCollectQueue<
   TData = Awaited<ReturnType<typeof collectQueue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectQueueParams,
   options: {
@@ -2993,7 +2978,7 @@ export function useCollectQueue<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCollectQueue<
   TData = Awaited<ReturnType<typeof collectQueue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectQueueParams,
   options?: {
@@ -3012,7 +2997,7 @@ export function useCollectQueue<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCollectQueue<
   TData = Awaited<ReturnType<typeof collectQueue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectQueueParams,
   options?: {
@@ -3022,12 +3007,12 @@ export function useCollectQueue<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Collect Queue
+ * @summary Collect queue
  */
 
 export function useCollectQueue<
   TData = Awaited<ReturnType<typeof collectQueue>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectQueueParams,
   options?: {
@@ -3047,7 +3032,7 @@ export function useCollectQueue<
 
 /**
  * Delete what this device has taken.
- * @summary Acknowledge Queue
+ * @summary Acknowledge queue
  */
 export const acknowledgeQueue = (
   dmQueueAck: BodyType<DmQueueAck>,
@@ -3069,7 +3054,7 @@ export const acknowledgeQueue = (
 export const getAcknowledgeQueueMutationKey = () => ["acknowledgeQueue"] as const;
 
 export const getAcknowledgeQueueMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3108,13 +3093,13 @@ export type AcknowledgeQueueMutationResult = NonNullable<
   Awaited<ReturnType<typeof acknowledgeQueue>>
 >;
 export type AcknowledgeQueueMutationBody = BodyType<DmQueueAck>;
-export type AcknowledgeQueueMutationError = ErrorType<HTTPValidationError>;
+export type AcknowledgeQueueMutationError = ErrorType<Problem>;
 export type AcknowledgeQueueMutationVariables = { data: BodyType<DmQueueAck> };
 
 /**
- * @summary Acknowledge Queue
+ * @summary Acknowledge queue
  */
-export const useAcknowledgeQueue = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useAcknowledgeQueue = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof acknowledgeQueue>>,
@@ -3136,7 +3121,7 @@ export const useAcknowledgeQueue = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * Relay one message of a verification to another of this account's
  * devices. The body is the client's own and is not read here.
- * @summary Send Verification
+ * @summary Send verification
  */
 export const sendVerification = (
   dmVerificationSend: BodyType<DmVerificationSend>,
@@ -3158,7 +3143,7 @@ export const sendVerification = (
 export const getSendVerificationMutationKey = () => ["sendVerification"] as const;
 
 export const getSendVerificationMutationOptions = <
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -3197,13 +3182,13 @@ export type SendVerificationMutationResult = NonNullable<
   Awaited<ReturnType<typeof sendVerification>>
 >;
 export type SendVerificationMutationBody = BodyType<DmVerificationSend>;
-export type SendVerificationMutationError = ErrorType<HTTPValidationError>;
+export type SendVerificationMutationError = ErrorType<Problem>;
 export type SendVerificationMutationVariables = { data: BodyType<DmVerificationSend> };
 
 /**
- * @summary Send Verification
+ * @summary Send verification
  */
-export const useSendVerification = <TError = ErrorType<HTTPValidationError>, TContext = unknown>(
+export const useSendVerification = <TError = ErrorType<Problem>, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof sendVerification>>,
@@ -3225,7 +3210,7 @@ export const useSendVerification = <TError = ErrorType<HTTPValidationError>, TCo
 /**
  * Verification messages waiting for one device, oldest first. Collecting
  * deletes them.
- * @summary Collect Verification
+ * @summary Collect verification
  */
 export const collectVerification = (
   params: CollectVerificationParams,
@@ -3244,7 +3229,7 @@ export const getCollectVerificationQueryKey = (params?: CollectVerificationParam
 
 export const getCollectVerificationQueryOptions = <
   TData = Awaited<ReturnType<typeof collectVerification>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectVerificationParams,
   options?: {
@@ -3271,11 +3256,11 @@ export const getCollectVerificationQueryOptions = <
 export type CollectVerificationQueryResult = NonNullable<
   Awaited<ReturnType<typeof collectVerification>>
 >;
-export type CollectVerificationQueryError = ErrorType<HTTPValidationError>;
+export type CollectVerificationQueryError = ErrorType<Problem>;
 
 export function useCollectVerification<
   TData = Awaited<ReturnType<typeof collectVerification>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectVerificationParams,
   options: {
@@ -3296,7 +3281,7 @@ export function useCollectVerification<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCollectVerification<
   TData = Awaited<ReturnType<typeof collectVerification>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectVerificationParams,
   options?: {
@@ -3317,7 +3302,7 @@ export function useCollectVerification<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useCollectVerification<
   TData = Awaited<ReturnType<typeof collectVerification>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectVerificationParams,
   options?: {
@@ -3329,12 +3314,12 @@ export function useCollectVerification<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Collect Verification
+ * @summary Collect verification
  */
 
 export function useCollectVerification<
   TData = Awaited<ReturnType<typeof collectVerification>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: CollectVerificationParams,
   options?: {

@@ -85,7 +85,7 @@ describe("NotMePage", () => {
   it("says so when the link has expired or been used", async () => {
     server.use(
       http.post("/api/v1/auth/account-change/read", () =>
-        HttpResponse.json({ detail: "INVALID_OR_EXPIRED_TOKEN" }, { status: 400 })
+        HttpResponse.json({ code: "INVALID_OR_EXPIRED_TOKEN" }, { status: 400 })
       )
     );
 

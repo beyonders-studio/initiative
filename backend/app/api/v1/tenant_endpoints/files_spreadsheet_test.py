@@ -466,7 +466,7 @@ async def test_create_spreadsheet_refuses_a_malformed_payload(
     for case, content in cases.items():
         response = await _create_sheet(client, author, content, name="Bad Sheet")
         assert response.status_code == 400, (case, response.text)
-        assert response.json()["detail"] == "FILE_SPREADSHEET_INVALID_PAYLOAD", case
+        assert response.json()["code"] == "FILE_SPREADSHEET_INVALID_PAYLOAD", case
 
 
 async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
@@ -504,7 +504,7 @@ async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
         files={"file": ("notes.pdf", b"%PDF-1.4", "application/pdf")},
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "FILE_SPREADSHEET_UNREADABLE_FILE"
+    assert response.json()["code"] == "FILE_SPREADSHEET_UNREADABLE_FILE"
 
     reader = await acting_user(
         guild_role=CommunityRole.member,

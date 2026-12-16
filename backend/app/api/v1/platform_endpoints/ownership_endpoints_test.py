@@ -70,7 +70,7 @@ async def test_content_is_handed_only_to_an_admin_of_this_community(
             claim, headers=admin.headers, json={"new_owner_id": refused.user.id}
         )
         assert response.status_code == 400, response.text
-        assert response.json()["detail"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"
+        assert response.json()["code"] == "OWNER_MUST_BE_COMMUNITY_ADMIN"
 
     response = await client.post(
         claim, headers=admin.headers, json={"new_owner_id": admin.user.id}

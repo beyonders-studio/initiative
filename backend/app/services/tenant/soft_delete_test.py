@@ -678,7 +678,7 @@ async def test_nothing_comes_back_under_something_still_in_the_trash(
                 child_restored = await client.post(restore_child, headers=headers)
                 frozen = (
                     child_first.status_code == 409
-                    and child_first.json()["detail"] == "PARENT_IS_FROZEN"
+                    and child_first.json()["code"] == "PARENT_IS_FROZEN"
                 )
                 if not (
                     frozen

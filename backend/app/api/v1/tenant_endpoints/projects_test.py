@@ -23,7 +23,12 @@ from app.models.tenant.initiative import InitiativeRoleModel
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.models.tenant.task import TaskStatus, TaskStatusCategory
 from app.services.tenant import tags as tags_service
-from app.testing import checklist_items, route_session_to_guild, switch_tools
+from app.testing import (
+    checklist_items,
+    refusal_body,
+    route_session_to_guild,
+    switch_tools,
+)
 from app.testing.factories import (
     create_file,
     create_guild,
@@ -290,7 +295,7 @@ async def test_listing_and_reading_projects(
         json={"name": "Nope", "initiative_id": admin.initiative.id},
     )
     assert response.status_code == 403
-    assert response.json() == Tool.project.disabled().body
+    assert response.json() == refusal_body(Tool.project.disabled())
 
     # The same user is a guild admin in a second guild. Under schema-per-guild
     # ids are per-schema, so mine.id may collide with a guild 2 project — but it
@@ -572,7 +577,7 @@ async def test_updating_and_deleting_a_project(
         json={"name": "Forbidden Project", "initiative_id": admin.initiative.id},
     )
     assert response.status_code == 404
-    assert response.json()["detail"] == "INITIATIVE_NOT_FOUND"
+    assert response.json()["code"] == "INITIATIVE_NOT_FOUND"
     for method, payload in (("PATCH", {"name": "Hacked Name"}), ("DELETE", None)):
         response = await client.request(
             method, outsider.g(url), headers=outsider.headers, json=payload
@@ -673,7 +678,7 @@ async def test_sharing_a_project_between_members(
     url = member.g(f"/projects/{pinned.id}")
     response = await client.patch(url, json={"pinned": True}, headers=member.headers)
     assert response.status_code == 403
-    assert response.json()["detail"] == "INITIATIVE_MANAGER_REQUIRED"
+    assert response.json()["code"] == "INITIATIVE_MANAGER_REQUIRED"
     response = await client.patch(
         url, json={"name": "Renamed by an editor"}, headers=member.headers
     )

@@ -136,12 +136,12 @@ async def test_a_body_over_the_default_is_refused():
         [b""],
     )
     assert status == 413
-    assert json.loads(body)["detail"] == CommonMessages.REQUEST_TOO_LARGE
+    assert json.loads(body)["code"] == CommonMessages.REQUEST_TOO_LARGE
 
     chunk = b"x" * (1024 * 1024)
     status, body = await _run([], [chunk] * 5)
     assert status == 413
-    assert json.loads(body)["detail"] == CommonMessages.REQUEST_TOO_LARGE
+    assert json.loads(body)["code"] == CommonMessages.REQUEST_TOO_LARGE
 
     status, body = await _run([], [b"{}"])
     assert (status, body) == (200, b"ok")

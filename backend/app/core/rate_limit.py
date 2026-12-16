@@ -1,16 +1,21 @@
 """Shared rate limiter configuration for the application."""
 
 from dataclasses import dataclass
+from math import ceil
+from time import time
 
 import anyio
 from limits import RateLimitItem, parse
 from slowapi import Limiter
 from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from app.core import audit_context
 from app.core.config import settings
 from app.core.encryption import hash_email
+from app.core.errors import problem
 from app.core.identify import identify, identify_url_token
+from app.core.messages import AuthMessages
 
 #: The counter for requests the server named no address for — the same one
 #: slowapi's own key falls back to.
@@ -86,6 +91,19 @@ limiter = build_limiter(settings.RATE_LIMIT_STORAGE_URI)
 # exactly as the test suite does. Defaults True, so shared/prod deployments are
 # unaffected unless the operator explicitly opts out via env.
 limiter.enabled = settings.RATE_LIMIT_ENABLED
+
+
+def rate_limited(request: Request, _exc: Exception) -> JSONResponse:
+    """The 429 for a request past a limit, saying when its window ends. Not a
+    coroutine: the middleware that applies the default limit calls it."""
+    audit_context.note_refusal(AuthMessages.RATE_LIMITED)
+    limit, key = request.state.view_rate_limit
+    ends = limiter.limiter.get_window_stats(limit, *key).reset_time
+    return problem(
+        429,
+        AuthMessages.RATE_LIMITED,
+        headers={"Retry-After": str(max(1, ceil(ends - time())))},
+    )
 
 
 @dataclass

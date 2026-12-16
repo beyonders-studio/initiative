@@ -80,7 +80,7 @@ async def test_statements_are_described_built_run_and_refused(
     ):
         response = await post(route, payload)
         assert response.status_code == 400, (route, payload)
-        assert response.json()["detail"] == detail, (route, payload)
+        assert response.json()["code"] == detail, (route, payload)
 
     async def describe(sql: str) -> list[tuple[str, str]]:
         response = await post("/query/describe", {"sql": sql})
@@ -129,7 +129,7 @@ async def test_statements_are_described_built_run_and_refused(
     # It parsed and resolved; the database had the last word on it. That is
     # still something the reader can correct, so it comes back as one.
     assert ran.status_code == 400
-    assert ran.json()["detail"] == QueryMessages.EXECUTION_FAILED
+    assert ran.json()["code"] == QueryMessages.EXECUTION_FAILED
 
     response = await post(
         "/query/build",
@@ -713,7 +713,7 @@ async def test_a_statement_reads_a_spreadsheet_range_like_a_dataset(
             asker.g("/query"), json={"sql": sql}, headers=asker.headers
         )
         assert response.status_code == 400, (sql, response.json())
-        assert response.json()["detail"] == code, sql
+        assert response.json()["code"] == code, sql
 
     tries: list[str | None] = []
 
@@ -728,5 +728,5 @@ async def test_a_statement_reads_a_spreadsheet_range_like_a_dataset(
             json={"sql": "SELECT region FROM sheet('Q3 Budget', 'A1:A2')"},
             headers=actor.headers,
         )
-        assert response.json()["detail"] == QueryMessages.SHEET_UNREADABLE
+        assert response.json()["code"] == QueryMessages.SHEET_UNREADABLE
     assert tries == ["A1:A2"]

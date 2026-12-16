@@ -24,7 +24,6 @@ import type {
   FileListResponse,
   FormListResponse,
   GetMyToolCountsParams,
-  HTTPValidationError,
   ListMyCalendarsParams,
   ListMyContactsParams,
   ListMyDashboardsParams,
@@ -35,6 +34,7 @@ import type {
   ListMyWikisParams,
   MyToolCountsResponse,
   PostListResponse,
+  Problem,
   ProjectListResponse,
   WikiListResponse,
 } from "../initiativeAPI.schemas";
@@ -69,7 +69,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * live view, counted as the tool's own counts count it (with what the
  * reader wrote, when asked) and summed over the caller's communities; each
  * community answers for every tool it has in one statement.
- * @summary Get My Tool Counts
+ * @summary Get my tool counts
  */
 export const getMyToolCounts = (
   params?: GetMyToolCountsParams,
@@ -88,7 +88,7 @@ export const getGetMyToolCountsQueryKey = (params?: GetMyToolCountsParams) => {
 
 export const getGetMyToolCountsQueryOptions = <
   TData = Awaited<ReturnType<typeof getMyToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetMyToolCountsParams,
   options?: {
@@ -111,11 +111,11 @@ export const getGetMyToolCountsQueryOptions = <
 };
 
 export type GetMyToolCountsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyToolCounts>>>;
-export type GetMyToolCountsQueryError = ErrorType<HTTPValidationError>;
+export type GetMyToolCountsQueryError = ErrorType<Problem>;
 
 export function useGetMyToolCounts<
   TData = Awaited<ReturnType<typeof getMyToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | GetMyToolCountsParams,
   options: {
@@ -134,7 +134,7 @@ export function useGetMyToolCounts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMyToolCounts<
   TData = Awaited<ReturnType<typeof getMyToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetMyToolCountsParams,
   options?: {
@@ -153,7 +153,7 @@ export function useGetMyToolCounts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useGetMyToolCounts<
   TData = Awaited<ReturnType<typeof getMyToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetMyToolCountsParams,
   options?: {
@@ -163,12 +163,12 @@ export function useGetMyToolCounts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Get My Tool Counts
+ * @summary Get my tool counts
  */
 
 export function useGetMyToolCounts<
   TData = Awaited<ReturnType<typeof getMyToolCounts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: GetMyToolCountsParams,
   options?: {
@@ -192,7 +192,7 @@ export function useGetMyToolCounts<
  * Returns a paginated list filtered by DAC permissions, excluding
  * archived and template projects. Supports optional guild, name-search and
  * made-by-me filters.
- * @summary List My Projects
+ * @summary List my projects
  */
 export const listMyProjects = (
   params?: ListMyProjectsParams,
@@ -211,7 +211,7 @@ export const getListMyProjectsQueryKey = (params?: ListMyProjectsParams) => {
 
 export const getListMyProjectsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyProjectsParams,
   options?: {
@@ -234,11 +234,11 @@ export const getListMyProjectsQueryOptions = <
 };
 
 export type ListMyProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyProjects>>>;
-export type ListMyProjectsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyProjectsQueryError = ErrorType<Problem>;
 
 export function useListMyProjects<
   TData = Awaited<ReturnType<typeof listMyProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyProjectsParams,
   options: {
@@ -257,7 +257,7 @@ export function useListMyProjects<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyProjects<
   TData = Awaited<ReturnType<typeof listMyProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyProjectsParams,
   options?: {
@@ -276,7 +276,7 @@ export function useListMyProjects<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyProjects<
   TData = Awaited<ReturnType<typeof listMyProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyProjectsParams,
   options?: {
@@ -286,12 +286,12 @@ export function useListMyProjects<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Projects
+ * @summary List my projects
  */
 
 export function useListMyProjects<
   TData = Awaited<ReturnType<typeof listMyProjects>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyProjectsParams,
   options?: {
@@ -314,7 +314,7 @@ export function useListMyProjects<
  *
  * An optional ``guild_ids`` filter narrows to a subset of guilds, and
  * ``created_by_me`` to the ones the caller wrote.
- * @summary List My Files
+ * @summary List my files
  */
 export const listMyFiles = (
   params?: ListMyFilesParams,
@@ -333,7 +333,7 @@ export const getListMyFilesQueryKey = (params?: ListMyFilesParams) => {
 
 export const getListMyFilesQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFilesParams,
   options?: {
@@ -356,11 +356,11 @@ export const getListMyFilesQueryOptions = <
 };
 
 export type ListMyFilesQueryResult = NonNullable<Awaited<ReturnType<typeof listMyFiles>>>;
-export type ListMyFilesQueryError = ErrorType<HTTPValidationError>;
+export type ListMyFilesQueryError = ErrorType<Problem>;
 
 export function useListMyFiles<
   TData = Awaited<ReturnType<typeof listMyFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyFilesParams,
   options: {
@@ -379,7 +379,7 @@ export function useListMyFiles<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyFiles<
   TData = Awaited<ReturnType<typeof listMyFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFilesParams,
   options?: {
@@ -398,7 +398,7 @@ export function useListMyFiles<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyFiles<
   TData = Awaited<ReturnType<typeof listMyFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFilesParams,
   options?: {
@@ -408,12 +408,12 @@ export function useListMyFiles<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Files
+ * @summary List my files
  */
 
 export function useListMyFiles<
   TData = Awaited<ReturnType<typeof listMyFiles>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFilesParams,
   options?: {
@@ -439,7 +439,7 @@ export function useListMyFiles<
  * isolation + DAC hold); each orders and limits its own rows in SQL, and the
  * page is cut from their merge. Inside each guild this is the calendar list's
  * own live view, so a guild calendar belongs in it like any other.
- * @summary List My Calendars
+ * @summary List my calendars
  */
 export const listMyCalendars = (
   params?: ListMyCalendarsParams,
@@ -458,7 +458,7 @@ export const getListMyCalendarsQueryKey = (params?: ListMyCalendarsParams) => {
 
 export const getListMyCalendarsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyCalendarsParams,
   options?: {
@@ -481,11 +481,11 @@ export const getListMyCalendarsQueryOptions = <
 };
 
 export type ListMyCalendarsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyCalendars>>>;
-export type ListMyCalendarsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyCalendarsQueryError = ErrorType<Problem>;
 
 export function useListMyCalendars<
   TData = Awaited<ReturnType<typeof listMyCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyCalendarsParams,
   options: {
@@ -504,7 +504,7 @@ export function useListMyCalendars<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyCalendars<
   TData = Awaited<ReturnType<typeof listMyCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyCalendarsParams,
   options?: {
@@ -523,7 +523,7 @@ export function useListMyCalendars<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyCalendars<
   TData = Awaited<ReturnType<typeof listMyCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyCalendarsParams,
   options?: {
@@ -533,12 +533,12 @@ export function useListMyCalendars<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Calendars
+ * @summary List my calendars
  */
 
 export function useListMyCalendars<
   TData = Awaited<ReturnType<typeof listMyCalendars>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyCalendarsParams,
   options?: {
@@ -558,7 +558,7 @@ export function useListMyCalendars<
 
 /**
  * Dashboards that reach the caller across every guild they belong to.
- * @summary List My Dashboards
+ * @summary List my dashboards
  */
 export const listMyDashboards = (
   params?: ListMyDashboardsParams,
@@ -577,7 +577,7 @@ export const getListMyDashboardsQueryKey = (params?: ListMyDashboardsParams) => 
 
 export const getListMyDashboardsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyDashboardsParams,
   options?: {
@@ -600,11 +600,11 @@ export const getListMyDashboardsQueryOptions = <
 };
 
 export type ListMyDashboardsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyDashboards>>>;
-export type ListMyDashboardsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyDashboardsQueryError = ErrorType<Problem>;
 
 export function useListMyDashboards<
   TData = Awaited<ReturnType<typeof listMyDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyDashboardsParams,
   options: {
@@ -623,7 +623,7 @@ export function useListMyDashboards<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyDashboards<
   TData = Awaited<ReturnType<typeof listMyDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyDashboardsParams,
   options?: {
@@ -642,7 +642,7 @@ export function useListMyDashboards<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyDashboards<
   TData = Awaited<ReturnType<typeof listMyDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyDashboardsParams,
   options?: {
@@ -652,12 +652,12 @@ export function useListMyDashboards<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Dashboards
+ * @summary List my dashboards
  */
 
 export function useListMyDashboards<
   TData = Awaited<ReturnType<typeof listMyDashboards>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyDashboardsParams,
   options?: {
@@ -680,7 +680,7 @@ export function useListMyDashboards<
  *
  * Paged small like the board itself: these carry their bodies, and a body is
  * an editor the client mounts.
- * @summary List My Posts
+ * @summary List my posts
  */
 export const listMyPosts = (
   params?: ListMyPostsParams,
@@ -699,7 +699,7 @@ export const getListMyPostsQueryKey = (params?: ListMyPostsParams) => {
 
 export const getListMyPostsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyPostsParams,
   options?: {
@@ -722,11 +722,11 @@ export const getListMyPostsQueryOptions = <
 };
 
 export type ListMyPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyPosts>>>;
-export type ListMyPostsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyPostsQueryError = ErrorType<Problem>;
 
 export function useListMyPosts<
   TData = Awaited<ReturnType<typeof listMyPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyPostsParams,
   options: {
@@ -745,7 +745,7 @@ export function useListMyPosts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyPosts<
   TData = Awaited<ReturnType<typeof listMyPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyPostsParams,
   options?: {
@@ -764,7 +764,7 @@ export function useListMyPosts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyPosts<
   TData = Awaited<ReturnType<typeof listMyPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyPostsParams,
   options?: {
@@ -774,12 +774,12 @@ export function useListMyPosts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Posts
+ * @summary List my posts
  */
 
 export function useListMyPosts<
   TData = Awaited<ReturnType<typeof listMyPosts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyPostsParams,
   options?: {
@@ -799,7 +799,7 @@ export function useListMyPosts<
 
 /**
  * Wikis that reach the caller across every guild they belong to.
- * @summary List My Wikis
+ * @summary List my wikis
  */
 export const listMyWikis = (
   params?: ListMyWikisParams,
@@ -818,7 +818,7 @@ export const getListMyWikisQueryKey = (params?: ListMyWikisParams) => {
 
 export const getListMyWikisQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyWikisParams,
   options?: {
@@ -841,11 +841,11 @@ export const getListMyWikisQueryOptions = <
 };
 
 export type ListMyWikisQueryResult = NonNullable<Awaited<ReturnType<typeof listMyWikis>>>;
-export type ListMyWikisQueryError = ErrorType<HTTPValidationError>;
+export type ListMyWikisQueryError = ErrorType<Problem>;
 
 export function useListMyWikis<
   TData = Awaited<ReturnType<typeof listMyWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyWikisParams,
   options: {
@@ -864,7 +864,7 @@ export function useListMyWikis<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyWikis<
   TData = Awaited<ReturnType<typeof listMyWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyWikisParams,
   options?: {
@@ -883,7 +883,7 @@ export function useListMyWikis<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyWikis<
   TData = Awaited<ReturnType<typeof listMyWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyWikisParams,
   options?: {
@@ -893,12 +893,12 @@ export function useListMyWikis<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Wikis
+ * @summary List my wikis
  */
 
 export function useListMyWikis<
   TData = Awaited<ReturnType<typeof listMyWikis>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyWikisParams,
   options?: {
@@ -918,7 +918,7 @@ export function useListMyWikis<
 
 /**
  * Contacts that reach the caller across every guild they belong to.
- * @summary List My Contacts
+ * @summary List my contacts
  */
 export const listMyContacts = (
   params?: ListMyContactsParams,
@@ -937,7 +937,7 @@ export const getListMyContactsQueryKey = (params?: ListMyContactsParams) => {
 
 export const getListMyContactsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyContactsParams,
   options?: {
@@ -960,11 +960,11 @@ export const getListMyContactsQueryOptions = <
 };
 
 export type ListMyContactsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyContacts>>>;
-export type ListMyContactsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyContactsQueryError = ErrorType<Problem>;
 
 export function useListMyContacts<
   TData = Awaited<ReturnType<typeof listMyContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyContactsParams,
   options: {
@@ -983,7 +983,7 @@ export function useListMyContacts<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyContacts<
   TData = Awaited<ReturnType<typeof listMyContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyContactsParams,
   options?: {
@@ -1002,7 +1002,7 @@ export function useListMyContacts<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyContacts<
   TData = Awaited<ReturnType<typeof listMyContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyContactsParams,
   options?: {
@@ -1012,12 +1012,12 @@ export function useListMyContacts<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Contacts
+ * @summary List my contacts
  */
 
 export function useListMyContacts<
   TData = Awaited<ReturnType<typeof listMyContacts>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyContactsParams,
   options?: {
@@ -1037,7 +1037,7 @@ export function useListMyContacts<
 
 /**
  * Forms that reach the caller across every guild they belong to.
- * @summary List My Forms
+ * @summary List my forms
  */
 export const listMyForms = (
   params?: ListMyFormsParams,
@@ -1056,7 +1056,7 @@ export const getListMyFormsQueryKey = (params?: ListMyFormsParams) => {
 
 export const getListMyFormsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFormsParams,
   options?: {
@@ -1079,11 +1079,11 @@ export const getListMyFormsQueryOptions = <
 };
 
 export type ListMyFormsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyForms>>>;
-export type ListMyFormsQueryError = ErrorType<HTTPValidationError>;
+export type ListMyFormsQueryError = ErrorType<Problem>;
 
 export function useListMyForms<
   TData = Awaited<ReturnType<typeof listMyForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params: undefined | ListMyFormsParams,
   options: {
@@ -1102,7 +1102,7 @@ export function useListMyForms<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyForms<
   TData = Awaited<ReturnType<typeof listMyForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFormsParams,
   options?: {
@@ -1121,7 +1121,7 @@ export function useListMyForms<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 export function useListMyForms<
   TData = Awaited<ReturnType<typeof listMyForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFormsParams,
   options?: {
@@ -1131,12 +1131,12 @@ export function useListMyForms<
   queryClient?: QueryClient
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List My Forms
+ * @summary List my forms
  */
 
 export function useListMyForms<
   TData = Awaited<ReturnType<typeof listMyForms>>,
-  TError = ErrorType<HTTPValidationError>,
+  TError = ErrorType<Problem>,
 >(
   params?: ListMyFormsParams,
   options?: {

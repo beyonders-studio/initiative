@@ -114,7 +114,7 @@ async def _move(session, board, task: Task, category: TaskStatusCategory) -> Non
 async def test_only_cloud_has_an_ideas_board(client, operations):
     response = await client.get(IDEAS)
     assert response.status_code == 404
-    assert response.json()["detail"] == IdeaMessages.NOT_FOUND
+    assert response.json()["code"] == IdeaMessages.NOT_FOUND
 
 
 async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
@@ -222,7 +222,7 @@ async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
     for method in ("PUT", "DELETE"):
         response = await client.request(method, path, headers=voter.headers)
         assert response.status_code == 409
-        assert response.json()["detail"] == IdeaMessages.CLOSED
+        assert response.json()["code"] == IdeaMessages.CLOSED
     assert (await client.get(f"{IDEAS}/{published_id}")).json()["votes"] == 1
 
     await set_rls_context(session, SystemGuild(board["guild"].id))
@@ -239,7 +239,7 @@ async def test_the_team_publishes_by_type_and_votes_outlast_a_close(
     assert (await client.get(IDEAS)).json()["items"] == []
     response = await client.get(f"{base}/{published_id}/case", headers=headers)
     assert response.status_code == 404
-    assert response.json()["detail"] == TaskMessages.NOT_A_CASE
+    assert response.json()["code"] == TaskMessages.NOT_A_CASE
 
     await set_rls_context(session, SystemGuild(board["guild"].id))
     task = (await session.exec(select(Task).where(Task.id == published_id))).one()
@@ -444,7 +444,7 @@ async def test_feedback_joins_an_idea_by_its_sender_or_by_the_team(
             refused[0], json={"idea_task_id": refused[1]}, headers=desk["team"]
         )
         assert response.status_code == 404, refused
-        assert response.json()["detail"] == IdeaMessages.NOT_FOUND
+        assert response.json()["code"] == IdeaMessages.NOT_FOUND
 
 
 async def test_an_idea_joins_another(client, session, acting_user, desk):

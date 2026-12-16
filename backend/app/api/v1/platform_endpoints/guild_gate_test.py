@@ -272,7 +272,7 @@ async def test_coming_in_the_named_way_and_counted_as_theirs_admits(
         initiatives, headers=_arrived_as(member, provider.id, {"hd": ["elsewhere.com"]})
     )
     assert blocked.status_code == 401, blocked.text
-    assert blocked.json()["detail"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
+    assert blocked.json()["code"] == "COMMUNITY_AUTH_STEP_UP_REQUIRED"
 
     blocked = await client.get(
         initiatives, headers=_arrived_as(member, provider.id, None)

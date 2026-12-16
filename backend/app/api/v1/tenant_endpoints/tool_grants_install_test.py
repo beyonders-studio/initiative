@@ -137,7 +137,7 @@ async def test_an_install_shares_what_it_owns_with_the_scopes_it_carries(
             json=[{"all_initiative_members": True, "level": "read"}],
         )
         assert refused.status_code == 403, (scopes, refused.text)
-        assert refused.json()["detail"] == PluginMessages.SCOPE_REQUIRED, scopes
+        assert refused.json()["code"] == PluginMessages.SCOPE_REQUIRED, scopes
 
     project = await _open_project(session, installed, level="write")
     before = await _grant_rows(session, gid, project.id)
@@ -147,7 +147,8 @@ async def test_an_install_shares_what_it_owns_with_the_scopes_it_carries(
         json=[{"all_initiative_members": True, "level": "write"}],
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json() == Tool.project.owner_required().body
+    denied, body = Tool.project.owner_required(), refused.json()
+    assert (body["code"], body["params"]) == (denied.code, denied.params)
     assert await _grant_rows(session, gid, project.id) == before
 
     created = await _own_project(
@@ -168,7 +169,7 @@ async def test_an_install_shares_what_it_owns_with_the_scopes_it_carries(
         grants=[{"all_initiative_members": True, "level": "read"}],
     )
     assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == PluginMessages.SHARING_NOT_AVAILABLE
+    assert refused.json()["code"] == PluginMessages.SHARING_NOT_AVAILABLE
 
     project = await _open_project(session, installed)
     for sees in (False, True):

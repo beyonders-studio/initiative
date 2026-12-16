@@ -137,7 +137,7 @@ async def test_each_item_is_answered_on_its_own(
     for body in ({}, {"items": []}, {"items": [{}], "version": 2}):
         response = await billing_boundary.post(client, "plugin-refs/read", body)
         assert response.status_code == 422, body
-        assert response.json()["detail"] == BillingMessages.INVALID_PAYLOAD
+        assert response.json()["code"] == BillingMessages.INVALID_PAYLOAD
 
     guild_id = (await create_guild(session)).id
     unnamed_id = (await create_guild(session)).id

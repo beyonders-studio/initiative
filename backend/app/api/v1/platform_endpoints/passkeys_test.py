@@ -175,7 +175,7 @@ async def test_beginning_asks_for_a_proof_a_plain_name_and_room_for_one(
         BEGIN, json={"name": "Laptop"}, headers=await signed_in_headers(session, user)
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert response.json()["code"] == "RECENT_PROOF_REQUIRED"
     headers = await _proved(session, user)
 
     await create_passkey(session, user)
@@ -218,7 +218,7 @@ async def test_beginning_asks_for_a_proof_a_plain_name_and_room_for_one(
         BEGIN, json={"name": "Laptop"}, headers=await _proved(session, full)
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == "PASSKEY_LIMIT_REACHED"
+    assert response.json()["code"] == "PASSKEY_LIMIT_REACHED"
 
 
 async def test_a_deployment_on_plain_http_cannot_begin_one_or_sign_in(
@@ -242,11 +242,11 @@ async def test_a_deployment_on_plain_http_cannot_begin_one_or_sign_in(
         BEGIN, json={"name": "Laptop"}, headers=await _proved(session, user)
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_SITE_UNSUPPORTED"
+    assert response.json()["code"] == "PASSKEY_SITE_UNSUPPORTED"
 
     signed_in = await client.post(SIGN_IN_BEGIN, json={})
     assert signed_in.status_code == 400
-    assert signed_in.json()["detail"] == "PASSKEY_SITE_UNSUPPORTED"
+    assert signed_in.json()["code"] == "PASSKEY_SITE_UNSUPPORTED"
 
 
 # ---------------------------------------------------------------------------
@@ -274,7 +274,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
         headers=get_auth_headers(user),
     )
     assert unknown.status_code == 400
-    assert unknown.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert unknown.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
 
     challenge = await _begin(client, session, user)
     theirs = await client.post(
@@ -283,7 +283,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
         headers=get_auth_headers(other),
     )
     assert theirs.status_code == 400
-    assert theirs.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert theirs.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
     session.expire_all()
     assert (await session.exec(select(UserPasskey))).all() == []
     user = await session.get(User, user_id)
@@ -310,7 +310,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
         headers=get_auth_headers(user),
     )
     assert again.status_code == 400
-    assert again.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert again.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
 
     session.expire_all()
     rows = (
@@ -358,7 +358,7 @@ async def test_finishing_keeps_one_credential_for_the_account_that_began_it(
         headers=get_auth_headers(user),
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert response.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
 
 
 # ---------------------------------------------------------------------------
@@ -389,7 +389,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     )
     for response in (renamed, removed):
         assert response.status_code == 404
-        assert response.json()["detail"] == "PASSKEY_NOT_FOUND"
+        assert response.json()["code"] == "PASSKEY_NOT_FOUND"
 
     secret, _row = await api_keys_service.create_api_key(
         session, user=owner, name="script"
@@ -403,7 +403,7 @@ async def test_only_the_owner_names_a_passkey_in_a_session_of_their_own(
     )
     for response in (began, renamed):
         assert response.status_code == 403
-        assert response.json()["detail"] == "SESSION_REQUIRED"
+        assert response.json()["code"] == "SESSION_REQUIRED"
 
     response = await client.patch(
         f"/api/v1/auth/passkeys/{body['id']}",
@@ -437,7 +437,7 @@ async def test_removing_asks_for_a_proof_and_tells_the_account(
         headers=await signed_in_headers(session, user, amr=["hwk"]),
     )
     assert unasked.status_code == 403
-    assert unasked.json()["detail"] == "RECENT_PROOF_REQUIRED"
+    assert unasked.json()["code"] == "RECENT_PROOF_REQUIRED"
 
     capfd.readouterr()
     response = await client.post(
@@ -573,7 +573,7 @@ async def test_an_assertion_opens_one_session(
 
     again = await client.post(SIGN_IN_FINISH, json={"credential": credential})
     assert again.status_code == 400
-    assert again.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert again.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
     session.expire_all()
     sessions = (
@@ -643,7 +643,7 @@ async def test_a_refused_assertion_is_recorded_against_the_account_it_names(
             json={"credential": assertion_for(challenge, credential_id=credential_id)},
         )
         assert response.status_code == 400, credential_id
-        assert response.json()["detail"] == detail, credential_id
+        assert response.json()["code"] == detail, credential_id
 
         events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
         assert [
@@ -674,7 +674,7 @@ async def test_a_refused_assertion_is_recorded_against_the_account_it_names(
         SIGN_IN_FINISH, json={"credential": assertion_for(challenge)}
     )
     assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert response.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
     events = emitted(capfd, AuditEventType.AUTH_SIGN_IN_FAILED)
     assert len(events) == 1
@@ -694,7 +694,7 @@ async def test_each_ceremony_answers_for_its_own_purpose(
         SIGN_IN_FINISH, json={"credential": assertion_for(registration_challenge)}
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert refused.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
     sign_in_challenge = await _begin_sign_in(client)
     refused = await client.post(
@@ -708,7 +708,7 @@ async def test_each_ceremony_answers_for_its_own_purpose(
         headers=get_auth_headers(user),
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PASSKEY_REGISTRATION_INVALID"
+    assert refused.json()["code"] == "PASSKEY_REGISTRATION_INVALID"
 
     _id, headers = await _open_session(session, user)
     sign_in_challenge = await _begin_sign_in(client)
@@ -718,7 +718,7 @@ async def test_each_ceremony_answers_for_its_own_purpose(
         headers=headers,
     )
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert refused.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
 
 async def test_the_app_finishes_the_sign_in_it_began(
@@ -744,7 +744,7 @@ async def test_the_app_finishes_the_sign_in_it_began(
             SIGN_IN_FINISH, json={"credential": credential, **wrong}, headers=app
         )
         assert refused.status_code == 400, refused.text
-        assert refused.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+        assert refused.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
     response = await client.post(
         SIGN_IN_FINISH,
@@ -803,7 +803,7 @@ async def test_a_withdrawn_method_closes_every_passkey_ceremony(
     ]
     for response in refused:
         assert response.status_code == 403, response.text
-        assert response.json()["detail"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
+        assert response.json()["code"] == "SETTINGS_LOGIN_METHOD_NOT_PERMITTED"
 
     listed = await client.get("/api/v1/auth/passkeys", headers=get_auth_headers(user))
     assert listed.status_code == 200, listed.text
@@ -913,7 +913,7 @@ async def test_an_assertion_adds_the_passkey_to_the_session_once(
         STEP_UP_FINISH, json={"credential": credential}, headers=headers
     )
     assert again.status_code == 400
-    assert again.json()["detail"] == "PASSKEY_SIGN_IN_INVALID"
+    assert again.json()["code"] == "PASSKEY_SIGN_IN_INVALID"
 
 
 async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
@@ -942,7 +942,7 @@ async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
         STEP_UP_BEGIN, headers={"Authorization": f"Bearer {secret}"}
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "SESSION_REQUIRED"
+    assert response.json()["code"] == "SESSION_REQUIRED"
 
     session.expire_all()
     rows = (
@@ -956,7 +956,7 @@ async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
     _id, nothing_headers = await _open_session(session, nothing)
     response = await client.post(STEP_UP_BEGIN, headers=nothing_headers)
     assert response.status_code == 400
-    assert response.json()["detail"] == "PASSKEY_NOT_FOUND"
+    assert response.json()["code"] == "PASSKEY_NOT_FOUND"
 
     for credential_id, reason in (
         ("credential-two", "other_account"),
@@ -970,7 +970,7 @@ async def test_a_step_up_needs_a_session_and_this_accounts_own_passkey(
             headers=headers,
         )
         assert response.status_code == 400, credential_id
-        assert response.json()["detail"] == "PASSKEY_SIGN_IN_INVALID", credential_id
+        assert response.json()["code"] == "PASSKEY_SIGN_IN_INVALID", credential_id
 
         events = [
             row
@@ -1014,7 +1014,7 @@ async def test_the_last_way_in_stays_until_another_is_held(
         f"/api/v1/auth/passkeys/{alone_key_id}/remove", headers=alone_headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"
+    assert response.json()["code"] == "PASSKEY_IS_LAST_METHOD"
 
     with_password = await _account(session, "pk-last-password@example.com")
     beside = await create_passkey(
@@ -1063,4 +1063,4 @@ async def test_the_last_way_in_stays_until_another_is_held(
         f"/api/v1/auth/passkeys/{alone_key_id}/remove", headers=alone_headers
     )
     assert response.status_code == 409
-    assert response.json()["detail"] == "PASSKEY_IS_LAST_METHOD"
+    assert response.json()["code"] == "PASSKEY_IS_LAST_METHOD"
