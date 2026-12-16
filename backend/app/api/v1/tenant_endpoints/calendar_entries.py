@@ -68,7 +68,7 @@ async def list_calendar_entries(
         default=None,
         description=(
             "The task list's conditions, for the tasks. Those on custom "
-            "properties narrow the events too."
+            "properties, and groups of nothing else, narrow the events too."
         ),
     ),
     tz: str | None = Query(default=None),

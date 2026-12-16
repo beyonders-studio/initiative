@@ -21,7 +21,7 @@ from app.db.query import (
     check_ops,
     parse_conditions,
 )
-from app.schemas.query import ConditionItem, FilterCondition, FilterOp
+from app.schemas.query import ConditionItem, FilterCondition, FilterGroup, FilterOp
 from app.services.fields import registry as fields_registry
 from app.services.fields.derive import PROPERTY_VALUES
 from app.services.fields.spec import FieldContext, FieldSpec
@@ -56,12 +56,14 @@ def read_conditions(raw: str | None) -> list[ConditionItem]:
 
 def on_properties(conditions: list[ConditionItem]) -> list[ConditionItem]:
     """The conditions on custom properties alone, for what is listed beside the
-    kind they were written for."""
-    return [
-        cond
-        for cond in conditions
-        if isinstance(cond, FilterCondition) and cond.field == PROPERTY_VALUES
-    ]
+    kind they were written for. A group counts when all of it is."""
+
+    def counts(cond: ConditionItem) -> bool:
+        if isinstance(cond, FilterGroup):
+            return all(counts(inner) for inner in cond.conditions)
+        return isinstance(cond, FilterCondition) and cond.field == PROPERTY_VALUES
+
+    return [cond for cond in conditions if counts(cond)]
 
 
 async def condition_clauses(

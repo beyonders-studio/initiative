@@ -16201,7 +16201,7 @@ export type ListCalendarEntriesParams = {
   initiative_id?: number | null;
   scope?: "community" | null;
   calendar_ids?: number[] | null;
-  /** The task list's conditions, for the tasks. Those on custom properties narrow the events too. */
+  /** The task list's conditions, for the tasks. Those on custom properties, and groups of nothing else, narrow the events too. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;

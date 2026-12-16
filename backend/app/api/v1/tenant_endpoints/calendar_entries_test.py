@@ -6,6 +6,7 @@ union of calendar events + task markers over a date window. They must be a union
 would return for the same actor, never more.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from httpx2 import AsyncClient
@@ -30,6 +31,8 @@ from app.testing.factories import (
     create_guild,
     create_guild_membership,
     create_initiative,
+    create_property_definition,
+    create_property_value,
     create_user,
 )
 
@@ -42,6 +45,47 @@ async def _enable_events(session: AsyncSession, initiative, creator):
     """Enable the calendars tool and return a calendar to hang events off."""
     await switch_tools(session, initiative, {Tool.calendar: True})
     return await create_calendar(session, initiative, creator)
+
+
+async def test_a_group_on_properties_narrows_the_events_too(
+    client: AsyncClient, session: AsyncSession, acting_user
+):
+    """Either of two values, as a group. One that also asks about a field only
+    a task has is the tasks' alone."""
+    a = await acting_user(guild_role=CommunityRole.admin, initiative=True)
+    calendar = await _enable_events(session, a.initiative, a.user)
+    table = await create_property_definition(session, a.initiative, name="Table")
+    events = {}
+    for value in ("3", "4", "5"):
+        event = await create_calendar_event(session, calendar, a.user, start_at=NOW)
+        await create_property_value(session, event, table, value_text=value)
+        events[value] = event.id
+
+    def on_table(value: str) -> dict:
+        return {
+            "field": "property_values",
+            "op": "eq",
+            "value": {"property_id": table.id, "value": value},
+        }
+
+    urgent = {"field": "priority", "op": "eq", "value": "urgent"}
+    for inner, seen in (
+        ([on_table("3"), on_table("4")], {"3", "4"}),
+        ([on_table("3"), urgent], {"3", "4", "5"}),
+    ):
+        listed = await client.get(
+            a.g("/calendar-entries"),
+            headers=a.headers,
+            params={
+                "initiative_id": a.initiative.id,
+                "start_after": WINDOW_START,
+                "start_before": WINDOW_END,
+                "conditions": json.dumps([{"logic": "or", "conditions": inner}]),
+            },
+        )
+        assert listed.status_code == 200, listed.text
+        found = {event["id"] for event in listed.json()["events"]}
+        assert found == {events[value] for value in seen}
 
 
 async def test_guild_entries_union_events_and_task_markers_under_the_gates(
