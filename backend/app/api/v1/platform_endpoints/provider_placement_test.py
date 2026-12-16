@@ -71,7 +71,7 @@ async def test_an_operator_writes_a_rule_for_a_community_that_accepts(
     headers = await _headers(session, UserRole.operator)
 
     member = await _headers(session, UserRole.member)
-    assert (await client.get(f"{BASE}/", headers=member)).status_code == 403
+    assert (await client.get(BASE, headers=member)).status_code == 403
 
     for match, code in (
         ({}, "AUTH_PROVIDER_RULE_NEEDS_A_MATCH"),
@@ -105,7 +105,7 @@ async def test_an_operator_writes_a_rule_for_a_community_that_accepts(
     row = await session.get(OIDCClaimMapping, rule_id)
     assert row is not None and row.author == ClaimRuleAuthor.provider
 
-    listed = (await client.get(f"{BASE}/", headers=headers)).json()
+    listed = (await client.get(BASE, headers=headers)).json()
     assert [rule["id"] for rule in listed["rules"]] == [rule_id]
     assert listed["placement_everywhere"] is False
 
@@ -227,7 +227,7 @@ async def test_the_initiative_picker_reads_a_placeable_community_only(
     assert placed.status_code == 201, placed.text
     assert placed.json()["initiative_name"] == "Roadmap"
     rule_id = placed.json()["id"]
-    listed = (await client.get(f"{BASE}/", headers=headers)).json()["rules"]
+    listed = (await client.get(BASE, headers=headers)).json()["rules"]
     assert [(r["initiative_id"], r["initiative_role_id"]) for r in listed] == [
         (initiative.id, pm_role.id)
     ]
