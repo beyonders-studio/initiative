@@ -65,7 +65,7 @@ type ChallengeCase = [
     path: string;
     method?: "post";
     status: number;
-    detail: string;
+    code: string;
     headers?: Record<string, string>;
   },
   event: string,

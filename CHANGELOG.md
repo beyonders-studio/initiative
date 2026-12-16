@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One set of rules for the API.** Scripts that use an API key need changes: an error's code is in `code`, and `detail` says it in English. The [developer site](https://beyonders-studio.github.io/initiative/developers/api/) has the details.
 - **Patches reach `stable` at once.** If your server follows the `stable` image tag, a patch to the version it's on arrives the day it ships instead of after three days. New minor versions still wait.
 
 ## [0.84.1] - 2026-12-16
