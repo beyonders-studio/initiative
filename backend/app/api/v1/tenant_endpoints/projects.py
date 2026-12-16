@@ -275,6 +275,8 @@ async def create_project(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> ProjectRead:
+    """Create a project, empty or as a copy of the template ``template_id``
+    names."""
     resource_access.refuse_plugin_sharing(guild_context, project_in, "grants")
     if project_in.template_id is not None:
         # Reaching the blueprint is settled first: whether it is a blueprint at
@@ -379,6 +381,7 @@ async def read_project(
     guild_context: ProjectsRead,
     include_deleted: IncludeDeletedDep = False,
 ) -> ProjectRead:
+    """One project, with its files, sharing and tags."""
     project = await resource_access.load_authorized(
         session, Tool.project, project_id, current_user, guild_context, hydrated=True
     )
@@ -393,6 +396,8 @@ async def update_project(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> ProjectRead:
+    """Change a project. A field left out stays as it is. Requires write
+    access."""
     project = await resource_access.load_authorized(
         session, Tool.project, project_id, current_user, guild_context, access="write"
     )

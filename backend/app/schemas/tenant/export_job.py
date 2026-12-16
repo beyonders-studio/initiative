@@ -19,14 +19,13 @@ class CommunityExportStatus(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The window between whole-community exports; ``0`` where the deployment
-    #: has turned the wait off.
     cooldown_hours: int
-    #: When the next one may start. ``None`` means now.
+    """The window between whole-community exports; ``0`` where the deployment has turned
+    the wait off."""
     next_available_at: datetime | None = None
-    #: The newest whole-community export, whatever became of it — a failed or
-    #: expired one is still what somebody needs to know about.
+    """When the next one may start. ``null`` means now."""
     latest: DataJobRead | None = None
-    #: Who started ``latest``, as this community names people. ``None`` where
-    #: that account is gone.
+    """The newest whole-community export, a failed or expired one included."""
     latest_started_by: str | None = None
+    """Who started ``latest``, as this community names people. ``null`` where that
+    account is gone."""

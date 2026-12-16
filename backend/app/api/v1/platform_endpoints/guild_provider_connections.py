@@ -99,6 +99,7 @@ async def list_community_provider_connections(
     _guild_context: MembersContext,
     system_session: SystemSessionDep,
 ) -> ItemList[CommunityProviderConnectionRead]:
+    """List the community's connections to sign-in providers."""
     await guild_entitlements.require_auth_option(
         system_session, guild_id, CommunityAuthOption.providers
     )
@@ -140,6 +141,7 @@ async def create_community_provider_connection(
     system_session: SystemSessionDep,
     current_user: CurrentUserDep,
 ) -> CommunityProviderConnectionRead:
+    """Connect a sign-in provider to the community."""
     await _require_connection_option(system_session, guild_id)
     return await connections.create_connection(
         system_session, payload, guild_id=guild_id, actor_user_id=current_user.id
@@ -158,6 +160,8 @@ async def update_community_provider_connection(
     system_session: SystemSessionDep,
     current_user: CurrentUserDep,
 ) -> CommunityProviderConnectionRead:
+    """Change one of the community's connections to a sign-in provider. A field
+    left out stays as it is."""
     await _require_connection_option(system_session, guild_id)
     if payload.enabled is False:
         await guilds_service.lock_guild_seats(session, guild_id)

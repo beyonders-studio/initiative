@@ -101,7 +101,7 @@ async def read_installed_listings(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> DashboardInstalledListings:
-    """Which marketplace listings this guild has installed, and how many of each.
+    """Which marketplace listings this community has installed, and how many of each.
 
     One row per distinct listing rather than per dashboard, so the answer is
     complete in one response — the dashboard list is paginated, and a partial
@@ -131,9 +131,9 @@ async def read_widget_catalog(
     """The widget vocabulary this build supports — size floors, bindable
     sources, and display options per primitive, plus the named presets.
 
-    Static app metadata rather than guild data (it reads no tables), but it
-    stays on the guild-scoped router because it only means anything to someone
-    already inside a guild, and that keeps every dashboard route addressed the
+    Static app metadata rather than community data (it reads no tables), but it
+    stays on the community-scoped router because it only means anything to someone
+    already inside a community, and that keeps every dashboard route addressed the
     same way. Serving it is what lets the editor's palette avoid carrying a
     second copy of the registry.
     """
@@ -148,6 +148,7 @@ async def read_dashboard(
     guild_context: GuildContextDep,
     include_deleted: IncludeDeletedDep = False,
 ) -> DashboardRead:
+    """One dashboard."""
     dashboard = await resource_access.load_authorized(
         session,
         Tool.dashboard,
@@ -169,7 +170,7 @@ async def create_dashboard(
     guild_context: GuildContextDep,
 ) -> DashboardRead:
     """Create a dashboard. In an initiative it takes create_dashboards there
-    (or guild admin), and the creator gets the owner grant. With no
+    (or community admin), and the creator gets the owner grant. With no
     initiative it belongs to the whole community: it takes the Community
     dashboards job, and the community dashboards plug-in's install owns it."""
     initiative_id = dashboard_in.initiative_id
@@ -286,10 +287,10 @@ async def upgrade_dashboard(
 ) -> DashboardRead:
     """Re-pin an installed dashboard to its listing's current version.
 
-    Nothing is ever pushed into a guild: a new version sits in the catalog until
+    Nothing is ever pushed into a community: a new version sits in the catalog until
     someone with write access here asks for it. Applying one replaces this
     instance's definition and nothing else — other instances of the same
-    listing, in this guild or any other, are untouched.
+    listing, in this community or any other, are untouched.
 
     The instance's own config survives. A binding slot the new version dropped
     takes its config key with it, which is the same normalization an edit does,

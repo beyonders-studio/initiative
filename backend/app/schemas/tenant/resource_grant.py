@@ -46,11 +46,15 @@ class ResourceGrantSchema(SanitizedBaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     level: ResourceAccessLevel
+    """How much it allows."""
     user_id: PersonId | None = None
+    """The person it is made to."""
     role_id: int | None = None
+    """The initiative role it is made to."""
     all_initiative_members: bool = False
-    #: The installed plug-in this grant is made to. Reported, never taken.
+    """Whether it is made to every member of the initiative."""
     plugin_install_id: int | None = None
+    """The installed plug-in this grant is made to. Only ever returned."""
 
     @model_validator(mode="after")
     def exactly_one_grantee(self) -> ResourceGrantSchema:
@@ -92,8 +96,8 @@ class ResourceGrantBulkRequest(SanitizedBaseModel):
     items: list[ResourceGrantBulkItem] = Field(
         min_length=1, max_length=MAX_BULK_GRANT_ITEMS
     )
-    #: Said to each person the new sharing lets in.
     note: str | None = Field(default=None, max_length=MAX_MESSAGE_LENGTH)
+    """Said to each person the new sharing lets in."""
 
 
 class ResourceGrantBulkItemResult(SanitizedBaseModel):

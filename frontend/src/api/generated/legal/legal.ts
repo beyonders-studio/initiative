@@ -40,6 +40,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * The legal documents this server asks people to agree to, and which of them
+ * an account has to accept. 404 where it has none.
  * @summary Read legal index
  */
 export const readLegalIndex = (
@@ -147,6 +149,8 @@ export function useReadLegalIndex<
 }
 
 /**
+ * One legal document's page. Send its last ``ETag`` as ``If-None-Match`` to
+ * be answered 304 while it is unchanged.
  * @summary Read legal document
  */
 export const readLegalDocument = (

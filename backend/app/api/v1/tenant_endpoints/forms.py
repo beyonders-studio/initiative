@@ -74,6 +74,7 @@ async def read_form(
     current_user: ActorUserDep,
     guild_context: FormsRead,
 ) -> FormRead:
+    """One form."""
     form = await resource_access.load_authorized(
         session, Tool.form, form_id, current_user, guild_context, hydrated=True
     )
@@ -89,11 +90,11 @@ async def create_form(
 ) -> FormRead:
     """Create a form, with an empty draft for its first questions.
 
-    In an initiative it needs that initiative's forms switch on and the
-    ``create_forms`` permission (or guild admin), and its maker owns it. With
-    ``initiative_id`` omitted it is one of the community's forms: it needs the
-    ``community_forms`` surface and the community forms plug-in, whose install
-    owns it.
+    In an initiative it takes that initiative's forms switched on and the
+    ``create_forms`` permission, or an administrator, and whoever makes it owns it.
+
+    With ``initiative_id`` omitted it is one of the community's forms: it takes the
+    community forms plug-in, which owns it, and the ``community_forms`` permission.
     """
     resource_access.refuse_plugin_sharing(guild_context, form_in, "grants")
     initiative_id = form_in.initiative_id
@@ -310,7 +311,9 @@ async def list_form_responses(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FormsRead,
-    version_id: int | None = Query(default=None),
+    version_id: int | None = Query(
+        default=None, description="Only answers to this version."
+    ),
     mine: bool = Query(default=False, description="Only the reader's own."),
     subject_kind: str | None = Query(
         default=None, max_length=32, description="Only those about this kind."
@@ -475,7 +478,9 @@ async def summarize_form(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FormsRead,
-    version_id: int | None = Query(default=None),
+    version_id: int | None = Query(
+        default=None, description="Only answers to this version."
+    ),
 ) -> FormAnswerSummary:
     """How a version was answered across the submitted responses: the current
     version unless ``version_id`` names another. Needs write on the form."""

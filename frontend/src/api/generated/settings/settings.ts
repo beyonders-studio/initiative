@@ -881,8 +881,8 @@ export function useReadCommunitySettings<
  * from a second, capability-gated read of the same boolean.
  *
  * Switching it off hides the directory and refuses new listings; it does not
- * clear the opt-in a guild already made, so switching it back on restores the
- * same set of listed guilds.
+ * clear the opt-in a community already made, so switching it back on restores the
+ * same set of listed communities.
  *
  * ``default_dm_policy`` is the third decision here and behaves like the
  * second: omitted, it is left alone. It is the policy a newly created account
@@ -890,7 +890,7 @@ export function useReadCommunitySettings<
  *
  * ``age_gate_enabled`` is the second switch: whether an account must confirm
  * it belongs to somebody 16 or older before it takes a place in a listed
- * guild. That join is all it gates; an invited guild asks nobody's age. Turning it off is the owner asserting that every account on this
+ * community. That join is all it gates; an invited community asks nobody's age. Turning it off is the owner asserting that every account on this
  * deployment already belongs to an adult, which is why it is a deliberate
  * write and not a side effect of the first — omitting it leaves it alone.
  *
@@ -1004,6 +1004,7 @@ export const useUpdateCommunitySettings = <TError = ErrorType<Problem>, TContext
   return useMutation(getUpdateCommunitySettingsMutationOptions(options), queryClient);
 };
 /**
+ * The server's outgoing mail settings. The password is never returned.
  * @summary Get email settings
  */
 export const getEmailSettings = (
@@ -1114,6 +1115,8 @@ export function useGetEmailSettings<
 }
 
 /**
+ * Change the server's outgoing mail settings. A field left out stays as it
+ * is.
  * @summary Update email settings
  */
 export const updateEmailSettings = (
@@ -1201,6 +1204,7 @@ export const useUpdateEmailSettings = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getUpdateEmailSettingsMutationOptions(options), queryClient);
 };
 /**
+ * Send a test email to ``recipient``, or to the saved test address.
  * @summary Send test email
  */
 export const sendTestEmail = (
@@ -1286,6 +1290,7 @@ export const useSendTestEmail = <TError = ErrorType<Problem>, TContext = unknown
   return useMutation(getSendTestEmailMutationOptions(options), queryClient);
 };
 /**
+ * Where the server stores uploads. The secret key is never returned.
  * @summary Get storage settings
  */
 export const getStorageSettings = (
@@ -1400,6 +1405,8 @@ export function useGetStorageSettings<
 }
 
 /**
+ * Change where the server stores uploads. A field left out stays as it is.
+ * Uploads already stored are copied by the backfill.
  * @summary Update storage settings
  */
 export const updateStorageSettings = (
@@ -1487,6 +1494,8 @@ export const useUpdateStorageSettings = <TError = ErrorType<Problem>, TContext =
   return useMutation(getUpdateStorageSettingsMutationOptions(options), queryClient);
 };
 /**
+ * Try these storage settings without saving them. With no secret key sent,
+ * the saved one is used.
  * @summary Test storage connection
  */
 export const testStorageConnection = (
@@ -1574,78 +1583,7 @@ export const useTestStorageConnection = <TError = ErrorType<Problem>, TContext =
   return useMutation(getTestStorageConnectionMutationOptions(options), queryClient);
 };
 /**
- * @summary Start storage backfill
- */
-export const startStorageBackfill = (
-  options?: SecondParameter<typeof apiMutator>,
-  signal?: AbortSignal
-) => {
-  return apiMutator<StorageBackfillStatusResponse>(
-    { url: `/api/v1/settings/storage/backfill`, method: "POST", signal },
-    options
-  );
-};
-
-export const getStartStorageBackfillMutationKey = () => ["startStorageBackfill"] as const;
-
-export const getStartStorageBackfillMutationOptions = <
-  TError = ErrorType<Problem>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof startStorageBackfill>>,
-    TError,
-    void,
-    TContext
-  >;
-  request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof startStorageBackfill>>,
-  TError,
-  void,
-  TContext
-> => {
-  const mutationKey = getStartStorageBackfillMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof startStorageBackfill>>,
-    void
-  > = () => {
-    return startStorageBackfill(requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type StartStorageBackfillMutationResult = NonNullable<
-  Awaited<ReturnType<typeof startStorageBackfill>>
->;
-
-export type StartStorageBackfillMutationError = ErrorType<Problem>;
-
-/**
- * @summary Start storage backfill
- */
-export const useStartStorageBackfill = <TError = ErrorType<Problem>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof startStorageBackfill>>,
-      TError,
-      void,
-      TContext
-    >;
-    request?: SecondParameter<typeof apiMutator>;
-  },
-  queryClient?: QueryClient
-): UseMutationResult<Awaited<ReturnType<typeof startStorageBackfill>>, TError, void, TContext> => {
-  return useMutation(getStartStorageBackfillMutationOptions(options), queryClient);
-};
-/**
+ * How far the copy to the S3 bucket has got.
  * @summary Get storage backfill status
  */
 export const getStorageBackfillStatus = (
@@ -1769,6 +1707,81 @@ export function useGetStorageBackfillStatus<
 }
 
 /**
+ * Start copying the uploads on the server's disk to its S3 bucket. Refused
+ * while a copy is running.
+ * @summary Start storage backfill
+ */
+export const startStorageBackfill = (
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<StorageBackfillStatusResponse>(
+    { url: `/api/v1/settings/storage/backfill`, method: "POST", signal },
+    options
+  );
+};
+
+export const getStartStorageBackfillMutationKey = () => ["startStorageBackfill"] as const;
+
+export const getStartStorageBackfillMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startStorageBackfill>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startStorageBackfill>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = getStartStorageBackfillMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startStorageBackfill>>,
+    void
+  > = () => {
+    return startStorageBackfill(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartStorageBackfillMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startStorageBackfill>>
+>;
+
+export type StartStorageBackfillMutationError = ErrorType<Problem>;
+
+/**
+ * @summary Start storage backfill
+ */
+export const useStartStorageBackfill = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof startStorageBackfill>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<Awaited<ReturnType<typeof startStorageBackfill>>, TError, void, TContext> => {
+  return useMutation(getStartStorageBackfillMutationOptions(options), queryClient);
+};
+/**
+ * The server's CAPTCHA settings. The secret key is never returned.
  * @summary Get captcha settings
  */
 export const getCaptchaSettings = (
@@ -1883,6 +1896,7 @@ export function useGetCaptchaSettings<
 }
 
 /**
+ * Change the server's CAPTCHA settings. A field left out stays as it is.
  * @summary Update captcha settings
  */
 export const updateCaptchaSettings = (
@@ -1970,6 +1984,8 @@ export const useUpdateCaptchaSettings = <TError = ErrorType<Problem>, TContext =
   return useMutation(getUpdateCaptchaSettingsMutationOptions(options), queryClient);
 };
 /**
+ * The server's push notification settings. The service account is never
+ * returned.
  * @summary Get push settings
  */
 export const getPushSettings = (
@@ -2080,6 +2096,8 @@ export function useGetPushSettings<
 }
 
 /**
+ * Change the server's push notification settings. A field left out stays as
+ * it is.
  * @summary Update push settings
  */
 export const updatePushSettings = (
@@ -2312,11 +2330,11 @@ export function useGetFcmConfig<
 }
 
 /**
- * One page of the deployment's guilds with their storage caps, for the
- * Operator dashboard Guilds tab.
+ * One page of the deployment's communities with their storage caps, for the
+ * Operator dashboard Communities tab.
  *
  * Support and above (``communities.read``). Reads only shared ``public``
- * tables. The guilds and their administration rows are read on the caller's
+ * tables. The communities and their administration rows are read on the caller's
  * platform tier, under the ``communities.read`` policies on both; the caps
  * join in a single pass. Each row says what the reader may do to it. Member counts and seats are totals read on the system engine
  * (``_member_tallies``), one grouped query each for the page.
@@ -2453,11 +2471,11 @@ export function useListPlatformCommunityStorage<
 }
 
 /**
- * Set a guild's storage/member caps and/or lifecycle status. Operator/owner.
+ * Set a community's storage/member caps and/or lifecycle status. Operator/owner.
  *
  * Writes only shared ``public`` columns — the caps and the sign-in entitlement
  * on ``guild_administration``, the lifecycle ``status`` on ``guilds`` — so no
- * guild-schema routing is needed. Both are system-engine writes: no
+ * community-schema routing is needed. Both are system-engine writes: no
  * request-path role holds INSERT/UPDATE on ``guild_administration`` at all.
  * ``model_fields_set`` tells an omitted cap (leave untouched) from one sent as
  * ``null`` (reset to unlimited). ``status`` (active / read_only / suspended) is
@@ -3526,23 +3544,23 @@ export function useReadCommunityPluginSummary<
 }
 
 /**
- * Bring a deleted guild back before its retention window runs out.
+ * Bring a deleted community back before its retention window runs out.
  *
- * Operator/owner (``communities.manage``). Deleting a guild keeps it — the shared
+ * Operator/owner (``communities.manage``). Deleting a community keeps it — the shared
  * rows, the ``guild_<id>`` schema and the stored blobs all stay until
  * ``guild_purge`` destroys them — so restoring is a status write plus, where
  * the roster was emptied, seating somebody who can run the community again.
  *
  * The operator names the status it returns at, and must name a seat when the
- * guild holds none. Both are re-checked in the service rather than trusted
+ * community holds none. Both are re-checked in the service rather than trusted
  * from the payload. Where billing sets plans, the status is the one billing
  * last wrote or ``suspended`` (``restore_status_choices``); the trigger of
- * migration 0364 holds the database to the same rule. What does *not* come back is the guild's plug-in
+ * migration 0364 holds the database to the same rule. What does *not* come back is the community's plug-in
  * connections: those were revoked when it was deleted, and the community's
  * superadmin reconnects them.
  *
  * Writes only shared ``public`` columns (``guilds.status`` and, for the seat,
- * ``guild_memberships``), so no guild-schema routing is needed.
+ * ``guild_memberships``), so no community-schema routing is needed.
  * @summary Restore platform community
  */
 export const restorePlatformCommunity = (
@@ -3634,16 +3652,16 @@ export const useRestorePlatformCommunity = <TError = ErrorType<Problem>, TContex
   return useMutation(getRestorePlatformCommunityMutationOptions(options), queryClient);
 };
 /**
- * Mint the operator handoff into the billing portal for one guild.
+ * Mint the operator handoff into the billing portal for one community.
  *
- * Backs the Guilds tab's billing buttons. The support console is
+ * Backs the Communities tab's billing buttons. The support console is
  * ``billing.support`` (support and above); the operator console, which
  * changes a plan, is ``communities.manage``.
  * The token names the ``access_grants`` row that authorises the visit: a
  * live billing grant is reused, otherwise one is self-issued — after the
  * account's second factor, as breaking glass takes it — so the visit is
  * recorded on both sides. A billing grant reaches the billing account and
- * nothing in the guild; what it may do there is the billing service's to
+ * nothing in the community; what it may do there is the billing service's to
  * decide.
  * @summary Create platform community billing service handoff
  */

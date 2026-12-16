@@ -110,6 +110,7 @@ async def list_task_types(
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
 ) -> ItemList[Any]:
+    """The project's task types, in order."""
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -305,6 +306,8 @@ async def update_task_type(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
 ) -> TaskType:
+    """Change a task type. A field left out stays as it is. Requires write access
+    to the project."""
     await _writable_project(session, project_id, current_user, guild_context)
     target = await _load_or_404(session, project_id, type_id)
     types = await task_types_service.list_types(session, project_id)
@@ -343,6 +346,8 @@ async def reorder_task_types(
     current_user: CurrentUser,
     guild_context: GuildContextDep,
 ) -> ItemList[Any]:
+    """Put the project's task types in order. Any left out come after the ones
+    named, in the order they had. Requires write access to the project."""
     await _writable_project(session, project_id, current_user, guild_context)
     types = await task_types_service.list_types(session, project_id)
     by_id = {task_type.id: task_type for task_type in types}

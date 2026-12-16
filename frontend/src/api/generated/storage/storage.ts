@@ -40,6 +40,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * How many bytes the community's files take up.
  * @summary Read storage usage
  */
 export const readStorageUsage = (

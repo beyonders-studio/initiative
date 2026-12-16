@@ -75,17 +75,17 @@ class AIWriteRequest(SanitizedBaseModel):
     of it. Only this text is read; nothing is looked up."""
 
     action: AIWriteAction
-    #: The selection, as markdown. Empty to continue writing.
     text: RawTextStr = Field(default="", max_length=100_000)
-    #: The text before the selection, nearest last.
+    """The selection, as markdown. Empty to continue writing."""
     before: RawTextStr = Field(default="", max_length=100_000)
-    #: The text after the selection.
+    """The text before the selection, nearest last."""
     after: RawTextStr = Field(default="", max_length=100_000)
-    #: The language to translate into, as a language tag (``de``, ``pt-BR``).
+    """The text after the selection."""
     language: str | None = Field(default=None, max_length=35)
-    #: The initiative the document is in, which AI has to reach; ``None``
-    #: for the community's own.
+    """The language to translate into, as a language tag (``de``, ``pt-BR``)."""
     initiative_id: int | None = Field(default=None, gt=0)
+    """The initiative the document is in, which AI has to reach; ``null`` for the
+    community's own."""
 
     @model_validator(mode="after")
     def _says_what_to_work_on(self) -> AIWriteRequest:
@@ -103,14 +103,14 @@ class AIQueryRequest(SanitizedBaseModel):
     text is sent with the shape of the community's datasets, their names and
     fields; no row is read."""
 
-    #: What the widget should show, in the member's words.
     request: RawTextStr = Field(min_length=1, max_length=2000)
-    #: The statement the widget holds now, to change rather than start over.
+    """What the widget should show, in the member's words."""
     sql: RawTextStr = Field(default="", max_length=20_000)
-    #: The widget it is for, whose shape says which columns to return.
+    """The statement the widget holds now, to change rather than start over."""
     widget_type: str | None = Field(default=None, max_length=100)
-    #: The dashboard's initiative, as ``/query/describe`` takes it.
+    """The widget it is for, whose shape says which columns to return."""
     initiative_id: int | None = Field(default=None, gt=0)
+    """The dashboard's initiative, as ``/query/describe`` takes it."""
 
 
 class AIQueryResponse(SanitizedBaseModel):

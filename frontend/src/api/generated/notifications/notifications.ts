@@ -536,6 +536,7 @@ export function useReadNotificationAlert<
 }
 
 /**
+ * Mark one of the reader's notifications as read.
  * @summary Mark notification read
  */
 export const markNotificationRead = (
@@ -617,6 +618,7 @@ export const useMarkNotificationRead = <TError = ErrorType<Problem>, TContext = 
   return useMutation(getMarkNotificationReadMutationOptions(options), queryClient);
 };
 /**
+ * Mark one of the reader's notifications as unread.
  * @summary Mark notification unread
  */
 export const markNotificationUnread = (
@@ -698,6 +700,7 @@ export const useMarkNotificationUnread = <TError = ErrorType<Problem>, TContext 
   return useMutation(getMarkNotificationUnreadMutationOptions(options), queryClient);
 };
 /**
+ * Remove one of the reader's notifications.
  * @summary Dismiss notification
  */
 export const dismissNotification = (

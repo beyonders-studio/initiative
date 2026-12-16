@@ -40,7 +40,9 @@ class FormShowWhen(SanitizedBaseModel):
     was answered with one of ``options``."""
 
     question: str = Key
+    """The choice question's key."""
     options: list[str] = Field(min_length=1, max_length=100)
+    """The options, any of which shows it."""
 
 
 class FormQuestionDefinition(PropertyDefinitionBase):
@@ -73,17 +75,24 @@ class FormQuestionDraft(SanitizedBaseModel):
     """One question as the builder saves it: what it asks, written in full."""
 
     key: str = Key
+    """Names the question, the same in every version."""
     required: bool = False
+    """Whether it has to be answered."""
     help: str = Field(default="", max_length=HELP_LENGTH)
+    """The text shown under it."""
     definition: PropertyDefinitionBase
+    """What it asks, as a property."""
 
 
 class FormSectionDraft(SanitizedBaseModel):
     key: str = Key
+    """Names the section, the same in every version."""
     title: str = Field(default="", max_length=255)
     description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
     show_when: FormShowWhen | None = None
+    """When to show the section; ``null`` always shows it."""
     questions: list[FormQuestionDraft] = Field(default_factory=list)
+    """Its questions, in order."""
 
 
 class FormDraftUpdate(SanitizedBaseModel):
@@ -91,6 +100,7 @@ class FormDraftUpdate(SanitizedBaseModel):
     from version to version; one the draft no longer has goes."""
 
     sections: list[FormSectionDraft] = Field(max_length=MAX_SECTIONS)
+    """The form's sections, in order, replacing the draft's."""
 
     @model_validator(mode="after")
     def _shape(self) -> FormDraftUpdate:
@@ -114,45 +124,57 @@ class FormDraftStart(SanitizedBaseModel):
     """Start the draft from a published version rather than the current one."""
 
     from_version_id: int
+    """The version to start from."""
 
 
 class FormPublish(SanitizedBaseModel):
-    #: Ask people who answered an earlier version to answer again: their
-    #: responses stop counting.
     ask_again: bool = False
+    """Ask people who answered an earlier version to answer again: their responses stop
+    counting."""
 
 
 class FormQuestionRead(SanitizedBaseModel):
     key: str
+    """Names the question, the same in every version."""
     required: bool
+    """Whether it has to be answered."""
     help: str
+    """The text shown under it."""
     definition: FormQuestionDefinition
+    """What it asks, as a property."""
 
 
 class FormSectionRead(SanitizedBaseModel):
     key: str
+    """Names the section, the same in every version."""
     title: str
     description: MentionStr
     show_when: FormShowWhen | None = None
+    """When it is shown; ``null`` when it always is."""
     questions: list[FormQuestionRead]
+    """Its questions, in order."""
 
 
 class FormVersionSummary(SanitizedBaseModel):
     id: int
     form_id: int
-    #: NULL for the draft.
+    """The form it is a version of."""
     version_number: int | None = None
+    """``null`` for the draft."""
     published_at: datetime | None = None
+    """When it was published; ``null`` for the draft."""
     published_by: PersonId | None = None
+    """Who published it."""
     created_at: datetime
     updated_at: datetime
-    #: How many responses answered it, for a reader of every response; their
-    #: own otherwise.
     response_count: int = 0
+    """How many responses answered it, for a reader of every response; their own
+    otherwise."""
 
 
 class FormVersionRead(FormVersionSummary):
     sections: list[FormSectionRead]
+    """Its sections, in order."""
 
 
 class FormVersionList(SanitizedBaseModel):
@@ -162,33 +184,37 @@ class FormVersionList(SanitizedBaseModel):
 class FormSettings(SanitizedBaseModel):
     """How a form takes its answers."""
 
-    #: Each person answers each version once (about each thing it is about).
     one_per_person: bool = True
-    #: "People can edit after submitting".
+    """Each person answers each version once (about each thing it is about)."""
     edit_after_submit: bool = False
-    #: "Answers": for each item that needs the form, or once per person.
+    """Whether people can edit after submitting."""
     answers_per: FormAnswersPer = FormAnswersPer.item
+    """Whether it is answered once for each item that needs it, or once by
+    each person."""
 
 
 class FormCreate(FormSettings, PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     description: MentionStr = Field(default="", max_length=DESCRIPTION_LENGTH)
-    #: Which initiative the form belongs to, or ``None`` for one of the
-    #: community's forms, which the community forms plug-in holds.
     initiative_id: int | None = None
+    """The initiative the form belongs to, or ``null`` for one of the community's."""
     tag_ids: list[int] | None = None
-    # Initial sharing, as the PUT /grants endpoint takes it. Every member of
-    # the initiative, or of the community for a community form, may fill it in.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it. Every member of the
+    initiative, or of the community, may fill it in."""
 
 
 class FormUpdate(SanitizedBaseModel):
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
-    #: An introduction sent as null is an empty one.
     description: MentionStr | None = Field(default=None, max_length=DESCRIPTION_LENGTH)
+    """Its introduction. ``null`` empties it."""
     one_per_person: bool | None = None
+    """Whether each person may answer once only."""
     edit_after_submit: bool | None = None
+    """Whether people can edit after submitting."""
     answers_per: FormAnswersPer | None = None
+    """Whether it is answered once for each item that needs it, or once by
+    each person."""
 
     _required = reject_null(
         "name", "one_per_person", "edit_after_submit", "answers_per"
@@ -200,35 +226,39 @@ class FormSubject(SanitizedBaseModel):
     initiative it joins."""
 
     kind: str = Field(min_length=1, max_length=32)
+    """The kind of thing it is."""
     id: int
 
 
 class FormResponseBrief(SanitizedBaseModel):
     id: int
     form_version_id: int
+    """The version it answered."""
     submitted_at: datetime | None = None
+    """When it was submitted; ``null`` for a draft."""
     archived_at: datetime | None = None
     subject: FormSubject | None = None
+    """What it is about."""
 
 
 class FormSummary(FormSettings, ToolSummaryBase[ToolCan]):
-    #: NULL on a community form.
     initiative_id: int | None = None
+    """``null`` for one of the community's forms."""
     name: str
     description: MentionStr = ""
     counts_from_version: int = 1
-    #: The published version people fill in, and its number; NULL until the
-    #: first Publish.
+    """The oldest version whose responses still count."""
     current_version_id: int | None = None
+    """The published version people fill in; ``null`` until the first one."""
     current_version_number: int | None = None
-    #: The draft, for a reader who may write the form.
+    """The published version's number; ``null`` until the first one."""
     draft_version_id: int | None = None
-    #: The reader's own newest response that still counts: their answer, or
-    #: the draft of one, whichever version it answered.
+    """The draft, for a reader who may write the form."""
     my_response: FormResponseBrief | None = None
-    #: Responses the reader can read: every one for a writer, their own
-    #: otherwise.
+    """The reader's own newest response that still counts: their answer, or the draft of
+    one, whichever version it answered."""
     response_count: int = 0
+    """Responses the reader can read: every one for a writer, their own otherwise."""
 
 
 class FormRead(FormSummary):
@@ -244,35 +274,43 @@ class FormResponseWrite(SanitizedBaseModel):
     is refused while a required question is empty."""
 
     answers: list[PropertyValueInput] = Field(default_factory=list, max_length=200)
-    #: Questions whose answer is taken away, on an edit.
+    """The answers, by the question's property."""
     removed: list[int] = Field(default_factory=list, max_length=200)
+    """Questions whose answer is taken away, on an edit."""
     submit: bool = False
-    #: On a new response to a form answered for each item: the item it is
-    #: about, or the initiative it asks to join. A form answered once per
-    #: person takes none.
+    """Whether to submit it. Otherwise it is kept as a draft."""
     subject: FormSubject | None = None
-    #: The response's tags, replacing those it has: set by whoever may write
-    #: the form, alone or beside nothing else.
+    """On a new response to a form answered for each item: the item it is about, or the
+    initiative it asks to join. A form answered once per person takes none."""
     tag_ids: list[int] | None = Field(default=None, max_length=100)
+    """The response's tags, replacing those it has: set by whoever may write the form,
+    alone or beside nothing else."""
 
 
 class FormResponseRead(SanitizedBaseModel):
     id: int
     form_id: int
+    """The form it answers."""
     form_version_id: int
+    """The version it answered."""
     version_number: int | None = None
+    """That version's number."""
     respondent_id: PersonId
+    """Who answered."""
     subject: FormSubject | None = None
+    """What it is about."""
     submitted_at: datetime | None = None
+    """When it was submitted; ``null`` for a draft."""
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    #: It answered a version that still counts; false once a later Publish
-    #: asked people again.
     counts: bool = True
+    """It answered a version that still counts; false once a later Publish asked people
+    again."""
     answers: list[PropertySummary] = Field(default_factory=list)
-    #: Initiative properties a writer keeps on it, beside the answers.
+    """The answers, one for each question answered."""
     properties: list[PropertySummary] = Field(default_factory=list)
+    """Initiative properties a writer keeps on it, beside the answers."""
     tags: list[TagSummary] = Field(default_factory=list)
 
 
@@ -282,7 +320,9 @@ class FormResponseList(PageMeta):
 
 class FormOptionCount(SanitizedBaseModel):
     value: str
+    """The option."""
     count: int
+    """How many responses chose it."""
 
 
 class FormQuestionAnswers(SanitizedBaseModel):
@@ -290,16 +330,22 @@ class FormQuestionAnswers(SanitizedBaseModel):
     answers, and per option for a choice, checkbox or scale question."""
 
     key: str
+    """The question's key."""
     property_id: int
+    """The property its answers are stored as."""
     answered: int
-    #: ``None`` for a question that isn't counted per option.
+    """How many responses answered it."""
     options: list[FormOptionCount] | None = None
+    """``null`` for a question that isn't counted per option."""
 
 
 class FormAnswerSummary(SanitizedBaseModel):
     form_version_id: int
+    """The version whose questions are counted."""
     responses: int
+    """How many responses are counted."""
     questions: list[FormQuestionAnswers]
+    """Each question's answers."""
 
 
 class EntryFormOwed(SanitizedBaseModel):
@@ -315,13 +361,13 @@ class EntryFormRead(SanitizedBaseModel):
 
     form_id: int | None = None
     window_hours: int
-    #: Only people who joined after this are asked.
     set_at: datetime | None = None
-    #: What the reader owes it, if anything.
+    """Only people who joined after this are asked."""
     owed: EntryFormOwed | None = None
+    """What the reader owes it, if anything."""
 
 
 class EntryFormUpdate(SanitizedBaseModel):
-    #: A community form, or null for none.
     form_id: int | None = None
+    """A community form, or null for none."""
     window_hours: int = Field(default=24, ge=1, le=24 * 30)

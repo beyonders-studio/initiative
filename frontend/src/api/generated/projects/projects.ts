@@ -55,6 +55,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * List the projects the caller can see. An administrator of the community sees every one.
  * @summary List projects
  */
 export const listProjects = (
@@ -182,6 +183,8 @@ export function useListProjects<
 }
 
 /**
+ * Create a project, empty or as a copy of the template ``template_id``
+ * names.
  * @summary Create project
  */
 export const createProject = (
@@ -268,6 +271,7 @@ export const useCreateProject = <TError = ErrorType<Problem>, TContext = unknown
   return useMutation(getCreateProjectMutationOptions(options), queryClient);
 };
 /**
+ * One project, with its files, sharing and tags.
  * @summary Read project
  */
 export const readProject = (
@@ -409,6 +413,8 @@ export function useReadProject<
 }
 
 /**
+ * Change a project. A field left out stays as it is. Requires write
+ * access.
  * @summary Update project
  */
 export const updateProject = (
@@ -502,7 +508,7 @@ export const useUpdateProject = <TError = ErrorType<Problem>, TContext = unknown
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete project
  */
 export const deleteProject = (

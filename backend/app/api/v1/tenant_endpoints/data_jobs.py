@@ -46,6 +46,7 @@ async def get_data_job(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> DataJobRead:
+    """How far an import or an export has got, and its result once it is done."""
     job = await session.get(DataJob, job_id)
     if job is None:  # includes rows RLS hides — 404, never 403
         raise HTTPException(

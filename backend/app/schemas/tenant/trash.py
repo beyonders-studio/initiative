@@ -23,15 +23,13 @@ class TrashItem(SanitizedBaseModel):
 
     entity_type: str
     entity_id: int
-    # The guild the entity lives in. Within a single guild's trash this is
-    # constant, but the cross-guild ``/me/trash`` view merges several guilds,
-    # so the client needs it to address restore/purge (which are guild-scoped).
     community_id: int = Field(validation_alias=AliasChoices("community_id", "guild_id"))
+    """The community it is in."""
     name: str
     deleted_at: datetime
-    #: The member's user id or the plug-in's install id, as ``deleted_by_kind``
-    #: says; ``None`` for Initiative.
     deleted_by_id: int | None = None
+    """The member's user id or the plug-in's install id, as ``deleted_by_kind`` says;
+    ``null`` for Initiative."""
     deleted_by_kind: ActorKind
     deleted_by_display: str
     purge_at: datetime | None = None

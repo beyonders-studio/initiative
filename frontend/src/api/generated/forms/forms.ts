@@ -66,10 +66,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List forms visible to the current user (guild admins see all).
- *
- * ``scope=community`` narrows to the community's own forms, the ones the
- * community forms plug-in holds, belonging to no initiative.
+ * List the forms the caller can see. An administrator of the community sees every one.
  * @summary List forms
  */
 export const listForms = (
@@ -199,11 +196,11 @@ export function useListForms<
 /**
  * Create a form, with an empty draft for its first questions.
  *
- * In an initiative it needs that initiative's forms switch on and the
- * ``create_forms`` permission (or guild admin), and its maker owns it. With
- * ``initiative_id`` omitted it is one of the community's forms: it needs the
- * ``community_forms`` surface and the community forms plug-in, whose install
- * owns it.
+ * In an initiative it takes that initiative's forms switched on and the
+ * ``create_forms`` permission, or an administrator, and whoever makes it owns it.
+ *
+ * With ``initiative_id`` omitted it is one of the community's forms: it takes the
+ * community forms plug-in, which owns it, and the ``community_forms`` permission.
  * @summary Create form
  */
 export const createForm = (
@@ -290,6 +287,7 @@ export const useCreateForm = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getCreateFormMutationOptions(options), queryClient);
 };
 /**
+ * One form.
  * @summary Read form
  */
 export const readForm = (
@@ -512,7 +510,7 @@ export const useUpdateForm = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete form
  */
 export const deleteForm = (

@@ -9,7 +9,13 @@ from functools import cache
 from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
 
 import nh3
-from pydantic import BaseModel, PlainSerializer, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
 
 from app.core.identity_boundary import LEXICAL_MENTIONS, MARKDOWN_MENTIONS
 
@@ -199,7 +205,14 @@ def _is_enum_type(annotation: Any) -> bool:
     return False
 
 
-class SanitizedBaseModel(BaseModel):
+class DocumentedModel(BaseModel):
+    """BaseModel whose fields are described by the docstring under each, which
+    the OpenAPI document publishes."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+
+class SanitizedBaseModel(DocumentedModel):
     """BaseModel that strips HTML markup from every str field by default.
 
     Plain-text fields have all tags removed without HTML-encoding the surviving

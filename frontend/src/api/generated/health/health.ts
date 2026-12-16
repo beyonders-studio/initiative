@@ -20,6 +20,8 @@ import type { ErrorType, BodyType } from "../../mutator";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
+ * Count one view of a page, by its route. Does nothing on a server that
+ * keeps no metrics.
  * @summary Record page view
  */
 export const recordPageView = (

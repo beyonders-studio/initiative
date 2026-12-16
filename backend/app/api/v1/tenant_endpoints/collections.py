@@ -251,6 +251,7 @@ async def read_collection(
     current_user: ActorUserDep,
     guild_context: FilesRead,
 ) -> CollectionRead:
+    """One collection."""
     await resource_access.load_child(session, Collection, collection_id)
     return await _read(session, collection_id, guild_context)
 
@@ -448,7 +449,12 @@ async def remove_collection_files(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
     file_ids: Annotated[
-        list[int], Query(min_length=1, max_length=MAX_FILES_PER_CHANGE)
+        list[int],
+        Query(
+            min_length=1,
+            max_length=MAX_FILES_PER_CHANGE,
+            description="The files to take out.",
+        ),
     ],
 ) -> None:
     """Take files out of a collection. The files stay where they are. A

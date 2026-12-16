@@ -40,6 +40,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * What the app reads before anybody signs in: what this server offers and
+ * how people sign in to it.
  * @summary Get app config
  */
 export const getAppConfig = (

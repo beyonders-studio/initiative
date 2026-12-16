@@ -75,7 +75,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * Platform-scoped: runs on the role-scoped session (``platform_<tier>``), so the
  * cross-user read is authorized by RLS (``users_platform_read``, support+) rather
- * than the system engine. Initiative roles are guild-scoped and
+ * than the system engine. Initiative roles are community-scoped and
  * deliberately NOT loaded here — a platform user view exposes platform data only.
  * @summary List all users
  */
@@ -1088,8 +1088,8 @@ export const useRestoreDeletedUser = <TError = ErrorType<Problem>, TContext = un
  *
  * People occasionally upload images that breach the terms of use, so removal
  * cannot wait for the uploader to do it. Gated on ``content.moderate``, which
- * is a platform capability — a guild admin is a tenancy role and has no part
- * in this, so a guild's administrator cannot reach a member's profile image.
+ * is a platform capability — a community admin is a tenancy role and has no part
+ * in this, so a community's administrator cannot reach a member's profile image.
  *
  * Removal only. There is deliberately no path by which one account sets
  * another account's picture.
@@ -1184,7 +1184,7 @@ export const useRemoveUserAvatar = <TError = ErrorType<Problem>, TContext = unkn
  * People occasionally pick a handle that breaches the terms of use, and it is
  * the one part of an account everyone else sees, so changing it cannot wait
  * for its owner. Gated on ``content.moderate`` — a platform capability, like
- * the picture takedown beside it; a guild's administrator has no part in this.
+ * the picture takedown beside it; a community's administrator has no part in this.
  *
  * The name part is validated exactly as registration validates it. The number
  * is not the moderator's to choose either: the existing one is kept, and a
@@ -1290,12 +1290,12 @@ export const useSetUserUsername = <TError = ErrorType<Problem>, TContext = unkno
  *
  * Suspension takes nothing away: memberships, grants, assignments and
  * everything the account authored stay exactly where they are, so lifting it
- * restores the account whole. What it does is close every guild — the holder
+ * restores the account whole. What it does is close every community — the holder
  * still signs in and reaches their own account, which is how they can be told
  * why.
  *
  * Gated on ``content.moderate`` (moderator and above). No PAM grant is involved:
- * this is a platform action about an account, not access to a guild's
+ * this is a platform action about an account, not access to a community's
  * content.
  * @summary Set user suspension
  */
@@ -1770,7 +1770,7 @@ export const useUpdatePlatformRole = <TError = ErrorType<Problem>, TContext = un
  * Returns the blockers ``delete_user`` refuses on: being the last platform
  * owner, and the communities the user holds the only superadmin seat of.
  * Owning content does not stop a deletion, because ownership is released on
- * the way out and the content is left unowned for a guild admin to claim.
+ * the way out and the content is left unowned for a community admin to claim.
  * @summary Check user deletion eligibility
  */
 export const checkUserDeletionEligibility = (

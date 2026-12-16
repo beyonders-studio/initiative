@@ -92,7 +92,7 @@ def _mount(tool: Tool, cfg: resource_access.ResourceAccessConfig) -> None:
     ) -> None:
         """Move it to the trash with everything inside it. Restoring it brings
         all of that back; the trash purges it after the community's retention.
-        Requires the delete right on it: its owner, or a guild admin."""
+        Requires the delete right on it: its owner, or a community admin."""
         row = await resource_access.load_authorized(
             session, tool, entity_id, current_user, guild_context, action=Action.delete
         )

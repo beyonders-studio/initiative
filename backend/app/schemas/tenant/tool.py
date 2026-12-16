@@ -36,17 +36,13 @@ class ToolSummaryBase[CanT: ToolCan](ToolState[CanT], CreatedByRead):
     )
     created_at: datetime
     updated_at: datetime
-    # When false this entity's comment thread is off — the UI renders none
-    # and the API refuses to read or post one. Tasks are unaffected; their
-    # thread belongs to the task, not to the tool.
     comments_enabled: bool = True
+    """Whether its comment thread is on. A task's thread is the task's own."""
     tags: list[TagSummary] = Field(default_factory=list)
-    # Every tool carries custom properties, filled by
-    # ``metadata_service.annotate_properties`` beside the tags.
     properties: list[PropertySummary] = Field(default_factory=list)
-    # The full sharing state — every resource_grants row for this tool. Exposed
-    # on the summary so a list can manage sharing without a detail fetch.
+    """The values it holds of the initiative's properties."""
     grants: list[ResourceGrantSchema] = Field(default_factory=list)
+    """Who it is shared with."""
 
     @classmethod
     def derived_fields(
@@ -68,10 +64,10 @@ class ToolDuplicateRequest(SanitizedBaseModel):
     """What a duplicate of any tool may be told. Left out, the copy goes beside
     its source as "<name> (Copy)"; in another initiative it keeps the name."""
 
-    #: Held to the rule its tool holds a name to (``tool_copy.duplicate``):
-    #: free of reserved sigils except where the tool's names may carry them.
     name: str | None = Field(default=None, max_length=MAX_TITLE_LENGTH)
+    """What to call the copy."""
     target_initiative_id: int | None = None
+    """The initiative to copy it to. Omitted, the one it is in."""
 
 
 def from_row[Model: BaseModel](schema: type[Model], row: Any, **fields: Any) -> Model:

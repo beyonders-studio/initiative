@@ -12,14 +12,10 @@ class EmailOtpSend(SanitizedBaseModel):
     """Ask for a code at an address."""
 
     email: EmailStr
-    #: Checked before the address is looked at, so it answers for the request
-    #: rather than for the address. ``None`` where the deployment configures no
-    #: captcha provider, which is the default.
     captcha_token: str | None = None
-    #: An invite this address was given, where the deployment asks for one.
-    #: Carried so that asking about an unknown address can tell whether a
-    #: sign-up would be allowed before it posts a code inviting one.
+    """The CAPTCHA widget's token, where the server asks for one."""
     invite_code: str | None = None
+    """An invite this address was given, where the server asks for one to sign up."""
 
 
 class EmailOtpSent(SanitizedBaseModel):
@@ -48,12 +44,10 @@ class EmailOtpRegister(SanitizedBaseModel):
     timezone: str | None = None
     invite_code: str | None = None
     community: NewCommunity | None = None
-    # The signed number the name check showed beside the handle, kept if
-    # still free.
     username_offer: str | None = Field(default=None, max_length=1024)
-    # Answers the directory's age question at sign-up; the date is not kept.
+    """The signed number the name check showed beside the handle, kept if still free."""
     birthdate: date | None = None
-    # The documents the form showed above its button, by slug: what pressing
-    # it agreed to. Only these are recorded; any other required one is asked
-    # for after sign-in.
+    """Answers the directory's age question at sign-up; the date is not kept."""
     accepted_documents: list[str] = Field(default_factory=list, max_length=32)
+    """The documents the form showed above its button, by slug: what pressing it agreed
+    to. Only these are recorded; any other required one is asked for after sign-in."""

@@ -341,7 +341,7 @@ async def connect_atlassian(
     dropped; the request that actually starts an import carries it again, and
     that one has a job row to hold it on.
 
-    Real membership of a writable guild, like every other import entry point.
+    Real membership of a writable community, like every other import entry point.
     Which initiative the work lands in is not asked here and not trusted from
     here — the target and the create permission for it are resolved on the
     start, and again by the worker at apply time.
@@ -578,7 +578,7 @@ async def upload_backup(
 ) -> DataJobRead:
     """Upload a backup zip, as ``file`` or as a resumable upload named by
     ``upload_id``, and get its pre-flight plan. The zip is staged in
-    guild storage and the job parked as ``staged`` (nothing is imported yet);
+    community storage and the job parked as ``staged`` (nothing is imported yet);
     ``POST /imports/jobs/{id}/confirm`` starts the apply. Unconfirmed staged
     backups expire after IMPORT_STAGED_TTL_HOURS. The community's seat only."""
     require_seat(guild_context, detail=ImportEngineMessages.IMPORT_SUPERADMIN_REQUIRED)

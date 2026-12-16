@@ -206,10 +206,10 @@ async def list_my_tasks(
         ),
     ),
 ) -> TaskListResponse:
-    """Tasks assigned to the current user across every guild they belong to,
+    """Tasks assigned to the current user across every community they belong to,
     or with ``created`` the tasks they created.
 
-    An optional ``guild_ids`` conditions entry narrows to a subset of guilds.
+    A condition on ``community_ids`` narrows to a subset of communities.
     """
     q = await task_queries.parse_task_list_query(
         session, conditions, sort, tz, across_guilds_for=current_user
@@ -260,6 +260,8 @@ async def list_tasks(
         description="IANA timezone name (e.g. America/Los_Angeles) for date_group calculation",
     ),
 ) -> TaskListResponse:
+    """List the community's tasks the reader can see, a page at a time. Narrow it
+    to a project with a condition on ``project_id``."""
     q = await task_queries.parse_task_list_query(session, conditions, sort, tz)
     if current_user is None:
         fields_registry.read_people(
@@ -308,6 +310,7 @@ async def create_task(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> Task:
+    """Create a task. Requires write access to its project."""
     task = await task_creation_service.insert_task(
         session, task_in, current_user, guild_context
     )
@@ -331,8 +334,13 @@ async def list_task_groups(
     bucket: DateBucket | None = Query(
         default=None, description="For a date: the bucket of the calendar it groups by"
     ),
-    conditions: str | None = Query(default=None),
-    include_archived: bool = Query(default=False),
+    conditions: str | None = Query(
+        default=None,
+        description="Only the tasks matching these conditions, as the list takes them.",
+    ),
+    include_archived: bool = Query(
+        default=False, description="Count archived tasks too."
+    ),
     tz: str | None = Query(default=None),
 ) -> GroupsResponse:
     """The groups of the task list these filters answer with, in the order the
@@ -362,7 +370,10 @@ async def list_task_groups(
 async def list_column_limits(
     session: ActorSessionDep,
     guild_context: ProjectsRead,
-    project_id: Annotated[list[int], Query(min_length=1, max_length=100)],
+    project_id: Annotated[
+        list[int],
+        Query(min_length=1, max_length=100, description="The projects to read."),
+    ],
 ) -> ItemList[ColumnFillRead]:
     """Each limited board column of the named projects the reader can open:
     its limit, and how many open tasks it holds. A project with no limits, or
@@ -378,6 +389,7 @@ async def read_task(
     guild_context: ProjectsRead,
     include_deleted: IncludeDeletedDep = False,
 ) -> Task:
+    """One task."""
     task = await task_queries.load_task(session, task_id)
     if task is None:
         raise KINDS["task"].not_found()
@@ -593,6 +605,8 @@ async def update_task(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> Task:
+    """Change a task. A field left out stays as it is. Requires write access to
+    its project."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     await tasks_service.update_task(
         session, task, task_in, user=current_user, context=guild_context
@@ -610,6 +624,10 @@ async def move_task(
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
 ) -> Task:
+    """Move a task to another project, where it starts in the default status.
+    People who can't open that project are taken off it, and property values stay
+    behind when it changes initiative. ``changes`` is applied once it is there.
+    Requires write access to both projects."""
     task = await resource_access.load_child(session, Task, task_id, access="write")
     if task.project_id == move_in.target_project_id:
         raise HTTPException(
@@ -789,6 +807,8 @@ async def reorder_tasks(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> ItemList[Any]:
+    """Set the status and position of several tasks of one project. Requires
+    write access to the project."""
     if not reorder_in.items:
         return ItemList(items=[])
 
@@ -945,10 +965,9 @@ async def toggle_checklist_item(
 ) -> ItemList[ChecklistItem]:
     """Tick or untick one checklist item.
 
-    Adding, renaming, reordering and deleting go through ``PATCH /tasks/{id}``
-    with the whole list. A tick gets its own route because it is the write
-    several people make to the same task at once: it names one item and rewrites
-    only that item, so two ticks on different items both land.
+    Only that item is written, so two people ticking different items at once both land.
+    Adding, renaming, reordering and deleting go through ``PATCH /tasks/{task_id}`` with
+    the whole list.
     """
     task = await resource_access.load_child(session, Task, task_id, access="write")
     now = datetime.now(UTC)

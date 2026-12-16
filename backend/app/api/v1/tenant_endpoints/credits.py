@@ -54,6 +54,8 @@ async def read_credits(
         GuildContext, Depends(require_surface(AdminSurface.usage, settings=True))
     ],
 ) -> CommunityCreditsRead:
+    """The community's credits: its allowance, what has been used and by what,
+    and what is left."""
     pool = await credits_service.read_pool(guild_context.guild_id)
     names: dict[str, str] = {}
     if listed := [s for s in pool.spent if s != credits_service.PLATFORM_SPENDER]:

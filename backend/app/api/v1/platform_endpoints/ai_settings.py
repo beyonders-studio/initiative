@@ -60,6 +60,8 @@ async def list_platform_connections(
     session: UserSessionDep,
     _owner: ConfigManageDep,
 ) -> ItemList[AIConnectionResponse]:
+    """List the AI connections this server gives its communities. Their API keys
+    are never returned."""
     return ItemList(items=await ai_settings_service.list_platform_connections(session))
 
 
@@ -73,6 +75,9 @@ async def create_platform_connection(
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> AIConnectionResponse:
+    """Add an AI connection for communities to use: the ones in
+    ``community_ids``, or with none named, every community no other connection is
+    given to."""
     return await ai_settings_service.create_platform_connection(
         session, payload, actor_user_id=owner.id
     )
@@ -87,6 +92,8 @@ async def update_platform_connection(
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> AIConnectionResponse:
+    """Change one of the server's AI connections. A field left out stays as it
+    is."""
     return await ai_settings_service.update_platform_connection(
         session, connection_id, payload, actor_user_id=owner.id
     )
@@ -101,6 +108,7 @@ async def delete_platform_connection(
     session: UserSessionDep,
     owner: ConfigManageDep,
 ) -> None:
+    """Delete one of the server's AI connections."""
     await ai_settings_service.delete_platform_connection(
         session, connection_id, actor_user_id=owner.id
     )
@@ -129,6 +137,8 @@ async def fetch_platform_connection_models(
     session: UserSessionDep,
     _owner: ConfigManageDep,
 ) -> AIModelsResponse:
+    """The models the connection's provider offers. When the provider refuses or
+    can't be reached, the list is empty and ``error`` says why."""
     return await ai_settings_service.fetch_platform_connection_models(
         session, connection_id
     )

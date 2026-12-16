@@ -47,14 +47,13 @@ class AnnouncementSection(SanitizedBaseModel):
     """
 
     heading: str | None = Field(default=None, max_length=160)
-    #: Start a new page here. Sections are one flowing list until a section
-    #: says otherwise, and the reader pages through the groups that makes —
-    #: which is all a "wizard" announcement is.
     starts_page: bool = False
+    """Start a new page here. The reader pages through the groups of sections this
+    makes."""
     body: RichTextStr | None = Field(default=None, max_length=MAX_SECTION_BODY_LENGTH)
     image_url: str | None = Field(default=None, max_length=2048)
-    #: What the picture shows, for anyone who cannot see it.
     image_alt: str | None = Field(default=None, max_length=200)
+    """What the picture shows, for anyone who cannot see it."""
 
     @field_validator("image_url")
     @classmethod
@@ -100,24 +99,22 @@ def _validate_trigger_route(value: str | None) -> str | None:
 class AnnouncementRead(SanitizedBaseModel):
     """An announcement as a reader receives it."""
 
-    #: Stable identity across both sources — ``db:<id>`` or ``builtin:<slug>``.
     key: str
+    """What names it: ``db:<id>``, or ``builtin:<slug>`` for one shipped
+    with the app."""
     title: str
     category: AnnouncementCategory
     sections: list[AnnouncementSection] = Field(default_factory=list)
     published_at: datetime | None = None
-    #: True for notices shipped in the app's own source rather than authored
-    #: in the operator surface; they cannot be edited from the UI.
     is_builtin: bool = False
-    #: When this reader last acknowledged it, if they have.
+    """Whether it shipped with the app, so it can't be edited."""
     dismissed_at: datetime | None = None
-    #: How many acknowledgements this notice asks for, and how many this
-    #: reader has given — the client shows the remainder and stops queueing it
-    #: once they match.
+    """When this reader last acknowledged it, if they have."""
     dismissals_required: int = 1
+    """How many times it has to be acknowledged before it stops showing."""
     dismiss_count: int = 0
-    #: Route pattern this notice waits for, or None to queue it on sight.
     trigger_route: str | None = None
+    """The page it waits for, or ``null`` to show it at once."""
 
 
 class AnnouncementListResponse(SanitizedBaseModel):
@@ -196,8 +193,8 @@ class AnnouncementUpdate(SanitizedBaseModel):
         default=None, ge=1, le=MAX_DISMISSALS_REQUIRED
     )
     trigger_route: str | None = Field(default=None, max_length=200)
-    #: Explicit unsets, because ``None`` on the fields above means "leave as is".
     clear_published_at: bool = False
+    """Set to clear ``published_at``; sending that as ``null`` changes nothing."""
     clear_expires_at: bool = False
     clear_trigger_route: bool = False
 

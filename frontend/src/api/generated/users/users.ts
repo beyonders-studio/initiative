@@ -96,9 +96,9 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * together. ``#`` never survives a URL, and the number's four digits are
  * fixed width, so the two come apart again exactly.
  *
- * A profile is public and has no guild in it: it carries the handle, the
+ * A profile is public and has no community in it: it carries the handle, the
  * face, the status, the look and how they appear, and it is the same page
- * whoever opens it. That is why it is not reached through a guild — no
+ * whoever opens it. That is why it is not reached through a community — no
  * part of the answer depends on one.
  *
  * Read from ``public.user_profiles``, the view that *is* the public
@@ -235,7 +235,7 @@ export function useReadUserProfile<
  * somebody else — so it takes the system engine, exactly as the directory
  * does, with the same service-side filters deciding what may appear.
  *
- * Only guilds that opted into the directory. One someone is in that did not
+ * Only communities that opted into the directory. One someone is in that did not
  * is nobody else's business, and does not appear here for anyone.
  * @summary Read user communities
  */
@@ -377,7 +377,7 @@ export function useReadUserCommunities<
  * and what an administrator keeps while its content is closed.
  *
  * Ordered like ``/search``: nearest first while searching, otherwise by name
- * where the guild shows names, then by handle.
+ * where the community shows names, then by handle.
  * @summary List users
  */
 export const listUsers = (
@@ -505,20 +505,11 @@ export function useListUsers<
 }
 
 /**
- * Slim, searchable, paginated roster for typeahead/pickers.
+ * Find members of the community, for a picker.
  *
- * Same authorization as the full member list (``RLSSessionDep`` +
- * ``GuildContextDep``, membership re-validated per request): the params
- * are additive filters on an already-RLS-gated query, so they only ever
- * narrow the row set. Returns :class:`UserSummary` (no email, roles, or
- * ``initiative_roles`` enrichment) instead of the heavy ``UserCommunityMember``.
- *
- * Pass ``user_id`` one or more times to resolve a known selection (a picker
- * rehydrating stored ids into names/avatars) rather than searching.
- *
- * An installed plug-in (``members:read``) names members by its own references
- * and reads each as an :class:`PluginPerson`: the reference, the handle and the
- * display name set in the community.
+ * With ``user_id``, one or more, it answers those members instead, for names and
+ * pictures of people already picked. An installed plug-in (``members:read``) reads
+ * each as its reference, handle, display name and picture.
  * @summary Search users
  */
 export const searchUsers = (
@@ -782,9 +773,9 @@ export function useListRoster<
 }
 
 /**
- * Export guild members as a CSV file. Pass `user_id` one or more times to
+ * Export community members as a CSV file. Pass `user_id` one or more times to
  * restrict the export to a subset. Without `user_id`, all visible members are
- * included. Guild-admin only.
+ * included. Community-admin only.
  * @summary Export users CSV
  */
 export const exportUsersCsv = (
@@ -912,7 +903,7 @@ export function useExportUsersCsv<
 }
 
 /**
- * Everything in this guild that no current member or live plug-in owns, and
+ * Everything in this community that no current member or live plug-in owns, and
  * the plug-ins that may own all of it.
  *
  * Both the content released when someone left and anything orphaned before
@@ -1042,7 +1033,7 @@ export function useListUnownedContent<
 }
 
 /**
- * Give everything nobody owns to one guild admin, or to a plug-in that may
+ * Give everything nobody owns to one community admin, or to a plug-in that may
  * own all of it (422 ``OWNER_PLUGIN_NOT_ELIGIBLE`` otherwise).
  * @summary Claim unowned content
  */
@@ -1135,7 +1126,7 @@ export const useClaimUnownedContent = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getClaimUnownedContentMutationOptions(options), queryClient);
 };
 /**
- * What this user owns in this guild, for the transfer dialog to list,
+ * What this user owns in this community, for the transfer dialog to list,
  * and the plug-ins that may own all of it.
  *
  * Works for anyone the grants still name, member or not — accounts get
@@ -1268,10 +1259,10 @@ export function useListOwnedContent<
 }
 
 /**
- * Move everything ``user_id`` owns in this guild to a guild admin, or to
+ * Move everything ``user_id`` owns in this community to a community admin, or to
  * a plug-in that may own all of it (422 ``OWNER_PLUGIN_NOT_ELIGIBLE`` otherwise).
  *
- * The only place ownership is moved by hand, and guild-admin only.
+ * The only place ownership is moved by hand, and community-admin only.
  * @summary Transfer ownership
  */
 export const transferOwnership = (
@@ -1365,7 +1356,7 @@ export const useTransferOwnership = <TError = ErrorType<Problem>, TContext = unk
   return useMutation(getTransferOwnershipMutationOptions(options), queryClient);
 };
 /**
- * Remove a member from this guild, and with ``ban``, keep them out.
+ * Remove a member from this community, and with ``ban``, keep them out.
  *
  * Ends their memberships and the access those carried. It does not move
  * ownership: content they own stays recorded as theirs and stops being
@@ -2201,6 +2192,9 @@ export function useReadMe<TData = Awaited<ReturnType<typeof readMe>>, TError = E
 }
 
 /**
+ * Change the reader's own account. A field left out stays as it is.
+ * ``password`` is sent on its own, and the session must have just proved who it
+ * is.
  * @summary Update me
  */
 export const updateMe = (

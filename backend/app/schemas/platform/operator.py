@@ -22,7 +22,7 @@ class OperatorUserDeleteRequest(SanitizedBaseModel):
 
 
 class CommunityBlockerInfo(SanitizedBaseModel):
-    """Info about a guild blocking user deletion."""
+    """Info about a community blocking user deletion."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -38,8 +38,8 @@ class OperatorDeletionEligibilityResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     can_delete: bool
-    #: The account is the last active platform owner; another is promoted first.
     last_owner: bool = False
+    """The account is the last active platform owner; another is promoted first."""
     community_blockers: list[CommunityBlockerInfo] = Field(
         default_factory=list,
         validation_alias=AliasChoices("community_blockers", "guild_blockers"),
@@ -79,8 +79,8 @@ class OperatorAccountCaseRead(SanitizedBaseModel):
     community_id: int
     initiative_id: int
     project_id: int
-    #: Whether the account filed it, rather than being what it is about.
     filed: bool
+    """Whether the account filed it, rather than being what it is about."""
 
 
 #: The parts of how an account appears to others that staff may clear.

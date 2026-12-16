@@ -25,19 +25,17 @@ from app.schemas.tenant.evidence import EvidenceRead
 class ReportCreate(SanitizedBaseModel):
     """What a person sends. The same shape from every surface."""
 
-    #: A ``SearchEntityType`` or a ``PlatformReportTarget`` value.
     target_type: str
+    """The kind of thing reported."""
     target_id: int
     reason: ReportReason
-    #: The reporter's own words. A reason is often the whole report; an
-    #: ``illegal`` or ``other`` one says what is wrong.
     detail: str | None = PydanticField(default=None, max_length=4000)
-    #: The law an ``illegal`` report says it breaks. Required then, and only
-    #: then.
+    """The reporter's own words. A reason is often the whole report; an ``illegal`` or
+    ``other`` one says what is wrong."""
     legal_basis: LegalBasis | None = None
-    #: Which community the reporter was standing in, when they were in one.
-    #: Validated as theirs before it is used, and it decides no venue.
+    """The law an ``illegal`` report says it breaks. Required then, and only then."""
     community_id: int | None = None
+    """The community the reporter was in, when they were in one."""
 
 
 class ReportTargetLink(SanitizedBaseModel):
@@ -65,34 +63,29 @@ class ModerationReportRead(SanitizedBaseModel):
     target_id: int
     reason: ReportReason
     reported_at: datetime
-    #: How many distinct people reported it. The identities are held on the
-    #: reporters table and deliberately not served here: reporting stays
-    #: confidential inside the community, and the count is what a decision
-    #: rests on.
     reporter_count: int
-    #: What each of them said, unattributed.
+    """How many people reported it. Who they are is not said."""
     details: list[str]
+    """What each of them said, unattributed."""
     outcome: ReportOutcome | None = None
     note: str | None = None
     decided_by: int | None = None
     decided_at: datetime | None = None
-    #: What the reported thing says — a comment's opening, anything else's
-    #: name — read from the index that already holds exactly that line. None
-    #: when the row is no longer there, which is the honest answer for content
-    #: that has since been deleted or taken down.
     target_excerpt: str | None = None
-    #: Where to go and read it. None for the same reasons the excerpt is.
+    """What the reported thing says: a comment's opening, anything else's name. ``null``
+    when it is gone."""
     target_link: ReportTargetLink | None = None
-    #: What the reporters attached, oldest first. Who attached which is not
-    #: said, as who reported is not.
+    """Where to open it; ``null`` when it is gone."""
     evidence: list[EvidenceRead] = PydanticField(default_factory=list)
-    #: The law an ``illegal`` report named.
+    """What the reporters attached, oldest first. Who attached which is not said, as who
+    reported is not."""
     legal_basis: LegalBasis | None = None
-    #: When the platform was told as well — an ``illegal`` report goes to both
-    #: at once. Null when only this community was.
+    """The law an ``illegal`` report named."""
     platform_notified_at: datetime | None = None
-    #: What settling it did to the target, in the moderation log.
+    """When the platform was told as well — an ``illegal`` report goes to both at once.
+    Null when only this community was."""
     action_id: int | None = None
+    """What settling it did to the target, in the moderation log."""
 
 
 class ModerationReportList(PageMeta):
@@ -103,27 +96,27 @@ class ReportHold(SanitizedBaseModel):
     """Why a report's target is being held for the platform."""
 
     reason: HoldReason
-    #: Required for ``illegal_content``.
     legal_basis: LegalBasis | None = None
-    #: Who asked, a reference number. Read only by the platform.
+    """Required for ``illegal_content``."""
     note: str | None = PydanticField(default=None, max_length=2000)
+    """Who asked, or a reference number. Only the server's staff read it."""
 
 
 class ReportSettle(SanitizedBaseModel):
     """Settling a report. Every outcome closes it."""
 
     outcome: ReportOutcome
-    #: The moderators' own note, for the record. Never shown to anyone else.
     note: str | None = PydanticField(default=None, max_length=4000)
-    #: For ``held``: why the reported thing is held. Required then, and
-    #: refused with any other outcome.
+    """The moderators' own note, for the record. Never shown to anyone else."""
     hold: ReportHold | None = None
-    #: For ``content_removed``: why it is taken down, when not for the
-    #: reason it was reported for.
+    """For ``held``: why the reported thing is held. Required then, and refused with any
+    other outcome."""
     removal_reason: RemovalReason | None = None
-    #: For ``member_warned``: what whoever wrote it is told. Required then,
-    #: and refused with any other outcome.
+    """For ``content_removed``: why it is taken down, when not for the reason it was
+    reported for."""
     message: str | None = PydanticField(default=None, max_length=2000)
+    """For ``member_warned``: what whoever wrote it is told. Required then, and refused
+    with any other outcome."""
 
     @model_validator(mode="after")
     def _each_goes_with_its_outcome(self) -> ReportSettle:
@@ -144,13 +137,13 @@ class ModerationActCreate(SanitizedBaseModel):
     report about it."""
 
     act: ModerationAct
-    #: A ``SearchEntityType`` value, and which one.
     target_type: str
+    """The kind of thing acted on."""
     target_id: int
-    #: For ``remove``: why. Required then.
     reason: RemovalReason | None = None
-    #: Why, for the log. For ``warn``, what the member is told: required then.
+    """For ``remove``: why. Required then."""
     note: str | None = PydanticField(default=None, max_length=2000)
+    """Why, for the log. For ``warn``, what the member is told: required then."""
 
     @model_validator(mode="after")
     def _says_why(self) -> ModerationActCreate:
@@ -185,20 +178,20 @@ class ModerationActionRead(SanitizedBaseModel):
     target_type: str
     target_id: int
     reason: RemovalReason | None = None
-    #: The moderator's note. For a warning, what the member was told.
     note: str | None = None
-    #: The words a comment's removal took down.
+    """The moderator's note. For a warning, what the member was told."""
     snapshot: str | None = None
-    #: The moderator, or nobody for the platform acting on a hold it ended.
+    """The words a comment's removal took down."""
     actor: ModerationPerson | None = None
-    #: Whose work it was.
+    """The moderator, or nobody for the platform acting on a hold it ended."""
     subject: ModerationPerson | None = None
+    """Whose work it was."""
     report_id: int | None = None
-    #: Set when the platform did it, ending a hold.
     hold_id: int | None = None
+    """Set when the platform did it, ending a hold."""
     created_at: datetime
-    #: A removal still standing on its target, so it can be put back.
     restorable: bool = False
+    """A removal still standing on its target, so it can be put back."""
 
 
 class ModerationLogList(PageMeta):

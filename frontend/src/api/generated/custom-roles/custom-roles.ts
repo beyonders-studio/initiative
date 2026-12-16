@@ -175,6 +175,8 @@ export function useListCustomRoles<
 }
 
 /**
+ * Create a role that gives members part of an admin's reach. Nobody can make
+ * one that gives more than they hold.
  * @summary Create custom role
  */
 export const createCustomRole = (

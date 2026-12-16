@@ -76,6 +76,7 @@ async def read_calendar(
     guild_context: CalendarsRead,
     include_deleted: IncludeDeletedDep = False,
 ) -> CalendarRead:
+    """One calendar."""
     calendar = await resource_access.load_authorized(
         session, Tool.calendar, calendar_id, current_user, guild_context
     )
@@ -158,17 +159,13 @@ async def create_calendar(
 ) -> CalendarRead:
     """Create a calendar.
 
-    Two scopes, two gates. An **initiative** calendar needs that initiative's
-    calendars switch on and the ``create_calendars`` permission (or guild
-    admin), and its creator gets the owner grant. A **guild** calendar —
-    ``initiative_id`` omitted — belongs to no initiative, so neither has
-    anything to say about it: it is the guild admin's to make. It needs the
-    calendar plug-in, whose install owns it and whose removal takes it along.
+    In an initiative it takes that initiative's calendars switched on and the
+    ``create_calendars`` permission, or an administrator, and whoever makes it owns it.
 
-    An installed plug-in creates initiative calendars only: a guild calendar is
-    owned by the calendar plug-in's install, which is community configuration.
-    What it creates is owned by its install, whose owner row the table's
-    trigger writes; it sets no initial sharing.
+    With ``initiative_id`` omitted it belongs to the whole community: an administrator
+    makes it, and it needs the calendar plug-in, which owns it. An installed plug-in
+    creates initiative calendars only, which it owns, and can't set who they are shared
+    with.
     """
     resource_access.refuse_plugin_sharing(guild_context, calendar_in, "grants")
     plugin: GuildPlugin | None = None
@@ -243,8 +240,11 @@ async def update_calendar(
     current_user: ActorUserDep,
     guild_context: CalendarsWrite,
 ) -> CalendarRead:
-    """Rename/update a calendar. Asks the edit action, which on a guild
-    calendar is the guild admin's: a write grant on one writes its events."""
+    """Change a calendar's name, description or color.
+
+    On a calendar of the whole community that is an administrator's: write access to one
+    writes its events.
+    """
     calendar = await resource_access.load_authorized(
         session,
         Tool.calendar,

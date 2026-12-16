@@ -243,6 +243,7 @@ export const useImportIcalEvents = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getImportIcalEventsMutationOptions(options), queryClient);
 };
 /**
+ * One event. For one that repeats, ``occurrence`` names the date to read.
  * @summary Read calendar event
  */
 export const readCalendarEvent = (

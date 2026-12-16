@@ -1565,6 +1565,7 @@ export const useRequestMessage = <TError = ErrorType<Problem>, TContext = unknow
   return useMutation(getRequestMessageMutationOptions(options), queryClient);
 };
 /**
+ * Accept somebody's message request, so the two can write to each other.
  * @summary Accept message request
  */
 export const acceptMessageRequest = (
@@ -1728,95 +1729,7 @@ export const useRemoveMessageRequest = <TError = ErrorType<Problem>, TContext = 
   return useMutation(getRemoveMessageRequestMutationOptions(options), queryClient);
 };
 /**
- * Publish this installed client's public keys.
- *
- * The device's label comes from the request's user-agent rather than the body:
- * a device list is more use when it says what actually connected.
- * @summary Register device
- */
-export const registerDevice = (
-  dmDeviceRegistration: BodyType<DmDeviceRegistration>,
-  options?: SecondParameter<typeof apiMutator>,
-  signal?: AbortSignal
-) => {
-  return apiMutator<DmDevicesResponse>(
-    {
-      url: `/api/v1/me/dm/devices`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: dmDeviceRegistration,
-      signal,
-    },
-    options
-  );
-};
-
-export const getRegisterDeviceMutationKey = () => ["registerDevice"] as const;
-
-export const getRegisterDeviceMutationOptions = <
-  TError = ErrorType<Problem>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof registerDevice>>,
-    TError,
-    RegisterDeviceMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof registerDevice>>,
-  TError,
-  RegisterDeviceMutationVariables,
-  TContext
-> => {
-  const mutationKey = getRegisterDeviceMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof registerDevice>>,
-    RegisterDeviceMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return registerDevice(data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type RegisterDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof registerDevice>>>;
-export type RegisterDeviceMutationBody = BodyType<DmDeviceRegistration>;
-export type RegisterDeviceMutationError = ErrorType<Problem>;
-export type RegisterDeviceMutationVariables = { data: BodyType<DmDeviceRegistration> };
-
-/**
- * @summary Register device
- */
-export const useRegisterDevice = <TError = ErrorType<Problem>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof registerDevice>>,
-      TError,
-      RegisterDeviceMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof apiMutator>;
-  },
-  queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof registerDevice>>,
-  TError,
-  RegisterDeviceMutationVariables,
-  TContext
-> => {
-  return useMutation(getRegisterDeviceMutationOptions(options), queryClient);
-};
-/**
+ * The devices the reader uses for direct messages.
  * @summary List devices
  */
 export const listDevices = (options?: SecondParameter<typeof apiMutator>, signal?: AbortSignal) => {
@@ -1924,6 +1837,95 @@ export function useListDevices<
 }
 
 /**
+ * Publish this installed client's public keys.
+ *
+ * The device's label comes from the request's user-agent rather than the body:
+ * a device list is more use when it says what actually connected.
+ * @summary Register device
+ */
+export const registerDevice = (
+  dmDeviceRegistration: BodyType<DmDeviceRegistration>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DmDevicesResponse>(
+    {
+      url: `/api/v1/me/dm/devices`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: dmDeviceRegistration,
+      signal,
+    },
+    options
+  );
+};
+
+export const getRegisterDeviceMutationKey = () => ["registerDevice"] as const;
+
+export const getRegisterDeviceMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerDevice>>,
+    TError,
+    RegisterDeviceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof registerDevice>>,
+  TError,
+  RegisterDeviceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRegisterDeviceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof registerDevice>>,
+    RegisterDeviceMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return registerDevice(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RegisterDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof registerDevice>>>;
+export type RegisterDeviceMutationBody = BodyType<DmDeviceRegistration>;
+export type RegisterDeviceMutationError = ErrorType<Problem>;
+export type RegisterDeviceMutationVariables = { data: BodyType<DmDeviceRegistration> };
+
+/**
+ * @summary Register device
+ */
+export const useRegisterDevice = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof registerDevice>>,
+      TError,
+      RegisterDeviceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof registerDevice>>,
+  TError,
+  RegisterDeviceMutationVariables,
+  TContext
+> => {
+  return useMutation(getRegisterDeviceMutationOptions(options), queryClient);
+};
+/**
  * Stop encrypted messaging on one device, without signing it out.
  *
  * Takes its queued messages with it, which is the one thing that removes an
@@ -2007,6 +2009,7 @@ export const useRemoveDevice = <TError = ErrorType<Problem>, TContext = unknown>
   return useMutation(getRemoveDeviceMutationOptions(options), queryClient);
 };
 /**
+ * Add one-time keys for one of the reader's devices.
  * @summary Top up keys
  */
 export const topUpKeys = (
@@ -2185,93 +2188,7 @@ export const useClaimOwnSessionKeys = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getClaimOwnSessionKeysMutationOptions(options), queryClient);
 };
 /**
- * @summary Create conversation
- */
-export const createConversation = (
-  dmConversationCreate: BodyType<DmConversationCreate>,
-  options?: SecondParameter<typeof apiMutator>,
-  signal?: AbortSignal
-) => {
-  return apiMutator<DmConversationRead>(
-    {
-      url: `/api/v1/me/dm/conversations`,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      data: dmConversationCreate,
-      signal,
-    },
-    options
-  );
-};
-
-export const getCreateConversationMutationKey = () => ["createConversation"] as const;
-
-export const getCreateConversationMutationOptions = <
-  TError = ErrorType<Problem>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createConversation>>,
-    TError,
-    CreateConversationMutationVariables,
-    TContext
-  >;
-  request?: SecondParameter<typeof apiMutator>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof createConversation>>,
-  TError,
-  CreateConversationMutationVariables,
-  TContext
-> => {
-  const mutationKey = getCreateConversationMutationKey();
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof createConversation>>,
-    CreateConversationMutationVariables
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return createConversation(data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type CreateConversationMutationResult = NonNullable<
-  Awaited<ReturnType<typeof createConversation>>
->;
-export type CreateConversationMutationBody = BodyType<DmConversationCreate>;
-export type CreateConversationMutationError = ErrorType<Problem>;
-export type CreateConversationMutationVariables = { data: BodyType<DmConversationCreate> };
-
-/**
- * @summary Create conversation
- */
-export const useCreateConversation = <TError = ErrorType<Problem>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof createConversation>>,
-      TError,
-      CreateConversationMutationVariables,
-      TContext
-    >;
-    request?: SecondParameter<typeof apiMutator>;
-  },
-  queryClient?: QueryClient
-): UseMutationResult<
-  Awaited<ReturnType<typeof createConversation>>,
-  TError,
-  CreateConversationMutationVariables,
-  TContext
-> => {
-  return useMutation(getCreateConversationMutationOptions(options), queryClient);
-};
-/**
+ * The reader's direct message conversations.
  * @summary List conversations
  */
 export const listConversations = (
@@ -2383,6 +2300,95 @@ export function useListConversations<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Open a conversation with somebody who has accepted the reader's messages,
+ * or return the one already open.
+ * @summary Create conversation
+ */
+export const createConversation = (
+  dmConversationCreate: BodyType<DmConversationCreate>,
+  options?: SecondParameter<typeof apiMutator>,
+  signal?: AbortSignal
+) => {
+  return apiMutator<DmConversationRead>(
+    {
+      url: `/api/v1/me/dm/conversations`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      data: dmConversationCreate,
+      signal,
+    },
+    options
+  );
+};
+
+export const getCreateConversationMutationKey = () => ["createConversation"] as const;
+
+export const getCreateConversationMutationOptions = <
+  TError = ErrorType<Problem>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createConversation>>,
+    TError,
+    CreateConversationMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiMutator>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createConversation>>,
+  TError,
+  CreateConversationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateConversationMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createConversation>>,
+    CreateConversationMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createConversation(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateConversationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createConversation>>
+>;
+export type CreateConversationMutationBody = BodyType<DmConversationCreate>;
+export type CreateConversationMutationError = ErrorType<Problem>;
+export type CreateConversationMutationVariables = { data: BodyType<DmConversationCreate> };
+
+/**
+ * @summary Create conversation
+ */
+export const useCreateConversation = <TError = ErrorType<Problem>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createConversation>>,
+      TError,
+      CreateConversationMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiMutator>;
+  },
+  queryClient?: QueryClient
+): UseMutationResult<
+  Awaited<ReturnType<typeof createConversation>>,
+  TError,
+  CreateConversationMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateConversationMutationOptions(options), queryClient);
+};
 /**
  * Could this set of people be a group?
  *
@@ -2651,6 +2657,7 @@ export const useAcceptInvitation = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getAcceptInvitationMutationOptions(options), queryClient);
 };
 /**
+ * Leave a conversation.
  * @summary Leave conversation
  */
 export const leaveConversation = (

@@ -123,6 +123,8 @@ async def upload_attachment(
     guild_context: GuildContextDep,
     file: UploadFile = File(...),
 ) -> AttachmentUploadResponse:
+    """Upload a picture to show in a description, a comment or another text. The
+    answer holds its address."""
     return await _store_image(
         session=session,
         guild_id=guild_context.guild_id,

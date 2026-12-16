@@ -240,7 +240,9 @@ async def get_current_user(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User:
     # ``bearer_token`` and ``session_cookie`` declare the schemes for the API
     # description; the credential itself is read once, by ``identify``.
@@ -276,7 +278,9 @@ async def get_current_user_optional(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User | None:
     try:
         return await get_current_user(request, session, bearer_token, session_cookie)
@@ -2008,7 +2012,9 @@ async def get_actor_user(
     request: Request,
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User | None:
     """The person a scoped route serves, or ``None`` for an installed plug-in.
 
@@ -2322,7 +2328,9 @@ async def get_upload_user(
     session: SessionDep,
     bearer_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
     token_param: Annotated[str | None, Query(alias="token")] = None,
-    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_cookie: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE_NAME, include_in_schema=False)
+    ] = None,
 ) -> User:
     """Auth dependency for /uploads/* and authenticated file downloads.
 

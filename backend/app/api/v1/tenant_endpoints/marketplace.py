@@ -127,11 +127,11 @@ async def list_marketplace_listings(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=24, ge=1, le=MAX_PAGE_SIZE),
 ) -> MarketplaceListingPage:
-    """A page of listings this guild can install, searchable by name,
+    """A page of listings this community can install, searchable by name,
     description, or publisher, and narrowed to the given ``source`` values
     when any are named.
 
-    A guild with none of a plug-in installed sees the same catalog as before —
+    A community with none of a plug-in installed sees the same catalog as before —
     the plug-ins themselves, and the dashboards that stand alone.
     """
     listings, total = await catalog_service.list_listings(
@@ -283,7 +283,7 @@ async def resolve_marketplace_listing(
 
     This is what an installed instance uses to find where it came from: the
     instance stores the uid, and the catalog answers with the listing and the
-    version it currently publishes. A listing this guild can no longer take —
+    version it currently publishes. A listing this community can no longer take —
     a bundled dashboard whose plug-in it removed — answers 404, which is what
     stops an update being offered that the install would refuse.
     """

@@ -37,6 +37,7 @@ async def read_storage_usage(
         GuildContext, Depends(require_surface(AdminSurface.usage, settings=True))
     ],
 ) -> CommunityStorageUsageRead:
+    """How many bytes the community's files take up."""
     # Summed on the guild-wide session of its own; the guard is only the
     # question of who may read the total.
     usage_bytes = await get_guild_storage_usage(guild_context.guild_id)

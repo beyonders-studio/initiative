@@ -40,6 +40,8 @@ async def create_comment(
     current_user: ActorUserDep,
     guild_context: CommentsWrite,
 ) -> CommentRead:
+    """Comment on something, or answer a comment by naming it in
+    ``parent_comment_id``."""
     # An installed plug-in posts as itself: the comment names no author, and the
     # notices it sends name the plug-in.
     author = await notifications_service.author_of(session, guild_context, current_user)
@@ -68,7 +70,7 @@ async def recent_comments(
     guild_context: GuildContextDep,
     limit: int = Query(default=10, ge=1, le=50),
 ) -> ItemList[RecentActivityEntry]:
-    """Return the most recent comments across the guild.
+    """Return the most recent comments across the community.
 
     Only returns comments on parents the current user has DAC permission to
     view (direct user permission or role-based). Initiative-level filtering is
@@ -86,12 +88,13 @@ async def list_comments(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: CommentsRead,
-    subject_type: str,
-    subject_id: Annotated[int, Query(gt=0)],
+    subject_type: Annotated[str, Query(description="The kind of thing they are on.")],
+    subject_id: Annotated[int, Query(gt=0, description="Which one.")],
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
     audience: Annotated[
-        Literal[CommentAudience.members, CommentAudience.editors], Query()
+        Literal[CommentAudience.members, CommentAudience.editors],
+        Query(description="Whose thread: everyone's, or the editors' own."),
     ] = CommentAudience.members,
 ) -> CommentListResponse:
     """One page of the thread on one subject: ``limit`` conversations, newest
@@ -176,6 +179,7 @@ async def delete_comment(
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
 ) -> None:
+    """Delete a comment. Only its author can; the replies to it stay."""
     await comments_service.delete_comment(
         session,
         comment_id=comment_id,

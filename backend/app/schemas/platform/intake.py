@@ -15,38 +15,33 @@ class IntakeBindingRead(SanitizedBaseModel):
     binding_id: int | None = None
     project_id: int | None = None
     project_name: str | None = None
-    #: The bound project has been archived or trashed. Archived content takes
-    #: no writes, so the stream receives nothing until it is brought back or
-    #: pointed at a live project.
     project_archived: bool = False
+    """Whether the project is archived or in the trash, so the stream
+    receives nothing."""
     initiative_id: int | None = None
     initiative_name: str | None = None
     default_status_id: int | None = None
     default_status_name: str | None = None
-    #: The type a new case is; null for the project's default.
     task_type_id: int | None = None
+    """The type a new case is; null for the project's default."""
     task_type_name: str | None = None
-    #: The status that tells whoever filed a case it is waiting on them, and
-    #: the one a case moves back to when they answer. Without the first, a
-    #: filer sees Received, In progress and Closed, never Waiting on you.
     awaiting_filer_status_id: int | None = None
+    """The status that tells whoever filed a case it is waiting on them."""
     active_status_id: int | None = None
-    #: What the stream allows with whoever filed a case: with ``none`` there
-    #: is nobody to wait on, and the status roles mean nothing.
     conversation: Conversation = Conversation.none
-    #: Whether people file into the stream. One nobody files into, which the
-    #: team fills by hand, has no contact address.
+    """What the stream allows with whoever filed a case: with ``none`` there is nobody
+    to wait on, and the status roles mean nothing."""
     filed: bool = True
-    #: The stream keeps its initiative to itself.
+    """Whether people file into the stream. One nobody files into, which the team fills
+    by hand, has no contact address."""
     isolated: bool = False
-    #: Another stream lands in the same initiative while one of the two keeps
-    #: its initiative to itself — bound before that was refused, and left as
-    #: it was rather than broken.
+    """The stream keeps its initiative to itself."""
     shares_initiative: bool = False
+    """Whether another stream uses the same initiative while one of the two keeps its
+    initiative to itself."""
     enabled: bool = False
-    #: When this stream last opened a case. The one number worth watching on
-    #: this page: whether the thing is on.
     last_case_at: str | None = None
+    """When this stream last opened a case."""
 
 
 class IntakeSettingsRead(SanitizedBaseModel):
@@ -63,13 +58,13 @@ class IntakeSettingsRead(SanitizedBaseModel):
         ),
     )
     bindings: list[IntakeBindingRead]
-    #: The deployment's catch-all contact address.
     general_contact_email: str | None = None
-    #: Each stream's own contact address, for the streams that have one. A
-    #: stream absent here falls back to the general address.
+    """The deployment's catch-all contact address."""
     contact_emails: dict[IntakeStream, str] = Field(default_factory=dict)
-    #: Whether people here may send feedback to the Initiative team.
+    """Each stream's own contact address, for the streams that have one. A stream absent
+    here falls back to the general address."""
     feedback_enabled: bool
+    """Whether people here may send feedback to the Initiative team."""
 
 
 class FeedbackSwitchUpdate(SanitizedBaseModel):
@@ -85,18 +80,18 @@ class IntakeContactUpdate(SanitizedBaseModel):
 
 
 class OperationsCommunityUpdate(SanitizedBaseModel):
-    """Point this deployment's operations work at a guild, or at nothing."""
+    """Point this deployment's operations work at a community, or at nothing."""
 
     community_id: int | None = None
 
 
 class IntakeBindingUpsert(SanitizedBaseModel):
-    """Route one stream into a project of the operations guild."""
+    """Route one stream into a project of the operations community."""
 
     project_id: int
     default_status_id: int | None = None
-    #: The type a new case is; null for the project's default.
     task_type_id: int | None = None
+    """The type a new case is; null for the project's default."""
     awaiting_filer_status_id: int | None = None
     active_status_id: int | None = None
     enabled: bool = True
@@ -132,7 +127,7 @@ class IntakeProjectOption(SanitizedBaseModel):
 
 
 class IntakeInitiativeOption(SanitizedBaseModel):
-    """One initiative of the operations guild, and the projects in it."""
+    """One initiative of the operations community, and the projects in it."""
 
     id: int
     name: str
@@ -142,8 +137,8 @@ class IntakeInitiativeOption(SanitizedBaseModel):
 class IntakeOptionsRead(SanitizedBaseModel):
     """What the settings page offers to bind to.
 
-    The operations guild alone, names and ids only — enough to fill the
-    pickers. Empty until a guild has been named.
+    The operations community alone, names and ids only — enough to fill the
+    pickers. Empty until a community has been named.
     """
 
     initiatives: list[IntakeInitiativeOption]

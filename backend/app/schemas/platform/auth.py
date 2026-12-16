@@ -13,9 +13,8 @@ class LoginProviderEntry(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    # Registry row id — what the guild auth-policy endpoints identify a
-    # provider by. None only for a platform entry not yet reconciled to a row.
     id: int | None = None
+    """The provider's id; ``null`` for one still being set up."""
     slug: str
     display_name: str
     kind: str
@@ -28,12 +27,11 @@ class LoginProvidersResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     providers: list[LoginProviderEntry]
-    # Guild-addressed listings only: the guild's display name for its login
-    # page, set when the listing is non-empty and the guild is listed in the
-    # directory. A private guild's listing is nameless, like an unknown id's.
     community_name: str | None = Field(
         default=None, validation_alias=AliasChoices("community_name", "guild_name")
     )
+    """The community's name, when its providers were asked for and the directory lists
+    it."""
 
 
 class LinkedProvider(SanitizedBaseModel):
@@ -41,8 +39,8 @@ class LinkedProvider(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The link's id, what Disconnect names.
     id: int
+    """The link's id, what Disconnect names."""
     provider: LoginProviderEntry
     last_used_at: datetime | None = None
 
@@ -74,10 +72,10 @@ class VerificationSendResponse(SanitizedBaseModel):
 class AccountChangeDone(VerificationSendResponse):
     """What answering a "This wasn't me" link did."""
 
-    #: Whether the people who run this server were told, as a security case.
     platform_told: bool = False
-    #: Who to tell where they weren't, if anybody is named.
+    """Whether the people who run this server were told, as a security case."""
     contact: str | None = None
+    """Who to tell where they weren't, if anybody is named."""
 
 
 class VerificationConfirmRequest(SanitizedBaseModel):
@@ -93,16 +91,15 @@ class AccountChangeToken(SanitizedBaseModel):
 class AccountChangeRead(SanitizedBaseModel):
     """What a "This wasn't me" link answers and what it may do."""
 
-    #: The account notice it came in, such as ``address.removed``.
     notice: str
-    #: Whether it may sign the account out everywhere.
+    """The account notice it came in, such as ``address.removed``."""
     sign_out: bool
-    #: What it may undo (``proved``, ``primary``, ``removed`` or ``passkey``),
-    #: or ``None``.
+    """Whether it may sign the account out everywhere."""
     undo: str | None = None
-    #: What the undo acts on, as the notice named it: an address or a
-    #: passkey's name.
+    """What it may undo (``proved``, ``primary``, ``removed`` or ``passkey``), or
+    ``null``."""
     subject: str | None = None
+    """What the undo acts on, as the notice named it: an address or a passkey's name."""
 
 
 class PasswordResetRequest(SanitizedBaseModel):
@@ -117,6 +114,7 @@ class PasswordResetSubmit(SanitizedBaseModel):
     # so all policy failures surface with a flat error code from
     # ``PasswordMessages`` that ``errors.json`` can map.
     password: RawTextStr = Field(max_length=256)
+    """The new password. It has to meet the server's password policy."""
 
 
 class PasswordStepUp(SanitizedBaseModel):
@@ -149,9 +147,9 @@ class RefreshRequest(SanitizedBaseModel):
     """
 
     refresh_token: str | None = None
-    #: How long ago the person last did something here. The idle window runs
-    #: from then; absent, from now.
     idle_seconds: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    """How long ago, in seconds, the person last did something here.
+    Absent, just now."""
 
 
 class SignedInSessionInfo(SanitizedBaseModel):
@@ -218,6 +216,6 @@ class UsernameAvailabilityResponse(SanitizedBaseModel):
 
     available: bool
     reason: str | None = None
-    #: The number this name would get, and the signed offer that keeps it.
     discriminator: int | None = None
+    """The number this name would get, and the signed offer that keeps it."""
     offer: str | None = None

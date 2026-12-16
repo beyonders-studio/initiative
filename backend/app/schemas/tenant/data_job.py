@@ -47,11 +47,11 @@ class DataJobRead(SanitizedBaseModel):
     expires_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    # Import only.
     plan: dict[str, Any] | None = None
+    """What an import would do. Only on an import."""
     result: dict[str, Any] | None = None
-    # Export only.
     template_id: str | None = None
+    """The template an export was made with. Only on an export."""
     format: str | None = None
     # Read from the row so ``delivered`` can be computed, and excluded from
     # the payload: the destination is a path on the server, which the operator
@@ -59,8 +59,8 @@ class DataJobRead(SanitizedBaseModel):
     # that an archive was delivered rather than where this deployment keeps
     # its files.
     destination_ref: str | None = Field(default=None, exclude=True)
-    # A backup's or a restore's: each container plug-in's own part.
     plugin_parts: list[DataJobPluginPart] = []
+    """A backup's or a restore's: each container plug-in's own part."""
 
     @field_validator("plugin_parts", mode="before")
     @classmethod

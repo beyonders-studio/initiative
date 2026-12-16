@@ -80,14 +80,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List files in the active guild visible to the current user.
- *
- * DAC: Files shared with the reader directly or through their initiative role.
- *
- * Pagination: page_size=0 serves the full set in server-bounded windows —
- * walk page=1,2,... until has_next is false.
- *
- * Cross-guild "my files" lives under /me/files (see list_my_files).
+ * List the files the caller can see. An administrator of the community sees every one.
  * @summary List files
  */
 export const listFiles = (
@@ -215,6 +208,8 @@ export function useListFiles<
 }
 
 /**
+ * Create a file written in Initiative, with ``content`` as what it holds.
+ * ``POST /files/upload`` makes one from an uploaded file.
  * @summary Create file
  */
 export const createFile = (
@@ -1427,6 +1422,7 @@ export const useDeleteFileVersion = <TError = ErrorType<Problem>, TContext = unk
   return useMutation(getDeleteFileVersionMutationOptions(options), queryClient);
 };
 /**
+ * One file, with its content unless ``include_content`` is false.
  * @summary Read file
  */
 export const readFile = (
@@ -1565,6 +1561,7 @@ export function useReadFile<
 }
 
 /**
+ * Change a file. A field left out stays as it is. Requires write access.
  * @summary Update file
  */
 export const updateFile = (
@@ -1658,7 +1655,7 @@ export const useUpdateFile = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete file
  */
 export const deleteFile = (
@@ -2383,6 +2380,7 @@ export const useCreateCollection = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getCreateCollectionMutationOptions(options), queryClient);
 };
 /**
+ * One collection.
  * @summary Read collection
  */
 export const readCollection = (

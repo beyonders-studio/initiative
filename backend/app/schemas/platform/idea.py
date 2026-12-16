@@ -14,10 +14,10 @@ class IdeaStatusRead(SanitizedBaseModel):
     id: int
     name: str
     color: str | None = None
-    #: The status's icon, by name.
     icon: str | None = None
-    #: ``todo``, ``in_progress`` or ``done``; a ``done`` idea is closed.
+    """The status's icon, by name."""
     category: str
+    """``todo``, ``in_progress`` or ``done``; a ``done`` idea is closed."""
 
 
 class IdeaRead(SanitizedBaseModel):
@@ -25,25 +25,25 @@ class IdeaRead(SanitizedBaseModel):
 
     task_id: int
     title: str
-    #: The status it reads as: a shipped idea reads as shipped once the
-    #: release it shipped in is this server's, and as the board's last
-    #: in-progress status before then.
     status: IdeaStatusRead
+    """The status it reads as: a shipped idea reads as shipped once the release it
+    shipped in is this server's, and as the board's last in-progress status before then.
+    """
     votes: int
-    #: Whether the reader voted for it; false for somebody signed out.
     voted: bool
-    #: A closed idea keeps its votes and takes no change to them.
+    """Whether the reader voted for it; false for somebody signed out."""
     closed: bool
+    """A closed idea keeps its votes and takes no change to them."""
     created_at: datetime
     updated_at: datetime | None = None
-    #: Its category's name, where it has one.
     category: str | None = None
-    #: The release it shipped in, where it reads as shipped.
+    """Its category's name, where it has one."""
     release: str | None = None
-    #: The first paragraph of its description, as plain text; in a list.
+    """The release it shipped in, where it reads as shipped."""
     summary: str | None = None
-    #: Only on one idea's own page.
+    """The first paragraph of its description, as plain text; in a list."""
     description: str | None = None
+    """Only on one idea's own page."""
 
 
 class IdeaCategoryCount(SanitizedBaseModel):
@@ -59,9 +59,9 @@ class IdeaListRead(PageMeta):
 
     items: list[IdeaRead]
     statuses: list[IdeaStatusRead]
-    #: Each category with an idea the list can show, the category filter
-    #: aside, in the field's order.
     categories: list[IdeaCategoryCount]
+    """Each category with an idea the list can show, the category filter aside, in the
+    field's order."""
 
 
 class IdeaRoadmapColumn(SanitizedBaseModel):

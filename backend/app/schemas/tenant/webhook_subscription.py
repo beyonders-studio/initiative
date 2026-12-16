@@ -10,57 +10,56 @@ from app.schemas.base import SanitizedBaseModel
 
 
 class WebhookSubscriptionCreate(SanitizedBaseModel):
-    """Body for ``POST /api/v1/c/{community_id}/webhooks/subscriptions``.
-
-    The guild comes from the path. ``initiative_id`` narrows the subscription
-    to one initiative; omitted, it covers the whole community.
-    """
+    """A webhook subscription to register. ``initiative_id`` narrows it to one
+    initiative; omitted, it covers the whole community."""
 
     target_url: HttpUrl
+    """Where to send deliveries: an ``https`` address anyone can reach."""
     event_types: list[str] = Field(min_length=1)
-    #: Column names to narrow updates to. Omit for any change.
+    """The events to send."""
     fields: list[str] | None = Field(default=None, min_length=1)
+    """Column names to narrow updates to. Omit for any change."""
     initiative_id: int | None = None
 
 
 class WebhookSubscriptionUpdate(SanitizedBaseModel):
     target_url: HttpUrl | None = None
+    """Where to send deliveries: an ``https`` address anyone can reach."""
     event_types: list[str] | None = Field(default=None, min_length=1)
+    """The events to send, replacing the ones there."""
     fields: list[str] | None = Field(default=None, min_length=1)
+    """The fields whose changes to send. ``null`` sends every change."""
     active: bool | None = None
+    """Whether to send deliveries."""
 
 
 class WebhookSubscriptionRead(SanitizedBaseModel):
-    """Public view. Notably ``hmac_secret`` is NOT in here — once minted
-    on create it never leaves the DB again. Receivers either store the
-    secret from the create response or rotate the subscription.
-
-    The guild and the creator are named by reference, because this view is read
-    by whoever registered the subscription — which may be a plug-in. ``id`` and
-    ``initiative_id`` are per-guild-schema and say nothing without the guild.
-    """
+    """A webhook subscription. The community and whoever registered it are named by
+    references, as its deliveries name them."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
     id: int
-    #: What this subscription's receiver calls the guild — the same name its
-    #: deliveries arrive under, so the two can be matched. Pairwise: another
-    #: subscriber holds an unrelated value for the same guild.
     community_ref: str
+    """What this subscription's receiver calls the community, as its deliveries do.
+    Another receiver is given another value."""
     initiative_id: int | None
-    #: Who registered it, named in the same sector as the guild. ``None`` when
-    #: a plug-in registered it rather than a person.
     created_by_ref: str | None = None
+    """Who registered it, as its deliveries name people; ``null`` when a plug-in
+    registered it."""
     target_url: str
+    """Where deliveries go."""
     event_types: list[str]
+    """The events it is sent."""
     fields: list[str] | None
+    """The fields whose changes it is sent; ``null`` for every change."""
     active: bool
-    #: Ledger rows this subscription gave up retrying, most recently within
-    #: the outbox retention window. Nonzero means the target has been
-    #: failing — the signal to check it or deactivate the subscription.
+    """Whether deliveries are sent."""
     dead_letter_count: int
+    """How many deliveries were given up on lately. Above zero, the target has been
+    failing."""
     created_at: datetime
     updated_at: datetime
 
@@ -70,3 +69,4 @@ class WebhookSubscriptionCreated(WebhookSubscriptionRead):
     so the receiver can record it. Never re-emitted on subsequent reads."""
 
     hmac_secret: str
+    """The key deliveries are signed with. This is the only time it is sent."""

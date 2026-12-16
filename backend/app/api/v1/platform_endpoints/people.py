@@ -25,7 +25,7 @@ SearchQuery = Annotated[
         max_length=128,
         description=(
             "Narrows every section. Matches the handle, plus the real name in "
-            "a guild that shows names; type a whole handle (`foobar#1234`) to "
+            "a community that shows names; type a whole handle (`foobar#1234`) to "
             "pin one person."
         ),
     ),
@@ -41,14 +41,14 @@ async def list_people_sections(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=people_service.DEFAULT_PAGE_SIZE, ge=1, le=100),
 ) -> PeopleSectionsResponse:
-    """Every guild the caller is in, each with a page of its members.
+    """Every community the caller is in, each with a page of its members.
 
     Sections come back in the caller's own rail order
-    (``GuildMembership.position``), and each is paged **within** the guild —
+    (``GuildMembership.position``), and each is paged **within** the community —
     the response is grouped, so a flat offset across a merged list would not
-    mean anything. Pass one ``guild_ids`` value to page a single section.
+    mean anything. Pass one ``community_ids`` value to page a single section.
 
-    A guild reachable only through a live PAM or break-glass grant has no
+    A community reachable only through a live PAM or break-glass grant has no
     section here: like every other ``/me`` aggregate, this walks real
     memberships.
     """

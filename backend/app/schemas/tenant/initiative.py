@@ -42,13 +42,10 @@ JOIN_REQUEST_MESSAGE_MAX_LENGTH = 1000
 
 
 class InitiativeListScope(str, Enum):
-    """Which initiatives ``GET /initiatives`` should return.
+    """Which initiatives to list.
 
-    ``member`` — the caller's own workspace: the initiatives they hold a
-    membership in. This is what the sidebar and every initiative picker show.
-
-    ``community`` — every initiative in the community, for the guild-settings
-    management table. Guild admins only.
+    - ``member``: the ones the caller is in.
+    - ``community``: every one in the community, for its administrators.
     """
 
     member = "member"
@@ -64,42 +61,36 @@ class InitiativeBase(SanitizedBaseModel):
 class InitiativeCreate(InitiativeBase):
     name: TitleStr
     color: ColorStr = None
-    #: Each tool's switch, by kind: a built-in tool's, or a tool plug-in's
-    #: the community installed. A tool left out starts as its record says
-    #: (``ToolSpec.on_by_default``).
     tools: dict[str, bool] = Field(default_factory=dict)
-    # Creation is guild-admin only, so the policy is theirs to set from the
-    # start; defaulting private keeps "open" an explicit choice.
+    """Each tool's switch, by kind. A tool left out starts on or off as it does by
+    default."""
     join_policy: InitiativeJoinPolicy = InitiativeJoinPolicy.private
+    """How members may join."""
 
 
 class InitiativeUpdate(SanitizedBaseModel):
     name: TitleStr | None = None
     description: RichMentionStr | None = None
-    #: Null or empty takes the color off.
     color: ColorStr = None
-    # Settable by whoever may already update the initiative (managers, guild
-    # admins).
+    """Null or empty takes the color off."""
     join_policy: InitiativeJoinPolicy | None = None
-    # Guild admins only — enforced in the endpoint, and only valid alongside a
-    # resulting join_policy of 'open'.
+    """How members may join."""
     auto_join: bool | None = None
-    # Settable by whoever may already update the initiative.
+    """Whether new members of the community join it on arrival. Only for the community's
+    administrators, and only on an ``open`` one."""
     keep_content_in: bool | None = None
-    #: The community form somebody answers to join, or to ask to join; null
-    #: for none. Settable by whoever may already update the initiative, to a
-    #: community form they can open.
+    """Whether nothing in it can be exported on its own or copied to
+    another initiative."""
     join_form_id: int | None = None
-    #: Off closes it to AI, while the community holds the rules for it; on
-    #: opens it again. Settable by whoever may already update the initiative.
+    """The community form somebody answers to join, or to ask to join; ``null`` for
+    none."""
     allow_ai: bool | None = None
-    #: The tools to switch, by kind; a tool left out stays as it is.
-    #: Settable by whoever may already update the initiative.
+    """Whether AI may reach it, where the community lets AI reach it."""
     tools: dict[str, bool] = Field(default_factory=dict)
-    #: Whether a new one of each tool is pinned to the sidebar as it is made,
-    #: by kind; a tool left out stays as it is. Settable by whoever may
-    #: already update the initiative.
+    """The tools to switch, by kind. A tool left out stays as it is."""
     auto_pin: dict[str, bool] = Field(default_factory=dict)
+    """Whether a new one of each tool is pinned to the sidebar as it is made, by kind. A
+    tool left out stays as it is."""
 
     _required = reject_null(
         "name", "join_policy", "auto_join", "keep_content_in", "allow_ai"
@@ -149,17 +140,17 @@ class InitiativeRoleRead(SanitizedBaseModel):
     display_name: str
     is_builtin: bool
     is_manager: bool
-    # "Full access": this role views/edits all initiative content regardless of
-    # sharing and may manage sharing. Carried by the built-in moderator role.
     override_share_restrictions: bool = False
+    """"Full access": whether this role reads and edits everything in the initiative
+    however it is shared, and manages that sharing."""
     position: int
-    #: What the role may do with each of the community's tools, by key: a
-    #: built-in tool's pair (``PermissionKey``), and a tool plug-in's
-    #: (``<kind>:enabled``, ``<kind>:create``).
     permissions: dict[str, bool] = Field(default_factory=dict)
-    #: What the role holds of each initiative permission of each plug-in
-    #: placed in the initiative.
+    """What the role may do with each of the community's tools, by key:
+    ``<kind>:enabled`` to open a tool plug-in's, ``<kind>:create`` to make one, and the
+    built-in tools' own keys."""
     plugin_permissions: list[PluginPermissionRule] = Field(default_factory=list)
+    """What the role holds of each initiative permission of each plug-in placed in the
+    initiative."""
     member_count: int = 0
 
 
@@ -178,11 +169,11 @@ class InitiativeRoleUpdate(SanitizedBaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     is_manager: bool | None = None
     permissions: dict[str, bool] | None = None
-    #: Answers for plug-ins' initiative permissions, each kept as the role's
-    #: own. One left out is left as it is.
     plugin_permissions: list[PluginPermissionRule] | None = Field(
         default=None, max_length=1000
     )
+    """Answers for plug-ins' initiative permissions, each kept as the role's own. One
+    left out is left as it is."""
 
 
 class InitiativeDefaultsRead(SanitizedBaseModel):
@@ -191,26 +182,25 @@ class InitiativeDefaultsRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Each tool's switch the community set, by kind.
     tools: dict[str, bool] = Field(default_factory=dict)
-    #: What the built-in member role may do, by permission, where it set it.
+    """Each tool's switch the community set, by kind."""
     member_permissions: dict[str, bool] = Field(default_factory=dict)
-    #: What members hold of plug-ins' initiative permissions, where it set it.
+    """What the built-in member role may do, by permission, where it set it."""
     plugin_member_permissions: list[PluginPermissionRule] = Field(default_factory=list)
-    #: Whether managers may add roles of their own.
+    """What members hold of plug-ins' initiative permissions, where it set it."""
     custom_roles: bool = True
-    #: For a community admin: the live initiatives whose own switch has each
-    #: tool on, by kind. What a rule set here would override.
+    """Whether managers may add roles of their own."""
     own_tools: dict[str, list[int]] = Field(default_factory=dict)
-    #: For a community admin: the live initiatives whose own built-in member
-    #: role holds each permission, by permission.
+    """For a community admin: the live initiatives whose own switch has each tool on, by
+    kind. What a rule set here would override."""
     own_member_permissions: dict[str, list[int]] = Field(default_factory=dict)
-    #: For a community admin: of the live initiatives each plug-in is placed
-    #: in, those whose own built-in member role holds each of its initiative
-    #: permissions.
+    """For a community admin: the live initiatives whose own built-in member role holds
+    each permission, by permission."""
     own_plugin_member_permissions: list[PluginPermissionInitiatives] = Field(
         default_factory=list
     )
+    """For a community admin: of the live initiatives each plug-in is placed in, those
+    whose own built-in member role holds each of its initiative permissions."""
 
 
 class InitiativeDefaultsUpdate(SanitizedBaseModel):
@@ -241,11 +231,11 @@ class ToolCountsResponse(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: View name -> rows. ``active`` and ``archived`` for every tool, and
-    #: ``templates`` for a tool that keeps them.
     views: dict[str, int]
-    #: The tag tree beside the view asked for; ``None`` unless it was.
+    """How many rows each view has: ``active`` and ``archived``, and ``templates`` for a
+    tool that keeps them."""
     tag_counts: dict[int, int] | None = None
+    """How many rows each tag is on; ``null`` unless it was asked for."""
     untagged_count: int | None = None
 
 
@@ -270,24 +260,21 @@ class InitiativeMemberRead(SanitizedBaseModel):
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    #: With what they have put around their picture, which a roster draws.
     user: UserSummary
+    """Who it is."""
     role_id: int | None = None
     role_name: str | None = None
     role_display_name: str | None = None
     is_manager: bool = False
-    #: Whether this member's role carries "Full access" — reaching every item
-    #: in the initiative however it is shared, and managing that sharing. A
-    #: guild admin clears it without holding it, so the client folds that in
-    #: the way it already does for ``is_manager``.
     override_share_restrictions: bool = False
+    """Whether this member's role has "Full access": they reach everything in the
+    initiative however it is shared, and manage that sharing."""
     joined_at: datetime
     oidc_managed: bool = False
-    #: How they appear right now, public as it is on their profile.
     presence: Presence = Presence.offline
-    #: When their time in the community ends, for a guest. ``None`` for a
-    #: member.
+    """How they appear right now."""
     guest_until: datetime | None = None
+    """When their time in the community ends, for a guest. ``null`` for a member."""
 
 
 class InitiativeMemberListResponse(PageMeta):
@@ -297,28 +284,28 @@ class InitiativeMemberListResponse(PageMeta):
 
 
 class InitiativeCan(SanitizedBaseModel):
-    """What the caller may do in an initiative (:func:`initiative_can`)."""
+    """What the caller may do in an initiative."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Run the initiative itself — its settings, roster and roles.
     manage: bool = False
-    #: Act on its moderation reports ("Full access", or the community's admin).
+    """Run the initiative itself — its settings, roster and roles."""
     moderate: bool = False
-    #: Read who is in it: its members, the community's admin and a grantee,
-    #: not a guest given items in it.
+    """Act on its moderation reports ("Full access", or the community's admin)."""
     roster: bool = False
-    #: Answer its join requests and read the join form's answers they carry:
-    #: whoever manages it, or a role given the permission.
+    """Read who is in it: its members, the community's admin and a grantee, not a guest
+    given items in it."""
     answer_join_requests: bool = False
-    #: The tools the caller may open here, by kind: a built-in tool's, or a
-    #: tool plug-in's the community installed.
+    """Answer its join requests and read the join form's answers they carry: whoever
+    manages it, or a role given the permission."""
     view: list[str] = Field(default_factory=list)
-    #: The tools the caller may make a new one of here, by kind.
+    """The tools the caller may open here, by kind: a built-in tool's, or a tool
+    plug-in's the community installed."""
     create: list[str] = Field(default_factory=list)
-    #: Close it to AI, or open it again: whoever manages it, where the
-    #: community's AI rules reach it.
+    """The tools the caller may make a new one of here, by kind."""
     close_to_ai: bool = False
+    """Close it to AI, or open it again: whoever manages it, where the community's AI
+    rules reach it."""
 
 
 class InitiativeRead(InitiativeBase):
@@ -337,37 +324,36 @@ class InitiativeRead(InitiativeBase):
     community_id: GuildId | None = Field(
         default=None, validation_alias=AliasChoices("community_id", "guild_id")
     )
-    # Hidden from the main sidebar once set (see Initiative.archived_at).
+    """The community this initiative is in."""
     archived_at: datetime | None = None
-    # How guild members may join (see InitiativeJoinPolicy). Never consulted by
-    # RLS — it governs how a membership row comes to exist, nothing more.
+    """When it was archived; ``null`` while it is live."""
     join_policy: InitiativeJoinPolicy = InitiativeJoinPolicy.private
+    """How the community's members may join it."""
     auto_join: bool = False
-    #: The community form somebody answers to join or to ask to join.
+    """Whether new members of the community join it on arrival."""
     join_form_id: int | None = None
-    #: Nothing in it is exported on its own or copied to another initiative.
+    """The community form somebody answers to join or to ask to join."""
     keep_content_in: bool = False
-    #: Whether AI reaches it: the community lets AI reach it and it has not
-    #: closed itself to AI.
+    """Nothing in it is exported on its own or copied to another initiative."""
     allow_ai: bool = True
+    """Whether AI reaches it: the community lets AI reach it and it has not closed
+    itself to AI."""
     created_at: datetime
     updated_at: datetime
-    #: Each of the community's tools' switch here, by kind: the community's
-    #: where it set one, the initiative's own otherwise. A tool plug-in's is
-    #: its switch whether or not its install is placed here; its placement
-    #: says where it can be used.
     tools: dict[str, bool] = Field(default_factory=dict)
-    #: Whether a new one of each of the community's tools is pinned to the
-    #: initiative's sidebar as it is made, by kind.
+    """Whether each of the community's tools is on here, by kind."""
     auto_pin: dict[str, bool] = Field(default_factory=dict)
+    """Whether a new one of each of the community's tools is pinned to the initiative's
+    sidebar as it is made, by kind."""
     can: InitiativeCan = Field(default_factory=InitiativeCan)
     member_count: int = 0
-    #: The caller's role here, when they are a member.
+    """How many people are in it."""
     role_display_name: str | None = None
+    """The caller's role here, when they are a member."""
 
 
 class InitiativeDirectoryEntry(SanitizedBaseModel):
-    """One card in a guild's initiative directory.
+    """One card in a community's initiative directory.
 
     Only initiatives that chose to be listed (``request`` / ``open``) ever reach
     this shape; a ``private`` one is excluded in the service. The three caller-
@@ -384,28 +370,21 @@ class InitiativeDirectoryEntry(SanitizedBaseModel):
     description: str | None = None
     color: str | None = None
     join_policy: InitiativeJoinPolicy
-    # Whether new guild members are enrolled here on arrival. Discloses nothing
-    # a card does not already: ``ck_initiatives_auto_join_open`` means only an
-    # ``open`` initiative can carry it, and an open one is listed to every guild
-    # member anyway. It is what lets a guild's admin see, from the list they
-    # would pick from, whether arrivals currently land anywhere at all.
     auto_join: bool = False
-    #: The community form somebody answers before joining or asking to join.
+    """Whether new members of the community join it on arrival."""
     join_form_id: int | None = None
+    """The community form somebody answers before joining or asking to join."""
     member_count: int = 0
     is_member: bool = False
-    #: The caller's role here, when they are a member.
     role_display_name: str | None = None
+    """The caller's role here, when they are a member."""
     has_pending_request: bool = False
-    # How many people are waiting at this door — the badge on a manager's card.
-    # Zero for everyone who could not act on the queue anyway (see
-    # ``list_directory_entries``), so the directory never tells a bystander how
-    # many of their peers asked to get in.
     pending_join_request_count: int = 0
+    """How many people are waiting to join. Zero for anyone who can't answer them."""
 
 
 class InitiativeJoinRequestCreate(SanitizedBaseModel):
-    """A guild member knocking on a ``request``-policy initiative."""
+    """A community member knocking on a ``request``-policy initiative."""
 
     message: str | None = Field(
         default=None, max_length=JOIN_REQUEST_MESSAGE_MAX_LENGTH
@@ -431,9 +410,9 @@ class InitiativeJoinRequestRead(SanitizedBaseModel):
     user: UserSummary
     status: JoinRequestStatus
     message: str | None = None
-    #: Their response to the initiative's join form, when it asks one, with
-    #: its answers: the form it answers may since have changed.
     response: FormResponseRead | None = None
+    """Their response to the initiative's join form, when it asks one, with its answers:
+    the form it answers may since have changed."""
     created_at: datetime
     resolved_at: datetime | None = None
     resolved_by: int | None = None
@@ -531,11 +510,7 @@ def serialize_role(
 
 
 class InitiativeSummary(SanitizedBaseModel):
-    """An initiative as something else names it: enough to label and link it.
-
-    What a project, a file or a task carries about the initiative it is in.
-    The initiative's own read is :class:`InitiativeRead`.
-    """
+    """An initiative as something else names it: enough to label and link it."""
 
     model_config = ConfigDict(
         from_attributes=True, json_schema_serialization_defaults_required=True

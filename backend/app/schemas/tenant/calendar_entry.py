@@ -21,14 +21,14 @@ from app.schemas.tenant.task import TaskListRead
 class CalendarEntriesResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: A repeating event once for each of its occurrences in the window.
     events: list[CalendarEventSummary] = []
+    """A repeating event once for each of its occurrences in the window."""
     tasks: list[TaskListRead] = []
-    #: The upcoming occurrences of repeating tasks in the window: each the
-    #: series' current task with its dates moved there. They are not tasks yet;
-    #: completing the current one creates the next.
     task_occurrences: list[TaskListRead] = []
-    #: The projects that start or end in the window, slim, with their dates.
+    """The upcoming occurrences of repeating tasks in the window: each the series'
+    current task with its dates moved there. They are not tasks yet; completing the
+    current one creates the next."""
     projects: list[ProjectRead] = []
-    #: The published notices whose poll closes in the window.
+    """The projects that start or end in the window, slim, with their dates."""
     polls: list[PostRead] = []
+    """The published notices whose poll closes in the window."""

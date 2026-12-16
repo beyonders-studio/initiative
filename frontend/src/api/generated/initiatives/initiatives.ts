@@ -488,15 +488,8 @@ export const useUnpinTool = <TError = ErrorType<Problem>, TContext = unknown>(
   return useMutation(getUnpinToolMutationOptions(options), queryClient);
 };
 /**
- * The initiatives the caller belongs to, or — for a guild admin asking for
- * ``scope=community`` — every initiative in the guild, which the admin rung's
- * reach into all content already reads.
- *
- * The default is the caller's own workspace: what the sidebar and the
- * initiative pickers show. A guild admin's authority over their whole guild is
- * unchanged; it simply no longer decides what appears in their navigation.
- * They bring an initiative into it by taking the project manager role from the
- * guild-settings initiative table, which is also what ``scope=community`` feeds.
+ * The initiatives the caller belongs to, or, for an administrator asking for
+ * ``scope=community``, every initiative in the community.
  * @summary List initiatives
  */
 export const listInitiatives = (
@@ -624,6 +617,7 @@ export function useListInitiatives<
 }
 
 /**
+ * Create an initiative. Whoever creates it is its first member.
  * @summary Create initiative
  */
 export const createInitiative = (
@@ -715,15 +709,15 @@ export const useCreateInitiative = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getCreateInitiativeMutationOptions(options), queryClient);
 };
 /**
- * Initiatives in this guild that any member may discover and join.
+ * Initiatives in this community that any member may discover and join.
  *
- * Open to every guild member — it lists only what each initiative published
+ * Open to every community member — it lists only what each initiative published
  * about itself (name, description, colour, roster size), never its content.
  * Initiatives whose policy is ``private`` are listed only to their own
- * members, guild admins included: an admin's authority over the guild is
+ * members, community admins included: an admin's authority over the community is
  * unchanged, but the front page shows what they are in and what is on offer,
  * read the same way for everyone. ``/initiatives?scope=community`` is the
- * whole-guild listing, and guild settings is where it is managed.
+ * whole-community listing, and community settings is where it is managed.
  *
  * Declared before ``/{initiative_id}`` so the literal path wins the match.
  * @summary List initiative directory
@@ -1099,10 +1093,10 @@ export const useUpdateInitiativeDefaults = <TError = ErrorType<Problem>, TContex
  * join policy answers 403 — the same answer for ``private`` and ``request``,
  * so it says only "not by this route".
  *
- * A guild admin walks in whatever the policy says, and on the manager role:
+ * A community admin walks in whatever the policy says, and on the manager role:
  * the queue exists to exercise an authority they already hold, and staffing
  * themselves onto an initiative is how they bring it into their own
- * navigation. It is the same act as ticking themselves in guild settings.
+ * navigation. It is the same act as ticking themselves in community settings.
  * @summary Join initiative
  */
 export const joinInitiative = (
@@ -1631,6 +1625,7 @@ export const useDenyJoinRequest = <TError = ErrorType<Problem>, TContext = unkno
   return useMutation(getDenyJoinRequestMutationOptions(options), queryClient);
 };
 /**
+ * One initiative.
  * @summary Get initiative
  */
 export const getInitiative = (
@@ -1776,6 +1771,8 @@ export function useGetInitiative<
 }
 
 /**
+ * Change an initiative. A field left out stays as it is. Requires managing
+ * it.
  * @summary Update initiative
  */
 export const updateInitiative = (
@@ -2557,7 +2554,7 @@ export function useGetInitiativeMembers<
 /**
  * Add a member to an initiative or update their role.
  *
- * Any project manager may bring in any member of the guild, guild admins
+ * Any project manager may bring in any member of the community, community admins
  * included — an admin simply lands on the manager role their standing already
  * implies, whatever role the invite named.
  * @summary Add initiative member
@@ -2655,7 +2652,7 @@ export const useAddInitiativeMember = <TError = ErrorType<Problem>, TContext = u
 /**
  * Slim, searchable, paginated roster of an initiative's members.
  *
- * Same authorization as :func:`get_initiative_members` (member, guild
+ * Same authorization as :func:`get_initiative_members` (member, community
  * admin, or PAM/break-glass grantee); the search/id/pagination params are
  * additive filters on the already-RLS-gated query. Returns
  * :class:`UserSummary` for typeahead/picker surfaces instead of the roster's

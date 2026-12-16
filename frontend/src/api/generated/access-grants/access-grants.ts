@@ -56,7 +56,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Request time-bound access to a guild (requires ``access.request``;
+ * Request time-bound access to a community (requires ``access.request``;
  * anything but a ``moderate`` grant also takes ``access.request_any``).
  *
  * A body may ask for content, settings, or both; each becomes its own pending
@@ -401,12 +401,12 @@ export function useBreakGlassRequirements<
 }
 
 /**
- * Self-issue a time-bound break-glass grant to a guild (requires
+ * Self-issue a time-bound break-glass grant to a community (requires
  * ``data.bypass``).
  *
- * Repurposes the old standing all-guild bypass: instead of ambient god-mode,
+ * Repurposes the old standing all-community bypass: instead of ambient god-mode,
  * the holder records scoped, expiring, self-approved PAM grants in one step.
- * The grants are the audit trail; the holder then routes into the guild via
+ * The grants are the audit trail; the holder then routes into the community via
  * the normal PAM path until they expire.
  *
  * **Two grants, not one.** Write access to the community's content, and its
@@ -881,6 +881,8 @@ export function useListGrantCases<
 }
 
 /**
+ * Approve a request for access, for as long as was asked or for
+ * ``duration_minutes``. Nobody approves their own.
  * @summary Approve access grant
  */
 export const approveAccessGrant = (
@@ -972,6 +974,7 @@ export const useApproveAccessGrant = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getApproveAccessGrantMutationOptions(options), queryClient);
 };
 /**
+ * Turn down a request for access.
  * @summary Deny access grant
  */
 export const denyAccessGrant = (
@@ -1053,6 +1056,7 @@ export const useDenyAccessGrant = <TError = ErrorType<Problem>, TContext = unkno
   return useMutation(getDenyAccessGrantMutationOptions(options), queryClient);
 };
 /**
+ * End an approved grant now, before it runs out.
  * @summary Revoke access grant
  */
 export const revokeAccessGrant = (

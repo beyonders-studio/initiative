@@ -64,11 +64,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * List posts visible to the current user (guild admins see all).
- *
- * Returns whole posts — a board shows notices, not headlines — which is why
- * it pages in fives. A scheduled notice is here only for the people who
- * could edit it; for everyone else the board starts when it goes up.
+ * List the posts the caller can see. An administrator of the community sees every one. A scheduled notice is here only for the people who could edit it, until it goes up.
  * @summary List posts
  */
 export const listPosts = (
@@ -196,8 +192,10 @@ export function useListPosts<
 }
 
 /**
- * Post a notice to an initiative's board. Requires create_posts permission
- * on the initiative (or guild admin); the author gets the owner grant.
+ * Post a notice to an initiative's board.
+ *
+ * It takes the initiative's permission to make posts, or an administrator. Whoever
+ * writes it owns it.
  * @summary Create post
  */
 export const createPost = (
@@ -664,7 +662,7 @@ export const useUpdatePost = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Move it to the trash with everything inside it. Restoring it brings
  * all of that back; the trash purges it after the community's retention.
- * Requires the delete right on it: its owner, or a guild admin.
+ * Requires the delete right on it: its owner, or a community admin.
  * @summary Delete post
  */
 export const deletePost = (
@@ -747,22 +745,13 @@ export const useDeletePost = <TError = ErrorType<Problem>, TContext = unknown>(
 /**
  * Pin a notice to the top of the board, or take it back down.
  *
- * A pin puts one person's notice above everyone else's, so it asks for
- * authority over the initiative — guild admin or an initiative manager —
- * rather than write access on the post. Read access on the post is required
- * first, then that authority.
+ * It takes an administrator or a manager of the initiative who can read the post,
+ * since a pin puts one notice above everyone else's. An installed plug-in manages no
+ * initiative, so it pins the notices it may write.
  *
- * An optional ``expires_at`` lets a notice about a date stop shouting once
- * the date passes: the pin simply stops counting and the post falls back into
- * the feed by its own age. Nothing sweeps the columns afterwards — a lapsed
- * pin is still the record of who pinned it and when.
- *
- * Sending ``pinned`` on a pin that is already live changes only the expiry —
- * the pin keeps its original time and author. A pin that has lapsed is a new
- * pin, so that one re-stamps.
- *
- * An installed plug-in manages no initiative, so it pins the notices it may
- * write: its own, and the ones shared with it at write.
+ * ``expires_at`` ends the pin on its own: the notice goes back to its place in the
+ * feed. Sending ``pinned`` on a live pin changes only the expiry and keeps its time
+ * and author.
  * @summary Set post pin
  */
 export const setPostPin = (

@@ -31,15 +31,23 @@ from app.core.search import SearchEntityType
 from app.core.tools import KINDS, Kind
 
 
+# The primitives: small, stable, and each one carries a rule or a weight.
+#
+# A member earns its place by something depending on telling it apart from its
+# neighbours — a read, a rule, an adjacency weight — not by a model being able
+# to learn it. Finer words that obey an existing primitive's rule are
+# :data:`SUBTYPES`, not members here: splitting a primitive later is
+# impossible, because the fact that would distinguish the halves was never
+# recorded, while merging two is one UPDATE.
 class RelationshipType(str, Enum):
-    """The primitives. Small, stable, and each one carries a rule or a weight.
+    """What a link means.
 
-    A member earns its place by something depending on telling it apart from
-    its neighbours — a read, a rule, an adjacency weight — not by a model being
-    able to learn it. Finer words that obey an existing primitive's rule are
-    :data:`SUBTYPES`, not members here: splitting a primitive later is
-    impossible, because the fact that would distinguish the halves was never
-    recorded, while merging two is one UPDATE.
+    - ``attached``: the two are kept together.
+    - ``depends_on``: the source can't go ahead until the target does.
+    - ``part_of``: the source is a piece of the target.
+    - ``tagged_with``: the source carries the target, a tag.
+    - ``references``: the source's text names the target.
+    - ``related_to``: the two belong together.
     """
 
     #: A project and a file placed together. Symmetric: it describes the

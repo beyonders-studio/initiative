@@ -53,6 +53,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * Comment on something, or answer a comment by naming it in
+ * ``parent_comment_id``.
  * @summary Create comment
  */
 export const createComment = (
@@ -271,7 +273,7 @@ export function useListComments<
 }
 
 /**
- * Return the most recent comments across the guild.
+ * Return the most recent comments across the community.
  *
  * Only returns comments on parents the current user has DAC permission to
  * view (direct user permission or role-based). Initiative-level filtering is
@@ -637,6 +639,7 @@ export const useUpdateComment = <TError = ErrorType<Problem>, TContext = unknown
   return useMutation(getUpdateCommentMutationOptions(options), queryClient);
 };
 /**
+ * Delete a comment. Only its author can; the replies to it stay.
  * @summary Delete comment
  */
 export const deleteComment = (

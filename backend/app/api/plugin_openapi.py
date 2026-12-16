@@ -127,10 +127,10 @@ def _as_references(node: Any) -> Any:
             return {**kept, "type": "string", "x-identity": identity}
         copied = {key: _as_references(value) for key, value in node.items()}
         mentions = node.get("x-mentions")
-        if mentions is not None:
-            copied.setdefault("description", _MENTIONS[mentions])
-        if node.get("x-upload"):
-            copied.setdefault("description", _UPLOAD)
+        for note in (_MENTIONS.get(mentions), node.get("x-upload") and _UPLOAD):
+            if note:
+                said = copied.get("description")
+                copied["description"] = f"{said} {note}" if said else note
         return copied
     if isinstance(node, list):
         return [_as_references(item) for item in node]

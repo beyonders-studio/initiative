@@ -102,15 +102,16 @@ class TagSetRequest(SanitizedBaseModel):
 
 
 class TagBulkEditRequest(SanitizedBaseModel):
-    """Add and/or remove tags across many entities of one type, atomically.
-    ``target_type`` is a taggable kind the community has: a tool, a built-in
-    tool's taggable item (``app.core.tools.TAG_TARGETS``), or a kind of an
-    installed tool plug-in."""
+    """Tags to put on and take off many things of one kind, all of them or none."""
 
     target_type: str
+    """The kind of thing to tag."""
     target_ids: list[int] = Field(min_length=1, max_length=BULK_IDS_MAX)
+    """Their ids."""
     add_tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    """The tags to put on."""
     remove_tag_ids: list[int] = Field(default_factory=list, max_length=100)
+    """The tags to take off."""
 
     @model_validator(mode="after")
     def require_an_operation(self) -> TagBulkEditRequest:
@@ -123,6 +124,7 @@ class TagBulkEditResponse(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     updated_count: int
+    """How many it was about."""
 
 
 class TaggedEntity(SearchHit):

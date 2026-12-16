@@ -173,8 +173,8 @@ export function useReadIntakeSettings<
 /**
  * What the settings page can bind a stream to.
  *
- * The operations guild's initiatives, their projects and each project's
- * statuses — names and ids, enough to fill the pickers. Empty before a guild
+ * The operations community's initiatives, their projects and each project's
+ * statuses — names and ids, enough to fill the pickers. Empty before a community
  * has been named.
  * @summary Read intake options
  */
@@ -288,10 +288,10 @@ export function useReadIntakeOptions<
 }
 
 /**
- * Name the guild that receives this deployment's operations work.
+ * Name the community that receives this deployment's operations work.
  *
  * Clearing it stops every stream at once and touches no binding inside the
- * guild, so pointing back restores exactly what was there.
+ * community, so pointing back restores exactly what was there.
  * @summary Update operations community
  */
 export const updateOperationsCommunity = (
@@ -653,7 +653,7 @@ export const useUpdateStreamContact = <TError = ErrorType<Problem>, TContext = u
   return useMutation(getUpdateStreamContactMutationOptions(options), queryClient);
 };
 /**
- * Route one stream into a project of the operations guild.
+ * Route one stream into a project of the operations community.
  * @summary Upsert binding
  */
 export const upsertBinding = (

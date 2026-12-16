@@ -49,10 +49,10 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * The active guild's trash, newest first, for whoever holds the trash or
+ * The active community's trash, newest first, for whoever holds the trash or
  * reads the community on a content grant.
  *
- * This is the guild settings trash view. Members use the user-scoped
+ * This is the community settings trash view. Members use the user-scoped
  * ``GET /me/trash`` for their own deletions; they never reach this endpoint.
  * @summary List community trash
  */
@@ -280,15 +280,15 @@ export const useRestoreTrashEntity = <TError = ErrorType<Problem>, TContext = un
   return useMutation(getRestoreTrashEntityMutationOptions(options), queryClient);
 };
 /**
- * Hard-purge a trashed entity. Guild-admin only, fully guild-scoped.
+ * Hard-purge a trashed entity. Community-admin only, fully community-scoped.
  *
- * Runs entirely on the routed guild-admin RLS session — no standing-BYPASSRLS
- * ``app_admin`` connection. The guild-schema content tables carry PERMISSIVE
+ * Runs entirely on the routed community-admin RLS session — no standing-BYPASSRLS
+ * ``app_admin`` connection. The community-schema content tables carry PERMISSIVE
  * ``initiative_member_delete`` policies that defer to ``initiative_access``,
  * whose community-admin leg (``app.guild_admin = 'true'``) admits the routed
  * admin for the hard delete, beside the RESTRICTIVE purge guard, which asks
- * for the community's trash, so the guild role itself does it.
- * ``_load_trash_entity`` 404s unless the entity is in THIS guild's trash (and
+ * for the community's trash, so the community role itself does it.
+ * ``_load_trash_entity`` 404s unless the entity is in THIS community's trash (and
  * still soft-deleted) — that is the authorization boundary — and
  * ``for_update=True`` locks the row so a concurrent restore can't slip in
  * between the ``deleted_at`` check and the delete (which would otherwise
@@ -384,14 +384,14 @@ export const usePurgeTrashEntity = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getPurgeTrashEntityMutationOptions(options), queryClient);
 };
 /**
- * The current user's trashed entities across every guild they belong to,
+ * The current user's trashed entities across every community they belong to,
  * newest first.
  *
- * User-scoped: shows what *you* deleted, in any guild — this is the personal
- * trash on the user settings page. The all-guild view (everything in one
- * guild's trash) is the separate admin-only ``GET /c/{community_id}/trash``.
- * Restore/purge stay guild-scoped; the client addresses them with each item's
- * ``guild_id``. ``retention_days`` is per-guild, so it is omitted here.
+ * User-scoped: shows what *you* deleted, in any community — this is the personal
+ * trash on the user settings page. The all-community view (everything in one
+ * community's trash) is the separate admin-only ``GET /c/{community_id}/trash``.
+ * Restore/purge stay community-scoped; the client addresses them with each item's
+ * ``guild_id``. ``retention_days`` is per-community, so it is omitted here.
  * @summary List my trash
  */
 export const listMyTrash = (

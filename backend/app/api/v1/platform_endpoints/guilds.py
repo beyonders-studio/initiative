@@ -493,6 +493,8 @@ async def reorder_communities(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
+    """Set the order the reader's communities are listed in. Any left out come
+    after the ones named, in the order they had."""
     await guilds_service.reorder_memberships(
         session,
         user_id=current_user.id,
@@ -524,16 +526,16 @@ async def list_directory_communities(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=24, ge=1, le=MAX_COMMUNITY_PAGE_SIZE),
 ) -> DirectoryCommunityPage:
-    """Browse the guilds that opted into the community directory.
+    """Browse the communities that opted into the community directory.
 
     Runs on the system engine for the reason ``GET /invite/{code}`` does: the
-    caller is a stranger to every guild here, so no guild-scoped role exists to
+    caller is a stranger to every community here, so no community-scoped role exists to
     read them under, and the RLS policy that scopes ``guilds`` to the caller's
     own memberships would return an empty directory. What that engine may see
     is not what this returns — the filters live in the service (listed AND
-    active, always), and :class:`DirectoryCommunityRead` carries only what a guild
+    active, always), and :class:`DirectoryCommunityRead` carries only what a community
     published by opting in: no lifecycle status, no administration, no roster,
-    and nothing at all from inside the guild's own schema. How many people have
+    and nothing at all from inside the community's own schema. How many people have
     it open is a count of live connections, named to nobody.
 
     The directory is a deployment-level feature an owner switches on; where it
@@ -608,11 +610,11 @@ async def join_directory_community(
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
-    """Join a listed community guild. Its listing is the authorization.
+    """Join a listed community community. Its listing is the authorization.
 
     The system engine for the same reason ``accept_invite`` uses it — the user
-    has no membership yet, so there is no guild role to write one under. Joining
-    an already-joined guild is not an error; it returns the guild the caller is
+    has no membership yet, so there is no community role to write one under. Joining
+    an already-joined community is not an error; it returns the community the caller is
     already in.
     """
     guild = await guilds_service.join_community_guild(
@@ -640,6 +642,7 @@ async def get_invite_status(
     code: str,
     session: SystemSessionDep,
 ) -> CommunityInviteStatus:
+    """Which community an invite code is for, and whether it still works."""
     invite, guild, is_valid, reason = await guilds_service.describe_invite_code(
         session, code=code
     )
@@ -690,11 +693,11 @@ async def create_community(
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
-    """Create a new guild. Uses the system session because the guild doesn't exist
-    yet — no guild context or membership exists for RLS to match against.
+    """Create a new community. Uses the system session because the community doesn't exist
+    yet — no community context or membership exists for RLS to match against.
 
-    The caller becomes the guild's admin, unless they hold ``communities.manage``
-    and name an ``owner_user_id``, which hands the guild to that account
+    The caller becomes the community's admin, unless they hold ``communities.manage``
+    and name an ``owner_user_id``, which hands the community to that account
     instead and leaves the caller holding nothing in it.
     """
     if not (await rules.platform_values(session))[
@@ -772,6 +775,7 @@ async def list_community_invites(
     _guild_context: InvitesWriteContext,
     session: SettingsRLSSessionDep,
 ) -> ItemList[CommunityInviteRead]:
+    """List the community's invites, with what each gives whoever uses it."""
     invites = await guilds_service.list_guild_invites(session, guild_id=guild_id)
     grants = await guilds_service.invite_grants(
         session, invite_ids=[invite.id for invite in invites]
@@ -817,6 +821,8 @@ async def update_community(
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
+    """Change the community's name, listing and other settings. A field left out
+    stays as it is."""
     # Moving onto the shelf is measured against the roster the guild built
     # while it was private, and only on the way in — asked before the request
     # routes into its guild, because the answer lives in ``public.users``,
@@ -912,11 +918,11 @@ async def read_community_entitlements(
     _guild_context: ProfileContext,
     session: SettingsRLSSessionDep,
 ) -> CommunityEntitlementsRead:
-    """What an operator has turned on for this guild, for its own admins.
+    """What an operator has turned on for this community, for its own admins.
 
-    Its own read rather than fields on the guild payload: these are decisions
-    made *about* a guild rather than by it, they are its paid rules, and a
-    member has no use for them. A guild admin does — it is how their settings
+    Its own read rather than fields on the community payload: these are decisions
+    made *about* a community rather than by it, they are its paid rules, and a
+    member has no use for them. A community admin does — it is how their settings
     page knows to offer the banner colour alone rather than an upload that
     would come back refused.
     """
@@ -998,7 +1004,7 @@ async def set_community_icon(
     current_user: Annotated[User, Depends(get_current_active_user)],
     icon: UploadFile = File(...),
 ) -> CommunityRead:
-    """Replace the guild's icon. One square picture, resized by the client."""
+    """Replace the community's icon. One square picture, resized by the client."""
     await _store_guild_images(
         session,
         guild_id=guild_id,
@@ -1019,7 +1025,7 @@ async def clear_community_icon(
     settings_session: SettingsRLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
-    """Remove the guild's icon. It falls back to its lettered avatar."""
+    """Remove the community's icon. It falls back to its lettered avatar."""
     await images_service.clear_images(
         session, guild_id=guild_id, variants=[GuildImageVariant.icon]
     )
@@ -1040,10 +1046,10 @@ async def set_community_banner(
     full: UploadFile = File(...),
     card: UploadFile = File(...),
 ) -> CommunityRead:
-    """Replace the guild's banner with the two renditions of one picture.
+    """Replace the community's banner with the two renditions of one picture.
 
     The admin chooses a single image; the settings page resizes it to both
-    renditions and sends them together, so a guild is never left showing a new
+    renditions and sends them together, so a community is never left showing a new
     card over an old front page.
     """
     if not await rules.community_value(session, guild_id, "branding"):
@@ -1074,7 +1080,7 @@ async def clear_community_banner(
     settings_session: SettingsRLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
-    """Remove the guild's banner. Both surfaces fall back to their plain form."""
+    """Remove the community's banner. Both surfaces fall back to their plain form."""
     await images_service.clear_images(
         session, guild_id=guild_id, variants=list(BANNER_VARIANTS)
     )
@@ -1094,7 +1100,7 @@ async def create_community_billing_handoff(
     seat_session: SeatPaymentSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> BillingPortalHandoffResponse:
-    """Mint a billing-portal handoff. The guild's superadmin only.
+    """Mint a billing-portal handoff. The community's superadmin only.
 
     What a community pays for is the top seat's, like its sign-in: an ordinary
     admin runs the place without holding its card. The seat reaches it while
@@ -1144,6 +1150,7 @@ async def read_community_payment_issue(
     guild_id: CommunityIdPath,
     seat_session: SeatSessionDep,
 ) -> CommunityPaymentIssueRead:
+    """Whether a payment for the community has failed."""
     guild = await seat_session.get(Guild, guild_id)
     if (
         guild is None
@@ -1166,7 +1173,7 @@ async def read_community_billing_summary(
     guild_id: CommunityIdPath,
     _seat_session: SeatWriteSessionDep,
 ) -> CommunityBillingSummaryRead:
-    """The guild's plan, asked of billing for this response and kept nowhere.
+    """The community's plan, asked of billing for this response and kept nowhere.
 
     Display only: initiative never writes to billing, and nothing here changes
     a plan — every change, cancelation included, is made in the billing
@@ -1387,6 +1394,9 @@ async def delete_community(
     current_user: Annotated[User, Depends(get_current_active_user)],
     background_tasks: BackgroundTasks,
 ) -> Response:
+    """Delete the community. ``confirmation_text`` must be ``DELETE COMMUNITY``
+    followed by its name, in capitals, and the session must have just proved who
+    it is. It can be restored until the server's retention period ends."""
     # The seat, not an ordinary admin. Deleting a community is the one action
     # an admin cannot undo and cannot be undone for them — only an operator
     # can, and only inside the retention window — so it sits with the seat
@@ -1474,6 +1484,9 @@ async def create_community_invite(
     session: SettingsRLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityInviteCreated:
+    """Create an invite. The answer holds its ``code``, which is not shown again.
+    Somebody who manages initiatives but not the community can invite only to
+    those, and not a guest."""
     # A guest invite can open any initiative, so it takes the admin rung's view
     # of all of them (or a settings grant), beside the invites surface. A
     # member invite names the initiatives its maker manages, or with that
@@ -1518,6 +1531,7 @@ async def delete_community_invite(
     session: SettingsRLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
+    """Delete an invite. Its code stops working."""
     await guilds_service.delete_guild_invite(
         session,
         guild_id=guild_id,
@@ -1535,8 +1549,8 @@ async def accept_invite(
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> CommunityRead:
-    """Accept a guild invite. Uses the system session because the user doesn't
-    belong to the guild yet — the invite code is the authorization."""
+    """Accept a community invite. Uses the system session because the user doesn't
+    belong to the community yet — the invite code is the authorization."""
     guild = await guilds_service.redeem_invite_for_user(
         session, code=payload.code, user=current_user
     )
@@ -1566,11 +1580,11 @@ async def update_community_membership(
     session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
-    """Update a user's guild membership role. Guild admin only.
+    """Update a user's community membership role. Community admin only.
 
     Restrictions:
     - Cannot change your own role
-    - Cannot demote the last guild admin
+    - Cannot demote the last community admin
     """
     # Runs on the system engine (SystemSessionDep): the guild role holds no UPDATE
     # on guild_memberships, so a role change happens only here, after the
@@ -1709,7 +1723,7 @@ async def extend_community_guest(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
     """Set when a guest's time ends, ``days`` from now. On the system engine,
-    as a role change is: the guild role holds no UPDATE on memberships."""
+    as a role change is: the community role holds no UPDATE on memberships."""
     await guilds_service.extend_guest(
         session,
         guild_id=guild_id,
@@ -1757,10 +1771,10 @@ async def set_member_display_name(
     payload: MemberDisplayNameUpdate,
     session: SystemSessionDep,
 ) -> Response:
-    """Set what a member is called in this community, or clear it. Guild admin
+    """Set what a member is called in this community, or clear it. Community admin
     only, or a settings grant beside a read_write one.
 
-    On the system engine, as a role change is: the guild role writes only the
+    On the system engine, as a role change is: the community role writes only the
     caller's own membership row."""
     if not await guilds_service.set_member_display_name(
         session,
@@ -1798,7 +1812,7 @@ async def set_member_api_access(
     access is off, and they reach the community again when it is turned back
     on.
 
-    On the system engine, as a role change is: the guild role writes only the
+    On the system engine, as a role change is: the community role writes only the
     caller's own membership row."""
     if "api_keys" in await rules.set_by_deployment(session, guild_id):
         raise HTTPException(
@@ -1887,10 +1901,10 @@ async def check_leave_eligibility(
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> LeaveCommunityEligibilityResponse:
-    """Check if the current user can leave a guild.
+    """Check if the current user can leave a community.
 
     Holding its only superadmin seat is the one thing that stops them. Content
-    they own is released on the way out and left unowned for a guild admin to
+    they own is released on the way out and left unowned for a community admin to
     claim, so there is nothing to hand over first.
     """
     membership = await guilds_service.get_membership(
@@ -1927,10 +1941,10 @@ async def leave_community(
     system_session: SystemSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
-    """Leave a guild.
+    """Leave a community.
 
-    Being the guild's last admin is the only restriction. Content the leaver
-    owns is released — left unowned for a guild admin to claim — rather than
+    Being the community's last admin is the only restriction. Content the leaver
+    owns is released — left unowned for a community admin to claim — rather than
     handed to someone who did not ask for it.
     """
     membership = await guilds_service.get_membership(

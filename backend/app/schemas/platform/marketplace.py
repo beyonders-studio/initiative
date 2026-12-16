@@ -63,10 +63,9 @@ class MarketplaceVersionRead(SanitizedBaseModel):
     release_notes: str | None = None
     min_app_version: str | None = None
     published_at: datetime
-    #: Whether this deployment can install it: new enough, and serving the
-    #: plug-in API contract it needs. A version it cannot run is shown, not
-    #: hidden, so the reason is legible.
     compatible: bool = True
+    """Whether this server can install it: new enough, and serving the plug-in API it
+    needs."""
 
 
 class ListingUnavailableReason(str, Enum):
@@ -106,9 +105,8 @@ class ListingOfferLine(SanitizedBaseModel):
 
     id: str
     name: str
-    #: Its price as billing words it; ``None`` where the deployment takes no
-    #: payments.
     display: str | None = None
+    """Its price as shown; ``null`` where the server takes no payments."""
 
 
 class ListingOffer(SanitizedBaseModel):
@@ -120,11 +118,11 @@ class ListingOffer(SanitizedBaseModel):
 
     charge: ListingOfferCharge
     way: ListingOfferWay
-    #: ``way`` is ``none``, and a plan above, which the community can get
-    #: onto, sells paid plug-ins.
     upgrade: bool = False
-    #: Plans for a subscription, items for a one-time charge.
+    """Whether a plan above the community's, which it can move to, sells
+    paid plug-ins."""
     lines: list[ListingOfferLine] = []
+    """Plans for a subscription, items for a one-time charge."""
 
 
 class ListingUnavailable(SanitizedBaseModel):
@@ -133,14 +131,11 @@ class ListingUnavailable(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     reason: ListingUnavailableReason
-    #: Where the community can do something about it, when this deployment
-    #: has somewhere: a page of its billing portal, opened with a handoff.
     action_url: str | None = None
-    #: How billing sells it to this community, for ``entitlement_required``
-    #: on a listing's own page; ``None`` where billing has no answer (none
-    #: configured, unreachable, or the listing isn't sold as an app of its
-    #: own) and on every browse card.
+    """Where the community can do something about it, when there is somewhere."""
     offer: ListingOffer | None = None
+    """How it is sold to this community, for ``entitlement_required`` on a listing's own
+    page; ``null`` where nobody sells it."""
 
 
 class MarketplaceListingSummary(SanitizedBaseModel):
@@ -148,46 +143,40 @@ class MarketplaceListingSummary(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: This deployment's row id. What a report names the listing by; the uid
-    #: and public id are its identity everywhere else.
     id: int
+    """This server's id for the listing. Its ``uid`` and public id name it everywhere
+    else."""
     uid: str
     public_id: str
     kind: ListingKind  # type: ignore[valid-type]
-    #: How the listing reached this deployment. The client credits listings
-    #: shipped in this build to us rather than to whatever a manifest claims.
     source: ListingSource  # type: ignore[valid-type]
+    """How the listing reached this server."""
     name: str
-    #: Who publishes it. Required in the catalog, so this is always present.
     publisher: str
-    #: Whether this project publishes it, so it is neither reported nor
-    #: introduced as somebody else's.
+    """Who publishes it."""
     first_party: bool
+    """Whether the Initiative project publishes it."""
     description: str
     avatar_url: str
     images: list[str] = []
     installs_count: int = 0
     available: bool = True
-    #: The version an install takes (``catalog.served_versions``): for a
-    #: plug-in's service, the release it runs.
     latest_version: MarketplaceVersionRead | None = None
-    #: False when nothing about this listing can be installed on this build —
-    #: withdrawn, or its only versions need a newer app.
+    """The version an install takes: for a plug-in's service, the release it runs."""
     installable: bool = True
-    #: Set when the asking community cannot install it yet, and why. Absent on
-    #: every surface that is not asked from a community.
+    """Whether anything about this listing can be installed on this server."""
     unavailable: ListingUnavailable | None = None
-    #: That version declares itself beta, and the owner picks the communities
-    #: that may use it. False once they open it to every community.
+    """Why the community asking can't install it yet; absent where it can, or where no
+    community is asking."""
     beta: bool = False
-    #: Its package terms sell it: a community installs it once it holds an
-    #: entitlement, which billing sells.
+    """That version declares itself beta, and the owner picks the communities that may
+    use it. False once they open it to every community."""
     paid: bool = False
-    #: Its package terms make it part of every community, at no extra cost.
+    """Whether it is sold: a community installs it once it holds an entitlement."""
     included: bool = False
-    #: For a plug-in: how it shows up, read off that version — the tag
-    #: on its card. Absent for every other kind.
+    """Its package terms make it part of every community, at no extra cost."""
     plugin_tag: PluginTag | None = None
+    """For a plug-in: how it shows up. Absent for every other kind."""
     updated_at: datetime
 
 
@@ -197,37 +186,27 @@ class MarketplaceListingDetail(MarketplaceListingSummary):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     long_description: str | None = None
-    #: The reference definition at that version — the preview the detail
-    #: page renders. Installing does not send this back; the server re-reads the
-    #: catalog, so nothing a client holds decides what gets stored.
     definition: dict[str, Any] | None = None
-    #: What the preview's Example toggle shows. For a tool made of content,
-    #: the same envelope filled in, when the listing carries one, and what
-    #: "start from the example" installs. For a dashboard, sample answers by
-    #: widget id (``{columns, rows, truncated, relations}``, the query
-    #: surface's shape): generated from its queries unless the publisher
-    #: supplied their own, always present, and never installable. Display
-    #: data, like the definition above.
+    """The listing's definition at that version, to preview it."""
     example: dict[str, Any] | None = None
-    #: For a plug-in: the scopes that version asks a community to grant,
-    #: in vocabulary order. Using a plug-in the community does not have is left
-    #: out. Empty for every other kind.
+    """What the preview's example shows. For a tool made of content, the same definition
+    filled in, which an install can start from. For a dashboard, sample answers by
+    widget id."""
     requested_scopes: list[str] = []
-    #: The requested scopes this deployment's registration lets a community
-    #: grant. What the install dialog offers ticked; the rest are shown
-    #: disabled.
+    """For a plug-in: the scopes that version asks a community to grant, in vocabulary
+    order. Using a plug-in the community does not have is left out. Empty for every
+    other kind."""
     grantable_scopes: list[str] = []
-    #: For each requested ``plugins:`` scope, the name the plug-in it lets this one
-    #: use goes by, keyed by that plug-in's public id. Its public id when the
-    #: catalog has no name for it.
+    """The requested scopes this server lets a community grant."""
     plugin_names: dict[str, str] = {}
-    #: Whether the plug-in offers a surface inside initiatives — a page there,
-    #: or fields, sections or actions on items — and so has somewhere to be
-    #: placed.
+    """For each requested ``plugins:`` scope, the name the plug-in it lets this one use
+    goes by, keyed by that plug-in's public id. Its public id when the catalog has no
+    name for it."""
     has_initiative_surfaces: bool = False
-    #: For a plug-in: the installs here that ask to use it, which the install
-    #: dialog asks the seat about.
+    """Whether the plug-in offers a surface inside initiatives — a page there, or
+    fields, sections or actions on items — and so has somewhere to be placed."""
     callers: list[MarketplaceListingCaller] = []
+    """For a plug-in: the installed plug-ins that ask to use it."""
 
 
 class MarketplaceListingCaller(SanitizedBaseModel):
@@ -249,10 +228,10 @@ class MarketplaceInstallRequest(SanitizedBaseModel):
 
     initiative_id: int
     start_from: ListingStartFrom = ListingStartFrom.blank
-    #: Where the listing's dates land: its earliest one falls on this day, and
-    #: the rest keep their distance from it. Today when omitted. A calendar's
-    #: listing keeps its own dates and ignores it.
     starts_on: date | None = None
+    """Where the listing's dates land: its earliest one falls on this day, and the rest
+    keep their distance from it. Today when omitted. A calendar's listing keeps its own
+    dates and ignores it."""
 
 
 class MarketplaceInstallResult(SanitizedBaseModel):
@@ -263,8 +242,8 @@ class MarketplaceInstallResult(SanitizedBaseModel):
     kind: ListingKind  # type: ignore[valid-type]
     listing_uid: str
     listing_version: str
-    #: The import's own report: what was created, under which id and name.
     result: EnvelopeImportResult
+    """The import's own report: what was created, under which id and name."""
 
 
 class MarketplaceShareRequest(SanitizedBaseModel):
@@ -303,8 +282,8 @@ class MarketplaceSharedListingRead(MarketplaceListingSummary):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Versions submitted and not yet approved, oldest first.
     pending_versions: list[str] = []
+    """Versions submitted and not yet approved, oldest first."""
 
 
 class MarketplacePendingVersionRead(SanitizedBaseModel):
@@ -322,9 +301,9 @@ class MarketplacePendingVersionRead(SanitizedBaseModel):
     version: str
     release_notes: str | None = None
     submitted_at: datetime
-    #: Whether this is the listing's first version, or a new one of a listing
-    #: already on the shelf.
     is_new_listing: bool
+    """Whether this is the listing's first version, or a new one of a listing already on
+    the shelf."""
     definition: dict[str, Any]
     example: dict[str, Any] | None = None
 
@@ -341,8 +320,8 @@ class ListingMediaRead(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Where it is served from, for a manifest to name.
     path: str
+    """Where it is served from, for a manifest to name."""
 
 
 class ListingUploadResult(SanitizedBaseModel):
@@ -358,9 +337,9 @@ class MarketplaceLocalSettings(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: Whether a share goes on the shelf straight away. Off, each one waits for
-    #: the owner to approve it.
     members_publish_directly: bool
+    """Whether a share goes on the shelf straight away. Off, each one waits for the
+    owner to approve it."""
 
 
 class MarketplaceListingPage(PageMeta):
@@ -434,12 +413,10 @@ class OperatorCatalogProblem(SanitizedBaseModel):
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    #: The file's name inside the catalog directory.
     file: str
-    #: Why it was skipped, in the words the validator used. Carried verbatim
-    #: and length-bounded at the source: a diagnostic quoting the offending
-    #: character is only useful if it still says which character.
+    """The file's name inside the catalog directory."""
     reason: RawTextStr
+    """Why it was skipped, in the validator's words."""
 
 
 class OperatorCatalogScanResult(SanitizedBaseModel):
@@ -453,7 +430,7 @@ class OperatorCatalogScanResult(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     published: int = 0
-    #: Listings retired because no manifest in the directory publishes them.
     withdrawn: int = 0
+    """Listings retired because no manifest in the directory publishes them."""
     skipped: int = 0
     problems: list[OperatorCatalogProblem] = []

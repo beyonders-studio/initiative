@@ -265,6 +265,8 @@ async def create_file(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> FileRead:
+    """Create a file written in Initiative, with ``content`` as what it holds.
+    ``POST /files/upload`` makes one from an uploaded file."""
     resource_access.refuse_plugin_sharing(guild_context, file_in, "grants")
     initiative = await resource_access.prepare_create(
         session, Tool.file, file_in.initiative_id, current_user, guild_context
@@ -332,8 +334,12 @@ async def upload_file(
     guild_context: FilesWrite,
     name: str = Form(...),
     initiative_id: int = Form(...),
-    upload: UploadFile | None = FormFile(None, alias="file"),
-    upload_id: str | None = Form(None),
+    upload: UploadFile | None = FormFile(
+        None, alias="file", description="The file. Not with ``upload_id``."
+    ),
+    upload_id: str | None = Form(
+        None, description="A finished resumable upload, in place of ``file``."
+    ),
 ) -> FileRead:
     """Upload a file: sent with the request as ``file``, or sent in pieces
     before it as a resumable upload, named by ``upload_id``."""
@@ -499,8 +505,12 @@ async def upload_file_version(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
     file_id: int,
-    upload: UploadFile | None = FormFile(None, alias="file"),
-    upload_id: str | None = Form(None),
+    upload: UploadFile | None = FormFile(
+        None, alias="file", description="The file. Not with ``upload_id``."
+    ),
+    upload_id: str | None = Form(
+        None, description="A finished resumable upload, in place of ``file``."
+    ),
 ) -> FileVersionRead:
     """Upload a new version of an uploaded file, sent as ``file`` or as a
     resumable upload named by ``upload_id``. Requires write access."""
@@ -721,6 +731,7 @@ async def read_file(
         ),
     ] = True,
 ) -> FileRead:
+    """One file, with its content unless ``include_content`` is false."""
     file = await resource_access.load_authorized(
         session,
         Tool.file,
@@ -750,6 +761,7 @@ async def update_file(
     current_user: ActorUserDep,
     guild_context: FilesWrite,
 ) -> FileRead:
+    """Change a file. A field left out stays as it is. Requires write access."""
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context, access="write"
     )

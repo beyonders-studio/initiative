@@ -40,6 +40,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * The community's credits: its allowance, what has been used and by what,
+ * and what is left.
  * @summary Read credits
  */
 export const readCredits = (

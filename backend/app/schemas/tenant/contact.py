@@ -30,7 +30,9 @@ class ContactDetail(SanitizedBaseModel):
     one it is."""
 
     label: str = Field(default="", max_length=LABEL_MAX_LENGTH)
+    """Which one it is, such as ``work``."""
     value: str = Field(min_length=1, max_length=1000)
+    """The detail itself."""
 
     @field_validator("label", "value", mode="before")
     @classmethod
@@ -40,10 +42,12 @@ class ContactDetail(SanitizedBaseModel):
 
 class ContactEmail(ContactDetail):
     value: EmailStr
+    """The email address."""
 
 
 class ContactPhone(ContactDetail):
     value: str = Field(min_length=1, max_length=40)
+    """The phone number."""
 
     @field_validator("value")
     @classmethod
@@ -60,6 +64,7 @@ class ContactAddress(ContactDetail):
 
 class ContactWebsite(ContactDetail):
     value: str = Field(min_length=1, max_length=2048)
+    """The website's address."""
 
     @field_validator("value")
     @classmethod
@@ -83,22 +88,23 @@ class ContactWebsite(ContactDetail):
 class ContactCreate(PropertiesOnCreate):
     name: TitleStr = Field(..., min_length=1, max_length=255)
     is_organization: bool = False
-    #: Several of each, in the order they are shown; the first is the one a
-    #: table shows.
+    """Whether it is an organization rather than a person."""
     emails: list[ContactEmail] = Field(default_factory=list, max_length=MAX_DETAILS)
+    """Their email addresses, in the order they are shown. A table shows the first."""
     phones: list[ContactPhone] = Field(default_factory=list, max_length=MAX_DETAILS)
+    """Their phone numbers, in the order they are shown."""
     addresses: list[ContactAddress] = Field(
         default_factory=list, max_length=MAX_DETAILS
     )
+    """Their addresses, in the order they are shown."""
     websites: list[ContactWebsite] = Field(default_factory=list, max_length=MAX_DETAILS)
-    #: Which initiative the contact belongs to, or ``None`` for one of the
-    #: community's contacts, which the community contacts plug-in holds.
+    """Their websites, in the order they are shown."""
     initiative_id: int | None = None
+    """The initiative the contact belongs to, or ``null`` for one of the community's."""
     tag_ids: list[int] | None = None
-    # Initial sharing — the same grant list the PUT /grants endpoint takes.
-    # Defaults to Viewer for all initiative members, which at community scope
-    # reads as every member of the community.
     grants: list[ResourceGrantSchema] = Field(default_factory=initiative_readable)
+    """Who it is shared with, as ``PUT …/grants`` takes it. Omitted, every member of the
+    initiative, or of the community, can read it."""
 
 
 class ContactUpdate(SanitizedBaseModel):
@@ -107,10 +113,15 @@ class ContactUpdate(SanitizedBaseModel):
 
     name: TitleStr | None = Field(default=None, min_length=1, max_length=255)
     is_organization: bool | None = None
+    """Whether it is an organization rather than a person."""
     emails: list[ContactEmail] | None = Field(default=None, max_length=MAX_DETAILS)
+    """Their email addresses, in the order they are shown."""
     phones: list[ContactPhone] | None = Field(default=None, max_length=MAX_DETAILS)
+    """Their phone numbers, in the order they are shown."""
     addresses: list[ContactAddress] | None = Field(default=None, max_length=MAX_DETAILS)
+    """Their addresses, in the order they are shown."""
     websites: list[ContactWebsite] | None = Field(default=None, max_length=MAX_DETAILS)
+    """Their websites, in the order they are shown."""
 
     _required = reject_null(
         "name", "is_organization", "emails", "phones", "addresses", "websites"
@@ -122,22 +133,26 @@ class ContactOrganization(SanitizedBaseModel):
 
     id: int
     name: str
-    #: NULL when it is a community contact.
     initiative_id: int | None = None
+    """``null`` for one of the community's contacts."""
 
 
 class ContactSummary(ToolSummaryBase[ToolCan]):
-    #: NULL on a community contact.
     initiative_id: int | None = None
+    """``null`` for one of the community's contacts."""
     name: str
     is_organization: bool = False
+    """Whether it is an organization rather than a person."""
     emails: list[ContactDetail] = Field(default_factory=list)
+    """Their email addresses, in the order they are shown."""
     phones: list[ContactDetail] = Field(default_factory=list)
+    """Their phone numbers, in the order they are shown."""
     addresses: list[ContactDetail] = Field(default_factory=list)
+    """Their addresses, in the order they are shown."""
     websites: list[ContactWebsite] = Field(default_factory=list)
-    #: A person's organization, read from their ``part_of`` link where the
-    #: reader can open both; filled for a list page, None on a single read.
+    """Their websites, in the order they are shown."""
     organization: ContactOrganization | None = None
+    """A person's organization, where the reader can open both. Only in a list."""
 
 
 class ContactRead(ContactSummary):

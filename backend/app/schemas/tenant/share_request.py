@@ -28,10 +28,10 @@ class ShareStanding(SanitizedBaseModel):
     resource_type: Tool
     resource_id: int
     initiative_id: int
-    #: The rung they hold, or ``None`` where they can't open it.
     level: ResourceAccessLevel | None = None
-    #: The rung they asked for and nobody has answered yet.
+    """The rung they hold, or ``null`` where they can't open it."""
     pending: ResourceAccessLevel | None = None
+    """The rung they asked for and nobody has answered yet."""
 
 
 class HiddenFiles(SanitizedBaseModel):
@@ -39,7 +39,9 @@ class HiddenFiles(SanitizedBaseModel):
     can't open, and how many of those they have asked for."""
 
     count: int = 0
+    """How many there are."""
     requested: int = 0
+    """How many of them the reader has asked for."""
 
 
 class ShareRequestCreate(SanitizedBaseModel):
@@ -78,12 +80,12 @@ class ShareRequestRead(SanitizedBaseModel):
     batch_id: UUID
     resource_type: Tool
     resource_id: int
-    #: What the thing is called, as the reader reads it.
     resource_name: str
+    """What the thing is called, as the reader reads it."""
     initiative_id: int
     user: UserSummary
-    #: When the requester's time as a guest ends; ``None`` for a member.
     guest_until: datetime | None = None
+    """When the requester's time as a guest ends; ``null`` for a member."""
     level: ResourceAccessLevel
     message: str | None = None
     created_at: datetime
@@ -94,15 +96,14 @@ class ShareRequestAnswer(SanitizedBaseModel):
 
     ids: list[int] = Field(min_length=1, max_length=500)
     approve: bool
-    #: The rung a yes gives; the one asked for where it is left out.
     level: ResourceAccessLevel | None = None
-    #: Whether a yes reaches the requester or the whole initiative. A role is
-    #: what the sharing settings reach, never an answer.
+    """The rung a yes gives; the one asked for where it is left out."""
     scope: Literal[ShareRequestScope.user, ShareRequestScope.initiative] = (
         ShareRequestScope.user
     )
-    #: Whether a no is told to the requester.
+    """Whether a yes reaches only the person asking or the whole initiative."""
     tell: bool = False
+    """Whether a no is told to the requester."""
 
     @model_validator(mode="after")
     def _level(self) -> ShareRequestAnswer:

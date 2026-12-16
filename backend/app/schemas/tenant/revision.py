@@ -30,23 +30,23 @@ class RevisionRead(SanitizedBaseModel):
 
     id: int
     occurred_at: datetime
-    #: The people whose change it is: one for an edit, none for a sweep.
     editors: list[int]
-    #: The installed plug-in whose request made it.
+    """The people whose change it is."""
     install_id: int | None = None
-    #: The table the changed row is in, and that row's id where it has one.
+    """The installed plug-in whose request made it."""
     source: str
+    """The kind of row that changed."""
     source_id: int | None = None
-    #: What happened to that row: ``created``, ``updated`` or ``deleted``; or,
-    #: for the item itself, ``trashed``, ``restored``, ``archived``,
-    #: ``unarchived``, ``published`` or ``unpublished``, whose columns
-    #: ``changes`` leaves out; or ``edited`` for a save of its body, which
-    #: reads back whole (``GET /history/{kind}/{id}/{revision}/body``).
     action: str
+    """What happened to that row: ``created``, ``updated`` or ``deleted``; or, for the
+    item itself, ``trashed``, ``restored``, ``archived``, ``unarchived``, ``published``
+    or ``unpublished``, whose columns ``changes`` leaves out; or ``edited`` for a save
+    of its body, which reads back whole (``GET /history/{kind}/{id}/{revision}/body``).
+    """
     changes: dict[str, Any] | None = None
     source_row: dict[str, Any] | None = None
-    #: A named version's name.
     name: str | None = None
+    """A named version's name."""
 
 
 class RevisionPage(SanitizedBaseModel):
@@ -56,10 +56,8 @@ class RevisionPage(SanitizedBaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     items: list[RevisionRead]
-    #: Where the next page starts. Not the last item's id: a revision whose
-    #: every change names a column the item no longer has is passed over,
-    #: and a page can hold nothing else.
     next_cursor: int | None = None
+    """Where the next page starts; ``null`` on the last."""
 
 
 class ChangeSummaryRequest(SanitizedBaseModel):

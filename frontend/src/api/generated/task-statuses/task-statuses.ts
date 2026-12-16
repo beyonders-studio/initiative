@@ -52,6 +52,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * The project's task statuses, in order.
  * @summary List task statuses
  */
 export const listTaskStatuses = (
@@ -183,6 +184,9 @@ export function useListTaskStatuses<
 }
 
 /**
+ * Add a task status, at the end unless ``position`` is given. One without a
+ * color or an icon takes its category's. Requires write access to the
+ * project.
  * @summary Create task status
  */
 export const createTaskStatus = (
@@ -276,6 +280,9 @@ export const useCreateTaskStatus = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getCreateTaskStatusMutationOptions(options), queryClient);
 };
 /**
+ * Change a task status. A field left out stays as it is. Moving it into or
+ * out of the done category does the same for its tasks. Requires write access
+ * to the project.
  * @summary Update task status
  */
 export const updateTaskStatus = (
@@ -371,6 +378,9 @@ export const useUpdateTaskStatus = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getUpdateTaskStatusMutationOptions(options), queryClient);
 };
 /**
+ * Delete a task status, moving its tasks to ``fallback_status_id`` or, with
+ * none named, to another of the project's. A project's only status can't be
+ * deleted. Requires write access to the project.
  * @summary Delete task status
  */
 export const deleteTaskStatus = (
@@ -466,6 +476,8 @@ export const useDeleteTaskStatus = <TError = ErrorType<Problem>, TContext = unkn
   return useMutation(getDeleteTaskStatusMutationOptions(options), queryClient);
 };
 /**
+ * Put the project's task statuses in order. Any left out come after the ones
+ * named, in the order they had. Requires write access to the project.
  * @summary Reorder task statuses
  */
 export const reorderTaskStatuses = (

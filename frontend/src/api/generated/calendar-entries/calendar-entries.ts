@@ -45,7 +45,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Events + task markers for one guild's calendar over a date window.
+ * Events + task markers for one community's calendar over a date window.
  *
  * ``start_after``/``start_before`` are required and bound both legs; the
  * window may span at most ``MAX_CALENDAR_WINDOW``.
@@ -58,7 +58,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * exactly it rather than everything and filtering client-side.
  *
  * ``scope=community`` is the same question asked by kind rather than by name: every
- * guild calendar, however many there are. The calendar plug-in shows all of them
+ * community calendar, however many there are. The calendar plug-in shows all of them
  * at once, and a list of ids it had to assemble first would be a page of them.
  *
  * ``initiative_id`` and ``scope`` bound every leg: an initiative's tasks are
@@ -206,10 +206,10 @@ export function useListCalendarEntries<
 }
 
 /**
- * Cross-guild events + assigned-task markers for the My Calendar page.
+ * Cross-community events + assigned-task markers for the My Calendar page.
  *
  * Both legs run on the caller's own ``platform_<tier>`` session, as
- * ``/me/tasks`` does, and are read on one visit to each member guild, made
+ * ``/me/tasks`` does, and are read on one visit to each member community, made
  * with the membership role held there (``calendar_entries``): the event leg,
  * and the task leg as ``/me/tasks`` reads it, fetch-all over the window.
  * @summary List my calendar entries

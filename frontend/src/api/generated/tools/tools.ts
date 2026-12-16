@@ -57,7 +57,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  *
  * What the sidebar and the initiative directory badge: each tool's ``active``
  * view, counted by the same conditions as its list, in one statement for
- * every tool rather than a request per tool. Rows belonging to the guild
+ * every tool rather than a request per tool. Rows belonging to the community
  * rather than an initiative fall outside every group.
  * @summary Get tool counts by initiative
  */
@@ -197,7 +197,7 @@ export function useGetToolCountsByInitiative<
  * tree beside the one being shown.
  *
  * Every figure is a count of the tool's own list. ``views`` counts each view
- * in the initiative (or the guild) whatever the page's filters, so a toggle
+ * in the initiative (or the community) whatever the page's filters, so a toggle
  * says how much sits behind each view before it is opened. The tag counts
  * are for ``view`` after ``search`` and the tool's own filters, so the tree
  * and the list beside it agree; tags are not a filter here, because the tree
