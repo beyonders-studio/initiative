@@ -606,10 +606,12 @@ jobs:
     # approval beyond the release's own. A patch to a line `stable` is not on,
     # and every minor or major, waits for Promote Stable.
     needs: [decide, release]
-    # A run by hand without a version publishes no version to promote.
+    # Only for a pushed release tag, which the release app makes when a release
+    # merges (the Release tags ruleset). A run by hand takes any branch and
+    # version, so it never moves stable.
     if: >-
-      ${{ !cancelled() && needs.release.result == 'success'
-      && (startsWith(github.ref, 'refs/tags/v') || inputs.version != '')
+      ${{ !cancelled() && github.event_name == 'push'
+      && needs.release.result == 'success'
       && !endsWith(needs.decide.outputs.version, '.0') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
