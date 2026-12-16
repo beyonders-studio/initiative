@@ -122,11 +122,14 @@ async def test_each_community_keeps_its_own_plans(session: AsyncSession):
         await session.exec(read)
         await session.commit()
 
+    # The text looked for is a parameter: this query is prepared too, under a
+    # community's name, and would find itself.
     rows = await session.exec(
         text(
             "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements"
-            " WHERE statement LIKE '%tasks.title = $1%'"
-        )
+            " WHERE statement LIKE :read"
+        ),
+        params={"read": "%tasks.title = $1%"},
     )
     plans = {
         statement.split(" */", 1)[0].removeprefix("/* "): (generic, custom)
