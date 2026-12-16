@@ -11,7 +11,7 @@ import {
 import { communityHttp } from "../communityHttp";
 
 export const taskHandlers = [
-  communityHttp.get("/tasks/", () => {
+  communityHttp.get("/tasks", () => {
     return HttpResponse.json(buildTaskListResponse());
   }),
 
@@ -38,11 +38,11 @@ export const taskHandlers = [
     return HttpResponse.json(buildTask());
   }),
 
-  communityHttp.get("/projects/:id/task-statuses/", () => {
-    return HttpResponse.json(buildDefaultTaskStatuses());
+  communityHttp.get("/projects/:id/task-statuses", () => {
+    return HttpResponse.json({ items: buildDefaultTaskStatuses() });
   }),
 
-  communityHttp.get("/projects/:id/task-types/", ({ params }) => {
-    return HttpResponse.json(buildDefaultTaskTypes(Number(params.id)));
+  communityHttp.get("/projects/:id/task-types", ({ params }) => {
+    return HttpResponse.json({ items: buildDefaultTaskTypes(Number(params.id)) });
   }),
 ];

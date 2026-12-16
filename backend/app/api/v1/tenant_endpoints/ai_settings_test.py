@@ -62,7 +62,7 @@ async def _shared(client, owner, key: str = "sk-shared") -> None:
             "is_default": True,
         },
     )
-    assert r.status_code == 200, r.text
+    assert r.status_code == 201, r.text
 
 
 async def _resolved(reading_as, actor):
@@ -97,7 +97,7 @@ async def test_a_platform_connection_serves_while_ai_is_on_and_keeps_its_key(
             "is_default": True,
         },
     )
-    assert r.status_code == 200, r.text
+    assert r.status_code == 201, r.text
     body = r.json()
     assert body["has_api_key"] is True
     assert body["scope"] == "platform"
@@ -108,7 +108,7 @@ async def test_a_platform_connection_serves_while_ai_is_on_and_keeps_its_key(
     # Listing likewise never exposes the key.
     r = await client.get(PLATFORM_CONNS, headers=owner.headers)
     assert r.status_code == 200
-    for conn in r.json():
+    for conn in r.json()["items"]:
         assert "api_key" not in conn
         assert "api_key_encrypted" not in conn
 
@@ -176,7 +176,7 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
             "is_default": True,
         },
     )
-    assert r.status_code == 200, r.text
+    assert r.status_code == 201, r.text
     assert r.json()["has_api_key"] is True
     conn_id = r.json()["id"]
 
@@ -184,7 +184,7 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
         member.g("/settings/ai/resolved"), headers=member.headers
     )
     assert resolved.json()["enabled"] is False
-    r = await client.put(
+    r = await client.patch(
         seat.g(f"/settings/ai/connections/{conn_id}"),
         headers=seat.headers,
         json={"model": "gpt-5-mini"},
@@ -196,7 +196,7 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
     assert resolved.json()["enabled"] is True
     assert (await _resolved(reading_as, member)).api_key == "sk-team"
 
-    r = await client.put(
+    r = await client.patch(
         seat.g(f"/settings/ai/connections/{conn_id}"),
         headers=seat.headers,
         json={"provider": "anthropic", "model": "claude-haiku-5-5"},
@@ -214,7 +214,7 @@ async def test_a_member_runs_on_the_community_s_key(client, acting_user, reading
         headers=seat.headers,
         json={"label": "ok", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
     )
-    assert r.status_code == 200, r.text
+    assert r.status_code == 201, r.text
     r = await client.post(
         connections,
         headers=seat.headers,
@@ -253,7 +253,7 @@ async def test_a_connection_given_to_a_community_serves_only_it(
                 "community_ids": communities,
             },
         )
-        assert r.status_code == 200, r.text
+        assert r.status_code == 201, r.text
         return r.json()
 
     division = await connection("Division", "sk-division", [a.guild.id])
@@ -269,12 +269,14 @@ async def test_a_connection_given_to_a_community_serves_only_it(
     await connection("Reorganised", "sk-reorganised", [a.guild.id])
     listed = {
         c["label"]: c
-        for c in (await client.get(PLATFORM_CONNS, headers=owner.headers)).json()
+        for c in (await client.get(PLATFORM_CONNS, headers=owner.headers)).json()[
+            "items"
+        ]
     }
     assert listed["Division"]["communities"] == []
     assert await key_for(a) == "sk-reorganised"
 
-    off = await client.put(
+    off = await client.patch(
         f"{PLATFORM_CONNS}/{listed['Reorganised']['id']}",
         headers=owner.headers,
         json={"enabled": False},
@@ -286,7 +288,7 @@ async def test_a_connection_given_to_a_community_serves_only_it(
     # A deleted community stays listed and kept until it is taken off, and one
     # gone entirely is listed without a name; neither can be given anew.
     reorganised = f"{PLATFORM_CONNS}/{listed['Reorganised']['id']}"
-    both = await client.put(
+    both = await client.patch(
         reorganised,
         headers=owner.headers,
         json={"community_ids": [a.guild.id, b.guild.id]},
@@ -303,14 +305,16 @@ async def test_a_connection_given_to_a_community_serves_only_it(
         .values(community_ids=[a.guild.id, b.guild.id, 999_999])
     )
     await session.commit()
-    kept = await client.put(reorganised, headers=owner.headers, json={"label": "Kept"})
+    kept = await client.patch(
+        reorganised, headers=owner.headers, json={"label": "Kept"}
+    )
     assert kept.status_code == 200, kept.text
     assert {(c["id"], c["name"]) for c in kept.json()["communities"]} == {
         (a.guild.id, a.guild.name),
         (b.guild.id, b.guild.name),
         (999_999, None),
     }
-    regiven = await client.put(
+    regiven = await client.patch(
         f"{PLATFORM_CONNS}/{listed['Division']['id']}",
         headers=owner.headers,
         json={"community_ids": [b.guild.id]},
@@ -378,13 +382,13 @@ async def test_a_community_s_own_connection_comes_before_the_platform_s(
     await _plan(client, owner, seat.guild.id, ai_connections_open=True)
 
     await client.patch(settings_path, headers=seat.headers, json={"allow_ai": False})
-    listed = (await client.get(conns, headers=seat.headers)).json()
+    listed = (await client.get(conns, headers=seat.headers)).json()["items"]
     assert [c["enabled"] for c in listed] == [False]
     second = (
         await client.post(conns, headers=seat.headers, json={**body, "label": "B"})
     ).json()
     assert second["enabled"] is False
-    refused = await client.put(
+    refused = await client.patch(
         f"{conns}/{first['id']}", headers=seat.headers, json={"enabled": True}
     )
     assert refused.status_code == 409
@@ -392,7 +396,7 @@ async def test_a_community_s_own_connection_comes_before_the_platform_s(
 
     # Back on, each connection is turned on again by itself.
     await client.patch(settings_path, headers=seat.headers, json={"allow_ai": True})
-    turned_on = await client.put(
+    turned_on = await client.patch(
         f"{conns}/{first['id']}", headers=seat.headers, json={"enabled": True}
     )
     assert turned_on.json()["enabled"] is True
@@ -403,7 +407,7 @@ async def _connections_on(client, seat) -> list[bool]:
     last change left for after the commit has run."""
     await post_commit.settle_all()
     listed = await client.get(seat.g("/settings/ai/connections"), headers=seat.headers)
-    return [c["enabled"] for c in listed.json()]
+    return [c["enabled"] for c in listed.json()["items"]]
 
 
 async def _a_connection(client, acting_user):
@@ -477,7 +481,7 @@ async def test_a_connection_shows_how_its_last_request_went(
         listed = await client.get(
             seat.g("/settings/ai/connections"), headers=seat.headers
         )
-        return listed.json()[0]
+        return listed.json()["items"][0]
 
     failing = await test_and_list(refused)
     assert failing["last_error"] == AIMessages.OUT_OF_CREDIT
@@ -497,7 +501,7 @@ async def test_a_connection_shows_how_its_last_request_went(
         community, headers=owner.headers, json={"auth_options": ["providers"]}
     )
     assert withdrawn.status_code == 200, withdrawn.text
-    turned_on = await client.put(
+    turned_on = await client.patch(
         seat.g(f"/settings/ai/connections/{conn_id}"),
         headers=seat.headers,
         json={"enabled": True},

@@ -118,7 +118,7 @@ async def test_a_suspension_freezes_the_account_and_lifting_it_restores_it(
     await create_guild_membership(
         session, user=onlooker, guild=guild, role=CommunityRole.member
     )
-    roster = f"/api/v1/c/{guild.id}/users/"
+    roster = f"/api/v1/c/{guild.id}/users"
     before = await client.get(roster, headers=get_auth_headers(member))
     assert before.status_code == 200
     capfd.readouterr()
@@ -143,7 +143,7 @@ async def test_a_suspension_freezes_the_account_and_lifting_it_restores_it(
     assert me.status_code == 200
     assert me.json()["status"] == "suspended"
     # Refused before any guild is looked at: the account is in time out.
-    for path in (roster, "/api/v1/communities/"):
+    for path in (roster, "/api/v1/communities"):
         refused = await client.get(path, headers=get_auth_headers(member))
         assert refused.status_code == 403
         assert refused.json()["code"] == "ACCOUNT_SUSPENDED"
@@ -192,7 +192,7 @@ async def test_a_suspended_account_reaches_its_time_out_and_nothing_else(
         "/api/v1/me",
         "/api/v1/me/time-out",
         "/api/v1/auth/sessions",
-        "/api/v1/notifications/",
+        "/api/v1/notifications",
     ):
         response = await client.get(path, headers=headers)
         assert response.status_code == 200, (path, response.text)
@@ -207,7 +207,7 @@ async def test_a_suspended_account_reaches_its_time_out_and_nothing_else(
 
     for method, path, body in (
         ("patch", "/api/v1/me", {"timezone": "UTC"}),
-        ("post", "/api/v1/communities/", {"name": "Mine"}),
+        ("post", "/api/v1/communities", {"name": "Mine"}),
         ("post", "/api/v1/me/delete-account", {}),
         ("get", "/api/v1/me/people", None),
         ("get", "/api/v1/me/tasks", None),

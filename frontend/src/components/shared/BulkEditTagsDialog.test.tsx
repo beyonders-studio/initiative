@@ -27,11 +27,13 @@ describe("BulkEditTagsDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     server.use(
-      communityHttp.get("/tags/", () =>
-        HttpResponse.json([
-          { ...alpha, community_id: 1, created_at: "", updated_at: "" },
-          { ...beta, community_id: 1, created_at: "", updated_at: "" },
-        ])
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({
+          items: [
+            { ...alpha, community_id: 1, created_at: "", updated_at: "" },
+            { ...beta, community_id: 1, created_at: "", updated_at: "" },
+          ],
+        })
       )
     );
   });

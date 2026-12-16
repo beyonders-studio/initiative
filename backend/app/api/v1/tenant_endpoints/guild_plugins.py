@@ -476,7 +476,7 @@ async def _member_rows(session, *, plugin_id: int, user_id: int) -> dict:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/", response_model=CommunityPluginListResponse)
+@router.get("", response_model=CommunityPluginListResponse)
 async def list_community_plugins(
     session: RLSSessionDep,
     current_user: CurrentUser,
@@ -556,7 +556,7 @@ async def get_community_plugin(
 
 
 @router.post(
-    "/",
+    "",
     response_model=CommunityPluginRead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[_SURFACE_OPEN],

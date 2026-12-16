@@ -47,7 +47,7 @@ from mcp.types import ToolAnnotations
 
 from app.api.v1.tenant_endpoints.tool_lists import TOOL_LISTS, condition_fields
 from app.core.auth_context import AI_HEADER
-from app.core.config import PROJECT_NAME
+from app.core.config import API_V1_STR, PROJECT_NAME
 from app.core.tools import Tool
 from app.mcp_descriptions import describe as describe_tool
 from app.models.tenant.task import TaskStatusCategory
@@ -118,7 +118,7 @@ def _create_and_edit(created_at: str, edited_at: str) -> list[RouteMap]:
     return [
         RouteMap(
             methods=["POST"],
-            pattern=r".*/" + created_at + r"/?$",
+            pattern=r".*/" + created_at + "$",
             mcp_type=MCPType.TOOL,
         ),
         RouteMap(
@@ -181,7 +181,7 @@ _WRITE_ROUTE_MAPS = [
 
 # Comment reads, matched by exact path shape rather than by adding ``comments``
 # to ``READ_TAGS``, so only these two of the router's four GETs are exposed:
-# list a parent's thread (``GET /comments/``) and read one comment back by id
+# list a parent's thread (``GET /comments``) and read one comment back by id
 # (``GET /comments/{id}``). Together they close the loop on the comment write —
 # an agent can see the discussion on the task it is working and read back what
 # it posted in a later session.
@@ -194,7 +194,9 @@ _WRITE_ROUTE_MAPS = [
 # ``GET /comments/mentions/search`` backs the editor's @-mention picker; the
 # member and task lookups an agent needs are already tools of their own.
 _COMMENT_READ_ROUTE_MAPS = [
-    RouteMap(methods=["GET"], pattern=r".*/comments/$", mcp_type=MCPType.TOOL),
+    RouteMap(
+        methods=["GET"], pattern=r".*/c/" + _ID + "/comments$", mcp_type=MCPType.TOOL
+    ),
     RouteMap(methods=["GET"], pattern=r".*/comments/\{[^}]+\}$", mcp_type=MCPType.TOOL),
 ]
 
@@ -208,7 +210,9 @@ _COMMENT_READ_ROUTE_MAPS = [
 # and initiative, and carrying a ``total``, so "find the task called X" is one
 # call instead of a guess at a filter.
 _SEARCH_READ_ROUTE_MAPS = [
-    RouteMap(methods=["GET"], pattern=r".*/search/$", mcp_type=MCPType.TOOL),
+    RouteMap(
+        methods=["GET"], pattern=r".*/c/" + _ID + "/search$", mcp_type=MCPType.TOOL
+    ),
 ]
 
 # The edges between the things above: read them, and draw one.
@@ -218,14 +222,14 @@ _SEARCH_READ_ROUTE_MAPS = [
 # initiative holds, and the router's four routes divide two and two, so each
 # side is named rather than opted into wholesale.
 #
-# ``GET /relationships/`` answers what no tool read can: a task's payload
+# ``GET /relationships`` answers what no tool read can: a task's payload
 # carries its status, its people and its tags, but nothing about the task it
 # blocks or the file it was written from — and that wiring is most of what
 # "what is the state of this" means once a piece of work touches more than one
 # tool. It answers for one thing at a time (``entity=task:12``), from that
 # thing's side.
 #
-# ``POST /relationships/`` is the same create-and-edit reasoning the tool writes
+# ``POST /relationships`` is the same create-and-edit reasoning the tool writes
 # follow: what an agent can read it can also author, and an agent that files a
 # task and writes the file behind it should be able to say so. There is no
 # PATCH to pair with it — an edge has no fields to edit, only ends and a type,
@@ -235,13 +239,21 @@ _SEARCH_READ_ROUTE_MAPS = [
 # and a source the caller can't write; none of that is re-implemented here.
 #
 # The router's other two stay behind the default-deny catch-all, on the grounds
-# every other write is weighed against: ``PUT /relationships/`` replaces a whole
+# every other write is weighed against: ``PUT /relationships`` replaces a whole
 # slice of one thing's links, which is bulk *and* removes what it doesn't
 # mention, and ``DELETE /relationships/{id}`` is a delete. An agent can wire two
 # things together; unwiring them is done in the app.
 _RELATIONSHIP_ROUTE_MAPS = [
-    RouteMap(methods=["GET"], pattern=r".*/relationships/$", mcp_type=MCPType.TOOL),
-    RouteMap(methods=["POST"], pattern=r".*/relationships/$", mcp_type=MCPType.TOOL),
+    RouteMap(
+        methods=["GET"],
+        pattern=r".*/c/" + _ID + "/relationships$",
+        mcp_type=MCPType.TOOL,
+    ),
+    RouteMap(
+        methods=["POST"],
+        pattern=r".*/c/" + _ID + "/relationships$",
+        mcp_type=MCPType.TOOL,
+    ),
 ]
 
 # The caller's communities: the one way to learn the ``community_id`` every
@@ -251,7 +263,9 @@ _RELATIONSHIP_ROUTE_MAPS = [
 # settings) rather than a list to start from. The route itself narrows what a
 # key is shown to the communities it can address.
 _COMMUNITY_READ_ROUTE_MAPS = [
-    RouteMap(methods=["GET"], pattern=r".*/communities/$", mcp_type=MCPType.TOOL),
+    RouteMap(
+        methods=["GET"], pattern=API_V1_STR + "/communities$", mcp_type=MCPType.TOOL
+    ),
 ]
 
 # Carved out of the tag rules below, each for a reason the tag itself cannot
@@ -386,18 +400,17 @@ async def _forward_authorization(request: httpx.Request) -> None:
         request.headers["authorization"] = auth
 
 
-# The list endpoints take ``conditions``/``sorting`` as a JSON *string* query
-# param, which ``main._inject_query_schemas`` publishes as its decoded array
+# The list endpoints take ``conditions`` as a JSON *string* query param, which ``main._inject_query_schemas`` publishes as its decoded array
 # type under ``content: application/json``. The MCP request builder reads that
 # type but doesn't JSON-encode the value: handed an array argument it
 # serializes each item with Python ``str()`` (single-quoted, e.g.
 # ``{'field': 'due_date'}``), which the backend's ``json.loads`` rejects — every
-# filtered/sorted list call 400s. Presenting the param to the model as a plain
+# filtered list call 400s. Presenting the param to the model as a plain
 # JSON string instead makes it send a string the builder forwards verbatim (valid
 # JSON the backend parses). This touches only the MCP tool surface; the REST +
 # Orval types keep the rich array schema.
 #
-# The string's description names the fields the list filters and sorts on, read
+# The string's description names the fields the list filters on, read
 # from the field registry (``app.services.fields``) — the same declaration the
 # list compiles its filters through — so a model is not left guessing at
 # ``<column>`` and reading the 400. Which dataset a tool's ``conditions`` filter
@@ -414,6 +427,7 @@ _FILTER_DATASETS: dict[str, str] = {
     **{f"list_{tool.plural}": tool.plural for tool in TOOL_LISTS},
     "list_collection_files": Tool.file.plural,
     "get_collection_files_timeline": Tool.file.plural,
+    "get_post_timeline": Tool.post.plural,
 }
 
 # Fields the app's filter controls don't offer but a caller of these tools
@@ -427,9 +441,6 @@ _CONDITIONS_SHAPE = (
     'item with a "conditions" key is a group: '
     '{"logic": "and"|"or", "conditions": [...]}. '
     f"{CONDITION_FORMS}"
-)
-_SORTING_SHAPE = (
-    'JSON-encoded array of sort fields. Each item: {"field": ..., "dir": "asc"|"desc"}.'
 )
 
 
@@ -461,12 +472,6 @@ def _conditions_description(dataset_name: str | None) -> str:
             _field_line(name, sorted(op.value for op in spec.by_name[name].ops), [])
         )
     text = f"{_CONDITIONS_SHAPE} Fields: {'; '.join(lines)}."
-    if "property_values" in spec.by_name:
-        text += (
-            " A property or metadata: "
-            '{"field": "property_values", "op": "eq", "value": '
-            '{"property_id": <id>, "value": <value>}}.'
-        )
     if listed is not None:
         return text + (
             ' Example: [{"field": "updated_at", "op": "gte", "value": "2026-01-01"}]'
@@ -474,30 +479,8 @@ def _conditions_description(dataset_name: str | None) -> str:
     return text + ' Example: [{"field": "project_id", "op": "eq", "value": 12}]'
 
 
-def _sorting_description(dataset_name: str | None) -> str:
-    if dataset_name is None:
-        return _SORTING_SHAPE
-    # The fields a client offers that also sort, and the ones declared only to
-    # be sorted on (a date window, a board column, a tag), which the offered
-    # set — a set of filters — never holds.
-    names = [
-        f["name"]
-        for f in fields_registry.describe(fields_registry.dataset(dataset_name))
-        if f["sortable"]
-    ]
-    names += [
-        spec.name
-        for spec in fields_registry.dataset(dataset_name).fields
-        if spec.sortable and not spec.filterable
-    ]
-    return (
-        f"{_SORTING_SHAPE} Fields: {', '.join(names)}. "
-        'Example: [{"field": "due_date", "dir": "asc"}]'
-    )
-
-
 def _stringify_json_query_params(route: object, component: object) -> None:
-    """Retype array ``conditions``/``sorting`` tool params to JSON strings.
+    """Retype array ``conditions`` tool params to JSON strings.
 
     A FastMCP ``mcp_component_fn`` (build-time): mutates each tool's input schema
     in place so the model passes a JSON string the request builder forwards as
@@ -510,14 +493,13 @@ def _stringify_json_query_params(route: object, component: object) -> None:
     props = params.get("properties")
     if not isinstance(props, dict):
         return
-    dataset_name = _FILTER_DATASETS.get(getattr(component, "name", ""))
-    for name, describe in (
-        ("conditions", _conditions_description),
-        ("sorting", _sorting_description),
-    ):
-        schema = props.get(name)
-        if isinstance(schema, dict) and schema.get("type") == "array":
-            props[name] = {"type": "string", "description": describe(dataset_name)}
+    schema = props.get("conditions")
+    if isinstance(schema, dict) and schema.get("type") == "array":
+        dataset_name = _FILTER_DATASETS.get(getattr(component, "name", ""))
+        props["conditions"] = {
+            "type": "string",
+            "description": _conditions_description(dataset_name),
+        }
 
 
 # A tool's input schema is what a model reads to call it, so it carries only

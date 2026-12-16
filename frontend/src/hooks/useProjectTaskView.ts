@@ -18,7 +18,6 @@ import {
   type ListLayoutDefinitionInput,
   type ListLayoutRead,
   type ListLayoutReadKind,
-  type SortField,
   type TaskStatusRead,
   Tool,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -51,6 +50,7 @@ import { TASK_LIST_SHAPE, TASK_PRESETS, taskLayoutFor } from "@/lib/layouts/task
 import { pageParts, type StoredRegions } from "@/ui/layouts/detailLayout";
 import { columnsOf } from "@/ui/layouts/draft";
 import { catalogChoices, viewGrouping } from "@/ui/layouts/grouping";
+import type { SortField } from "@/ui/layouts/layoutSet";
 import { detailLayoutOf, listLayouts } from "@/ui/layouts/layoutSet";
 import { type Preset, presetsOf } from "@/ui/layouts/presets";
 
@@ -309,7 +309,7 @@ export const useProjectTaskTableState = (
     [grouping, sorting, setGrouping, setSorting]
   );
 
-/** The order a list shows tasks in, as the endpoint's `sorting`: the table's
+/** The order a list shows tasks in, as the fields of the endpoint's `sort`: the table's
  *  sort while it is the layout, and the project's order in every other. */
 export const taskViewSorting = (
   kind: ListLayoutReadKind,

@@ -13,8 +13,14 @@ import type {
   ListLayoutDefinitionInput,
   ListLayoutRead,
   ListLayoutReadKind,
-  SortField,
+  SortDir,
 } from "@/api/generated/initiativeAPI.schemas";
+
+/** A field a list is ordered by, and which way. */
+export interface SortField {
+  field: string;
+  dir?: SortDir;
+}
 
 /** A preset as a list's layout keeps it: its name (none for a shipped one no
  *  one renamed; a tool plug-in's shipped one's in each language it ships),

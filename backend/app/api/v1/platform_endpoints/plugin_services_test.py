@@ -45,8 +45,8 @@ from app.testing.factories import (
 )
 from app.testing.fake_vendor import declarative_github
 
-BASE = "/api/v1/plugin-services/"
-PUBLISHERS = "/api/v1/plugin-publishers/"
+BASE = "/api/v1/plugin-services"
+PUBLISHERS = "/api/v1/plugin-publishers"
 PLUGIN_URL = "http://127.0.0.1:9100"
 LISTING_UID = "K7M2QX8N4TVB9C"
 NEW = {"public_id": "acme.widgets", "base_url": PLUGIN_URL}
@@ -79,7 +79,7 @@ async def _seed(session: AsyncSession, **overrides) -> PluginServiceRegistration
 
 async def _listed(client: AsyncClient, headers: dict[str, str], row_id: int) -> dict:
     """One registration as the operator reads it."""
-    response = await client.get(f"{BASE}{row_id}", headers=headers)
+    response = await client.get(f"{BASE}/{row_id}", headers=headers)
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -105,23 +105,23 @@ async def test_only_the_owner_tier_reaches_the_registry(
         headers = get_auth_headers(await create_user(session, role=role))
         answers = {
             "list": await client.get(BASE, headers=headers),
-            "read": await client.get(f"{BASE}{row.id}", headers=headers),
+            "read": await client.get(f"{BASE}/{row.id}", headers=headers),
             "create": await client.post(BASE, headers=headers, json=NEW),
             "edit": await client.patch(
-                f"{BASE}{row.id}", headers=headers, json={"suspended": True}
+                f"{BASE}/{row.id}", headers=headers, json={"suspended": True}
             ),
-            "delete": await client.delete(f"{BASE}{row.id}", headers=headers),
-            "keys": await client.get(f"{BASE}{row.id}/connect", headers=headers),
+            "delete": await client.delete(f"{BASE}/{row.id}", headers=headers),
+            "keys": await client.get(f"{BASE}/{row.id}/connect", headers=headers),
             "connect": await client.post(
-                f"{BASE}{row.id}/connect",
+                f"{BASE}/{row.id}/connect",
                 headers=headers,
                 json={"keys": [{"kid": "k", "fingerprint": "x"}]},
             ),
             "vendor setup": await client.post(
-                f"{BASE}{row.id}/vendor-setup", headers=headers, json={}
+                f"{BASE}/{row.id}/vendor-setup", headers=headers, json={}
             ),
             "vendor setup complete": await client.post(
-                f"{BASE}{row.id}/vendor-setup/complete",
+                f"{BASE}/{row.id}/vendor-setup/complete",
                 headers=headers,
                 json={"code": "c", "state": "s"},
             ),
@@ -130,7 +130,7 @@ async def test_only_the_owner_tier_reaches_the_registry(
                 PUBLISHERS, headers=headers, json={"prefix": "x", "display_name": "X"}
             ),
             "edit publisher": await client.patch(
-                f"{PUBLISHERS}{row.publisher_id}",
+                f"{PUBLISHERS}/{row.publisher_id}",
                 headers=headers,
                 json={"enabled": False},
             ),
@@ -232,7 +232,7 @@ async def test_owner_creates_a_registration_as_stated(
             BASE, headers=owner.headers, json={**NEW, stated: None}
         )
         edited = await client.patch(
-            f"{BASE}{row.id}", headers=owner.headers, json={stated: ["projects:write"]}
+            f"{BASE}/{row.id}", headers=owner.headers, json={stated: ["projects:write"]}
         )
         for answer in (created, edited):
             if (
@@ -273,15 +273,15 @@ async def test_owner_lists_pages_and_deletes_registrations(
     assert entry["jwks"]["keys"]
 
     capfd.readouterr()
-    assert (await client.delete(f"{BASE}{row.id}", headers=headers)).status_code == 204
+    assert (await client.delete(f"{BASE}/{row.id}", headers=headers)).status_code == 204
     rows = emitted(capfd, AuditEventType.PLUGIN_SERVICE_DELETED)
     assert [(r["actor_user_id"], r["target"]) for r in rows] == [
         (owner.user.id, {"type": "plugin_service_registration", "id": row.id})
     ]
     assert (await client.get(BASE, headers=headers)).json()["items"] == []
-    assert (await client.get(f"{BASE}{row.id}", headers=headers)).status_code == 404
+    assert (await client.get(f"{BASE}/{row.id}", headers=headers)).status_code == 404
     missing = await client.patch(
-        f"{BASE}999999", headers=headers, json={"suspended": True}
+        f"{BASE}/999999", headers=headers, json={"suspended": True}
     )
     assert missing.status_code == 404
     assert missing.json()["code"] == PluginServiceMessages.NOT_FOUND
@@ -335,7 +335,7 @@ async def test_the_key_set_is_read_at_its_address_or_pinned_as_confirmed(
     )
 
     set_it = await client.patch(
-        f"{BASE}{hosted.id}",
+        f"{BASE}/{hosted.id}",
         headers=owner.headers,
         json={"jwks_uri": "https://plugin.example.com/jwks.json", "jwks": {}},
     )
@@ -345,7 +345,7 @@ async def test_the_key_set_is_read_at_its_address_or_pinned_as_confirmed(
     assert set_it.json()["live"] is True
 
     elsewhere = await client.patch(
-        f"{BASE}{hosted.id}",
+        f"{BASE}/{hosted.id}",
         headers=owner.headers,
         json={"jwks_uri": "https://keys.example.net/jwks.json"},
     )
@@ -369,9 +369,9 @@ async def test_the_key_set_is_read_at_its_address_or_pinned_as_confirmed(
 
     monkeypatch.setattr(plugin_keys, "request_public_target", through_the_plugin)
 
-    shown = await client.get(f"{BASE}{row.id}/connect", headers=owner.headers)
+    shown = await client.get(f"{BASE}/{row.id}/connect", headers=owner.headers)
     assert shown.status_code == 200, shown.text
-    (confirmed,) = shown.json()
+    (confirmed,) = shown.json()["items"]
     assert confirmed["kid"] == "acme.widgets-1"
     assert confirmed["fingerprint"] == plugin_keys.jwk_thumbprint(served[0]["keys"][0])
     assert fetched == [f"{PLUGIN_URL}/.well-known/jwks.json"]
@@ -379,7 +379,7 @@ async def test_the_key_set_is_read_at_its_address_or_pinned_as_confirmed(
 
     capfd.readouterr()
     pinned = await client.post(
-        f"{BASE}{row.id}/connect",
+        f"{BASE}/{row.id}/connect",
         headers=owner.headers,
         json={"keys": [confirmed]},
     )
@@ -393,7 +393,7 @@ async def test_the_key_set_is_read_at_its_address_or_pinned_as_confirmed(
     # The plug-in's set moves: nothing follows it until the operator connects again.
     served[0] = _key_set(_MOVED_KEY, kid="acme.widgets-1")
     stale = await client.post(
-        f"{BASE}{row.id}/connect",
+        f"{BASE}/{row.id}/connect",
         headers=owner.headers,
         json={"keys": [confirmed]},
     )
@@ -413,7 +413,7 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
     headers = owner.headers
     row = await _seed(session)
     unchanged = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"suspended": False, "mandatory": False},
     )
@@ -422,7 +422,7 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
     assert emitted(capfd, AuditEventType.PLUGIN_SERVICE_UPDATED) == []
 
     response = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"mandatory": True, "suspended": True},
     )
@@ -441,14 +441,14 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
     assert rows[0]["detail"]["values"]["mandatory"] == {"from": False, "to": True}
 
     lifted = await client.patch(
-        f"{BASE}{row.id}", headers=headers, json={"suspended": False}
+        f"{BASE}/{row.id}", headers=headers, json={"suspended": False}
     )
     assert lifted.status_code == 200, lifted.text
     assert lifted.json()["suspended_at"] is None
 
     # The browser address round trips and clears.
     set_it = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"page_origin": "https://plugin.example.com"},
     )
@@ -458,7 +458,7 @@ async def test_patch_sets_the_operator_only_fields_and_the_browser_address(
     assert set_it.json()["allowed_origins"] == ["https://plugin.example.com"]
 
     cleared = await client.patch(
-        f"{BASE}{row.id}", headers=headers, json={"page_origin": ""}
+        f"{BASE}/{row.id}", headers=headers, json={"page_origin": ""}
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["page_origin"] is None
@@ -485,7 +485,7 @@ async def test_patch_replaces_a_beta_plugins_communities(
     capfd.readouterr()
 
     response = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"beta_community_ids": [kept.id, added.id]},
     )
@@ -505,19 +505,19 @@ async def test_patch_replaces_a_beta_plugins_communities(
     }
 
     unknown = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"beta_community_ids": [kept.id, added.id + 1000]},
     )
     assert unknown.status_code == 400
     assert unknown.json()["code"] == GuildMessages.COMMUNITY_NOT_FOUND
     for reach in ({"beta_community_ids": []}, {"beta_everywhere": True}):
-        not_beta = await client.patch(f"{BASE}{plain.id}", headers=headers, json=reach)
+        not_beta = await client.patch(f"{BASE}/{plain.id}", headers=headers, json=reach)
         assert not_beta.status_code == 409
         assert not_beta.json()["code"] == PluginServiceMessages.NOT_BETA
     assert body["beta_everywhere"] is False
     opened = await client.patch(
-        f"{BASE}{row.id}", headers=headers, json={"beta_everywhere": True}
+        f"{BASE}/{row.id}", headers=headers, json={"beta_everywhere": True}
     )
     assert opened.json()["beta_everywhere"] is True
     [record] = emitted(capfd, AuditEventType.PLUGIN_SERVICE_UPDATED)
@@ -637,7 +637,7 @@ async def test_owner_adds_lists_and_switches_off_a_publisher(
     ]
 
     listed = await client.get(PUBLISHERS, headers=headers)
-    assert "private-plugins" in {entry["prefix"] for entry in listed.json()}
+    assert "private-plugins" in {entry["prefix"] for entry in listed.json()["items"]}
 
     again = await client.post(
         PUBLISHERS,
@@ -654,7 +654,7 @@ async def test_owner_adds_lists_and_switches_off_a_publisher(
         assert refused.status_code in (400, 422), (prefix, refused.text)
 
     missing = await client.patch(
-        f"{PUBLISHERS}999999", headers=headers, json={"enabled": False}
+        f"{PUBLISHERS}/999999", headers=headers, json={"enabled": False}
     )
     assert missing.status_code == 404
     assert missing.json()["code"] == PluginServiceMessages.PUBLISHER_NOT_FOUND
@@ -664,7 +664,7 @@ async def test_owner_adds_lists_and_switches_off_a_publisher(
     capfd.readouterr()
 
     off = await client.patch(
-        f"{PUBLISHERS}{row.publisher_id}",
+        f"{PUBLISHERS}/{row.publisher_id}",
         headers=headers,
         json={"enabled": False, "display_name": "Acme, paused"},
     )
@@ -744,13 +744,13 @@ async def test_the_form_takes_the_vendor_values_the_listing_asks_for(
     )
     assert body["vendor_setup"] is None
     no_setup = await client.post(
-        f"{BASE}{row.id}/vendor-setup", headers=headers, json={}
+        f"{BASE}/{row.id}/vendor-setup", headers=headers, json={}
     )
     assert no_setup.status_code == 409
     assert no_setup.json()["code"] == PluginServiceMessages.VENDOR_SETUP_UNAVAILABLE
 
     unknown = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"webhook_secret": "x"}},
     )
@@ -759,7 +759,7 @@ async def test_the_form_takes_the_vendor_values_the_listing_asks_for(
 
     partial = (
         await client.patch(
-            f"{BASE}{row.id}",
+            f"{BASE}/{row.id}",
             headers=headers,
             json={"vendor_values": {"client_id": "widget-app"}},
         )
@@ -768,7 +768,7 @@ async def test_the_form_takes_the_vendor_values_the_listing_asks_for(
     assert partial["live"] is False
 
     response = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={
             "vendor_values": {
@@ -790,13 +790,13 @@ async def test_the_form_takes_the_vendor_values_the_listing_asks_for(
 
     # Left out, a secret is kept; sent empty, it is cleared.
     kept = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"client_id": "widget-app-2"}},
     )
     assert kept.json()["vendor_set"] == ["client_id", "client_secret"]
     cleared = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"client_secret": ""}},
     )
@@ -883,7 +883,7 @@ async def _github_registration(session: AsyncSession) -> PluginServiceRegistrati
 
 async def _start(client: AsyncClient, headers, row_id: int, **body) -> dict:
     response = await client.post(
-        f"{BASE}{row_id}/vendor-setup", headers=headers, json=body
+        f"{BASE}/{row_id}/vendor-setup", headers=headers, json=body
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -891,7 +891,7 @@ async def _start(client: AsyncClient, headers, row_id: int, **body) -> dict:
 
 async def _complete(client: AsyncClient, headers, row_id: int, state: str):
     return await client.post(
-        f"{BASE}{row_id}/vendor-setup/complete",
+        f"{BASE}/{row_id}/vendor-setup/complete",
         headers=headers,
         json={"code": "abc123", "state": state},
     )
@@ -934,7 +934,7 @@ async def test_the_github_setup_is_finished_by_who_started_it_for_that_plugin(
         "https://github.com/organizations/acme-org/settings/apps/new"
     )
     refused = await client.post(
-        f"{BASE}{row.id}/vendor-setup",
+        f"{BASE}/{row.id}/vendor-setup",
         headers=a.headers,
         json={"organization": "acme/org"},
     )
@@ -1015,7 +1015,7 @@ async def test_a_github_setup_that_does_not_finish_writes_nothing(
 
     _github(monkeypatch, answer={**CONVERSION, "webhook_secret": None})
     await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=a.headers,
         json={"vendor_values": {"client_id": "earlier-app"}},
     )
@@ -1191,7 +1191,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
 
     sent = _vendor_answers(monkeypatch, body={"id": 7, "name": "widgets-for-acme"})
     unknown = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={
             "vendor_values": {"app_id": "7", "app_name": "widgets", "private_key": pem}
@@ -1212,7 +1212,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
     # The vendor refusing the signed JWT blames the id and key.
     _vendor_answers(monkeypatch, status=401, body={"message": "bad credentials"})
     refused = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"app_id": "8", "app_name": "x", "private_key": pem}},
     )
@@ -1221,7 +1221,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
 
     sent = _vendor_answers(monkeypatch, body={"name": "x"})
     not_a_key = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={
             "vendor_values": {
@@ -1238,7 +1238,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
 
     sent = _vendor_answers(monkeypatch, body={"id": 7, "name": "widgets"})
     known = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={
             "vendor_values": {"app_id": "7", "app_name": "widgets", "private_key": pem}
@@ -1260,7 +1260,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
 
     # A save that sets nothing the check reads does not ask the vendor.
     again = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"hook_secret": "s3cr3t"}},
     )
@@ -1271,7 +1271,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
     # A vendor that cannot be asked does not stop a save.
     sent = _vendor_answers(monkeypatch, fail=True)
     unasked = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={"vendor_values": {"app_id": "9", "app_name": "x", "private_key": pem}},
     )
@@ -1296,7 +1296,7 @@ async def test_the_plugins_vendor_check_decides_what_is_saved(
     monkeypatch.setattr(declarative, "vendor_check", while_another_save_lands)
 
     changed = await client.patch(
-        f"{BASE}{row.id}",
+        f"{BASE}/{row.id}",
         headers=headers,
         json={
             "vendor_values": {"app_id": "7", "app_name": "widgets", "private_key": pem}

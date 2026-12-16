@@ -522,7 +522,7 @@ class TestAToolPluginsDashboards:
         )
         await session.commit()
         installed = await client.post(
-            seat.g("/plugins/"),
+            seat.g("/plugins"),
             headers=seat.headers,
             json={"listing_uid": COUNTERS_UID, "placements": "all"},
         )
@@ -530,13 +530,13 @@ class TestAToolPluginsDashboards:
 
         async def counter(actor, group_name: str, name: str) -> int:
             group = await client.post(
-                actor.g(f"/plugin-tools/{GROUP}/"),
+                actor.g(f"/plugin-tools/{GROUP}"),
                 headers=actor.headers,
                 json={"initiative_id": member.initiative.id, "name": group_name},
             )
             assert group.status_code == 201, group.text
             made = await client.post(
-                actor.g(f"/plugin-tools/{COUNTER}/"),
+                actor.g(f"/plugin-tools/{COUNTER}"),
                 headers=actor.headers,
                 json={"parent_id": group.json()["id"], "name": name},
             )

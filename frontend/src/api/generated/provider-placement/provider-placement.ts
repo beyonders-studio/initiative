@@ -21,11 +21,11 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  CommunityNarrowingPending,
+  ItemListCommunityNarrowingPending,
+  ItemListPlacementCommunityRead,
+  ItemListPlacementInitiativeRead,
   ListPlacementCommunitiesParams,
-  PlacementCommunityRead,
   PlacementEverywhereUpdate,
-  PlacementInitiativeRead,
   Problem,
   ProviderPlacementResponse,
   ProviderPlacementRuleCreate,
@@ -62,13 +62,13 @@ export const listProviderPlacement = (
   signal?: AbortSignal
 ) => {
   return apiMutator<ProviderPlacementResponse>(
-    { url: `/api/v1/settings/placement/`, method: "GET", signal },
+    { url: `/api/v1/settings/placement`, method: "GET", signal },
     options
   );
 };
 
 export const getListProviderPlacementQueryKey = () => {
-  return [`/api/v1/settings/placement/`] as const;
+  return [`/api/v1/settings/placement`] as const;
 };
 
 export const getListProviderPlacementQueryOptions = <
@@ -185,7 +185,7 @@ export const listPlacementRequests = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityNarrowingPending[]>(
+  return apiMutator<ItemListCommunityNarrowingPending>(
     { url: `/api/v1/settings/placement/requests`, method: "GET", signal },
     options
   );
@@ -401,7 +401,7 @@ export const listPlacementCommunities = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PlacementCommunityRead[]>(
+  return apiMutator<ItemListPlacementCommunityRead>(
     { url: `/api/v1/settings/placement/communities`, method: "GET", params, signal },
     options
   );
@@ -535,7 +535,7 @@ export const listPlacementTargets = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PlacementInitiativeRead[]>(
+  return apiMutator<ItemListPlacementInitiativeRead>(
     {
       url: `/api/v1/settings/placement/providers/${providerId}/communities/${communityId}/initiatives`,
       method: "GET",

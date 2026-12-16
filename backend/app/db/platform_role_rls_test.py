@@ -165,7 +165,7 @@ async def test_the_moved_endpoints_run_role_scoped(client, acting_user):
     holds above RLS, so a member lacks ``users.read``. A public config read
     works for a non-owner even when the singleton row is absent: the
     privilege-tolerant lazy-create degrades to a transient default instead of
-    faulting on the owner-only write. ``PUT /settings/interface`` runs as
+    faulting on the owner-only write. ``PATCH /settings/interface`` runs as
     ``platform_owner``, and the owner-only GRANT + ``app_settings_owner``
     policy let the write through."""
     support = await acting_user("support")
@@ -181,7 +181,7 @@ async def test_the_moved_endpoints_run_role_scoped(client, acting_user):
     resp = await client.get("/api/v1/config", headers=member.headers)
     assert resp.status_code == 200
 
-    resp = await client.put(
+    resp = await client.patch(
         "/api/v1/settings/interface",
         headers=owner.headers,
         json={"light_accent_color": "#123456", "dark_accent_color": "#654321"},

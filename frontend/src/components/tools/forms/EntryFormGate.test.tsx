@@ -26,7 +26,7 @@ const owing = () => {
     definition: { id: 501, name: "How did you find us?", type: MetadataType.text },
   });
   server.use(
-    communityHttp.get("/entry-form/", () =>
+    communityHttp.get("/entry-form", () =>
       HttpResponse.json({
         form_id: 5,
         window_hours: 24,

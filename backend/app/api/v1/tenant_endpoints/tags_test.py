@@ -114,7 +114,7 @@ async def test_task_tags_are_set_and_bulk_edited_by_whoever_may_write(
 
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     created = await client.post(
-        member.g("/tags/"),
+        member.g("/tags"),
         headers=member.headers,
         json={"name": "Folk Tag", "color": "#112233"},
     )
@@ -257,7 +257,7 @@ async def test_every_tool_and_tag_target_is_tagged_and_listed_on_its_tag(
             json={"tag_ids": [tag.id]},
         )
         assert response.status_code == 200, (tool, response.text)
-        assert [t["id"] for t in response.json()] == [tag.id], tool
+        assert [t["id"] for t in response.json()["items"]] == [tag.id], tool
     response = await client.put(
         a.g("/tools/task/1/tags"), headers=a.headers, json={"tag_ids": []}
     )
@@ -268,7 +268,7 @@ async def test_every_tool_and_tag_target_is_tagged_and_listed_on_its_tag(
     # differs between one tool's listing and the next is only whether it
     # remembered to ask for them.
     for tool, entity in tools.items():
-        listing = await client.get(a.g(f"/{tool.route_segment}/"), headers=a.headers)
+        listing = await client.get(a.g(f"/{tool.route_segment}"), headers=a.headers)
         assert listing.status_code == 200, (tool, listing.text)
         body = listing.json()
         rows = body["items"] if isinstance(body, dict) else body
@@ -344,7 +344,7 @@ async def test_a_tool_plugins_rows_are_tagged_as_a_tools_are(
         json={"tag_ids": [tag.id]},
     )
     assert response.status_code == 200, response.text
-    assert [t["id"] for t in response.json()] == [tag.id]
+    assert [t["id"] for t in response.json()["items"]] == [tag.id]
     response = await client.put(
         seat.g(f"/tools/{tool.kind}/{group}/comments"),
         headers=seat.headers,

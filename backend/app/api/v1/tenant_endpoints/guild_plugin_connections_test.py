@@ -259,7 +259,7 @@ async def test_a_service_listing_installs_without_waiting_on_a_connection(
     )
     a = await acting_user(guild_role=CommunityRole.superadmin)
     response = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": uid}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": uid}
     )
     assert response.status_code == 201, response.text
     plugin_id = response.json()["id"]
@@ -368,7 +368,7 @@ async def test_the_seat_configures_a_credential_that_reads_back_only_as_presence
         assert block["values"] == values
         assert block["has_value"] == {"shop_domain": True, "admin_token": True}
         assert SECRET not in read.text
-        listed = await client.get(viewer.g("/plugins/"), headers=viewer.headers)
+        listed = await client.get(viewer.g("/plugins"), headers=viewer.headers)
         assert SECRET not in listed.text
 
     response = await client.delete(
@@ -457,7 +457,7 @@ class TestSettings:
         ):
             seat = await _seat(acting_user, session, name)
             response = await client.post(
-                seat.g("/plugins/"),
+                seat.g("/plugins"),
                 headers=seat.headers,
                 json={"listing_uid": SETTINGS_UID},
             )
@@ -594,7 +594,7 @@ class TestSettings:
         )
         xeno = await _seat(acting_user, session, "Xeno")
         installed = await client.post(
-            xeno.g("/plugins/"),
+            xeno.g("/plugins"),
             headers=xeno.headers,
             json={"listing_uid": SETTINGS_UID},
         )
@@ -611,7 +611,7 @@ class TestSettings:
         for name in ("Acme", "Beta"):
             seat = await _seat(acting_user, session, name)
             installed = await client.post(
-                seat.g("/plugins/"),
+                seat.g("/plugins"),
                 headers=seat.headers,
                 json={"listing_uid": SETTINGS_UID},
             )
@@ -1033,13 +1033,13 @@ async def test_the_seat_upgrades_an_install_to_the_current_version(
     a = await acting_user(guild_role=CommunityRole.superadmin)
     member = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     installed = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": UPGRADE_UID}
     )
     plugin_id = installed.json()["id"]
     assert installed.json()["listing_version"] == "1.0.0"
     service_id = (
         await client.post(
-            a.g("/plugins/"), headers=a.headers, json={"listing_uid": service_uid}
+            a.g("/plugins"), headers=a.headers, json={"listing_uid": service_uid}
         )
     ).json()["id"]
 

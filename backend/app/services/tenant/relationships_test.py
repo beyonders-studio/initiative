@@ -84,11 +84,11 @@ async def test_what_the_edge_table_gates_records_and_purges(
         initiative_role="member",
     )
     response = await client.get(
-        reader.g(f"/relationships/?entity=project:{owner.project.id}"),
+        reader.g(f"/relationships?entity=project:{owner.project.id}"),
         headers=reader.headers,
     )
     assert response.status_code == 200, response.text
-    assert response.json() == []
+    assert response.json()["items"] == []
 
     # One-parent is a picker's rule: a part may belong to two wholes.
     part = await create_task(session, owner.project, title="Shared step")

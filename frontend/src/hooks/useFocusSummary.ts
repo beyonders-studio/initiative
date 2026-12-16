@@ -309,7 +309,7 @@ export function useFocusSummary() {
       page: 1,
       page_size: FETCH_SIZE,
       slim: true,
-      sorting: [{ field: "due_date", dir: "asc" }],
+      sort: "due_date",
       tz: timezone,
     }),
     [today, prefs.horizons, timezone]

@@ -418,7 +418,7 @@ async def test_an_install_rewrites_and_removes_only_its_own_subscriptions(
         assert listed.status_code == 200, listed.text
         return [
             row["community_ref"]
-            for row in listed.json()
+            for row in listed.json()["items"]
             if row["id"] == kept.json()["id"]
         ]
 

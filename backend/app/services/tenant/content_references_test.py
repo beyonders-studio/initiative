@@ -305,14 +305,14 @@ async def test_comments_and_the_body_are_read_together(session, acting_user):
 async def _referenced(client, actor, entity: str) -> set[tuple[str, int]]:
     """What the API lists ``entity`` as referring to, for ``actor``."""
     response = await client.get(
-        actor.g("/relationships/"),
+        actor.g("/relationships"),
         headers=actor.headers,
         params={"entity": entity, "relationship_type": "references"},
     )
     assert response.status_code == 200, response.text
     return {
         (edge["other"]["type"], edge["other"]["id"])
-        for edge in response.json()
+        for edge in response.json()["items"]
         if edge["direction"] == "outbound"
     }
 
@@ -339,7 +339,7 @@ async def test_a_tool_plugins_rows_are_referenced_as_a_built_in_tools_are(
     item_word = item_kind.replace("_", "-")
 
     response = await client.post(
-        seat.g("/comments/"),
+        seat.g("/comments"),
         headers=seat.headers,
         json={
             "subject_type": "task",

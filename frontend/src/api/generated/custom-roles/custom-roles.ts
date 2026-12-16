@@ -23,10 +23,11 @@ import type {
 import type {
   CustomRoleAssignment,
   CustomRoleCreate,
-  CustomRoleHolder,
   CustomRoleRead,
   CustomRoleUpdate,
   HeldSurfacesRead,
+  ItemListCustomRoleHolder,
+  ItemListCustomRoleRead,
   Problem,
 } from "../initiativeAPI.schemas";
 
@@ -60,14 +61,14 @@ export const listCustomRoles = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CustomRoleRead[]>(
-    { url: `/api/v1/c/${communityId}/custom-roles/`, method: "GET", signal },
+  return apiMutator<ItemListCustomRoleRead>(
+    { url: `/api/v1/c/${communityId}/custom-roles`, method: "GET", signal },
     options
   );
 };
 
 export const getListCustomRolesQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/custom-roles/`] as const;
+  return [`/api/v1/c/${communityId}/custom-roles`] as const;
 };
 
 export const getListCustomRolesQueryOptions = <
@@ -184,7 +185,7 @@ export const createCustomRole = (
 ) => {
   return apiMutator<CustomRoleRead>(
     {
-      url: `/api/v1/c/${communityId}/custom-roles/`,
+      url: `/api/v1/c/${communityId}/custom-roles`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: customRoleCreate,
@@ -576,7 +577,7 @@ export const listCustomRoleHolders = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CustomRoleHolder[]>(
+  return apiMutator<ItemListCustomRoleHolder>(
     { url: `/api/v1/c/${communityId}/custom-roles/holders`, method: "GET", signal },
     options
   );

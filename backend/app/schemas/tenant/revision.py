@@ -51,7 +51,7 @@ class RevisionRead(SanitizedBaseModel):
 
 class RevisionPage(SanitizedBaseModel):
     """A page of an item's history, newest first. Ask for the next with
-    ``before`` set to ``next_before``, which is ``None`` at the end."""
+    ``cursor`` set to ``next_cursor``, which is ``None`` at the end."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
@@ -59,7 +59,7 @@ class RevisionPage(SanitizedBaseModel):
     #: Where the next page starts. Not the last item's id: a revision whose
     #: every change names a column the item no longer has is passed over,
     #: and a page can hold nothing else.
-    next_before: int | None = None
+    next_cursor: int | None = None
 
 
 class ChangeSummaryRequest(SanitizedBaseModel):

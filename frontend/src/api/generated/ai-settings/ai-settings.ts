@@ -26,6 +26,7 @@ import type {
   AIConnectionTestResponse,
   AIConnectionUpdate,
   AIModelsResponse,
+  ItemListAIConnectionResponse,
   PlatformAISettings,
   Problem,
   ResolvedAISettingsResponse,
@@ -271,7 +272,7 @@ export const listPlatformConnections = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<AIConnectionResponse[]>(
+  return apiMutator<ItemListAIConnectionResponse>(
     { url: `/api/v1/settings/ai/platform/connections`, method: "GET", signal },
     options
   );
@@ -486,7 +487,7 @@ export const updatePlatformConnection = (
   return apiMutator<AIConnectionResponse>(
     {
       url: `/api/v1/settings/ai/platform/connections/${connectionId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: aIConnectionUpdate,
       signal,
@@ -827,7 +828,7 @@ export const listCommunityConnections = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<AIConnectionResponse[]>(
+  return apiMutator<ItemListAIConnectionResponse>(
     { url: `/api/v1/c/${communityId}/settings/ai/connections`, method: "GET", signal },
     options
   );
@@ -1057,7 +1058,7 @@ export const updateCommunityConnection = (
   return apiMutator<AIConnectionResponse>(
     {
       url: `/api/v1/c/${communityId}/settings/ai/connections/${connectionId}`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: aIConnectionUpdate,
       signal,

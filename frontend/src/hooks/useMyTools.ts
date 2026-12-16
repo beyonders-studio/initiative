@@ -15,6 +15,7 @@ import type { MyToolCountsResponse, Tool } from "@/api/generated/initiativeAPI.s
 import { useGetMyToolCounts } from "@/api/generated/my-tools/my-tools";
 import type { ToolMyListParams } from "@/hooks/toolHooks";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
+import { sortParam } from "@/lib/filters/listParams";
 import type { ToolRow } from "@/lib/toolRows";
 import { buildToolRows, oneToolResponse } from "@/lib/toolRows";
 import { TOOLS } from "@/lib/tools";
@@ -56,7 +57,7 @@ export function useMyToolRows(tool: Tool, page: number, pageSize: number, view: 
       : {}),
     ...(view.search ? { search: view.search } : {}),
     ...(view.createdByMe ? { created_by_me: true } : {}),
-    ...(view.sortBy ? { sort_by: view.sortBy, sort_dir: view.sortDir ?? "asc" } : {}),
+    ...(view.sortBy ? { sort: sortParam([{ field: view.sortBy, dir: view.sortDir }]) } : {}),
   };
 
   const results = useQueries({
@@ -125,8 +126,7 @@ export function useRecentlyChangedTools(tools: readonly Tool[], limit: number) {
   const params: MyToolListParams = {
     page: 1,
     page_size: limit,
-    sort_by: "updated_at",
-    sort_dir: "desc",
+    sort: "-updated_at",
   };
   const { pages, loading, failed } = useQueries({
     queries: TOOLS.map((candidate) => ({

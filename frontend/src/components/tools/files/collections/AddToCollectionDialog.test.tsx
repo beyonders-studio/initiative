@@ -28,7 +28,7 @@ describe("AddToCollectionDialog", () => {
   it("offers only the collections the reader may change, and puts the files in one", async () => {
     let added: unknown = null;
     server.use(
-      communityHttp.get("/collections/", () =>
+      communityHttp.get("/collections", () =>
         HttpResponse.json({
           items: [
             buildCollection({ id: 2, name: "Store assets" }),
@@ -57,12 +57,12 @@ describe("AddToCollectionDialog", () => {
     let added: unknown = null;
     const credit = buildPropertyDefinition({ id: 21, name: "Credit", type: "text" });
     server.use(
-      communityHttp.get("/collections/", () =>
+      communityHttp.get("/collections", () =>
         HttpResponse.json({
           items: [buildCollection({ id: 2, name: "Store assets", metadata: [credit] })],
         })
       ),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             tool: "collection",
@@ -111,10 +111,10 @@ describe("AddToCollectionDialog", () => {
   it("says so when what the collection requires cannot be read", async () => {
     let added = false;
     server.use(
-      communityHttp.get("/collections/", () =>
+      communityHttp.get("/collections", () =>
         HttpResponse.json({ items: [buildCollection({ id: 2, name: "Store assets" })] })
       ),
-      communityHttp.get("/layouts/", () => new HttpResponse(null, { status: 500 })),
+      communityHttp.get("/layouts", () => new HttpResponse(null, { status: 500 })),
       communityHttp.post("/collections/:id/files", () => {
         added = true;
         return HttpResponse.json(buildCollection({ id: 2 }));
@@ -138,26 +138,28 @@ describe("AddToCollectionDialog", () => {
     server.use(
       communityHttp.get("/collections/shapes", () => {
         shapesRead += 1;
-        return HttpResponse.json([
-          {
-            key: "starters",
-            name: "Starters",
-            entries: [
-              {
-                key: "catalog",
-                name: "Catalog",
-                hint: "Things to choose from, priced and rated.",
-                lists: ["grid", "table"],
-                metadata: [
-                  { name: "Price", type: "currency", display: null, currency: "USD" },
-                  { name: "Rating", type: "scale", display: "stars", currency: null },
-                ],
-              },
-            ],
-          },
-        ]);
+        return HttpResponse.json({
+          items: [
+            {
+              key: "starters",
+              name: "Starters",
+              entries: [
+                {
+                  key: "catalog",
+                  name: "Catalog",
+                  hint: "Things to choose from, priced and rated.",
+                  lists: ["grid", "table"],
+                  metadata: [
+                    { name: "Price", type: "currency", display: null, currency: "USD" },
+                    { name: "Rating", type: "scale", display: "stars", currency: null },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
       }),
-      communityHttp.post("/collections/", async ({ request }) => {
+      communityHttp.post("/collections", async ({ request }) => {
         created = await request.json();
         return HttpResponse.json(buildCollection({ id: 9, name: "Round 4" }), { status: 201 });
       })
@@ -194,11 +196,11 @@ describe("AddToCollectionDialog", () => {
   it("starts a new collection with the shape of another", async () => {
     let created: unknown = null;
     server.use(
-      communityHttp.get("/collections/", () =>
+      communityHttp.get("/collections", () =>
         HttpResponse.json({ items: [buildCollection({ id: 2, name: "Store assets" })] })
       ),
-      communityHttp.get("/collections/shapes", () => HttpResponse.json([])),
-      communityHttp.post("/collections/", async ({ request }) => {
+      communityHttp.get("/collections/shapes", () => HttpResponse.json({ items: [] })),
+      communityHttp.post("/collections", async ({ request }) => {
         created = await request.json();
         return HttpResponse.json(buildCollection({ id: 9 }), { status: 201 });
       })

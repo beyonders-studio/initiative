@@ -49,6 +49,7 @@ from app.db import post_commit
 from app.db.errors import dbapi_constraint
 from app.db.guild_standing import ActorContext, InstallContext
 from app.db.plugin_tools import CHECKED_FIELD, NUMBER, NUMBER_LIMIT
+from app.db.query import parse_sort, sort_clauses
 from app.db.session import routed_guild_id, routed_tools
 from app.db.tool_rows import Located, ToolRow, load_row, locate, row_of, select_rows
 from app.models.platform.guild import GuildMembership
@@ -439,14 +440,13 @@ def listed(
     context: ActorContext,
     search: str | None = None,
     tag_ids: Sequence[int] = (),
-    sort_by: str | None = None,
-    descending: bool = False,
+    sort: str | None = None,
 ) -> tuple[sa.Select[Any], sa.Select[Any]]:
     """What reads ``located``'s rows under ``under``, and what counts them:
     narrowed to those whose indexed text matches ``search`` and those
     carrying any of ``tag_ids``, as a built-in tool's list narrows, and in
-    their own order, or by ``sort_by``, a declared field or one every row has,
-    where it names one."""
+    their own order, or by ``sort``'s fields, declared ones or ones every row
+    has."""
     table = located.table
     where = _under(located, under, archived=archived)
     record = next(
@@ -465,15 +465,14 @@ def listed(
                 )
             )
         )
-    order = [table.c.position, table.c.id]
-    if sort_by in _SORTED_COLUMNS or sort_by in declared_fields(located):
-        column = table.c[sort_by]
-        order = [
-            (column.desc() if descending else column.asc()).nulls_last(),
-            table.c.id,
-        ]
+    columns = {
+        name: table.c[name]
+        for name in (*_SORTED_COLUMNS, *declared_fields(located))
+        if name in table.c
+    }
+    order = sort_clauses(parse_sort(sort, columns), columns) or [table.c.position]
     return (
-        select_rows(located, tools).where(*where).order_by(*order),
+        select_rows(located, tools).where(*where).order_by(*order, table.c.id),
         select(sa.func.count()).select_from(table).where(*where),
     )
 

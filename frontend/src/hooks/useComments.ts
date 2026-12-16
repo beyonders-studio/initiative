@@ -14,14 +14,15 @@ import {
   updateComment,
   useRecentComments as useRecentCommentsQuery,
 } from "@/api/generated/comments/comments";
+import type { ItemListRecentActivityEntry } from "@/api/generated/initiativeAPI.schemas";
 import {
   CommentAudience,
   type CommentListResponse,
   type CommentRead,
   type ListCommentsParams,
-  type RecentActivityEntry,
   type RecentCommentsParams,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -110,10 +111,10 @@ export const useCommentThreadState = (
 
 export const useRecentComments = (
   params?: RecentCommentsParams,
-  options?: QueryOpts<RecentActivityEntry[]>
+  options?: QueryOpts<ItemListRecentActivityEntry>
 ) => {
   const communityId = useActiveCommunityId();
-  return useRecentCommentsQuery(communityId, params, { query: options });
+  return useRecentCommentsQuery(communityId, params, { query: { ...options, select: itemsOf } });
 };
 
 // ── Cache helpers ───────────────────────────────────────────────────────────

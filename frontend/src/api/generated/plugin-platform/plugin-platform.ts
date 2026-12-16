@@ -22,6 +22,7 @@ import type {
 
 import type {
   IssuePluginAccessTokenBody,
+  ItemListPluginInstallationRead,
   ListPluginInstallationsParams,
   PluginAccessTokenResponse,
   PluginConnectionChoose,
@@ -29,7 +30,6 @@ import type {
   PluginConnectionFinished,
   PluginConsentRequestCreate,
   PluginConsentRequestRead,
-  PluginInstallationRead,
   PluginOAuthErrorResponse,
   PluginSignInClientRead,
   PluginSignInPlacesRead,
@@ -342,7 +342,7 @@ export const listPluginInstallations = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PluginInstallationRead[]>(
+  return apiMutator<ItemListPluginInstallationRead>(
     { url: `/api/v1/plugin-platform/installations`, method: "GET", params, signal },
     options
   );

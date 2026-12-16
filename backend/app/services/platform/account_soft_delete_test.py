@@ -89,14 +89,14 @@ async def test_a_deleted_account_is_gone_from_the_roster(
     await create_guild_membership(session, user=leaver, guild=guild)
 
     listed = await client.get(
-        f"/api/v1/c/{guild.id}/users/", headers=get_auth_headers(admin)
+        f"/api/v1/c/{guild.id}/users", headers=get_auth_headers(admin)
     )
     assert leaver.id in [u["id"] for u in listed.json()["items"]]
 
     await _delete_own_account(client, session, leaver)
 
     listed = await client.get(
-        f"/api/v1/c/{guild.id}/users/", headers=get_auth_headers(admin)
+        f"/api/v1/c/{guild.id}/users", headers=get_auth_headers(admin)
     )
     assert leaver.id not in [u["id"] for u in listed.json()["items"]]
 
@@ -277,7 +277,7 @@ async def test_a_deployment_can_keep_deleted_accounts_forever(
     user = await create_user(session)
     await _delete_own_account(client, session, user)
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={
@@ -307,7 +307,7 @@ async def test_the_window_is_the_deployments_to_set(
     user = await create_user(session)
     await _delete_own_account(client, session, user)
 
-    response = await client.put(
+    response = await client.patch(
         "/api/v1/settings/community",
         headers=operator.headers,
         json={

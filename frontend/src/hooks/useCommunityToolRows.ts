@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import type { Tool } from "@/api/generated/initiativeAPI.schemas";
 import { toolListQuery } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
+import { sortParam } from "@/lib/filters/listParams";
 import { buildToolRows, oneToolResponse, type ToolResponses, type ToolRow } from "@/lib/toolRows";
 import { toolViewParams } from "@/lib/tools";
 
@@ -48,7 +49,7 @@ export function useCommunityToolRows(
       page,
       page_size: pageSize,
       ...(view.search ? { search: view.search } : {}),
-      ...(view.sortBy ? { sort_by: view.sortBy, sort_dir: view.sortDir ?? "asc" } : {}),
+      ...(view.sortBy ? { sort: sortParam([{ field: view.sortBy, dir: view.sortDir }]) } : {}),
       ...(view.tagIds?.length ? { tag_ids: view.tagIds } : {}),
       ...toolViewParams(tool, "active"),
     }),

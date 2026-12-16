@@ -21,6 +21,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListStr,
   Problem,
   ReactionSummary,
   ReactionTarget,
@@ -62,7 +63,7 @@ export const suggestedReactions = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<string[]>(
+  return apiMutator<ItemListStr>(
     { url: `/api/v1/c/${communityId}/reactions/suggested`, method: "GET", signal },
     options
   );

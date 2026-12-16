@@ -63,7 +63,7 @@ export const listCommunityTrash = (
   signal?: AbortSignal
 ) => {
   return apiMutator<TrashListResponse>(
-    { url: `/api/v1/c/${communityId}/trash/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/trash`, method: "GET", params, signal },
     options
   );
 };
@@ -72,7 +72,7 @@ export const getListCommunityTrashQueryKey = (
   communityId: number,
   params?: ListCommunityTrashParams
 ) => {
-  return [`/api/v1/c/${communityId}/trash/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/trash`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCommunityTrashQueryOptions = <
@@ -389,7 +389,7 @@ export const usePurgeTrashEntity = <TError = ErrorType<Problem>, TContext = unkn
  *
  * User-scoped: shows what *you* deleted, in any guild — this is the personal
  * trash on the user settings page. The all-guild view (everything in one
- * guild's trash) is the separate admin-only ``GET /c/{community_id}/trash/``.
+ * guild's trash) is the separate admin-only ``GET /c/{community_id}/trash``.
  * Restore/purge stay guild-scoped; the client addresses them with each item's
  * ``guild_id``. ``retention_days`` is per-guild, so it is omitted here.
  * @summary List my trash

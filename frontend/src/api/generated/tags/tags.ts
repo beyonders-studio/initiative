@@ -23,6 +23,7 @@ import type {
 import type {
   GetTagEntitiesParams,
   GetTagParams,
+  ItemListTagRead,
   Problem,
   TagBulkEditRequest,
   TagBulkEditResponse,
@@ -62,14 +63,14 @@ export const listTags = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<TagRead[]>(
-    { url: `/api/v1/c/${communityId}/tags/`, method: "GET", signal },
+  return apiMutator<ItemListTagRead>(
+    { url: `/api/v1/c/${communityId}/tags`, method: "GET", signal },
     options
   );
 };
 
 export const getListTagsQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/tags/`] as const;
+  return [`/api/v1/c/${communityId}/tags`] as const;
 };
 
 export const getListTagsQueryOptions = <
@@ -188,7 +189,7 @@ export const createTag = (
 ) => {
   return apiMutator<TagRead>(
     {
-      url: `/api/v1/c/${communityId}/tags/`,
+      url: `/api/v1/c/${communityId}/tags`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: tagCreate,

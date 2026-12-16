@@ -10,5 +10,5 @@ export const shareHandlers = [
   communityHttp.get("/share-requests/standing", () =>
     HttpResponse.json({ code: "SHARE_REQUEST_NOT_FOUND" }, { status: 404 })
   ),
-  communityHttp.get("/share-requests/", () => HttpResponse.json([])),
+  communityHttp.get("/share-requests", () => HttpResponse.json({ items: [] })),
 ];

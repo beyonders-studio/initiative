@@ -2,6 +2,9 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import type {
+  ItemListTaskStatusRead,
+  ItemListTaskTypeGalleryGroup,
+  ItemListTaskTypeRead,
   ListMyProjectsParams,
   ListProjectsParams,
   ProjectListResponse,
@@ -14,7 +17,6 @@ import type {
   TaskTypeCreate,
   TaskTypeCreated,
   TaskTypeDeleteRequest,
-  TaskTypeGalleryGroup,
   TaskTypeRead,
   TaskTypeReorderRequest,
   TaskTypeUpdate,
@@ -45,6 +47,7 @@ import {
   useListTaskTypeGallery,
   useListTaskTypes,
 } from "@/api/generated/task-types/task-types";
+import { itemsOf } from "@/api/items";
 import { invalidate, q, type Spec } from "@/api/query-keys";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -103,12 +106,16 @@ export const useWritableProjects = (options?: QueryOpts<ProjectListResponse>) =>
 
 export const useProjectTaskStatuses = (
   projectId: number | null,
-  options?: QueryOpts<TaskStatusRead[]>
+  options?: QueryOpts<ItemListTaskStatusRead>
 ) => {
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListTaskStatuses(communityId, projectId!, {
-    query: { enabled: projectId !== null && Number.isFinite(projectId) && userEnabled, ...rest },
+    query: {
+      enabled: projectId !== null && Number.isFinite(projectId) && userEnabled,
+      ...rest,
+      select: itemsOf,
+    },
   });
 };
 
@@ -117,7 +124,9 @@ export const useProjectTaskStatuses = (
 export const useTaskTypesOf = (projectIds: readonly number[]) => {
   const communityId = useActiveCommunityId();
   return useQueries({
-    queries: projectIds.map((projectId) => getListTaskTypesQueryOptions(communityId, projectId)),
+    queries: projectIds.map((projectId) =>
+      getListTaskTypesQueryOptions(communityId, projectId, { query: { select: itemsOf } })
+    ),
   });
 };
 
@@ -125,7 +134,7 @@ export const useTaskTypesOf = (projectIds: readonly number[]) => {
  *  language, read again when it changes. */
 export const useTaskTypeGallery = (
   projectId: number,
-  options?: QueryOpts<TaskTypeGalleryGroup[]>
+  options?: QueryOpts<ItemListTaskTypeGalleryGroup>
 ) => {
   const communityId = useActiveCommunityId();
   const { i18n } = useTranslation();
@@ -134,6 +143,7 @@ export const useTaskTypeGallery = (
       queryKey: [...getListTaskTypeGalleryQueryKey(communityId, projectId), i18n.language],
       staleTime: Number.POSITIVE_INFINITY,
       ...options,
+      select: itemsOf,
     },
   });
 };
@@ -141,12 +151,16 @@ export const useTaskTypeGallery = (
 /** A project's task types, in order. */
 export const useProjectTaskTypes = (
   projectId: number | null,
-  options?: QueryOpts<TaskTypeRead[]>
+  options?: QueryOpts<ItemListTaskTypeRead>
 ) => {
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListTaskTypes(communityId, projectId!, {
-    query: { enabled: projectId !== null && Number.isFinite(projectId) && userEnabled, ...rest },
+    query: {
+      enabled: projectId !== null && Number.isFinite(projectId) && userEnabled,
+      ...rest,
+      select: itemsOf,
+    },
   });
 };
 
@@ -229,7 +243,8 @@ export const useReorderTaskStatuses = (
 ) =>
   useCommunityMutation<TaskStatusRead[], TaskStatusReorderRequest>(
     {
-      mutationFn: (communityId, data) => reorderTaskStatuses(communityId, projectId, data),
+      mutationFn: (communityId, data) =>
+        reorderTaskStatuses(communityId, projectId, data).then(itemsOf),
       invalidate: () => invalidate(q.projectTaskStatuses(projectId)),
     },
     options
@@ -285,7 +300,7 @@ export const useCopyTaskTypes = (
 ) =>
   useCommunityMutation<TaskTypeRead[], TaskTypeCopyRequest>(
     {
-      mutationFn: (communityId, data) => copyTaskTypes(communityId, projectId, data),
+      mutationFn: (communityId, data) => copyTaskTypes(communityId, projectId, data).then(itemsOf),
       invalidate: () => invalidateTaskTypes(projectId, q.layouts()),
       errorKey: "projects:taskTypes.copy.error",
     },
@@ -331,7 +346,8 @@ export const useReorderTaskTypes = (
 ) =>
   useCommunityMutation<TaskTypeRead[], TaskTypeReorderRequest>(
     {
-      mutationFn: (communityId, data) => reorderTaskTypes(communityId, projectId, data),
+      mutationFn: (communityId, data) =>
+        reorderTaskTypes(communityId, projectId, data).then(itemsOf),
       invalidate: () => invalidateTaskTypes(projectId),
     },
     options

@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 MSG_ACTIVE = 6
 
 
-@router.get("/", response_model=NotificationListResponse)
+@router.get("", response_model=NotificationListResponse)
 async def list_notifications(
     session: AccountHolderSessionDep,
     current_user: AccountHolder,
@@ -249,7 +249,7 @@ async def mark_all_notifications_read(
 async def websocket_notifications(websocket: WebSocket):
     """Push channel for the notification bell, scoped to one user.
 
-    Replaces the bell's 30s poll of ``GET /notifications/``. There is no guild
+    Replaces the bell's 30s poll of ``GET /notifications``. There is no guild
     in the address because the inbox has none: it gathers a user's
     notifications from every guild they are in, and some from no guild at all.
 

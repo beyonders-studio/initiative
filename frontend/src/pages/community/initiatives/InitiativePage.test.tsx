@@ -49,11 +49,11 @@ function stubEverything(hidden: Tool[] = [], roster = true) {
         })
       )
     ),
-    communityHttp.get("/projects/", page),
-    communityHttp.get("/files/", page),
-    communityHttp.get("/wikis/", page),
-    communityHttp.get("/calendars/", page),
-    communityHttp.get("/dashboards/", page)
+    communityHttp.get("/projects", page),
+    communityHttp.get("/files", page),
+    communityHttp.get("/wikis", page),
+    communityHttp.get("/calendars", page),
+    communityHttp.get("/dashboards", page)
   );
 }
 
@@ -135,9 +135,9 @@ describe("InitiativePage", () => {
             })
           )
         ),
-        communityHttp.get("/projects/", page),
-        communityHttp.get("/plugins/", plugins),
-        communityHttp.get(`/plugin-tools/${shelf}/`, page)
+        communityHttp.get("/projects", page),
+        communityHttp.get("/plugins", plugins),
+        communityHttp.get(`/plugin-tools/${shelf}`, page)
       );
     };
 
@@ -145,7 +145,7 @@ describe("InitiativePage", () => {
       stubShelf(() => HttpResponse.json({ items: [buildToolPlugin()] }));
       const asked: URLSearchParams[] = [];
       server.use(
-        communityHttp.get(`/plugin-tools/${shelf}/`, ({ request }) => {
+        communityHttp.get(`/plugin-tools/${shelf}`, ({ request }) => {
           const params = new URL(request.url).searchParams;
           asked.push(params);
           return HttpResponse.json({
@@ -200,7 +200,7 @@ describe("InitiativePage", () => {
       });
       stubShelf(() => HttpResponse.json({ items: [] }));
       server.use(
-        communityHttp.get("/plugins/", async () => {
+        communityHttp.get("/plugins", async () => {
           await read;
           return HttpResponse.json({ items: [buildToolPlugin()] });
         })

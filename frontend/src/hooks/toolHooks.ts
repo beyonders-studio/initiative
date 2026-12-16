@@ -167,8 +167,7 @@ export interface ToolListParams {
   page?: number;
   page_size?: number;
   search?: string | null;
-  sort_by?: string | null;
-  sort_dir?: string | null;
+  sort?: string | null;
   archived?: boolean | null;
   initiative_id?: number | null;
   /** A templates view's switch, for the tools that have one (`toolViewParams`). */
@@ -186,8 +185,7 @@ export interface ToolMyListParams {
   community_ids?: number[] | null;
   search?: string | null;
   created_by_me?: boolean;
-  sort_by?: string | null;
-  sort_dir?: string | null;
+  sort?: string | null;
   page?: number;
   page_size?: number;
 }

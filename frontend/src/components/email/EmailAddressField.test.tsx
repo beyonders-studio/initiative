@@ -12,11 +12,13 @@ import { EmailAddressField } from "./EmailAddressField";
 const serve = (mailName: string | null) => {
   const saved: unknown[] = [];
   server.use(
-    communityHttp.get("/email/", () =>
+    communityHttp.get("/email", () =>
       HttpResponse.json({ domain: "in.example.com", enabled: true, mail_name: mailName })
     ),
     communityHttp.get("/email/addresses", () =>
-      HttpResponse.json([{ name: "orders", project_id: 4, calendar_id: null, install_id: null }])
+      HttpResponse.json({
+        items: [{ name: "orders", project_id: 4, calendar_id: null, install_id: null }],
+      })
     ),
     communityHttp.put("/email/addresses", async ({ request }) => {
       saved.push(await request.json());

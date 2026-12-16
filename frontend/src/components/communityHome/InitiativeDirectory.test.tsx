@@ -86,8 +86,8 @@ const group = (name: string) => screen.getByRole("heading", { name }).parentElem
 const stubMembership = (initiative: Parameters<typeof buildInitiative>[0] = {}) => {
   const user = buildUser({ id: 42 });
   server.use(
-    communityHttp.get("/initiatives/", () =>
-      HttpResponse.json([buildInitiative({ id: 7, name: "Apollo", ...initiative })])
+    communityHttp.get("/initiatives", () =>
+      HttpResponse.json({ items: [buildInitiative({ id: 7, name: "Apollo", ...initiative })] })
     )
   );
   return user;

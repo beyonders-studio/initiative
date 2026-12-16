@@ -55,7 +55,7 @@ async def _require_branding(session, guild_id: int) -> None:
         )
 
 
-@router.get("/", response_model=Brand)
+@router.get("", response_model=Brand)
 async def read_community_brand(
     session: SettingsRLSSessionDep, guild_context: SettingsContextDep
 ) -> Brand:
@@ -64,7 +64,7 @@ async def read_community_brand(
     return brand_service.read(await brand_service.settings_row(session))
 
 
-@router.put("/", response_model=Brand)
+@router.put("", response_model=Brand)
 async def set_community_brand(
     brand_in: Brand, session: SettingsRLSSessionDep, guild_context: ProfileWrite
 ) -> Brand:

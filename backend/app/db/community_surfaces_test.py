@@ -41,7 +41,7 @@ async def test_a_closed_ai_surface_refuses_its_seat_and_goes_unused(
         headers=seat.headers,
         json={"label": "Ours", "provider": "openai", "model": "gpt-4o", "api_key": "k"},
     )
-    assert made.status_code == 200, made.text
+    assert made.status_code == 201, made.text
 
     async def resolved() -> bool:
         response = await client.get(

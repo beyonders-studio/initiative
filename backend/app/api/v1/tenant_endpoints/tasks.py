@@ -1,6 +1,5 @@
-from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -43,7 +42,13 @@ from app.schemas.ai_generation import (
 )
 from app.schemas.platform.access_grant import AccessGrantRead
 from app.schemas.platform.user import UserPublic
-from app.schemas.query import CONDITION_FORMS, DateBucket, GroupsResponse
+from app.schemas.query import (
+    CONDITION_FORMS,
+    SORT_FORM,
+    DateBucket,
+    GroupsResponse,
+    ItemList,
+)
 from app.schemas.recurrence import OccurrenceScope
 from app.schemas.tenant.task import (
     CaseEvidenceRead,
@@ -97,6 +102,11 @@ ProjectsWrite = Annotated[ActorContext, Depends(plugin_scope("projects:write"))]
 # itself via gather_across_guilds.
 me_router = APIRouter()
 
+
+_SORT_DESCRIPTION = (
+    f"What to order by: {', '.join(sorted(task_queries.ACROSS_GUILDS_SORTED))}. "
+    f"{SORT_FORM} Without it, the tasks' own order."
+)
 
 # Positions are stored as NUMERIC(20, 10); two stored values differ by at least
 # 1e-10. When repeated midpoint inserts squeeze neighbors closer than this, the
@@ -185,7 +195,7 @@ async def list_my_tasks(
     include_archived: bool = Query(default=False, description="Include archived tasks"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=0, le=100),
-    sorting: str | None = Query(default=None),
+    sort: str | None = Query(default=None, description=_SORT_DESCRIPTION),
     tz: str | None = Query(default=None),
     slim: bool = Query(
         default=False,
@@ -202,7 +212,7 @@ async def list_my_tasks(
     An optional ``guild_ids`` conditions entry narrows to a subset of guilds.
     """
     q = await task_queries.parse_task_list_query(
-        session, conditions, sorting, tz, across_guilds_for=current_user
+        session, conditions, sort, tz, across_guilds_for=current_user
     )
     items, total_count, actual_page = await task_queries.list_global_tasks(
         session,
@@ -220,12 +230,11 @@ async def list_my_tasks(
             total_count=total_count,
             page=actual_page,
             page_size=page_size,
-            sorting=sorting,
         )
     )
 
 
-@router.get("/", response_model=TaskListResponse)
+@router.get("", response_model=TaskListResponse)
 async def list_tasks(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -245,16 +254,13 @@ async def list_tasks(
     include_archived: bool = Query(default=False, description="Include archived tasks"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=0, le=100),
-    sorting: str | None = Query(
-        default=None,
-        description='JSON list of sort fields: [{"field": "due_date", "dir": "desc"}]',
-    ),
+    sort: str | None = Query(default=None, description=_SORT_DESCRIPTION),
     tz: str | None = Query(
         default=None,
         description="IANA timezone name (e.g. America/Los_Angeles) for date_group calculation",
     ),
 ) -> TaskListResponse:
-    q = await task_queries.parse_task_list_query(session, conditions, sorting, tz)
+    q = await task_queries.parse_task_list_query(session, conditions, sort, tz)
     if current_user is None:
         fields_registry.read_people(
             "tasks", q.user_conditions, q.property_definitions, guild_context.tools
@@ -276,7 +282,6 @@ async def list_tasks(
                 total_count=0,
                 page=1,
                 page_size=page_size,
-                sorting=sorting,
             )
         )
 
@@ -292,12 +297,11 @@ async def list_tasks(
             total_count=total_count,
             page=actual_page,
             page_size=page_size,
-            sorting=sorting,
         )
     )
 
 
-@router.post("/", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
 async def create_task(
     task_in: TaskCreate,
     session: ActorSessionDep,
@@ -354,16 +358,16 @@ async def list_task_groups(
     return GroupsResponse.of(grouping)
 
 
-@router.get("/column-limits", response_model=list[ColumnFillRead])
+@router.get("/column-limits", response_model=ItemList[ColumnFillRead])
 async def list_column_limits(
     session: ActorSessionDep,
     guild_context: ProjectsRead,
     project_id: Annotated[list[int], Query(min_length=1, max_length=100)],
-) -> list[ColumnFillRead]:
+) -> ItemList[ColumnFillRead]:
     """Each limited board column of the named projects the reader can open:
     its limit, and how many open tasks it holds. A project with no limits, or
     one the reader can't open, has none."""
-    return await column_limits.fills(session, project_id)
+    return ItemList(items=await column_limits.fills(session, project_id))
 
 
 @router.get("/{task_id}", response_model=TaskRead)
@@ -778,15 +782,15 @@ async def skip_task(
     return await _response(session, task.id)
 
 
-@router.post("/reorder", response_model=list[TaskRead])
+@router.post("/reorder", response_model=ItemList[TaskRead])
 async def reorder_tasks(
     reorder_in: TaskReorderRequest,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> Sequence[Task]:
+) -> ItemList[Any]:
     if not reorder_in.items:
-        return []
+        return ItemList(items=[])
 
     project = await resource_access.load_authorized(
         session,
@@ -874,7 +878,11 @@ async def reorder_tasks(
 
     tasks_service.touch_project(project, now)
     await session.commit()
-    return await task_queries.load_tasks(session, list(set(task_ids) | rebalanced_ids))
+    return ItemList(
+        items=await task_queries.load_tasks(
+            session, list(set(task_ids) | rebalanced_ids)
+        )
+    )
 
 
 class ArchiveDoneResponse(BaseModel):
@@ -925,7 +933,7 @@ async def archive_done_tasks(
 
 @router.patch(
     "/{task_id}/checklist/{item_id}",
-    response_model=list[ChecklistItem],
+    response_model=ItemList[ChecklistItem],
 )
 async def toggle_checklist_item(
     task_id: int,
@@ -934,7 +942,7 @@ async def toggle_checklist_item(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsWrite,
-) -> list[ChecklistItem]:
+) -> ItemList[ChecklistItem]:
     """Tick or untick one checklist item.
 
     Adding, renaming, reordering and deleting go through ``PATCH /tasks/{id}``
@@ -965,7 +973,7 @@ async def toggle_checklist_item(
     await session.commit()
     # The statement wrote behind the ORM's back, so the loaded row is stale.
     session.expire(task)
-    return checklist_service.read(row[0])
+    return ItemList(items=checklist_service.read(row[0]))
 
 
 @router.post(

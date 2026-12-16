@@ -38,7 +38,7 @@ from app.testing.schema_harness import route_session_to_guild
 
 
 def _url(a) -> str:
-    return a.g("/relationships/")
+    return a.g("/relationships")
 
 
 def _linking_body(file_id: int) -> dict:
@@ -91,7 +91,7 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
         _url(a), headers=a.headers, params={"entity": f"file:{doc.id}"}
     )
     assert from_doc.status_code == 200, from_doc.text
-    (edge,) = from_doc.json()
+    (edge,) = from_doc.json()["items"]
     assert edge["other"]["type"] == "project"
     assert edge["other"]["id"] == a.project.id
 
@@ -108,7 +108,7 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
     listing = await client.get(
         _url(a), headers=a.headers, params={"entity": f"project:{a.project.id}"}
     )
-    assert listing.json() == []
+    assert listing.json()["items"] == []
     await route_session_to_guild(session, a.guild.id)
     kept = await session.get(EntityRelationship, edge_id)
     assert kept is not None
@@ -129,12 +129,12 @@ async def test_a_link_is_made_read_from_either_side_taken_back_and_replaced(
         _url(a), headers=a.headers, params=params, json=[first.id]
     )
     assert set_one.status_code == 200, set_one.text
-    assert [e["other"]["id"] for e in set_one.json()] == [first.id]
+    assert [e["other"]["id"] for e in set_one.json()["items"]] == [first.id]
     set_other = await client.put(
         _url(a), headers=a.headers, params=params, json=[second.id]
     )
     assert set_other.status_code == 200, set_other.text
-    assert [e["other"]["id"] for e in set_other.json()] == [second.id]
+    assert [e["other"]["id"] for e in set_other.json()["items"]] == [second.id]
 
 
 async def test_a_link_the_surface_does_not_make_is_refused(
@@ -275,16 +275,16 @@ async def test_a_link_read_out_of_a_body_is_read_both_ways_but_not_made_by_hand(
 
     listed = await ask(doc.id)
     assert listed.status_code == 200, listed.text
-    (edge,) = listed.json()
+    (edge,) = listed.json()["items"]
     assert edge["provenance"] == "content"
 
     into = await ask(other.id, direction="inbound")
-    assert [row["other"]["id"] for row in into.json()] == [doc.id]
-    assert into.json()[0]["other"]["updated_at"] is not None, (
+    assert [row["other"]["id"] for row in into.json()["items"]] == [doc.id]
+    assert into.json()["items"][0]["other"]["updated_at"] is not None, (
         "a list ordered by recency needs the far end's own moment"
     )
     out_of = await ask(other.id, direction="outbound")
-    assert out_of.json() == [], "the target names nothing; it is named"
+    assert out_of.json()["items"] == [], "the target names nothing; it is named"
 
     refused = await client.delete(
         a.g(f"/relationships/{edge['id']}"), headers=a.headers
@@ -376,7 +376,7 @@ async def test_a_far_end_says_what_it_is_looks_like_and_lives_in(
     from_task = await client.get(
         _url(a), headers=a.headers, params={"entity": f"task:{task.id}"}
     )
-    (edge,) = from_task.json()
+    (edge,) = from_task.json()["items"]
     assert edge["other"]["tool_title"] is None
 
     # An event's files and a task's files are the same request with different
@@ -448,7 +448,7 @@ async def test_who_may_make_remove_and_read_a_link(
     still = await client.get(
         _url(a), headers=a.headers, params={"entity": f"project:{a.project.id}"}
     )
-    assert [e["other"]["id"] for e in still.json()] == [doc.id]
+    assert [e["other"]["id"] for e in still.json()["items"]] == [doc.id]
 
     # "This blocks that" is stored as *that* depending on this, so the far end
     # is the source, and a directional edge asks write on its source: refused
@@ -529,7 +529,7 @@ async def test_who_may_make_remove_and_read_a_link(
         params={"entity": f"task:{jane_task.id}"},
     )
     assert response.status_code == 200, response.text
-    (edge,) = response.json()
+    (edge,) = response.json()["items"]
     other = edge["other"]
     assert (other["type"], other["id"], other["initiative_id"]) == (
         "user",
@@ -861,7 +861,7 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
         _url(seat), headers=seat.headers, params={"entity": f"{item_kind}:{counter}"}
     )
     assert listed.status_code == 200, listed.text
-    assert [(e["direction"], e["other"]["type"]) for e in listed.json()] == [
+    assert [(e["direction"], e["other"]["type"]) for e in listed.json()["items"]] == [
         ("inbound", "task")
     ]
     nodes, _ = await _neighbourhood(client, seat, f"task:{task.id}")
@@ -878,10 +878,10 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
         json=[task.id],
     )
     assert response.status_code == 200, response.text
-    assert [e["other"]["id"] for e in response.json()] == [task.id]
+    assert [e["other"]["id"] for e in response.json()["items"]] == [task.id]
 
     response = await client.post(
-        seat.g("/comments/"),
+        seat.g("/comments"),
         headers=seat.headers,
         json={
             "subject_type": item_kind,
@@ -898,6 +898,6 @@ async def test_a_tool_plugins_rows_are_ends_like_any_other(
             "relationship_type": "references",
         },
     )
-    assert [(e["direction"], e["other"]["id"]) for e in named.json()] == [
+    assert [(e["direction"], e["other"]["id"]) for e in named.json()["items"]] == [
         ("outbound", task.id)
     ]

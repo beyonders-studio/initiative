@@ -34,7 +34,7 @@ async def test_a_request_tries_each_route_once(
         return matches(self, scope)
 
     monkeypatch.setattr(fastapi_routing._EffectiveRouteContext, "matches", counted)
-    response = await client.get(a.g("/tags/"), headers=a.headers)
+    response = await client.get(a.g("/tags"), headers=a.headers)
 
     assert response.status_code == 200, response.text
     assert len(tried) > 100

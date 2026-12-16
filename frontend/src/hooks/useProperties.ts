@@ -24,6 +24,7 @@ import {
   useListPropertyDefinitionsByOwner,
   usePreviewPropertyDeletion,
 } from "@/api/generated/property-definitions/property-definitions";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -63,7 +64,7 @@ export const useProperties = (options?: {
   if (initiativeId !== undefined) params.initiative_id = initiativeId;
   const hasParams = Object.keys(params).length > 0;
   return useListPropertyDefinitions(communityId, hasParams ? params : undefined, {
-    query: { enabled: options?.enabled ?? true, staleTime: 60 * 1000 },
+    query: { enabled: options?.enabled ?? true, staleTime: 60 * 1000, select: itemsOf },
   });
 };
 
@@ -321,9 +322,11 @@ export const useStepCounter = (target: ContentKind) =>
   useCommunityMutation<PropertySummary[], CounterStep>({
     mutationFn: (communityId, { itemId, summary, up }) => {
       const body = { merge: true, steps: [{ property_id: summary.property_id, up }] };
-      return summary.collection_id === null
-        ? setProperties(communityId, target, itemId, body)
-        : setCollectionFileMetadata(communityId, summary.collection_id, itemId, body);
+      const set =
+        summary.collection_id === null
+          ? setProperties(communityId, target, itemId, body)
+          : setCollectionFileMetadata(communityId, summary.collection_id, itemId, body);
+      return set.then(itemsOf);
     },
     invalidate: () =>
       invalidate(

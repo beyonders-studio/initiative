@@ -24,6 +24,7 @@ import type {
   CommunityRead,
   NewCommunity,
 } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { resetCommunityScopedQueries, setInvalidationCommunity } from "@/api/query-keys";
 import { useAuth } from "@/hooks/useAuth";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
@@ -52,9 +53,9 @@ import {
 } from "@/lib/offlineSession";
 
 /**
- * A community entry in the switcher. Member communities come from `/communities/`; entries
+ * A community entry in the switcher. Member communities come from `/communities`; entries
  * the user can only reach via a live, time-bound PAM access grant are
- * synthesized from `/access-grants/` and flagged with `accessType: "grant"`
+ * synthesized from `/access-grants` and flagged with `accessType: "grant"`
  * so the UI can mark them temporary and enforce read-only.
  */
 export type CommunityEntry = CommunityRead & {
@@ -209,7 +210,7 @@ const withSettingsEntry = async (entry: CommunityEntry): Promise<CommunityEntry>
 type CommunityList = { entries: CommunityEntry[]; remembered: boolean };
 
 /**
- * A hand-written key rather than the `/communities/` path: the entry holds that
+ * A hand-written key rather than the `/communities` path: the entry holds that
  * answer merged with the access grants, not the endpoint's own reply, and a key
  * that is not a path is never written to the offline cache — the list this
  * device remembers is kept by `saveOfflineCommunities`, members only.
@@ -256,7 +257,7 @@ const fetchCommunityList = async (
 
   let listed: CommunityRead[];
   try {
-    listed = await listCommunities();
+    listed = itemsOf(await listCommunities());
   } catch (err) {
     if (currentUserId.current !== forUser) throw superseded();
     // Nothing answered: fall back to the communities this device last saw, so

@@ -113,8 +113,10 @@ describe("adding a task", () => {
   it("puts what its type's page requires up front, and waits for it", async () => {
     const type = buildTaskType({ id: 1, name: "Feature" });
     server.use(
-      communityHttp.get("/tags/", () => HttpResponse.json([buildTag({ id: 7, name: "Lore" })])),
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/tags", () =>
+        HttpResponse.json({ items: [buildTag({ id: 7, name: "Lore" })] })
+      ),
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -176,7 +178,7 @@ describe("adding a task", () => {
       definition: { id: 701, name: "Rollback plan", type: MetadataType.text },
     });
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -234,7 +236,7 @@ describe("adding a task", () => {
   it("takes a checklist a type requires, written before the task exists", async () => {
     const type = buildTaskType({ id: 1, name: "Packing" });
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [
@@ -440,7 +442,9 @@ describe("adding a task with its title read", () => {
     const plain = buildTaskType({ name: "Task" });
     const bug = buildTaskType({ name: "Bug" });
     server.use(
-      communityHttp.get("/projects/:id/task-types/", () => HttpResponse.json([plain, bug]))
+      communityHttp.get("/projects/:id/task-types", () =>
+        HttpResponse.json({ items: [plain, bug] })
+      )
     );
     const create = vi.fn(async () => ({ id: 5 }));
     renderPage(() => <AddingTask types={[plain, bug]} create={create} />, reader);
@@ -543,7 +547,7 @@ describe("naming somebody in a task's title", () => {
     stubPeople();
     const type = buildTaskType({ id: 1 });
     server.use(
-      communityHttp.get("/layouts/", () =>
+      communityHttp.get("/layouts", () =>
         HttpResponse.json(
           buildToolLayoutSet({
             layouts: [

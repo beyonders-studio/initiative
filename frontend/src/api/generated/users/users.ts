@@ -30,7 +30,6 @@ import type {
   ApiKeyListResponse,
   BillingPortalHandoffResponse,
   BodyUploadMyAvatar,
-  CommunityBanRead,
   CommunityRosterResponse,
   CommunityTimeoutWrite,
   CookieConsentRead,
@@ -38,11 +37,12 @@ import type {
   DecorationPack,
   DecorationPackListResponse,
   DeletionEligibilityResponse,
-  DirectoryCommunityRead,
   ExportUsersCsvParams,
   GetUserStatsParams,
   HeldChangeOutcome,
   HeldChangeRead,
+  ItemListCommunityBanRead,
+  ItemListDirectoryCommunityRead,
   ListRosterParams,
   ListUsersParams,
   NativeSignInRedeem,
@@ -244,7 +244,7 @@ export const readUserCommunities = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<DirectoryCommunityRead[]>(
+  return apiMutator<ItemListDirectoryCommunityRead>(
     { url: `/api/v1/users/${handle}/communities`, method: "GET", signal },
     options
   );
@@ -387,13 +387,13 @@ export const listUsers = (
   signal?: AbortSignal
 ) => {
   return apiMutator<UserCommunityMemberListResponse>(
-    { url: `/api/v1/c/${communityId}/users/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/users`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListUsersQueryKey = (communityId: number, params?: ListUsersParams) => {
-  return [`/api/v1/c/${communityId}/users/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/users`, ...(params ? [params] : [])] as const;
 };
 
 export const getListUsersQueryOptions = <
@@ -1464,7 +1464,7 @@ export const listBans = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityBanRead[]>(
+  return apiMutator<ItemListCommunityBanRead>(
     { url: `/api/v1/c/${communityId}/users/bans`, method: "GET", signal },
     options
   );

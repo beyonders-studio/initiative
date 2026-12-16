@@ -48,13 +48,13 @@ export const readCredits = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CommunityCreditsRead>(
-    { url: `/api/v1/c/${communityId}/credits/`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/credits`, method: "GET", signal },
     options
   );
 };
 
 export const getReadCreditsQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/credits/`] as const;
+  return [`/api/v1/c/${communityId}/credits`] as const;
 };
 
 export const getReadCreditsQueryOptions = <

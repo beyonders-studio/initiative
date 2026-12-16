@@ -21,7 +21,7 @@ from app.testing.factories import (
 
 
 def _types_url(a: Actor, project_id: int) -> str:
-    return a.g(f"/projects/{project_id}/task-types/")
+    return a.g(f"/projects/{project_id}/task-types")
 
 
 def _set(values: dict[str, Any] | None) -> dict[str, Any]:
@@ -88,11 +88,11 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     )
     assert copied.json()["starting_values"] == created.json()["starting_values"]
     cleared = await client.patch(
-        url + str(type_id), json={"starting_values": None}, headers=a.headers
+        f"{url}/{type_id}", json={"starting_values": None}, headers=a.headers
     )
     assert cleared.json()["starting_values"] is None
     emptied = await client.patch(
-        url + str(copied.json()["id"]),
+        f"{url}/{copied.json()['id']}",
         json={"starting_values": {"checklist": []}},
         headers=a.headers,
     )
@@ -176,12 +176,12 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     # Into a project of the same initiative: Bug and the rest are already
     # there by name, so only Chore comes, with its page as it was.
     copied = await client.post(
-        _types_url(a, near.id) + "copy",
+        _types_url(a, near.id) + "/copy",
         json={"source_project_id": source.id},
         headers=a.headers,
     )
     assert copied.status_code == 200, copied.text
-    [copy] = copied.json()
+    [copy] = copied.json()["items"]
     assert (copy["name"], copy["is_default"], _set(copy["starting_values"])) == (
         "Chore",
         False,
@@ -196,11 +196,11 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     assert near_page.definition == page
     # Into another initiative's: its properties stay where they are.
     far_copy = await client.post(
-        _types_url(a, far.id) + "copy",
+        _types_url(a, far.id) + "/copy",
         json={"source_project_id": source.id, "type_ids": [chore["id"]]},
         headers=a.headers,
     )
-    [far_type] = far_copy.json()
+    [far_type] = far_copy.json()["items"]
     await route_session_to_guild(session, guild_of(source))
     far_page = (
         await session.exec(
@@ -211,7 +211,7 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
     assert far_page.definition == {"side": [page["side"][0]]}
     # A type that is not the source's is not found.
     missing = await client.post(
-        _types_url(a, far.id) + "copy",
+        _types_url(a, far.id) + "/copy",
         json={"source_project_id": source.id, "type_ids": [999_999]},
         headers=a.headers,
     )
@@ -219,9 +219,9 @@ async def test_task_types_start_from_the_gallery_another_type_or_project(
 
     # Last, as it changes the reader's language.
     await _speaks(session, a.user, "de")
-    response = await client.get(url + "gallery", headers=a.headers)
+    response = await client.get(f"{url}/gallery", headers=a.headers)
     assert response.status_code == 200, response.text
-    groups = {group["key"]: group for group in response.json()}
+    groups = {group["key"]: group for group in response.json()["items"]}
     assert list(groups) == ["planning", "home", "groups", "making", "learning"]
     assert groups["home"]["name"] == "Rund ums Haus"
     bill = next(e for e in groups["home"]["entries"] if e["key"] == "bill")

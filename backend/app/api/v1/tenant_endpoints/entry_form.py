@@ -48,7 +48,7 @@ async def _read(
     )
 
 
-@router.get("/", response_model=EntryFormRead)
+@router.get("", response_model=EntryFormRead)
 async def read_entry_form(
     session: RLSSessionDep, guild_context: GuildContextDep
 ) -> EntryFormRead:
@@ -57,7 +57,7 @@ async def read_entry_form(
     return await _read(session, await _settings(session), guild_context)
 
 
-@router.put("/", response_model=EntryFormRead)
+@router.put("", response_model=EntryFormRead)
 async def set_entry_form(
     entry_in: EntryFormUpdate, session: RLSSessionDep, guild_context: MembersWrite
 ) -> EntryFormRead:

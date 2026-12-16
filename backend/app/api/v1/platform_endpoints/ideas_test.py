@@ -576,7 +576,7 @@ async def test_the_board_files_an_idea_under_the_category_its_words_name(
     # before: only the operations community binds a board.
     a = await acting_user(guild_role=CommunityRole.admin, initiative=True, project=True)
     made = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         json={"project_id": a.project.id, "title": "A project for files"},
         headers=a.headers,
     )
@@ -631,7 +631,7 @@ async def test_the_list_counts_categories_and_feedback_finds_ideas_like_it(
     async def similar(text: str) -> list[int]:
         found = await client.get(f"{IDEAS}/similar", params={"text": text})
         assert found.status_code == 200, found.text
-        return [idea["task_id"] for idea in found.json()]
+        return [idea["task_id"] for idea in found.json()["items"]]
 
     assert (await similar("Could recurring events skip the public holidays?"))[0] == (
         recurring
@@ -702,7 +702,7 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(
     ]
     assert column(roadmap, "Shipped") == [idea]
     feed = await client.get(f"{IDEAS}/shipped", params={"release": __version__})
-    assert [i["task_id"] for i in feed.json()] == [idea]
+    assert [i["task_id"] for i in feed.json()["items"]] == [idea]
     # Written with a "v", it reads as the version, which What's new is named by.
     await _release(client, desk, idea, f"v{__version__}")
     assert (await _public(client, idea))["release"] == __version__
@@ -714,10 +714,10 @@ async def test_a_shipped_idea_reads_as_shipped_only_in_its_release(
     read = await _public(client, idea)
     assert (read["status"]["id"], read["release"]) == (shipped, "0.0.1")
     feed = await client.get(f"{IDEAS}/shipped", params={"release": "v0.0.1"})
-    assert [i["task_id"] for i in feed.json()] == [idea]
+    assert [i["task_id"] for i in feed.json()["items"]] == [idea]
     # Nothing for a release this server is not yet on.
     feed = await client.get(f"{IDEAS}/shipped", params={"release": "99.0.0"})
-    assert feed.json() == []
+    assert feed.json()["items"] == []
 
     project_id = desk["boards"]["ideas"]["project_id"]
     for name in ("Planned", "Building"):

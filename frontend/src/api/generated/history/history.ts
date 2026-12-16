@@ -22,8 +22,8 @@ import type {
 
 import type {
   AIStreamEvent,
-  CellChange,
   ChangeSummaryRequest,
+  ItemListCellChange,
   Problem,
   ReadCellHistoryParams,
   ReadHistoryParams,
@@ -54,8 +54,8 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * An item's history, newest first, a page at a time: ``before`` is the
- * page before's ``next_before``. For whoever can edit the item.
+ * An item's history, newest first, a page at a time: ``cursor`` is the
+ * last page's ``next_cursor``. For whoever can edit the item.
  * @summary Read history
  */
 export const readHistory = (
@@ -222,7 +222,7 @@ export const readCellHistory = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CellChange[]>(
+  return apiMutator<ItemListCellChange>(
     {
       url: `/api/v1/c/${communityId}/history/${kind}/${itemId}/cell`,
       method: "GET",

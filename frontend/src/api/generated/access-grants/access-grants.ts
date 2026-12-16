@@ -75,7 +75,7 @@ export const createAccessRequest = (
 ) => {
   return apiMutator<AccessGrantRead>(
     {
-      url: `/api/v1/access-grants/`,
+      url: `/api/v1/access-grants`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: accessGrantCreate,
@@ -165,13 +165,13 @@ export const listAccessGrants = (
   signal?: AbortSignal
 ) => {
   return apiMutator<AccessGrantListResponse>(
-    { url: `/api/v1/access-grants/`, method: "GET", params, signal },
+    { url: `/api/v1/access-grants`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListAccessGrantsQueryKey = (params?: ListAccessGrantsParams) => {
-  return [`/api/v1/access-grants/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/access-grants`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAccessGrantsQueryOptions = <

@@ -222,7 +222,7 @@ async def test_a_tool_plugins_item_blocks_while_its_declaration_holds(
     ]
     task = await create_task(session, seat.project)
     response = await client.post(
-        seat.g("/relationships/"),
+        seat.g("/relationships"),
         headers=seat.headers,
         json={
             "source": {"type": "task", "id": task.id},
@@ -241,8 +241,8 @@ async def test_a_tool_plugins_item_blocks_while_its_declaration_holds(
     response = await client.get(seat.g(f"/tasks/{task.id}"), headers=seat.headers)
     assert response.json()["blocked_by_open_count"] == 0, response.text
     links = await client.get(
-        seat.g("/relationships/"),
+        seat.g("/relationships"),
         headers=seat.headers,
         params={"entity": f"task:{task.id}"},
     )
-    assert [link["other"]["is_open"] for link in links.json()] == [False]
+    assert [link["other"]["is_open"] for link in links.json()["items"]] == [False]

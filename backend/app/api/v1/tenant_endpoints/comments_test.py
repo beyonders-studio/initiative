@@ -67,7 +67,7 @@ async def test_every_tool_carries_one_comment_surface(client, session, acting_us
 
     def post(actor, tool, entity, content):
         return client.post(
-            a.g("/comments/"),
+            a.g("/comments"),
             headers=actor.headers,
             json={
                 "subject_type": tool.value,
@@ -148,7 +148,7 @@ async def test_every_tool_carries_one_comment_surface(client, session, acting_us
         assert recent.status_code == 200, tool
         assert not any(
             e["entity_type"] == tool.value and e["entity_id"] == entity.id
-            for e in recent.json()
+            for e in recent.json()["items"]
         ), tool
 
         # Nothing was deleted: turning it back on restores the thread whole.
@@ -183,14 +183,14 @@ async def test_a_comment_names_a_subject_and_parent_that_are_there(
     project = await _tool_entity(session, Tool.project, a.initiative, a.user)
 
     root = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={"subject_type": "calendar", "subject_id": group.id, "content": "Root"},
     )
     assert root.status_code == 201
     for subject_id, status_code in ((other.id, 400), (group.id, 201)):
         reply = await client.post(
-            a.g("/comments/"),
+            a.g("/comments"),
             headers=a.headers,
             json={
                 "subject_type": "calendar",
@@ -205,10 +205,10 @@ async def test_a_comment_names_a_subject_and_parent_that_are_there(
 
     missing = {"subject_type": "project", "subject_id": project.id + 10_000}
     posted = await client.post(
-        a.g("/comments/"), headers=a.headers, json={**missing, "content": "Hi"}
+        a.g("/comments"), headers=a.headers, json={**missing, "content": "Hi"}
     )
     assert posted.status_code == 404
-    listed = await client.get(a.g("/comments/"), headers=a.headers, params=missing)
+    listed = await client.get(a.g("/comments"), headers=a.headers, params=missing)
     assert listed.status_code == 404
 
     # A subject named not at all is malformed; a kind nothing is said on
@@ -218,7 +218,7 @@ async def test_a_comment_names_a_subject_and_parent_that_are_there(
         ({"subject_type": "tag", "subject_id": project.id}, 404),
     ):
         refused = await client.post(
-            a.g("/comments/"), headers=a.headers, json={**subject, "content": "Hi"}
+            a.g("/comments"), headers=a.headers, json={**subject, "content": "Hi"}
         )
         assert refused.status_code == status_code, subject
 
@@ -240,7 +240,7 @@ async def test_the_recent_feed_follows_the_tools_and_their_switches(
         ("task", task.id, "On the task"),
     ):
         posted = await client.post(
-            a.g("/comments/"),
+            a.g("/comments"),
             headers=a.headers,
             json={"subject_type": kind, "subject_id": subject_id, "content": content},
         )
@@ -250,7 +250,7 @@ async def test_the_recent_feed_follows_the_tools_and_their_switches(
 
     recent = await client.get(a.g("/comments/recent"), headers=a.headers)
     assert recent.status_code == 200, recent.text
-    by_type = {e["entity_type"]: e for e in recent.json()}
+    by_type = {e["entity_type"]: e for e in recent.json()["items"]}
     assert by_type["calendar"]["entity_id"] == group.id
     assert by_type["calendar"]["entity_name"] == group.name
     assert by_type["calendar"]["initiative_id"] == a.initiative.id
@@ -264,7 +264,7 @@ async def test_the_recent_feed_follows_the_tools_and_their_switches(
     )
     assert off.status_code == 200, off.text
     posted = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={
             "subject_type": "task",
@@ -283,8 +283,8 @@ async def test_the_recent_feed_follows_the_tools_and_their_switches(
     await switch_tools(session, a.initiative, {Tool.calendar: False})
     recent = await client.get(a.g("/comments/recent"), headers=a.headers)
     assert recent.status_code == 200
-    assert not any(e["entity_type"] == "calendar" for e in recent.json())
-    assert any(e["entity_type"] == "task" for e in recent.json())
+    assert not any(e["entity_type"] == "calendar" for e in recent.json()["items"])
+    assert any(e["entity_type"] == "task" for e in recent.json()["items"])
 
 
 async def test_guild_calendar_comments_reach_every_member(client, session, acting_user):
@@ -297,7 +297,7 @@ async def test_guild_calendar_comments_reach_every_member(client, session, actin
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
 
     posted = await client.post(
-        admin.g("/comments/"),
+        admin.g("/comments"),
         headers=member.headers,
         json={
             "subject_type": "calendar",
@@ -447,7 +447,7 @@ async def test_a_thread_pages_by_conversation(client, session, acting_user):
     pages = []
     params = {"subject_type": "task", "subject_id": task.id, "limit": 2}
     while True:
-        listed = await client.get(a.g("/comments/"), headers=a.headers, params=params)
+        listed = await client.get(a.g("/comments"), headers=a.headers, params=params)
         assert listed.status_code == 200, listed.text
         body = listed.json()
         pages.append([c["id"] for c in body["comments"]])
@@ -484,7 +484,7 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
 
     for page, said in ((rota, "Who is on Tuesday?"), (rules, "Rule 3 is stale")):
         posted = await client.post(
-            a.g("/comments/"),
+            a.g("/comments"),
             headers=a.headers,
             json={"subject_type": "wiki_page", "subject_id": page.id, "content": said},
         )
@@ -503,7 +503,7 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
 
     # The feed names the page, not the wiki it is filed in.
     recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-    pages = [e for e in recent.json() if e["entity_type"] == "wiki_page"]
+    pages = [e for e in recent.json()["items"] if e["entity_type"] == "wiki_page"]
     assert {e["entity_id"] for e in pages} == {rota.id, rules.id}
     assert {e["entity_name"] for e in pages} == {"Rota", "Rules"}
     assert all(e["initiative_id"] == a.initiative.id for e in pages)
@@ -514,7 +514,7 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
     allowed = await client.get(rota_thread, headers=b.headers)
     assert allowed.status_code == 200, allowed.text
     posted = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=b.headers,
         json={
             "subject_type": "wiki_page",
@@ -534,13 +534,13 @@ async def test_a_wiki_thread_belongs_to_the_page(client, session, acting_user):
     assert listed.status_code == 403
     assert listed.json()["code"] == CommentMessages.COMMENTS_DISABLED
     posted = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={"subject_type": "wiki_page", "subject_id": rota.id, "content": "After"},
     )
     assert posted.status_code == 403
     recent = await client.get(a.g("/comments/recent"), headers=a.headers)
-    assert not [e for e in recent.json() if e["entity_type"] == "wiki_page"]
+    assert not [e for e in recent.json()["items"] if e["entity_type"] == "wiki_page"]
 
 
 async def test_the_thread_says_who_may_delete_and_the_route_agrees(
@@ -638,7 +638,7 @@ class TestSuggestionConversations:
         )
 
         posted = await client.post(
-            a.g("/comments/"), headers=b.headers, json=self._said(file)
+            a.g("/comments"), headers=b.headers, json=self._said(file)
         )
         assert posted.status_code == 201, posted.text
         assert posted.json()["suggestion_id"] == "c0ffee"
@@ -657,7 +657,7 @@ class TestSuggestionConversations:
         a = await acting_user(guild_role=CommunityRole.member, initiative=True)
         file = await _tool_entity(session, Tool.file, a.initiative, a.user)
         posted = await client.post(
-            a.g("/comments/"), headers=a.headers, json=self._said(file)
+            a.g("/comments"), headers=a.headers, json=self._said(file)
         )
         assert posted.status_code == 201, posted.text
         reader = await acting_user(
@@ -681,7 +681,7 @@ class TestSuggestionConversations:
         assert one.status_code == 403
         assert one.json()["code"] == CommentMessages.PERMISSION_DENIED
         refused = await client.post(
-            a.g("/comments/"), headers=reader.headers, json=self._said(file)
+            a.g("/comments"), headers=reader.headers, json=self._said(file)
         )
         assert refused.status_code == 403
 
@@ -704,14 +704,14 @@ class TestSuggestionConversations:
         if change.get("subject_type") == "task":
             payload["subject_id"] = (await create_task(session, a.project)).id
 
-        refused = await client.post(a.g("/comments/"), headers=a.headers, json=payload)
+        refused = await client.post(a.g("/comments"), headers=a.headers, json=payload)
 
         assert refused.status_code == 400, refused.text
         assert refused.json()["code"] == CommentMessages.NOT_ON_A_SUGGESTION
         if change.get("subject_type") == "task":
             # Nor is there a conversation on a suggestion of a task to read.
             listed = await client.get(
-                a.g("/comments/"),
+                a.g("/comments"),
                 headers=a.headers,
                 params={
                     "subject_type": "task",

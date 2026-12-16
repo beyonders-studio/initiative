@@ -1,7 +1,6 @@
-"""Migration 20261031_0576 moves each person's views of a community's lists into
-that community.
+"""The revisions that reshape the views each person keeps of a community's lists.
 
-Run on a guild the test builds, in one transaction rolled back at the end:
+Migration 20261031_0576 moves them into that community. Run on a guild the test builds, in one transaction rolled back at the end:
 views kept where they live now, the revision stepped down so they are in
 ``public.user_view_preferences`` under ``view:<community id>:…`` as an older
 release kept them, and up again. Each comes back as it was, the account's own
@@ -10,6 +9,7 @@ views stay in ``public``, and a view of a community that is gone leaves it.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from types import ModuleType
 from typing import Any
@@ -95,3 +95,38 @@ async def test_the_views_move_into_the_community_unchanged(session) -> None:
         ]
     finally:
         await session.rollback()
+
+
+async def test_a_views_property_conditions_become_a_list(session) -> None:
+    """Migration 20261215_0665: the text a tool's list kept them in becomes the
+    list every other filter keeps, text that holds no list is dropped, and the
+    rest of each view stays as it was."""
+    owner = await create_user(session)
+    guild = await create_guild(session, creator=owner)
+    due = [{"property_id": 7, "op": "lt", "value": "2026-11-29"}]
+
+    def view(**filters: Any) -> dict[str, Any]:
+        part = {"filters": filters, "sorting": [{"id": "name", "desc": False}]}
+        return {"layout": "table", "parts": {"table": part, "grid": {"columns": {}}}}
+
+    cases = {
+        "text": (
+            view(tag_ids=[3], property_filters=json.dumps(due)),
+            view(tag_ids=[3], properties=due),
+        ),
+        "unreadable": (view(property_filters="not json"), view()),
+        "list": (view(properties=due), view(properties=due)),
+        "bare": ({"layout": "board"}, {"layout": "board"}),
+    }
+    await route_session_to_guild(session, guild.id)
+    for key, (kept, _) in cases.items():
+        session.add(ViewPreference(user_id=owner.id, scope_key=key, value=kept))
+    await session.commit()
+
+    migration = load_revision("20261215_0665_saved_views_list_their_properties")
+    await session.run_sync(_step(migration, True))
+    held = await _rows(
+        session, f'SELECT scope_key, value FROM "guild_{guild.id}".view_preferences'
+    )
+    await session.commit()
+    assert dict(held) == {key: left for key, (_, left) in cases.items()}

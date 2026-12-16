@@ -55,7 +55,7 @@ async def _seat_ref(client: Any, session: Any, installed: Any, headers: dict) ->
 
 async def _own_project(client: Any, installed: Any, headers: dict, **extra) -> Any:
     return await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id, **extra},
     )

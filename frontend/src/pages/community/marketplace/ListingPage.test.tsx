@@ -335,10 +335,16 @@ describe("a project listing", () => {
   it("installs a copy of the example from the day picked, and opens it", async () => {
     let sent: unknown;
     server.use(
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([
-          buildInitiative({ id: 12, name: "Garden", can: initiativeCan({ create: ["project"] }) }),
-        ])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({
+          items: [
+            buildInitiative({
+              id: 12,
+              name: "Garden",
+              can: initiativeCan({ create: ["project"] }),
+            }),
+          ],
+        })
       ),
       communityHttp.post("/marketplace/listings/by-uid/:uid/install", async ({ request }) => {
         sent = await request.json();

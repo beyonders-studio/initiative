@@ -24,6 +24,8 @@ import type {
   BodyShareToMarketplace,
   BodyUploadListingPicture,
   BodyUploadRegistryBundle,
+  ItemListMarketplacePendingVersionRead,
+  ItemListMarketplaceSharedListingRead,
   ListMarketplaceListingsParams,
   ListingMediaRead,
   ListingUploadRequest,
@@ -33,9 +35,7 @@ import type {
   MarketplaceListingDetail,
   MarketplaceListingPage,
   MarketplaceLocalSettings,
-  MarketplacePendingVersionRead,
   MarketplaceShareResult,
-  MarketplaceSharedListingRead,
   OperatorCatalogScanResult,
   Problem,
   ReadMarketplaceListingParams,
@@ -738,7 +738,7 @@ export const listPendingShares = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<MarketplacePendingVersionRead[]>(
+  return apiMutator<ItemListMarketplacePendingVersionRead>(
     { url: `/api/v1/marketplace/local/pending`, method: "GET", signal },
     options
   );
@@ -1112,7 +1112,7 @@ export const listMyShares = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<MarketplaceSharedListingRead[]>(
+  return apiMutator<ItemListMarketplaceSharedListingRead>(
     { url: `/api/v1/marketplace/local/mine`, method: "GET", signal },
     options
   );

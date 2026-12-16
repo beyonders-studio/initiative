@@ -65,7 +65,7 @@ describe("landShare", () => {
   it("makes a task with its pictures in the description, and goes to it", async () => {
     let created: Record<string, unknown> | null = null;
     server.use(
-      communityHttp.post("/tasks/", async ({ request }) => {
+      communityHttp.post("/tasks", async ({ request }) => {
         created = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ id: 77 });
       })
@@ -91,7 +91,7 @@ describe("landShare", () => {
   it("leaves a task with nothing to say without a description", async () => {
     let created: Record<string, unknown> | null = null;
     server.use(
-      communityHttp.post("/tasks/", async ({ request }) => {
+      communityHttp.post("/tasks", async ({ request }) => {
         created = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({ id: 1 });
       })
@@ -115,7 +115,7 @@ describe("landShare", () => {
       content: { root: { children: unknown[] } };
     } | null = null;
     server.use(
-      communityHttp.post("/files/", async ({ request }) => {
+      communityHttp.post("/files", async ({ request }) => {
         created = (await request.json()) as typeof created;
         return HttpResponse.json({ id: 12 });
       })
@@ -138,7 +138,7 @@ describe("landShare", () => {
   it("posts to the initiative's board", async () => {
     let created: { name: string; body: unknown } | null = null;
     server.use(
-      communityHttp.post("/posts/", async ({ request }) => {
+      communityHttp.post("/posts", async ({ request }) => {
         created = (await request.json()) as typeof created;
         return HttpResponse.json({ id: 9 });
       })

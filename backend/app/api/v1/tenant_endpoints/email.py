@@ -23,6 +23,7 @@ from app.api.deps import (
 from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.platform.guild import AdminSurface
+from app.schemas.query import ItemList
 from app.schemas.tenant.email import (
     CommunityEmailRead,
     EmailAddressRead,
@@ -40,7 +41,7 @@ ProfileWrite = Annotated[
 ]
 
 
-@router.get("/", response_model=CommunityEmailRead)
+@router.get("", response_model=CommunityEmailRead)
 async def read_community_email(
     session: SettingsRLSSessionDep, guild_context: SettingsContextDep
 ) -> CommunityEmailRead:
@@ -49,7 +50,7 @@ async def read_community_email(
     return await email_addresses.read(session, guild_context.guild_id)
 
 
-@router.put("/", response_model=CommunityEmailRead)
+@router.put("", response_model=CommunityEmailRead)
 async def set_community_mail_name(
     body: MailNameWrite, session: SettingsRLSSessionDep, guild_context: ProfileWrite
 ) -> CommunityEmailRead:
@@ -60,12 +61,12 @@ async def set_community_mail_name(
     return await email_addresses.read(session, guild_context.guild_id)
 
 
-@router.get("/addresses", response_model=list[EmailAddressRead])
+@router.get("/addresses", response_model=ItemList[EmailAddressRead])
 async def list_email_addresses(
     session: RLSSessionDep, guild_context: GuildContextDep
-) -> list[EmailAddressRead]:
+) -> ItemList[EmailAddressRead]:
     """The community's addresses, of what the reader can reach."""
-    return await email_addresses.addresses(session)
+    return ItemList(items=await email_addresses.addresses(session))
 
 
 @router.put("/addresses", status_code=status.HTTP_204_NO_CONTENT)

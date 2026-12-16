@@ -9,13 +9,13 @@ import type {
   ChecklistItem,
   GenerateChecklistResponse,
   GenerateDescriptionResponse,
+  ItemListTaskStatusRead,
   ListTasksParams,
   SmartChipState,
   TaskListRead,
   TaskListResponse,
   TaskRead,
   TaskReorderRequest,
-  TaskStatusRead,
   TaskUpdate,
   TaskUpdateScope,
 } from "@/api/generated/initiativeAPI.schemas";
@@ -49,6 +49,7 @@ import {
   updateTask,
   useReadTask,
 } from "@/api/generated/tasks/tasks";
+import { itemsOf } from "@/api/items";
 import { invalidate, invalidateWrite, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useApiMutation, useCommunityMutation } from "@/hooks/useApiMutation";
@@ -162,7 +163,7 @@ const findCachedTask = (
   const entries = queryClient.getQueriesData<TaskListResponse>({
     predicate: (query) => {
       const first = query.queryKey[0];
-      return typeof first === "string" && first.startsWith(`/api/v1/c/${communityId}/tasks/`);
+      return typeof first === "string" && first.startsWith(`/api/v1/c/${communityId}/tasks`);
     },
   });
   for (const [, value] of entries) {
@@ -575,7 +576,7 @@ export const useReorderTasks = (options?: MutationOpts<TaskRead[], TaskReorderRe
   >(
     {
       mutationFn: (payload) =>
-        reorderTasks(communityId, payload as Parameters<typeof reorderTasks>[1]),
+        reorderTasks(communityId, payload as Parameters<typeof reorderTasks>[1]).then(itemsOf),
       invalidate: () => invalidateWrite(q.allTasks()),
       errorKey: "tasks:errors.reorder",
     },
@@ -601,10 +602,10 @@ export const useReorderTasks = (options?: MutationOpts<TaskRead[], TaskReorderRe
             if (cached.task_status_id === item.task_status_id) continue; // unchanged
             if (cached.task_status?.category === "done") continue; // already done
             const newStatus = queryClient
-              .getQueryData<TaskStatusRead[]>(
+              .getQueryData<ItemListTaskStatusRead>(
                 getListTaskStatusesQueryKey(communityId, cached.project_id)
               )
-              ?.find((s) => s.id === item.task_status_id);
+              ?.items.find((s) => s.id === item.task_status_id);
             if (newStatus?.category !== "done") continue; // not moving into done
             didTransitionToDone = true;
             const isAssigned =
@@ -669,7 +670,7 @@ export const useToggleChecklistItem = (
       mutationFn: (communityId, { taskId, itemId, done }) =>
         toggleChecklistItem(communityId, taskId, itemId, {
           done,
-        }),
+        }).then(itemsOf),
       invalidate: (_data, { taskId }) => {
         invalidateWrite(q.task(taskId), q.taskLists());
       },

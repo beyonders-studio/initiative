@@ -247,7 +247,7 @@ class TestUploadingAListingFile:
             UPLOAD_URL, json={"manifest": manifest}, headers=owner.headers
         )
         assert plugin.status_code == 201, plugin.text
-        services = await client.get("/api/v1/plugin-services/", headers=owner.headers)
+        services = await client.get("/api/v1/plugin-services", headers=owner.headers)
         [registration] = services.json()["items"]
         assert registration["public_id"] == "ours.tracker"
         assert registration["listing_uid"] == manifest["uid"]

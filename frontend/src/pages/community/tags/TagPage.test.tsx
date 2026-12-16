@@ -45,13 +45,13 @@ const serveTag = () => {
     communityHttp.get("/tags/:tagId/counts", () =>
       HttpResponse.json({ counts: { project: 1, task: 1, wiki_page: 1 } })
     ),
-    communityHttp.get("/projects/", ({ request }) => {
+    communityHttp.get("/projects", ({ request }) => {
       asked.projects = new URL(request.url).searchParams;
       return HttpResponse.json(
         buildPage([buildProject({ id: 7, name: "Rewiring", initiative_id: 5 })])
       );
     }),
-    communityHttp.get("/tasks/", () =>
+    communityHttp.get("/tasks", () =>
       HttpResponse.json(
         buildTaskListResponse([
           buildTask({ id: 9, title: "Wire the doorbell", project_id: 7, initiative_id: 5 }),

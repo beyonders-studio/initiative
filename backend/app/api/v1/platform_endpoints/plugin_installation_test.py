@@ -530,13 +530,13 @@ async def _with_task(
     )
     headers = install_headers(installed, PROJECTS)
     project = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": "The plug-in's", "initiative_id": installed.placed.id},
     )
     assert project.status_code == 201, project.text
     task = await client.post(
-        guild_url(installed.guild.id, "/tasks/"),
+        guild_url(installed.guild.id, "/tasks"),
         headers=headers,
         json={"project_id": project.json()["id"], "title": "The plug-in's"},
     )
@@ -1062,7 +1062,7 @@ class TestShownValues:
             [{"field": "project_id", "op": "eq", "value": task.project_id}]
         )
         listed = await client.get(
-            member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
+            member.g(f"/tasks?conditions={conditions}"), headers=member.headers
         )
         assert [_drawn(row["properties"]) for row in listed.json()["items"]] == [shown]
         outsider = await acting_user(
@@ -1204,7 +1204,7 @@ class TestShownValues:
                 ]
             )
             got = await client.get(
-                actor.g(f"/tasks/?conditions={conditions}"), headers=actor.headers
+                actor.g(f"/tasks?conditions={conditions}"), headers=actor.headers
             )
             assert got.status_code == 200, got.text
             return {row["id"] for row in got.json()["items"]}
@@ -1243,7 +1243,7 @@ class TestShownValues:
             ]
         )
         unreached = await client.get(
-            member.g(f"/tasks/?conditions={conditions}"), headers=member.headers
+            member.g(f"/tasks?conditions={conditions}"), headers=member.headers
         )
         assert unreached.status_code == 200, unreached.text
         assert unreached.json()["items"] == []

@@ -149,7 +149,7 @@ async def test_only_a_guild_admin_puts_somebody_on_the_moderator_role_which_reac
     # owner (a PM/manager) creates a RESTRICTED project: grants=[] drops the
     # default all-members Viewer grant, so only the owner can reach it.
     resp = await client.post(
-        f"/api/v1/c/{guild.id}/projects/",
+        f"/api/v1/c/{guild.id}/projects",
         headers=owner.headers,
         json={"name": "Secret", "initiative_id": initiative.id, "grants": []},
     )

@@ -25,10 +25,10 @@ import type {
   CommentListResponse,
   CommentRead,
   CommentUpdate,
+  ItemListRecentActivityEntry,
   ListCommentsParams,
   Problem,
   ReadCommentParams,
-  RecentActivityEntry,
   RecentCommentsParams,
 } from "../initiativeAPI.schemas";
 
@@ -63,7 +63,7 @@ export const createComment = (
 ) => {
   return apiMutator<CommentRead>(
     {
-      url: `/api/v1/c/${communityId}/comments/`,
+      url: `/api/v1/c/${communityId}/comments`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: commentCreate,
@@ -153,13 +153,13 @@ export const listComments = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CommentListResponse>(
-    { url: `/api/v1/c/${communityId}/comments/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/comments`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListCommentsQueryKey = (communityId: number, params?: ListCommentsParams) => {
-  return [`/api/v1/c/${communityId}/comments/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/comments`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCommentsQueryOptions = <
@@ -284,7 +284,7 @@ export const recentComments = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<RecentActivityEntry[]>(
+  return apiMutator<ItemListRecentActivityEntry>(
     { url: `/api/v1/c/${communityId}/comments/recent`, method: "GET", params, signal },
     options
   );

@@ -58,7 +58,7 @@ async def _counts(client: AsyncClient, actor, tool: Tool, **params) -> dict:
 
 async def _listed(client: AsyncClient, actor, tool: Tool, **params) -> int:
     response = await client.get(
-        actor.g(f"/{tool.route_segment}/"), headers=actor.headers, params=params
+        actor.g(f"/{tool.route_segment}"), headers=actor.headers, params=params
     )
     assert response.status_code == 200, response.text
     return response.json()["total_count"]

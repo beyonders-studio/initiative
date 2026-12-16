@@ -76,7 +76,7 @@ async def test_saving_a_description_tells_only_the_teammates_it_adds(
     writer, teammate = await _workspace(acting_user, session)
 
     response = await client.post(
-        writer.g("/tasks/"),
+        writer.g("/tasks"),
         headers=writer.headers,
         json={
             "title": "Ship it",
@@ -100,7 +100,7 @@ async def test_saving_a_description_tells_only_the_teammates_it_adds(
         ("Note to self", f"me: @[Me]({writer.user.id})"),
     ):
         response = await client.post(
-            writer.g("/tasks/"),
+            writer.g("/tasks"),
             headers=writer.headers,
             json={
                 "title": title,

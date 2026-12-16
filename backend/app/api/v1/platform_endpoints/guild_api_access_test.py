@@ -92,9 +92,9 @@ async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
     await session.commit()
     seat_headers = get_auth_headers(seat)
     headers = get_auth_headers(member)
-    initiatives = f"/api/v1/c/{guild.id}/initiatives/"
+    initiatives = f"/api/v1/c/{guild.id}/initiatives"
     upload = f"/uploads/{guild.id}/note.txt"
-    roster = f"/api/v1/c/{guild.id}/users/"
+    roster = f"/api/v1/c/{guild.id}/users"
 
     def allowed(response) -> bool:
         return next(
@@ -105,8 +105,10 @@ async def test_the_seat_turns_a_members_api_access_off_everywhere_a_key_reaches(
 
     async def use_api() -> bool:
         """What the member's community list says, which Subscribe reads."""
-        listed = await client.get("/api/v1/communities/", headers=headers)
-        return next(c for c in listed.json() if c["id"] == guild.id)["can"]["use_api"]
+        listed = await client.get("/api/v1/communities", headers=headers)
+        return next(c for c in listed.json()["items"] if c["id"] == guild.id)["can"][
+            "use_api"
+        ]
 
     admin_headers = get_auth_headers(admin)
     admins_roster = await client.get(roster, headers=admin_headers)
@@ -258,10 +260,10 @@ async def test_a_key_addresses_only_the_guilds_that_take_it(
     key_headers = await _key_headers(client, headers)
     pinned_headers = await _key_headers(client, headers, community_id=open_id)
 
-    reached = await client.get(f"/api/v1/c/{open_id}/initiatives/", headers=key_headers)
+    reached = await client.get(f"/api/v1/c/{open_id}/initiatives", headers=key_headers)
     assert reached.status_code == 200
     refused = await client.get(
-        f"/api/v1/c/{closed.id}/initiatives/", headers=key_headers
+        f"/api/v1/c/{closed.id}/initiatives", headers=key_headers
     )
     assert refused.status_code == 403
     assert refused.json()["code"] == "COMMUNITY_API_KEYS_REFUSED"
@@ -272,8 +274,8 @@ async def test_a_key_addresses_only_the_guilds_that_take_it(
         return {p["name"] for p in listed.json()["items"]}
 
     async def communities(credential: dict) -> list[str]:
-        listed = await client.get("/api/v1/communities/", headers=credential)
-        return [c["name"] for c in listed.json()]
+        listed = await client.get("/api/v1/communities", headers=credential)
+        return [c["name"] for c in listed.json()["items"]]
 
     assert await projects(headers) == set(names.values())
     assert await projects(key_headers) == {names["Open"], names["Other"]}

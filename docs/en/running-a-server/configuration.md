@@ -560,7 +560,7 @@ No label ever names a community or a person.
 
 | Metric | Type | What it tells you |
 |---|---|---|
-| `initiative_http_requests_total` | Counter | Requests answered, by `method`, `route` and `status`. `route` is the pattern, such as `/api/v1/c/{community_id}/initiatives/`, so every community shares one series. A request no route matched is `unmatched`. |
+| `initiative_http_requests_total` | Counter | Requests answered, by `method`, `route` and `status`. `route` is the pattern, such as `/api/v1/c/{community_id}/initiatives`, so every community shares one series. A request no route matched is `unmatched`. |
 | `initiative_http_request_duration_seconds` | Histogram | How long those took, by `method` and `route` |
 | `initiative_http_requests_in_progress` | Gauge | Requests being answered right now, by `method` |
 | `initiative_websocket_connections` | Gauge | Live connections for notifications, live editing and counters. One open tab holds several. |

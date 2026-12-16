@@ -129,7 +129,7 @@ async def test_every_way_into_an_initiative_is_recorded(
     assert row["detail"] == {"role": "project_manager", "via": "manager"}
 
     response = await client.post(
-        admin.g("/initiatives/"),
+        admin.g("/initiatives"),
         headers=admin.headers,
         json={"name": "Recorded at birth"},
     )

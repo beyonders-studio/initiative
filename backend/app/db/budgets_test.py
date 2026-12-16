@@ -738,10 +738,10 @@ async def test_the_notification_list_reads_a_table_once_a_community(
     await session.commit()
     headers = get_auth_headers(user)
 
-    first = await client.get("/api/v1/notifications/", headers=headers)
+    first = await client.get("/api/v1/notifications", headers=headers)
     assert first.status_code == 200, first.text
     with _statements() as sent:
-        again = await client.get("/api/v1/notifications/", headers=headers)
+        again = await client.get("/api/v1/notifications", headers=headers)
     assert again.status_code == 200, again.text
 
     said = {

@@ -80,14 +80,14 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
     admin = await acting_user(guild_role=CommunityRole.admin, guild=pm.guild)
 
     forbidden = await client.post(
-        reader.g("/calendars/"),
+        reader.g("/calendars"),
         headers=reader.headers,
         json={"name": "Forbidden", "initiative_id": pm.initiative.id},
     )
     assert forbidden.status_code == 403
 
     response = await client.post(
-        pm.g("/calendars/"),
+        pm.g("/calendars"),
         headers=pm.headers,
         json={
             "name": "Raid Nights",
@@ -119,15 +119,15 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
 
     secret = await create_calendar(session, pm.initiative, pm.user, name="Secret")
     await strip_non_owner_grants(session, secret, pm.user.id)
-    member_list = await client.get(reader.g("/calendars/"), headers=reader.headers)
+    member_list = await client.get(reader.g("/calendars"), headers=reader.headers)
     assert member_list.status_code == 200
     member_names = {c["name"] for c in member_list.json()["items"]}
     assert "Raid Nights" in member_names
     assert secret.name not in member_names
-    admin_list = await client.get(admin.g("/calendars/"), headers=admin.headers)
+    admin_list = await client.get(admin.g("/calendars"), headers=admin.headers)
     assert secret.name not in {c["name"] for c in admin_list.json()["items"]}
     within = await client.get(
-        admin.g(f"/calendars/?initiative_id={pm.initiative.id}"),
+        admin.g(f"/calendars?initiative_id={pm.initiative.id}"),
         headers=admin.headers,
     )
     assert within.status_code == 200, within.text
@@ -192,7 +192,7 @@ async def test_an_initiative_calendar_is_made_read_changed_and_deleted_by_its_ga
     # turns it off.
     await switch_tools(session, pm.initiative, {Tool.calendar: False})
     too_soon = await client.post(
-        admin.g("/calendars/"),
+        admin.g("/calendars"),
         headers=admin.headers,
         json={"name": "Too Soon", "initiative_id": pm.initiative.id},
     )
@@ -219,19 +219,19 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
     # Without the plug-in nothing reaches a guild calendar, so one is refused
     # rather than created where nothing links to it.
     no_plugin = await client.post(
-        admin.g("/calendars/"), headers=admin.headers, json={"name": "Holidays"}
+        admin.g("/calendars"), headers=admin.headers, json={"name": "Holidays"}
     )
     assert no_plugin.status_code == 403
     assert no_plugin.json()["code"] == "COMMUNITY_PLUGIN_REQUIRED"
 
     plugin = await _install_calendar_plugin(session, admin.guild, admin.user)
     refused = await client.post(
-        member.g("/calendars/"), headers=member.headers, json={"name": "Holidays"}
+        member.g("/calendars"), headers=member.headers, json={"name": "Holidays"}
     )
     assert refused.status_code == 403
     assert refused.json()["code"] == "COMMUNITY_ADMIN_REQUIRED"
     response = await client.post(
-        admin.g("/calendars/"),
+        admin.g("/calendars"),
         headers=admin.headers,
         json={"name": "Holidays", "color": "#22c55e"},
     )
@@ -260,15 +260,15 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
 
     await create_calendar(session, admin.initiative, admin.user, name="Team")
     community = await client.get(
-        admin.g("/calendars/"), headers=admin.headers, params={"scope": "community"}
+        admin.g("/calendars"), headers=admin.headers, params={"scope": "community"}
     )
     assert community.status_code == 200, community.text
     assert [c["id"] for c in community.json()["items"]] == [body["id"]]
     assert community.json()["total_count"] == 1
-    every = await client.get(admin.g("/calendars/"), headers=admin.headers)
+    every = await client.get(admin.g("/calendars"), headers=admin.headers)
     assert sorted(c["name"] for c in every.json()["items"]) == ["Holidays", "Team"]
     scoped = await client.get(
-        admin.g("/calendars/"),
+        admin.g("/calendars"),
         headers=admin.headers,
         params={"initiative_id": admin.initiative.id},
     )
@@ -295,7 +295,7 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
     )
     assert archived.status_code == 403
     event = await client.post(
-        member.g("/calendar-events/"),
+        member.g("/calendar-events"),
         headers=member.headers,
         json={
             "calendar_id": held.id,
@@ -312,7 +312,7 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
         session, admin.guild, owner.user, name="Mine", shared_with_everyone=False
     )
     listed = await client.get(
-        member.g("/calendars/"), headers=member.headers, params={"scope": "community"}
+        member.g("/calendars"), headers=member.headers, params={"scope": "community"}
     )
     assert listed.status_code == 200, listed.text
     assert private.id not in {c["id"] for c in listed.json()["items"]}
@@ -339,12 +339,12 @@ async def test_a_guild_calendar_is_the_admin_s_held_by_the_plugin_and_shared(
     session.add(CustomRoleMember(user_id=holder.user.id, role_id=role.id))
     await session.commit()
     made = await client.post(
-        holder.g("/calendars/"), headers=holder.headers, json={"name": "Feasts"}
+        holder.g("/calendars"), headers=holder.headers, json={"name": "Feasts"}
     )
     assert made.status_code == 201, made.text
     calendar_id = made.json()["id"]
     event = await client.post(
-        holder.g("/calendar-events/"),
+        holder.g("/calendar-events"),
         headers=holder.headers,
         json={
             "calendar_id": calendar_id,

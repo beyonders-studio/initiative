@@ -36,7 +36,7 @@ async def _create_task(
     client: AsyncClient, a: Actor, *, status_id: int, title: str = "Task"
 ) -> dict:
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"project_id": a.project.id, "title": title, "task_status_id": status_id},
     )
@@ -91,7 +91,7 @@ async def test_a_task_is_complete_exactly_while_its_status_is_done(
     assert reopened["completed_at"] is None
 
     shipped = await client.post(
-        a.g(f"/projects/{a.project.id}/task-statuses/"),
+        a.g(f"/projects/{a.project.id}/task-statuses"),
         headers=a.headers,
         json={"name": "Shipped", "category": "done"},
     )

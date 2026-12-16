@@ -42,7 +42,7 @@ from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.data_job import DataJob, DataJobDirection, DataJobStatus
 from app.models.tenant.initiative import Initiative
 from app.schemas.kinds import require_kind
-from app.schemas.query import DateBucket
+from app.schemas.query import CONDITION_FORMS, SORT_FORM, DateBucket
 from app.schemas.tenant.backup_export import BackupEstimate
 from app.schemas.tenant.data_job import file_expired, serialize_data_job
 from app.schemas.tenant.export_job import CommunityExportStatus
@@ -154,8 +154,8 @@ async def export_tasks(
     conditions: str | None = Query(
         default=None, description="Same JSON filter conditions as the task list"
     ),
-    sorting: str | None = Query(
-        default=None, description="Same JSON sort fields as the task list"
+    sort: str | None = Query(
+        default=None, description=f"The task list's order. {SORT_FORM}"
     ),
     tz: str | None = Query(default=None, description="IANA timezone name"),
     include_archived: bool = Query(default=False),
@@ -205,7 +205,7 @@ async def export_tasks(
     ),
 ) -> Response | JSONResponse:
     """Export the task list (the same visibility and filters as ``GET
-    /tasks/``) as a formatted file. Small results render inline and return
+    /tasks``) as a formatted file. Small results render inline and return
     the file directly; large results return ``202`` with a queued job to poll
     and download."""
     result = await _start_export(
@@ -216,7 +216,7 @@ async def export_tasks(
         format=format,
         params={
             "conditions": conditions,
-            "sorting": sorting,
+            "sort": sort,
             "tz": tz,
             "include_archived": include_archived,
             "layout": layout,
@@ -242,8 +242,9 @@ async def export_events(
     exclude_calendar_ids: list[int] | None = Query(
         default=None, description="Calendars to leave out, such as hidden ones"
     ),
-    property_filters: str | None = Query(
-        default=None, description="Same JSON property filters as the event list"
+    conditions: str | None = Query(
+        default=None,
+        description=f"JSON list of filter conditions on the events. {CONDITION_FORMS}",
     ),
     start_after: datetime | None = Query(
         default=None, description="Same date range as the event list"
@@ -256,7 +257,7 @@ async def export_events(
     ),
 ) -> Response | JSONResponse:
     """Export calendar events (the same visibility and filters as ``GET
-    /calendar-events/``) as one iCalendar file: every date, unless a range is
+    /calendar-events``) as one iCalendar file: every date, unless a range is
     given. A repeating event starting in the range travels whole, with its
     changed occurrences. Small results return the file directly; large results
     return ``202`` with a queued job to poll and download."""
@@ -271,7 +272,7 @@ async def export_events(
             "scope": scope,
             "calendar_ids": calendar_ids,
             "exclude_calendar_ids": exclude_calendar_ids,
-            "property_filters": property_filters,
+            "conditions": conditions,
             "start_after": start_after.isoformat() if start_after else None,
             "start_before": start_before.isoformat() if start_before else None,
             "tz": tz,

@@ -7,6 +7,7 @@ import {
   useListCommunityInvites,
 } from "@/api/generated/communities/communities";
 import type { CommunityInviteCreate } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { getErrorMessage } from "@/lib/errorMessage";
 
 /** A link's own limits, as the invite forms ask for them. 0 means none. */
@@ -26,7 +27,7 @@ export interface InviteLinkLimits {
 export const useCommunityInvites = (communityId: number | null, enabled: boolean) => {
   const { t } = useTranslation("communities");
   const query = useListCommunityInvites(communityId ?? 0, {
-    query: { enabled: enabled && communityId !== null },
+    query: { enabled: enabled && communityId !== null, select: itemsOf },
   });
   // What the last create or delete reported; a failed load is the query's own.
   const [actionError, setActionError] = useState<string | null>(null);

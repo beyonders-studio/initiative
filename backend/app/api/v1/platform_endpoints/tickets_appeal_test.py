@@ -168,7 +168,7 @@ async def test_a_suspended_account_appeals_and_follows_it(
 
     staff = appeals_desk["staff"]
     response = await client.post(
-        staff.g("/comments/"),
+        staff.g("/comments"),
         json={
             "subject_type": "task",
             "subject_id": case.task_id,

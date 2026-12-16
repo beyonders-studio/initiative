@@ -27,10 +27,12 @@ import type {
   FileRead,
   FileUpdateContent,
   FileVersionRead,
+  ItemListFileVersionRead,
   ListFilesParams,
   ResourceGrantSchema,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { relate } from "@/api/relationships";
 import { TOOL_HOOKS } from "@/hooks/toolHooks";
@@ -262,11 +264,18 @@ export const useUploadFile = (options?: MutationOpts<FileRead, UploadFileInput>)
 
 // ── File versions ─────────────────────────────────────────────────────────
 
-export const useFileVersions = (fileId: number | null, options?: QueryOpts<FileVersionRead[]>) => {
+export const useFileVersions = (
+  fileId: number | null,
+  options?: QueryOpts<ItemListFileVersionRead>
+) => {
   const communityId = useActiveCommunityId();
   const { enabled: userEnabled = true, ...rest } = options ?? {};
   return useListFileVersions(communityId, fileId!, {
-    query: { enabled: fileId !== null && Number.isFinite(fileId) && userEnabled, ...rest },
+    query: {
+      enabled: fileId !== null && Number.isFinite(fileId) && userEnabled,
+      ...rest,
+      select: itemsOf,
+    },
   });
 };
 

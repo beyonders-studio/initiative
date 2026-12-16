@@ -23,6 +23,7 @@ from app.core.search import SearchEntityType
 from app.models.platform.user import User
 from app.schemas.ai_generation import AIStreamEvent
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.revision import (
     CellChange,
     ChangeSummaryRequest,
@@ -54,23 +55,23 @@ async def read_history(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-    before: Annotated[int | None, Query(ge=1)] = None,
+    cursor: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE,
 ) -> RevisionPage:
-    """An item's history, newest first, a page at a time: ``before`` is the
-    page before's ``next_before``. For whoever can edit the item."""
+    """An item's history, newest first, a page at a time: ``cursor`` is the
+    last page's ``next_cursor``. For whoever can edit the item."""
     tools = guild_context.tools
     require_kind(tools, kind, tools.content_kinds)
     await resource_access.load_kind(
         session, kind, item_id, current_user, guild_context, access="write"
     )
-    items, next_before = await revisions_service.page(
-        session, tools, kind, item_id, before=before, limit=limit
+    items, next_cursor = await revisions_service.page(
+        session, tools, kind, item_id, before=cursor, limit=limit
     )
-    return RevisionPage(items=items, next_before=next_before)
+    return RevisionPage(items=items, next_cursor=next_cursor)
 
 
-@router.get("/{kind}/{item_id}/cell", response_model=list[CellChange])
+@router.get("/{kind}/{item_id}/cell", response_model=ItemList[CellChange])
 async def read_cell_history(
     kind: str,
     item_id: int,
@@ -79,7 +80,7 @@ async def read_cell_history(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[CellChange]:
+) -> ItemList[CellChange]:
     """Each change to one cell of a spreadsheet, newest first, with what the
     cell held after it. Nothing for an item that is no spreadsheet."""
     tools = guild_context.tools
@@ -88,19 +89,23 @@ async def read_cell_history(
         session, kind, item_id, current_user, guild_context, access="write"
     )
     if kind != SearchEntityType.file.value:
-        return []
-    return [
-        CellChange.model_validate(
-            {
-                "id": row.id,
-                "occurred_at": row.occurred_at,
-                "editors": row.editors,
-                "install_id": row.install_id,
-                "value": value,
-            }
-        )
-        for row, value in await body_history.cell_history(session, item_id, sheet, cell)
-    ]
+        return ItemList(items=[])
+    return ItemList(
+        items=[
+            CellChange.model_validate(
+                {
+                    "id": row.id,
+                    "occurred_at": row.occurred_at,
+                    "editors": row.editors,
+                    "install_id": row.install_id,
+                    "value": value,
+                }
+            )
+            for row, value in await body_history.cell_history(
+                session, item_id, sheet, cell
+            )
+        ]
+    )
 
 
 @router.get("/{kind}/{item_id}/{revision_id}/body", response_model=RevisionBody)

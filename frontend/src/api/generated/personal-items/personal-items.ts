@@ -21,10 +21,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ItemListPersonalItemRead,
   ItemModeSet,
   ListMyPersonalItemsParams,
   ListPersonalItemsParams,
-  PersonalItemRead,
   PersonalItemState,
   Problem,
   RecordViewParams,
@@ -61,7 +61,7 @@ export const listPersonalItems = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PersonalItemRead[]>(
+  return apiMutator<ItemListPersonalItemRead>(
     { url: `/api/v1/c/${communityId}/personal-items`, method: "GET", params, signal },
     options
   );
@@ -1163,7 +1163,7 @@ export const listMyPersonalItems = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<PersonalItemRead[]>(
+  return apiMutator<ItemListPersonalItemRead>(
     { url: `/api/v1/me/personal-items`, method: "GET", params, signal },
     options
   );

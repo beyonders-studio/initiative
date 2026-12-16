@@ -5014,7 +5014,7 @@ export interface CommunityProviderConnectionUpdate {
 }
 
 /**
- * A guild as its own members see it (``GET /communities/`` and friends).
+ * A guild as its own members see it (``GET /communities`` and friends).
  *
  * The payload has two tiers, decided in one place — ``_serialize_guild`` in
  * the guilds router:
@@ -8476,7 +8476,7 @@ export interface InitiativeJoinRequestRead {
 }
 
 /**
- * Which initiatives ``GET /initiatives/`` should return.
+ * Which initiatives ``GET /initiatives`` should return.
  *
  * ``member`` — the caller's own workspace: the initiatives they hold a
  * membership in. This is what the sidebar and every initiative picker show.
@@ -9028,6 +9028,705 @@ export const ItemKind = {
   post: "post",
 } as const;
 
+export interface ItemListAIConnectionResponse {
+  items: AIConnectionResponse[];
+}
+
+export interface ItemListAuthProviderOwnerRead {
+  items: AuthProviderOwnerRead[];
+}
+
+export interface ItemListCalendarEventSummary {
+  items: CalendarEventSummary[];
+}
+
+export interface ItemListCellChange {
+  items: CellChange[];
+}
+
+export interface ItemListChecklistItem {
+  items: ChecklistItem[];
+}
+
+export interface ItemListCollectionShapeGroup {
+  items: CollectionShapeGroup[];
+}
+
+export interface ItemListColumnFillRead {
+  items: ColumnFillRead[];
+}
+
+export interface ItemListCommunityBanRead {
+  items: CommunityBanRead[];
+}
+
+export interface ItemListCommunityInviteRead {
+  items: CommunityInviteRead[];
+}
+
+export interface ItemListCommunityJoinRequestRead {
+  items: CommunityJoinRequestRead[];
+}
+
+export interface ItemListCommunityNarrowingPending {
+  items: CommunityNarrowingPending[];
+}
+
+export interface ItemListCommunityPluginStateRead {
+  items: CommunityPluginStateRead[];
+}
+
+export interface ItemListCommunityProviderConnectionRead {
+  items: CommunityProviderConnectionRead[];
+}
+
+export interface ItemListCommunityRead {
+  items: CommunityRead[];
+}
+
+export interface ItemListConnectableProviderRead {
+  items: ConnectableProviderRead[];
+}
+
+export interface ItemListContentHoldRead {
+  items: ContentHoldRead[];
+}
+
+export interface ItemListCustomRoleClaimRuleRead {
+  items: CustomRoleClaimRuleRead[];
+}
+
+export interface ItemListCustomRoleHolder {
+  items: CustomRoleHolder[];
+}
+
+export interface ItemListCustomRoleRead {
+  items: CustomRoleRead[];
+}
+
+export interface ItemListDataJobRead {
+  items: DataJobRead[];
+}
+
+export interface ItemListDirectoryCommunityRead {
+  items: DirectoryCommunityRead[];
+}
+
+export interface ItemListEmailAddressRead {
+  items: EmailAddressRead[];
+}
+
+export interface ItemListFileVersionRead {
+  items: FileVersionRead[];
+}
+
+export interface ItemListIdeaRead {
+  items: IdeaRead[];
+}
+
+export interface ItemListInitiativeDirectoryEntry {
+  items: InitiativeDirectoryEntry[];
+}
+
+export interface ItemListInitiativeJoinRequestRead {
+  items: InitiativeJoinRequestRead[];
+}
+
+export interface ItemListInitiativePinRead {
+  items: InitiativePinRead[];
+}
+
+export interface ItemListInitiativeRead {
+  items: InitiativeRead[];
+}
+
+export interface ItemListInitiativeRoleRead {
+  items: InitiativeRoleRead[];
+}
+
+export interface ItemListInitiativeTaskStatusRead {
+  items: InitiativeTaskStatusRead[];
+}
+
+export interface ItemListInitiativeToolLayoutsRead {
+  items: InitiativeToolLayoutsRead[];
+}
+
+export type MarketplacePendingVersionReadDefinition = { [key: string]: unknown };
+
+export type MarketplacePendingVersionReadExample = { [key: string]: unknown } | null;
+
+/**
+ * A shared version waiting for the owner's review, with what it would
+ * publish.
+ */
+export interface MarketplacePendingVersionRead {
+  uid: string;
+  public_id: string;
+  kind: ListingKind;
+  name: string;
+  publisher: string;
+  description: string;
+  version: string;
+  release_notes: string | null;
+  submitted_at: string;
+  is_new_listing: boolean;
+  definition: MarketplacePendingVersionReadDefinition;
+  example: MarketplacePendingVersionReadExample;
+}
+
+export interface ItemListMarketplacePendingVersionRead {
+  items: MarketplacePendingVersionRead[];
+}
+
+/**
+ * One published version of a listing.
+ */
+export interface MarketplaceVersionRead {
+  version: string;
+  release_notes: string | null;
+  min_app_version: string | null;
+  published_at: string;
+  compatible: boolean;
+}
+
+/**
+ * Why this community cannot install a listing it is offered.
+ */
+export type ListingUnavailableReason =
+  (typeof ListingUnavailableReason)[keyof typeof ListingUnavailableReason];
+
+export const ListingUnavailableReason = {
+  entitlement_required: "entitlement_required",
+  term_full: "term_full",
+} as const;
+
+/**
+ * How a paid plug-in is charged for, as billing sells it.
+ */
+export type ListingOfferCharge = (typeof ListingOfferCharge)[keyof typeof ListingOfferCharge];
+
+export const ListingOfferCharge = {
+  subscription: "subscription",
+  one_time: "one_time",
+} as const;
+
+/**
+ * How the asking community gets a paid plug-in on the plan it is on.
+ */
+export type ListingOfferWay = (typeof ListingOfferWay)[keyof typeof ListingOfferWay];
+
+export const ListingOfferWay = {
+  buy: "buy",
+  none: "none",
+} as const;
+
+/**
+ * One plan or item a paid plug-in is sold as, worded by billing.
+ */
+export interface ListingOfferLine {
+  id: string;
+  name: string;
+  display: string | null;
+}
+
+/**
+ * How the asking community gets a paid plug-in, as this deployment's
+ * billing answered it in the reader's language. Shown, never reasoned
+ * about: the deployment's catalog terms decide it, on billing's side.
+ */
+export interface ListingOffer {
+  charge: ListingOfferCharge;
+  way: ListingOfferWay;
+  upgrade: boolean;
+  lines: ListingOfferLine[];
+}
+
+/**
+ * A listing the asking community is shown and cannot install yet.
+ */
+export interface ListingUnavailable {
+  reason: ListingUnavailableReason;
+  action_url: string | null;
+  offer: ListingOffer | null;
+}
+
+/**
+ * How a plug-in shows up for the people using it, in one word: what its
+ * listing's tag says. Read off the definition, so no publisher states it.
+ */
+export type PluginTag = (typeof PluginTag)[keyof typeof PluginTag];
+
+export const PluginTag = {
+  tool: "tool",
+  community_tool: "community_tool",
+  page: "page",
+  connection: "connection",
+  add_on: "add_on",
+} as const;
+
+/**
+ * A listing the signed-in member shared, with anything still waiting.
+ */
+export interface MarketplaceSharedListingRead {
+  id: number;
+  uid: string;
+  public_id: string;
+  kind: ListingKind;
+  source: ListingSource;
+  name: string;
+  publisher: string;
+  first_party: boolean;
+  description: string;
+  avatar_url: string;
+  images: string[];
+  installs_count: number;
+  available: boolean;
+  latest_version: MarketplaceVersionRead | null;
+  installable: boolean;
+  unavailable: ListingUnavailable | null;
+  beta: boolean;
+  paid: boolean;
+  included: boolean;
+  plugin_tag: PluginTag | null;
+  updated_at: string;
+  pending_versions: string[];
+}
+
+export interface ItemListMarketplaceSharedListingRead {
+  items: MarketplaceSharedListingRead[];
+}
+
+/**
+ * An open case an account filed or is the subject of: where it lives, to
+ * link to it, and nothing of what it says. Opening it is the case's
+ * initiative's to allow.
+ */
+export interface OperatorAccountCaseRead {
+  task_id: number;
+  stream: IntakeStream;
+  community_id: number;
+  initiative_id: number;
+  project_id: number;
+  filed: boolean;
+}
+
+export interface ItemListOperatorAccountCaseRead {
+  items: OperatorAccountCaseRead[];
+}
+
+/**
+ * One tool in the reader's tabs or bookmarks: enough to draw its icon and link
+ * to it without a fetch per kind, and nothing of its content.
+ */
+export interface PersonalItemRead {
+  entity_type: string;
+  entity_id: number;
+  community_id: number;
+  initiative_id: number | null;
+  name: string;
+  viewed_at: string | null;
+  bookmarked_at: string | null;
+  icon: string | null;
+  file_type: string | null;
+  mime_type: string | null;
+  original_filename: string | null;
+}
+
+export interface ItemListPersonalItemRead {
+  items: PersonalItemRead[];
+}
+
+/**
+ * A community a rule may name, and whether a rule naming it applies.
+ */
+export interface PlacementCommunityRead {
+  id: number;
+  name: string;
+  placeable: boolean;
+}
+
+export interface ItemListPlacementCommunityRead {
+  items: PlacementCommunityRead[];
+}
+
+export interface PlacementInitiativeRoleRead {
+  id: number;
+  name: string;
+  is_manager: boolean;
+}
+
+/**
+ * An initiative a rule may place people in, with the roles it offers.
+ */
+export interface PlacementInitiativeRead {
+  id: number;
+  name: string;
+  roles: PlacementInitiativeRoleRead[];
+}
+
+export interface ItemListPlacementInitiativeRead {
+  items: PlacementInitiativeRead[];
+}
+
+/**
+ * One install of the calling plug-in.
+ */
+export interface PluginInstallationRead {
+  installation: string;
+  active: boolean;
+}
+
+export interface ItemListPluginInstallationRead {
+  items: PluginInstallationRead[];
+}
+
+/**
+ * A publisher as the owner's settings see it.
+ */
+export interface PluginPublisherRead {
+  id: number;
+  prefix: string;
+  display_name: string;
+  verified: boolean;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface ItemListPluginPublisherRead {
+  items: PluginPublisherRead[];
+}
+
+/**
+ * One key the plug-in serves under its base URL: what Connect shows, and what
+ * the operator confirms.
+ */
+export interface PluginServicePublishedKey {
+  kid: string;
+  /** @maxLength 64 */
+  fingerprint: string;
+}
+
+export interface ItemListPluginServicePublishedKey {
+  items: PluginServicePublishedKey[];
+}
+
+export interface ItemListPropertyDefinitionRead {
+  items: PropertyDefinitionRead[];
+}
+
+export interface ItemListPropertySummary {
+  items: PropertySummary[];
+}
+
+export interface RecentActivityEntry {
+  comment_id: number;
+  content: string;
+  created_at: string;
+  author: CommentAuthor | null;
+  project_id: number | null;
+  project_name: string | null;
+  entity_type: string | null;
+  entity_id: number | null;
+  entity_name: string | null;
+  initiative_id: number | null;
+  reactions: ReactionGroup[];
+}
+
+export interface ItemListRecentActivityEntry {
+  items: RecentActivityEntry[];
+}
+
+/**
+ * The primitives. Small, stable, and each one carries a rule or a weight.
+ *
+ * A member earns its place by something depending on telling it apart from
+ * its neighbours — a read, a rule, an adjacency weight — not by a model being
+ * able to learn it. Finer words that obey an existing primitive's rule are
+ * :data:`SUBTYPES`, not members here: splitting a primitive later is
+ * impossible, because the fact that would distinguish the halves was never
+ * recorded, while merging two is one UPDATE.
+ */
+export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
+
+export const RelationshipType = {
+  attached: "attached",
+  depends_on: "depends_on",
+  part_of: "part_of",
+  tagged_with: "tagged_with",
+  references: "references",
+  related_to: "related_to",
+} as const;
+
+/**
+ * The far end of an edge, as the caller's side sees it.
+ *
+ * Enough to draw the thing and link to it, because a list of edges is a list of
+ * mixed kinds and a reader should not have to fetch each one to find out what it
+ * is called, what it looks like or where it lives.
+ */
+export interface RelatedEnd {
+  type: string;
+  id: number;
+  title: string | null;
+  initiative_id: number | null;
+  updated_at: string | null;
+  tool: string | null;
+  tool_id: number | null;
+  tool_title: string | null;
+  image_urls: string[];
+  icon: string | null;
+  color: string | null;
+  file_type: string | null;
+  mime_type: string | null;
+  original_filename: string | null;
+  smart_link_url: string | null;
+  handle: string | null;
+  is_open: boolean | null;
+  starts_at: string | null;
+}
+
+/**
+ * One edge, rendered from the asking entity's side.
+ *
+ * ``direction`` is which way it runs relative to the entity asked about, so a
+ * caller never has to know that a symmetric edge is stored in node-id order.
+ */
+export interface RelationshipRead {
+  created_by: number | null;
+  created_by_kind: ActorKind;
+  created_by_install: number | null;
+  id: number;
+  relationship_type: RelationshipType;
+  direction: string;
+  other: RelatedEnd;
+  provenance: string;
+  confidence: number | null;
+  created_at: string;
+}
+
+export interface ItemListRelationshipRead {
+  items: RelationshipRead[];
+}
+
+/**
+ * A jump-to target for a picker: enough to render and route.
+ */
+export interface SearchSuggestion {
+  entity_type: string;
+  entity_id: number;
+  title: string;
+  initiative_id?: number | null;
+  tool?: string | null;
+  tool_id?: number | null;
+  can_write?: boolean;
+  tool_title?: string | null;
+  initiative_name?: string | null;
+}
+
+export interface ItemListSearchSuggestion {
+  items: SearchSuggestion[];
+}
+
+/**
+ * One request waiting on the reader's answer.
+ */
+export interface ShareRequestRead {
+  id: number;
+  batch_id: string;
+  resource_type: Tool;
+  resource_id: number;
+  resource_name: string;
+  initiative_id: number;
+  user: UserSummary;
+  guest_until?: string | null;
+  level: ResourceAccessLevel;
+  message?: string | null;
+  created_at: string;
+}
+
+export interface ItemListShareRequestRead {
+  items: ShareRequestRead[];
+}
+
+/**
+ * One place the account is signed in — a browser, the phone app or the
+ * desktop app — or one of its message devices that is not signed in, as its
+ * own "where you're signed in" list shows it. ``started_at`` is the sign-in,
+ * not the last renewal, so a browser left open for a month reads as a month
+ * old.
+ *
+ * ``id`` is the session, ``None`` for a message device with no live sign-in;
+ * ``message_device_id`` is the key store, where there is one. ``device`` marks
+ * a session the phone or desktop app opened, and ``widgets`` one whose
+ * home-screen widgets read with a key of their own. ``label`` is the name a device
+ * signed in with, or else derived from the user agent (``core.user_agents``). ``is_current`` marks the
+ * session doing the asking, which the list shows rather than offers to end.
+ */
+export interface SignedInSessionInfo {
+  id: string | null;
+  message_device_id: string | null;
+  device: boolean;
+  widgets: boolean;
+  label: string | null;
+  kind: ClientKind;
+  ip: string | null;
+  started_at: string;
+  last_used_at: string | null;
+  is_current: boolean;
+}
+
+export interface ItemListSignedInSessionInfo {
+  items: SignedInSessionInfo[];
+}
+
+export interface TagRead {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  color: string;
+  id: number;
+  community_id: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ItemListTagRead {
+  items: TagRead[];
+}
+
+export interface ItemListTagSummary {
+  items: TagSummary[];
+}
+
+export interface TaskProjectSummary {
+  id: number;
+  name: string;
+  icon: string | null;
+  initiative_id: number | null;
+  initiative: InitiativeSummary | null;
+  archived_at: string | null;
+  is_template: boolean | null;
+}
+
+export interface TaskRead {
+  created_by: number | null;
+  created_by_kind: ActorKind;
+  created_by_install: number | null;
+  title: string;
+  priority: TaskPriority;
+  start_date: string | null;
+  due_date: string | null;
+  recurrence: string | null;
+  recurrence_strategy: RecurrenceStrategy;
+  recurrence_limit: number | null;
+  description: string | null;
+  id: number;
+  project_id: number;
+  task_status_id: number;
+  task_status: TaskStatusRead;
+  task_type_id: number;
+  task_type: TaskTypeRead;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  position: number;
+  archived_at: string | null;
+  creator: UserPublic | null;
+  assignees: UserPublic[];
+  recurrence_occurrence_count: number;
+  recurrence_shift: number;
+  recurrence_anchor: string | null;
+  /** @minimum 0 */
+  recurrence_anchor_count: number;
+  recurrence_until: string | null;
+  series_id: number | null;
+  series_size: number;
+  comment_count: number;
+  blocked_by_open_count: number;
+  project: TaskProjectSummary | null;
+  checklist: ChecklistItem[];
+  checklist_progress: ChecklistProgress | null;
+  parent: TaskParentSummary | null;
+  subtask_progress: ChecklistProgress | null;
+  tags: TagSummary[];
+  properties: PropertySummary[];
+}
+
+export interface ItemListTaskRead {
+  items: TaskRead[];
+}
+
+export interface ItemListTaskStatusRead {
+  items: TaskStatusRead[];
+}
+
+export interface TaskTypeGalleryField {
+  name: string;
+  type: string;
+}
+
+/**
+ * One ready-made type, in the reader's language.
+ */
+export interface TaskTypeGalleryEntry {
+  key: string;
+  name: string;
+  hint: string;
+  icon: string;
+  color: string;
+  layout_preset: string;
+  fields: TaskTypeGalleryField[];
+  starting_values?: TaskTypeStartingValues | null;
+}
+
+export interface TaskTypeGalleryGroup {
+  key: string;
+  name: string;
+  entries: TaskTypeGalleryEntry[];
+}
+
+export interface ItemListTaskTypeGalleryGroup {
+  items: TaskTypeGalleryGroup[];
+}
+
+export interface ItemListTaskTypeRead {
+  items: TaskTypeRead[];
+}
+
+/**
+ * Public view. Notably ``hmac_secret`` is NOT in here — once minted
+ * on create it never leaves the DB again. Receivers either store the
+ * secret from the create response or rotate the subscription.
+ *
+ * The guild and the creator are named by reference, because this view is read
+ * by whoever registered the subscription — which may be a plug-in. ``id`` and
+ * ``initiative_id`` are per-guild-schema and say nothing without the guild.
+ */
+export interface WebhookSubscriptionRead {
+  id: number;
+  community_ref: string;
+  initiative_id: number | null;
+  created_by_ref: string | null;
+  target_url: string;
+  event_types: string[];
+  fields: string[] | null;
+  active: boolean;
+  dead_letter_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ItemListWebhookSubscriptionRead {
+  items: WebhookSubscriptionRead[];
+}
+
+export interface ItemListStr {
+  items: string[];
+}
+
 /**
  * How a member who can edit an item has it open. Only documents and wiki
  * pages take Suggesting; on anything else it reads as Editing.
@@ -9175,47 +9874,6 @@ export interface ListingMediaRead {
 }
 
 /**
- * How a paid plug-in is charged for, as billing sells it.
- */
-export type ListingOfferCharge = (typeof ListingOfferCharge)[keyof typeof ListingOfferCharge];
-
-export const ListingOfferCharge = {
-  subscription: "subscription",
-  one_time: "one_time",
-} as const;
-
-/**
- * How the asking community gets a paid plug-in on the plan it is on.
- */
-export type ListingOfferWay = (typeof ListingOfferWay)[keyof typeof ListingOfferWay];
-
-export const ListingOfferWay = {
-  buy: "buy",
-  none: "none",
-} as const;
-
-/**
- * One plan or item a paid plug-in is sold as, worded by billing.
- */
-export interface ListingOfferLine {
-  id: string;
-  name: string;
-  display: string | null;
-}
-
-/**
- * How the asking community gets a paid plug-in, as this deployment's
- * billing answered it in the reader's language. Shown, never reasoned
- * about: the deployment's catalog terms decide it, on billing's side.
- */
-export interface ListingOffer {
-  charge: ListingOfferCharge;
-  way: ListingOfferWay;
-  upgrade: boolean;
-  lines: ListingOfferLine[];
-}
-
-/**
  * What an install copies: the listing itself, or its example.
  */
 export type ListingStartFrom = (typeof ListingStartFrom)[keyof typeof ListingStartFrom];
@@ -9224,26 +9882,6 @@ export const ListingStartFrom = {
   blank: "blank",
   example: "example",
 } as const;
-
-/**
- * Why this community cannot install a listing it is offered.
- */
-export type ListingUnavailableReason =
-  (typeof ListingUnavailableReason)[keyof typeof ListingUnavailableReason];
-
-export const ListingUnavailableReason = {
-  entitlement_required: "entitlement_required",
-  term_full: "term_full",
-} as const;
-
-/**
- * A listing the asking community is shown and cannot install yet.
- */
-export interface ListingUnavailable {
-  reason: ListingUnavailableReason;
-  action_url: string | null;
-  offer: ListingOffer | null;
-}
 
 export type ListingUploadRequestManifest = { [key: string]: unknown };
 
@@ -9328,31 +9966,6 @@ export type MarketplaceListingDetailExample = { [key: string]: unknown } | null;
 export type MarketplaceListingDetailPluginNames = { [key: string]: string };
 
 /**
- * One published version of a listing.
- */
-export interface MarketplaceVersionRead {
-  version: string;
-  release_notes: string | null;
-  min_app_version: string | null;
-  published_at: string;
-  compatible: boolean;
-}
-
-/**
- * How a plug-in shows up for the people using it, in one word: what its
- * listing's tag says. Read off the definition, so no publisher states it.
- */
-export type PluginTag = (typeof PluginTag)[keyof typeof PluginTag];
-
-export const PluginTag = {
-  tool: "tool",
-  community_tool: "community_tool",
-  page: "page",
-  connection: "connection",
-  add_on: "add_on",
-} as const;
-
-/**
  * A listing's full page, including what it would install.
  */
 export interface MarketplaceListingDetail {
@@ -9430,29 +10043,6 @@ export interface MarketplaceLocalSettings {
   members_publish_directly: boolean;
 }
 
-export type MarketplacePendingVersionReadDefinition = { [key: string]: unknown };
-
-export type MarketplacePendingVersionReadExample = { [key: string]: unknown } | null;
-
-/**
- * A shared version waiting for the owner's review, with what it would
- * publish.
- */
-export interface MarketplacePendingVersionRead {
-  uid: string;
-  public_id: string;
-  kind: ListingKind;
-  name: string;
-  publisher: string;
-  description: string;
-  version: string;
-  release_notes: string | null;
-  submitted_at: string;
-  is_new_listing: boolean;
-  definition: MarketplacePendingVersionReadDefinition;
-  example: MarketplacePendingVersionReadExample;
-}
-
 /**
  * What a share published, and whether it waits for the owner's review.
  */
@@ -9461,34 +10051,6 @@ export interface MarketplaceShareResult {
   public_id: string;
   version: string;
   awaiting_review: boolean;
-}
-
-/**
- * A listing the signed-in member shared, with anything still waiting.
- */
-export interface MarketplaceSharedListingRead {
-  id: number;
-  uid: string;
-  public_id: string;
-  kind: ListingKind;
-  source: ListingSource;
-  name: string;
-  publisher: string;
-  first_party: boolean;
-  description: string;
-  avatar_url: string;
-  images: string[];
-  installs_count: number;
-  available: boolean;
-  latest_version: MarketplaceVersionRead | null;
-  installable: boolean;
-  unavailable: ListingUnavailable | null;
-  beta: boolean;
-  paid: boolean;
-  included: boolean;
-  plugin_tag: PluginTag | null;
-  updated_at: string;
-  pending_versions: string[];
 }
 
 /**
@@ -9705,27 +10267,6 @@ export interface NativeSignInRedeem {
 }
 
 /**
- * The primitives. Small, stable, and each one carries a rule or a weight.
- *
- * A member earns its place by something depending on telling it apart from
- * its neighbours — a read, a rule, an adjacency weight — not by a model being
- * able to learn it. Finer words that obey an existing primitive's rule are
- * :data:`SUBTYPES`, not members here: splitting a primitive later is
- * impossible, because the fact that would distinguish the halves was never
- * recorded, while merging two is one UPDATE.
- */
-export type RelationshipType = (typeof RelationshipType)[keyof typeof RelationshipType];
-
-export const RelationshipType = {
-  attached: "attached",
-  depends_on: "depends_on",
-  part_of: "part_of",
-  tagged_with: "tagged_with",
-  references: "references",
-  related_to: "related_to",
-} as const;
-
-/**
  * One link in a neighbourhood, from the side the walk reached it on.
  *
  * ``direction`` is relative to ``anchor``, as a :class:`RelationshipRead`'s is
@@ -9738,34 +10279,6 @@ export interface NeighbourhoodEdge {
   other: EndpointRef;
   direction: string;
   provenance: string;
-}
-
-/**
- * The far end of an edge, as the caller's side sees it.
- *
- * Enough to draw the thing and link to it, because a list of edges is a list of
- * mixed kinds and a reader should not have to fetch each one to find out what it
- * is called, what it looks like or where it lives.
- */
-export interface RelatedEnd {
-  type: string;
-  id: number;
-  title: string | null;
-  initiative_id: number | null;
-  updated_at: string | null;
-  tool: string | null;
-  tool_id: number | null;
-  tool_title: string | null;
-  image_urls: string[];
-  icon: string | null;
-  color: string | null;
-  file_type: string | null;
-  mime_type: string | null;
-  original_filename: string | null;
-  smart_link_url: string | null;
-  handle: string | null;
-  is_open: boolean | null;
-  starts_at: string | null;
 }
 
 /**
@@ -10017,20 +10530,6 @@ export interface OccurrenceRequest {
  */
 export interface OperationsCommunityUpdate {
   community_id?: number | null;
-}
-
-/**
- * An open case an account filed or is the subject of: where it lives, to
- * link to it, and nothing of what it says. Opening it is the case's
- * initiative's to allow.
- */
-export interface OperatorAccountCaseRead {
-  task_id: number;
-  stream: IntakeStream;
-  community_id: number;
-  initiative_id: number;
-  project_id: number;
-  filed: boolean;
 }
 
 /**
@@ -10535,24 +11034,6 @@ export interface PeopleSectionsResponse {
 }
 
 /**
- * One tool in the reader's tabs or bookmarks: enough to draw its icon and link
- * to it without a fetch per kind, and nothing of its content.
- */
-export interface PersonalItemRead {
-  entity_type: string;
-  entity_id: number;
-  community_id: number;
-  initiative_id: number | null;
-  name: string;
-  viewed_at: string | null;
-  bookmarked_at: string | null;
-  icon: string | null;
-  file_type: string | null;
-  mime_type: string | null;
-  original_filename: string | null;
-}
-
-/**
  * Where an open came from.
  */
 export type ViewSource = (typeof ViewSource)[keyof typeof ViewSource];
@@ -10580,35 +11061,11 @@ export interface PersonalItemState {
 }
 
 /**
- * A community a rule may name, and whether a rule naming it applies.
- */
-export interface PlacementCommunityRead {
-  id: number;
-  name: string;
-  placeable: boolean;
-}
-
-/**
  * Apply the platform's rules to every community they name, or only to
  * the ones that accepted them.
  */
 export interface PlacementEverywhereUpdate {
   enabled: boolean;
-}
-
-export interface PlacementInitiativeRoleRead {
-  id: number;
-  name: string;
-  is_manager: boolean;
-}
-
-/**
- * An initiative a rule may place people in, with the roles it offers.
- */
-export interface PlacementInitiativeRead {
-  id: number;
-  name: string;
-  roles: PlacementInitiativeRoleRead[];
 }
 
 /**
@@ -11001,14 +11458,6 @@ export interface PluginEndpointRead {
 }
 
 /**
- * One install of the calling plug-in.
- */
-export interface PluginInstallationRead {
-  installation: string;
-  active: boolean;
-}
-
-/**
  * An error response (RFC 6749 §5.2).
  */
 export interface PluginOAuthErrorResponse {
@@ -11072,33 +11521,11 @@ export interface PluginPublisherCreate {
 }
 
 /**
- * A publisher as the owner's settings see it.
- */
-export interface PluginPublisherRead {
-  id: number;
-  prefix: string;
-  display_name: string;
-  verified: boolean;
-  enabled: boolean;
-  created_at: string;
-}
-
-/**
  * Rename a publisher, or switch it on or off.
  */
 export interface PluginPublisherUpdate {
   display_name?: string | null;
   enabled?: boolean | null;
-}
-
-/**
- * One key the plug-in serves under its base URL: what Connect shows, and what
- * the operator confirms.
- */
-export interface PluginServicePublishedKey {
-  kid: string;
-  /** @maxLength 64 */
-  fingerprint: string;
 }
 
 /**
@@ -12341,20 +12768,6 @@ export interface ReactionToggle {
   emoji: string;
 }
 
-export interface RecentActivityEntry {
-  comment_id: number;
-  content: string;
-  created_at: string;
-  author: CommentAuthor | null;
-  project_id: number | null;
-  project_name: string | null;
-  entity_type: string | null;
-  entity_id: number | null;
-  entity_name: string | null;
-  initiative_id: number | null;
-  reactions: ReactionGroup[];
-}
-
 /**
  * A set of codes, handed over once.
  */
@@ -12495,25 +12908,6 @@ export interface RelationshipCreate {
   source: EndpointRef;
   relationship_type: RelationshipType;
   target: EndpointRef;
-}
-
-/**
- * One edge, rendered from the asking entity's side.
- *
- * ``direction`` is which way it runs relative to the entity asked about, so a
- * caller never has to know that a symmetric edge is stored in node-id order.
- */
-export interface RelationshipRead {
-  created_by: number | null;
-  created_by_kind: ActorKind;
-  created_by_install: number | null;
-  id: number;
-  relationship_type: RelationshipType;
-  direction: string;
-  other: RelatedEnd;
-  provenance: string;
-  confidence: number | null;
-  created_at: string;
 }
 
 /**
@@ -12669,11 +13063,11 @@ export interface RevisionRead {
 
 /**
  * A page of an item's history, newest first. Ask for the next with
- * ``before`` set to ``next_before``, which is ``None`` at the end.
+ * ``cursor`` set to ``next_cursor``, which is ``None`` at the end.
  */
 export interface RevisionPage {
   items: RevisionRead[];
-  next_before: number | null;
+  next_cursor: number | null;
 }
 
 /**
@@ -12702,21 +13096,6 @@ export interface SearchResults {
   has_prev: boolean;
   items: SearchHit[];
   fuzzy: boolean;
-}
-
-/**
- * A jump-to target for a picker: enough to render and route.
- */
-export interface SearchSuggestion {
-  entity_type: string;
-  entity_id: number;
-  title: string;
-  initiative_id?: number | null;
-  tool?: string | null;
-  tool_id?: number | null;
-  can_write?: boolean;
-  tool_title?: string | null;
-  initiative_name?: string | null;
 }
 
 /**
@@ -12854,23 +13233,6 @@ export interface ShareRequestCreate {
 }
 
 /**
- * One request waiting on the reader's answer.
- */
-export interface ShareRequestRead {
-  id: number;
-  batch_id: string;
-  resource_type: Tool;
-  resource_id: number;
-  resource_name: string;
-  initiative_id: number;
-  user: UserSummary;
-  guest_until?: string | null;
-  level: ResourceAccessLevel;
-  message?: string | null;
-  created_at: string;
-}
-
-/**
  * Where the reader stands on one thing they can open, or know is there:
  * on the tool whose sharing decides it, which is what to ask for.
  */
@@ -12888,33 +13250,6 @@ export interface ShareStanding {
 export interface SignInProvidersRead {
   linked: LinkedProvider[];
   available: LoginProviderEntry[];
-}
-
-/**
- * One place the account is signed in — a browser, the phone app or the
- * desktop app — or one of its message devices that is not signed in, as its
- * own "where you're signed in" list shows it. ``started_at`` is the sign-in,
- * not the last renewal, so a browser left open for a month reads as a month
- * old.
- *
- * ``id`` is the session, ``None`` for a message device with no live sign-in;
- * ``message_device_id`` is the key store, where there is one. ``device`` marks
- * a session the phone or desktop app opened, and ``widgets`` one whose
- * home-screen widgets read with a key of their own. ``label`` is the name a device
- * signed in with, or else derived from the user agent (``core.user_agents``). ``is_current`` marks the
- * session doing the asking, which the list shows rather than offers to end.
- */
-export interface SignedInSessionInfo {
-  id: string | null;
-  message_device_id: string | null;
-  device: boolean;
-  widgets: boolean;
-  label: string | null;
-  kind: ClientKind;
-  ip: string | null;
-  started_at: string;
-  last_used_at: string | null;
-  is_current: boolean;
 }
 
 /**
@@ -13138,19 +13473,6 @@ export interface TagEntityCountsResponse {
   counts: TagEntityCountsResponseCounts;
 }
 
-export interface TagRead {
-  /**
-   * @minLength 1
-   * @maxLength 100
-   */
-  name: string;
-  color: string;
-  id: number;
-  community_id: number;
-  created_at: string;
-  updated_at: string;
-}
-
 /**
  * Request body for setting tags on an entity.
  */
@@ -13263,7 +13585,6 @@ export interface TaskListResponse {
   has_next: boolean;
   has_prev: boolean;
   items: TaskListRead[];
-  sorting: string | null;
 }
 
 export type TaskUpdateScope = (typeof TaskUpdateScope)[keyof typeof TaskUpdateScope] | null;
@@ -13303,60 +13624,6 @@ export interface TaskMoveRequest {
   /** @exclusiveMinimum 0 */
   target_project_id: number;
   changes?: TaskUpdate | null;
-}
-
-export interface TaskProjectSummary {
-  id: number;
-  name: string;
-  icon: string | null;
-  initiative_id: number | null;
-  initiative: InitiativeSummary | null;
-  archived_at: string | null;
-  is_template: boolean | null;
-}
-
-export interface TaskRead {
-  created_by: number | null;
-  created_by_kind: ActorKind;
-  created_by_install: number | null;
-  title: string;
-  priority: TaskPriority;
-  start_date: string | null;
-  due_date: string | null;
-  recurrence: string | null;
-  recurrence_strategy: RecurrenceStrategy;
-  recurrence_limit: number | null;
-  description: string | null;
-  id: number;
-  project_id: number;
-  task_status_id: number;
-  task_status: TaskStatusRead;
-  task_type_id: number;
-  task_type: TaskTypeRead;
-  created_at: string;
-  updated_at: string;
-  completed_at: string | null;
-  position: number;
-  archived_at: string | null;
-  creator: UserPublic | null;
-  assignees: UserPublic[];
-  recurrence_occurrence_count: number;
-  recurrence_shift: number;
-  recurrence_anchor: string | null;
-  /** @minimum 0 */
-  recurrence_anchor_count: number;
-  recurrence_until: string | null;
-  series_id: number | null;
-  series_size: number;
-  comment_count: number;
-  blocked_by_open_count: number;
-  project: TaskProjectSummary | null;
-  checklist: ChecklistItem[];
-  checklist_progress: ChecklistProgress | null;
-  parent: TaskParentSummary | null;
-  subtask_progress: ChecklistProgress | null;
-  tags: TagSummary[];
-  properties: PropertySummary[];
 }
 
 export interface TaskReorderItem {
@@ -13454,31 +13721,6 @@ export interface TaskTypeCreated {
 
 export interface TaskTypeDeleteRequest {
   fallback_type_id?: number | null;
-}
-
-export interface TaskTypeGalleryField {
-  name: string;
-  type: string;
-}
-
-/**
- * One ready-made type, in the reader's language.
- */
-export interface TaskTypeGalleryEntry {
-  key: string;
-  name: string;
-  hint: string;
-  icon: string;
-  color: string;
-  layout_preset: string;
-  fields: TaskTypeGalleryField[];
-  starting_values?: TaskTypeStartingValues | null;
-}
-
-export interface TaskTypeGalleryGroup {
-  key: string;
-  name: string;
-  entries: TaskTypeGalleryEntry[];
 }
 
 export interface TaskTypeReorderItem {
@@ -14030,29 +14272,6 @@ export interface WebhookSubscriptionCreated {
   hmac_secret: string;
 }
 
-/**
- * Public view. Notably ``hmac_secret`` is NOT in here — once minted
- * on create it never leaves the DB again. Receivers either store the
- * secret from the create response or rotate the subscription.
- *
- * The guild and the creator are named by reference, because this view is read
- * by whoever registered the subscription — which may be a plug-in. ``id`` and
- * ``initiative_id`` are per-guild-schema and say nothing without the guild.
- */
-export interface WebhookSubscriptionRead {
-  id: number;
-  community_ref: string;
-  initiative_id: number | null;
-  created_by_ref: string | null;
-  target_url: string;
-  event_types: string[];
-  fields: string[] | null;
-  active: boolean;
-  dead_letter_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface WebhookSubscriptionUpdate {
   target_url?: string | null;
   event_types?: string[] | null;
@@ -14531,11 +14750,6 @@ export interface FilterGroup {
   conditions: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
 }
 
-export interface SortField {
-  field: string;
-  dir?: SortDir;
-}
-
 export type SmartChipKind = (typeof SmartChipKind)[keyof typeof SmartChipKind];
 
 export const SmartChipKind = {
@@ -14698,7 +14912,7 @@ export interface InvalidField {
 /**
  * The values `detail` was filled in with.
  */
-export type ProblemParams = { [key: string]: string } | null;
+export type ProblemParams = { [key: string]: string | number } | null;
 
 /**
  * A refusal, as RFC 9457's problem details. A refusal may add members of
@@ -14816,8 +15030,8 @@ export type ProviderCallbackParams = {
 export type ListAllUsersParams = {
   /** Matches the handle's name part; a whole handle (`foobar#1234`) pins one account. */
   search?: string | null;
-  sort_by?: ListAllUsersSortBy;
-  sort_dir?: ListAllUsersSortDir;
+  /** What to order by: id, username or status. Omit for the nearest match first while searching, and the oldest account otherwise. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -14826,23 +15040,6 @@ export type ListAllUsersParams = {
    */
   page_size?: number;
 };
-
-export type ListAllUsersSortBy =
-  | (typeof ListAllUsersSortBy)[keyof typeof ListAllUsersSortBy]
-  | null;
-
-export const ListAllUsersSortBy = {
-  id: "id",
-  username: "username",
-  status: "status",
-} as const;
-
-export type ListAllUsersSortDir = (typeof ListAllUsersSortDir)[keyof typeof ListAllUsersSortDir];
-
-export const ListAllUsersSortDir = {
-  asc: "asc",
-  desc: "desc",
-} as const;
 
 export type ExportPlatformUsersCsvParams = {
   user_id?: number[] | null;
@@ -14987,8 +15184,8 @@ export const GetFcmConfigPlatform = {
 export type ListPlatformCommunityStorageParams = {
   /** Matches the name. */
   search?: string | null;
-  sort_by?: ListPlatformCommunityStorageSortBy;
-  sort_dir?: ListPlatformCommunityStorageSortDir;
+  /** What to order by: id or name. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). */
+  sort?: string;
   /** @minimum 1 */
   page?: number;
   /**
@@ -14997,22 +15194,6 @@ export type ListPlatformCommunityStorageParams = {
    */
   page_size?: number;
 };
-
-export type ListPlatformCommunityStorageSortBy =
-  (typeof ListPlatformCommunityStorageSortBy)[keyof typeof ListPlatformCommunityStorageSortBy];
-
-export const ListPlatformCommunityStorageSortBy = {
-  id: "id",
-  name: "name",
-} as const;
-
-export type ListPlatformCommunityStorageSortDir =
-  (typeof ListPlatformCommunityStorageSortDir)[keyof typeof ListPlatformCommunityStorageSortDir];
-
-export const ListPlatformCommunityStorageSortDir = {
-  asc: "asc",
-  desc: "desc",
-} as const;
 
 export type CreatePlatformCommunityBillingServiceHandoffParams = {
   console?: CreatePlatformCommunityBillingServiceHandoffConsole;
@@ -15173,15 +15354,11 @@ export type ListProjectsParams = {
   slim?: boolean;
   /** Only projects the caller may edit — the pickers that move work into a project. */
   writable?: boolean;
-  /** Order by one of: name, initiative, updated_at. Omit to keep the reader's own manual order. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the reader's own manual order. */
+  sort?: string | null;
   /** Only projects carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** @minimum 1 */
   page?: number;
@@ -15197,9 +15374,7 @@ export type ListFilesParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -15218,10 +15393,8 @@ export type ListFilesParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** Order by one of: name, initiative, updated_at, created_at. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
 };
@@ -15231,15 +15404,11 @@ export type ListCalendarsParams = {
   scope?: "community" | null;
   /** Full-text match over the row — its name and its description. Reads the same index the search page does, so a list's filter box and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** Only calendars carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15257,15 +15426,11 @@ export type ListDashboardsParams = {
   scope?: "community" | null;
   /** Full-text match over the row — its name and its description. Reads the same index the search page does, so a list's filter box and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for this tool's own default order. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** Only dashboards carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15284,15 +15449,11 @@ export type ListPostsParams = {
   initiative_id?: number | null;
   /** Full-text match over the notice — its headline and its body. Reads the same index the search page does, so the board's filter and a search agree about what matches. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for the board order — live pins first, then newest first. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, live pins first, then newest first. */
+  sort?: string | null;
   /** Only posts carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15314,15 +15475,11 @@ export type ListWikisParams = {
   initiative_id?: number | null;
   /** Full-text match over the wiki's name and description, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for newest first. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest first. */
+  sort?: string | null;
   /** Only wikis carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15340,15 +15497,11 @@ export type ListContactsParams = {
   scope?: "community" | null;
   /** Full-text match over the contact's name, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, by name. */
+  sort?: string | null;
   /** Only contacts carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15368,15 +15521,11 @@ export type ListFormsParams = {
   scope?: "community" | null;
   /** Full-text match over the form's name and introduction, through the same index the search page reads. */
   search?: string | null;
-  /** Order by one of: name, initiative, updated_at. Omit for by name. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, by name. */
+  sort?: string | null;
   /** Only forms carrying any of these tags. */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15394,9 +15543,7 @@ export type ListCollectionFilesParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -15413,13 +15560,11 @@ export type ListCollectionFilesParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** Order by one of: name, initiative, updated_at, created_at, added_at (when each was added to the collection). Omit for added_at, newest first. Also any column this list's conditions take that orders, such as a date. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: name, initiative, updated_at, added_at (when each was added to the collection), or any column this list's conditions take that orders, such as a date. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, newest added first. */
+  sort?: string | null;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
-  /** Start the list at this instant, measured by when each file was added to the collection. Newest first it is a ceiling and the page walks back from it; oldest first (sort_by=added_at, sort_dir=asc) a floor and the page walks forward. This is how a timeline jumps to a month: pair it with the matching end of the month's bucket. */
+  /** Start the list at this instant, measured by when each file was added to the collection. Newest first it is a ceiling and the page walks back from it; oldest first (`sort=added_at`) a floor and the page walks forward. This is how a timeline jumps to a month: pair it with the matching end of the month's bucket. */
   until?: string | null;
 };
 
@@ -15435,9 +15580,7 @@ export type GetCollectionFilesTimelineParams = {
   search?: string | null;
   /** Filter by tag IDs */
   tag_ids?: number[] | null;
-  /** JSON-encoded list of property-value filters, e.g. `[{"property_id": 12, "op": "eq", "value": "live"}]`. Maximum 5 conditions per request. */
-  property_filters?: string | null;
-  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Filter to files with no tags */
   untagged?: boolean | null;
@@ -15509,7 +15652,7 @@ export type LoadWidgetSummaryParams = {
 };
 
 export type ListTasksParams = {
-  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  /** JSON list of filter conditions, AND-ed together. Each object: {"field": "<column>", "op": "<operator>", "value": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a "conditions" key is an AND/OR group: {"logic": "or", "conditions": [...]}. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Include archived tasks */
   include_archived?: boolean;
@@ -15520,8 +15663,8 @@ export type ListTasksParams = {
    * @maximum 100
    */
   page_size?: number;
-  /** JSON list of sort fields: [{"field": "due_date", "dir": "desc"}] */
-  sorting?: SortField[];
+  /** What to order by: created_at, date_group, due_date, position, priority, start_date, status_position, tag_name, title, updated_at. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the tasks' own order. */
+  sort?: string | null;
   /** IANA timezone name (e.g. America/Los_Angeles) for date_group calculation */
   tz?: string | null;
 };
@@ -15683,7 +15826,7 @@ export type SearchInitiativeMembersParams = {
   search?: string | null;
   user_id?: number[] | null;
   /** Unsearched, ``active`` lists first the people who changed the most in the initiative lately, where the community ranks engagement. */
-  sort_by?: SearchInitiativeMembersSortBy;
+  sort?: SearchInitiativeMembersSort;
   /** @minimum 1 */
   page?: number;
   /**
@@ -15693,10 +15836,10 @@ export type SearchInitiativeMembersParams = {
   page_size?: number;
 };
 
-export type SearchInitiativeMembersSortBy =
-  (typeof SearchInitiativeMembersSortBy)[keyof typeof SearchInitiativeMembersSortBy];
+export type SearchInitiativeMembersSort =
+  (typeof SearchInitiativeMembersSort)[keyof typeof SearchInitiativeMembersSort];
 
-export const SearchInitiativeMembersSortBy = {
+export const SearchInitiativeMembersSort = {
   name: "name",
   active: "active",
 } as const;
@@ -15729,8 +15872,8 @@ export type ExportTasksParams = {
   format?: ExportTasksFormat;
   /** Same JSON filter conditions as the task list */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
-  /** Same JSON sort fields as the task list */
-  sorting?: SortField[];
+  /** The task list's order. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). */
+  sort?: string | null;
   /** IANA timezone name */
   tz?: string | null;
   include_archived?: boolean;
@@ -15772,8 +15915,8 @@ export type ExportEventsParams = {
   calendar_ids?: number[] | null;
   /** Calendars to leave out, such as hidden ones */
   exclude_calendar_ids?: number[] | null;
-  /** Same JSON property filters as the event list */
-  property_filters?: string | null;
+  /** JSON list of filter conditions on the events. A custom property or metadata is {"field": "property_values", "op": "eq", "value": {"property_id": <id>, "value": <value>}}, five at most. A date value may be {"relative": <days>}: whole days from now, negative for the past. {"linked": {"kind": <kind>, "type": <link type>, "conditions": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {"named_in": {"kind": <kind>, "property_id": <id>, "conditions": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take "negate"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   /** Same date range as the event list */
   start_after?: string | null;
   start_before?: string | null;
@@ -15899,8 +16042,8 @@ export type GetPostTimelineParams = {
   initiative_id?: number | null;
   search?: string | null;
   tag_ids?: number[] | null;
-  /** The feed's property-value filters, JSON-encoded as it takes them. */
-  property_filters?: string | null;
+  /** The feed's conditions, as it takes them. */
+  conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   unread?: boolean;
   /** true lists what has been archived instead of what is live. Omit for the live list, which is what every other view shows. */
   archived?: boolean | null;
@@ -15945,9 +16088,8 @@ export type ListPluginToolRowsParams = {
   search?: string | null;
   /** Only rows carrying any of these tags */
   tag_ids?: number[] | null;
-  /** A declared field, or name, created_at or updated_at, to list them by in place of their own order */
-  sort_by?: string | null;
-  sort_dir?: SortDir;
+  /** What to order by: name, created_at, updated_at or a declared field. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, their own order. */
+  sort?: string | null;
   /** Also send each row's first items of each item table under it, read for the whole page at once. */
   include_preview?: boolean;
   /** @minimum 1 */
@@ -16059,8 +16201,7 @@ export type ListCalendarEntriesParams = {
   initiative_id?: number | null;
   scope?: "community" | null;
   calendar_ids?: number[] | null;
-  property_filters?: string | null;
-  /** Task filter conditions (same JSON shape as GET /tasks). */
+  /** The task list's conditions, for the tasks. Those on custom properties narrow the events too. */
   conditions?: (FilterCondition | FilterGroup | FilterLinked | FilterNamedIn)[];
   tz?: string | null;
   include_events?: boolean;
@@ -16285,7 +16426,7 @@ export type ListCommunityTrashParams = {
 };
 
 export type ReadHistoryParams = {
-  before?: number | null;
+  cursor?: number | null;
   /**
    * @minimum 1
    * @maximum 200
@@ -16372,7 +16513,8 @@ export type ListMyTasksParams = {
    * @maximum 100
    */
   page_size?: number;
-  sorting?: SortField[];
+  /** What to order by: created_at, date_group, due_date, position, priority, start_date, status_position, tag_name, title, updated_at. Several are separated by commas, first to last; a minus orders one descending (`-updated_at`). Without it, the tasks' own order. */
+  sort?: string | null;
   tz?: string | null;
   /** Each task with its status, type, project and initiative only: assignees, tags, properties, counts, progress and parent are left empty. For a count, or a list that shows none of them */
   slim?: boolean;
@@ -16394,10 +16536,8 @@ export type ListMyProjectsParams = {
   search?: string | null;
   /** Narrow to projects the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16412,10 +16552,8 @@ export type ListMyFilesParams = {
   search?: string | null;
   /** Narrow to files the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16430,10 +16568,8 @@ export type ListMyCalendarsParams = {
   search?: string | null;
   /** Narrow to calendars the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16448,10 +16584,8 @@ export type ListMyDashboardsParams = {
   search?: string | null;
   /** Narrow to dashboards the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16466,10 +16600,8 @@ export type ListMyPostsParams = {
   search?: string | null;
   /** Narrow to posts the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16484,10 +16616,8 @@ export type ListMyWikisParams = {
   search?: string | null;
   /** Narrow to wikis the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16502,10 +16632,8 @@ export type ListMyContactsParams = {
   search?: string | null;
   /** Narrow to contacts the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**
@@ -16520,10 +16648,8 @@ export type ListMyFormsParams = {
   search?: string | null;
   /** Narrow to forms the caller created. */
   created_by_me?: boolean;
-  /** Order by one of: name, updated_at, created_at. Omit for this tool's own default order. There is no `initiative` here — a merged cross-guild list is ordered by what the tool's own rows carry, and an initiative name is not one of them. */
-  sort_by?: string | null;
-  /** asc (default) or desc. */
-  sort_dir?: string | null;
+  /** What to order by: one of name, updated_at or created_at, with a minus for descending (`-updated_at`). Without it, the tool's own order. */
+  sort?: string | null;
   /** @minimum 1 */
   page?: number;
   /**

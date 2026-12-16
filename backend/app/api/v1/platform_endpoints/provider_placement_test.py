@@ -194,7 +194,7 @@ async def test_the_initiative_picker_reads_a_placeable_community_only(
         params={"provider_id": provider.id, "search": "engine"},
     )
     assert searched.status_code == 200, searched.text
-    assert {row["name"]: row["placeable"] for row in searched.json()} == {
+    assert {row["name"]: row["placeable"] for row in searched.json()["items"]} == {
         "Engine room": False,
         "Engineering": True,
     }
@@ -204,7 +204,7 @@ async def test_the_initiative_picker_reads_a_placeable_community_only(
         headers=headers,
     )
     assert listed.status_code == 200, listed.text
-    roadmap = next(row for row in listed.json() if row["name"] == "Roadmap")
+    roadmap = next(row for row in listed.json()["items"] if row["name"] == "Roadmap")
     assert pm_role.id in {role["id"] for role in roadmap["roles"]}
 
     refused = await client.get(
@@ -300,9 +300,9 @@ async def test_the_page_lists_every_community_waiting_for_an_answer(
     listed = await client.get(f"{BASE}/requests", headers=headers)
 
     assert listed.status_code == 200, listed.text
-    assert [(row["community_name"], row["connection_id"]) for row in listed.json()] == [
-        ("Asking", waiting.id)
-    ]
+    assert [
+        (row["community_name"], row["connection_id"]) for row in listed.json()["items"]
+    ] == [("Asking", waiting.id)]
 
     agreed = await client.put(
         f"/api/v1/settings/communities/{asking.id}/narrowings/{waiting.id}",
@@ -310,4 +310,4 @@ async def test_the_page_lists_every_community_waiting_for_an_answer(
         json={"agreed": True},
     )
     assert agreed.status_code == 200, agreed.text
-    assert (await client.get(f"{BASE}/requests", headers=headers)).json() == []
+    assert (await client.get(f"{BASE}/requests", headers=headers)).json()["items"] == []

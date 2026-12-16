@@ -564,7 +564,7 @@ async def test_a_community_dashboard_asks_the_community_level_holders(
     await _install(session, a)
     await install_dashboards_plugin(session, a.guild, a.user)
     made = await client.post(
-        a.g("/dashboards/"),
+        a.g("/dashboards"),
         headers=a.headers,
         json={"name": "Revenue", "definition": _dashboard_definition(REVENUE)},
     )

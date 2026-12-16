@@ -24,7 +24,6 @@ import type {
   CalendarEventCreate,
   CalendarEventRSVPUpdate,
   CalendarEventRead,
-  CalendarEventSummary,
   CalendarEventUpdate,
   DeleteCalendarEventParams,
   DuplicateCalendarEventParams,
@@ -32,6 +31,7 @@ import type {
   ICalImportResult,
   ICalParseRequest,
   ICalParseResult,
+  ItemListCalendarEventSummary,
   ListCalendarEventsParams,
   OccurrenceRequest,
   Problem,
@@ -607,8 +607,8 @@ export const listCalendarEvents = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CalendarEventSummary[]>(
-    { url: `/api/v1/c/${communityId}/calendar-events/`, method: "GET", params, signal },
+  return apiMutator<ItemListCalendarEventSummary>(
+    { url: `/api/v1/c/${communityId}/calendar-events`, method: "GET", params, signal },
     options
   );
 };
@@ -617,7 +617,7 @@ export const getListCalendarEventsQueryKey = (
   communityId: number,
   params?: ListCalendarEventsParams
 ) => {
-  return [`/api/v1/c/${communityId}/calendar-events/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/calendar-events`, ...(params ? [params] : [])] as const;
 };
 
 export const getListCalendarEventsQueryOptions = <
@@ -747,7 +747,7 @@ export const createCalendarEvent = (
 ) => {
   return apiMutator<CalendarEventRead>(
     {
-      url: `/api/v1/c/${communityId}/calendar-events/`,
+      url: `/api/v1/c/${communityId}/calendar-events`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: calendarEventCreate,

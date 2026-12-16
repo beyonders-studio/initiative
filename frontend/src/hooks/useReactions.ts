@@ -4,11 +4,16 @@
  * toggle and the suggested set.
  */
 
-import type { ReactionSummary, ReactionTarget } from "@/api/generated/initiativeAPI.schemas";
+import type {
+  ItemListStr,
+  ReactionSummary,
+  ReactionTarget,
+} from "@/api/generated/initiativeAPI.schemas";
 import {
   toggleReaction,
   useSuggestedReactions as useSuggestedReactionsQuery,
 } from "@/api/generated/reactions/reactions";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -30,11 +35,11 @@ const INVALIDATE_BY_TARGET: Record<ReactionTarget, () => void> = {
  * product-wide decision — the same suggestions for everyone, rather than
  * whatever each browser happened to pick last.
  */
-export const useSuggestedReactions = (options?: QueryOpts<string[]>) => {
+export const useSuggestedReactions = (options?: QueryOpts<ItemListStr>) => {
   const communityId = useActiveCommunityId();
   return useSuggestedReactionsQuery(communityId, {
     // A fixed list; there is no reason to ask again this session.
-    query: { staleTime: Number.POSITIVE_INFINITY, ...options },
+    query: { staleTime: Number.POSITIVE_INFINITY, ...options, select: itemsOf },
   });
 };
 

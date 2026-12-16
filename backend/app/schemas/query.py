@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -256,6 +257,8 @@ FilterGroup.model_rebuild()
 #: What every list's ``conditions`` takes beyond fields and groups, for each
 #: description of the parameter.
 CONDITION_FORMS = (
+    'A custom property or metadata is {"field": "property_values", "op": "eq", '
+    '"value": {"property_id": <id>, "value": <value>}}, five at most. '
     'A date value may be {"relative": <days>}: whole days from now, negative '
     'for the past. {"linked": {"kind": <kind>, "type": <link type>, '
     '"conditions": [...]}} matches a row with a live link of that type, at '
@@ -269,9 +272,22 @@ CONDITION_FORMS = (
 )
 
 
+#: How a list's ``sort`` is written, for a parameter's description.
+SORT_FORM = (
+    "Several are separated by commas, first to last; a minus orders one descending "
+    "(`-updated_at`)."
+)
+
+
 class SortField(SanitizedBaseModel):
     field: str
     dir: SortDir = SortDir.asc
+
+
+class ItemList[T](SanitizedBaseModel):
+    """A whole list. One that comes in pages is a :class:`PageMeta`."""
+
+    items: Sequence[T]
 
 
 class PageMeta(SanitizedBaseModel):

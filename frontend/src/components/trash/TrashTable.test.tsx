@@ -22,8 +22,8 @@ vi.mock("@/lib/mascotToast", () => {
 
 // variant="user" -> cross-community GET /api/v1/me/trash (no community segment).
 const myTrashEndpoint = "/api/v1/me/trash";
-// variant="community" -> GET /api/v1/c/:communityId/trash/ (community-admin view).
-const communityTrashEndpoint = "/trash/";
+// variant="community" -> GET /api/v1/c/:communityId/trash (community-admin view).
+const communityTrashEndpoint = "/trash";
 // restore/purge stay community-scoped, addressed by each item's community_id.
 const restoreEndpoint = "/trash/:type/:id/restore";
 const purgeEndpoint = "/trash/:type/:id/purge";
@@ -75,11 +75,11 @@ describe("TrashTable", () => {
           ])
         )
       ),
-      http.get("/api/v1/c/1/plugins/", () => HttpResponse.json({ items: [buildToolPlugin()] })),
-      http.get("/api/v1/c/2/plugins/", () =>
+      http.get("/api/v1/c/1/plugins", () => HttpResponse.json({ items: [buildToolPlugin()] })),
+      http.get("/api/v1/c/2/plugins", () =>
         HttpResponse.json({ items: [buildToolPlugin({ definition: renamed })] })
       ),
-      http.get("/api/v1/c/3/plugins/", () => HttpResponse.json({}, { status: 403 }))
+      http.get("/api/v1/c/3/plugins", () => HttpResponse.json({}, { status: 403 }))
     );
 
     renderWithProviders(<TrashTable variant="user" actions="restore" />);

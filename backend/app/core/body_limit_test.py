@@ -50,7 +50,7 @@ def test_each_route_is_bounded_where_it_is(monkeypatch):
     assert export == _bound("/api/v1/c/1/imports/backup")
     assert {connect[1], export[1]} == {ImportEngineMessages.IMPORT_TOO_LARGE}
 
-    for path in ("/api/v1/c/1/tasks/", "/api/v1/auth/token"):
+    for path in ("/api/v1/c/1/tasks", "/api/v1/auth/token"):
         assert _bound(path) == (
             DEFAULT_MAX_REQUEST_BYTES,
             CommonMessages.REQUEST_TOO_LARGE,
@@ -70,7 +70,7 @@ def test_each_route_is_bounded_where_it_is(monkeypatch):
     assert limit > listing
 
     for method, path, bound in (
-        ("POST", "/api/v1/c/1/files/", DOCUMENT_MAX_REQUEST_BYTES),
+        ("POST", "/api/v1/c/1/files", DOCUMENT_MAX_REQUEST_BYTES),
         ("PATCH", "/api/v1/c/1/files/42", DOCUMENT_MAX_REQUEST_BYTES),
         ("POST", "/api/v1/c/1/wikis/3/pages", DOCUMENT_MAX_REQUEST_BYTES),
         ("PATCH", "/api/v1/c/1/wiki-pages/9", DOCUMENT_MAX_REQUEST_BYTES),
@@ -123,7 +123,7 @@ async def _run(
     async def send(message):
         sent.append(message)
 
-    scope = {"type": "http", "path": "/api/v1/c/1/tasks/", "headers": headers}
+    scope = {"type": "http", "path": "/api/v1/c/1/tasks", "headers": headers}
     await BodySizeLimitMiddleware(app)(scope, receive, send)
     return sent[0]["status"], b"".join(m.get("body", b"") for m in sent[1:])
 

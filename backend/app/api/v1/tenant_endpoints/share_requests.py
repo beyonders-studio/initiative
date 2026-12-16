@@ -22,6 +22,7 @@ from app.models.platform.user import User
 from app.models.platform.user_profile_view import MemberProfile
 from app.models.tenant.resource_grant import ResourceAccessLevel
 from app.schemas.platform.user import UserSummary
+from app.schemas.query import ItemList
 from app.schemas.tenant.share_request import (
     ShareRequestAnswer,
     ShareRequestBatch,
@@ -65,7 +66,7 @@ async def read_share_standing(
     )
 
 
-@router.post("/", response_model=ShareRequestBatch, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ShareRequestBatch, status_code=status.HTTP_201_CREATED)
 async def create_share_request(
     payload: ShareRequestCreate,
     session: RLSSessionDep,
@@ -143,7 +144,7 @@ async def _read(session, rows) -> list[ShareRequestRead]:
     ]
 
 
-@router.get("/", response_model=list[ShareRequestRead])
+@router.get("", response_model=ItemList[ShareRequestRead])
 async def list_share_requests(
     session: RLSSessionDep,
     current_user: CurrentUserDep,
@@ -151,7 +152,7 @@ async def list_share_requests(
     batch_id: Annotated[UUID | None, Query()] = None,
     resource_type: Annotated[Tool | None, Query()] = None,
     resource_id: Annotated[int | None, Query()] = None,
-) -> list[ShareRequestRead]:
+) -> ItemList[ShareRequestRead]:
     """The requests waiting on the reader's answer: from one ask, or on one
     thing, oldest first."""
     rows = await share_requests_service.answerable(
@@ -161,7 +162,7 @@ async def list_share_requests(
         tool=resource_type,
         resource_id=resource_id,
     )
-    return await _read(session, rows)
+    return ItemList(items=await _read(session, rows))
 
 
 @router.post("/answer", status_code=status.HTTP_204_NO_CONTENT)

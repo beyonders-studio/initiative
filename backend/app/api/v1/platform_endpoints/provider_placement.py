@@ -20,13 +20,14 @@ from app.schemas.platform.settings import (
     ProviderPlacementRuleRead,
     ProviderPlacementRuleUpdate,
 )
+from app.schemas.query import ItemList
 from app.services.auth import narrowing_review
 from app.services.platform import provider_placement
 
 router = APIRouter()
 
 
-@router.get("/", response_model=ProviderPlacementResponse)
+@router.get("", response_model=ProviderPlacementResponse)
 async def list_provider_placement(
     session: SystemSessionDep,
     _operator: GuildsManageDep,
@@ -35,14 +36,14 @@ async def list_provider_placement(
     return await provider_placement.list_rules(session)
 
 
-@router.get("/requests", response_model=list[CommunityNarrowingPending])
+@router.get("/requests", response_model=ItemList[CommunityNarrowingPending])
 async def list_placement_requests(
     session: SystemSessionDep,
     _operator: GuildsManageDep,
-) -> list[CommunityNarrowingPending]:
+) -> ItemList[CommunityNarrowingPending]:
     """Communities waiting for somebody to agree that the domain or tenant
     they named is theirs. Answered on the community's own narrowing route."""
-    return await narrowing_review.unanswered(session)
+    return ItemList(items=await narrowing_review.unanswered(session))
 
 
 @router.put("/everywhere", response_model=PlacementEverywhereUpdate)
@@ -59,33 +60,37 @@ async def set_provider_placement_everywhere(
     return PlacementEverywhereUpdate(enabled=enabled)
 
 
-@router.get("/communities", response_model=list[PlacementCommunityRead])
+@router.get("/communities", response_model=ItemList[PlacementCommunityRead])
 async def list_placement_communities(
     session: SystemSessionDep,
     _operator: GuildsManageDep,
     provider_id: int,
     search: str | None = Query(default=None, max_length=100),
-) -> list[PlacementCommunityRead]:
+) -> ItemList[PlacementCommunityRead]:
     """Communities a rule for this provider may name, by name."""
-    return await provider_placement.list_communities(
-        session, provider_id=provider_id, query=search
+    return ItemList(
+        items=await provider_placement.list_communities(
+            session, provider_id=provider_id, query=search
+        )
     )
 
 
 @router.get(
     "/providers/{provider_id}/communities/{community_id}/initiatives",
-    response_model=list[PlacementInitiativeRead],
+    response_model=ItemList[PlacementInitiativeRead],
 )
 async def list_placement_targets(
     provider_id: int,
     guild_id: CommunityIdPath,
     session: SystemSessionDep,
     _operator: GuildsManageDep,
-) -> list[PlacementInitiativeRead]:
+) -> ItemList[PlacementInitiativeRead]:
     """The initiatives and roles a rule for this community may place people
     in, for a community this provider's rules apply to."""
-    return await provider_placement.list_targets(
-        session, provider_id=provider_id, guild_id=guild_id
+    return ItemList(
+        items=await provider_placement.list_targets(
+            session, provider_id=provider_id, guild_id=guild_id
+        )
     )
 
 

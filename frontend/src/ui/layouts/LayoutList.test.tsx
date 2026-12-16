@@ -77,7 +77,7 @@ describe("LayoutList", () => {
   it("groups a project's views apart from its task pages, and shows a hidden view", async () => {
     const sent = vi.fn();
     server.use(
-      communityHttp.put("/layouts/", async ({ request }) => {
+      communityHttp.put("/layouts", async ({ request }) => {
         sent((await request.json()) as ListLayoutWrite);
         return HttpResponse.json(buildToolLayoutSet());
       })

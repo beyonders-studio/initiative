@@ -26,19 +26,22 @@ import type {
   InitiativeCreate,
   InitiativeDefaultsRead,
   InitiativeDefaultsUpdate,
-  InitiativeDirectoryEntry,
   InitiativeJoinRequestCreate,
   InitiativeJoinRequestRead,
   InitiativeMemberAdd,
   InitiativeMemberListResponse,
   InitiativeMemberUpdate,
-  InitiativePinRead,
   InitiativePinsWrite,
   InitiativeRead,
   InitiativeRoleCreate,
   InitiativeRoleRead,
   InitiativeRoleUpdate,
   InitiativeUpdate,
+  ItemListInitiativeDirectoryEntry,
+  ItemListInitiativeJoinRequestRead,
+  ItemListInitiativePinRead,
+  ItemListInitiativeRead,
+  ItemListInitiativeRoleRead,
   ListInitiativePinsParams,
   ListInitiativesParams,
   ListJoinRequestsParams,
@@ -78,7 +81,7 @@ export const listInitiativePins = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativePinRead[]>(
+  return apiMutator<ItemListInitiativePinRead>(
     { url: `/api/v1/c/${communityId}/initiatives/pins`, method: "GET", params, signal },
     options
   );
@@ -215,7 +218,7 @@ export const setInitiativePins = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativePinRead[]>(
+  return apiMutator<ItemListInitiativePinRead>(
     {
       url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/pins`,
       method: "PUT",
@@ -311,7 +314,7 @@ export const pinTool = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativePinRead[]>(
+  return apiMutator<ItemListInitiativePinRead>(
     {
       url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/pins/${kind}/${entityId}`,
       method: "PUT",
@@ -404,7 +407,7 @@ export const unpinTool = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativePinRead[]>(
+  return apiMutator<ItemListInitiativePinRead>(
     {
       url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/pins/${kind}/${entityId}`,
       method: "DELETE",
@@ -502,14 +505,14 @@ export const listInitiatives = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeRead[]>(
-    { url: `/api/v1/c/${communityId}/initiatives/`, method: "GET", params, signal },
+  return apiMutator<ItemListInitiativeRead>(
+    { url: `/api/v1/c/${communityId}/initiatives`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListInitiativesQueryKey = (communityId: number, params?: ListInitiativesParams) => {
-  return [`/api/v1/c/${communityId}/initiatives/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/initiatives`, ...(params ? [params] : [])] as const;
 };
 
 export const getListInitiativesQueryOptions = <
@@ -631,7 +634,7 @@ export const createInitiative = (
 ) => {
   return apiMutator<InitiativeRead>(
     {
-      url: `/api/v1/c/${communityId}/initiatives/`,
+      url: `/api/v1/c/${communityId}/initiatives`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: initiativeCreate,
@@ -719,7 +722,7 @@ export const useCreateInitiative = <TError = ErrorType<Problem>, TContext = unkn
  * Initiatives whose policy is ``private`` are listed only to their own
  * members, guild admins included: an admin's authority over the guild is
  * unchanged, but the front page shows what they are in and what is on offer,
- * read the same way for everyone. ``/initiatives/?scope=community`` is the
+ * read the same way for everyone. ``/initiatives?scope=community`` is the
  * whole-guild listing, and guild settings is where it is managed.
  *
  * Declared before ``/{initiative_id}`` so the literal path wins the match.
@@ -730,7 +733,7 @@ export const listInitiativeDirectory = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeDirectoryEntry[]>(
+  return apiMutator<ItemListInitiativeDirectoryEntry>(
     { url: `/api/v1/c/${communityId}/initiatives/directory`, method: "GET", signal },
     options
   );
@@ -1296,7 +1299,7 @@ export const listJoinRequests = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeJoinRequestRead[]>(
+  return apiMutator<ItemListInitiativeJoinRequestRead>(
     {
       url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/join-requests`,
       method: "GET",
@@ -1961,7 +1964,7 @@ export const listInitiativeRoles = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<InitiativeRoleRead[]>(
+  return apiMutator<ItemListInitiativeRoleRead>(
     { url: `/api/v1/c/${communityId}/initiatives/${initiativeId}/roles`, method: "GET", signal },
     options
   );

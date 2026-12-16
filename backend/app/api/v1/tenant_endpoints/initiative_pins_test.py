@@ -51,7 +51,7 @@ async def _pins(client: AsyncClient, actor, initiative_id: int | None = None):
     query = f"?initiative_id={initiative_id}" if initiative_id is not None else ""
     response = await client.get(actor.g(PINS + query), headers=actor.headers)
     assert response.status_code == 200, response.text
-    return [(pin["entity_type"], pin["entity_id"]) for pin in response.json()]
+    return [(pin["entity_type"], pin["entity_id"]) for pin in response.json()["items"]]
 
 
 async def _pin(
@@ -74,7 +74,7 @@ async def test_an_initiative_pins_what_it_makes_where_its_kind_pins(
     manager = await acting_user(guild_role=CommunityRole.member, initiative=True)
     admin = await acting_user(guild_role=CommunityRole.admin, guild=manager.guild)
     fresh = await client.post(
-        admin.g("/initiatives/"), json={"name": "Fresh"}, headers=admin.headers
+        admin.g("/initiatives"), json={"name": "Fresh"}, headers=admin.headers
     )
     assert fresh.status_code == 201, fresh.text
     auto_pin = fresh.json()["auto_pin"]
@@ -83,7 +83,7 @@ async def test_an_initiative_pins_what_it_makes_where_its_kind_pins(
 
     async def make(name: str, **extra):
         made = await client.post(
-            manager.g("/projects/"),
+            manager.g("/projects"),
             json={"name": name, "initiative_id": manager.initiative.id, **extra},
             headers=manager.headers,
         )
@@ -188,9 +188,9 @@ async def test_whoever_manages_the_initiative_arranges_its_pins_each_reader_sees
         headers=manager.headers,
     )
     assert response.status_code == 200, response.text
-    assert [(pin["entity_type"], pin["entity_id"]) for pin in response.json()] == [
-        (project, third.id)
-    ]
+    assert [
+        (pin["entity_type"], pin["entity_id"]) for pin in response.json()["items"]
+    ] == [(project, third.id)]
 
     await route_session_to_guild(session, manager.guild.id)
     await session.exec(
@@ -256,7 +256,7 @@ async def test_each_reader_keeps_their_own_order_of_a_tool_and_its_pins(
     )
     assert response.status_code == 204, response.text
     listed = await client.get(
-        manager.g(f"/wikis/?initiative_id={manager.initiative.id}"),
+        manager.g(f"/wikis?initiative_id={manager.initiative.id}"),
         headers=manager.headers,
     )
     assert listed.status_code == 200, listed.text
@@ -322,7 +322,7 @@ async def test_a_pin_says_whether_its_reader_may_change_the_tool(
         assert response.status_code == 200, response.text
         return {
             (pin["entity_type"], pin["entity_id"]): pin["can_edit"]
-            for pin in response.json()
+            for pin in response.json()["items"]
         }
 
     assert await can_edit(member) == {pinned: True, group_pin: True}

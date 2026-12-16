@@ -95,7 +95,7 @@ const Probe = () => {
 const serverError = (status: number) =>
   Object.assign(new Error("failed"), { response: { status } });
 
-const communityCalls = () => get.mock.calls.filter(([path]) => path === "/communities/").length;
+const communityCalls = () => get.mock.calls.filter(([path]) => path === "/communities").length;
 
 describe("the first read of the community list", () => {
   beforeEach(() => {
@@ -109,11 +109,11 @@ describe("the first read of the community list", () => {
   it("is asked again after a failure, and stays loading meanwhile", async () => {
     let communityReads = 0;
     get.mockImplementation((path: string) => {
-      if (path === "/access-grants/") return Promise.resolve({ data: buildPage([]) });
+      if (path === "/access-grants") return Promise.resolve({ data: buildPage([]) });
       communityReads += 1;
       return communityReads === 1
         ? Promise.reject(serverError(502))
-        : Promise.resolve({ data: [buildCommunity({ id: 7 })] });
+        : Promise.resolve({ data: { items: [buildCommunity({ id: 7 })] } });
     });
 
     renderProvider(<Probe />);
@@ -149,7 +149,7 @@ describe("the first read of the community list", () => {
   it("hands its readers the same value when nothing they read changed", async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve({
-        data: path === "/access-grants/" ? buildPage([]) : [buildCommunity({ id: 7 })],
+        data: path === "/access-grants" ? buildPage([]) : { items: [buildCommunity({ id: 7 })] },
       })
     );
     let renders = 0;
@@ -185,13 +185,13 @@ describe("a community list that arrives for the wrong account", () => {
     offlineEnabled = true;
     const view = renderProvider(<div />);
 
-    await waitFor(() => expect(get).toHaveBeenCalledWith("/communities/"));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/communities"));
 
     // Somebody else is here now, and their own read is already under way.
     currentUser = buildUser();
     get.mockImplementation((path: string) =>
       Promise.resolve({
-        data: path === "/access-grants/" ? buildPage([]) : [buildCommunity({ id: 99 })],
+        data: path === "/access-grants" ? buildPage([]) : { items: [buildCommunity({ id: 99 })] },
       })
     );
     view.rerender(
@@ -201,7 +201,7 @@ describe("a community list that arrives for the wrong account", () => {
     );
 
     // Only now does the first account's reply come back.
-    first.resolve({ data: [buildCommunity({ id: 1 }), buildCommunity({ id: 2 })] });
+    first.resolve({ data: { items: [buildCommunity({ id: 1 }), buildCommunity({ id: 2 })] } });
 
     await waitFor(() => expect(retainOnlyCommunities).toHaveBeenCalled());
 
@@ -243,8 +243,8 @@ const grant = (purpose: "content" | "settings", access_level: string) => ({
 describe("settings grants in the community switcher", () => {
   it("preserves settings authority separately from content authority", async () => {
     get.mockImplementation((path: string) => {
-      if (path === "/communities/") return Promise.resolve({ data: [] });
-      if (path === "/access-grants/") {
+      if (path === "/communities") return Promise.resolve({ data: { items: [] } });
+      if (path === "/access-grants") {
         return Promise.resolve({
           data: buildPage([grant("content", "read_write"), grant("settings", "superadmin")]),
         });
@@ -261,11 +261,11 @@ describe("settings grants in the community switcher", () => {
 
   it("reads every page of live grants", async () => {
     get.mockImplementation((path: string, config?: { params?: { page?: number } }) => {
-      if (path === "/communities/") return Promise.resolve({ data: [] });
-      if (path === "/access-grants/" && config?.params?.page === 1) {
+      if (path === "/communities") return Promise.resolve({ data: { items: [] } });
+      if (path === "/access-grants" && config?.params?.page === 1) {
         return Promise.resolve({ data: buildPage([], { has_next: true }) });
       }
-      if (path === "/access-grants/" && config?.params?.page === 2) {
+      if (path === "/access-grants" && config?.params?.page === 2) {
         return Promise.resolve({
           data: buildPage([grant("content", "read")], { page: 2, has_prev: true }),
         });
@@ -278,17 +278,17 @@ describe("settings grants in the community switcher", () => {
     await waitFor(() =>
       expect(screen.getByText('{"content":"read","settings":null}')).toBeVisible()
     );
-    expect(get).toHaveBeenCalledWith("/access-grants/", {
+    expect(get).toHaveBeenCalledWith("/access-grants", {
       params: { live: true, page: 2, page_size: 200 },
     });
   });
 
   it("keeps a settings grant alongside an ordinary membership", async () => {
     get.mockImplementation((path: string) => {
-      if (path === "/communities/") {
-        return Promise.resolve({ data: [buildCommunity({ id: 8, role: "member" })] });
+      if (path === "/communities") {
+        return Promise.resolve({ data: { items: [buildCommunity({ id: 8, role: "member" })] } });
       }
-      if (path === "/access-grants/") {
+      if (path === "/access-grants") {
         return Promise.resolve({
           data: buildPage([grant("settings", "superadmin")]),
         });
@@ -303,8 +303,8 @@ describe("settings grants in the community switcher", () => {
 
   it("takes what may be changed from the community's own entry", async () => {
     get.mockImplementation((path: string) => {
-      if (path === "/communities/") return Promise.resolve({ data: [] });
-      if (path === "/access-grants/") {
+      if (path === "/communities") return Promise.resolve({ data: { items: [] } });
+      if (path === "/access-grants") {
         return Promise.resolve({
           data: buildPage([grant("settings", "admin")]),
         });

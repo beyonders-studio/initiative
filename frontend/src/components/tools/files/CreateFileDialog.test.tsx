@@ -29,14 +29,16 @@ describe("CreateFileDialog", () => {
     server.use(
       communityHttp.get("/search/recent", ({ request }) => {
         asked.push(new URL(request.url));
-        return HttpResponse.json([
-          buildSearchSuggestion({
-            entity_type: "file",
-            tool: Tool.file,
-            title: "Session prep",
-            initiative_id: 7,
-          }),
-        ]);
+        return HttpResponse.json({
+          items: [
+            buildSearchSuggestion({
+              entity_type: "file",
+              tool: Tool.file,
+              title: "Session prep",
+              initiative_id: 7,
+            }),
+          ],
+        });
       })
     );
 

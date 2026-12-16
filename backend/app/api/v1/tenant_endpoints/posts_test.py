@@ -123,7 +123,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
     an offset; a schedule already past posts it now; a published notice cannot
     be rescheduled; and a board switched off takes nothing."""
     created = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Server maintenance Sunday",
@@ -155,7 +155,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
         (MAX_POST_TEXT_CHARS + 1, 422, "POST_BODY_TOO_LONG"),
     ):
         response = await client.post(
-            board.g("/posts/"),
+            board.g("/posts"),
             headers=board.headers,
             json={
                 "name": "War and Peace",
@@ -178,8 +178,8 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
     new = {"name": "With a deadline", "initiative_id": board.initiative.id}
     poll = {"options": [{"text": "Yes"}, {"text": "No"}], "closes_at": naive}
     for method, path, payload in (
-        ("POST", "/posts/", {**new, "scheduled_for": naive}),
-        ("POST", "/posts/", {**new, "poll": poll}),
+        ("POST", "/posts", {**new, "scheduled_for": naive}),
+        ("POST", "/posts", {**new, "poll": poll}),
         ("PUT", f"/posts/{post_id}/pin", {"pinned": True, "expires_at": naive}),
         ("PATCH", f"/posts/{draft.id}", {"scheduled_for": naive}),
     ):
@@ -189,7 +189,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
         assert response.status_code == 422, (path, response.text)
     for offset in ("Z", "+02:00"):
         response = await client.post(
-            board.g("/posts/"),
+            board.g("/posts"),
             headers=board.headers,
             json={
                 "name": "Scheduled",
@@ -204,7 +204,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
 
     # An instant that has already gone is somebody asking for it now.
     backdated = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Backdated",
@@ -229,7 +229,7 @@ async def test_a_notice_is_written_and_edited_within_its_limits(
     # The factory switches every tool on, so the board is switched off here.
     await switch_tools(session, board.initiative, {Tool.post: False})
     switched_off = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={"name": "Nope", "initiative_id": board.initiative.id},
     )
@@ -267,7 +267,7 @@ async def test_the_board_lists_whole_signed_notices_with_their_talk(
     )
     assert toggled.status_code == 200, toggled.text
 
-    listing = await client.get(board.g("/posts/"), headers=board.headers)
+    listing = await client.get(board.g("/posts"), headers=board.headers)
     assert listing.status_code == 200
     items = {p["name"]: p for p in listing.json()["items"]}
     item = items["Busy"]
@@ -295,14 +295,14 @@ async def test_the_board_lists_whole_signed_notices_with_their_talk(
 
     for i in range(5):
         await create_post(session, board.initiative, board.user, name=f"Notice {i}")
-    paged = await client.get(board.g("/posts/"), headers=board.headers)
+    paged = await client.get(board.g("/posts"), headers=board.headers)
     assert paged.status_code == 200
     payload = paged.json()
     assert payload["page_size"] == 5
     assert len(payload["items"]) == 5
     assert payload["total_count"] == 7
     assert payload["has_next"] is True
-    too_big = await client.get(board.g("/posts/?page_size=200"), headers=board.headers)
+    too_big = await client.get(board.g("/posts?page_size=200"), headers=board.headers)
     assert too_big.status_code == 422
 
 
@@ -311,7 +311,7 @@ async def test_the_board_orders_live_pins_first_then_by_publication(
 ):
     """Live pins on top, then newest first by when a notice went up. A lapsed
     pin reads exactly like no pin, and pinning it again is a new pin; naming a
-    ``sort_by`` opts out of the pinned band."""
+    ``sort`` opts out of the pinned band."""
     base = datetime(2026, 1, 1, tzinfo=UTC)
     old = await create_post(
         session,
@@ -333,7 +333,7 @@ async def test_the_board_orders_live_pins_first_then_by_publication(
         published_at=base + timedelta(days=2),
     )
 
-    listing = await client.get(board.g("/posts/"), headers=board.headers)
+    listing = await client.get(board.g("/posts"), headers=board.headers)
     items = listing.json()["items"]
     assert [p["name"] for p in items] == ["New", "Old"]
     # The record of the lapsed pin survives; only its force has gone.
@@ -349,10 +349,10 @@ async def test_the_board_orders_live_pins_first_then_by_publication(
     assert datetime.fromisoformat(repinned.json()["pinned_at"]) > base
     assert repinned.json()["is_pinned"] is True
     assert repinned.json()["pin_expires_at"] is None
-    reordered = await client.get(board.g("/posts/"), headers=board.headers)
+    reordered = await client.get(board.g("/posts"), headers=board.headers)
     assert [p["name"] for p in reordered.json()["items"]] == ["Old", "New"]
 
-    by_name = await client.get(board.g("/posts/?sort_by=name"), headers=board.headers)
+    by_name = await client.get(board.g("/posts?sort=name"), headers=board.headers)
     assert [p["name"] for p in by_name.json()["items"]] == ["New", "Old"]
 
     # Written last week and published today leads written yesterday.
@@ -373,7 +373,7 @@ async def test_the_board_orders_live_pins_first_then_by_publication(
         created_at=now - timedelta(days=7),
         published_at=now,
     )
-    dated = await client.get(board.g("/posts/"), headers=board.headers)
+    dated = await client.get(board.g("/posts"), headers=board.headers)
     assert [p["name"] for p in dated.json()["items"]] == [
         "Old",
         "Written last week, up today",
@@ -396,7 +396,7 @@ async def test_a_plain_member_reads_and_reacts_but_cannot_post_pin_or_delete(
     own = await create_post(session, board.initiative, b.user, name="Theirs")
 
     refused = await client.post(
-        b.g("/posts/"),
+        b.g("/posts"),
         headers=b.headers,
         json={"name": "Unauthorized", "initiative_id": board.initiative.id},
     )
@@ -404,7 +404,7 @@ async def test_a_plain_member_reads_and_reacts_but_cannot_post_pin_or_delete(
     denied, body = Tool.post.create_denied(), refused.json()
     assert (body["code"], body["params"]) == (denied.code, denied.params)
 
-    listing = await client.get(b.g("/posts/"), headers=b.headers)
+    listing = await client.get(b.g("/posts"), headers=b.headers)
     assert listing.status_code == 200
     assert {p["name"] for p in listing.json()["items"]} == {"Shared", "Theirs"}
 
@@ -498,7 +498,7 @@ async def test_publishing_tells_whoever_the_notice_is_shared_with(
     published = NotificationType.post_published
 
     now = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Doors open at seven",
@@ -513,7 +513,7 @@ async def test_publishing_tells_whoever_the_notice_is_shared_with(
     assert await _notifications_for(session, board.user.id, published) == []
 
     private = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Just for you",
@@ -527,7 +527,7 @@ async def test_publishing_tells_whoever_the_notice_is_shared_with(
     assert len(await _notifications_for(session, bystander.user.id, published)) == 1
 
     scheduled = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Tomorrow's news",
@@ -569,13 +569,13 @@ async def test_a_draft_reaches_nobody_but_whoever_could_edit_it(
     author, reader, draft = draft_scene.author, draft_scene.reader, draft_scene.draft
     guild_id = author.guild.id
 
-    mine = await client.get(author.g("/posts/"), headers=author.headers)
-    theirs = await client.get(reader.g("/posts/"), headers=reader.headers)
+    mine = await client.get(author.g("/posts"), headers=author.headers)
+    theirs = await client.get(reader.g("/posts"), headers=reader.headers)
     assert [p["id"] for p in mine.json()["items"]] == [draft.id]
     assert theirs.json()["items"] == []
     assert theirs.json()["total_count"] == 0
     unread = await client.get(
-        reader.g("/posts/"), headers=reader.headers, params={"unread": "true"}
+        reader.g("/posts"), headers=reader.headers, params={"unread": "true"}
     )
     assert unread.json()["items"] == []
     marked = await client.post(
@@ -587,12 +587,12 @@ async def test_a_draft_reaches_nobody_but_whoever_could_edit_it(
         ("GET", reader.g(f"/posts/{draft.id}"), {}),
         (
             "GET",
-            reader.g("/comments/"),
+            reader.g("/comments"),
             {"params": {"subject_type": "post", "subject_id": draft.id}},
         ),
         (
             "POST",
-            reader.g("/comments/"),
+            reader.g("/comments"),
             {
                 "json": {
                     "content": "Seen it",
@@ -641,7 +641,7 @@ async def test_a_draft_reaches_nobody_but_whoever_could_edit_it(
     await create_resource_grant(
         session, draft, level=ResourceAccessLevel.write, user=reader.user
     )
-    as_editor = await client.get(reader.g("/posts/"), headers=reader.headers)
+    as_editor = await client.get(reader.g("/posts"), headers=reader.headers)
     assert {p["id"] for p in as_editor.json()["items"]} == {draft.id, live.id}
 
 
@@ -661,7 +661,7 @@ async def test_a_reader_marks_notices_read_and_unread_for_themselves(
     hidden = await create_post(session, board.initiative, board.user, name="Not theirs")
     await strip_non_owner_grants(session, hidden, board.user.id)
 
-    before = await client.get(reader.g("/posts/"), headers=reader.headers)
+    before = await client.get(reader.g("/posts"), headers=reader.headers)
     assert {p["name"]: p["is_read"] for p in before.json()["items"]} == {
         "Read me": False,
         "Still to read": False,
@@ -684,8 +684,8 @@ async def test_a_reader_marks_notices_read_and_unread_for_themselves(
     assert unseen.status_code == 200
     assert unseen.json()["marked"] == 0
 
-    theirs = await client.get(reader.g("/posts/"), headers=reader.headers)
-    others = await client.get(other.g("/posts/"), headers=other.headers)
+    theirs = await client.get(reader.g("/posts"), headers=reader.headers)
+    others = await client.get(other.g("/posts"), headers=other.headers)
     assert {p["name"]: p["is_read"] for p in theirs.json()["items"]} == {
         "Read me": True,
         "Still to read": False,
@@ -695,7 +695,7 @@ async def test_a_reader_marks_notices_read_and_unread_for_themselves(
         "Still to read": False,
     }
     left = await client.get(
-        reader.g("/posts/"), headers=reader.headers, params={"unread": "true"}
+        reader.g("/posts"), headers=reader.headers, params={"unread": "true"}
     )
     assert [p["name"] for p in left.json()["items"]] == ["Still to read"]
     assert left.json()["total_count"] == 1
@@ -706,7 +706,7 @@ async def test_a_reader_marks_notices_read_and_unread_for_themselves(
         json={"post_ids": [first.id, second.id]},
     )
     assert own.json()["marked"] == 0
-    counted = await client.get(board.g("/posts/"), headers=board.headers)
+    counted = await client.get(board.g("/posts"), headers=board.headers)
     assert {p["name"]: p["read_count"] for p in counted.json()["items"]} == {
         "Read me": 1,
         "Still to read": 0,
@@ -718,7 +718,7 @@ async def test_a_reader_marks_notices_read_and_unread_for_themselves(
             reader.g(f"/posts/{first.id}/read"), headers=reader.headers
         )
         assert unmarked.status_code == 204
-    after = await client.get(reader.g("/posts/"), headers=reader.headers)
+    after = await client.get(reader.g("/posts"), headers=reader.headers)
     assert {p["name"]: p["is_read"] for p in after.json()["items"]} == {
         "Read me": False,
         "Still to read": False,
@@ -746,7 +746,7 @@ async def test_the_roster_answers_against_who_the_notice_is_for_now(
     assert [row["id"] for row in body["unread"]] == [waiting.user.id]
 
     created = await client.post(
-        board.g("/posts/"),
+        board.g("/posts"),
         headers=board.headers,
         json={
             "name": "Just for you",
@@ -764,7 +764,7 @@ async def test_the_roster_answers_against_who_the_notice_is_for_now(
 
     # The sharing goes; the receipt does not.
     await strip_non_owner_grants(session, post, board.user.id)
-    listing = await client.get(board.g("/posts/"), headers=board.headers)
+    listing = await client.get(board.g("/posts"), headers=board.headers)
     counts = {p["name"]: p["read_count"] for p in listing.json()["items"]}
     assert counts["Roster"] == 0
     gone = (
@@ -791,7 +791,7 @@ async def test_a_guild_admin_can_mark_read_without_a_grant(
     # The board shows it to them — the real request names its initiative,
     # which is the scope where a guild admin's authority answers.
     view = {"initiative_id": author.initiative.id}
-    listing = await client.get(admin.g("/posts/"), headers=admin.headers, params=view)
+    listing = await client.get(admin.g("/posts"), headers=admin.headers, params=view)
     assert [p["id"] for p in listing.json()["items"]] == [post.id]
 
     # ...so marking it read has to work.
@@ -800,5 +800,5 @@ async def test_a_guild_admin_can_mark_read_without_a_grant(
     )
     assert marked.json()["marked"] == 1
 
-    after = await client.get(admin.g("/posts/"), headers=admin.headers, params=view)
+    after = await client.get(admin.g("/posts"), headers=admin.headers, params=view)
     assert [p["is_read"] for p in after.json()["items"]] == [True]

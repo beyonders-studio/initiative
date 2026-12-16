@@ -43,9 +43,9 @@ describe("a file's detail in a collection", () => {
           path: `${String(params.id)}/${String(params.fileId)}`,
           body: (await request.json()) as PropertyValuesSetRequest,
         };
-        return HttpResponse.json([
-          buildPropertySummary({ property_id: 21, name: "Caption", value: "Dusk" }),
-        ]);
+        return HttpResponse.json({
+          items: [buildPropertySummary({ property_id: 21, name: "Caption", value: "Dusk" })],
+        });
       })
     );
     const user = userEvent.setup();

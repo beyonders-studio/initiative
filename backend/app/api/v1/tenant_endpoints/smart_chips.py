@@ -24,7 +24,7 @@ from app.services.tenant import smart_chips as smart_chips_service
 router = APIRouter()
 
 
-@router.post("/", response_model=SmartChipStateList)
+@router.post("", response_model=SmartChipStateList)
 async def read_smart_chips(
     body: ReferenceRead,
     session: RLSSessionDep,

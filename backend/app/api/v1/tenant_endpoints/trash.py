@@ -238,7 +238,7 @@ async def trash_page(
     return items, count.one()
 
 
-@router.get("/", response_model=TrashListResponse)
+@router.get("", response_model=TrashListResponse)
 async def list_community_trash(
     session: RLSSessionDep,
     guild_context: GuildContextDep,

@@ -114,7 +114,7 @@ async def test_a_read_scope_reads_what_its_initiative_holds_and_changes_nothing(
         session, in_b, seat.user, title="Elsewhere", start_at=first
     )
     listed = await client.get(
-        guild_url(guild_id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events"),
         headers=headers,
         params={
             "start_after": datetime.now(UTC).isoformat(),
@@ -127,7 +127,7 @@ async def test_a_read_scope_reads_what_its_initiative_holds_and_changes_nothing(
             datetime.fromisoformat(row["start_at"]),
             row["original_start"] and datetime.fromisoformat(row["original_start"]),
         )
-        for row in listed.json()
+        for row in listed.json()["items"]
     ]
     assert starts == [
         (first, first),
@@ -206,11 +206,11 @@ async def test_a_read_scope_reads_what_its_initiative_holds_and_changes_nothing(
     assert single["next_start"] is None and single["next_occurrence"] is None
 
     for method, path, payload in (
-        ("POST", "/calendars/", {"name": "New", "initiative_id": installed.placed.id}),
+        ("POST", "/calendars", {"name": "New", "initiative_id": installed.placed.id}),
         ("PATCH", f"/calendars/{in_a.id}", {"name": "Renamed"}),
         (
             "POST",
-            "/calendar-events/",
+            "/calendar-events",
             {"calendar_id": in_a.id, "title": "New", **_window()},
         ),
         ("PATCH", f"/calendar-events/{event_a.id}", {"title": "Renamed"}),
@@ -242,7 +242,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     headers = install_headers(installed, granted)
 
     created = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=write_only,
         json={"name": "Made by the plug-in", "initiative_id": installed.placed.id},
     )
@@ -254,7 +254,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     assert_names_nobody(created.text, [installed.seat.user.id, guild_id])
 
     event_created = await client.post(
-        guild_url(guild_id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events"),
         headers=write_only,
         json={"calendar_id": calendar["id"], "title": "Stand-up", **_window()},
     )
@@ -304,7 +304,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     ) == (installed.plugin.id, ActorKind.plugin)
 
     shared = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=write_only,
         json={
             "name": "Shared",
@@ -315,7 +315,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     assert shared.status_code == 403, shared.text
     assert shared.json()["code"] == PluginMessages.SHARING_NOT_AVAILABLE
     everyone = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=write_only,
         json={"name": "Everyone"},
     )
@@ -323,14 +323,14 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     assert everyone.json()["code"] == CalendarMessages.PLUGIN_INITIATIVE_REQUIRED
 
     own = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=headers,
         json={"name": "Its own", "initiative_id": installed.placed.id},
     )
     assert own.status_code == 201, own.text
     first = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
     weekly = await client.post(
-        guild_url(guild_id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events"),
         headers=headers,
         json={
             "calendar_id": own.json()["id"],
@@ -373,7 +373,7 @@ async def test_a_write_scope_makes_its_own_calendars_and_skips_their_dates(
     assert restored.json()["skipped_starts"] == []
 
     guests_made = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=headers,
         json={"name": "Its own", "initiative_id": installed.placed.id},
     )
@@ -452,7 +452,7 @@ async def test_it_invites_attendees_by_reference_in_its_own_name(
     assert isinstance(reference, str)
 
     calendar = await client.post(
-        guild_url(guild_id, "/calendars/"),
+        guild_url(guild_id, "/calendars"),
         headers=headers,
         json={"name": "Plug-in calendar", "initiative_id": installed.placed.id},
     )
@@ -465,7 +465,7 @@ async def test_it_invites_attendees_by_reference_in_its_own_name(
         all_initiative_members=True,
     )
     created = await client.post(
-        guild_url(guild_id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events"),
         headers=headers,
         json={
             "calendar_id": calendar.json()["id"],
@@ -564,11 +564,9 @@ async def test_it_invites_attendees_by_reference_in_its_own_name(
             json=attendees,
         )
         assert response.status_code == 422, (attendees, response.text)
-        assert PluginMessages.REFERENCE_UNKNOWN in {
-            error["msg"] for error in response.json()["code"]
-        }
+        assert response.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
     by_row_id = await client.post(
-        guild_url(guild_id, "/calendar-events/"),
+        guild_url(guild_id, "/calendar-events"),
         headers=headers,
         json={
             "calendar_id": open_calendar.id,

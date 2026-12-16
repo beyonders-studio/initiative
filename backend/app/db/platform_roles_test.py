@@ -102,7 +102,7 @@ async def test_acting_user_defaults_to_owner(client, acting_user):
     a = await acting_user()
     assert a.user.role.value == "owner"
     # A personal-mode (UserSessionDep) endpoint runs AS platform_owner end to end.
-    resp = await client.get("/api/v1/communities/", headers=a.headers)
+    resp = await client.get("/api/v1/communities", headers=a.headers)
     assert resp.status_code == 200
 
 
@@ -114,7 +114,7 @@ async def test_acting_user_emulates_each_tier(client, acting_user, tier):
     RLS unchanged, so every tier runs a personal-mode request like today)."""
     a = await acting_user(tier)
     assert a.user.role.value == tier
-    resp = await client.get("/api/v1/communities/", headers=a.headers)
+    resp = await client.get("/api/v1/communities", headers=a.headers)
     assert resp.status_code == 200
 
 
@@ -126,5 +126,5 @@ async def test_acting_user_optional_guild_role(client, acting_user, g_role):
     explicitly since a guild_role actor defaults to platform member."""
     a = await acting_user("member", guild_role=g_role)
     assert a.user.role.value == "member"
-    resp = await client.get(f"/api/v1/c/{a.guild.id}/initiatives/", headers=a.headers)
+    resp = await client.get(f"/api/v1/c/{a.guild.id}/initiatives", headers=a.headers)
     assert resp.status_code == 200

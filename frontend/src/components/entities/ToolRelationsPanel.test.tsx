@@ -16,7 +16,8 @@ import { renderPage } from "@/__tests__/helpers/render";
 import { SearchEntityType, Tool } from "@/api/generated/initiativeAPI.schemas";
 import { ToolRelationsPanel } from "@/components/entities/ToolRelationsPanel";
 
-const noLinks = () => server.use(communityHttp.get("/relationships/", () => HttpResponse.json([])));
+const noLinks = () =>
+  server.use(communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })));
 
 describe("ToolRelationsPanel", () => {
   it("names itself after the CHILD when the links are the child's", async () => {

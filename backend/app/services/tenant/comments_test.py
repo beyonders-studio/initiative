@@ -51,7 +51,7 @@ async def test_a_grant_reads_threads_and_only_read_write_posts(
 
     async def post(kind: str):
         return await client.post(
-            guild_url(guild.id, "/comments/"),
+            guild_url(guild.id, "/comments"),
             headers=headers,
             json={"subject_type": kind, "subject_id": subjects[kind], "content": "Hi"},
         )

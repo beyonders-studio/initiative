@@ -80,7 +80,7 @@ async def read_form(
     return await _serialize(session, form, guild_context)
 
 
-@router.post("/", response_model=FormRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=FormRead, status_code=status.HTTP_201_CREATED)
 async def create_form(
     form_in: FormCreate,
     session: ActorSessionDep,

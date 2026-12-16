@@ -34,7 +34,6 @@ from app.db.blocking import blocking_kinds
 from app.db.guild_standing import ActorContext
 from app.db.query import (
     apply_filters,
-    apply_sorting,
     check_ops,
     clamp_page,
     effective_page_size,
@@ -42,7 +41,8 @@ from app.db.query import (
     ids_in,
     paginate_sequence,
     parse_conditions,
-    parse_sort_fields,
+    parse_sort,
+    sort_clauses,
 )
 from app.db.session import require_guild_context, routed_guild_id, routed_tools
 from app.models.platform.user import User
@@ -52,7 +52,13 @@ from app.models.tenant.metadata import MetadataDefinition
 from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import RecurrenceStrategy, Task, TaskAssignee, TaskPriority
-from app.schemas.query import ConditionItem, FilterCondition, FilterOp, SortDir
+from app.schemas.query import (
+    ConditionItem,
+    FilterCondition,
+    FilterOp,
+    SortDir,
+    SortField,
+)
 from app.schemas.tenant.task import TaskListRead
 from app.services import fields as fields_registry
 from app.services import permissions as permissions_service
@@ -82,9 +88,6 @@ def _task_sort_fields(tz: str | None = None) -> dict[str, object]:
     return fields_registry.sort_fields("tasks", _sort_ctx(tz))
 
 
-TASK_DEFAULT_SORT = [(Task.position, "asc"), (Task.id, "asc")]
-
-
 # Attribute sorters for the cross-guild merge. attrgetter is faster than a
 # lambda and avoids per-row closure overhead on large result sets. ``priority``
 # and ``date_group`` need custom handling (enum order / SQL-carried value) and
@@ -104,6 +107,10 @@ _GLOBAL_SORT_ATTRGETTERS = {
 # replicate that here. TaskPriority is a str-enum, so a plain-string priority
 # hashes to the same key.
 _PRIORITY_SORT_ORDER = {p: i for i, p in enumerate(TaskPriority)}
+
+
+#: What the cross-guild merge orders by.
+ACROSS_GUILDS_SORTED = frozenset({*_GLOBAL_SORT_ATTRGETTERS, "priority", "date_group"})
 
 
 #: The sort keys the task dataset computes rather than stores. Each is worked
@@ -168,15 +175,13 @@ def _sort_global_task_keys(
             return lambda pair: pair[1].date_group
         if field == "priority":
             # None priority → None so the nulls-last partition applies it in
-            # both directions (mirrors apply_sorting()'s nulls_last()).
+            # both directions (mirrors sort_clauses()'s nulls_last()).
             return lambda pair: (
                 _PRIORITY_SORT_ORDER.get(pair[1].priority)
                 if pair[1].priority is not None
                 else None
             )
-        base = _GLOBAL_SORT_ATTRGETTERS.get(field)
-        if base is None:
-            return None
+        base = _GLOBAL_SORT_ATTRGETTERS[field]
         return lambda pair: base(pair[1])
 
     # Stable radix sort: apply the least-significant key first. ``id`` asc is the
@@ -184,10 +189,6 @@ def _sort_global_task_keys(
     rows.sort(key=lambda pair: pair[1].id)
     for sf in reversed(sort_fields):
         getter = _getter(sf.field)
-        if getter is None:
-            # Unknown field: skipped, like apply_sorting() ignoring columns
-            # absent from allowed_fields.
-            continue
         reverse = sf.dir == SortDir.desc
         non_null = [r for r in rows if getter(r) is not None]
         nulls = [r for r in rows if getter(r) is None]
@@ -521,12 +522,9 @@ _LIST_ROW_OPTIONS = (
 def list_statement(build, q: TaskListQuery, *options, columns=()):
     """``build``'s tasks, each with ``columns`` beside it, in the order ``q``
     asked for, loaded with ``options``."""
-    return apply_sorting(
-        build(select(Task, *columns)).options(*options),
-        Task,
-        sort_fields=q.sort_fields,
-        allowed_fields=_task_sort_fields(q.tz),
-        default_sort=TASK_DEFAULT_SORT,
+    order = sort_clauses(q.sort_fields, _task_sort_fields(q.tz)) or [Task.position]
+    return (
+        build(select(Task, *columns)).options(*options).order_by(*order, Task.id.asc())
     )
 
 
@@ -1061,7 +1059,7 @@ class TaskListQuery:
     and the cross-guild /me aggregates so they stay in lockstep."""
 
     user_conditions: list
-    sort_fields: list | None
+    sort_fields: list[SortField]
     tz: str | None
     # project_id narrows which projects the guild path checks access on; guild_ids
     # restricts the cross-guild fan-out. Every other field filters through
@@ -1098,10 +1096,15 @@ def check_task_conditions(
     return user_conditions
 
 
+def check_task_sort(sort: str | None) -> None:
+    """Refuse a ``sort`` the task list would refuse."""
+    parse_sort(sort, _task_sort_fields())
+
+
 async def parse_task_list_query(
     session,
     conditions: str | None,
-    sorting: str | None,
+    sort: str | None,
     tz: str | None,
     *,
     across_guilds_for: User | None = None,
@@ -1121,13 +1124,12 @@ async def parse_task_list_query(
             detail=QueryMessages.INVALID_CONDITIONS,
         )
 
-    try:
-        sort_fields = parse_sort_fields(sorting) or None
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=QueryMessages.INVALID_SORT_FIELDS,
-        )
+    sort_fields = parse_sort(
+        sort,
+        ACROSS_GUILDS_SORTED
+        if across_guilds_for is not None
+        else _task_sort_fields(tz),
+    )
 
     tz = resolve_zone(tz).key if tz else None
 
@@ -1264,13 +1266,13 @@ async def count_tasks_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
 ) -> int:
     """Row count for an export snapshot — the cheap pre-render signal for the
     inline-vs-job auto-select and the export size ceiling."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1289,14 +1291,14 @@ async def task_ids_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     limit: int,
 ) -> list[int]:
     """The ids an export snapshot holds, up to ``limit``: what a grouped
     export counts its rows from."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1314,7 +1316,7 @@ async def query_task_reads_for_export(
     current_user: User,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     max_rows: int,
@@ -1322,7 +1324,7 @@ async def query_task_reads_for_export(
     """The task list's own rows for an export: the ``list_tasks`` visibility,
     filters and order, unpaginated up to ``max_rows``, read as the list reads
     them, so an export holds what the list shows."""
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,
@@ -1512,7 +1514,7 @@ async def query_guild_tasks(
     guild_context: ActorContext,
     *,
     conditions: str | None = None,
-    sorting: str | None = None,
+    sort: str | None = None,
     tz: str | None = None,
     include_archived: bool = False,
     start_after: datetime | None = None,
@@ -1528,7 +1530,7 @@ async def query_guild_tasks(
     result to the calendar window, and ``initiative_id`` to one initiative's
     projects, regardless of ``conditions``.
     """
-    q = await parse_task_list_query(session, conditions, sorting, tz)
+    q = await parse_task_list_query(session, conditions, sort, tz)
     build = await guild_task_query_builder(
         session,
         current_user,

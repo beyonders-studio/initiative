@@ -535,7 +535,7 @@ export const usePreviewContactsImport = <TError = ErrorType<Problem>, TContext =
 /**
  * Make a contact of each row of a spreadsheet, its columns read as
  * ``columns`` says, in an initiative or, with none, the community's
- * contacts. Each is made as ``POST /contacts/`` makes one, and needs what
+ * contacts. Each is made as ``POST /contacts`` makes one, and needs what
  * that needs there. A row that does not read as a contact is left out and
  * named in the result's ``failed_rows``.
  *

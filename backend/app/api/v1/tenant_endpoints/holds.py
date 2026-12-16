@@ -20,6 +20,7 @@ from app.api.deps import GuildContextDep, RLSSessionDep, get_current_active_user
 from app.core.messages import HoldMessages
 from app.core.moderation import HoldReason, HoldRelease, HoldVia, LegalBasis
 from app.models.platform.user import User
+from app.schemas.query import ItemList
 from app.schemas.tenant.hold import (
     ContentHoldRead,
     HoldCreate,
@@ -77,13 +78,13 @@ async def place_hold(
     return HoldPlaced()
 
 
-@router.get("", response_model=list[ContentHoldRead])
+@router.get("", response_model=ItemList[ContentHoldRead])
 async def list_holds(
     session: RLSSessionDep,
     guild_context: GuildContextDep,
     case_task_id: int | None = Query(default=None),
     open_only: bool = Query(default=False),
-) -> list[ContentHoldRead]:
+) -> ItemList[ContentHoldRead]:
     """The holds in the community, newest first, for a ``moderate``
     grantee. Anyone else is refused rather than shown none, so a reader
     without the grant is told so rather than told nothing is held."""
@@ -94,7 +95,7 @@ async def list_holds(
     views = await holds_service.listed(
         session, case_task_id=case_task_id, open_only=open_only
     )
-    return [_read(view) for view in views]
+    return ItemList(items=[_read(view) for view in views])
 
 
 @router.post("/{hold_id}/release", response_model=ContentHoldRead)

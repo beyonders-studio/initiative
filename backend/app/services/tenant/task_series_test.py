@@ -35,7 +35,7 @@ async def open_tasks(client, a, project_id: int) -> list[dict]:
     """The project's tasks that still carry a repeat."""
     conditions = json.dumps([{"field": "project_id", "op": "eq", "value": project_id}])
     response = await client.get(
-        a.g(f"/tasks/?conditions={conditions}"), headers=a.headers
+        a.g(f"/tasks?conditions={conditions}"), headers=a.headers
     )
     assert response.status_code == 200, response.text
     return [row for row in response.json()["items"] if row["recurrence"]]
@@ -621,12 +621,10 @@ async def test_api_create_effective_patch_duplicate_and_disable(
         {"due_date": None},
     ):
         response = await client.post(
-            actor.g("/tasks/"), headers=actor.headers, json={**payload, **changes}
+            actor.g("/tasks"), headers=actor.headers, json={**payload, **changes}
         )
         assert response.status_code == 422, changes
-    response = await client.post(
-        actor.g("/tasks/"), headers=actor.headers, json=payload
-    )
+    response = await client.post(actor.g("/tasks"), headers=actor.headers, json=payload)
     assert response.status_code == 201, response.text
     assert response.json()["recurrence_limit"] == 3
     for update in (

@@ -247,8 +247,8 @@ async def test_switching_the_directory_off_closes_it_without_unpublishing_anybod
     # The member count comes from asking: the subject and the admin at least.
     named = await client.get(profile, headers=admin_headers)
     assert named.status_code == 200
-    assert [row["name"] for row in named.json()] == ["Open Table"]
-    assert named.json()[0]["member_count"] >= 2
+    assert [row["name"] for row in named.json()["items"]] == ["Open Table"]
+    assert named.json()["items"][0]["member_count"] >= 2
 
     await rules.put(session, "community_directory_enabled", False)
     await session.commit()
@@ -277,7 +277,7 @@ async def test_switching_the_directory_off_closes_it_without_unpublishing_anybod
     await session.refresh(guild)
     await session.refresh(unlisted)
     assert (guild.listed, unlisted.listed) == (True, False)
-    assert (await client.get(profile, headers=admin_headers)).json() == []
+    assert (await client.get(profile, headers=admin_headers)).json()["items"] == []
 
     await rules.put(session, "community_directory_enabled", True)
     await session.commit()
@@ -474,7 +474,7 @@ async def test_a_request_community_lets_people_in_only_once_an_admin_says_yes(
             await client.get("/api/v1/communities/directory", headers=asker.headers)
         ).json()["items"][0]
         assert (card["join_policy"], card["request_pending"]) == ("request", True)
-        waiting = (await client.get(queue, headers=admin.headers)).json()
+        waiting = (await client.get(queue, headers=admin.headers)).json()["items"]
         assert [(r["user"]["username"], r["message"]) for r in waiting] == [
             (username, "I run the Tuesday game")
         ]
@@ -499,7 +499,7 @@ async def test_a_request_community_lets_people_in_only_once_an_admin_says_yes(
         assert answered.status_code == 204, answer
         assert again.status_code == 404, answer
         assert again.json()["code"] == "COMMUNITY_JOIN_REQUEST_NOT_FOUND"
-        assert (await client.get(queue, headers=admin.headers)).json() == []
+        assert (await client.get(queue, headers=admin.headers)).json()["items"] == []
         membership = await _membership_of(session, guild=guild, user_id=asker.user.id)
         assert (membership is not None) is (answer == "approve")
         outcome = (
@@ -540,7 +540,9 @@ async def test_only_a_stranger_asks_and_only_the_communitys_admins_answer(
     assert already_in.json()["code"] == "COMMUNITY_ALREADY_A_MEMBER"
 
     assert (await client.post(ask, json={}, headers=asker.headers)).status_code == 204
-    request_id = (await client.get(queue, headers=admin.headers)).json()[0]["id"]
+    request_id = (await client.get(queue, headers=admin.headers)).json()["items"][0][
+        "id"
+    ]
     read = await client.get(queue, headers=member.headers)
     crossed = await client.post(
         f"/api/v1/communities/{elsewhere.guild.id}/join-requests/{request_id}/approve",
@@ -565,7 +567,8 @@ async def test_only_a_stranger_asks_and_only_the_communitys_admins_answer(
     assert response.status_code == 403
     assert response.json()["code"] == "COMMUNITY_USER_LIMIT_REACHED"
     assert [
-        r["id"] for r in (await client.get(queue, headers=admin.headers)).json()
+        r["id"]
+        for r in (await client.get(queue, headers=admin.headers)).json()["items"]
     ] == [request_id]
 
 
@@ -685,9 +688,9 @@ async def test_a_listing_patch_is_stored_as_it_reads_back_or_refused_whole(
     guild, headers = await _admin_of(session, acting_user, name="Open Table")
     member = await acting_user(guild_role=CommunityRole.member, guild=guild)
 
-    listed = await client.get("/api/v1/communities/", headers=headers)
+    listed = await client.get("/api/v1/communities", headers=headers)
     assert listed.status_code == 200
-    entry = next(item for item in listed.json() if item["id"] == guild.id)
+    entry = next(item for item in listed.json()["items"] if item["id"] == guild.id)
     assert (entry["has_adult_content"], entry["join_policy"]) == (None, "private")
     by_member = await client.patch(
         f"/api/v1/communities/{guild.id}",
@@ -1080,7 +1083,7 @@ async def test_a_listed_community_asks_its_own_members_and_holds_nothing_else_up
                 headers=_from(a.headers, "US"),
             )
 
-        at_door = await client.get(a.g("/initiatives/"), headers=a.headers)
+        at_door = await client.get(a.g("/initiatives"), headers=a.headers)
         assert at_door.status_code == (200 if detail is None else 403), (
             answer,
             at_door.text,
@@ -1088,12 +1091,12 @@ async def test_a_listed_community_asks_its_own_members_and_holds_nothing_else_up
         if detail is not None:
             assert at_door.json()["code"] == detail, answer
         still_open = await client.get(
-            f"/api/v1/c/{private.id}/initiatives/", headers=a.headers
+            f"/api/v1/c/{private.id}/initiatives", headers=a.headers
         )
         assert still_open.status_code == 200, (answer, still_open.text)
-        theirs = await client.get("/api/v1/communities/", headers=a.headers)
+        theirs = await client.get("/api/v1/communities", headers=a.headers)
         assert theirs.status_code == 200, answer
-        assert {g["id"] for g in theirs.json()} == (
+        assert {g["id"] for g in theirs.json()["items"]} == (
             {private.id} if answer == "private only" else {listed.id, private.id}
         ), answer
 

@@ -47,12 +47,14 @@ function stubInitiatives(overrides: Partial<InitiativeRead> = {}) {
     ...overrides,
   });
   initiative.can = initiativeCan({ view: TOOLS.filter((tool) => isToolEnabled(tool, initiative)) });
-  server.use(communityHttp.get("/initiatives/", () => HttpResponse.json([initiative])));
+  server.use(communityHttp.get("/initiatives", () => HttpResponse.json({ items: [initiative] })));
 }
 
 /** What the community offers to join. Empty by default, as in the shared handlers. */
 function stubDirectory(entries: unknown[]) {
-  server.use(communityHttp.get("/initiatives/directory", () => HttpResponse.json(entries)));
+  server.use(
+    communityHttp.get("/initiatives/directory", () => HttpResponse.json({ items: entries }))
+  );
 }
 
 /** One card on offer whose own state flips once the reader has acted on it —
@@ -64,7 +66,9 @@ function stubFlippingDirectory(
   const acted = { yet: false };
   server.use(
     communityHttp.get("/initiatives/directory", () =>
-      HttpResponse.json([buildInitiativeDirectoryEntry({ ...entry, [flips]: acted.yet })])
+      HttpResponse.json({
+        items: [buildInitiativeDirectoryEntry({ ...entry, [flips]: acted.yet })],
+      })
     )
   );
   return acted;
@@ -73,7 +77,7 @@ function stubFlippingDirectory(
 /** A community with nothing in it: no initiatives, and whatever —
  *  usually nothing — it has on offer to join. */
 function stubEmptyCommunity(directory: unknown[] = []) {
-  server.use(communityHttp.get("/initiatives/", () => HttpResponse.json([])));
+  server.use(communityHttp.get("/initiatives", () => HttpResponse.json({ items: [] })));
   stubDirectory(directory);
 }
 
@@ -92,7 +96,7 @@ type FeedCase = [
 function stubFeed(...entries: ReturnType<typeof buildActivityEntry>[]) {
   const asked: string[] = [];
   server.use(
-    communityHttp.get("/activity/", ({ request }) => {
+    communityHttp.get("/activity", ({ request }) => {
       asked.push(new URL(request.url).searchParams.get("view") ?? "");
       return HttpResponse.json({ items: entries, page: 1, page_size: 20, has_next: false });
     })
@@ -114,7 +118,7 @@ type CommentCase = [
 function stubRecentComment(overrides: Parameters<typeof buildRecentActivityEntry>[0]) {
   server.use(
     communityHttp.get("/comments/recent", () =>
-      HttpResponse.json([buildRecentActivityEntry(overrides)])
+      HttpResponse.json({ items: [buildRecentActivityEntry(overrides)] })
     )
   );
 }
@@ -479,7 +483,7 @@ describe("HomePage", () => {
       ],
     ];
     server.use(
-      communityHttp.get("/activity/", ({ request }) => {
+      communityHttp.get("/activity", ({ request }) => {
         const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
         return HttpResponse.json({
           items: pages[page - 1],
@@ -502,7 +506,7 @@ describe("HomePage", () => {
   it("keeps the rows it has when the next page fails, with a way to try again", async () => {
     stubInitiatives();
     server.use(
-      communityHttp.get("/activity/", ({ request }) => {
+      communityHttp.get("/activity", ({ request }) => {
         const page = Number(new URL(request.url).searchParams.get("page") ?? 1);
         if (page > 1) return new HttpResponse(null, { status: 500 });
         return HttpResponse.json({
@@ -530,7 +534,7 @@ describe("HomePage", () => {
     const tomorrowNoon = addHours(addDays(startOfDay(new Date()), 1), 12);
     const asked: URL[] = [];
     server.use(
-      communityHttp.get("/calendar-entries/", ({ request }) => {
+      communityHttp.get("/calendar-entries", ({ request }) => {
         asked.push(new URL(request.url));
         return HttpResponse.json({
           events: [
@@ -626,7 +630,7 @@ describe("HomePage", () => {
     server.use(
       communityHttp.get("/initiatives/directory", () => {
         asked = true;
-        return HttpResponse.json([NEBULA()]);
+        return HttpResponse.json({ items: [NEBULA()] });
       })
     );
 
@@ -749,7 +753,7 @@ describe("HomePage", () => {
 
   it("does not call a failed lookup an empty membership", async () => {
     stubEmptyCommunity();
-    server.use(communityHttp.get("/initiatives/", () => new HttpResponse(null, { status: 500 })));
+    server.use(communityHttp.get("/initiatives", () => new HttpResponse(null, { status: 500 })));
 
     renderHomeAsMember();
 

@@ -122,10 +122,10 @@ async def test_a_member_registers_a_subscription_its_initiative_reaches(
 
     listing = await client.get(_url(a.guild.id), headers=a.headers)
     assert listing.status_code == 200
-    assert all("hmac_secret" not in row for row in listing.json())
+    assert all("hmac_secret" not in row for row in listing.json()["items"])
     listed = {
         row["id"]: (row["community_ref"], row["created_by_ref"])
-        for row in listing.json()
+        for row in listing.json()["items"]
     }
     for created in (first.json(), second.json()):
         assert listed[created["id"]] == (
@@ -143,10 +143,10 @@ async def test_a_member_registers_a_subscription_its_initiative_reaches(
     admin = await acting_user(guild_role=CommunityRole.admin, guild=a.guild)
     listing = await client.get(_url(a.guild.id), headers=mate.headers)
     assert listing.status_code == 200
-    assert len(listing.json()) == 2
+    assert len(listing.json()["items"]) == 2
     listing = await client.get(_url(a.guild.id), headers=outsider.headers)
     assert listing.status_code == 200
-    assert listing.json() == []
+    assert listing.json()["items"] == []
 
     for actor, active in ((mate, False), (admin, True)):
         response = await client.patch(
@@ -172,7 +172,7 @@ async def test_a_member_registers_a_subscription_its_initiative_reaches(
 
     listing = await client.get(_url(a.guild.id), headers=a.headers)
     assert listing.status_code == 200
-    (row,) = [r for r in listing.json() if r["id"] == subscription_id]
+    (row,) = [r for r in listing.json()["items"] if r["id"] == subscription_id]
     assert row["dead_letter_count"] == 1
 
 
@@ -316,12 +316,12 @@ async def test_a_guild_wide_subscription_is_its_guilds_admins_alone(
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     listing = await client.get(_url(guild_id), headers=member.headers)
     assert listing.status_code == 200
-    assert listing.json() == [], (
+    assert listing.json()["items"] == [], (
         "a guild-wide subscription was listed to an ordinary member, disclosing "
         "a target URL that reports across every initiative"
     )
     own = await client.get(_url(guild_id), headers=admin.headers)
-    assert len(own.json()) == 1
+    assert len(own.json()["items"]) == 1
 
     other = await acting_user(guild_role=CommunityRole.admin)
     response = await client.delete(

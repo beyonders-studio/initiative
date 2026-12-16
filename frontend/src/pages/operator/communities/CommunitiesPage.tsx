@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import {
   CommunityAction,
   CommunityStatus,
-  ListPlatformCommunityStorageSortBy,
   type PlatformCommunityStorageRead,
 } from "@/api/generated/initiativeAPI.schemas";
 import { SettingsSection } from "@/components/settings/SettingsSection";
@@ -335,7 +334,7 @@ export const CommunitiesPage = () => {
 
   // Searched, sorted and paged on the server, so the table holds one page of
   // the deployment's communities rather than all of them.
-  const table = useServerTableState(Object.values(ListPlatformCommunityStorageSortBy));
+  const table = useServerTableState(["id", "name"]);
   const communitiesQuery = usePlatformCommunities(table.params, {
     enabled: canReadCommunities,
   });

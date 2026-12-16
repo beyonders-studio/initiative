@@ -79,13 +79,13 @@ export const listForms = (
   signal?: AbortSignal
 ) => {
   return apiMutator<FormListResponse>(
-    { url: `/api/v1/c/${communityId}/forms/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/forms`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListFormsQueryKey = (communityId: number, params?: ListFormsParams) => {
-  return [`/api/v1/c/${communityId}/forms/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/forms`, ...(params ? [params] : [])] as const;
 };
 
 export const getListFormsQueryOptions = <
@@ -214,7 +214,7 @@ export const createForm = (
 ) => {
   return apiMutator<FormRead>(
     {
-      url: `/api/v1/c/${communityId}/forms/`,
+      url: `/api/v1/c/${communityId}/forms`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: formCreate,
@@ -1629,13 +1629,13 @@ export const readEntryForm = (
   signal?: AbortSignal
 ) => {
   return apiMutator<EntryFormRead>(
-    { url: `/api/v1/c/${communityId}/entry-form/`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/entry-form`, method: "GET", signal },
     options
   );
 };
 
 export const getReadEntryFormQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/entry-form/`] as const;
+  return [`/api/v1/c/${communityId}/entry-form`] as const;
 };
 
 export const getReadEntryFormQueryOptions = <
@@ -1754,7 +1754,7 @@ export const setEntryForm = (
 ) => {
   return apiMutator<EntryFormRead>(
     {
-      url: `/api/v1/c/${communityId}/entry-form/`,
+      url: `/api/v1/c/${communityId}/entry-form`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: entryFormUpdate,

@@ -89,8 +89,10 @@ const renderManager = ({
   canManage?: boolean;
 } = {}) => {
   server.use(
-    communityHttp.get("/projects/:projectId/task-types/", () => HttpResponse.json(types)),
-    communityHttp.get("/projects/:projectId/task-types/gallery", () => HttpResponse.json(GALLERY))
+    communityHttp.get("/projects/:projectId/task-types", () => HttpResponse.json({ items: types })),
+    communityHttp.get("/projects/:projectId/task-types/gallery", () =>
+      HttpResponse.json({ items: GALLERY })
+    )
   );
   const Page = () => (
     <ProjectTaskTypesManager
@@ -133,7 +135,7 @@ describe("ProjectTaskTypesManager", () => {
   });
 
   it("adds a type started from another", async () => {
-    const creates = capture("post", "/projects/:projectId/task-types/", () =>
+    const creates = capture("post", "/projects/:projectId/task-types", () =>
       HttpResponse.json(buildTaskType({ id: 5, name: "Chore" }))
     );
     renderManager();
@@ -153,13 +155,13 @@ describe("ProjectTaskTypesManager", () => {
   });
 
   it("adds a ready-made type, and places its fields on its page", async () => {
-    const creates = capture("post", "/projects/:projectId/task-types/", () =>
+    const creates = capture("post", "/projects/:projectId/task-types", () =>
       HttpResponse.json({
         ...buildTaskType({ id: 9, name: "Gig", layout_preset: "dates" }),
         field_ids: [7],
       })
     );
-    const pages = capture("put", "/layouts/", () =>
+    const pages = capture("put", "/layouts", () =>
       HttpResponse.json({ layouts: [], can_configure: true })
     );
     renderManager();
@@ -188,10 +190,10 @@ describe("ProjectTaskTypesManager", () => {
   });
 
   it("adds a blank type, with no page of its own, under a name the project hasn't", async () => {
-    const creates = capture("post", "/projects/:projectId/task-types/", () =>
+    const creates = capture("post", "/projects/:projectId/task-types", () =>
       HttpResponse.json({ ...buildTaskType({ id: 9, name: "Errand" }), field_ids: [] })
     );
-    const pages = capture("put", "/layouts/", () => HttpResponse.json({ layouts: [] }));
+    const pages = capture("put", "/layouts", () => HttpResponse.json({ layouts: [] }));
     renderManager();
     const user = userEvent.setup();
 
@@ -285,22 +287,23 @@ describe("ProjectTaskTypesManager", () => {
   it("copies types from another project, leaving out the names it has", async () => {
     const garden = buildProject({ id: 7, name: "Garden", initiative_id: INITIATIVE_ID });
     const copies = capture("post", "/projects/:projectId/task-types/copy", () =>
-      HttpResponse.json([buildTaskType({ id: 21, name: "Chore" })])
+      HttpResponse.json({ items: [buildTaskType({ id: 21, name: "Chore" })] })
     );
     renderManager();
     server.use(
-      communityHttp.get("/projects/", () =>
+      communityHttp.get("/projects", () =>
         HttpResponse.json({ items: [garden], total_count: 1, has_next: false })
       ),
-      communityHttp.get("/projects/:projectId/task-types/", ({ params }) =>
-        HttpResponse.json(
-          params.projectId === "7"
-            ? [
-                buildTaskType({ id: 11, project_id: 7, name: "task", position: 0 }),
-                buildTaskType({ id: 12, project_id: 7, name: "Chore", position: 1 }),
-              ]
-            : buildTypes()
-        )
+      communityHttp.get("/projects/:projectId/task-types", ({ params }) =>
+        HttpResponse.json({
+          items:
+            params.projectId === "7"
+              ? [
+                  buildTaskType({ id: 11, project_id: 7, name: "task", position: 0 }),
+                  buildTaskType({ id: 12, project_id: 7, name: "Chore", position: 1 }),
+                ]
+              : buildTypes(),
+        })
       )
     );
     const user = userEvent.setup();
@@ -345,7 +348,9 @@ describe("ProjectTaskTypesManager", () => {
     );
     const { queryClient } = renderManager();
     server.use(
-      communityHttp.get("/projects/:projectId/task-types/", () => HttpResponse.json(types))
+      communityHttp.get("/projects/:projectId/task-types", () =>
+        HttpResponse.json({ items: types })
+      )
     );
     const user = userEvent.setup();
 

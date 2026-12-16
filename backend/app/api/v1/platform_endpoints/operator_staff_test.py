@@ -213,7 +213,7 @@ async def test_cases_an_account_has_are_counted_and_listed(
         f"{USERS}/{member.id}/cases", headers=get_auth_headers(support)
     )
     assert listed.status_code == 200, listed.text
-    by_task = {case["task_id"]: case for case in listed.json()}
+    by_task = {case["task_id"]: case for case in listed.json()["items"]}
     assert by_task[filed.task_id]["filed"] is True
     assert by_task[about.task_id]["filed"] is False
     assert by_task[about.task_id]["community_id"] == staff.guild.id

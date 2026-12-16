@@ -228,7 +228,7 @@ async def test_a_bundled_dashboard_is_offered_only_where_its_plugin_is(
         assert response.status_code == 404, url
         assert response.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
     response = await client.post(
-        have_nots.g("/dashboards/"),
+        have_nots.g("/dashboards"),
         json={
             "name": "Tracker overview",
             "initiative_id": have_nots.initiative.id,
@@ -395,7 +395,7 @@ async def test_a_plugin_is_offered_only_in_its_reach(client, acting_user, sessio
         assert page.status_code == 404, availability
         assert page.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND
         install = await client.post(
-            other.g("/plugins/"), json={"listing_uid": uid}, headers=other.headers
+            other.g("/plugins"), json={"listing_uid": uid}, headers=other.headers
         )
         assert install.status_code == 404, availability
         assert install.json()["code"] == MarketplaceMessages.LISTING_NOT_FOUND

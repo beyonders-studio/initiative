@@ -12,10 +12,7 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  CommunityStatus,
-  ListPlatformCommunityStorageSortBy,
-} from "@/api/generated/initiativeAPI.schemas";
+import { CommunityStatus } from "@/api/generated/initiativeAPI.schemas";
 import { usePlatformCommunities } from "@/hooks/useSettings";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
@@ -59,7 +56,7 @@ export const CommunityPicker = (props: CommunityPickerProps) => {
   const communities = usePlatformCommunities(
     {
       search: search || undefined,
-      sort_by: ListPlatformCommunityStorageSortBy.name,
+      sort: "name",
       page_size: 20,
     },
     { enabled: open }

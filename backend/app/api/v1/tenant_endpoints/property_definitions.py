@@ -10,7 +10,7 @@ metadata is declared by its manifest, and never made here."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import joinedload, selectinload, undefer
@@ -43,6 +43,7 @@ from app.models.tenant.metadata import (
     MetadataType,
 )
 from app.models.tenant.project import Project
+from app.schemas.query import ItemList
 from app.schemas.tenant.property import (
     MAX_BULK_DEFINITIONS,
     MetadataOwnerKind,
@@ -391,7 +392,7 @@ def _serialize_options(options: list | None) -> list[dict] | None:
     return serialized
 
 
-@router.get("/", response_model=list[PropertyDefinitionRead])
+@router.get("", response_model=ItemList[PropertyDefinitionRead])
 async def list_property_definitions(
     session: ActorSessionDep,
     guild_context: PropertyDefinitionsRead,
@@ -404,7 +405,7 @@ async def list_property_definitions(
         default=None,
         description="List this collection's metadata instead of properties.",
     ),
-) -> Sequence[MetadataDefinition]:
+) -> ItemList[Any]:
     """List property definitions, or a project's or a collection's metadata.
 
     With ``initiative_id``, returns definitions for that initiative only
@@ -434,7 +435,7 @@ async def list_property_definitions(
         MetadataDefinition.position.asc(), MetadataDefinition.name.asc()
     )
     result = await session.exec(stmt)
-    return result.all()
+    return ItemList(items=result.all())
 
 
 @router.get("/by-owner", response_model=PropertyDefinitionGroups)
@@ -592,7 +593,7 @@ async def promote_property_definitions(
 
 
 @router.post(
-    "/", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
+    "", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
 )
 async def create_property_definition(
     payload: PropertyDefinitionCreate,

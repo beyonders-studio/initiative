@@ -25,9 +25,7 @@ async def _file(
     payload = {"name": name, "initiative_id": actor.initiative.id}
     if grants is not None:
         payload["grants"] = grants
-    response = await client.post(
-        actor.g("/files/"), headers=actor.headers, json=payload
-    )
+    response = await client.post(actor.g("/files"), headers=actor.headers, json=payload)
     assert response.status_code == 201, response.text
     return response.json()["id"]
 

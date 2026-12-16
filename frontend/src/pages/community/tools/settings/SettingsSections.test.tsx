@@ -99,7 +99,9 @@ describe("DetailsPage tags", () => {
   it("keeps the new selection when the write succeeds", async () => {
     resetFactories();
     server.use(
-      communityHttp.put("/tools/:tool/:toolId/tags", () => HttpResponse.json([ADDED_TAG]))
+      communityHttp.put("/tools/:tool/:toolId/tags", () =>
+        HttpResponse.json({ items: [ADDED_TAG] })
+      )
     );
     renderSection(DetailsPage, buildEntity());
 
@@ -438,11 +440,13 @@ describe("AdvancedPage", () => {
     const can = initiativeCan({ create: [Tool.contact] });
     let sent: unknown = null;
     server.use(
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([
-          buildInitiative({ id: 3, name: "Here", can }),
-          buildInitiative({ id: 4, name: "There", can }),
-        ])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({
+          items: [
+            buildInitiative({ id: 3, name: "Here", can }),
+            buildInitiative({ id: 4, name: "There", can }),
+          ],
+        })
       ),
       communityHttp.post("/contacts/:contactId/duplicate", async ({ request }) => {
         sent = await request.json();
@@ -467,8 +471,8 @@ describe("AdvancedPage", () => {
     const can = initiativeCan({ create: [Tool.contact] });
     const here = buildInitiative({ id: 3, name: "Here", can, keep_content_in: true });
     server.use(
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([here, buildInitiative({ id: 4, name: "There", can })])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({ items: [here, buildInitiative({ id: 4, name: "There", can })] })
       ),
       communityHttp.get("/initiatives/:id", () => HttpResponse.json(here))
     );
@@ -512,7 +516,7 @@ describe("AccessPage", () => {
     const request = buildShareRequest({ level: "write", message: "For the launch" });
     let body: unknown = null;
     server.use(
-      communityHttp.get("/share-requests/", () => HttpResponse.json([request])),
+      communityHttp.get("/share-requests", () => HttpResponse.json({ items: [request] })),
       communityHttp.post("/share-requests/answer", async ({ request: sent }) => {
         body = await sent.json();
         return new HttpResponse(null, { status: 204 });

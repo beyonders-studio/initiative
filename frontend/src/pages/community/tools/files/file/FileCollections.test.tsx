@@ -19,7 +19,7 @@ describe("FileCollections", () => {
   it("shows and saves the file's values of each collection's properties", async () => {
     let sent: PropertyValuesSetRequest | null = null;
     server.use(
-      communityHttp.get("/collections/", () =>
+      communityHttp.get("/collections", () =>
         HttpResponse.json({
           items: [
             buildCollection({
@@ -33,7 +33,7 @@ describe("FileCollections", () => {
       ),
       communityHttp.put("/collections/:id/files/:fileId/metadata", async ({ request }) => {
         sent = (await request.json()) as PropertyValuesSetRequest;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
     const user = userEvent.setup();

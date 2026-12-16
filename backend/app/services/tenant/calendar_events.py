@@ -32,6 +32,7 @@ from app.models.tenant.calendar_event import (
     CalendarEventAnswer,
     CalendarEventAttendee,
 )
+from app.schemas.query import ConditionItem
 from app.schemas.tenant.calendar_event import (
     CalendarEventSummary,
     serialize_calendar_event_summary,
@@ -41,6 +42,7 @@ from app.services.tenant import calendar_occurrences as occurrences_service
 from app.services.tenant import metadata as metadata_service
 from app.services.tenant import named_people
 from app.services.tenant import tags as tags_service
+from app.services.tenant.list_conditions import condition_clauses, condition_fields
 from app.services.tenant.tool_listing import initiative_switch_clause
 
 # ---------------------------------------------------------------------------
@@ -264,13 +266,13 @@ async def guild_calendar_event_conditions(
     start_after: datetime | None = None,
     start_before: datetime | None = None,
     tz: str | None = None,
-    property_filters: str | None = None,
+    conditions: Sequence[ConditionItem] = (),
     whole_series: bool = False,
 ) -> list:
     """The WHERE every guild calendar-event read shares: the ``calendar-entries``
     aggregate fetches by it and the calendar export fetches and counts by it,
-    so access is identical. The guild scope, feature gate, window, property
-    filters and the sharing gate.
+    so access is identical. The guild scope, feature gate, window, the caller's
+    ``conditions`` and the sharing gate.
 
     ``whole_series`` is an export's window (:func:`series_in_window`).
 
@@ -289,27 +291,31 @@ async def guild_calendar_event_conditions(
         calendars = initiative_switch_clause(Tool.calendar, Calendar)
         if initiative_id is not None:
             calendars = and_(calendars, Calendar.initiative_id == initiative_id)
-    conditions: list = [
+    clauses: list = [
         CalendarEvent.calendar_id.in_(select(Calendar.id).where(calendars))
     ]
 
     if calendar_ids:
-        conditions.append(CalendarEvent.calendar_id.in_(tuple(set(calendar_ids))))
+        clauses.append(CalendarEvent.calendar_id.in_(tuple(set(calendar_ids))))
     if exclude_calendar_ids:
-        conditions.append(
+        clauses.append(
             CalendarEvent.calendar_id.not_in(tuple(set(exclude_calendar_ids)))
         )
 
     window = series_in_window if whole_series else starts_in_window
-    conditions += window(start_after, start_before, tz)
+    clauses += window(start_after, start_before, tz)
 
-    conditions += await metadata_service.property_filter_clauses(
-        session, "calendar_event", property_filters
+    clauses += await condition_clauses(
+        session,
+        "calendar_events",
+        condition_fields("calendar_events", CalendarEventSummary.model_fields),
+        conditions,
+        guild_context,
     )
 
     # An event is reached through its calendar, so the sharing gate applies to
     # the calendar the event names.
-    conditions.append(
+    clauses.append(
         permissions_service.listing_scope_clause(
             Tool.calendar,
             CalendarEvent.calendar_id,
@@ -319,7 +325,7 @@ async def guild_calendar_event_conditions(
         )
     )
 
-    return conditions
+    return clauses
 
 
 async def query_guild_calendar_events(

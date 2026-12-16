@@ -47,9 +47,9 @@ async def test_archiving_puts_a_row_away_and_takes_it_back_out(
     response = await client.post(a.g(f"/archive/wiki/{wiki.id}"), headers=a.headers)
     assert response.status_code == 200
     assert response.json()["archived_at"] is not None
-    live = await client.get(a.g("/wikis/"), headers=a.headers)
+    live = await client.get(a.g("/wikis"), headers=a.headers)
     assert [g["id"] for g in live.json()["items"]] == []
-    archived = await client.get(a.g("/wikis/?archived=true"), headers=a.headers)
+    archived = await client.get(a.g("/wikis?archived=true"), headers=a.headers)
     assert [g["id"] for g in archived.json()["items"]] == [wiki.id]
     back = await client.post(a.g(f"/unarchive/wiki/{wiki.id}"), headers=a.headers)
     assert back.status_code == 200

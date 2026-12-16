@@ -28,7 +28,7 @@ dragged into place, a calendar's is by name), so a request that asks for none
 of these is left exactly as it was.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, or_
@@ -38,7 +38,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.tool_set import ToolRecord
 from app.core.tools import Tool
 from app.db.guild_standing import ActorContext
-from app.db.query import apply_pagination, clamp_page
+from app.db.query import apply_pagination, clamp_page, parse_sort, sort_clauses
 from app.models.tenant.initiative import Initiative
 from app.services import permissions as permissions_service
 from app.services.tenant import search as search_service
@@ -49,43 +49,34 @@ from app.services.tenant.initiative_tools import tool_on_sql
 def apply_tool_order(
     statement,
     model,
-    sort_by: str | None,
-    sort_dir: str | None,
+    sort: str | None,
     *,
     default,
-    initiative_joined: bool = False,
-    extra_fields: dict[str, Any] | None = None,
+    extra_fields: Mapping[str, Any],
 ):
-    """Order a tool list by ``name``, ``initiative`` or ``updated_at``, else by
-    ``default``.
+    """Order a tool list by ``name``, ``initiative``, ``updated_at`` and its
+    ``extra_fields``, else by ``default``.
 
     Ordering by initiative means ordering by its *name*, which is the column
     the table shows, so the statement is joined to ``Initiative`` for it —
     outer, because a tool may hold guild-level rows belonging to no initiative
-    (calendars do). Pass ``initiative_joined`` where the caller already joined
-    it. ``id`` is the tiebreak throughout, so a page boundary never splits two
-    rows that compare equal.
-
-    ``extra_fields`` names columns one tool sorts by beyond the shared three —
-    a file's ``created_at``, which its own list has always offered.
+    (calendars do). ``id`` is the tiebreak throughout, so a page boundary never
+    splits two rows that compare equal.
     """
-    if sort_by == "name":
-        column = func.lower(model.name)
-    elif sort_by == "initiative":
-        column = func.lower(Initiative.name)
-        if not initiative_joined:
-            statement = statement.outerjoin(
-                Initiative, model.initiative_id == Initiative.id
-            )
-    elif sort_by == "updated_at":
-        column = model.updated_at
-    elif extra_fields and sort_by in extra_fields:
-        column = extra_fields[sort_by]
-    else:
+    columns = {
+        **extra_fields,
+        "name": func.lower(model.name),
+        "initiative": func.lower(Initiative.name),
+        "updated_at": model.updated_at,
+    }
+    fields = parse_sort(sort, columns)
+    if not fields:
         return statement.order_by(*default)
-
-    order = column.desc() if sort_dir == "desc" else column.asc()
-    return statement.order_by(order.nulls_last(), model.id.desc())
+    if any(field.field == "initiative" for field in fields):
+        statement = statement.outerjoin(
+            Initiative, model.initiative_id == Initiative.id
+        )
+    return statement.order_by(*sort_clauses(fields, columns), model.id.desc())
 
 
 def initiative_switch_clause(tool: Tool | ToolRecord, model) -> ColumnElement[bool]:
@@ -164,12 +155,11 @@ async def list_tool_rows(
     *,
     conditions: Sequence[Any],
     loader_options: Sequence[Any],
-    sort_by: str | None,
-    sort_dir: str | None,
+    sort: str | None,
     default_order: Sequence[Any],
     page: int,
     page_size: int,
-    extra_sort_fields: dict[str, Any] | None = None,
+    extra_sort_fields: Mapping[str, Any],
     refine: Callable[[Any], Any] | None = None,
     clamp: bool = False,
 ) -> tuple[list, int, int]:
@@ -197,8 +187,7 @@ async def list_tool_rows(
     statement = apply_tool_order(
         statement,
         model,
-        sort_by,
-        sort_dir,
+        sort,
         default=default_order,
         extra_fields=extra_sort_fields,
     )

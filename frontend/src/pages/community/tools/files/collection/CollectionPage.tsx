@@ -43,6 +43,7 @@ import {
   readToolListFilters,
   ToolFilterFields,
   type ToolListFilters,
+  toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -70,6 +71,7 @@ import { useRouteId } from "@/hooks/useRouteId";
 import { useKnownTagIds } from "@/hooks/useTags";
 import { instanceTarget, useInstanceLayouts, useSaveLayouts } from "@/hooks/useToolLayouts";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { sortParam } from "@/lib/filters/listParams";
 import { FILE_DETAIL } from "@/lib/layouts/fileLayout";
 import { collectionFileFields } from "@/lib/layouts/files";
 import { toast } from "@/lib/mascotToast";
@@ -295,8 +297,10 @@ export function CollectionPage() {
   const oldestFirst = sorted?.id === "added_at" && !sorted.desc;
   const sort =
     !wall && sorted && (TABLE_SORT_FIELDS.has(sorted.id) || COLLECTION_SORT_FIELDS.has(sorted.id))
-      ? { sort_by: sorted.id, sort_dir: sorted.desc ? "desc" : "asc" }
-      : { sort_by: "added_at", sort_dir: oldestFirst ? "asc" : "desc" };
+      ? sortParam([{ field: sorted.id, dir: sorted.desc ? "desc" : "asc" }])
+      : oldestFirst
+        ? "added_at"
+        : "-added_at";
 
   // Where the timeline has been jumped to, if anywhere. Setting it re-anchors
   // the list: a new query, so the reader lands at that month rather than
@@ -305,18 +309,17 @@ export function CollectionPage() {
   const anchored = list === "timeline" ? anchor : null;
 
   const { collection_id: _within, search: _typed, tag_ids: _tags, ...narrowing } = filters;
-  const params: CollectionFilesParams = {
-    ...narrowing,
+  const narrowed: CollectionFilesParams = {
+    ...toolListParams(narrowing),
     ...(search ? { search } : {}),
     ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
-    ...sort,
   };
   const feed = useCollectionFilesFeed(collectionId, {
-    ...params,
+    ...narrowed,
+    sort,
     ...(anchored ? { until: anchored.at } : {}),
   });
   // The rail is drawn without the anchor: it is the map.
-  const { sort_by: _sortBy, sort_dir: _sortDir, ...narrowed } = params;
   const timelineQuery = useCollectionFilesTimeline(
     collectionId,
     { ...narrowed, tz: browserTimezone() },
@@ -489,7 +492,7 @@ export function CollectionPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const lightboxFile = openIndex >= 0 ? pictures[openIndex] : undefined;
 
-  const { property_filters: propertyFilters, ...narrowedBy } = filters;
+  const { properties: conditions = [], ...narrowedBy } = filters;
   const activeFilterCount =
     Object.values(narrowedBy).filter((value) =>
       Array.isArray(value)
@@ -498,7 +501,7 @@ export function CollectionPage() {
           ? value.trim()
           : value != null
     ).length +
-    (propertyFilters ? 1 : 0) +
+    conditions.length +
     (oldestFirst ? 1 : 0);
 
   if (collectionId === null || collectionQuery.isError) {

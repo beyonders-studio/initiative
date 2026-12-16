@@ -49,7 +49,7 @@ const simulateClamping = () => {
 };
 
 const showFeed = (entries: RecentActivityEntry[]) => {
-  server.use(communityHttp.get("/comments/recent", () => HttpResponse.json(entries)));
+  server.use(communityHttp.get("/comments/recent", () => HttpResponse.json({ items: entries })));
   return renderPage(CommunityRecentComments);
 };
 

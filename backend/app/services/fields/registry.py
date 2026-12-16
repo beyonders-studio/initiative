@@ -284,7 +284,7 @@ def _read_people(
 
 
 def sort_fields(dataset_name: str, ctx: SortContext) -> dict[str, Any]:
-    """The ``allowed_fields`` mapping ``apply_sorting`` consumes.
+    """What a list of ``dataset_name`` orders by, each with its column.
 
     Sorting lives in the same declaration as filtering because a field's
     orderability is a fact about the field, and because the query surface needs

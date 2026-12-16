@@ -662,13 +662,13 @@ async def test_a_catalog_release_arms_the_communities_that_installed_it(
         ("PATCH", "/api/v1/me", {"event_reminder_minutes_before": 60}, "reminders"),
         ("PATCH", "/api/v1/me", {"timezone": "Pacific/Auckland"}, "overdue"),
         (
-            "PUT",
+            "PATCH",
             "/api/v1/me/notification-preferences",
             {"digests": {"overdue": {"cadence": "daily", "at": "07:00"}}},
             "overdue",
         ),
         (
-            "PUT",
+            "PATCH",
             "/api/v1/me/notification-preferences",
             {
                 "channels": [

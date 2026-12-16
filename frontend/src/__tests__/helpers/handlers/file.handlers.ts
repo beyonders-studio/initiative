@@ -22,7 +22,7 @@ export const fileHandlers = [
     arrived.set(id, offset);
     return new HttpResponse(null, { status: 204, headers: { "Upload-Offset": String(offset) } });
   }),
-  communityHttp.get("/files/", () => {
+  communityHttp.get("/files", () => {
     return HttpResponse.json({
       items: [],
       total_count: 0,
@@ -32,5 +32,5 @@ export const fileHandlers = [
     });
   }),
   // An initiative with no collections, so the Files page shows no strip.
-  communityHttp.get("/collections/", () => HttpResponse.json({ items: [] })),
+  communityHttp.get("/collections", () => HttpResponse.json({ items: [] })),
 ];

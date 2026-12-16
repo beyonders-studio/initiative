@@ -27,11 +27,11 @@ function stubWrites() {
     communityHttp.patch("/tasks/:taskId/checklist/:itemId", async ({ request, params }) => {
       const body = await request.json();
       ticks.push({ itemId: String(params.itemId), body });
-      return HttpResponse.json(
-        items.map((item) =>
+      return HttpResponse.json({
+        items: items.map((item) =>
           item.id === params.itemId ? { ...item, done: (body as { done: boolean }).done } : item
-        )
-      );
+        ),
+      });
     }),
     communityHttp.patch("/tasks/:taskId", async ({ request }) => {
       const body = (await request.json()) as { checklist?: unknown };

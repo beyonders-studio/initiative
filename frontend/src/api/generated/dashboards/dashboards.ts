@@ -72,13 +72,13 @@ export const listDashboards = (
   signal?: AbortSignal
 ) => {
   return apiMutator<DashboardListResponse>(
-    { url: `/api/v1/c/${communityId}/dashboards/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/dashboards`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListDashboardsQueryKey = (communityId: number, params?: ListDashboardsParams) => {
-  return [`/api/v1/c/${communityId}/dashboards/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/dashboards`, ...(params ? [params] : [])] as const;
 };
 
 export const getListDashboardsQueryOptions = <
@@ -204,7 +204,7 @@ export const createDashboard = (
 ) => {
   return apiMutator<DashboardRead>(
     {
-      url: `/api/v1/c/${communityId}/dashboards/`,
+      url: `/api/v1/c/${communityId}/dashboards`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: dashboardCreate,

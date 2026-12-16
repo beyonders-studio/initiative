@@ -370,6 +370,12 @@ export type ToolRow = PluginToolRowRead;
  *  it lands, so two people stepping it at once both count. */
 export type ToolRowChange = PluginToolRowUpdate | { step: PluginToolStep };
 
+/** Whether the server lists a table's rows by a column: one every row has, or
+ *  a field the table declares. It refuses any other. */
+export const sortsToolRows = (table: ToolTable, columnId: string): boolean =>
+  ["name", "created_at", "updated_at"].includes(columnId) ||
+  table.fields.some((field) => field.key === columnId);
+
 /** What a row holds for one of its declared fields: a person by id, any other
  *  kind as its value. */
 export const fieldValue = (row: PluginToolRowRead, field: ToolFieldDecl): unknown =>

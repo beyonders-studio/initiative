@@ -28,6 +28,7 @@ from app.core.tools import KINDS, PROPERTY_TARGETS
 from app.db.session import routed_tools
 from app.models.platform.user import User
 from app.schemas.kinds import BulkResponse, require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.property import (
     PropertySummary,
     PropertyValuesBulkSetRequest,
@@ -150,7 +151,7 @@ async def set_properties_in_bulk(
     return BulkResponse(updated_count=len(set(payload.entity_ids)))
 
 
-@router.put("/{target}/{entity_id}", response_model=list[PropertySummary])
+@router.put("/{target}/{entity_id}", response_model=ItemList[PropertySummary])
 async def set_properties(
     target: str,
     entity_id: int,
@@ -158,7 +159,7 @@ async def set_properties(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: PropertiesWrite,
-) -> list[PropertySummary]:
+) -> ItemList[PropertySummary]:
     """Replace the custom property values on one tool or sub-tool, or with
     ``merge`` write only the ones named and leave the rest, change options of
     multi-select values and step counters against what each holds.
@@ -172,4 +173,4 @@ async def set_properties(
     """
     await _write(session, target, [entity_id], payload, current_user, guild_context)
     summaries = await metadata_service.summaries_by_id(session, target, [entity_id])
-    return summaries.get(entity_id, [])
+    return ItemList(items=summaries.get(entity_id, []))

@@ -69,6 +69,7 @@ from app.models.platform.user import User
 from app.models.tenant._mixins import ActorKind
 from app.models.tenant.guild_plugin import GuildPlugin
 from app.models.tenant.webhook_subscription import WebhookSubscription
+from app.schemas.query import ItemList
 from app.schemas.tenant.webhook_subscription import (
     WebhookSubscriptionCreate,
     WebhookSubscriptionCreated,
@@ -325,12 +326,12 @@ async def _named_one(
     return named[0]
 
 
-@router.get("/subscriptions", response_model=list[WebhookSubscriptionRead])
+@router.get("/subscriptions", response_model=ItemList[WebhookSubscriptionRead])
 async def list_subscriptions(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[WebhookSubscriptionRead]:
+) -> ItemList[WebhookSubscriptionRead]:
     """List subscriptions in the caller's guild. ``hmac_secret`` is
     intentionally absent from the response — it is returned once, on create."""
     rows = await subscriptions_service.list_subscriptions(
@@ -339,8 +340,10 @@ async def list_subscriptions(
     counts = await subscriptions_service.dead_letter_counts(
         session, subscription_ids=[row.id for row in rows]
     )
-    return await _named(
-        session, rows, guild_id=guild_context.guild_id, dead_letter_counts=counts
+    return ItemList(
+        items=await _named(
+            session, rows, guild_id=guild_context.guild_id, dead_letter_counts=counts
+        )
     )
 
 

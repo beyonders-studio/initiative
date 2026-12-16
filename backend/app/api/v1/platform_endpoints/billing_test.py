@@ -534,11 +534,11 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     admin = await acting_user(guild_role=CommunityRole.admin)
     member = await acting_user(guild_role=CommunityRole.member, guild=admin.guild)
     gid = admin.guild.id
-    base = admin.g("/custom-roles/")
+    base = admin.g("/custom-roles")
 
     async def listed() -> dict[str, dict]:
         response = await client.get(base, headers=admin.headers)
-        return {role["name"]: role for role in response.json()}
+        return {role["name"]: role for role in response.json()["items"]}
 
     own = await client.post(
         base,
@@ -590,7 +590,7 @@ async def test_the_deployments_custom_roles_are_set_by_its_sync(
     anew = (await listed())["door"]
     assert anew["id"] != deployed["id"] and anew["base_rung"] == "admin"
     holders = await client.get(admin.g("/custom-roles/holders"), headers=admin.headers)
-    assert holders.json() == []
+    assert holders.json()["items"] == []
 
     await _sync(client, (gid, 4, _fields()))
     assert set(await listed()) == {"Door (community)"}

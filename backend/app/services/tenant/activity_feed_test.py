@@ -293,9 +293,9 @@ async def test_a_catch_up_tells_only_what_the_reader_can_see(
     and stops."""
     a, b = await _start(session, acting_user)
 
-    response = await client.get(b.g("/activity/?tool=project"), headers=b.headers)
+    response = await client.get(b.g("/activity?tool=project"), headers=b.headers)
     assert response.status_code == 422
-    response = await client.get(b.g("/activity/"), headers=b.headers)
+    response = await client.get(b.g("/activity"), headers=b.headers)
     assert response.status_code == 200, response.text
     assert response.json() == {
         "items": [],

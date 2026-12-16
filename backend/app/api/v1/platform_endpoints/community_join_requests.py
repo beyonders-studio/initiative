@@ -38,6 +38,7 @@ from app.schemas.platform.community_join_request import (
     CommunityJoinRequestRead,
 )
 from app.schemas.platform.user import UserIdentity
+from app.schemas.query import ItemList
 from app.services import audit as audit_service
 from app.services import email as email_service
 from app.services import notifications as notifications_service
@@ -130,14 +131,14 @@ async def withdraw_community_join_request(
 
 
 @router.get(
-    "/{community_id}/join-requests", response_model=list[CommunityJoinRequestRead]
+    "/{community_id}/join-requests", response_model=ItemList[CommunityJoinRequestRead]
 )
 async def list_community_join_requests(
     guild_id: CommunityIdPath,
     _guild_context: MembersContext,
     session: SettingsRLSSessionDep,
     system_session: SystemSessionDep,
-) -> list[CommunityJoinRequestRead]:
+) -> ItemList[CommunityJoinRequestRead]:
     """Who is asking to join, oldest first."""
     requests = (
         await session.exec(
@@ -162,16 +163,18 @@ async def list_community_join_requests(
             )
         ).all()
     }
-    return [
-        CommunityJoinRequestRead(
-            id=request.id,
-            user=profiles[request.user_id],
-            message=request.message,
-            created_at=request.created_at,
-        )
-        for request in requests
-        if request.user_id in profiles
-    ]
+    return ItemList(
+        items=[
+            CommunityJoinRequestRead(
+                id=request.id,
+                user=profiles[request.user_id],
+                message=request.message,
+                created_at=request.created_at,
+            )
+            for request in requests
+            if request.user_id in profiles
+        ]
+    )
 
 
 async def _claim(

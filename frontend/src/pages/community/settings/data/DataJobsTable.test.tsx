@@ -47,12 +47,14 @@ describe("DataJobsTable", () => {
 
   it("lists both directions with direction-specific actions, and re-downloads an export", async () => {
     server.use(
-      communityHttp.get("/data-jobs/", () =>
-        HttpResponse.json([
-          importJob({ id: 20, status: "queued", created_at: iso(0) }),
-          exportJob({ id: 10, status: "done" }),
-          importJob({ id: 21, status: "done", created_at: iso(-2000) }),
-        ])
+      communityHttp.get("/data-jobs", () =>
+        HttpResponse.json({
+          items: [
+            importJob({ id: 20, status: "queued", created_at: iso(0) }),
+            exportJob({ id: 10, status: "done" }),
+            importJob({ id: 21, status: "done", created_at: iso(-2000) }),
+          ],
+        })
       )
     );
 
@@ -80,8 +82,8 @@ describe("DataJobsTable", () => {
   it("cancels a staged/queued import", async () => {
     let cancelled = false;
     server.use(
-      communityHttp.get("/data-jobs/", () =>
-        HttpResponse.json([importJob({ id: 20, status: "staged" })])
+      communityHttp.get("/data-jobs", () =>
+        HttpResponse.json({ items: [importJob({ id: 20, status: "staged" })] })
       ),
       communityHttp.delete("/imports/jobs/:jobId", () => {
         cancelled = true;
@@ -96,15 +98,17 @@ describe("DataJobsTable", () => {
   it("follows a plug-in's restore in the open report", async () => {
     let state: "pending" | "done" = "pending";
     server.use(
-      communityHttp.get("/data-jobs/", () =>
-        HttpResponse.json([
-          importJob({
-            id: 21,
-            status: "done",
-            result: { per_tool: {} },
-            plugin_parts: [{ listing_uid: "HARD0000000000", name: "Hoard", state }],
-          }),
-        ])
+      communityHttp.get("/data-jobs", () =>
+        HttpResponse.json({
+          items: [
+            importJob({
+              id: 21,
+              status: "done",
+              result: { per_tool: {} },
+              plugin_parts: [{ listing_uid: "HARD0000000000", name: "Hoard", state }],
+            }),
+          ],
+        })
       )
     );
     const { queryClient } = renderWithProviders(<DataJobsTable />);
@@ -118,8 +122,10 @@ describe("DataJobsTable", () => {
 
   it("clamps a stale done export whose artifact has expired", async () => {
     server.use(
-      communityHttp.get("/data-jobs/", () =>
-        HttpResponse.json([exportJob({ id: 10, status: "done", expires_at: iso(-60_000) })])
+      communityHttp.get("/data-jobs", () =>
+        HttpResponse.json({
+          items: [exportJob({ id: 10, status: "done", expires_at: iso(-60_000) })],
+        })
       )
     );
     renderWithProviders(<DataJobsTable />);

@@ -81,11 +81,11 @@ async def test_connecting_to_an_ai_provider_is_recorded_at_either_level(
     created = await client.post(
         connections, headers=seat.headers, json=_shared_key("Team OpenAI")
     )
-    assert created.status_code == 200, created.text
+    assert created.status_code == 201, created.text
     connection_id = created.json()["id"]
     url = f"{connections}/{connection_id}"
     for change in ({"enabled": True}, {"enabled": False}):
-        response = await client.put(url, headers=seat.headers, json=change)
+        response = await client.patch(url, headers=seat.headers, json=change)
         assert response.status_code == 200, response.text
     gone = await client.delete(url, headers=seat.headers)
     assert gone.status_code == 204, gone.text
@@ -116,11 +116,11 @@ async def test_connecting_to_an_ai_provider_is_recorded_at_either_level(
     created = await client.post(
         PLATFORM_CONNS, headers=owner.headers, json=_shared_key("Company OpenAI")
     )
-    assert created.status_code == 200, created.text
+    assert created.status_code == 201, created.text
     connection_id = created.json()["id"]
     url = f"{PLATFORM_CONNS}/{connection_id}"
     for change in ({"api_key": API_KEY}, {"enabled": False}):
-        response = await client.put(url, headers=owner.headers, json=change)
+        response = await client.patch(url, headers=owner.headers, json=change)
         assert response.status_code == 200, response.text
     gone = await client.delete(url, headers=owner.headers)
     assert gone.status_code == 204, gone.text

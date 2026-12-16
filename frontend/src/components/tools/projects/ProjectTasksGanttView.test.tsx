@@ -148,7 +148,7 @@ describe("ProjectTasksGanttView", () => {
     });
     const sent = vi.fn();
     server.use(
-      communityHttp.post("/relationships/", async ({ request }) => {
+      communityHttp.post("/relationships", async ({ request }) => {
         sent(await request.json());
         return HttpResponse.json({}, { status: 201 });
       })
@@ -478,7 +478,7 @@ describe("ProjectTasksGanttView", () => {
       recurrence: "FREQ=WEEKLY",
     });
     server.use(
-      communityHttp.get("/calendar-entries/", () =>
+      communityHttp.get("/calendar-entries", () =>
         HttpResponse.json({
           events: [],
           tasks: [],

@@ -47,6 +47,7 @@ from app.schemas.platform.plugin_service import (
     PluginServiceVendorSetupStart,
     PluginVendorFieldRead,
 )
+from app.schemas.query import ItemList
 from app.services.marketplace import (
     platform_connections as platform_connections_service,
 )
@@ -149,7 +150,7 @@ async def _definitions(
     )
 
 
-@router.get("/", response_model=PluginServiceRegistrationListResponse)
+@router.get("", response_model=PluginServiceRegistrationListResponse)
 async def list_plugin_services(
     session: SystemSessionDep,
     _owner: PluginsManageDep,
@@ -186,7 +187,7 @@ async def read_plugin_service(
 
 
 @router.post(
-    "/",
+    "",
     response_model=PluginServiceRegistrationRead,
     status_code=status.HTTP_201_CREATED,
 )
@@ -267,20 +268,22 @@ async def update_plugin_service(
 
 
 @router.get(
-    "/{registration_id}/connect", response_model=list[PluginServicePublishedKey]
+    "/{registration_id}/connect", response_model=ItemList[PluginServicePublishedKey]
 )
 async def read_plugin_service_keys(
     registration_id: int,
     session: SystemSessionDep,
     _owner: PluginsManageDep,
-) -> list[PluginServicePublishedKey]:
+) -> ItemList[PluginServicePublishedKey]:
     """The keys the plug-in serves at ``{base_url}/.well-known/jwks.json``, each
     with its fingerprint, for the operator to confirm. Stores nothing."""
     keys = await registrations_service.published_keys(session, registration_id)
-    return [
-        PluginServicePublishedKey(kid=key.kid, fingerprint=key.fingerprint)
-        for key in keys
-    ]
+    return ItemList(
+        items=[
+            PluginServicePublishedKey(kid=key.kid, fingerprint=key.fingerprint)
+            for key in keys
+        ]
+    )
 
 
 @router.post("/{registration_id}/connect", response_model=PluginServiceRegistrationRead)
@@ -421,18 +424,18 @@ def _publisher_read(row: Publisher) -> PluginPublisherRead:
     )
 
 
-@publishers_router.get("/", response_model=list[PluginPublisherRead])
+@publishers_router.get("", response_model=ItemList[PluginPublisherRead])
 async def list_plugin_publishers(
     session: SystemSessionDep,
     _owner: PluginsManageDep,
-) -> list[PluginPublisherRead]:
+) -> ItemList[PluginPublisherRead]:
     """Every publisher of plug-in services on this deployment (``plugins.manage``)."""
     rows = await publishers_service.list_publishers(session)
-    return [_publisher_read(row) for row in rows]
+    return ItemList(items=[_publisher_read(row) for row in rows])
 
 
 @publishers_router.post(
-    "/", response_model=PluginPublisherRead, status_code=status.HTTP_201_CREATED
+    "", response_model=PluginPublisherRead, status_code=status.HTTP_201_CREATED
 )
 async def create_plugin_publisher(
     payload: PluginPublisherCreate,

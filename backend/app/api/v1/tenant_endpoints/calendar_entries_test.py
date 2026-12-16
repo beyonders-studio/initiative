@@ -81,7 +81,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         "start_before": WINDOW_END,
     }
     response = await client.get(
-        a.g("/calendar-entries/"), headers=a.headers, params=window
+        a.g("/calendar-entries"), headers=a.headers, params=window
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -101,7 +101,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         assignees=[a.user],
     )
     response = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**window, "include_events": "false"},
     )
@@ -110,7 +110,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     assert in_window.id in task_ids
     assert out_window.id not in task_ids
     missing = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={"initiative_id": a.initiative.id, "start_after": WINDOW_START},
     )
@@ -120,7 +120,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
         (WINDOW_START, (NOW + timedelta(days=400)).isoformat()),
     ):
         refused = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={"start_after": start, "start_before": end},
         )
@@ -134,7 +134,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     await create_task(session, flags_project, due_date=NOW, assignees=[a.user])
     flags_window = {**window, "initiative_id": flags.id}
     only_tasks = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_events": "false"},
     )
@@ -142,7 +142,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     assert only_tasks.json()["events"] == []
     assert len(only_tasks.json()["tasks"]) == 1
     only_events = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_tasks": "false"},
     )
@@ -168,7 +168,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     )
     await create_post_poll(session, draft, closes_at=NOW + timedelta(days=1))
     dated = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={**flags_window, "include_projects": "true", "include_polls": "true"},
     )
@@ -192,7 +192,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
             session, guild_calendar, a.user, title=title, start_at=NOW
         )
     response = await client.get(
-        a.g("/calendar-entries/"),
+        a.g("/calendar-entries"),
         headers=a.headers,
         params={
             "scope": "community",
@@ -219,7 +219,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     outsider = await acting_user(guild_role=CommunityRole.member, guild=a.guild)
     for reader in (outsider, a):
         response = await client.get(
-            reader.g("/calendar-entries/"),
+            reader.g("/calendar-entries"),
             headers=reader.headers,
             params={"start_after": WINDOW_START, "start_before": WINDOW_END},
         )
@@ -255,7 +255,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     )
     repeats_window = {**window, "initiative_id": repeats.id}
     response = await client.get(
-        a.g("/calendar-entries/"), headers=a.headers, params=repeats_window
+        a.g("/calendar-entries"), headers=a.headers, params=repeats_window
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -285,7 +285,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
     ):
         monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget)
         accepted = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={**repeats_window, **leg},
         )
@@ -294,7 +294,7 @@ async def test_guild_entries_union_events_and_task_markers_under_the_gates(
 
         monkeypatch.setattr(recurrence, "MAX_EXPANDED", budget - 1)
         refused = await client.get(
-            a.g("/calendar-entries/"),
+            a.g("/calendar-entries"),
             headers=a.headers,
             params={**repeats_window, **leg},
         )

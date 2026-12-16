@@ -307,7 +307,7 @@ async def test_the_calendars_list_is_the_same_page_read_either_way(
     two passes give."""
     user = await _member_of_three(session)
     headers = get_auth_headers(user)
-    for params in ({}, {"sort_by": "updated_at", "sort_dir": "desc", "page_size": 2}):
+    for params in ({}, {"sort": "-updated_at", "page_size": 2}):
         whole = await client.get("/api/v1/me/calendars", headers=headers, params=params)
         spec = me_tools.MY_TOOL_LISTS[Tool.calendar]
         with monkeypatch.context() as patched:

@@ -161,7 +161,7 @@ async def _settle() -> None:
 
 async def _install(client: AsyncClient, actor):
     response = await client.post(
-        actor.g("/plugins/"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
+        actor.g("/plugins"), headers=actor.headers, json={"listing_uid": SERVICE_UID}
     )
     await _settle()
     return response

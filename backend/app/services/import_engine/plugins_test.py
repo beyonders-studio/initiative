@@ -75,7 +75,7 @@ async def _community(client: Any, session: Any, acting_user: Any) -> Any:
         },
     )
     response = await client.post(
-        seat.g("/plugins/"),
+        seat.g("/plugins"),
         headers=seat.headers,
         json={"listing_uid": CALENDAR_UID, "placements": [seat.initiative.id]},
     )
@@ -355,7 +355,7 @@ async def test_a_backup_holds_every_install_and_a_restore_installs_what_is_ticke
     assert offered[CALENDAR_UID]["installed"] is True
     entry = _plugin_entries(job)[f"plugins/{COUNTERS_UID}/"]
     assert (entry["status"], entry["detail"]["created"]["installs"]) == ("created", 1)
-    listed = await client.get(seat.g("/plugins/"), headers=seat.headers)
+    listed = await client.get(seat.g("/plugins"), headers=seat.headers)
     assert counters in {plugin["id"] for plugin in listed.json()["items"]}
     (group,) = (e for e in job["result"]["entries"] if e["title"] == "Scores")
     assert group["status"] == "created", group

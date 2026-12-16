@@ -304,7 +304,7 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
     it was four fifths of ``tools/list``, and against it a trimmed result
     would fail validation for the keys it leaves out.
 
-    ``main._inject_query_schemas`` retypes ``conditions`` and ``sorting`` to
+    ``main._inject_query_schemas`` retypes ``conditions`` to
     arrays for the REST/Orval surface; the MCP tool must present them as JSON
     strings instead, or the request builder serializes an array via Python
     str() (single-quoted) and the backend's json.loads rejects it. Each names
@@ -328,14 +328,13 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
                 f'"#/$defs/{name}"' in json.dumps(d) for d in defs.values()
             )
             assert reached, f"{tool.name} keeps unused $defs/{name}"
-        for name in ("conditions", "sorting"):
-            schema = props.get(name)
-            if schema is not None:
-                strings += 1
-                assert schema.get("type") == "string", (
-                    f"{tool.name}.{name} should be a JSON string, got {schema}"
-                )
-    assert strings, "expected at least one tool exposing conditions/sorting"
+        schema = props.get("conditions")
+        if schema is not None:
+            strings += 1
+            assert schema.get("type") == "string", (
+                f"{tool.name}.conditions should be a JSON string, got {schema}"
+            )
+    assert strings, "expected at least one tool exposing conditions"
 
     # A *property* called ``title`` is not an annotation, and stays.
     by_name = {t.name: t for t in tools}
@@ -350,7 +349,6 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
             "initiative_id",
             "search",
             "tag_ids",
-            "property_filters",
             "conditions",
         ):
             assert name in props, f"{listed.name} has no {name}"
@@ -373,17 +371,12 @@ async def test_tool_inputs_carry_only_what_a_caller_supplies():
         assert "initiative_ids" in text, name
     assert "end_date" in filtered["list_projects"]
 
-    sorted_lists = {
-        t.name: t.parameters["properties"]["sorting"]["description"]
-        for t in tools
-        if "sorting" in t.parameters.get("properties", {})
-    }
-    assert sorted_lists
-    for name, text in sorted_lists.items():
+    for name in ("list_tasks", "list_my_tasks"):
+        text = by_name[name].parameters["properties"]["sort"]["description"]
         # What the board and table sort by, including the fields declared only
         # to be sorted on.
         for field in ("due_date", "priority", "date_group", "status_position"):
-            assert field in text, f"{name} sorting does not name {field}"
+            assert field in text, f"{name} sort does not name {field}"
         # And not the lifecycle columns no client offers.
         assert "deleted_at" not in text and "hold_id" not in text, name
 

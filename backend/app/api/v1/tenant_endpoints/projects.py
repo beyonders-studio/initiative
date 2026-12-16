@@ -268,7 +268,7 @@ async def _project_read_for_user(
     return (await _project_reads(session, user_id, [project]))[0]
 
 
-@router.post("/", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
 async def create_project(
     project_in: ProjectCreate,
     session: ActorSessionDep,

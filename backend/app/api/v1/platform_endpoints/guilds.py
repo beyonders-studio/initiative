@@ -116,6 +116,7 @@ from app.schemas.platform.guild import (
     MemberApiAccessUpdate,
     MemberDisplayNameUpdate,
 )
+from app.schemas.query import ItemList
 from app.services import audit as audit_service
 from app.services import email as email_service
 from app.services.auth import guild_provider_connections as provider_connections
@@ -397,11 +398,11 @@ _GUILD_PROFILE_FIELDS = (
 )
 
 
-@router.get("/", response_model=list[CommunityRead])
+@router.get("", response_model=ItemList[CommunityRead])
 async def list_communities(
     session: UserSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
-) -> list[CommunityRead]:
+) -> ItemList[CommunityRead]:
     """The communities the caller belongs to, in the order they keep them.
 
     Every community-scoped route takes one of these ids as its
@@ -414,7 +415,7 @@ async def list_communities(
     # to its members' lists, and it keeps the app coherent rather than offering
     # doors that all refuse.
     if current_user.status == UserStatus.suspended:
-        return []
+        return ItemList(items=[])
 
     memberships = await guilds_service.list_memberships(
         session, user_id=current_user.id
@@ -483,7 +484,7 @@ async def list_communities(
                 timed_out_until=timeouts.get(guild.id),
             )
         )
-    return payloads
+    return ItemList(items=payloads)
 
 
 @router.put("/order", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
@@ -683,7 +684,7 @@ async def _resolve_guild_owner(
     return owner
 
 
-@router.post("/", response_model=CommunityRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CommunityRead, status_code=status.HTTP_201_CREATED)
 async def create_community(
     guild_in: CommunityCreate,
     session: SystemSessionDep,
@@ -765,27 +766,29 @@ async def create_community(
     return await _guild_read(session, guild, membership=membership)
 
 
-@router.get("/{community_id}/invites", response_model=list[CommunityInviteRead])
+@router.get("/{community_id}/invites", response_model=ItemList[CommunityInviteRead])
 async def list_community_invites(
     guild_id: CommunityIdPath,
     _guild_context: InvitesWriteContext,
     session: SettingsRLSSessionDep,
-) -> list[CommunityInviteRead]:
+) -> ItemList[CommunityInviteRead]:
     invites = await guilds_service.list_guild_invites(session, guild_id=guild_id)
     grants = await guilds_service.invite_grants(
         session, invite_ids=[invite.id for invite in invites]
     )
-    return [
-        CommunityInviteRead.model_validate(invite).model_copy(
-            update={
-                "grants": [
-                    CommunityInviteGrant.model_validate(grant)
-                    for grant in grants.get(invite.id, [])
-                ]
-            }
-        )
-        for invite in invites
-    ]
+    return ItemList(
+        items=[
+            CommunityInviteRead.model_validate(invite).model_copy(
+                update={
+                    "grants": [
+                        CommunityInviteGrant.model_validate(grant)
+                        for grant in grants.get(invite.id, [])
+                    ]
+                }
+            )
+            for invite in invites
+        ]
+    )
 
 
 @router.get("/{community_id}", response_model=CommunityRead)
@@ -796,7 +799,7 @@ async def read_community(
     system_session: SystemSessionDep,
 ) -> CommunityRead:
     """The community as the caller's standing sees it — how a community
-    reached by a settings grant, which has no entry in ``GET /communities/``, gets
+    reached by a settings grant, which has no entry in ``GET /communities``, gets
     its entry and the answer to what the caller may change there.
     """
     guild = await guilds_service.get_guild(session, guild_id=guild_id)

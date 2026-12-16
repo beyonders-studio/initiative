@@ -4,7 +4,7 @@ import { ExportButton, type ExportFormatOption } from "@/components/exports/Expo
 export type ExportParams = Pick<
   ExportTasksParams,
   | "conditions"
-  | "sorting"
+  | "sort"
   | "tz"
   | "include_archived"
   | "group_by"

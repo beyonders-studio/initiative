@@ -27,9 +27,9 @@ import type {
   ClearSecondFactorParams,
   DeleteUserParams,
   ExportPlatformUsersCsvParams,
+  ItemListOperatorAccountCaseRead,
   LiftSignInLockParams,
   ListAllUsersParams,
-  OperatorAccountCaseRead,
   OperatorDeletionEligibilityResponse,
   OperatorSuspensionUpdate,
   OperatorUserDeleteRequest,
@@ -77,9 +77,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * cross-user read is authorized by RLS (``users_platform_read``, support+) rather
  * than the system engine. Initiative roles are guild-scoped and
  * deliberately NOT loaded here — a platform user view exposes platform data only.
- *
- * Ordered by ``sort_by`` when given; otherwise nearest match first while
- * searching, and oldest account first while not.
  * @summary List all users
  */
 export const listAllUsers = (
@@ -616,7 +613,7 @@ export const listAccountCases = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<OperatorAccountCaseRead[]>(
+  return apiMutator<ItemListOperatorAccountCaseRead>(
     { url: `/api/v1/operator/users/${userId}/cases`, method: "GET", signal },
     options
   );

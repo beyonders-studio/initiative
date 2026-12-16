@@ -14,11 +14,11 @@ export const definitionsHandler = (
   properties: PropertyDefinitionRead[],
   metadata: { project?: PropertyDefinitionRead[]; collection?: PropertyDefinitionRead[] } = {}
 ) =>
-  communityHttp.get("/property-definitions/", ({ request }) => {
+  communityHttp.get("/property-definitions", ({ request }) => {
     const asked = new URL(request.url).searchParams;
-    if (asked.has("project_id")) return HttpResponse.json(metadata.project ?? []);
-    if (asked.has("collection_id")) return HttpResponse.json(metadata.collection ?? []);
-    return HttpResponse.json(properties);
+    if (asked.has("project_id")) return HttpResponse.json({ items: metadata.project ?? [] });
+    if (asked.has("collection_id")) return HttpResponse.json({ items: metadata.collection ?? [] });
+    return HttpResponse.json({ items: properties });
   });
 
 /**
@@ -54,7 +54,7 @@ export const propertyHandlers = [
     );
   }),
 
-  communityHttp.post("/property-definitions/", async ({ request }) => {
+  communityHttp.post("/property-definitions", async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json(
       buildPropertyDefinition({
@@ -85,5 +85,5 @@ export const propertyHandlers = [
   // ── Set values ────────────────────────────────────────────────────────────
   // One route for every target. Echoes nothing back: the components under
   // test refetch the row rather than read the answer.
-  communityHttp.put("/properties/:target/:entityId", () => HttpResponse.json([])),
+  communityHttp.put("/properties/:target/:entityId", () => HttpResponse.json({ items: [] })),
 ];

@@ -92,7 +92,7 @@ async def test_recents_are_cross_guild_and_their_owners_alone(
     # ...then enter guild B: the tabs still render (name + owning guild).
     r = await client.get(TABS, headers=a.headers)
     assert r.status_code == 200
-    items = r.json()
+    items = r.json()["items"]
     assert [(i["entity_type"], i["entity_id"], i["community_id"]) for i in items] == [
         ("wiki", wiki.id, a.guild.id),
         ("project", project_a.id, a.guild.id),
@@ -102,7 +102,7 @@ async def test_recents_are_cross_guild_and_their_owners_alone(
     # The list is the user's own: another member of guild A sees nothing.
     r = await client.get(TABS, headers=other.headers)
     assert r.status_code == 200
-    assert r.json() == []
+    assert r.json()["items"] == []
 
     # Nor do they, or the admin, read or write the row in the database.
     for outsider in (other, admin):
@@ -128,7 +128,7 @@ async def test_recents_are_cross_guild_and_their_owners_alone(
             headers=a.headers,
         )
         assert r.status_code == 204
-    assert (await client.get(TABS, headers=a.headers)).json() == []
+    assert (await client.get(TABS, headers=a.headers)).json()["items"] == []
 
     await switch_tools(session, a.initiative, {Tool.calendar: True})
     calendar = await create_calendar(session, a.initiative, a.user, name="GuildCal")
@@ -141,7 +141,7 @@ async def test_recents_are_cross_guild_and_their_owners_alone(
     assert r.status_code == 200, r.text
     r = await client.get(TABS, headers=admin.headers)
     assert r.status_code == 200
-    row = next(i for i in r.json() if i["entity_id"] == calendar.id)
+    row = next(i for i in r.json()["items"] if i["entity_id"] == calendar.id)
     assert row["initiative_id"] is None
 
 
@@ -229,7 +229,7 @@ async def test_recent_tabs_limit_caps_list_and_prune(
     assert rv.status_code == 200
     r = await client.get(TABS, headers=a.headers)
     assert r.status_code == 200
-    items = r.json()
+    items = r.json()["items"]
     assert [i["entity_id"] for i in items] == [projects[3].id, projects[2].id]
 
     # Inside the window, the pass keeps every open.
@@ -373,7 +373,7 @@ async def test_opening_a_tool_or_something_inside_one(
             )
         ).one()
         assert (row.entity_id, row.view_source) == (entity.id, "search")
-        assert (await client.get(TABS, headers=a.headers)).json() == [], kind
+        assert (await client.get(TABS, headers=a.headers)).json()["items"] == [], kind
 
         refused = await client.put(
             outsider.g(f"/personal-items/view/{kind}/{entity.id}"),
@@ -438,13 +438,13 @@ async def test_opening_a_tool_or_something_inside_one(
 
     listed = await client.get(TABS, headers=a.headers)
     assert listed.status_code == 200, listed.text
-    assert sorted((i["entity_type"], i["entity_id"]) for i in listed.json()) == sorted(
-        opened
-    )
-    assert (await client.get(TABS, headers=outsider.headers)).json() == []
-    assert (
-        await client.get(outsider.g(BOOKMARKS), headers=outsider.headers)
-    ).json() == []
+    assert sorted(
+        (i["entity_type"], i["entity_id"]) for i in listed.json()["items"]
+    ) == sorted(opened)
+    assert (await client.get(TABS, headers=outsider.headers)).json()["items"] == []
+    assert (await client.get(outsider.g(BOOKMARKS), headers=outsider.headers)).json()[
+        "items"
+    ] == []
 
 
 async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
@@ -479,7 +479,7 @@ async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
 
     listed = await client.get(a.g(BOOKMARKS), headers=a.headers)
     assert listed.status_code == 200, listed.text
-    items = listed.json()
+    items = listed.json()["items"]
     assert [(i["entity_type"], i["entity_id"], i["name"]) for i in items] == [
         ("wiki", group.id, "Tally"),
         ("project", project.id, "Fete"),
@@ -500,7 +500,7 @@ async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
     assert bookmarked.status_code == 200, bookmarked.text
     mine = await client.get(MY_BOOKMARKS, headers=a.headers)
     assert mine.status_code == 200, mine.text
-    assert [(i["community_id"], i["name"]) for i in mine.json()] == [
+    assert [(i["community_id"], i["name"]) for i in mine.json()["items"]] == [
         (elsewhere.guild.id, "There"),
         (a.guild.id, "Tally"),
         (a.guild.id, "Fete"),
@@ -522,7 +522,7 @@ async def test_bookmarks_and_subscriptions_are_kept_until_they_come_off(
         assert removed.status_code == 204
     assert [
         i["entity_id"]
-        for i in (await client.get(a.g(BOOKMARKS), headers=a.headers)).json()
+        for i in (await client.get(a.g(BOOKMARKS), headers=a.headers)).json()["items"]
     ] == [group.id]
     state = (await client.get(state_path, headers=a.headers)).json()
     assert state["bookmarked_at"] is None and state["subscribed_at"]

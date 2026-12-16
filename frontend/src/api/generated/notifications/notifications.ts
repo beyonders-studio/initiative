@@ -70,13 +70,13 @@ export const listNotifications = (
   signal?: AbortSignal
 ) => {
   return apiMutator<NotificationListResponse>(
-    { url: `/api/v1/notifications/`, method: "GET", params, signal },
+    { url: `/api/v1/notifications`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListNotificationsQueryKey = (params?: ListNotificationsParams) => {
-  return [`/api/v1/notifications/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/notifications`, ...(params ? [params] : [])] as const;
 };
 
 export const getListNotificationsQueryOptions = <
@@ -1003,7 +1003,7 @@ export const updateMyNotificationPreferences = (
   return apiMutator<NotificationPreferencesRead>(
     {
       url: `/api/v1/me/notification-preferences`,
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       data: notificationPreferencesUpdate,
       signal,

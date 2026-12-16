@@ -35,7 +35,7 @@ Keys also fail while the owner is suspended or lacks a second factor the server 
 
 | Path | Scope |
 |---|---|
-| `/communities/` | Communities the owner belongs to, with `id` |
+| `/communities` | Communities the owner belongs to, with `id` |
 | `/c/{community_id}/…` | That community's content |
 | `/me/…` | The owner's items across communities |
 

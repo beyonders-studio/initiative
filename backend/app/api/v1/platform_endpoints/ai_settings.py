@@ -19,6 +19,7 @@ from app.schemas.ai_settings import (
     AIModelsResponse,
     PlatformAISettings,
 )
+from app.schemas.query import ItemList
 from app.services import ai_settings as ai_settings_service
 from app.services.platform import auth_posture
 
@@ -53,16 +54,20 @@ async def update_platform_ai_settings(
 
 # --- Operator connections ----------------------------------------------------
 @platform_router.get(
-    "/ai/platform/connections", response_model=list[AIConnectionResponse]
+    "/ai/platform/connections", response_model=ItemList[AIConnectionResponse]
 )
 async def list_platform_connections(
     session: UserSessionDep,
     _owner: ConfigManageDep,
-) -> list[AIConnectionResponse]:
-    return await ai_settings_service.list_platform_connections(session)
+) -> ItemList[AIConnectionResponse]:
+    return ItemList(items=await ai_settings_service.list_platform_connections(session))
 
 
-@platform_router.post("/ai/platform/connections", response_model=AIConnectionResponse)
+@platform_router.post(
+    "/ai/platform/connections",
+    response_model=AIConnectionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_platform_connection(
     payload: AIConnectionCreate,
     session: UserSessionDep,
@@ -73,7 +78,7 @@ async def create_platform_connection(
     )
 
 
-@platform_router.put(
+@platform_router.patch(
     "/ai/platform/connections/{connection_id}", response_model=AIConnectionResponse
 )
 async def update_platform_connection(

@@ -50,7 +50,7 @@ const serve = (
 ) =>
   server.use(
     communityHttp.get("/calendar-events/:eventId", () => HttpResponse.json(event)),
-    communityHttp.get("/relationships/", () => HttpResponse.json([])),
+    communityHttp.get("/relationships", () => HttpResponse.json({ items: [] })),
     communityHttp.patch("/calendar-events/:eventId", async ({ request }) => {
       const { tz: _tz, ...body } = (await request.json()) as Record<string, unknown>;
       sent.push(body);
@@ -129,7 +129,7 @@ describe("an event's page", () => {
   it("lays itself out as its initiative's calendar does", async () => {
     serve(buildCalendarEvent({ id: 9, title: "Standup", location: "Room 2" }));
     server.use(
-      communityHttp.get("/layouts/", ({ request }) => {
+      communityHttp.get("/layouts", ({ request }) => {
         const target = new URL(request.url).searchParams;
         expect([target.get("tool"), target.get("initiative_id")]).toEqual(["calendar", "1"]);
         return HttpResponse.json(
@@ -195,7 +195,7 @@ describe("an event's page", () => {
     const ran = vi.fn();
     const on = ["calendar_event"];
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {

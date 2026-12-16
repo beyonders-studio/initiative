@@ -62,6 +62,7 @@ from app.models.tenant.project import Project
 from app.models.tenant.relationship import EntityRelationship
 from app.models.tenant.task import Task, TaskStatus, TaskStatusCategory
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.relationship import (
     EndpointRef,
     LinkedTaskRead,
@@ -235,7 +236,7 @@ async def _titles_for(
     return found
 
 
-@router.get("/", response_model=list[RelationshipRead])
+@router.get("", response_model=ItemList[RelationshipRead])
 async def list_relationships(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -244,7 +245,7 @@ async def list_relationships(
     relationship_type: RelationshipType | None = Query(default=None),
     other_type: str | None = Query(default=None),
     direction: relationships_service.Direction = Query(default="both"),
-) -> list[RelationshipRead]:
+) -> ItemList[RelationshipRead]:
     """Every live edge touching one thing, rendered from its side.
 
     ``direction=inbound`` is "what links here": the things naming this one,
@@ -265,11 +266,13 @@ async def list_relationships(
     )
     rows.sort(key=lambda r: (r.created_at, r.id or 0))
     titles = await _titles_for(session, rows, anchor, current_user.id)
-    return [
-        rendered
-        for rendered in (_render(row, anchor=anchor, titles=titles) for row in rows)
-        if rendered is not None
-    ]
+    return ItemList(
+        items=[
+            rendered
+            for rendered in (_render(row, anchor=anchor, titles=titles) for row in rows)
+            if rendered is not None
+        ]
+    )
 
 
 @router.get("/tasks", response_model=TaskEdgesRead)
@@ -416,7 +419,7 @@ async def get_relations_neighbourhood(
     )
 
 
-@router.post("/", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
 async def create_relationship(
     body: RelationshipCreate,
     session: ActorSessionDep,
@@ -457,7 +460,7 @@ async def create_relationship(
     return made
 
 
-@router.put("/", response_model=list[RelationshipRead])
+@router.put("", response_model=ItemList[RelationshipRead])
 async def replace_relationship_slice(
     ids: list[int],
     session: RLSSessionDep,
@@ -466,7 +469,7 @@ async def replace_relationship_slice(
     entity: str = Query(description="The thing whose edges are being set"),
     relationship_type: RelationshipType = Query(),
     other_type: str = Query(),
-) -> list[RelationshipRead]:
+) -> ItemList[RelationshipRead]:
     """Replace one slice of an entity's edges — what a multi-select does.
 
     Every id named has to resolve for this caller, so a slice cannot be used to
@@ -510,11 +513,13 @@ async def replace_relationship_slice(
     )
     rows.sort(key=lambda r: (r.created_at, r.id or 0))
     titles = await _titles_for(session, rows, anchor, current_user.id)
-    return [
-        rendered
-        for rendered in (_render(row, anchor=anchor, titles=titles) for row in rows)
-        if rendered is not None
-    ]
+    return ItemList(
+        items=[
+            rendered
+            for rendered in (_render(row, anchor=anchor, titles=titles) for row in rows)
+            if rendered is not None
+        ]
+    )
 
 
 @router.delete("/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -28,7 +28,7 @@ from app.testing.factories import (
     get_auth_headers,
 )
 
-BASE = "/api/v1/settings/auth/providers/"
+BASE = "/api/v1/settings/auth/providers"
 
 _VALID_CREATE = {
     "slug": "corp",
@@ -134,11 +134,11 @@ async def test_non_owner_tiers_are_refused(
         ).status_code == 403
         assert (
             await client.patch(
-                f"{BASE}{provider.id}", headers=headers, json={"display_name": "X"}
+                f"{BASE}/{provider.id}", headers=headers, json={"display_name": "X"}
             )
         ).status_code == 403
         assert (
-            await client.delete(f"{BASE}{provider.id}", headers=headers)
+            await client.delete(f"{BASE}/{provider.id}", headers=headers)
         ).status_code == 403
         written = [r["event_type"] for r in emitted(capfd)]
         assert [e for e in written if e.startswith("auth_provider.")] == [], role
@@ -162,11 +162,14 @@ async def test_a_providers_address_is_fixed_for_its_lifetime(
     platform_id = platform_row.id
 
     async def _listed() -> dict[int, dict]:
-        return {e["id"]: e for e in (await client.get(BASE, headers=headers)).json()}
+        return {
+            e["id"]: e
+            for e in (await client.get(BASE, headers=headers)).json()["items"]
+        }
 
     before = (await _listed())[row_id]["callback_url"]
     await client.patch(
-        f"{BASE}{row_id}",
+        f"{BASE}/{row_id}",
         headers=headers,
         json={"display_name": "Renamed", "slug": "acme"},
     )
@@ -176,7 +179,7 @@ async def test_a_providers_address_is_fixed_for_its_lifetime(
     assert after["callback_url"] == before
 
     update = await client.patch(
-        f"{BASE}{platform_id}", headers=headers, json={"display_name": "X"}
+        f"{BASE}/{platform_id}", headers=headers, json={"display_name": "X"}
     )
     assert update.status_code == 200, update.text
     assert update.json()["display_name"] == "X"
@@ -187,7 +190,7 @@ async def test_a_providers_address_is_fixed_for_its_lifetime(
 
     capfd.readouterr()
     assert (
-        await client.delete(f"{BASE}{platform_id}", headers=headers)
+        await client.delete(f"{BASE}/{platform_id}", headers=headers)
     ).status_code == 204
     rows = emitted(capfd, AuditEventType.AUTH_PROVIDER_DELETED)
     assert [(r["actor_user_id"], r["target"], r["detail"]) for r in rows] == [
@@ -211,7 +214,7 @@ async def test_update_secret_semantics(
     capfd.readouterr()
 
     same = await client.patch(
-        f"{BASE}{provider_id}",
+        f"{BASE}/{provider_id}",
         headers=headers,
         json={"display_name": "Corp SSO", "enabled": True},
     )
@@ -219,14 +222,14 @@ async def test_update_secret_semantics(
     assert emitted(capfd, AuditEventType.AUTH_PROVIDER_UPDATED) == []
 
     kept = await client.patch(
-        f"{BASE}{provider_id}", headers=headers, json={"display_name": "Renamed"}
+        f"{BASE}/{provider_id}", headers=headers, json={"display_name": "Renamed"}
     )
     assert kept.status_code == 200
     assert kept.json()["display_name"] == "Renamed"
     assert kept.json()["secret_set"] is True
 
     replaced = await client.patch(
-        f"{BASE}{provider_id}",
+        f"{BASE}/{provider_id}",
         headers=headers,
         json={"enabled": False, "client_secret": "rotated-0123456789abcd"},
     )
@@ -251,7 +254,7 @@ async def test_update_secret_semantics(
     )
 
     cleared = await client.patch(
-        f"{BASE}{provider_id}", headers=headers, json={"client_secret": ""}
+        f"{BASE}/{provider_id}", headers=headers, json={"client_secret": ""}
     )
     assert cleared.json()["secret_set"] is False
     # Clearing removes the companion row rather than leaving an empty one.
@@ -260,7 +263,7 @@ async def test_update_secret_semantics(
 
     for field_name in ("issuer", "client_id", "display_name", "enabled"):
         response = await client.patch(
-            f"{BASE}{provider_id}", headers=headers, json={field_name: None}
+            f"{BASE}/{provider_id}", headers=headers, json={field_name: None}
         )
         assert response.status_code == 422, field_name
 
@@ -292,7 +295,7 @@ async def test_delete_cascades_identity_links(
     managed = (member.initiative_id, member.user_id)
     rule_id = rule.id
 
-    response = await client.delete(f"{BASE}{provider_id}", headers=headers)
+    response = await client.delete(f"{BASE}/{provider_id}", headers=headers)
     assert response.status_code == 204
 
     session.expire_all()
@@ -347,7 +350,7 @@ async def test_delete_refused_while_the_provider_is_an_accounts_only_way_in(
         if also is not None:
             await create_federated_identity(session, user, provider=also)
         provider_id = provider.id
-        response = await client.delete(f"{BASE}{provider_id}", headers=headers)
+        response = await client.delete(f"{BASE}/{provider_id}", headers=headers)
         kept = (
             await session.exec(
                 select(AuthProvider.id).where(AuthProvider.id == provider_id)

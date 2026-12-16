@@ -149,7 +149,7 @@ async def calendar_feed(
     return Response(body, media_type="text/calendar; charset=utf-8", headers=headers)
 
 
-@router.post("/", response_model=CalendarRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CalendarRead, status_code=status.HTTP_201_CREATED)
 async def create_calendar(
     calendar_in: CalendarCreate,
     session: ActorSessionDep,

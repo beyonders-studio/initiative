@@ -161,7 +161,7 @@ async def read_dashboard(
     )
 
 
-@router.post("/", response_model=DashboardRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=DashboardRead, status_code=status.HTTP_201_CREATED)
 async def create_dashboard(
     dashboard_in: DashboardCreate,
     session: RLSSessionDep,

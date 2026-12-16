@@ -17,6 +17,7 @@ import {
   useGetTagEntities,
   useListTags,
 } from "@/api/generated/tags/tags";
+import { itemsOf } from "@/api/items";
 import { invalidate, q, type Spec } from "@/api/query-keys";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
 import { useCommunityMutation } from "@/hooks/useApiMutation";
@@ -39,7 +40,7 @@ const invalidateTagBearers = () => {
 export const useTags = (options?: { enabled?: boolean }) => {
   const communityId = useActiveCommunityId();
   return useListTags(communityId, {
-    query: { staleTime: 60 * 1000, enabled: options?.enabled ?? true },
+    query: { staleTime: 60 * 1000, enabled: options?.enabled ?? true, select: itemsOf },
   });
 };
 

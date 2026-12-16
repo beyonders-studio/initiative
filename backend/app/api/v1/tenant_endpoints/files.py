@@ -66,6 +66,7 @@ from app.models.tenant.file import (
     FileVersion,
 )
 from app.schemas.ai_generation import AIStreamEvent
+from app.schemas.query import ItemList
 from app.schemas.tenant.file import (
     FileCreate,
     FileRead,
@@ -256,7 +257,7 @@ async def serialize_file_page(
     ]
 
 
-@router.post("/", response_model=FileRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=FileRead, status_code=status.HTTP_201_CREATED)
 @max_document_body
 async def create_file(
     file_in: FileCreate,
@@ -645,13 +646,13 @@ async def put_video_thumbnail(
     await session.commit()
 
 
-@router.get("/{file_id}/versions", response_model=list[FileVersionRead])
+@router.get("/{file_id}/versions", response_model=ItemList[FileVersionRead])
 async def list_file_versions(
     file_id: int,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[FileVersionRead]:
+) -> ItemList[FileVersionRead]:
     """List all stored versions of an uploaded file, newest first. Read access."""
     file = await resource_access.load_authorized(
         session, Tool.file, file_id, current_user, guild_context
@@ -662,10 +663,12 @@ async def list_file_versions(
             detail=FileMessages.NOT_AN_UPLOADED_FILE,
         )
 
-    return [
-        file_versions.read(FileVersionRead, version, file)
-        for version in await file_versions.versions_newest_first(session, file)
-    ]
+    return ItemList(
+        items=[
+            file_versions.read(FileVersionRead, version, file)
+            for version in await file_versions.versions_newest_first(session, file)
+        ]
+    )
 
 
 @router.delete(

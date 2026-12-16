@@ -23,7 +23,7 @@ import { Tabs, TabsBar, TabsContent, TabsTrigger } from "@/ui/tabs";
 
 /** Where this server serves an uploaded picture from. A linked one — from a
  *  single sign-on account — is any other URL. */
-const UPLOADED_PREFIX = "/api/v1/users/";
+const UPLOADED_PREFIX = "/api/v1/users";
 
 const uploaded = (url: string | null | undefined): string | null =>
   url?.startsWith(UPLOADED_PREFIX) ? url : null;

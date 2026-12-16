@@ -119,9 +119,9 @@ async def test_an_upload_starts_at_version_one_for_any_author(
             manager.g(f"/files/{file['id']}/versions"), headers=manager.headers
         )
         assert resp.status_code == 200
-        assert [(v["version_number"], v["is_current"]) for v in resp.json()] == [
-            (1, True)
-        ]
+        assert [
+            (v["version_number"], v["is_current"]) for v in resp.json()["items"]
+        ] == [(1, True)]
     downloaded = await client.get(
         manager.g(f"/files/{copy['id']}/download"), headers=manager.headers
     )
@@ -255,7 +255,7 @@ async def test_a_plugin_copies_a_uploaded_file_under_its_uploader(
         client, installed.seat, initiative=installed.placed, name="Notes"
     )
     listed = await client.get(
-        installed.seat.g("/files/"), headers=install_headers(installed, scopes)
+        installed.seat.g("/files"), headers=install_headers(installed, scopes)
     )
     assert listed.status_code == 200, listed.text
     assert "/uploads/" not in listed.text
@@ -308,7 +308,7 @@ async def test_a_file_s_versions_from_upload_to_deletion(
     outsider = await acting_user("member")
 
     create = await client.post(
-        owner.g("/files/"),
+        owner.g("/files"),
         headers=owner.headers,
         json={"name": "Native doc", "initiative_id": owner.initiative.id},
     )
@@ -341,7 +341,7 @@ async def test_a_file_s_versions_from_upload_to_deletion(
     async def versions(headers: dict[str, str]) -> list[dict]:
         resp = await client.get(versions_url, headers=headers)
         assert resp.status_code == 200, resp.text
-        return resp.json()
+        return resp.json()["items"]
 
     def upload(headers: dict[str, str], name: str, body: bytes, kind: str):
         return client.post(

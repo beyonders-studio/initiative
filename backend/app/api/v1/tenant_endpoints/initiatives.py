@@ -52,6 +52,7 @@ from app.models.tenant.initiative import (
     permission_defaults,
 )
 from app.schemas.platform.user import UserSummaryListResponse
+from app.schemas.query import ItemList
 from app.schemas.tenant.initiative import (
     InitiativeCreate,
     InitiativeDefaultsRead,
@@ -297,13 +298,13 @@ async def _guard_full_access_role(
 # ============================================================================
 
 
-@router.get("/", response_model=list[InitiativeRead])
+@router.get("", response_model=ItemList[InitiativeRead])
 async def list_initiatives(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: InitiativesRead,
     scope: Annotated[InitiativeListScope, Query()] = InitiativeListScope.member,
-) -> list[InitiativeRead]:
+) -> ItemList[InitiativeRead]:
     """The initiatives the caller belongs to, or — for a guild admin asking for
     ``scope=community`` — every initiative in the guild, which the admin rung's
     reach into all content already reads.
@@ -353,18 +354,20 @@ async def list_initiatives(
     )
     result = await session.exec(statement)
     initiatives = result.all()
-    return [
-        serialize_initiative(initiative, context=guild_context)
-        for initiative in initiatives
-    ]
+    return ItemList(
+        items=[
+            serialize_initiative(initiative, context=guild_context)
+            for initiative in initiatives
+        ]
+    )
 
 
-@router.get("/directory", response_model=list[InitiativeDirectoryEntry])
+@router.get("/directory", response_model=ItemList[InitiativeDirectoryEntry])
 async def list_initiative_directory(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
-) -> list[InitiativeDirectoryEntry]:
+) -> ItemList[InitiativeDirectoryEntry]:
     """Initiatives in this guild that any member may discover and join.
 
     Open to every guild member — it lists only what each initiative published
@@ -372,16 +375,18 @@ async def list_initiative_directory(
     Initiatives whose policy is ``private`` are listed only to their own
     members, guild admins included: an admin's authority over the guild is
     unchanged, but the front page shows what they are in and what is on offer,
-    read the same way for everyone. ``/initiatives/?scope=community`` is the
+    read the same way for everyone. ``/initiatives?scope=community`` is the
     whole-guild listing, and guild settings is where it is managed.
 
     Declared before ``/{initiative_id}`` so the literal path wins the match.
     """
-    return await initiatives_service.list_directory_entries(
-        session,
-        guild_id=guild_context.guild_id,
-        user_id=current_user.id,
-        is_guild_admin=guild_context.is_admin,
+    return ItemList(
+        items=await initiatives_service.list_directory_entries(
+            session,
+            guild_id=guild_context.guild_id,
+            user_id=current_user.id,
+            is_guild_admin=guild_context.is_admin,
+        )
     )
 
 
@@ -716,7 +721,7 @@ async def create_join_request(
 
 @router.get(
     "/{initiative_id}/join-requests",
-    response_model=list[InitiativeJoinRequestRead],
+    response_model=ItemList[InitiativeJoinRequestRead],
 )
 async def list_join_requests(
     initiative_id: int,
@@ -733,7 +738,7 @@ async def list_join_requests(
             ),
         ),
     ] = None,
-) -> list[InitiativeJoinRequestRead]:
+) -> ItemList[InitiativeJoinRequestRead]:
     """The join-request queue for one initiative.
 
     For whoever answers it, matching who may answer it; a plain member of the
@@ -741,14 +746,16 @@ async def list_join_requests(
     non-member does.
     """
     await _require_join_handler(initiative_id, session)
-    return await initiatives_service.list_join_requests(
-        session,
-        initiative_id=initiative_id,
-        status=(
-            request_status.value
-            if request_status is not None
-            else JoinRequestStatus.pending.value
-        ),
+    return ItemList(
+        items=await initiatives_service.list_join_requests(
+            session,
+            initiative_id=initiative_id,
+            status=(
+                request_status.value
+                if request_status is not None
+                else JoinRequestStatus.pending.value
+            ),
+        )
     )
 
 
@@ -848,7 +855,7 @@ async def get_initiative(
     return serialize_initiative(initiative, context=guild_context)
 
 
-@router.post("/", response_model=InitiativeRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=InitiativeRead, status_code=status.HTTP_201_CREATED)
 async def create_initiative(
     initiative_in: InitiativeCreate,
     session: RLSSessionDep,
@@ -1061,13 +1068,13 @@ async def delete_initiative(
 # ============================================================================
 
 
-@router.get("/{initiative_id}/roles", response_model=list[InitiativeRoleRead])
+@router.get("/{initiative_id}/roles", response_model=ItemList[InitiativeRoleRead])
 async def list_initiative_roles(
     initiative_id: int,
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: Annotated[GuildContext, Depends(get_guild_membership)],
-) -> list[InitiativeRoleRead]:
+) -> ItemList[InitiativeRoleRead]:
     """List all roles for an initiative with their permissions."""
     await _get_initiative_or_404(initiative_id, session)
 
@@ -1090,16 +1097,18 @@ async def list_initiative_roles(
     )
     defaults = await initiatives_service.community_defaults(session)
     plugins = await guild_plugins_service.placed_installs(session, initiative_id)
-    return [
-        serialize_role(
-            role,
-            member_count=counts.get(role.id, 0),
-            defaults=defaults,
-            plugins=plugins,
-            tools=guild_context.tools,
-        )
-        for role in roles
-    ]
+    return ItemList(
+        items=[
+            serialize_role(
+                role,
+                member_count=counts.get(role.id, 0),
+                defaults=defaults,
+                plugins=plugins,
+                tools=guild_context.tools,
+            )
+            for role in roles
+        ]
+    )
 
 
 @router.post(
@@ -1530,7 +1539,7 @@ async def search_initiative_members(
         description="Case-insensitive substring match on the member's name.",
     ),
     user_id: Annotated[list[int] | None, Query(max_length=MAX_ID_FILTER_VALUES)] = None,
-    sort_by: Literal["name", "active"] = Query(
+    sort: Literal["name", "active"] = Query(
         default="name",
         description=(
             "Unsearched, ``active`` lists first the people who changed the most "
@@ -1563,7 +1572,7 @@ async def search_initiative_members(
     if user_id:
         base = base.where(MemberProfile.id.in_(user_id))
     if (
-        sort_by == "active"
+        sort == "active"
         and not (search and search.strip())
         and (ranked := await engagement_levels.most_active(session, initiative_id))
     ):

@@ -39,6 +39,7 @@ from app.models.tenant.collection import Collection
 from app.models.tenant.file import File
 from app.models.tenant.initiative import Initiative
 from app.schemas.kinds import BulkResponse
+from app.schemas.query import ItemList
 from app.schemas.tenant.collection import (
     MAX_FILES_PER_CHANGE,
     CollectionCan,
@@ -145,17 +146,19 @@ async def _read(
     return read
 
 
-@router.get("/shapes", response_model=list[CollectionShapeGroup])
+@router.get("/shapes", response_model=ItemList[CollectionShapeGroup])
 async def list_collection_shapes(
     current_user: ActorUserDep,
     guild_context: FilesRead,
-) -> list[CollectionShapeGroup]:
+) -> ItemList[CollectionShapeGroup]:
     """The ready-made shapes a new collection can start as, grouped, in the
     reader's language: the lists each shows and opens on, and its metadata."""
-    return collections_service.shapes(getattr(current_user, "locale", None) or "en")
+    return ItemList(
+        items=collections_service.shapes(getattr(current_user, "locale", None) or "en")
+    )
 
 
-@router.get("/", response_model=CollectionListResponse)
+@router.get("", response_model=CollectionListResponse)
 async def list_collections(
     session: ActorSessionDep,
     current_user: ActorUserDep,
@@ -186,7 +189,7 @@ async def list_collections(
     return CollectionListResponse(items=await _serialize(session, rows, guild_context))
 
 
-@router.post("/", response_model=CollectionRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CollectionRead, status_code=status.HTTP_201_CREATED)
 async def create_collection(
     payload: CollectionCreate,
     session: ActorSessionDep,
@@ -328,14 +331,15 @@ async def add_collection_files(
 
 
 @router.get(
-    "/{collection_id}/files/{file_id}/metadata", response_model=list[PropertySummary]
+    "/{collection_id}/files/{file_id}/metadata",
+    response_model=ItemList[PropertySummary],
 )
 async def get_collection_file_metadata(
     collection_id: int,
     file_id: int,
     session: ActorSessionDep,
     guild_context: FilesRead,
-) -> list[PropertySummary]:
+) -> ItemList[PropertySummary]:
     """One file's values of the collection's metadata, for a file in the
     collection the reader can open."""
     collection = await resource_access.load_child(session, Collection, collection_id)
@@ -344,7 +348,7 @@ async def get_collection_file_metadata(
     summaries = await metadata_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection.id
     )
-    return summaries.get(file_id, [])
+    return ItemList(items=summaries.get(file_id, []))
 
 
 async def _write_metadata(
@@ -414,7 +418,8 @@ async def set_collection_metadata_in_bulk(
 
 
 @router.put(
-    "/{collection_id}/files/{file_id}/metadata", response_model=list[PropertySummary]
+    "/{collection_id}/files/{file_id}/metadata",
+    response_model=ItemList[PropertySummary],
 )
 async def set_collection_file_metadata(
     collection_id: int,
@@ -423,7 +428,7 @@ async def set_collection_file_metadata(
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: FilesWrite,
-) -> list[PropertySummary]:
+) -> ItemList[PropertySummary]:
     """Replace one file's values of the collection's metadata, or with
     ``merge`` write only the ones named, as ``PUT /properties`` does for a
     property. The file is one in the collection the reader can open, and the
@@ -433,7 +438,7 @@ async def set_collection_file_metadata(
     summaries = await metadata_service.summaries_by_id(
         session, Tool.file.value, [file_id], collection_id=collection_id
     )
-    return summaries.get(file_id, [])
+    return ItemList(items=summaries.get(file_id, []))
 
 
 @router.delete("/{collection_id}/files", status_code=status.HTTP_204_NO_CONTENT)

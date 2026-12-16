@@ -90,10 +90,8 @@ async def test_an_initiatives_creator_adds_a_row_after_the_install(
         assert response.status_code == 201, (path, response.text)
         return response.json()
 
-    group = await made(
-        f"{GROUP}/", {"initiative_id": creator.initiative.id, "name": "G"}
-    )
-    await made(f"{COUNTER}/", {"parent_id": group["id"], "name": "HP"})
+    group = await made(GROUP, {"initiative_id": creator.initiative.id, "name": "G"})
+    await made(COUNTER, {"parent_id": group["id"], "name": "HP"})
     response = await client.get(
         creator.g(f"/plugin-tools/{GROUP}/{group['id']}"), headers=creator.headers
     )
@@ -122,8 +120,8 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
         assert response.status_code in (200, 201), (path, response.text)
         return response.json()
 
-    group = await post(f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "G"})
-    counter = await post(f"{COUNTER}/", {"parent_id": group["id"], "name": "HP"})
+    group = await post(GROUP, {"initiative_id": a.initiative.id, "name": "G"})
+    counter = await post(COUNTER, {"parent_id": group["id"], "name": "HP"})
     assert counter["fields"]["done"] is False
     assert counter["fields"]["count"] == 0
 
@@ -167,12 +165,10 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
         assert response.status_code in (200, 201), (path, response.text)
         return response.json()
 
-    group = await call(
-        "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "G"}
-    )
+    group = await call("POST", GROUP, {"initiative_id": a.initiative.id, "name": "G"})
     hp = await call(
         "POST",
-        f"{COUNTER}/",
+        COUNTER,
         {
             "parent_id": group["id"],
             "name": "HP",
@@ -211,7 +207,7 @@ async def test_a_counter_steps_within_its_bounds_and_writes_side_by_side_all_lan
     assert status == 422
 
     # A step past a check of the table is refused, and changes nothing.
-    mp = await call("POST", f"{COUNTER}/", {"parent_id": group["id"], "name": "MP"})
+    mp = await call("POST", COUNTER, {"parent_id": group["id"], "name": "MP"})
     assert mp["position"] == counter["position"] + 1
     assert await refused(
         f"{COUNTER}/{mp['id']}/step", {"field": "count", "by": 10}
@@ -256,15 +252,13 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
         )
 
     group = (
-        await call(
-            a, "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "G"}
-        )
+        await call(a, "POST", GROUP, {"initiative_id": a.initiative.id, "name": "G"})
     ).json()
     counter = (
         await call(
             a,
             "POST",
-            f"{COUNTER}/",
+            COUNTER,
             {"parent_id": group["id"], "name": "HP", "tag_ids": [tag.id]},
         )
     ).json()
@@ -277,10 +271,8 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     # A list narrows by a tag and by its text, and sorts by a field, as a
     # built-in tool's does.
-    await call(
-        a, "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "Alpha"}
-    )
-    where = f"{GROUP}/?initiative_id={a.initiative.id}"
+    await call(a, "POST", GROUP, {"initiative_id": a.initiative.id, "name": "Alpha"})
+    where = f"{GROUP}?initiative_id={a.initiative.id}"
 
     async def names(query: str) -> list[str]:
         listed = await call(a, "GET", f"{where}&{query}")
@@ -289,11 +281,11 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     assert await names(f"tag_ids={tag.id}") == ["G"]
     assert await names("search=alph") == ["Alpha"]
-    assert await names("sort_by=name&sort_dir=desc") == ["G", "Alpha"]
+    assert await names("sort=-name") == ["G", "Alpha"]
 
     for kind, row in ((COUNTER, counter), (GROUP, group)):
         said = await client.post(
-            member.g("/comments/"),
+            member.g("/comments"),
             headers=member.headers,
             json={"subject_type": kind, "subject_id": row["id"], "content": "Hi"},
         )
@@ -306,7 +298,7 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
     trashed = await call(a, "DELETE", f"{GROUP}/{group['id']}")
     assert trashed.status_code == 204, trashed.text
 
-    listing = await client.get(a.g("/trash/"), headers=a.headers)
+    listing = await client.get(a.g("/trash"), headers=a.headers)
     assert {
         (item["entity_type"], item["entity_id"]) for item in listing.json()["items"]
     } == {(GROUP, group["id"]), (COUNTER, counter["id"])}
@@ -318,7 +310,7 @@ async def test_rows_are_tagged_trashed_and_lose_who_leaves_as_a_built_in_tools_d
 
     async def kept_by(keeper: int) -> int:
         made = await client.post(
-            a.g(f"/plugin-tools/{GROUP}/"),
+            a.g(f"/plugin-tools/{GROUP}"),
             headers=a.headers,
             json={
                 "initiative_id": a.initiative.id,
@@ -365,7 +357,7 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
     # its community's.
     monkeypatch.setattr(plugin_tools, "_SETS", OrderedDict())
     monkeypatch.setattr(db_session, "_INSTALL_TOOLS", {})
-    url = guild_url(installed.guild.id, f"/plugin-tools/{GROUP}/")
+    url = guild_url(installed.guild.id, f"/plugin-tools/{GROUP}")
     body = {"initiative_id": installed.placed.id, "name": "Made by the plug-in"}
 
     response = await client.post(
@@ -387,7 +379,7 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
     assert response.status_code == 200, response.text
 
     # Its declaration is read with its read scope, and a step needs its write.
-    declared = guild_url(installed.guild.id, f"/plugin-tools/{COUNTER}")
+    declared = guild_url(installed.guild.id, f"/plugin-tools/{COUNTER}/declaration")
     response = await client.get(declared, headers=install_headers(installed, [read]))
     assert response.status_code == 200, response.text
     assert response.json()["kind"] == GROUP
@@ -396,7 +388,7 @@ async def test_an_installed_plugin_reaches_the_tool_by_its_scopes(
     )
     assert response.status_code == 403, response.text
     counter = await client.post(
-        guild_url(installed.guild.id, f"/plugin-tools/{COUNTER}/"),
+        guild_url(installed.guild.id, f"/plugin-tools/{COUNTER}"),
         headers=install_headers(installed, [write]),
         json={"parent_id": made["id"], "name": "Laps"},
     )
@@ -508,7 +500,9 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     links; a row's values and its place are held to that declaration."""
     a, member = await _counters(client, session, acting_user)
 
-    response = await client.get(a.g(f"/plugin-tools/{GROUP}"), headers=a.headers)
+    response = await client.get(
+        a.g(f"/plugin-tools/{GROUP}/declaration"), headers=a.headers
+    )
     assert response.status_code == 200, response.text
     tool = response.json()
     assert (tool["kind"], tool["key"], tool["icon"]) == (
@@ -549,17 +543,19 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     assert "write" not in reset and "write" not in reset_all
 
     # By an item's kind, the tool it sits in.
-    by_item = await client.get(a.g(f"/plugin-tools/{COUNTER}"), headers=a.headers)
+    by_item = await client.get(
+        a.g(f"/plugin-tools/{COUNTER}/declaration"), headers=a.headers
+    )
     assert by_item.json() == tool
 
     # A member of no initiative reaches it in none, and an unknown kind is no tool.
     outsider = await acting_user(guild=a.guild)
     response = await client.get(
-        outsider.g(f"/plugin-tools/{GROUP}"), headers=outsider.headers
+        outsider.g(f"/plugin-tools/{GROUP}/declaration"), headers=outsider.headers
     )
     assert response.status_code == 404, response.text
     response = await client.get(
-        a.g(f"/plugin-tools/stranger.{'x' * 14}"), headers=a.headers
+        a.g(f"/plugin-tools/stranger.{'x' * 14}/declaration"), headers=a.headers
     )
     assert response.status_code == 404, response.text
 
@@ -572,7 +568,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
 
     group = await call(
         "POST",
-        f"{GROUP}/",
+        GROUP,
         {
             "initiative_id": a.initiative.id,
             "name": "Party",
@@ -595,7 +591,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
 
     counter = await call(
         "POST",
-        f"{COUNTER}/",
+        COUNTER,
         {
             "parent_id": group["id"],
             "name": "HP",
@@ -615,13 +611,13 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     changed = await call("PATCH", f"{COUNTER}/{counter['id']}", {"fields": {"max": 3}})
     assert changed["fields"]["count"] == 3
 
-    listed = await call("GET", f"{COUNTER}/?parent_id={group['id']}")
+    listed = await call("GET", f"{COUNTER}?parent_id={group['id']}")
     assert [row["id"] for row in listed["items"]] == [counter["id"]]
-    listed = await call("GET", f"{GROUP}/?initiative_id={a.initiative.id}")
+    listed = await call("GET", f"{GROUP}?initiative_id={a.initiative.id}")
     assert [row["id"] for row in listed["items"]] == [group["id"]]
     assert listed["items"][0]["preview"] is None
     previewed = await call(
-        "GET", f"{GROUP}/?initiative_id={a.initiative.id}&include_preview=true"
+        "GET", f"{GROUP}?initiative_id={a.initiative.id}&include_preview=true"
     )
     (preview,) = (row["preview"] for row in previewed["items"])
     assert {kind: [row["id"] for row in rows] for kind, rows in preview.items()} == {
@@ -637,12 +633,12 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
     tag = await create_tag(session, a.guild, name="Boss")
     await session.commit()
     other = await call(
-        "POST", f"{GROUP}/", {"initiative_id": a.initiative.id, "name": "Other"}
+        "POST", GROUP, {"initiative_id": a.initiative.id, "name": "Other"}
     )
     for kind, row in ((GROUP, group), (COUNTER, counter)):
         await call("PATCH", f"{kind}/{row['id']}", {"tag_ids": [tag.id]})
         linked = await client.post(
-            a.g("/relationships/"),
+            a.g("/relationships"),
             headers=a.headers,
             json={
                 "source": {"type": kind, "id": row["id"]},
@@ -654,7 +650,7 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
 
     copy = await call("POST", f"{GROUP}/{group['id']}/duplicate")
     assert copy["name"] == "Party (Copy)"
-    (copied,) = (await call("GET", f"{COUNTER}/?parent_id={copy['id']}"))["items"]
+    (copied,) = (await call("GET", f"{COUNTER}?parent_id={copy['id']}"))["items"]
     assert copied["name"] == "HP"
     beside = await call("POST", f"{COUNTER}/{counter['id']}/duplicate")
     assert (beside["name"], beside["parent_id"]) == ("HP (Copy)", group["id"])
@@ -662,13 +658,13 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         read = await call("GET", f"{kind}/{row['id']}")
         assert [each["id"] for each in read["tags"]] == [tag.id], (kind, read)
         links = await client.get(
-            a.g("/relationships/"),
+            a.g("/relationships"),
             headers=a.headers,
             params={"entity": f"{kind}:{row['id']}", "other_type": GROUP},
         )
-        assert [(e["other"]["type"], e["other"]["id"]) for e in links.json()] == [
-            (GROUP, other["id"])
-        ], (kind, links.text)
+        assert [
+            (e["other"]["type"], e["other"]["id"]) for e in links.json()["items"]
+        ] == [(GROUP, other["id"])], (kind, links.text)
 
     async def refused(method: str, path: str, body: Any = None) -> tuple[int, Any]:
         response = await client.request(
@@ -689,19 +685,18 @@ async def test_a_tools_rows_are_made_changed_copied_and_acted_on_as_declared(
         {"step": 0},
         {"min": 5, "max": 1},
     ):
-        assert await refused("POST", f"{COUNTER}/", {**item, "fields": fields}) == (
+        assert await refused("POST", COUNTER, {**item, "fields": fields}) == (
             invalid
         ), fields
     assert await refused(
-        "POST", f"{COUNTER}/", {**item, "people": {"count": member.user.id}}
+        "POST", COUNTER, {**item, "people": {"count": member.user.id}}
     ) == (invalid)
     placement = (422, ToolPluginMessages.PLACEMENT_INVALID)
     assert (
-        await refused("POST", f"{COUNTER}/", {"initiative_id": 1, "name": "X"})
-        == placement
+        await refused("POST", COUNTER, {"initiative_id": 1, "name": "X"}) == placement
     )
     assert (
-        await refused("POST", f"{GROUP}/", {"parent_id": group["id"], "name": "X"})
+        await refused("POST", GROUP, {"parent_id": group["id"], "name": "X"})
         == placement
     )
     assert await refused("GET", f"stranger.{'x' * 14}/1") == (

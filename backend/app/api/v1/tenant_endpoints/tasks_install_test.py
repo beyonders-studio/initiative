@@ -66,7 +66,7 @@ async def _reference_for_seat(
 
 async def _own_project(client: Any, installed: Any, headers: dict, name: str) -> int:
     created = await client.post(
-        guild_url(installed.guild.id, "/projects/"),
+        guild_url(installed.guild.id, "/projects"),
         headers=headers,
         json={"name": name, "initiative_id": installed.placed.id},
     )
@@ -118,7 +118,7 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     headers = install_headers(installed, READ)
     gid = installed.guild.id
 
-    listed = await client.get(guild_url(gid, "/tasks/"), headers=headers)
+    listed = await client.get(guild_url(gid, "/tasks"), headers=headers)
     assert listed.status_code == 200, listed.text
     assert [t["title"] for t in listed.json()["items"]] == ["Task in A"]
 
@@ -129,27 +129,27 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     assert other.status_code == 404, other.text
 
     statuses = await client.get(
-        guild_url(gid, f"/projects/{in_a.id}/task-statuses/"), headers=headers
+        guild_url(gid, f"/projects/{in_a.id}/task-statuses"), headers=headers
     )
     assert statuses.status_code == 200, statuses.text
-    assert task_a.task_status_id in [s["id"] for s in statuses.json()]
+    assert task_a.task_status_id in [s["id"] for s in statuses.json()["items"]]
     hidden = await client.get(
-        guild_url(gid, f"/projects/{in_b.id}/task-statuses/"), headers=headers
+        guild_url(gid, f"/projects/{in_b.id}/task-statuses"), headers=headers
     )
     assert hidden.status_code == 404, hidden.text
 
     gathered = await client.get(
-        guild_url(gid, f"/initiatives/{installed.placed.id}/task-statuses/"),
+        guild_url(gid, f"/initiatives/{installed.placed.id}/task-statuses"),
         headers=headers,
     )
     assert gathered.status_code == 200, gathered.text
-    assert [(s["name"], s["project_count"]) for s in gathered.json()] == [
+    assert [(s["name"], s["project_count"]) for s in gathered.json()["items"]] == [
         ("To Do", 1),
         ("In Progress", 1),
         ("Done", 1),
     ]
     unplaced = await client.get(
-        guild_url(gid, f"/initiatives/{installed.unplaced.id}/task-statuses/"),
+        guild_url(gid, f"/initiatives/{installed.unplaced.id}/task-statuses"),
         headers=headers,
     )
     assert unplaced.status_code == 404, unplaced.text
@@ -178,11 +178,11 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
         {"field": "initiative_ids", "op": "in_", "value": [installed.placed.id]},
     ]
     listed = await client.get(
-        guild_url(gid, "/tasks/"),
+        guild_url(gid, "/tasks"),
         headers=headers,
         params={
             "conditions": json.dumps(conditions),
-            "sorting": json.dumps([{"field": "due_date", "dir": "asc"}]),
+            "sort": "due_date",
             "page": 1,
             "page_size": 100,
         },
@@ -201,13 +201,13 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
         }
 
     by_person = await client.get(
-        guild_url(gid, "/tasks/"), headers=headers, params=_assigned_to(seat["id"])
+        guild_url(gid, "/tasks"), headers=headers, params=_assigned_to(seat["id"])
     )
     assert by_person.status_code == 200, by_person.text
     assert [t["title"] for t in by_person.json()["items"]] == ["Late"]
     # JSON that leads with whitespace names the same person.
     padded = await client.get(
-        guild_url(gid, "/tasks/"),
+        guild_url(gid, "/tasks"),
         headers=headers,
         params={"conditions": " \n\t" + _assigned_to(seat["id"])["conditions"]},
     )
@@ -215,7 +215,7 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
     assert [t["title"] for t in padded.json()["items"]] == ["Late"]
     for named in (installed.seat.user.id, "uplu_" + "x" * 32):
         refused = await client.get(
-            guild_url(gid, "/tasks/"), headers=headers, params=_assigned_to(named)
+            guild_url(gid, "/tasks"), headers=headers, params=_assigned_to(named)
         )
         assert refused.status_code == 422, (named, refused.text)
         assert refused.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
@@ -262,11 +262,11 @@ async def test_reads_tasks_and_projects_open_to_its_initiative_by_reference(
 
     async def ending(asking: dict, conditions: list) -> Any:
         return await client.get(
-            guild_url(gid, "/projects/"),
+            guild_url(gid, "/projects"),
             headers=asking,
             params={
                 "conditions": json.dumps(conditions),
-                "sort_by": "end_date",
+                "sort": "end_date",
                 "page_size": 100,
             },
         )
@@ -360,7 +360,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     read_only = install_headers(installed, READ)
     attempts = [
         lambda: client.post(
-            guild_url(gid, "/tasks/"),
+            guild_url(gid, "/tasks"),
             headers=read_only,
             json={"project_id": project.id, "title": "No"},
         ),
@@ -395,7 +395,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     # A task created and assigned by reference.
     project_id = await _own_project(client, installed, headers, "The plug-in's")
     created = await client.post(
-        guild_url(gid, "/tasks/"),
+        guild_url(gid, "/tasks"),
         headers=headers,
         json={
             "project_id": project_id,
@@ -412,7 +412,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     assert body["created_by"] is None
     assert [a["id"] for a in body["assignees"]] == [seat_ref]
     assert_names_nobody(created.text, [installed.seat.user.id, gid])
-    listed = await client.get(guild_url(gid, "/tasks/"), headers=headers)
+    listed = await client.get(guild_url(gid, "/tasks"), headers=headers)
     assert listed.status_code == 200, listed.text
     row = next(t for t in listed.json()["items"] if t["id"] == body["id"])
     assert [a["id"] for a in row["assignees"]] == [seat_ref]
@@ -435,7 +435,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     # refused.
     for named in (installed.seat.user.id, seat_ref[:-2] + "zz"):
         response = await client.post(
-            guild_url(gid, "/tasks/"),
+            guild_url(gid, "/tasks"),
             headers=headers,
             json={"project_id": project_id, "title": "No", "assignee_ids": [named]},
         )
@@ -445,7 +445,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
     first = await _own_project(client, installed, headers, "First")
     second = await _own_project(client, installed, headers, "Second")
     created = await client.post(
-        guild_url(gid, "/tasks/"),
+        guild_url(gid, "/tasks"),
         headers=headers,
         json={"project_id": first, "title": "Draft", "checklist": [{"text": "a"}]},
     )
@@ -468,7 +468,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
         json={"done": True},
     )
     assert ticked.status_code == 200, ticked.text
-    assert [(i["id"], i["done"]) for i in ticked.json()] == [(item_id, True)]
+    assert [(i["id"], i["done"]) for i in ticked.json()["items"]] == [(item_id, True)]
     moved = await client.post(
         guild_url(gid, f"/tasks/{task_id}/move"),
         headers=headers,
@@ -503,7 +503,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
         .replace(hour=hour, minute=0, second=0, microsecond=0)
     )
     created = await client.post(
-        guild_url(gid, "/tasks/"),
+        guild_url(gid, "/tasks"),
         headers=headers,
         json={
             "project_id": project_id,
@@ -544,7 +544,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
 
     # A copied project has the shipped layouts.
     project_id = await _own_project(client, installed, headers, "Laid out")
-    layouts = guild_url(gid, "/layouts/")
+    layouts = guild_url(gid, "/layouts")
     saved = await client.put(
         layouts,
         params={"tool": "project", "tool_id": project_id},
@@ -579,7 +579,7 @@ async def test_writes_tasks_and_projects_with_the_write_scope(
         relationship_type=RelationshipType.depends_on,
     )
     created = await client.post(
-        guild_url(gid, "/projects/"),
+        guild_url(gid, "/projects"),
         headers=install_headers(installed, scopes),
         json={
             "name": "From template",

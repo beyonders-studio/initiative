@@ -113,7 +113,7 @@ const row = (tool: Tool, fields: { id: number; name: string; archived_at?: strin
 const stubList = (tool: Tool, rows: { name: string; archived_at?: string | null }[]) => {
   const requests: URLSearchParams[] = [];
   server.use(
-    communityHttp.get(`/${toolRouteSegment(tool)}/`, ({ request }) => {
+    communityHttp.get(`/${toolRouteSegment(tool)}`, ({ request }) => {
       const params = new URL(request.url).searchParams;
       requests.push(params);
       const wantArchived = params.get("archived") === "true";
@@ -225,7 +225,7 @@ describe("the tool index page", () => {
       stubList(tool, []);
       let sent: unknown;
       server.use(
-        communityHttp.post(`/${toolRouteSegment(tool)}/`, async ({ request }) => {
+        communityHttp.post(`/${toolRouteSegment(tool)}`, async ({ request }) => {
           sent = await request.json();
           return HttpResponse.json(row(tool, { id: 9, name: "Fresh" }));
         })
@@ -307,9 +307,9 @@ describe("the tool index page's property filter", () => {
     stubList(Tool.wiki, [row(Tool.wiki, { id: 1, name: "Running" })]);
     const asked: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/property-definitions/", ({ request }) => {
+      communityHttp.get("/property-definitions", ({ request }) => {
         asked.push(new URL(request.url).searchParams);
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
 
@@ -462,10 +462,10 @@ describe("a tool plug-in's index page", () => {
   it("lists its rows as every tool's cards, newest first, in every tool's views", async () => {
     const requests: URLSearchParams[] = [];
     server.use(
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({ items: [buildToolPlugin({ definition: shelfDefinition() })] })
       ),
-      communityHttp.get(`/plugin-tools/${shelf}/`, ({ request }) => {
+      communityHttp.get(`/plugin-tools/${shelf}`, ({ request }) => {
         requests.push(new URL(request.url).searchParams);
         return HttpResponse.json({
           items: [
@@ -499,8 +499,7 @@ describe("a tool plug-in's index page", () => {
     expect(within(card).getByText("Long ones")).toBeInTheDocument();
     expect(within(card).queryByText("About")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create Shelf" })).toBeInTheDocument();
-    expect(requests[0]?.get("sort_by")).toBe("updated_at");
-    expect(requests[0]?.get("sort_dir")).toBe("desc");
+    expect(requests[0]?.get("sort")).toBe("-updated_at");
     // The archive counted, as every tool's is.
     await waitFor(() =>
       expect(
@@ -571,11 +570,10 @@ describe("the file index page", () => {
     // dragged them into, newest first until they do, as projects are.
     const first = renderIn("list");
     await screen.findByText("Brief");
-    expect(requests.at(-1)?.get("sort_by")).toBeNull();
+    expect(requests.at(-1)?.get("sort")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: shared("name") }));
-    await waitFor(() => expect(requests.at(-1)?.get("sort_by")).toBe("name"));
-    expect(requests.at(-1)?.get("sort_dir")).toBe("asc");
+    await waitFor(() => expect(requests.at(-1)?.get("sort")).toBe("name"));
 
     // It is kept for the reader, on any device.
     first.unmount();
@@ -583,8 +581,7 @@ describe("the file index page", () => {
     requests.length = 0;
     renderIn("list", true, kept);
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-    expect(requests.at(-1)?.get("sort_by")).toBe("name");
-    expect(requests.at(-1)?.get("sort_dir")).toBe("asc");
+    expect(requests.at(-1)?.get("sort")).toBe("name");
   });
 
   describe("file drop", () => {
@@ -640,7 +637,7 @@ describe("the project index page", () => {
     await screen.findByText("Barovia Arc");
 
     // Asked for no order, the server lists in the reader's own.
-    expect(requests.at(-1)?.has("sort_by")).toBe(false);
+    expect(requests.at(-1)?.has("sort")).toBe(false);
     expect(handles()).toHaveLength(1);
 
     // A search narrows the list, and a cleared one still does until the full
@@ -664,7 +661,7 @@ describe("the project index page", () => {
     ]);
     let sent: unknown;
     server.use(
-      communityHttp.post("/projects/", async ({ request }) => {
+      communityHttp.post("/projects", async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(buildProject({ id: 9, name: "Fresh" }));
       })
@@ -715,7 +712,7 @@ describe("the project index page", () => {
     await screen.findByText("Barovia Arc");
 
     // The order this device kept carries over into the reader's view.
-    await waitFor(() => expect(requests.at(-1)?.get("sort_by")).toBe("name"));
+    await waitFor(() => expect(requests.at(-1)?.get("sort")).toBe("name"));
     expect(handles()).toHaveLength(0);
   });
 });
@@ -725,7 +722,7 @@ describe("the contact index page", () => {
     stubList(Tool.contact, []);
     let sent: Record<string, unknown> | undefined;
     server.use(
-      communityHttp.post("/contacts/", async ({ request }) => {
+      communityHttp.post("/contacts", async ({ request }) => {
         sent = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(buildContact({ id: 9, name: "Priya Shah" }));
       })

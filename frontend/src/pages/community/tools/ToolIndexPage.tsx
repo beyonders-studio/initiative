@@ -62,6 +62,8 @@ import {
   SearchTagFields,
   ToolFilterFields,
   type ToolListFilters,
+  toolListFilterText,
+  toolListParams,
 } from "@/components/tools/ToolFilterFields";
 import { ToolFilterPanel } from "@/components/tools/ToolFilterPanel";
 import { ToolListToolbar } from "@/components/tools/ToolListToolbar";
@@ -87,9 +89,11 @@ import { useToolCounts } from "@/hooks/useToolCounts";
 import { useReorderTool } from "@/hooks/useToolOrder";
 import { useUnreadTree } from "@/hooks/useUnreadTree";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { sortParam } from "@/lib/filters/listParams";
 import {
   type InstalledTool,
   selectInstalledTools,
+  sortsToolRows,
   type ToolRow,
   type ToolTable,
   toolOfKind,
@@ -131,7 +135,6 @@ import { useDebouncedValue } from "@/ui/lib/useDebouncedValue";
 import { useFileDrop } from "@/ui/lib/useFileDrop";
 import { CardGridSkeleton, SkeletonRegion } from "@/ui/page-skeletons";
 import { PaginationBar } from "@/ui/pagination-bar";
-import { parsePropertyFilters } from "@/ui/properties/PropertyFilter";
 import { StatusMessage } from "@/ui/status-message";
 
 import { SelectableGridItem } from "./SelectableGridItem";
@@ -174,11 +177,11 @@ export type ToolIndexFilters = {
    * after a beat's pause, so a keystroke is not a request, and nothing for a
    * field left empty. `untagged` only for a tool whose entry says it has it.
    */
-  list: ToolListFilters & { untagged?: true };
+  list: ReturnType<typeof toolListParams> & { untagged?: true };
   /** What the view being shown asks the list for (`toolViewParams`). */
   view: ToolViewParams;
-  /** The order the reader picked in a tool's table; empty for the others. */
-  sort: { sort_by?: string; sort_dir?: "asc" | "desc" };
+  /** The order the reader picked in a tool's table; none for the others. */
+  sort: string | undefined;
   /** The page and its size, for a tool whose list is paged. */
   page: number;
   pageSize: number;
@@ -311,16 +314,16 @@ export const toolIndexEntry = (tool: Tool): ToolIndexEntry | null => {
 // ---------------------------------------------------------------------------
 
 /** What the shared page asks every tool's list for. */
-type ToolIndexParams = ToolIndexFilters["list"] &
-  ToolIndexFilters["sort"] & {
-    initiative_id?: number;
-    /** The community's own rows, for a tool that has them. */
-    scope?: "community";
-    page: number;
-    page_size: number;
-    /** What each card shows of what is inside it, read with the page. */
-    include_preview?: true;
-  };
+type ToolIndexParams = ToolIndexFilters["list"] & {
+  sort?: string;
+  initiative_id?: number;
+  /** The community's own rows, for a tool that has them. */
+  scope?: "community";
+  page: number;
+  page_size: number;
+  /** What each card shows of what is inside it, read with the page. */
+  include_preview?: true;
+};
 
 /** A row of any listed tool, before its card is drawn. */
 type ToolIndexItem = Omit<ToolIndexRow, "card">;
@@ -346,7 +349,7 @@ const makeRows =
         ? { scope: "community" as const }
         : { initiative_id: initiativeId }),
       ...filters.view,
-      ...filters.sort,
+      sort: filters.sort,
       page: filters.page,
       page_size: filters.pageSize,
       ...extra,
@@ -621,7 +624,7 @@ const toolSegment = (tool: string): string => (isBuiltInTool(tool) ? toolRouteSe
 /** The list's own narrowing, as the counts endpoint takes it for the tag tree:
  *  tags aside, since the tree counts every one. */
 const countFilters = ({ tag_ids: _tags, ...narrowing }: ToolIndexFilters["list"]) => {
-  const set = Object.entries(narrowing).filter(
+  const set = Object.entries(toolListFilterText(narrowing)).filter(
     ([, value]) => value != null && value !== "" && !(Array.isArray(value) && value.length === 0)
   );
   return set.length > 0 ? JSON.stringify(Object.fromEntries(set)) : undefined;
@@ -707,14 +710,18 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const tableState = { sorting: listView.sorting };
   const { setSorting } = listView;
   const [sorted] = tableState.sorting;
-  const sort =
-    sorted && (plugin || (entry.table && TABLE_SORT_FIELDS.has(sorted.id)))
-      ? { sort_by: sorted.id, sort_dir: sorted.desc ? ("desc" as const) : ("asc" as const) }
-      : {};
+  const sortable =
+    sorted &&
+    (plugin
+      ? sortsToolRows(plugin.table, sorted.id)
+      : entry.table && TABLE_SORT_FIELDS.has(sorted.id));
+  const sort = sortable
+    ? sortParam([{ field: sorted.id, dir: sorted.desc ? "desc" : "asc" }])
+    : undefined;
 
   const knownTagIds = useKnownTagIds(filters.tag_ids ?? NO_TAGS);
   const listFilters: ToolIndexFilters["list"] = {
-    ...filters,
+    ...toolListParams(filters),
     search: search || undefined,
     // A tag picked in the tree narrows by it; with none picked, the
     // filter panel's tags still apply.
@@ -836,7 +843,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   // Counted from the fields as set rather than from the debounced search, so
   // the badge and "Clear all" answer the keystroke instead of trailing it.
   // Each property condition counts as a filter of its own.
-  const { property_filters: propertyFilters, ...fields } = filters;
+  const { properties = [], ...fields } = filters;
   const activeFilterCount =
     Object.values(fields).filter((value) =>
       Array.isArray(value)
@@ -844,7 +851,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
         : typeof value === "string"
           ? value.trim()
           : value != null
-    ).length + parsePropertyFilters(propertyFilters).length;
+    ).length + properties.length;
 
   // The reader's own order covers the whole list, and a drop sends the list's
   // opening rows: so only the live list, in that order, unnarrowed, on its
@@ -854,7 +861,7 @@ const ToolIndexBody = ({ tool, entry, fixedInitiativeId, canCreate }: ToolIndexB
   const draggable =
     reorder !== null &&
     view === "active" &&
-    !sort.sort_by &&
+    !sort &&
     page === 1 &&
     activeFilterCount === 0 &&
     !search &&

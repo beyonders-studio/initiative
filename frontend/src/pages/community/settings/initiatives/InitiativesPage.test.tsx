@@ -53,8 +53,10 @@ const MEMBER_ROLE = {
 function stubTable(managers: ReturnType<typeof buildInitiativeMember>[]) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   server.use(
-    communityHttp.get("/initiatives/", () =>
-      HttpResponse.json([buildInitiative({ id: INITIATIVE_ID, name: "Apollo", member_count: 3 })])
+    communityHttp.get("/initiatives", () =>
+      HttpResponse.json({
+        items: [buildInitiative({ id: INITIATIVE_ID, name: "Apollo", member_count: 3 })],
+      })
     ),
     // Only the managers: an answer to anything wider would hand the picker
     // people who are not.
@@ -63,7 +65,9 @@ function stubTable(managers: ReturnType<typeof buildInitiativeMember>[]) {
         ? HttpResponse.json(buildPage(managers))
         : HttpResponse.json({ detail: "unexpected roster read" }, { status: 400 })
     ),
-    communityHttp.get("/initiatives/:id/roles", () => HttpResponse.json([PM_ROLE, MEMBER_ROLE])),
+    communityHttp.get("/initiatives/:id/roles", () =>
+      HttpResponse.json({ items: [PM_ROLE, MEMBER_ROLE] })
+    ),
     // The community's member search — what the picker offers, and how it learns
     // whether a manager is a community admin.
     communityHttp.get("/users/search", () =>
@@ -207,11 +211,13 @@ describe("InitiativesPage roster and rules", () => {
   it("keeps archived initiatives in a view of their own", async () => {
     stubTable([]);
     server.use(
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([
-          buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
-          buildInitiative({ id: 8, name: "Gemini", archived_at: "2026-01-01T00:00:00Z" }),
-        ])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({
+          items: [
+            buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
+            buildInitiative({ id: 8, name: "Gemini", archived_at: "2026-01-01T00:00:00Z" }),
+          ],
+        })
       )
     );
     const user = userEvent.setup();
@@ -269,13 +275,15 @@ describe("InitiativesPage roster and rules", () => {
     let saved: unknown;
     server.use(
       // CI is placed in Apollo only, so Gemini is never changed.
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([
-          buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
-          buildInitiative({ id: 8, name: "Gemini" }),
-        ])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({
+          items: [
+            buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
+            buildInitiative({ id: 8, name: "Gemini" }),
+          ],
+        })
       ),
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             {
@@ -340,13 +348,15 @@ describe("InitiativesPage roster and rules", () => {
     stubTable([]);
     let saved: unknown;
     server.use(
-      communityHttp.get("/initiatives/", () =>
-        HttpResponse.json([
-          buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
-          buildInitiative({ id: 8, name: "Gemini" }),
-        ])
+      communityHttp.get("/initiatives", () =>
+        HttpResponse.json({
+          items: [
+            buildInitiative({ id: INITIATIVE_ID, name: "Apollo" }),
+            buildInitiative({ id: 8, name: "Gemini" }),
+          ],
+        })
       ),
-      communityHttp.get("/plugins/", () =>
+      communityHttp.get("/plugins", () =>
         HttpResponse.json({
           items: [
             // Switched off in the community: its rule is still the community's.

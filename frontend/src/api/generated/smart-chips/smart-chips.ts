@@ -41,7 +41,7 @@ export const readSmartChips = (
 ) => {
   return apiMutator<SmartChipStateList>(
     {
-      url: `/api/v1/c/${communityId}/smart-chips/`,
+      url: `/api/v1/c/${communityId}/smart-chips`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: referenceRead,

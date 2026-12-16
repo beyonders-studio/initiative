@@ -23,7 +23,7 @@ function stubCreate() {
   const rolePatches: Record<string, unknown>[] = [];
   const patchedInitiatives: string[] = [];
   server.use(
-    communityHttp.post("/initiatives/", async ({ request }) => {
+    communityHttp.post("/initiatives", async ({ request }) => {
       created.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json(buildInitiative({ id: 7, name: "Apollo" }), { status: 201 });
     }),
@@ -31,16 +31,18 @@ function stubCreate() {
       // A roles lookup against an initiative that is not the one just created
       // is the bug, so answer it the way the server would: with nothing.
       String(params.id) === "7"
-        ? HttpResponse.json([
-            {
-              id: 1,
-              name: "moderator",
-              display_name: "Moderator",
-              is_manager: true,
-              permissions: {},
-            },
-            { id: 2, name: "member", display_name: "Member", is_manager: false, permissions: {} },
-          ])
+        ? HttpResponse.json({
+            items: [
+              {
+                id: 1,
+                name: "moderator",
+                display_name: "Moderator",
+                is_manager: true,
+                permissions: {},
+              },
+              { id: 2, name: "member", display_name: "Member", is_manager: false, permissions: {} },
+            ],
+          })
         : new HttpResponse(null, { status: 404 })
     ),
     communityHttp.patch("/initiatives/:id/roles/:roleId", async ({ request, params }) => {

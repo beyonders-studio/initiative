@@ -48,7 +48,7 @@ async def _create_sheet(
     }
     if content is not None:
         payload["content"] = content
-    return await client.post(a.g("/files/"), headers=a.headers, json=payload)
+    return await client.post(a.g("/files"), headers=a.headers, json=payload)
 
 
 async def _stored_content(
@@ -520,7 +520,7 @@ async def test_import_returns_sheets_to_a_writer_without_writing_the_file(
     assert response.status_code in (403, 404)
 
     created = await client.post(
-        author.g("/files/"),
+        author.g("/files"),
         headers=author.headers,
         json={
             "name": "Just notes",

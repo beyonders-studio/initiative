@@ -20,6 +20,7 @@ from app.core.tools import Tool
 from app.db.guild_standing import GuildContext
 from app.models.tenant.initiative import Initiative
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.initiative_pin import (
     InitiativePinRead,
     InitiativePinsWrite,
@@ -101,26 +102,28 @@ async def _listed(
     return [serialize_pin(p, community_id=context.guild_id) for p in pinned]
 
 
-@router.get("/pins", response_model=list[InitiativePinRead])
+@router.get("/pins", response_model=ItemList[InitiativePinRead])
 async def list_initiative_pins(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
     initiative_id: int | None = Query(default=None),
-) -> list[InitiativePinRead]:
+) -> ItemList[InitiativePinRead]:
     """The pins the caller can read, of one initiative or of every initiative
     they read: each tool's in the order the caller keeps its list in."""
-    return await _listed(session, current_user, guild_context, initiative_id)
+    return ItemList(
+        items=await _listed(session, current_user, guild_context, initiative_id)
+    )
 
 
-@router.put("/{initiative_id}/pins", response_model=list[InitiativePinRead])
+@router.put("/{initiative_id}/pins", response_model=ItemList[InitiativePinRead])
 async def set_initiative_pins(
     initiative_id: int,
     pins_in: InitiativePinsWrite,
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> list[InitiativePinRead]:
+) -> ItemList[InitiativePinRead]:
     """Make the listed tools what the initiative pins. A pin the caller cannot
     read is left as it is."""
     await _managed(session, guild_context, initiative_id)
@@ -140,12 +143,14 @@ async def set_initiative_pins(
     ]
     await service.set_pins(session, initiative_id=initiative_id, pins=listed)
     await session.commit()
-    return await _listed(session, current_user, guild_context, initiative_id)
+    return ItemList(
+        items=await _listed(session, current_user, guild_context, initiative_id)
+    )
 
 
 @router.put(
     "/{initiative_id}/pins/{kind}/{entity_id}",
-    response_model=list[InitiativePinRead],
+    response_model=ItemList[InitiativePinRead],
 )
 async def pin_tool(
     initiative_id: int,
@@ -154,7 +159,7 @@ async def pin_tool(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> list[InitiativePinRead]:
+) -> ItemList[InitiativePinRead]:
     """Pin one of the initiative's tools. Pinning one already pinned changes
     nothing."""
     await _managed(session, guild_context, initiative_id)
@@ -165,12 +170,14 @@ async def pin_tool(
         session, initiative_id=initiative_id, kind=kind, entity_id=tool_id
     )
     await session.commit()
-    return await _listed(session, current_user, guild_context, initiative_id)
+    return ItemList(
+        items=await _listed(session, current_user, guild_context, initiative_id)
+    )
 
 
 @router.delete(
     "/{initiative_id}/pins/{kind}/{entity_id}",
-    response_model=list[InitiativePinRead],
+    response_model=ItemList[InitiativePinRead],
 )
 async def unpin_tool(
     initiative_id: int,
@@ -179,7 +186,7 @@ async def unpin_tool(
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> list[InitiativePinRead]:
+) -> ItemList[InitiativePinRead]:
     """Unpin one of the initiative's tools. Unpinning one not pinned changes
     nothing."""
     await _managed(session, guild_context, initiative_id)
@@ -188,4 +195,6 @@ async def unpin_tool(
     )
     await service.unpin(session, kind=kind, entity_id=tool_id)
     await session.commit()
-    return await _listed(session, current_user, guild_context, initiative_id)
+    return ItemList(
+        items=await _listed(session, current_user, guild_context, initiative_id)
+    )

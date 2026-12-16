@@ -102,7 +102,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         headers={"Authorization": f"Bearer {asking}", "user-agent": CHROME_MAC},
     )
     assert listed.status_code == 200
-    rows = listed.json()
+    rows = listed.json()["items"]
 
     labels = {row["label"] for row in rows}
     assert labels == {"Chrome on macOS", "Firefox on Windows"}
@@ -130,7 +130,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "/api/v1/auth/sessions",
         headers={"Authorization": f"Bearer {login.json()['access_token']}"},
     )
-    started = before.json()[0]["started_at"]
+    started = before.json()["items"][0]["started_at"]
 
     rotated = await client.post("/api/v1/auth/refresh")
     assert rotated.status_code == 200
@@ -139,7 +139,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "/api/v1/auth/sessions",
         headers={"Authorization": f"Bearer {rotated.json()['access_token']}"},
     )
-    rows = after.json()
+    rows = after.json()["items"]
     # Still one sign-in, still dated from it.
     assert len(rows) == 1
     assert rows[0]["started_at"] == started
@@ -151,7 +151,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "/api/v1/auth/sessions",
         headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
     )
-    target = listed.json()[0]["id"]
+    target = listed.json()["items"][0]["id"]
 
     stranger = await create_user(session, email="stranger@example.com")
     refused = await client.delete(
@@ -165,7 +165,7 @@ async def test_the_list_names_each_browser_and_marks_the_one_asking(
         "/api/v1/auth/sessions",
         headers={"Authorization": f"Bearer {theirs.json()['access_token']}"},
     )
-    assert len(still_there.json()) == 1
+    assert len(still_there.json()["items"]) == 1
 
     client.cookies.clear()
     user = await _signed_in_user(session, "sessions-key@example.com")
@@ -196,7 +196,7 @@ async def test_ending_a_session_stops_it_renewing(
     asking = await _sign_in(client, "end-one@example.com", user_agent=CHROME_MAC)
     headers = {"Authorization": f"Bearer {asking.json()['access_token']}"}
 
-    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
+    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()["items"]
     target = next(row for row in rows if row["label"] == "Firefox on Windows")
     assert target["message_device_id"] == keys
 
@@ -218,7 +218,9 @@ async def test_ending_a_session_stops_it_renewing(
     client.cookies.set("refresh_token", doomed_refresh, path="/api/v1/auth")
     assert (await client.post("/api/v1/auth/refresh")).status_code == 401
 
-    remaining = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
+    remaining = (await client.get("/api/v1/auth/sessions", headers=headers)).json()[
+        "items"
+    ]
     assert [row["label"] for row in remaining] == ["Chrome on macOS"]
     assert await session.get(DmDevice, uuid.UUID(keys)) is None
 
@@ -241,7 +243,9 @@ async def test_signing_out_everywhere_else_takes_the_phones_too(
     client.cookies.clear()
     asking = await _sign_in(client, "sweep-phones@example.com", user_agent=CHROME_MAC)
     headers = {"Authorization": f"Bearer {asking.json()['access_token']}"}
-    listed = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
+    listed = (await client.get("/api/v1/auth/sessions", headers=headers)).json()[
+        "items"
+    ]
     assert [
         row["device"] for row in listed if row["message_device_id"] == phone_keys
     ] == [True]
@@ -249,7 +253,7 @@ async def test_signing_out_everywhere_else_takes_the_phones_too(
     swept = await client.post("/api/v1/auth/sessions/revoke-others", headers=headers)
     assert swept.status_code == 204
 
-    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
+    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()["items"]
     live = [row for row in rows if row["id"] is not None]
     assert [(row["label"], row["is_current"]) for row in live] == [
         ("Chrome on macOS", True)
@@ -364,7 +368,7 @@ async def test_open_connections_follow_the_sign_ins_they_were_opened_on(
     on_doomed = await _open_stream(streams, doomed.json()["access_token"], session)
     on_asking = await _open_stream(streams, asking_token, session)
 
-    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()
+    rows = (await client.get("/api/v1/auth/sessions", headers=headers)).json()["items"]
     target = next(row for row in rows if row["label"] == "Firefox on Windows")
     ended = await client.delete(
         f"/api/v1/auth/sessions/{target['id']}", headers=headers

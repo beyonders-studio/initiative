@@ -10,7 +10,7 @@ excluded from the report formats, matching the on-screen list defaults — save
 the ones archived along with the project, which the list shows too.
 
 ``filters.tasks`` narrows each project's tasks to those the task list
-answers with the same filters (``TaskFilters``), in the order its ``sorting``
+answers with the same filters (``TaskFilters``), in the order its ``sort``
 asks for; without it, every task rides, in the project's own order.
 
 Access rule for every format: the owner rung on the project, or read from an
@@ -53,12 +53,12 @@ from app.services.permissions import EXPORT_ACCESS
 
 class TaskFilters(BaseModel):
     """The tasks a project's export carries: those the task list shows with
-    these filters, as ``GET /tasks/`` takes them."""
+    these filters, as ``GET /tasks`` takes them."""
 
     model_config = ConfigDict(extra="forbid")
 
     conditions: str | None = None
-    sorting: str | None = None
+    sort: str | None = None
     include_archived: bool = False
     #: The layout fields the reader's table of the project shows, which its
     #: report shows (``tasks_table.task_columns``).
@@ -74,12 +74,12 @@ class TaskFilters(BaseModel):
         check_task_conditions(value)
         return value
 
-    @field_validator("sorting")
+    @field_validator("sort")
     @classmethod
     def _sortable(cls, value: str | None) -> str | None:
-        from app.db.query import parse_sort_fields
+        from app.services.tenant.task_queries import check_task_sort
 
-        parse_sort_fields(value)
+        check_task_sort(value)
         return value
 
 
@@ -286,7 +286,7 @@ async def _matching(
     from app.services.tenant import task_queries
 
     query = await task_queries.parse_task_list_query(
-        session, tasks.conditions, tasks.sorting, tz
+        session, tasks.conditions, tasks.sort, tz
     )
     build = await task_queries.guild_task_query_builder(
         session,

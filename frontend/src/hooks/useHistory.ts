@@ -87,12 +87,12 @@ export const useItemHistory = (kind: string, itemId: number, enabled = true) => 
         communityId,
         kind,
         itemId,
-        { before: pageParam, limit: PAGE_SIZE },
+        { cursor: pageParam, limit: PAGE_SIZE },
         undefined,
         signal
       ),
     initialPageParam: null as number | null,
-    getNextPageParam: (last) => last.next_before ?? undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 0,
   });
 };

@@ -78,13 +78,13 @@ export const listPosts = (
   signal?: AbortSignal
 ) => {
   return apiMutator<PostListResponse>(
-    { url: `/api/v1/c/${communityId}/posts/`, method: "GET", params, signal },
+    { url: `/api/v1/c/${communityId}/posts`, method: "GET", params, signal },
     options
   );
 };
 
 export const getListPostsQueryKey = (communityId: number, params?: ListPostsParams) => {
-  return [`/api/v1/c/${communityId}/posts/`, ...(params ? [params] : [])] as const;
+  return [`/api/v1/c/${communityId}/posts`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPostsQueryOptions = <
@@ -208,7 +208,7 @@ export const createPost = (
 ) => {
   return apiMutator<PostRead>(
     {
-      url: `/api/v1/c/${communityId}/posts/`,
+      url: `/api/v1/c/${communityId}/posts`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: postCreate,

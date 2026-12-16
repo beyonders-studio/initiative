@@ -838,10 +838,14 @@ async def test_a_large_export_is_a_job_only_its_creator_downloads(
         await client.get(a.g(f"/data-jobs/{job_id}"), headers=admin.headers)
     ).status_code == 200
     # List views scope the same way.
-    assert (await client.get(a.g("/data-jobs/"), headers=other.headers)).json() == []
+    assert (await client.get(a.g("/data-jobs"), headers=other.headers)).json()[
+        "items"
+    ] == []
     assert [
         j["id"]
-        for j in (await client.get(a.g("/data-jobs/"), headers=a.headers)).json()
+        for j in (await client.get(a.g("/data-jobs"), headers=a.headers)).json()[
+            "items"
+        ]
     ] == [job_id]
 
     await _run_worker()
@@ -2656,7 +2660,7 @@ async def test_initiative_backup_includes_read_only_projects(
     roles = await client.get(
         owner.g(f"/initiatives/{owner.initiative.id}/roles"), headers=owner.headers
     )
-    member_role = next(r["id"] for r in roles.json() if r["name"] == "member")
+    member_role = next(r["id"] for r in roles.json()["items"] if r["name"] == "member")
     demoted = await client.patch(
         owner.g(f"/initiatives/{owner.initiative.id}/members/{exporter.user.id}"),
         headers=owner.headers,
@@ -2973,7 +2977,7 @@ async def test_backup_filters_narrow_each_tool_and_are_not_kept(
                 {
                     "tasks": {
                         "include_archived": True,
-                        "sorting": json.dumps([{"field": "title", "dir": "desc"}]),
+                        "sort": "-title",
                     }
                 }
             ),

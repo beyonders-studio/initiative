@@ -12,7 +12,7 @@ const NAME = "Session 1 Recap: Into the Mists";
 test("suggestions", async ({ page }) => {
   // Its writer, suggesting in their own session recap.
   await signInAs(page, "user1@example.com");
-  const listed = await send(page, "GET", "/c/1/files/?page_size=100");
+  const listed = await send(page, "GET", "/c/1/files?page_size=100");
   const { items } = JSON.parse(listed.text) as {
     items: { id: number; initiative_id: number; name: string }[];
   };

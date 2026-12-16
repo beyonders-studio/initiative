@@ -624,9 +624,16 @@ describe("WhatsNewPage", () => {
       stubChangelog(),
       http.get("/api/v1/ideas/shipped", ({ request }) => {
         asked.push(new URL(request.url).searchParams.get("release"));
-        return HttpResponse.json([
-          buildIdea({ title: "Resumable uploads", status: shipped, votes: 12, release: "0.73.2" }),
-        ]);
+        return HttpResponse.json({
+          items: [
+            buildIdea({
+              title: "Resumable uploads",
+              status: shipped,
+              votes: 12,
+              release: "0.73.2",
+            }),
+          ],
+        });
       })
     );
     renderPost(CLOUD_ORIGIN);
@@ -651,7 +658,7 @@ describe("WhatsNewPage", () => {
       stubChangelog(),
       http.get("/api/v1/ideas/shipped", () => {
         asked += 1;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ items: [] });
       })
     );
     const cloud = renderPost(CLOUD_ORIGIN);

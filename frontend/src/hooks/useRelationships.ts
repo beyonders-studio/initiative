@@ -24,6 +24,7 @@ import {
   useGetRelationsNeighbourhood,
   useListRelationships,
 } from "@/api/generated/relationships/relationships";
+import { itemsOf } from "@/api/items";
 import { invalidate, q } from "@/api/query-keys";
 import { createRelationship, removeRelationship, setRelated } from "@/api/relationships";
 import { useActiveCommunityId } from "@/hooks/useActiveCommunityId";
@@ -46,7 +47,7 @@ export const useRelationshipsFor = (entity: EndpointRef, options?: { enabled?: b
     other_type: null,
     direction: "both" as const,
   };
-  return useListRelationships(communityId, params, { query: options });
+  return useListRelationships(communityId, params, { query: { ...options, select: itemsOf } });
 };
 
 /** A tool, by its kind (a built-in tool's or a tool plug-in's), and which one

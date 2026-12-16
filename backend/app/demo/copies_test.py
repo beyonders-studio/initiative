@@ -110,7 +110,7 @@ async def pitch(demo, client, acting_user, session):
         },
     )
     installed = await client.post(
-        a.g("/plugins/"), headers=a.headers, json={"listing_uid": PITCH_PLUGIN}
+        a.g("/plugins"), headers=a.headers, json={"listing_uid": PITCH_PLUGIN}
     )
     assert installed.status_code == 201, installed.text
     queued = await client.get(a.g("/exports/community"), headers=a.headers)
@@ -178,11 +178,11 @@ async def test_two_openings_make_two_copies_apart(pitch, client, session):
     for opened in (first, second):
         assert bea in await _roster(session, opened["community_id"])
     other = await client.get(
-        f"/api/v1/c/{second['community_id']}/initiatives/", headers=first_headers
+        f"/api/v1/c/{second['community_id']}/initiatives", headers=first_headers
     )
     assert other.status_code == 403
     created = await client.post(
-        "/api/v1/communities/", json={"name": "Mine"}, headers=second_headers
+        "/api/v1/communities", json={"name": "Mine"}, headers=second_headers
     )
     assert created.status_code == 403
     assert created.json()["code"] == GuildMessages.COMMUNITY_CREATION_DEMO_ACCOUNT
@@ -234,7 +234,7 @@ async def test_a_link_seats_the_visitor_in_its_role(pitch, client, session):
             ).all()
         )
         assert initiatives and joined == initiatives, role
-        tasks = await client.get(f"/api/v1/c/{copy_id}/tasks/", headers=headers)
+        tasks = await client.get(f"/api/v1/c/{copy_id}/tasks", headers=headers)
         assert tasks.status_code == 200, tasks.text
         assert [t["title"] for t in tasks.json()["items"]] == ["Proof the dough"]
 

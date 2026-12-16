@@ -28,6 +28,7 @@ from app.db.tool_rows import table_of
 from app.models.platform.user import User
 from app.models.tenant.tag import Tag
 from app.schemas.kinds import require_kind
+from app.schemas.query import ItemList
 from app.schemas.tenant.comment import ToolCommentSettings
 from app.schemas.tenant.tag import TagSetRequest, TagSummary
 from app.schemas.tenant.tool import ToolReorderRequest
@@ -66,7 +67,7 @@ async def reorder_tool(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.put("/{tool}/{tool_id}/tags", response_model=list[TagSummary])
+@router.put("/{tool}/{tool_id}/tags", response_model=ItemList[TagSummary])
 async def set_tool_tags(
     tool: str,
     tool_id: int,
@@ -74,7 +75,7 @@ async def set_tool_tags(
     session: RLSSessionDep,
     current_user: Annotated[User, Depends(get_current_active_user)],
     guild_context: GuildContextDep,
-) -> list[TagSummary]:
+) -> ItemList[TagSummary]:
     """Set tags on any tool entity. Replaces all existing tags with the
     provided list and returns the entity's new tags. Requires write access."""
     tools = guild_context.tools
@@ -99,7 +100,7 @@ async def set_tool_tags(
     sockets.signal(guild_context.guild_id, tools.by_kind[tool], row.id, "updated")
 
     if not tag_ids:
-        return []
+        return ItemList(items=[])
     # Re-read under the session-wide soft-delete filter. A tag trashed by a
     # concurrent request between the write above and this read is filtered out
     # here — skip it rather than KeyError (the tag service drops an assignment
@@ -109,11 +110,13 @@ async def set_tool_tags(
         tag.id: tag
         for tag in (await session.exec(select(Tag).where(Tag.id.in_(tag_ids)))).all()
     }
-    return [
-        TagSummary(id=tag.id, name=tag.name, color=tag.color)
-        for tag_id in tag_ids
-        if (tag := tags_by_id.get(tag_id)) is not None
-    ]
+    return ItemList(
+        items=[
+            TagSummary(id=tag.id, name=tag.name, color=tag.color)
+            for tag_id in tag_ids
+            if (tag := tags_by_id.get(tag_id)) is not None
+        ]
+    )
 
 
 @router.put("/{tool}/{tool_id}/comments", response_model=ToolCommentSettings)

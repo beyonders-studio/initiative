@@ -166,7 +166,7 @@ async def install_tool_plugin(
         )
     await post_commit.settle(session)
     response = await client.post(
-        seat.g("/plugins/"),
+        seat.g("/plugins"),
         headers=seat.headers,
         json={"listing_uid": uid, "placements": placements},
     )

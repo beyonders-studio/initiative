@@ -32,21 +32,22 @@ from app.schemas.platform.settings import (
     PlatformProviderDefaultRead,
     PlatformProviderDefaultUpdate,
 )
+from app.schemas.query import ItemList
 from app.services.auth import provider_defaults, provider_probe, provider_registry
 
 router = APIRouter()
 
 
-@router.get("/", response_model=list[AuthProviderOwnerRead])
+@router.get("", response_model=ItemList[AuthProviderOwnerRead])
 async def list_auth_providers(
     session: SystemSessionDep,
     _owner: ConfigManageDep,
-) -> list[AuthProviderOwnerRead]:
-    return await provider_registry.list_providers(session)
+) -> ItemList[AuthProviderOwnerRead]:
+    return ItemList(items=await provider_registry.list_providers(session))
 
 
 @router.post(
-    "/", response_model=AuthProviderOwnerRead, status_code=status.HTTP_201_CREATED
+    "", response_model=AuthProviderOwnerRead, status_code=status.HTTP_201_CREATED
 )
 async def create_auth_provider(
     provider_in: AuthProviderCreate,

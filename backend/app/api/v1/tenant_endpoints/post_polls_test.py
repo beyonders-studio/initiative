@@ -63,7 +63,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
     )
 
     created = await client.post(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         json={
             "name": "Session night",
@@ -84,7 +84,7 @@ async def test_the_author_asks_the_question_and_rewrites_it_within_its_locks(
     mine = await create_post(session, a.initiative, a.user, name="Mine")
     theirs = await create_post(session, a.initiative, b.user, name="Theirs")
     unread = await client.get(
-        a.g("/posts/"),
+        a.g("/posts"),
         headers=a.headers,
         params={"initiative_id": a.initiative.id, "unread": True},
     )
@@ -340,7 +340,7 @@ async def test_a_reader_answers_an_open_published_poll_once(
     assert both.json()["poll"]["total_voters"] == 1
     assert [o["vote_count"] for o in both.json()["poll"]["options"]] == [1, 1]
     board = await client.get(
-        a.g("/posts/"), headers=a.headers, params={"initiative_id": a.initiative.id}
+        a.g("/posts"), headers=a.headers, params={"initiative_id": a.initiative.id}
     )
     assert board.status_code == 200, board.text
     row = next(item for item in board.json()["items"] if item["id"] == multi.id)

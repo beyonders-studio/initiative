@@ -26,6 +26,7 @@ import type {
   AuthProviderOwnerRead,
   AuthProviderProbeResult,
   AuthProviderUpdate,
+  ItemListAuthProviderOwnerRead,
   PlatformProviderDefaultRead,
   PlatformProviderDefaultUpdate,
   Problem,
@@ -58,14 +59,14 @@ export const listAuthProviders = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<AuthProviderOwnerRead[]>(
-    { url: `/api/v1/settings/auth/providers/`, method: "GET", signal },
+  return apiMutator<ItemListAuthProviderOwnerRead>(
+    { url: `/api/v1/settings/auth/providers`, method: "GET", signal },
     options
   );
 };
 
 export const getListAuthProvidersQueryKey = () => {
-  return [`/api/v1/settings/auth/providers/`] as const;
+  return [`/api/v1/settings/auth/providers`] as const;
 };
 
 export const getListAuthProvidersQueryOptions = <
@@ -173,7 +174,7 @@ export const createAuthProvider = (
 ) => {
   return apiMutator<AuthProviderOwnerRead>(
     {
-      url: `/api/v1/settings/auth/providers/`,
+      url: `/api/v1/settings/auth/providers`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: authProviderCreate,

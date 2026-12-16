@@ -32,6 +32,7 @@ import { useServerTableState } from "@/hooks/useServerTableState";
 import { useTagEntities } from "@/hooks/useTags";
 import { useTasks } from "@/hooks/useTasks";
 import { useCommunityPath } from "@/lib/communityUrl";
+import { sortParam } from "@/lib/filters/listParams";
 import { taskSortFields } from "@/lib/filters/taskFilters";
 import { taskFields } from "@/lib/layouts/tasks";
 import { hitIcon, searchHitPath } from "@/lib/searchResults";
@@ -188,13 +189,12 @@ const TagTasksTable = ({ tagId }: { tagId: number }) => {
   const [pageSize, setPageSize] = useState(FIRST_PAGE_SIZE);
   const [sorting, setSorting] = useState<SortingState>([]);
 
-  const sort = taskSortFields(sorting);
   const { data, isLoading, isError, isPlaceholderData, refetch } = useTasks(
     {
       conditions: [{ field: "tag_ids", op: "in_", value: [tagId] }],
       page,
       page_size: pageSize,
-      ...(sort.length > 0 ? { sorting: sort } : {}),
+      sort: sortParam(taskSortFields(sorting)),
     },
     { placeholderData: keepPreviousData }
   );

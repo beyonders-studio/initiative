@@ -37,7 +37,7 @@ async def test_each_request_through_a_grant_is_written_down(
     assert issued.status_code == 201, issued.text
     capfd.readouterr()
 
-    reached = await client.get(f"/api/v1/c/{guild.id}/initiatives/", headers=a.headers)
+    reached = await client.get(f"/api/v1/c/{guild.id}/initiatives", headers=a.headers)
     assert reached.status_code == 200, reached.text
 
     (line,) = emitted(capfd, PAM)
@@ -49,7 +49,7 @@ async def test_each_request_through_a_grant_is_written_down(
     assert line["is_write"] is False
     assert line["detail"] == {
         "method": "GET",
-        "route": "/api/v1/c/{community_id}/initiatives/",
+        "route": "/api/v1/c/{community_id}/initiatives",
         "status": 200,
         "reached": {"community_id": guild.id},
     }
@@ -62,7 +62,7 @@ async def test_each_request_through_a_grant_is_written_down(
     assert context["request_id"]
 
     refused = await client.post(
-        f"/api/v1/c/{guild.id}/initiatives/",
+        f"/api/v1/c/{guild.id}/initiatives",
         json={"name": "Not mine to make"},
         headers=a.headers,
     )
@@ -83,7 +83,7 @@ async def test_each_request_through_a_grant_is_written_down(
     }
 
     reached = await client.get(
-        f"/api/v1/c/{guild.id}/initiatives/", headers=member.headers
+        f"/api/v1/c/{guild.id}/initiatives", headers=member.headers
     )
     assert reached.status_code == 200
     assert emitted(capfd, PAM) == []

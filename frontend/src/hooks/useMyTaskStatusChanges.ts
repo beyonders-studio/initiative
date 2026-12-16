@@ -19,6 +19,7 @@ import type {
 } from "@/api/generated/initiativeAPI.schemas";
 import { listTaskStatuses } from "@/api/generated/task-statuses/task-statuses";
 import { getListMyTasksQueryKey } from "@/api/generated/tasks/tasks";
+import { itemsOf } from "@/api/items";
 import { useCommunities } from "@/hooks/useCommunities";
 import { useUpdateTaskInCommunity } from "@/hooks/useTasks";
 import { toast } from "@/lib/mascotToast";
@@ -182,7 +183,7 @@ export function useMyTaskStatusChanges() {
       }
       // Explicit community address: the project lives in the task's community, which
       // need not be the user's current context on these cross-community pages.
-      const statuses = await listTaskStatuses(communityId, projectId);
+      const statuses = itemsOf(await listTaskStatuses(communityId, projectId));
       const merged = cached
         ? [
             ...cached.statuses,

@@ -4,6 +4,7 @@ import {
   useGetPlatformAiSettings,
   useListPlatformConnections,
 } from "@/api/generated/ai-settings/ai-settings";
+import { itemsOf } from "@/api/items";
 import {
   AIConnectionManager,
   type ConnectionMutations,
@@ -42,7 +43,7 @@ export const AIPage = () => {
       toast.success(result.enabled ? t("platformAI.enabledToast") : t("platformAI.disabledToast")),
   });
   const connectionsQuery = useListPlatformConnections({
-    query: { enabled: isPlatformOwner && enabled },
+    query: { enabled: isPlatformOwner && enabled, select: itemsOf },
   });
 
   const mutations: ConnectionMutations = {

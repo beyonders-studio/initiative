@@ -77,7 +77,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
 
     async def listed(*conditions: dict, path: str | None = None, **params) -> set[int]:
         response = await client.get(
-            path or a.g("/tasks/"),
+            path or a.g("/tasks"),
             params={"conditions": json.dumps(list(conditions)), **params},
             headers=a.headers,
         )
@@ -165,25 +165,25 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         await assign_tag(session, task, tag)
     await session.commit()
 
-    async def titles(*conditions: dict, sorting: list | None = None) -> list[str]:
+    async def titles(*conditions: dict, sort: str | None = None) -> list[str]:
         response = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={
                 "conditions": json.dumps([_in_project(sorted_project), *conditions]),
-                **({"sorting": json.dumps(sorting)} if sorting else {}),
+                **({"sort": sort} if sort else {}),
             },
             headers=a.headers,
         )
         assert response.status_code == 200, response.text
         return [row["title"] for row in response.json()["items"]]
 
-    for field, direction, want in (
-        ("status_position", "asc", ["Backlog", "Untagged", "Done"]),
-        ("tag_name", "asc", ["Backlog", "Done", "Untagged"]),
-        ("tag_name", "desc", ["Done", "Backlog", "Untagged"]),
+    for sort, want in (
+        ("status_position", ["Backlog", "Untagged", "Done"]),
+        ("tag_name", ["Backlog", "Done", "Untagged"]),
+        ("-tag_name", ["Done", "Backlog", "Untagged"]),
     ):
-        got = await titles(sorting=[{"field": field, "dir": direction}])
-        assert got == want, (field, direction, got)
+        got = await titles(sort=sort)
+        assert got == want, (sort, got)
     assert await titles(
         {"field": "task_status_id", "op": "in_", "value": [untagged.task_status_id]}
     ) == ["Untagged"]
@@ -208,7 +208,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
     )
     bare = await create_task(session, a.project)
     response = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         params={"conditions": json.dumps([_in_project(a.project)])},
         headers=a.headers,
     )
@@ -297,7 +297,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         [{"field": "nope", "op": "eq", "value": 1}],
     ):
         response = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps(conditions)},
             headers=a.headers,
         )
@@ -323,7 +323,7 @@ async def test_the_task_list_filters_sorts_groups_and_excerpts(
         earlier.id,
     }
     response = await client.get(
-        a.g("/tasks/"), params={"page_size": 0}, headers=a.headers
+        a.g("/tasks"), params={"page_size": 0}, headers=a.headers
     )
     assert response.status_code == 200
     assert with_project.id not in {t["id"] for t in response.json()["items"]}
@@ -371,7 +371,7 @@ async def test_conditions_reach_linked_and_naming_items(
 
     async def listed(actor, *conditions: dict) -> set[int]:
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={
                 "conditions": json.dumps([_in_project(reader.project), *conditions])
             },
@@ -453,7 +453,7 @@ async def test_conditions_reach_linked_and_naming_items(
         [{"named_in": {"kind": "nothing", "property_id": idea_field.id}}],
     ):
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={"conditions": json.dumps(conditions)},
             headers=reader.headers,
         )
@@ -486,7 +486,7 @@ async def test_a_task_reaches_only_who_its_project_reaches(
 
     async def listed(actor, *conditions: dict) -> set[int]:
         response = await client.get(
-            owner.g("/tasks/"),
+            owner.g("/tasks"),
             params={"conditions": json.dumps(list(conditions))},
             headers=actor.headers,
         )
@@ -536,7 +536,7 @@ async def test_a_task_reaches_only_who_its_project_reaches(
 
     # A guild member outside the initiative gets 404 for every verb.
     created = await client.post(
-        outsider.g("/tasks/"),
+        outsider.g("/tasks"),
         headers=outsider.headers,
         json={"title": "Forbidden Task", "project_id": owner.project.id},
     )
@@ -573,7 +573,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
 
     # The read embeds a creator summary: the handle, and the guild name.
     authored = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "Authored Task", "project_id": a.project.id},
     )
@@ -601,7 +601,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         "recurrence": "FREQ=WEEKLY;BYDAY=MO",
         "tz": "Europe/Berlin",
     }
-    response = await client.post(a.g("/tasks/"), headers=a.headers, json=payload)
+    response = await client.post(a.g("/tasks"), headers=a.headers, json=payload)
     assert response.status_code == 201
     data = response.json()
     assert data["title"] == "New Task"
@@ -612,13 +612,13 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
         1440,
     )
     hourly = await client.post(
-        a.g("/tasks/"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
+        a.g("/tasks"), headers=a.headers, json={**payload, "recurrence": "FREQ=HOURLY"}
     )
     assert hourly.status_code == 422
 
     # Created with a checklist up to the cap; the list carries its progress.
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Ship the redesign",
@@ -640,14 +640,14 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     assert data["checklist"][1]["id"]
     assert data["checklist_progress"] == {"completed": 1, "total": 2}
     listing = await client.get(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         params={"conditions": json.dumps([_in_project(a.project)])},
         headers=a.headers,
     )
     listed = next(item for item in listing.json()["items"] if item["id"] == data["id"])
     assert listed["checklist_progress"] == {"completed": 1, "total": 2}
     too_long = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Too much",
@@ -665,7 +665,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     tag1 = await create_tag(session, a.guild, name="urgent")
     tag2 = await create_tag(session, a.guild, name="backend")
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Tagged Task",
@@ -676,7 +676,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
     assert response.status_code == 201
     assert {t["id"] for t in response.json()["tags"]} == {tag1.id, tag2.id}
     response = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={
             "title": "Should Not Exist",
@@ -859,7 +859,7 @@ async def test_a_task_is_written_with_its_tags_checklist_and_description(
             json={"done": done},
         )
         assert response.status_code == 200, response.text
-        return [(i["id"], i["done"]) for i in response.json()]
+        return [(i["id"], i["done"]) for i in response.json()["items"]]
 
     assert await tick("two", True) == [("one", False), ("two", True), ("three", False)]
     assert await tick("one", True) == [("one", True), ("two", True), ("three", False)]
@@ -1113,7 +1113,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 
     async def make(**body: Any):
         return await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             json={"title": "Water the plants", "project_id": a.project.id, **body},
             headers=a.headers,
         )
@@ -1166,7 +1166,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     # sent empty, and starts a repeat only once there is a date.
     chore = (
         await client.post(
-            a.g(f"/projects/{a.project.id}/task-types/"),
+            a.g(f"/projects/{a.project.id}/task-types"),
             json={
                 "name": "Chore",
                 "starting_values": {
@@ -1183,7 +1183,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
 
     async def make_chore(**body: Any) -> dict[str, Any]:
         response = await client.post(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             headers=a.headers,
             json={"project_id": a.project.id, "task_type_id": chore["id"], **body},
         )
@@ -1217,7 +1217,7 @@ async def test_a_tasks_type_is_its_projects_and_starts_it(
     assert cleared["checklist"] == []
     assert cleared["recurrence"] is None
     as_given = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"project_id": a.project.id, "title": "Plain"},
     )
@@ -1284,7 +1284,7 @@ async def test_blocked_by_open_count_counts_only_what_is_unfinished(
     assert await open_count(waits_on_project) == 1
     # A list counts them as a task's own read does, and nothing for a task
     # that waits on nothing; so does My Tasks.
-    listed = await client.get(a.g("/tasks/"), headers=a.headers)
+    listed = await client.get(a.g("/tasks"), headers=a.headers)
     assert listed.status_code == 200, listed.text
     counts = {t["id"]: t["blocked_by_open_count"] for t in listed.json()["items"]}
     assert (counts[task.id], counts[waits_on_project.id], counts[still_going.id]) == (
@@ -1336,7 +1336,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
     await session.commit()
     full = held.task_status_id
     limited = await client.put(
-        a.g("/layouts/"),
+        a.g("/layouts"),
         params={"tool": "project", "tool_id": a.project.id},
         json={
             "kind": "board",
@@ -1350,7 +1350,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         a.g(f"/tasks/{waiting.id}"), headers=a.headers, json={"task_status_id": full}
     )
     added = await client.post(
-        a.g("/tasks/"),
+        a.g("/tasks"),
         headers=a.headers,
         json={"title": "One more", "project_id": a.project.id, "task_status_id": full},
     )
@@ -1385,8 +1385,12 @@ async def test_a_board_keeps_its_column_limits_and_order(
     assert changed.status_code == 200, changed.text
     assert within.status_code == 200, within.text
     assert [fill.json() for fill in fills] == [
-        [{"project_id": a.project.id, "status_id": full, "limit": 1, "count": 1}],
-        [],
+        {
+            "items": [
+                {"project_id": a.project.id, "status_id": full, "limit": 1, "count": 1}
+            ]
+        },
+        {"items": []},
     ]
 
     async def three_tasks(*positions: float):
@@ -1423,7 +1427,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         },
     )
     assert response.status_code == 200
-    assert [(t["id"], t["position"]) for t in response.json()] == [
+    assert [(t["id"], t["position"]) for t in response.json()["items"]] == [
         (task3.id, 1.5),
         (task1.id, 2.5),
     ]
@@ -1448,7 +1452,7 @@ async def test_a_board_keeps_its_column_limits_and_order(
         },
     )
     assert response.status_code == 200
-    data = {t["id"]: t for t in response.json()}
+    data = {t["id"]: t for t in response.json()["items"]}
     assert data[task2.id]["position"] == 2.0
     assert data[task3.id]["position"] == 3.0
     assert datetime.fromisoformat(data[task2.id]["updated_at"]) == task2_updated_before
@@ -1530,7 +1534,7 @@ async def test_completing_a_recurring_task_opens_the_next_occurrence(
         )
         assert response.status_code == 200, case
         listing = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps([_in_project(project)])},
             headers=a.headers,
         )
@@ -1614,7 +1618,7 @@ async def test_a_task_changes_alone_or_with_its_series(
 
     async def live(project) -> dict[int, dict]:
         listing = await client.get(
-            a.g("/tasks/"),
+            a.g("/tasks"),
             params={"conditions": json.dumps([_in_project(project)])},
             headers=a.headers,
         )

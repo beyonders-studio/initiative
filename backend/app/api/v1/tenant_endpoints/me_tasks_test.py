@@ -364,11 +364,10 @@ async def test_my_tasks_span_guilds_with_their_filters_sorts_and_pages(
             due_date=now + timedelta(days=days),
         )
         await _assign(session, task, pager.id)
-    by_due = json.dumps([{"field": "due_date", "dir": "asc"}])
 
     async def page(number: int, size: int) -> dict:
         response = await client.get(
-            f"/api/v1/me/tasks?sorting={by_due}&page={number}&page_size={size}&tz=UTC",
+            f"/api/v1/me/tasks?sort=due_date&page={number}&page_size={size}&tz=UTC",
             headers=pager_headers,
         )
         assert response.status_code == 200, response.text
@@ -433,26 +432,20 @@ async def test_my_tasks_span_guilds_with_their_filters_sorts_and_pages(
     )
     for task in (overdue_low, later_high, today_medium, week_urgent):
         await _assign(session, task, sorter.id)
-    for sorting, want in (
+    for sort, want in (
         (
-            [
-                {"field": "date_group", "dir": "asc"},
-                {"field": "due_date", "dir": "asc"},
-            ],
+            "date_group,due_date",
             ["g1 overdue", "g2 today", "g2 this week", "g1 later"],
         ),
-        (
-            [{"field": "priority", "dir": "desc"}],
-            ["g2 this week", "g1 later", "g2 today", "g1 overdue"],
-        ),
+        ("-priority", ["g2 this week", "g1 later", "g2 today", "g1 overdue"]),
     ):
         response = await client.get(
-            f"/api/v1/me/tasks?sorting={json.dumps(sorting)}&tz=UTC",
+            f"/api/v1/me/tasks?sort={sort}&tz=UTC",
             headers=sorter_headers,
         )
         assert response.status_code == 200, response.text
         titles = [t["title"] for t in response.json()["items"]]
-        assert titles == want, (sorting, titles)
+        assert titles == want, (sort, titles)
     response = await client.get(
         "/api/v1/me/tasks",
         params={

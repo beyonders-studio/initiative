@@ -11,6 +11,6 @@ import { communityHttp } from "../communityHttp";
  * installed unless a suite says so.
  */
 export const pluginHandlers = [
-  communityHttp.get("/plugins/", () => HttpResponse.json({ items: [] })),
+  communityHttp.get("/plugins", () => HttpResponse.json({ items: [] })),
   communityHttp.get("/plugins/widget-catalog", () => HttpResponse.json({ items: [] })),
 ];

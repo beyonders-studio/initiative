@@ -232,4 +232,4 @@ async def test_platform_roster_is_paged_searched_and_sorted(
 
     assert set(await ids(search="vexquorra")) == {first.id, second.id}
     assert await ids(search="vexquorra#0042") == [first.id]
-    assert (await ids(sort_by="status", sort_dir="desc"))[0] == second.id
+    assert (await ids(sort="-status"))[0] == second.id

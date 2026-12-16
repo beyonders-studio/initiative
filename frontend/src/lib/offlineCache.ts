@@ -44,7 +44,7 @@ export const OFFLINE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * older blob misleading rather than merely stale. Part of the buster, so a bump
  * discards every existing cache instead of half-reading it.
  */
-const OFFLINE_CACHE_SCHEMA_VERSION = 2;
+const OFFLINE_CACHE_SCHEMA_VERSION = 3;
 
 /**
  * When the cache was last written — i.e. the last moment this device was online

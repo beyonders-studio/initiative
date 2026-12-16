@@ -47,7 +47,7 @@ from app.db.query import build_paginated_response, paginated_query
 from app.db.session import routed_guild_id, routed_tools
 from app.db.tool_rows import Located, ToolRow, load_row, row_of
 from app.models.platform.user import User
-from app.schemas.query import SortDir
+from app.schemas.query import SORT_FORM
 from app.schemas.tenant.plugin_tool import (
     PluginToolActionRun,
     PluginToolRead,
@@ -97,7 +97,9 @@ def _tool_id(row: ToolRow) -> int:
     return int(row.tool["id"])
 
 
-@router.get("/{kind}", response_model=PluginToolRead, name="read_plugin_tool")
+@router.get(
+    "/{kind}/declaration", response_model=PluginToolRead, name="read_plugin_tool"
+)
 async def read_plugin_tool(
     kind: str, session: ActorSessionDep, context: ToolRead
 ) -> PluginToolRead:
@@ -112,7 +114,7 @@ async def read_plugin_tool(
     return rows_service.declaration(located)
 
 
-@router.get("/{kind}/", response_model=PluginToolRowList, name="list_plugin_tool_rows")
+@router.get("/{kind}", response_model=PluginToolRowList, name="list_plugin_tool_rows")
 async def list_plugin_tool_rows(
     kind: str,
     session: ActorSessionDep,
@@ -133,14 +135,13 @@ async def list_plugin_tool_rows(
     tag_ids: list[int] | None = Query(
         default=None, description="Only rows carrying any of these tags"
     ),
-    sort_by: str | None = Query(
+    sort: str | None = Query(
         default=None,
         description=(
-            "A declared field, or name, created_at or updated_at, to list them "
-            "by in place of their own order"
+            "What to order by: name, created_at, updated_at or a declared field. "
+            f"{SORT_FORM} Without it, their own order."
         ),
     ),
-    sort_dir: SortDir = Query(default=SortDir.asc),
     include_preview: bool = Query(
         default=False,
         description=(
@@ -175,8 +176,7 @@ async def list_plugin_tool_rows(
             context=context,
             search=search,
             tag_ids=tag_ids or (),
-            sort_by=sort_by,
-            descending=sort_dir is SortDir.desc,
+            sort=sort,
         ),
         page,
         page_size,
@@ -194,7 +194,7 @@ async def list_plugin_tool_rows(
 
 
 @router.post(
-    "/{kind}/",
+    "/{kind}",
     response_model=PluginToolRowRead,
     status_code=status.HTTP_201_CREATED,
     name="create_plugin_tool_row",

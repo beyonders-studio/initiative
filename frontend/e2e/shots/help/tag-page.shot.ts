@@ -11,7 +11,11 @@ test.beforeEach(async ({ page }) => laterForUpdates(page));
 // Projects tab, and the tagged tasks inside them below.
 test("tag page", async ({ page }) => {
   await signInAs(page, "user1@example.com");
-  const tags = await api<{ id: number; name: string }[]>(page, "GET", "/c/1/tags/");
+  const { items: tags } = await api<{ items: { id: number; name: string }[] }>(
+    page,
+    "GET",
+    "/c/1/tags"
+  );
   const combat = tags.find((tag) => tag.name === "combat");
   if (!combat) throw new Error("No combat tag");
 

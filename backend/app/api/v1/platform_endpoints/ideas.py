@@ -23,6 +23,7 @@ from app.schemas.platform.idea import (
     IdeaRoadmapRead,
     IdeaStatusRead,
 )
+from app.schemas.query import ItemList
 from app.services.platform import ideas as ideas_service
 
 router = APIRouter()
@@ -127,32 +128,32 @@ async def read_roadmap(reader: OptionalReader) -> IdeaRoadmapRead:
     )
 
 
-@router.get("/shipped", response_model=list[IdeaRead])
+@router.get("/shipped", response_model=ItemList[IdeaRead])
 async def list_shipped(
     reader: OptionalReader,
     release: Annotated[str, Query(min_length=1, max_length=32)],
-) -> list[IdeaRead]:
+) -> ItemList[IdeaRead]:
     """The published ideas that shipped in ``release``, most voted first:
     none for a release this server is not yet on."""
     try:
         found = await ideas_service.shipped_in(reader, release)
     except ideas_service.IdeaNotFound:
         raise _not_found() from None
-    return [_read(idea) for idea in found]
+    return ItemList(items=[_read(idea) for idea in found])
 
 
-@router.get("/similar", response_model=list[IdeaRead])
+@router.get("/similar", response_model=ItemList[IdeaRead])
 async def similar_ideas(
     reader: OptionalReader,
     text: Annotated[str, Query(min_length=1, max_length=1000)],
-) -> list[IdeaRead]:
+) -> ItemList[IdeaRead]:
     """The open published ideas whose title is close to ``text``, closest
     first: what somebody writing feedback may vote for instead."""
     try:
         found = await ideas_service.similar(reader, text)
     except ideas_service.IdeaNotFound:
         raise _not_found() from None
-    return [_read(idea) for idea in found]
+    return ItemList(items=[_read(idea) for idea in found])
 
 
 @router.get("/{task_id}", response_model=IdeaRead)

@@ -52,7 +52,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     editing the file. The shapes are offered in the reader's language."""
     owner, maker, shared, private = await _scene(session, acting_user)
     created = await client.post(
-        owner.g("/collections/"),
+        owner.g("/collections"),
         headers=owner.headers,
         json={
             "initiative_id": owner.initiative.id,
@@ -81,7 +81,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     assert seen.json()["cover"]["file_id"] == shared.id
 
     listed = await client.get(
-        maker.g("/collections/"),
+        maker.g("/collections"),
         headers=maker.headers,
         params={"initiative_id": owner.initiative.id},
     )
@@ -93,7 +93,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     assert files.status_code == 200
     assert [f["id"] for f in files.json()["items"]] == [shared.id]
     filtered = await client.get(
-        owner.g("/files/"),
+        owner.g("/files"),
         headers=owner.headers,
         params={"collection_id": collection_id},
     )
@@ -110,7 +110,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         await client.get(maker.g(f"/collections/{hidden.id}"), headers=maker.headers)
     ).status_code == 404
     listed = await client.get(
-        maker.g("/collections/"),
+        maker.g("/collections"),
         headers=maker.headers,
         params={"initiative_id": owner.initiative.id},
     )
@@ -124,7 +124,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 
     # It is an end of a link only for who sees it.
     linked = await client.post(
-        owner.g("/relationships/"),
+        owner.g("/relationships"),
         headers=owner.headers,
         json={
             "source": {"type": "collection", "id": hidden.id},
@@ -136,9 +136,9 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 
     async def edges(actor, entity: str) -> list:
         response = await client.get(
-            actor.g("/relationships/"), headers=actor.headers, params={"entity": entity}
+            actor.g("/relationships"), headers=actor.headers, params={"entity": entity}
         )
-        return response.json() if response.status_code == 200 else []
+        return response.json()["items"] if response.status_code == 200 else []
 
     from_collection = await edges(owner, f"collection:{hidden.id}")
     assert [e["other"]["id"] for e in from_collection] == [shared.id]
@@ -178,7 +178,9 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         },
     )
     assert written.status_code == 200, written.text
-    assert {(v["name"], v["value"], v["currency"]) for v in written.json()} == {
+    assert {
+        (v["name"], v["value"], v["currency"]) for v in written.json()["items"]
+    } == {
         ("Price", 19.99, "USD"),
         ("Rating", 0, None),
     }
@@ -199,7 +201,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         "Rating",
     }
     one = await client.get(maker.g(path), headers=maker.headers)
-    assert {v["name"] for v in one.json()} == {"Price", "Rating"}
+    assert {v["name"] for v in one.json()["items"]} == {"Price", "Rating"}
     opened = await client.get(maker.g(f"/files/{shared.id}"), headers=maker.headers)
     assert {(v["name"], v["collection_id"]) for v in opened.json()["properties"]} == {
         ("Price", catalog.id),
@@ -236,7 +238,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     )
     assert refused.status_code == 422
     one = await client.get(maker.g(path), headers=maker.headers)
-    assert {v["name"]: v["value"] for v in one.json()}["Rating"] == 0
+    assert {v["name"]: v["value"] for v in one.json()["items"]}["Rating"] == 0
     merged = await client.put(
         bulk,
         headers=maker.headers,
@@ -248,7 +250,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     )
     assert merged.json() == {"updated_count": 1}
     one = await client.get(maker.g(path), headers=maker.headers)
-    assert {v["name"]: v["value"] for v in one.json()} == {
+    assert {v["name"]: v["value"] for v in one.json()["items"]} == {
         "Price": 19.99,
         "Rating": 75,
     }
@@ -260,7 +262,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
 
     # A collection made as a shape brings its fields and lists.
     shop = await client.post(
-        maker.g("/collections/"),
+        maker.g("/collections"),
         headers=maker.headers,
         json={
             "initiative_id": maker.initiative.id,
@@ -279,7 +281,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         f"property:{fields[name]['id']}" for name in ("Price", "Rating")
     )
     layouts = await client.get(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params={"tool": "collection", "tool_id": shop.json()["id"]},
     )
@@ -313,7 +315,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     ]
     await create_property_value(session, shared, caption, value_text="Dusk")
     second_wall = await client.post(
-        maker.g("/collections/"),
+        maker.g("/collections"),
         headers=maker.headers,
         json={
             "initiative_id": maker.initiative.id,
@@ -327,7 +329,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     assert (copied["name"], copied["type"]) == ("Caption", "text")
     assert copied["id"] != caption.id
     layouts = await client.get(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params={"tool": "collection", "tool_id": second_wall.json()["id"]},
     )
@@ -350,7 +352,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     )
     params = {"tool": "collection", "tool_id": plain.id}
     layouts = await client.get(
-        owner.g("/layouts/"), headers=owner.headers, params=params
+        owner.g("/layouts"), headers=owner.headers, params=params
     )
     assert layouts.status_code == 200, layouts.text
     shown = {
@@ -372,7 +374,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     ] == [("file", None)]
 
     shown_masonry = await client.put(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params=params,
         json={"kind": "masonry", "definition": {"hidden": False}},
@@ -381,14 +383,14 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     # A table shows a file's own fields and the collection's; a task's are
     # not a file's.
     columns = await client.put(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params=params,
         json={"kind": "table", "definition": {"columns": ["name", "size"]}},
     )
     assert columns.status_code == 200, columns.text
     assignees = await client.put(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params=params,
         json={"kind": "table", "definition": {"columns": ["assignees"]}},
@@ -398,7 +400,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     # Its file detail places the file's own fields and the collection's; a
     # task's field or part is not a file's.
     detail = await client.put(
-        maker.g("/layouts/"),
+        maker.g("/layouts"),
         headers=maker.headers,
         params=params,
         json={
@@ -424,7 +426,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         {"type": "comments"},
     ):
         refused = await client.put(
-            maker.g("/layouts/"),
+            maker.g("/layouts"),
             headers=maker.headers,
             params=params,
             json={"kind": "file", "definition": {"main": [part]}},
@@ -465,12 +467,12 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
         (later.id, "2026-02-10"),
         (private.id, "2026-01-10"),
     ]
-    assert await ids(owner, sort_by="added_at", sort_dir="asc") == [
+    assert await ids(owner, sort="added_at") == [
         private.id,
         later.id,
         shared.id,
     ]
-    assert await ids(owner, sort_by="created_at", sort_dir="desc") == [
+    assert await ids(owner, sort="-created_at") == [
         later.id,
         private.id,
         shared.id,
@@ -493,8 +495,7 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     assert await ids(
         owner,
         until=february["anchor_oldest"],
-        sort_by="added_at",
-        sort_dir="asc",
+        sort="added_at",
     ) == [later.id, shared.id]
 
     # It shows its pictures at their size.
@@ -543,7 +544,9 @@ async def test_a_collection_is_seen_through_the_files_its_reader_can_open(
     await session.commit()
     shapes = await client.get(maker.g("/collections/shapes"), headers=maker.headers)
     assert shapes.status_code == 200, shapes.text
-    entries = {e["key"]: e for group in shapes.json() for e in group["entries"]}
+    entries = {
+        e["key"]: e for group in shapes.json()["items"] for e in group["entries"]
+    }
     assert list(entries) == ["gallery", "catalog", "log"]
     assert entries["catalog"]["name"] == "Katalog"
     assert entries["catalog"]["metadata"][0] == {
@@ -602,7 +605,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
     async def tag_it() -> int:
         tag = await create_tag(session, owner.guild)
         response = await client.post(
-            maker.g("/relationships/"),
+            maker.g("/relationships"),
             headers=maker.headers,
             json={
                 "source": {"type": "collection", "id": renamed_one.id},
@@ -714,7 +717,7 @@ async def test_changing_a_collection_takes_the_role_that_makes_files(
     assert await tag_it() == 403
     # Seeing it is enough to talk about it.
     comment = await client.post(
-        maker.g("/comments/"),
+        maker.g("/comments"),
         headers=maker.headers,
         json={
             "subject_type": "collection",

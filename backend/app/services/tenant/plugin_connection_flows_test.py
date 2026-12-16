@@ -2582,7 +2582,7 @@ class TestDeclarativePlugins:
         seat = await acting_user(guild_role=CommunityRole.superadmin)
 
         installed = await client.post(
-            seat.g("/plugins/"),
+            seat.g("/plugins"),
             headers=seat.headers,
             json={"listing_uid": DECLARATIVE_UID},
         )

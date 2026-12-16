@@ -40,9 +40,11 @@ from sqlalchemy.types import TypeDecorator
 from app.models.tenant._mixins import ActorKind
 from app.schemas.query import FilterOp
 from app.services.fields.spec import (
+    ANY_OP,
     MEMBERSHIP,
     ORDERED,
     ControlKind,
+    FieldContext,
     FieldSpec,
     column,
     computed,
@@ -72,6 +74,10 @@ FK_CONTROLS: dict[str, ControlKind] = {
 #: pointing at one says nothing a reader could use and everything they read is
 #: already inside it.
 _NEVER_NAMED: frozenset[str] = frozenset({"guilds"})
+
+#: The field every dataset whose items hold custom properties is filtered on
+#: them by.
+PROPERTY_VALUES = "property_values"
 
 #: Types that carry no filterable value. Structured blobs and binary: there is
 #: nothing a comparison operator would mean against them.
@@ -158,7 +164,8 @@ def derive_fields(
     descending: frozenset[str] = frozenset(),
     tags: Any = None,
 ) -> tuple[FieldSpec, ...]:
-    """Everything *model* itself implies: its columns, and its tags.
+    """Everything *model* itself implies: its columns, its tags, and its custom
+    properties.
 
     *internal* names the columns that are a feature's own state rather than
     anything a reader would filter by — a recurrence rule's strategy and
@@ -212,8 +219,8 @@ def derive_fields(
                 descending=col.name in descending,
             )
         )
-    tagged = _tag_field(model, tags)
-    return tuple(specs) + ((tagged,) if tagged is not None else ())
+    held = (_tag_field(model, tags), _property_field(model))
+    return (*specs, *(spec for spec in held if spec is not None))
 
 
 def _tag_field(model: type[DeclarativeBase] | Table, link: Any) -> FieldSpec | None:
@@ -244,4 +251,43 @@ def _tag_field(model: type[DeclarativeBase] | Table, link: Any) -> FieldSpec | N
         resolve_tag_ids,
         kind=ControlKind.tag,
         ops=frozenset({FilterOp.in_}),
+    )
+
+
+def _property_field(model: type[DeclarativeBase] | Table) -> FieldSpec | None:
+    """The ``property_values`` filter, for a model whose items hold custom
+    properties.
+
+    Its value names one property and what to compare it with:
+    ``{"property_id": int, "value": <any>}``. A condition naming no property
+    the reader is shown, whether it does not exist or they cannot see it,
+    matches nothing (``metadata.unknown_property_clause``).
+    """
+    from app.services.tenant import metadata as metadata_service
+
+    link = metadata_service.PROPERTY_LINKS_BY_MODEL.get(model)
+    if link is None:
+        return None
+
+    def resolve_property_values(op: FilterOp, value: Any, ctx: FieldContext) -> Any:
+        try:
+            property_id = int(value["property_id"])
+            definition = ctx.property_definitions[property_id]
+        except KeyError, TypeError, ValueError:
+            return metadata_service.unknown_property_clause()
+        return metadata_service.build_single_property_clause(
+            link.target, property_id, op, value.get("value"), definition
+        )
+
+    return computed(
+        PROPERTY_VALUES,
+        resolve_property_values,
+        kind=ControlKind.property_value,
+        # A property answers whichever operators its own type supports, which
+        # the clause builder decides.
+        ops=ANY_OP,
+        nullable=True,
+        # One property and a value for it: a control has to choose the property
+        # before it can offer values, so only a stored filter names it.
+        offer=False,
     )

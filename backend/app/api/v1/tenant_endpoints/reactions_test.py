@@ -56,7 +56,7 @@ async def _strip_grants(session, tool: Tool, entity):
 
 async def _comment_on_task(client, actor, task_id: int, content: str = "Hello") -> int:
     created = await client.post(
-        actor.g("/comments/"),
+        actor.g("/comments"),
         headers=actor.headers,
         json={"subject_type": "task", "subject_id": task_id, "content": content},
     )
@@ -136,7 +136,7 @@ async def test_a_reaction_toggles_and_rides_with_its_comment(
     assert [g["emoji"] for g in edited.json()["reactions"]] == [PARTY, THUMBS]
     feed = await client.get(a.g("/comments/recent"), headers=a.headers)
     assert feed.status_code == 200, feed.text
-    [entry] = [e for e in feed.json() if e["comment_id"] == comment_id]
+    [entry] = [e for e in feed.json()["items"] if e["comment_id"] == comment_id]
     assert [g["emoji"] for g in entry["reactions"]] == [PARTY, THUMBS]
     assert entry["reactions"][0]["reacted"] is True
 
@@ -144,7 +144,7 @@ async def test_a_reaction_toggles_and_rides_with_its_comment(
     assert refused.status_code == 422
     suggested = await client.get(a.g("/reactions/suggested"), headers=a.headers)
     assert suggested.status_code == 200
-    assert suggested.json() == list(SUGGESTED_EMOJI)
+    assert suggested.json()["items"] == list(SUGGESTED_EMOJI)
 
     # A row already there from a request that got in first: toggling takes it
     # back with no error and no second row.
@@ -269,7 +269,7 @@ async def test_reaching_the_target_is_the_whole_gate_and_switches_close_it(
 
     project = await create_project(session, a.initiative, a.user)
     created = await client.post(
-        a.g("/comments/"),
+        a.g("/comments"),
         headers=a.headers,
         json={"subject_type": "project", "subject_id": project.id, "content": "before"},
     )

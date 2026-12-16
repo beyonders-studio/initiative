@@ -25,6 +25,7 @@ import type {
   HoldCreate,
   HoldPlaced,
   HoldReleaseCreate,
+  ItemListContentHoldRead,
   ListHoldsParams,
   Problem,
 } from "../initiativeAPI.schemas";
@@ -149,7 +150,7 @@ export const listHolds = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<ContentHoldRead[]>(
+  return apiMutator<ItemListContentHoldRead>(
     { url: `/api/v1/c/${communityId}/holds`, method: "GET", params, signal },
     options
   );

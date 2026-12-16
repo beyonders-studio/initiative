@@ -15,7 +15,7 @@ test("community-brand", async ({ page }) => {
   await page.goto("/c/1/settings/community");
   // Saved from the page, as the settings page saves it.
   const saved = await page.evaluate(async (brand) => {
-    const response = await fetch("/api/v1/c/1/brand/", {
+    const response = await fetch("/api/v1/c/1/brand", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(brand),

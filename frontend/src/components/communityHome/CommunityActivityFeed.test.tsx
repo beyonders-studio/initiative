@@ -29,7 +29,7 @@ function MovingFeed() {
 describe("CommunityActivityFeed", () => {
   it("names what an edit changed, and offers its history to whoever can edit it", async () => {
     server.use(
-      communityHttp.get("/activity/", () =>
+      communityHttp.get("/activity", () =>
         HttpResponse.json({
           items: [
             buildActivityEntry({
@@ -61,7 +61,7 @@ describe("CommunityActivityFeed", () => {
       release = resolve;
     });
     server.use(
-      communityHttp.get("/activity/", async ({ request }) => {
+      communityHttp.get("/activity", async ({ request }) => {
         const toolId = new URL(request.url).searchParams.get("tool_id");
         // The second place's feed is held until the first has been looked for.
         if (toolId === "2") await arrived;

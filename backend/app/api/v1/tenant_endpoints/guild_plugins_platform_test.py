@@ -255,7 +255,7 @@ async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
                 **({"suspended": True} if how == "suspended" else {"status": how}),
             )
 
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+        items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
         assert items == [], how
         read = await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)
         assert read.status_code == 404, how
@@ -271,21 +271,21 @@ async def test_a_plugin_out_of_service_here_is_invisible_until_it_is_back(
             await set_install_state(
                 session, a.guild.id, plugin.id, suspended=False, status="active"
             )
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+        items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
         assert [
             (item["id"], item["name"], item["available"], item["mandatory"])
             for item in items
         ] == [(plugin.id, "WidgetCo", True, False)], how
 
     await set_install_state(session, a.guild.id, plugin.id, status="read_only")
-    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
     assert [(item["read_only"], item["available"]) for item in items] == [(True, True)]
     await set_install_state(session, a.guild.id, plugin.id, status="active")
 
     jwks = registration.jwks
     for how in NOT_LIVE:
         await _take_out_of_service(session, registration, how)
-        items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+        items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
         assert [item["available"] for item in items] == [False], how
         response = await client.post(
             a.g(f"/plugins/{plugin.id}/handoff/board"), headers=a.headers
@@ -307,7 +307,7 @@ async def test_an_unregistered_service_plugin_is_unavailable_and_mints_nothing(
     a = await acting_user(guild_role=CommunityRole.superadmin)
     plugin = await _installed(session, a)
 
-    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
     assert [item["available"] for item in items] == [False]
     read = (await client.get(a.g(f"/plugins/{plugin.id}"), headers=a.headers)).json()
     assert read["requested_scopes"] == [
@@ -323,7 +323,7 @@ async def test_an_unregistered_service_plugin_is_unavailable_and_mints_nothing(
     assert response.json()["code"] == GuildPluginMessages.SERVICE_NOT_REGISTERED
 
     await set_install_state(session, a.guild.id, plugin.id, status="on_hold")
-    items = (await client.get(a.g("/plugins/"), headers=a.headers)).json()["items"]
+    items = (await client.get(a.g("/plugins"), headers=a.headers)).json()["items"]
     assert items == []
 
 
@@ -855,7 +855,7 @@ async def test_the_seat_places_it_in_initiatives_this_guild_has(
     # does not.
     async def placed_in_new(name: str) -> bool:
         made = await client.post(
-            a.g("/initiatives/"), headers=a.headers, json={"name": name}
+            a.g("/initiatives"), headers=a.headers, json={"name": name}
         )
         assert made.status_code == 201, made.text
         detail = (await client.get(url, headers=a.headers)).json()
@@ -905,7 +905,7 @@ async def test_the_seat_grants_a_subset_of_what_is_requested_and_allowed(
     ]
     assert read["grantable_scopes"] == ["projects:read", "comments:read"]
     # The list read stays without them.
-    listed = (await client.get(a.g("/plugins/"), headers=a.headers)).json()
+    listed = (await client.get(a.g("/plugins"), headers=a.headers)).json()
     assert "requested_scopes" not in listed["items"][0]
 
     for role in (CommunityRole.admin, CommunityRole.member):

@@ -14,16 +14,24 @@ describe("a cell's history", () => {
     server.use(
       communityHttp.get("/history/file/7/cell", ({ request }) => {
         asked.push(new URL(request.url).search);
-        return HttpResponse.json([
-          {
-            id: 3,
-            occurred_at: "2026-11-02T09:00:00Z",
-            editors: [],
-            install_id: null,
-            value: null,
-          },
-          { id: 2, occurred_at: "2026-11-01T09:00:00Z", editors: [], install_id: null, value: 42 },
-        ]);
+        return HttpResponse.json({
+          items: [
+            {
+              id: 3,
+              occurred_at: "2026-11-02T09:00:00Z",
+              editors: [],
+              install_id: null,
+              value: null,
+            },
+            {
+              id: 2,
+              occurred_at: "2026-11-01T09:00:00Z",
+              editors: [],
+              install_id: null,
+              value: 42,
+            },
+          ],
+        });
       })
     );
     renderWithProviders(

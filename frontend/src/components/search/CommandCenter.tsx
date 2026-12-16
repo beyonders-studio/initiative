@@ -236,7 +236,7 @@ export function CommandCenter() {
             },
           ]
         : [],
-      sorting: [{ field: "updated_at", dir: "desc" as const }],
+      sort: "-updated_at",
     },
     { enabled: open && !!user && !isSearching, staleTime: 30_000 }
   );

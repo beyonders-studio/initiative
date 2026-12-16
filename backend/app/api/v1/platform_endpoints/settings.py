@@ -58,7 +58,12 @@ from app.core.security import (
 )
 from app.core.user_display import handle_of
 from app.db import cohorts
-from app.db.query import build_paginated_response, paginated_query
+from app.db.query import (
+    build_paginated_response,
+    paginated_query,
+    parse_sort,
+    sort_clauses,
+)
 from app.db.request_context import SystemGuild
 from app.db.session import set_rls_context
 from app.models.platform.access_grant import (
@@ -120,6 +125,7 @@ from app.schemas.platform.settings import (
     StorageSettingsUpdate,
     StorageTestResponse,
 )
+from app.schemas.query import SORT_FORM, ItemList
 from app.schemas.tenant.plugin_data import PluginDataResponse, PluginSummaryListResponse
 from app.services import audit as audit_service
 from app.services import captcha as captcha_service
@@ -352,7 +358,7 @@ async def update_notification_settings(
     return await _notification_payload(session)
 
 
-@router.put("/interface", response_model=InterfaceSettingsResponse)
+@router.patch("/interface", response_model=InterfaceSettingsResponse)
 async def update_interface_settings(
     payload: InterfaceSettingsUpdate,
     session: UserSessionDep,
@@ -438,7 +444,7 @@ async def read_community_settings(
     return await _community_payload(session)
 
 
-@router.put("/community", response_model=CommunitySettingsResponse)
+@router.patch("/community", response_model=CommunitySettingsResponse)
 async def update_community_settings(
     payload: CommunitySettingsUpdate,
     session: UserSessionDep,
@@ -521,7 +527,7 @@ async def get_email_settings(
     return _email_settings_payload(settings_obj, secrets)
 
 
-@router.put("/email", response_model=EmailSettingsResponse)
+@router.patch("/email", response_model=EmailSettingsResponse)
 async def update_email_settings(
     payload: EmailSettingsUpdate,
     session: UserSessionDep,
@@ -615,7 +621,7 @@ async def get_storage_settings(
     return _storage_settings_payload(settings_obj, secrets)
 
 
-@router.put("/storage", response_model=StorageSettingsResponse)
+@router.patch("/storage", response_model=StorageSettingsResponse)
 async def update_storage_settings(
     payload: StorageSettingsUpdate,
     session: UserSessionDep,
@@ -759,7 +765,7 @@ async def get_captcha_settings(
     return _captcha_payload(settings_obj, secrets)
 
 
-@router.put("/captcha", response_model=CaptchaSettingsResponse)
+@router.patch("/captcha", response_model=CaptchaSettingsResponse)
 async def update_captcha_settings(
     payload: CaptchaSettingsUpdate,
     session: UserSessionDep,
@@ -809,7 +815,7 @@ async def get_push_settings(
     return _push_payload(settings_obj, secrets)
 
 
-@router.put("/push", response_model=PushSettingsResponse)
+@router.patch("/push", response_model=PushSettingsResponse)
 async def update_push_settings(
     payload: PushSettingsUpdate,
     session: UserSessionDep,
@@ -1104,8 +1110,10 @@ async def list_platform_community_storage(
     session: UserSessionDep,
     reader: CommunitiesReadDep,
     search: str | None = Query(default=None, description="Matches the name."),
-    sort_by: Literal["id", "name"] = "name",
-    sort_dir: Literal["asc", "desc"] = "asc",
+    sort: str = Query(
+        default="name",
+        description=f"What to order by: id or name. {SORT_FORM}",
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> PlatformCommunityStorageListResponse:
@@ -1136,12 +1144,10 @@ async def list_platform_community_storage(
         if number.isascii() and number.isdigit() and int(number) < 2**31:
             matches = or_(matches, Guild.id == int(number))
         base = base.where(matches)
-    order = _GUILD_SORT_FIELDS[sort_by]
+    order = sort_clauses(parse_sort(sort, _GUILD_SORT_FIELDS), _GUILD_SORT_FIELDS)
     rows, total_count, actual_page = await paginated_query(
         session,
-        base.order_by(
-            order.desc() if sort_dir == "desc" else order.asc(), Guild.id.asc()
-        ),
+        base.order_by(*order, Guild.id.asc()),
         select(func.count()).select_from(base.subquery()),
         page=page,
         page_size=page_size,
@@ -1519,13 +1525,13 @@ async def _one_plugin(
 
 @router.get(
     "/communities/{community_id}/plugins",
-    response_model=list[CommunityPluginStateRead],
+    response_model=ItemList[CommunityPluginStateRead],
 )
 async def list_community_plugin_states(
     guild_id: CommunityIdPath,
     session: SystemSessionDep,
     reader: CommunitiesSuspendDep,
-) -> list[CommunityPluginStateRead]:
+) -> ItemList[CommunityPluginStateRead]:
     """The community's plug-ins with each one's state, and what the reader
     may do to each. Operators and up (``communities.manage``), or a moderator
     under a live ``moderate`` grant on the community."""
@@ -1535,12 +1541,14 @@ async def list_community_plugin_states(
             detail=GuildMessages.COMMUNITY_SUSPENSION_NEEDS_GRANT,
         )
     await _require_community(session, guild_id)
-    return [
-        _plugin_state_read(install, reader)
-        for install in await plugin_installs_service.community_installs(
-            session, guild_id
-        )
-    ]
+    return ItemList(
+        items=[
+            _plugin_state_read(install, reader)
+            for install in await plugin_installs_service.community_installs(
+                session, guild_id
+            )
+        ]
+    )
 
 
 @router.post(
@@ -1623,13 +1631,13 @@ async def set_community_plugin_status(
 
 @router.get(
     "/communities/{community_id}/narrowings",
-    response_model=list[CommunityNarrowingPending],
+    response_model=ItemList[CommunityNarrowingPending],
 )
 async def read_community_narrowings(
     guild_id: CommunityIdPath,
     session: SystemSessionDep,
     operator: GuildsManageDep,
-) -> list[CommunityNarrowingPending]:
+) -> ItemList[CommunityNarrowingPending]:
     """What this community says its own arrivals look like, and whether
     anybody has agreed.
 
@@ -1639,7 +1647,9 @@ async def read_community_narrowings(
     when they are written; this is the same question where a deployment runs
     no intake, and the place to withdraw an answer either way.
     """
-    return await narrowing_review.pending_for_guild(session, guild_id=guild_id)
+    return ItemList(
+        items=await narrowing_review.pending_for_guild(session, guild_id=guild_id)
+    )
 
 
 @router.put(

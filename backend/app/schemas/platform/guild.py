@@ -181,7 +181,7 @@ class CommunityCan(SanitizedBaseModel):
 
 
 class CommunityRead(CommunityBase):
-    """A guild as its own members see it (``GET /communities/`` and friends).
+    """A guild as its own members see it (``GET /communities`` and friends).
 
     The payload has two tiers, decided in one place — ``_serialize_guild`` in
     the guilds router:

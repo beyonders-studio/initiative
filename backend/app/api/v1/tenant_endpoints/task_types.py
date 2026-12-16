@@ -6,8 +6,7 @@ Deleting a type moves its tasks to another first, the trashed and archived ones
 included, and takes its page with it.
 """
 
-from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
@@ -35,6 +34,7 @@ from app.models.platform.user import User
 from app.models.tenant.project import Project
 from app.models.tenant.task import Task, TaskType
 from app.models.tenant.tool_layout import ToolLayout
+from app.schemas.query import ItemList
 from app.schemas.tenant.task_type import (
     TaskTypeCopyRequest,
     TaskTypeCreate,
@@ -103,13 +103,13 @@ async def _require_free_name(
         )
 
 
-@router.get("/", response_model=list[TaskTypeRead])
+@router.get("", response_model=ItemList[TaskTypeRead])
 async def list_task_types(
     project_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
-) -> Sequence[TaskType]:
+) -> ItemList[Any]:
     await resource_access.load_authorized(
         session,
         resource_access.governing_tool("tasks"),
@@ -117,16 +117,16 @@ async def list_task_types(
         current_user,
         guild_context,
     )
-    return await task_types_service.list_types(session, project_id)
+    return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
-@router.get("/gallery", response_model=list[TaskTypeGalleryGroup])
+@router.get("/gallery", response_model=ItemList[TaskTypeGalleryGroup])
 async def list_task_type_gallery(
     project_id: int,
     session: ActorSessionDep,
     current_user: ActorUserDep,
     guild_context: ProjectsRead,
-) -> list[TaskTypeGalleryGroup]:
+) -> ItemList[TaskTypeGalleryGroup]:
     """The ready-made types the project can add, grouped by what they are for,
     in the reader's language."""
     await resource_access.load_authorized(
@@ -136,10 +136,12 @@ async def list_task_type_gallery(
         current_user,
         guild_context,
     )
-    return task_types_service.gallery(getattr(current_user, "locale", None) or "en")
+    return ItemList(
+        items=task_types_service.gallery(getattr(current_user, "locale", None) or "en")
+    )
 
 
-@router.post("/", response_model=TaskTypeCreated, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TaskTypeCreated, status_code=status.HTTP_201_CREATED)
 async def create_task_type(
     project_id: int,
     type_in: TaskTypeCreate,
@@ -230,14 +232,14 @@ async def create_task_type(
     )
 
 
-@router.post("/copy", response_model=list[TaskTypeRead])
+@router.post("/copy", response_model=ItemList[TaskTypeRead])
 async def copy_task_types(
     project_id: int,
     copy_in: TaskTypeCopyRequest,
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> Sequence[TaskType]:
+) -> ItemList[Any]:
     """Copy types from another project the caller can read: each with its
     look, its starting values and its page, after this project's own. One
     whose name this project has is left out, and so is any past the limit;
@@ -291,7 +293,7 @@ async def copy_task_types(
     await session.commit()
     for copy in copies.values():
         await session.refresh(copy)
-    return list(copies.values())
+    return ItemList(items=list(copies.values()))
 
 
 @router.patch("/{type_id}", response_model=TaskTypeRead)
@@ -333,14 +335,14 @@ async def update_task_type(
     return target
 
 
-@router.post("/reorder", response_model=list[TaskTypeRead])
+@router.post("/reorder", response_model=ItemList[TaskTypeRead])
 async def reorder_task_types(
     project_id: int,
     reorder_in: TaskTypeReorderRequest,
     session: RLSSessionDep,
     current_user: CurrentUser,
     guild_context: GuildContextDep,
-) -> Sequence[TaskType]:
+) -> ItemList[Any]:
     await _writable_project(session, project_id, current_user, guild_context)
     types = await task_types_service.list_types(session, project_id)
     by_id = {task_type.id: task_type for task_type in types}
@@ -361,7 +363,7 @@ async def reorder_task_types(
     task_types_service.resequence(combined)
     task_types_service.ensure_one_default(combined)
     await session.commit()
-    return await task_types_service.list_types(session, project_id)
+    return ItemList(items=await task_types_service.list_types(session, project_id))
 
 
 @router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)

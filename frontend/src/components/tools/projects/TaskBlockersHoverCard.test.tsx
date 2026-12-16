@@ -70,9 +70,9 @@ describe("TaskBlockersHoverCard", () => {
   it("costs no request until somebody asks what the things are", async () => {
     const asked = vi.fn();
     server.use(
-      communityHttp.get("/relationships/", () => {
+      communityHttp.get("/relationships", () => {
         asked();
-        return HttpResponse.json([blockerRow("Ship the API", true)]);
+        return HttpResponse.json({ items: [blockerRow("Ship the API", true)] });
       })
     );
     const user = userEvent.setup();

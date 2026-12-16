@@ -279,7 +279,7 @@ const PlacementRequestsCard = () => {
   const { t } = useTranslation("settings");
   const requests = useListPlacementRequests();
   const agree = useAgreePlacementRequest();
-  const rows = requests.data ?? [];
+  const rows = requests.data?.items ?? [];
   if (rows.length === 0) return null;
 
   return (

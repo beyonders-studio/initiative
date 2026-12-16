@@ -512,7 +512,7 @@ async def test_trash_listings_page_newest_first(session: AsyncSession, client):
     def keyed(items: list[dict]) -> list[tuple[int, str, int]]:
         return [(i["community_id"], i["entity_type"], i["entity_id"]) for i in items]
 
-    guild_total, guild_items = await walk(f"/api/v1/c/{guilds[0].id}/trash/")
+    guild_total, guild_items = await walk(f"/api/v1/c/{guilds[0].id}/trash")
     mine_total, mine_items = await walk("/api/v1/me/trash")
 
     assert (guild_total, len(guild_items)) == (3, 3)

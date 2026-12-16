@@ -55,6 +55,7 @@ from app.schemas.platform.settings import (
     CommunityProviderConnectionUpdate,
     ConnectableProviderRead,
 )
+from app.schemas.query import ItemList
 from app.schemas.tenant.custom_role import (
     CustomRoleClaimRuleCreate,
     CustomRoleClaimRuleOrder,
@@ -91,28 +92,30 @@ async def _require_connection_option(
 
 @router.get(
     "/{community_id}/auth/connections",
-    response_model=list[CommunityProviderConnectionRead],
+    response_model=ItemList[CommunityProviderConnectionRead],
 )
 async def list_community_provider_connections(
     guild_id: CommunityIdPath,
     _guild_context: MembersContext,
     system_session: SystemSessionDep,
-) -> list[CommunityProviderConnectionRead]:
+) -> ItemList[CommunityProviderConnectionRead]:
     await guild_entitlements.require_auth_option(
         system_session, guild_id, CommunityAuthOption.providers
     )
-    return await connections.list_connections(system_session, guild_id=guild_id)
+    return ItemList(
+        items=await connections.list_connections(system_session, guild_id=guild_id)
+    )
 
 
 @router.get(
     "/{community_id}/auth/connections/available",
-    response_model=list[ConnectableProviderRead],
+    response_model=ItemList[ConnectableProviderRead],
 )
 async def list_connectable_providers(
     guild_id: CommunityIdPath,
     _guild_context: MembersContext,
     system_session: SystemSessionDep,
-) -> list[ConnectableProviderRead]:
+) -> ItemList[ConnectableProviderRead]:
     """The providers this community may choose from: the ones on offer, plus
     the ones it already connects to. Names only — a community picks a provider
     by name, and one registered for a single customer is nobody else's to
@@ -120,7 +123,9 @@ async def list_connectable_providers(
     await guild_entitlements.require_auth_option(
         system_session, guild_id, CommunityAuthOption.providers
     )
-    return await connections.list_connectable(system_session, guild_id=guild_id)
+    return ItemList(
+        items=await connections.list_connectable(system_session, guild_id=guild_id)
+    )
 
 
 @router.post(
@@ -285,21 +290,23 @@ def _role_rule_read(rule: CustomRoleClaimRule) -> CustomRoleClaimRuleRead:
 
 @router.get(
     "/{community_id}/auth/role-rules",
-    response_model=list[CustomRoleClaimRuleRead],
+    response_model=ItemList[CustomRoleClaimRuleRead],
 )
 async def list_custom_role_claim_rules(
     guild_id: CommunityIdPath,
     session: SeatSessionDep,
     system_session: SystemSessionDep,
-) -> list[CustomRoleClaimRuleRead]:
+) -> ItemList[CustomRoleClaimRuleRead]:
     """Which custom role each group gives, in the order a sign-in reads them:
     the first rule whose group it carries decides. Kept in the community's own
     schema, beside the roles they name."""
     await _require_connection_option(system_session, guild_id)
-    return [
-        _role_rule_read(rule)
-        for rule in await custom_roles_service.claim_rules(session)
-    ]
+    return ItemList(
+        items=[
+            _role_rule_read(rule)
+            for rule in await custom_roles_service.claim_rules(session)
+        ]
+    )
 
 
 @router.post(
@@ -358,7 +365,7 @@ async def create_custom_role_claim_rule(
 
 @router.put(
     "/{community_id}/auth/role-rules/order",
-    response_model=list[CustomRoleClaimRuleRead],
+    response_model=ItemList[CustomRoleClaimRuleRead],
     dependencies=[_ROLE_RULES_OPEN],
 )
 async def order_custom_role_claim_rules(
@@ -367,7 +374,7 @@ async def order_custom_role_claim_rules(
     session: SeatWriteSessionDep,
     system_session: SystemSessionDep,
     current_user: CurrentUserDep,
-) -> list[CustomRoleClaimRuleRead]:
+) -> ItemList[CustomRoleClaimRuleRead]:
     """Put the rules in a new order; it names every rule once."""
     await _require_connection_option(system_session, guild_id)
     if not await custom_roles_service.order_claim_rules(session, payload.rule_ids):
@@ -384,10 +391,12 @@ async def order_custom_role_claim_rules(
         detail={"order": payload.rule_ids},
     )
     await session.commit()
-    return [
-        _role_rule_read(rule)
-        for rule in await custom_roles_service.claim_rules(session)
-    ]
+    return ItemList(
+        items=[
+            _role_rule_read(rule)
+            for rule in await custom_roles_service.claim_rules(session)
+        ]
+    )
 
 
 @router.patch(

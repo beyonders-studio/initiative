@@ -37,18 +37,19 @@ import type {
   CommunityInviteAcceptRequest,
   CommunityInviteCreate,
   CommunityInviteCreated,
-  CommunityInviteRead,
   CommunityInviteStatus,
   CommunityJoinRequestCreate,
-  CommunityJoinRequestRead,
   CommunityMembershipUpdate,
   CommunityOrderUpdate,
   CommunityPaymentIssueRead,
   CommunityRead,
   CommunityUpdate,
   DirectoryCommunityPage,
-  EmailAddressRead,
   EmailAddressWrite,
+  ItemListCommunityInviteRead,
+  ItemListCommunityJoinRequestRead,
+  ItemListCommunityRead,
+  ItemListEmailAddressRead,
   LeaveCommunityEligibilityResponse,
   ListDirectoryCommunitiesParams,
   MailNameWrite,
@@ -91,14 +92,14 @@ export const listCommunities = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityRead[]>(
-    { url: `/api/v1/communities/`, method: "GET", signal },
+  return apiMutator<ItemListCommunityRead>(
+    { url: `/api/v1/communities`, method: "GET", signal },
     options
   );
 };
 
 export const getListCommunitiesQueryKey = () => {
-  return [`/api/v1/communities/`] as const;
+  return [`/api/v1/communities`] as const;
 };
 
 export const getListCommunitiesQueryOptions = <
@@ -210,7 +211,7 @@ export const createCommunity = (
 ) => {
   return apiMutator<CommunityRead>(
     {
-      url: `/api/v1/communities/`,
+      url: `/api/v1/communities`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       data: communityCreate,
@@ -736,7 +737,7 @@ export const listCommunityInvites = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityInviteRead[]>(
+  return apiMutator<ItemListCommunityInviteRead>(
     { url: `/api/v1/communities/${communityId}/invites`, method: "GET", signal },
     options
   );
@@ -954,7 +955,7 @@ export const useCreateCommunityInvite = <TError = ErrorType<Problem>, TContext =
 };
 /**
  * The community as the caller's standing sees it — how a community
- * reached by a settings grant, which has no entry in ``GET /communities/``, gets
+ * reached by a settings grant, which has no entry in ``GET /communities``, gets
  * its entry and the answer to what the caller may change there.
  * @summary Read community
  */
@@ -3515,7 +3516,7 @@ export const listCommunityJoinRequests = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<CommunityJoinRequestRead[]>(
+  return apiMutator<ItemListCommunityJoinRequestRead>(
     { url: `/api/v1/communities/${communityId}/join-requests`, method: "GET", signal },
     options
   );
@@ -3834,13 +3835,13 @@ export const readCommunityBrand = (
   signal?: AbortSignal
 ) => {
   return apiMutator<Brand>(
-    { url: `/api/v1/c/${communityId}/brand/`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/brand`, method: "GET", signal },
     options
   );
 };
 
 export const getReadCommunityBrandQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/brand/`] as const;
+  return [`/api/v1/c/${communityId}/brand`] as const;
 };
 
 export const getReadCommunityBrandQueryOptions = <
@@ -3964,7 +3965,7 @@ export const setCommunityBrand = (
 ) => {
   return apiMutator<Brand>(
     {
-      url: `/api/v1/c/${communityId}/brand/`,
+      url: `/api/v1/c/${communityId}/brand`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: brand,
@@ -4148,13 +4149,13 @@ export const readCommunityEmail = (
   signal?: AbortSignal
 ) => {
   return apiMutator<CommunityEmailRead>(
-    { url: `/api/v1/c/${communityId}/email/`, method: "GET", signal },
+    { url: `/api/v1/c/${communityId}/email`, method: "GET", signal },
     options
   );
 };
 
 export const getReadCommunityEmailQueryKey = (communityId: number) => {
-  return [`/api/v1/c/${communityId}/email/`] as const;
+  return [`/api/v1/c/${communityId}/email`] as const;
 };
 
 export const getReadCommunityEmailQueryOptions = <
@@ -4278,7 +4279,7 @@ export const setCommunityMailName = (
 ) => {
   return apiMutator<CommunityEmailRead>(
     {
-      url: `/api/v1/c/${communityId}/email/`,
+      url: `/api/v1/c/${communityId}/email`,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       data: mailNameWrite,
@@ -4367,7 +4368,7 @@ export const listEmailAddresses = (
   options?: SecondParameter<typeof apiMutator>,
   signal?: AbortSignal
 ) => {
-  return apiMutator<EmailAddressRead[]>(
+  return apiMutator<ItemListEmailAddressRead>(
     { url: `/api/v1/c/${communityId}/email/addresses`, method: "GET", signal },
     options
   );
