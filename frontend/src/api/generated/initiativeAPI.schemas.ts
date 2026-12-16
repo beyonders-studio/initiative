@@ -14698,7 +14698,7 @@ export interface InvalidField {
 /**
  * The values `detail` was filled in with.
  */
-export type ProblemParams = { [key: string]: string } | null;
+export type ProblemParams = { [key: string]: string | number } | null;
 
 /**
  * A refusal, as RFC 9457's problem details. A refusal may add members of

@@ -60,7 +60,7 @@ class CodedError(Exception):
         code: str,
         status_code: int | None = None,
         *,
-        params: Mapping[str, str] | None = None,
+        params: Mapping[str, object] | None = None,
         detail: str = "",
     ) -> None:
         super().__init__(code)
@@ -88,14 +88,14 @@ def english(namespace: str) -> dict[str, Any]:
     return {}
 
 
-def wording(code: str, params: Mapping[str, str] | None = None) -> str | None:
+def wording(code: str, params: Mapping[str, object] | None = None) -> str | None:
     """The sentence the app shows for ``code``, in English, filled in with
     ``params`` as its ``getErrorMessage`` fills it; ``None`` for a code only
     programs are sent."""
     text = english("errors").get(code)
     if not isinstance(text, str):
         return None
-    words = dict(params or {})
+    words = {name: str(value) for name, value in (params or {}).items()}
     if kind := words.get("kind"):
         names = english("common").get("kinds", {}).get(kind, {})
         words |= {
@@ -147,7 +147,7 @@ class Problem(BaseModel):
     """What happened, in English. The wording may change."""
     code: str | None = None
     """What happened, for a program to read. It doesn't change."""
-    params: dict[str, str] | None = None
+    params: dict[str, str | int] | None = None
     """The values `detail` was filled in with."""
     errors: list[InvalidField] | None = None
     """Each field at fault, when the request doesn't fit."""
@@ -158,6 +158,7 @@ def problem(
     code: str | None = None,
     *,
     detail: str | None = None,
+    params: Mapping[str, object] | None = None,
     headers: Mapping[str, str] | None = None,
     **members: Any,
 ) -> JSONResponse:
@@ -168,8 +169,9 @@ def problem(
         type=f"{ERRORS_PAGE}#{code}" if code else None,
         title=HTTPStatus(status_code).phrase,
         status=status_code,
-        detail=detail or (code and wording(code, members.get("params"))),
+        detail=detail or (code and wording(code, params)),
         code=code,
+        params=dict(params) if params else None,
         **members,
     )
     return JSONResponse(
@@ -186,7 +188,8 @@ def _invalid(error: Mapping[str, Any]) -> InvalidField:
     raised = error.get("ctx", {}).get("error")
     said = str(raised) if isinstance(raised, ValueError) else error["msg"]
     code = said if is_code(said) else None
-    where, *path = error["loc"]
+    # A body that is not JSON at all is at fault nowhere in particular.
+    where, *path = error["loc"] or ("body",)
     if where in ("query", "path", "header", "cookie"):
         place = {"parameter": str(path[0]) if path else where}
     else:

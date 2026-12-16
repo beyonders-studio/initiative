@@ -564,9 +564,7 @@ async def test_it_invites_attendees_by_reference_in_its_own_name(
             json=attendees,
         )
         assert response.status_code == 422, (attendees, response.text)
-        assert PluginMessages.REFERENCE_UNKNOWN in {
-            error["msg"] for error in response.json()["code"]
-        }
+        assert response.json()["code"] == PluginMessages.REFERENCE_UNKNOWN
     by_row_id = await client.post(
         guild_url(guild_id, "/calendar-events/"),
         headers=headers,

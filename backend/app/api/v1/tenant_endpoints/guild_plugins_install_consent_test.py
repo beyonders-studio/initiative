@@ -476,8 +476,9 @@ async def test_an_upgrade_asking_for_more_applies_only_with_the_seats_consent(
 
     response = await client.post(upgrade, headers=a.headers)
     assert response.status_code == 409, response.text
-    assert response.json()["code"] == {
-        "code": GuildPluginMessages.UPGRADE_NEEDS_CONSENT,
+    refused = response.json()
+    assert refused["code"] == GuildPluginMessages.UPGRADE_NEEDS_CONSENT
+    assert refused["pending_update"] == {
         "version": "1.1.0",
         "added_scopes": ["tags:read"],
         "added_surfaces": [],

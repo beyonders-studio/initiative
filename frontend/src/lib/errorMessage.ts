@@ -26,12 +26,12 @@ const fieldList = (fields: string): string =>
  * refused — "Project not found" — in the forms `kindNames` gives; `fields`
  * names the fields it lacks.
  */
-function interpolation(params: Problem["params"]): Record<string, string> {
+function interpolation(params: Problem["params"]): Record<string, string | number> {
   if (!params) return {};
   return {
     ...params,
-    ...(params.kind ? kindNames(params.kind, translate) : {}),
-    ...(params.fields ? { fields: fieldList(params.fields) } : {}),
+    ...(params.kind ? kindNames(String(params.kind), translate) : {}),
+    ...(params.fields ? { fields: fieldList(String(params.fields)) } : {}),
   };
 }
 
@@ -81,7 +81,7 @@ export function getErrorMessage(error: unknown, fallbackKey?: string): string {
 export function requiredKeysIn(error: unknown): string[] | null {
   const { code, params } = problemIn(error);
   const keys = code === "REQUIRED_FIELDS_MISSING" && params?.keys;
-  return keys ? keys.split("\n") : null;
+  return keys ? String(keys).split("\n") : null;
 }
 
 /** What each refusal until a form is answered is about: an answer to an
@@ -125,7 +125,7 @@ export function pluginMessageIn(error: unknown): Record<string, string> {
   const raw = problemIn(error).params?.message;
   if (!raw) return {};
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(String(raw));
     return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
   } catch {
     // A message that is not JSON is shown as the code's own wording.

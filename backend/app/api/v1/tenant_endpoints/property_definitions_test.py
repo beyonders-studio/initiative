@@ -104,7 +104,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
             payload["options"] = options
         response = await client.post(url, headers=a.headers, json=payload)
         assert response.status_code == 422, code
-        assert any(code in str(err) for err in response.json()["code"])
+        assert response.json()["code"] == code
 
     await create_property_definition(session, a.initiative, name="Priority")
     priority = {"name": "priority", "type": "text"}
@@ -121,7 +121,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
     money = {"name": "Deal", "type": "currency", "initiative_id": a.initiative.id}
     unnamed = await client.post(url, headers=a.headers, json=money)
     assert unnamed.status_code == 422
-    assert "PROPERTY_CURRENCY_REQUIRED" in str(unnamed.json()["code"])
+    assert unnamed.json()["code"] == "PROPERTY_CURRENCY_REQUIRED"
     created = await client.post(
         url, headers=a.headers, json={**money, "currency": "EUR"}
     )
@@ -152,7 +152,7 @@ async def test_an_admin_lists_makes_changes_and_deletes_definitions(
         json={**counter, "name": "Laps", "counter": {"min": 5, "max": 1}},
     )
     assert inverted.status_code == 422
-    assert "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX" in str(inverted.json()["code"])
+    assert inverted.json()["code"] == "PROPERTY_COUNTER_MIN_GREATER_THAN_MAX"
     unknown_look = await client.post(
         url,
         headers=a.headers,
