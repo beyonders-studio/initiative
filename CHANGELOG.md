@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.1] - 2026-12-16
+
 ### Fixed
 
 - **A store's events all arrive.** When a service sends several webhooks about one change, such as Shopify's order placed and order paid, Initiative keeps every one, not only the first.
