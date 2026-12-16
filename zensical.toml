@@ -48,9 +48,11 @@ nav = [
     "en/getting-started/install-the-app.md",
     "en/getting-started/a-quick-tour.md",
     "en/getting-started/your-first-community.md",
+    "en/getting-started/your-first-day.md",
   ] },
   { "How Initiative is organized" = [
     "en/concepts/index.md",
+    "en/concepts/deciding-what-goes-where.md",
   ] },
   { "Using Initiative" = [
     "en/guides/index.md",

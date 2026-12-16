@@ -22,6 +22,18 @@ You need a role in the initiative that can create projects. If there's no **Add 
 
 The project opens, empty and full of promise, and you're its owner. Everyone it's shared with can find it on the initiative's **Projects** tab.
 
+Not sure whether you need a project at all, or a whole new initiative? See [Deciding what goes where](../concepts/deciding-what-goes-where.md).
+
+### Let your team change the tasks
+
+A new project is view-only for everybody but you and the initiative's Moderators. Giving somebody a task doesn't change that, so people can't tick off their own tasks until they can edit the project.
+
+1. Open the project and select **Settings**.
+2. Select **Access**.
+3. Beside **All initiative members**, change **Viewer** to **Editor**.
+
+Everyone in the initiative can now add tasks, change them and finish them. To let only some people do that, [share it with them by name](../sharing/sharing-projects-and-files.md#share-something-with-one-person) as **Editor**. You can also set this under **Advanced options** while you're making the project.
+
 ## Add a task
 
 Anyone who can edit the project can add tasks to it. If you can see a project but not its **Add task** button, ask its owner for edit access. An archived project takes no new tasks until somebody unarchives it.
@@ -50,6 +62,19 @@ If the task's type asks for certain fields, they sit at the top of the dialog an
 ### From your home page
 
 The **My tasks** widget on your home page can have a line for adding tasks to one project of your choice. Type a title in it and select **Add**. The task is assigned to you, so it turns up in your list straight away. See [Your space](your-space.md).
+
+## Write a task somebody else can finish
+
+The person doing the task has only what you wrote down, so write it for somebody who wasn't in the room.
+
+| | Hard to finish | Easy to finish |
+|---|---|---|
+| **Title**: start with what to do | "Menus" | "Print 40 spring menus" |
+| **Description**: say what done looks like | "You know the ones" | "Both sides, on the cream paper, in the rack by the door" |
+| **Assignees**: give it to one person | Everybody, so nobody | Priya |
+| **Due date**: pick a real one | "ASAP" | Thursday |
+
+If two people each have a part, give them a [subtask](#subtasks) each.
 
 ## Type the details into the title { #typing-the-details-into-the-title }
 
@@ -136,8 +161,8 @@ To put a task that already exists under another one:
 
 1. Open the task that should become the subtask.
 2. Under **Connections**, select **Add link**.
-3. Find the parent task under **Thing**.
-4. Under **Relationship**, choose **is part of**.
+3. Search for the parent task and pick it.
+4. Under **How the two relate**, choose **is part of**.
 5. Select **Add link**.
 
 You can also drag one task onto another on the [Gantt](project-views.md#gantt), or move a card between bands on a board grouped by **Parent task**.
@@ -148,8 +173,8 @@ A task that can't start until another one is finished is **blocked by** it.
 
 1. Open the task that has to wait.
 2. Under **Connections**, select **Add link**.
-3. Find the task it's waiting on under **Thing**.
-4. Under **Relationship**, choose **is blocked by**.
+3. Search for the task it's waiting on and pick it.
+4. Under **How the two relate**, choose **is blocked by**.
 5. Select **Add link**.
 
 The waiting task shows how many open tasks are holding it up, and the count drops as each one gets done. Nothing stops anybody finishing a blocked task anyway, because sometimes the thing it was waiting on turns out not to matter. On the Gantt, an arrow runs from each task to the ones waiting on it. More on links in [Mentions & links](mentions-and-links.md#connections).

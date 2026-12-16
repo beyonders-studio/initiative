@@ -4,7 +4,7 @@ icon: lucide/user
 
 # Your space
 
-Communities and initiatives keep everybody's work in its place, which is great right up until you're in four of them and just want to know what you're supposed to do today. Your space is the part of Initiative that's only about you: a home page you arrange yourself, and a few pages that gather your things from every community at once.
+**Your space** is the part of Initiative that's only about you: a home page you arrange yourself, and a few pages that gather your things from every community at once. It's for when you're in four communities and just want to know what you're supposed to do today.
 
 Signing in puts you here. To come back from anywhere, select the Initiative logo at the top of the community rail, or the house in the bar along the bottom of a phone. The sidebar switches to your own pages:
 

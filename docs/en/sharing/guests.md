@@ -4,9 +4,9 @@ icon: lucide/door-open
 
 # Guests
 
-Some people need in for a little while: the visiting choreographer who needs the rehearsal schedule for three weeks, the accountant who needs one spreadsheet, once, in April, and the old treasurer who agreed to "stay on for a bit to hand over", which everybody understands to mean a month and fears will mean a year.
+A **guest** is somebody in your community for a set number of days, who reaches only what you gave them and leaves on their own when their time is up. Guests don't count toward your community's member limit.
 
-None of them should be members. Make them a **guest**: somebody in your community for a set number of days, who reaches only what you gave them and leaves on their own when their time is up. Guests don't count toward your community's member limit.
+They're for people who need in for a little while: the accountant who needs one spreadsheet, once, in April, the contractor fitting the new oven, and the old manager who agreed to "stay on for a bit to hand over", which everybody understands to mean a month and fears will mean a year.
 
 A guest has an ordinary account. They sign in, comment, get notifications and edit what you let them edit, like anybody else. They just see a much smaller community than you do.
 

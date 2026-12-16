@@ -4,7 +4,9 @@ icon: lucide/map
 
 # A quick tour
 
-Nobody reads the tour. You're going to skim this, click something, and work it out by touch like everyone else, which is fine, because the app is built for exactly that. If you'd like the map first, here it is. You'll spend most of your time in two places: the sidebar and the big area in the middle.
+This is the map of the app. You'll spend most of your time in two places: the sidebar, which lists everything, and the big area in the middle, which shows whatever you picked.
+
+Nobody reads the tour. You're going to skim this, click something, and work it out by touch like everyone else, and the app is built for exactly that.
 
 ![The whole screen in a community: the community rail, the sidebar with its Initiatives tab open, an initiative's page and the tab bar](../images/getting-started/tour-overview.webp#only-light)
 ![The whole screen in a community: the community rail, the sidebar with its Initiatives tab open, an initiative's page and the tab bar](../images/getting-started/tour-overview.dark.webp#only-dark)

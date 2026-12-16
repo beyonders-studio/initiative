@@ -77,7 +77,7 @@ A status is a word in a colored pill, set by hand: *Done*, *Blocked*, *Waiting o
 2. Fill in **Number of rows** and **Number of columns**.
 3. Confirm.
 
-Click in a cell and open **Table actions** (the small arrow in the cell) to **Insert row above**, **Insert row below**, **Insert column left**, **Insert column right**, **Delete row**, **Delete column**, **Delete table**, **Toggle header row** or **Toggle header column**.
+Click in a cell and open **Table actions** (the small arrow in the cell) to **Insert row above**, **Insert row below**, **Insert column left**, **Insert column right**, **Delete row**, **Delete column**, **Delete table**, **Header row** or **Header column**.
 
 To merge cells, drag across them, open **Table actions** and choose **Merge cells**. **Unmerge cells** splits them back. It's how you get the heading over three columns and the row label that runs down two.
 

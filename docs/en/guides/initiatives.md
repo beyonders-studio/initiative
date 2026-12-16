@@ -4,9 +4,9 @@ icon: lucide/folders
 
 # Initiatives
 
-An **initiative** is one effort inside your community, with its own people, like the spring play or the U10 soccer team's season. It holds that effort's [tools](tools.md) (its projects, files, calendars and the rest), and only the people in it can see what's inside. That's how the board keeps the budget away from the volunteers in the same community, without anyone having to be told they're on the outside of something.
+An **initiative** is one effort inside your community, with its own people, like wholesale orders, opening the second shop, or the spring play. It holds that effort's [tools](tools.md) (its projects, files, calendars and the rest), and only the people in it can see what's inside. That's how an owner keeps payroll away from the weekend staff in the same community, without anyone having to be told they're on the outside of something.
 
-New to how the pieces fit? [How Initiative is organized](../concepts/index.md) draws the map first.
+New to how the pieces fit? [How Initiative is organized](../concepts/index.md) draws the map first, and [Deciding what goes where](../concepts/deciding-what-goes-where.md) helps you choose between an initiative and a project.
 
 ## Make an initiative
 

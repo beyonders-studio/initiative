@@ -4,7 +4,7 @@ icon: lucide/at-sign
 
 # Mentions & links
 
-Work refers to other work. A write-up explains a project, a comment asks about a task, and the plan for the spring fundraiser points at the volunteer schedule that feeds it. Three characters handle all of that while you type:
+Point at a person, or at any other piece of work, by typing one of these in a comment, a description or a document:
 
 | Type | To |
 |---|---|

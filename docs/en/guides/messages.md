@@ -4,11 +4,9 @@ icon: lucide/message-square
 
 # Messages
 
-Sometimes the thing you need to say doesn't belong on a task.
+**Messages** are private conversations between two people, or a few, for what doesn't belong on a task. They're end-to-end encrypted: the people in the conversation can read them, and nobody else can, including a community admin, whoever runs your server, and us.
 
-**Messages** are private conversations between two people, or a few. They're end-to-end encrypted: the people in the conversation can read them, and nobody else can, including a community admin, whoever runs your server, and us.
-
-Everything else in Initiative has comments, so the conversation about a piece of work sits on that work, where the next person finds it and search can turn it up again. That matters, because a group chat is where somebody pastes the thing that should have been a document, and six months later everyone is scrolling for it, and Jenny has left, and somebody is looking at the printer in a way the printer has done nothing to deserve. Messages are for the quiet word on the side.
+Anything about a piece of work is better said in the [comments](comments.md) on it, where the next person finds it and search can turn it up again. Messages are for the quiet word on the side.
 
 Open them from **My Messages** in your [own sidebar](your-space.md) (select the Initiative logo at the top of the community rail to get there), or the speech bubble in the bar along the bottom of a phone. Conversations are listed with the latest at the top, a dot marks one with something unread, and **Search** above them finds one by name.
 
